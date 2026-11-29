@@ -1,0 +1,35 @@
+# Tasks
+
+## 1. troupe.core.init (#548)
+
+- [ ] 1.1 Add unit tests for `init` over a `files` theatre (design D1, D2): a bare theatre and an audition,
+  rehearsed and not; each refusal before anything is made; the files, actor, entries and steps; the local-stage
+  step and the runner's extra; the warm-up's notice and notices; the `.troupe/` removed or kept when recording
+  fails; and `methods()`. Verify they pass and the kinds detector passes them; commit
+- [ ] 1.2 With the local mutation slot granted, run mutmut on the unit tests, scoped to `troupe.core.init` (design
+  D5). Verify it scores over 60%; kill what's worth killing; record the score and the survivors left, with why
+
+## 2. troupe.platform.locks (#551)
+
+- [ ] 2.1 Add unit tests for `hold`'s wait with a stand-in lock attempt and clock (design D3), and one real
+  contention. Verify they pass and the kinds detector passes them; commit
+- [ ] 2.2 With the slot granted, run mutmut on the unit tests, scoped to `troupe.platform.locks`. Verify it scores
+  over 60%; record the score and survivors
+
+## 3. troupe.core.config.commands (#547)
+
+- [ ] 3.1 Add unit tests for each command over a `files` theatre (design D1): results, rehearsals, the waiting
+  notice, `--resolved` and its refusal, drop refused, kept and done, keep, and `methods()`. Verify they pass; commit
+- [ ] 3.2 With the slot granted, run mutmut on the unit tests, scoped to `troupe.core.config.commands`. Verify it
+  scores over 60%; record the score and survivors
+
+## 4. Checks
+
+- [ ] 4.1 `uv run scripts/check.py` passes before each commit
+- [ ] 4.2 Record each module's score and the survivors left, with why each is equivalent or out of reach, here and
+  in the PR
+
+## Workflow follow-up
+
+- Draft PR closing #548, #551 and #547, with the scores and survivors in its body; act on the review; CI's
+  mutation-pr judges; archive on the branch before merge.
