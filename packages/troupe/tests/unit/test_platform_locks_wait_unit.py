@@ -295,7 +295,7 @@ def test_a_lock_held_on_another_descriptor_is_waited_for_then_times_out(
 ) -> None:
     with (
         _held_elsewhere(tmp_path),
-        pytest.raises(LockTimeoutError),
+        pytest.raises(LockTimeoutError) as caught,
         locks.hold(
             tmp_path,
             timeout=0.1,
@@ -306,7 +306,11 @@ def test_a_lock_held_on_another_descriptor_is_waited_for_then_times_out(
         pytest.fail("taken while held")
     assert len(waits) == 1
     assert waits[0][0] == tmp_path / ".lock"
-    assert 0.05 <= waits[0][1] < 0.1
+    # No upper bound: a stall on a loaded machine can carry the first look past both limits,
+    # and the wait is then announced at the timeout (the stand-in clock's tests pin that).
+    assert waits[0][1] >= 0.05
+    assert caught.value.waited >= 0.1
+    assert caught.value.waited >= waits[0][1]
 
 
 @posix_only
