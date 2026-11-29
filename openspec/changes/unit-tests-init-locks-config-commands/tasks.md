@@ -25,8 +25,10 @@
 
 ## 3. troupe.core.config.commands (#547)
 
-- [ ] 3.1 Add unit tests for each command over a `files` theatre (design D1): results, rehearsals, the waiting
-  notice, `--resolved` and its refusal, drop refused, kept and done, keep, and `methods()`. Verify they pass; commit
+- [x] 3.1 Add unit tests for each command over a `files` theatre (design D1): results, rehearsals, the waiting
+  notice, `--resolved` and its refusal, drop refused, kept and done, keep, and `methods()`. Verify they pass; commit.
+  57 tests (`test_config_commands_unit.py`, `test_config_commands_drop_unit.py`, sharing
+  `config_commands_shared.py`), kinds: unit
 - [ ] 3.2 With the slot granted, run mutmut on the unit tests, scoped to `troupe.core.config.commands`. Verify it
   scores over 60%; record the score and survivors
 
