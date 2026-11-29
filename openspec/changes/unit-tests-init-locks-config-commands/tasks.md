@@ -2,10 +2,11 @@
 
 ## 1. troupe.core.init (#548)
 
-- [ ] 1.1 Add unit tests for `init` over a `files` theatre (design D1, D2): a bare theatre and an audition,
+- [x] 1.1 Add unit tests for `init` over a `files` theatre (design D1, D2): a bare theatre and an audition,
   rehearsed and not; each refusal before anything is made; the files, actor, entries and steps; the local-stage
   step and the runner's extra; the warm-up's notice and notices; the `.troupe/` removed or kept when recording
-  fails; and `methods()`. Verify they pass and the kinds detector passes them; commit
+  fails; and `methods()`. Verify they pass and the kinds detector passes them; commit. 26 tests
+  (`test_init_command_unit.py`), kinds: unit
 - [ ] 1.2 With the local mutation slot granted, run mutmut on the unit tests, scoped to `troupe.core.init` (design
   D5). Verify it scores over 60%; kill what's worth killing; record the score and the survivors left, with why
 
