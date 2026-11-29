@@ -212,6 +212,11 @@ def test_an_unknown_runner_is_refused_before_anything_is_made(repo: Path) -> Non
     assert _made(repo) == []
 
 
+def test_a_bare_theatre_needs_nobody_identified(repo: Path) -> None:
+    result = _init(repo, audition=False, env={"TROUPE_ACTOR": "not an actor"})
+    assert result.files == GIT_FILES
+
+
 def test_nobody_identified_is_refused_before_anything_is_made(repo: Path) -> None:
     refused = _refusal(repo, runner="scripted", env={"TROUPE_ACTOR": "not an actor"})
     assert refused.code.startswith("identity.")
@@ -418,9 +423,14 @@ def test_init_records_the_audition_as_the_actor_it_identified_first(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     calls = _failing(monkeypatch)
+    sent: list[Message] = []
     with pytest.raises(RecordingError):
-        _init(repo, "scripted", env=BEA)
+        _init(repo, "scripted", env=BEA, sent=sent)
     (call,) = calls
+    sent_before = len(sent)
+    update = m.NoticeUpdate(notice=m.NoticeData.of(warming("scripted")))
+    call["send"](update)
+    assert sent[sent_before:] == [update]
     assert call["reason"] is None
     assert call["actor"] is not None
     assert call["actor"].id == "bea@example.com"
@@ -434,5 +444,7 @@ def test_init_is_the_one_method_init_offers(repo: Path) -> None:
     methods = init_module.methods()
     assert list(methods) == ["init"]
     assert methods["init"].request is m.InitRequest
-    result = _init(repo, audition=False, handler=methods["init"].handler)
-    assert result.files == GIT_FILES
+    sent: list[Message] = []
+    result = _init(repo, "mistralrs", handler=methods["init"].handler, sent=sent)
+    assert result.actor == m.InitActor(name="lead", runner="mistralrs")
+    assert sent == [m.NoticeUpdate(notice=m.NoticeData.of(warming("mistralrs")))]

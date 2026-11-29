@@ -7,8 +7,13 @@
   step and the runner's extra; the warm-up's notice and notices; the `.troupe/` removed or kept when recording
   fails; and `methods()`. Verify they pass and the kinds detector passes them; commit. 26 tests
   (`test_init_command_unit.py`), kinds: unit
-- [ ] 1.2 With the local mutation slot granted, run mutmut on the unit tests, scoped to `troupe.core.init` (design
-  D5). Verify it scores over 60%; kill what's worth killing; record the score and the survivors left, with why
+- [x] 1.2 With the local mutation slot granted, run mutmut on the unit tests, scoped to `troupe.core.init` (design
+  D5). Verify it scores over 60%; kill what's worth killing; record the score and the survivors left, with why.
+  Measured 2026-11-29 (mutmut 3.8.1, 1 child, the memory cap nulled in the clone only): 180 of 186 caught
+  (96.8%); with the tests of a bare theatre needing nobody identified, the send passed to recording, and the
+  handler's send, 183 of 186 (98.4%). The 3 left are `rmtree`'s `ignore_errors=True` mutated to `None`, `False`
+  or left out: they differ only when removing the half-made `.troupe/` fails, which no in-process test can make
+  happen portably
 
 ## 2. troupe.platform.locks (#551)
 
