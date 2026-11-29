@@ -31,14 +31,20 @@
   notice, `--resolved` and its refusal, drop refused, kept and done, keep, and `methods()`. Verify they pass; commit.
   57 tests (`test_config_commands_unit.py`, `test_config_commands_drop_unit.py`, sharing
   `config_commands_shared.py`), kinds: unit
-- [ ] 3.2 With the slot granted, run mutmut on the unit tests, scoped to `troupe.core.config.commands`. Verify it
-  scores over 60%; record the score and survivors
+- [x] 3.2 With the slot granted, run mutmut on the unit tests, scoped to `troupe.core.config.commands`. Verify it
+  scores over 60%; record the score and survivors. Measured 2026-11-29 (mutmut 3.8.1, 2 children at load under
+  10, the memory cap nulled in the clone only): 545 of 587 caught (92.8%); with the tests of each command's send
+  (a wait announced through it), its marking, the store's and the file notices, the conflicts config get shows,
+  and the keep record a drop leaves, 582 of 587 (99.1%). The 5 left: `_in_stream`'s default for a record with no
+  change id (3 mutants), which no config event is; and a conflict's `rule` left out or `None` (2), which only a
+  conflict over a config rule has, not the conflicting values the test makes
 
 ## 4. Checks
 
-- [ ] 4.1 `uv run scripts/check.py` passes before each commit
-- [ ] 4.2 Record each module's score and the survivors left, with why each is equivalent or out of reach, here and
-  in the PR
+- [x] 4.1 `uv run scripts/check.py` passes before each commit
+- [x] 4.2 Record each module's score and the survivors left, with why each is equivalent or out of reach, here and
+  in the PR. `troupe.core.init` 98.4%, `troupe.platform.locks` 97.8%, `troupe.core.config.commands` 99.1%
+  (tasks 1.2, 2.2, 3.2)
 
 ## Workflow follow-up
 

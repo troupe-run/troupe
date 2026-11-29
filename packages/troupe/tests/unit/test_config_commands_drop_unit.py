@@ -313,3 +313,26 @@ def test_drop_and_keep_are_offered_as_methods(theatre: Theatre) -> None:
     with pytest.raises(TroupeError) as caught:
         theatre.call(methods["config-drop"].handler, m.ConfigDropRequest(change=closing))
     assert caught.value.code == "config.round-trip-kept"
+
+
+@pytest.mark.usefixtures("uncommitted")
+def test_a_drop_keeps_the_other_changes_kept_that_are_still_in_config(theatre: Theatre) -> None:
+    closing = _abandon(theatre)
+    first = theatre.changes()[0]
+    (theatre.path / ".troupe" / KEPT).write_bytes(f'["{first}","{closing}"]\n'.encode())
+    theatre.call(commands.config_drop, m.ConfigDropRequest(change=closing))
+    assert _kept(theatre) == f'["{first}"]\n'.encode()
+
+
+@pytest.mark.usefixtures("uncommitted")
+@pytest.mark.parametrize("method", ["config-drop", "config-keep"])
+def test_drop_and_keeps_handlers_announce_through_the_sessions_send(
+    theatre: Theatre, monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    closing = _abandon(theatre)
+    request = m.ConfigDropRequest if method == "config-drop" else m.ConfigKeepRequest
+    with _recorded_lock(monkeypatch) as taken:
+        theatre.call(commands.methods()[method].handler, request(change=closing))
+    ((troupe_dir, on_wait),) = taken
+    on_wait(troupe_dir / ".lock", 3.0)
+    assert theatre.notices()[-1:] == ["config.waiting"]
