@@ -6,7 +6,7 @@
   rehearsed and not; each refusal before anything is made; the files, actor, entries and steps; the local-stage
   step and the runner's extra; the warm-up's notice and notices; the `.troupe/` removed or kept when recording
   fails; and `methods()`. Verify they pass and the kinds detector passes them; commit. 26 tests
-  (`test_init_command_unit.py`), kinds: unit
+  (`test_init_command_unit.py`), kinds: unit; 27 after task 1.2
 - [x] 1.2 With the local mutation slot granted, run mutmut on the unit tests, scoped to `troupe.core.init` (design
   D5). Verify it scores over 60%; kill what's worth killing; record the score and the survivors left, with why.
   Measured 2026-11-29 (mutmut 3.8.1, 1 child, the memory cap nulled in the clone only): 180 of 186 caught
@@ -30,7 +30,8 @@
 - [x] 3.1 Add unit tests for each command over a `files` theatre (design D1): results, rehearsals, the waiting
   notice, `--resolved` and its refusal, drop refused, kept and done, keep, and `methods()`. Verify they pass; commit.
   57 tests (`test_config_commands_unit.py`, `test_config_commands_drop_unit.py`, sharing
-  `config_commands_shared.py`), kinds: unit
+  `config_commands_shared.py`), kinds: unit; after task 3.2, 63 test functions, 74 tests with their
+  parametrized cases
 - [x] 3.2 With the slot granted, run mutmut on the unit tests, scoped to `troupe.core.config.commands`. Verify it
   scores over 60%; record the score and survivors. Measured 2026-11-29 (mutmut 3.8.1, 2 children at load under
   10, the memory cap nulled in the clone only): 545 of 587 caught (92.8%); with the tests of each command's send

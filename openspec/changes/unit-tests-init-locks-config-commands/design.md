@@ -44,8 +44,9 @@ the case where the theatre must stay).
 ### D3. Locks: a stand-in attempt and clock
 
 `_acquire`'s timing is checked by replacing `locks._try_lock` with a scripted sequence (refused n times, then
-taken) and `time.monotonic`/`time.sleep` in the module with a fake clock that advances by what's slept (and by a
-chosen stall). Each test then asserts the exact sleeps, when `on_wait` is called and with what, and what
+taken) and `time.monotonic`/`time.sleep` in the module with a fake clock: `monotonic` answers the times the test
+scripts, in turn (a stall is a jump between two of them), and `sleep` records each delay without advancing
+anything. Each test then asserts the exact sleeps, when `on_wait` is called and with what, and what
 `LockTimeoutError` carries. One test takes a real `flock` on a second descriptor of the lock file to check `hold`
 really waits for another holder, POSIX only (Windows locks per process handle the same way through `msvcrt`, which
 the integration suite covers).
@@ -65,7 +66,7 @@ watched. The repository's copy is unchanged. CI's mutation-pr is the judge.
 
 ## Risks / Trade-offs
 
-- A fake clock could drift from how `time` behaves → it only advances, by what's slept and a stall the test names;
+- A fake clock could drift from how `time` behaves → its times only move forward, as the test scripts them;
   the real-contention test and the integration suite keep running real waits.
 - CI's mutation-pr mutates only changed source files, so for a tests-only PR the local scores are recorded in the PR
   body, and the next nightly run confirms them.
