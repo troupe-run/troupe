@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/error/gate.schema.json",
+  "title": "Gate errors",
+  "description": "The gate.* error codes, each with what its details hold; a code with no details schema carries none. Validate an error against error.schema.json, which refers to this file and adds the fields every error has.",
+  "$defs": {
+    "codes": {
+      "description": "One branch per gate.* code, for error.schema.json's oneOf.",
+      "oneOf": [
+        {
+          "properties": {
+            "code": {
+              "const": "gate.no-cue"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "run",
+                "state"
+              ],
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "state": {
+                  "description": "The state the run's changes are in.",
+                  "enum": [
+                    "pending",
+                    "waiting",
+                    "accepted",
+                    "discarded",
+                    "rejected",
+                    "none",
+                    "uncaptured"
+                  ]
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "gate.not-a-holder"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "role",
+                "kind"
+              ],
+              "properties": {
+                "role": {
+                  "description": "The role that was answered for.",
+                  "enum": [
+                    "troupe",
+                    "director"
+                  ]
+                },
+                "kind": {
+                  "description": "The kind of identity that answered.",
+                  "enum": [
+                    "agent"
+                  ]
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        }
+      ]
+    }
+  }
+}

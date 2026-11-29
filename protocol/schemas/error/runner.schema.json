@@ -1,0 +1,226 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/error/runner.schema.json",
+  "title": "Runner errors",
+  "description": "The runner.* error codes, each with what its details hold; a code with no details schema carries none. Validate an error against error.schema.json, which refers to this file and adds the fields every error has.",
+  "$defs": {
+    "codes": {
+      "description": "One branch per runner.* code, for error.schema.json's oneOf.",
+      "oneOf": [
+        {
+          "properties": {
+            "code": {
+              "const": "runner.start-failed"
+            },
+            "details": {
+              "description": "What failed to start: the command that couldn't be run, or the runner's own error. Absent: the runner ended before answering.",
+              "type": "object",
+              "additionalProperties": false,
+              "maxProperties": 1,
+              "properties": {
+                "command": {
+                  "description": "The runner command that couldn't be started.",
+                  "type": "string"
+                },
+                "runnerError": {
+                  "description": "The error the runner answered with.",
+                  "$ref": "../runner/errors.schema.json#/$defs/anyError"
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "runner.incompatible"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "runnerError"
+              ],
+              "properties": {
+                "runnerError": {
+                  "description": "The error the runner answered the handshake with.",
+                  "$ref": "../runner/errors.schema.json#/$defs/anyError"
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "runner.start-timeout"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "limitSeconds"
+              ],
+              "properties": {
+                "limitSeconds": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "runner.protocol"
+            },
+            "details": {
+              "description": "Where the contract was broken. Absent: the violation isn't tied to a line of the runner's output.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "line": {
+                  "description": "The line of the runner's output that broke the contract.",
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "limitBytes": {
+                  "description": "The message size limit the line went over. Absent: the line broke the contract some other way.",
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "runner.crashed"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ending"
+              ],
+              "properties": {
+                "exitCode": {
+                  "description": "The runner process's exit code. Present exactly when the runner started (ending isn't never-started).",
+                  "type": "integer"
+                },
+                "ending": {
+                  "enum": [
+                    "exited",
+                    "killed",
+                    "never-started"
+                  ]
+                }
+              },
+              "if": {
+                "properties": {
+                  "ending": {
+                    "const": "never-started"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "exitCode": false
+                }
+              },
+              "else": {
+                "required": [
+                  "exitCode"
+                ]
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "runner.unknown"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "runner",
+                "known"
+              ],
+              "properties": {
+                "runner": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "known": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "runner.not-installed"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "runner",
+                "package"
+              ],
+              "properties": {
+                "runner": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "package": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "path": {
+                  "description": "The config path of the actor's runner, when a config change was refused. Absent: the refusal wasn't a config change's.",
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "extra": {
+                  "description": "The troupe-run extra that installs the runner, named after it. Absent: the runner is in the base install, so troupe itself is missing it.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/error/clone.schema.json",
+  "title": "Clone errors",
+  "description": "The clone.* error codes, each with what its details hold; a code with no details schema carries none. Validate an error against error.schema.json, which refers to this file and adds the fields every error has.",
+  "$defs": {
+    "codes": {
+      "description": "One branch per clone.* code, for error.schema.json's oneOf.",
+      "oneOf": [
+        {
+          "properties": {
+            "code": {
+              "const": "clone.failed"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source",
+                "destination",
+                "reason"
+              ],
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "destination": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -28,7 +28,7 @@ from typing import Any, Protocol
 import jsonschema
 import pytest
 
-from catalogues import branches
+from catalogues import flat_validator, positions
 from protocol_schemas import PROTOCOL_BASE, SCHEMAS, SHIPPED, load, validator_for
 from troupe.core import errors, notices
 from troupe.core.events import EventStore
@@ -73,18 +73,23 @@ def unchecked() -> Iterator[None]:
 
 
 def _problems(
-    validator: jsonschema.Draft202012Validator, data: object, branch: int | None
+    validator: jsonschema.Draft202012Validator, data: object, branch: tuple[int, ...] | None
 ) -> list[str]:
-    """What's wrong, from the catalogue branch for the code (``branch``, its index in the
-    catalogue's oneOf) rather than every branch the data missed."""
+    """What's wrong, from the catalogue branch for the code (``branch``, its position from
+    ``catalogues.positions``: its index after the schema path's first ``oneOf``, then, in a family
+    file, after the next) rather than every branch the data missed."""
     leaves = list(validator.iter_errors(data))
     while any(leaf.context for leaf in leaves):
         leaves = [child for leaf in leaves for child in (leaf.context or [leaf])]
 
     def in_branch(leaf: jsonschema.ValidationError) -> bool:
         path = list(leaf.absolute_schema_path)
-        at = path.index("oneOf") if "oneOf" in path else len(path)
-        return at + 1 < len(path) and path[at + 1] == branch
+        for index in branch or ():
+            at = path.index("oneOf") if "oneOf" in path else len(path)
+            if at + 1 >= len(path) or path[at + 1] != index:
+                return False
+            path = path[at + 2 :]
+        return branch is not None
 
     chosen = [leaf for leaf in leaves if in_branch(leaf)] or leaves
     return sorted(
@@ -97,7 +102,8 @@ def _problems(
 
 def _guard(cls: type[Any], catalogue: str, runner: str | None) -> None:
     validator = validator_for(PROTOCOL_BASE + catalogue, runner)
-    index = {code: number for number, code in enumerate(branches(catalogue))}
+    twin = flat_validator(catalogue, runner)
+    index = positions(catalogue)
     original = cls.__post_init__
 
     def __post_init__(self: Any) -> None:  # noqa: ANN401, N807 - wraps the dataclass hook
@@ -110,7 +116,16 @@ def _guard(cls: type[Any], catalogue: str, runner: str | None) -> None:
         if not _checking:
             return
         data = self.to_data()
-        if not validator.is_valid(data):
+        valid = validator.is_valid(data)
+        if valid != twin.is_valid(data):
+            msg = (
+                f"{cls.__name__} {self.code!r} is {'' if valid else 'in'}valid against "
+                f"{catalogue} but not against the same branches in one oneOf: splitting the "
+                "catalogue changed what validates. Fix the family file's references or its "
+                "entry in the catalogue's oneOf (split-error-schema design D2)."
+            )
+            raise ProtocolGuardError(msg)
+        if not valid:
             problems = "; ".join(_problems(validator, data, index.get(self.code)))
             msg = (
                 f"{cls.__name__} {self.code!r} doesn't match its schema: {problems}. Fix the "

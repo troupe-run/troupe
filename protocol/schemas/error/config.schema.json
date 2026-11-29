@@ -1,0 +1,627 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/error/config.schema.json",
+  "title": "Config errors",
+  "description": "The config.* error codes, each with what its details hold; a code with no details schema carries none. Validate an error against error.schema.json, which refers to this file and adds the fields every error has.",
+  "$defs": {
+    "codes": {
+      "description": "One branch per config.* code, for error.schema.json's oneOf.",
+      "oneOf": [
+        {
+          "properties": {
+            "code": {
+              "const": "config.invalid"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "rule"
+              ],
+              "properties": {
+                "path": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "rule": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "line": {
+                  "description": "For a value given as JSON or YAML that can't be read: the line where reading failed, counting from 1. The value itself is never in the error.",
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "column": {
+                  "description": "For a value given as JSON or YAML that can't be read: the column where reading failed, counting from 1.",
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "dependentRequired": {
+                "line": [
+                  "column"
+                ],
+                "column": [
+                  "line"
+                ]
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.path-malformed"
+            },
+            "details": {
+              "description": "A config path typed in a command that can't be read as keys.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "text",
+                "offset",
+                "rule"
+              ],
+              "properties": {
+                "text": {
+                  "description": "The path as it was typed, up to and including the character where reading failed, or the [ of a bracket it failed inside: nothing after it, which in config set can be the value.",
+                  "type": "string"
+                },
+                "offset": {
+                  "description": "Where reading failed: the index of the character in the path as it was typed, counting from 0. It can be past the end of text, which stops at the [ of a bracket reading failed inside.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "rule": {
+                  "description": "The rule the path breaks, such as: the [ has no closing ].",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.conflict"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "conflicts"
+              ],
+              "properties": {
+                "conflicts": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "paths",
+                      "changes"
+                    ],
+                    "properties": {
+                      "paths": {
+                        "type": "array",
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      },
+                      "changes": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "rule": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The rule the changes break together. Absent: they set the same values differently."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.unknown-file"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "paths"
+              ],
+              "properties": {
+                "paths": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.file-not-troupes"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "paths"
+              ],
+              "properties": {
+                "paths": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.local-malformed"
+            },
+            "details": false
+          }
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.file-invalid"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "file",
+                "rule"
+              ],
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "rule": {
+                  "type": "string",
+                  "enum": [
+                    "empty",
+                    "not-utf-8",
+                    "syntax",
+                    "duplicate-key",
+                    "anchor",
+                    "tag",
+                    "merge-key",
+                    "not-a-mapping",
+                    "key-not-text",
+                    "null",
+                    "not-json",
+                    "schema-url",
+                    "invalid"
+                  ]
+                },
+                "line": {
+                  "description": "The line where reading the file failed. Absent: the problem isn't at one place in the file's text, such as a rule its values break.",
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "column": {
+                  "description": "The column where reading the file failed. Absent: as for line.",
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "path": {
+                  "description": "The config path of the value that breaks the rule, as keys. Absent: the problem is with the file as a whole, such as its syntax or being empty.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.file-changing"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "file"
+              ],
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.write-back-failed"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "file"
+              ],
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.no-round-trip"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "change"
+              ],
+              "properties": {
+                "change": {
+                  "description": "The change id the request named.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.round-trip-kept"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "change",
+                "reason"
+              ],
+              "properties": {
+                "change": {
+                  "description": "The change id the request named.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "reason": {
+                  "description": "Why the round trip can't be dropped, as config.edit-abandoned names it.",
+                  "enum": [
+                    "changes-more",
+                    "built-on",
+                    "run",
+                    "committed",
+                    "shares-segment"
+                  ]
+                },
+                "blocker": {
+                  "description": "The change id or run id that blocks the drop. Absent: no one thing does.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.unknown-actor"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "actor",
+                "known"
+              ],
+              "properties": {
+                "actor": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "known": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "renamedTo": {
+                  "description": "The actor's name now, when it was renamed away from the name given.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.move-not-entity"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "from",
+                "rule"
+              ],
+              "properties": {
+                "path": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "from": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "rule": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.move-built-in"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "from",
+                "runtime"
+              ],
+              "properties": {
+                "path": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "from": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "runtime": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.move-source-missing"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "from"
+              ],
+              "properties": {
+                "path": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "from": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.move-target-exists"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "from"
+              ],
+              "properties": {
+                "path": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "from": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.move-ambiguous"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "files"
+              ],
+              "properties": {
+                "files": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.not-resolvable"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path"
+              ],
+              "properties": {
+                "path": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        }
+      ]
+    }
+  }
+}

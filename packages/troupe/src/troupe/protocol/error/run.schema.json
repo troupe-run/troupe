@@ -1,0 +1,600 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/error/run.schema.json",
+  "title": "Run errors",
+  "description": "The run.* error codes, each with what its details hold; a code with no details schema carries none. Validate an error against error.schema.json, which refers to this file and adds the fields every error has.",
+  "$defs": {
+    "codes": {
+      "description": "One branch per run.* code, for error.schema.json's oneOf.",
+      "oneOf": [
+        {
+          "properties": {
+            "code": {
+              "const": "run.error-result"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "reason",
+                "message"
+              ],
+              "properties": {
+                "reason": {
+                  "description": "Why the run failed, from its result.",
+                  "$ref": "../runner/run-event.schema.json#/$defs/failureReason"
+                },
+                "notRetried": {
+                  "description": "Why the runner didn't retry the failure, from its result. Absent: the result didn't say, because the runner retried until its attempts ran out or doesn't retry that failure.",
+                  "$ref": "../runner/run-event.schema.json#/$defs/notRetried"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.effect-missing"
+            },
+            "details": false
+          }
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.scratch-in-theatre"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "scratchRoot"
+              ],
+              "properties": {
+                "scratchRoot": {
+                  "description": "Where runs' scratch directories would be made, as an absolute path on this machine.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.timeout"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "limitSeconds"
+              ],
+              "properties": {
+                "limitSeconds": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.authentication"
+            },
+            "details": false
+          }
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.transcript-too-large"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "limitBytes"
+              ],
+              "properties": {
+                "limitBytes": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.unclean-exit"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ending"
+              ],
+              "properties": {
+                "exitCode": {
+                  "description": "The runner process's exit code. Present exactly when the runner started (ending isn't never-started).",
+                  "type": "integer"
+                },
+                "ending": {
+                  "enum": [
+                    "exited",
+                    "killed",
+                    "never-started"
+                  ]
+                }
+              },
+              "if": {
+                "properties": {
+                  "ending": {
+                    "const": "never-started"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "exitCode": false
+                }
+              },
+              "else": {
+                "required": [
+                  "exitCode"
+                ]
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.out-of-sequence"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "run"
+              ],
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "seq": {
+                  "description": "The run event's sequence number. Absent: the refusal is about the run's end.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "expected": {
+                  "description": "The sequence number the run expects next. Absent: the event arrived after the run ended, or the refusal is about the run's end.",
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.recording-failed"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "run",
+                "error"
+              ],
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "failedAt": {
+                  "description": "The first run event's seq that wasn't recorded. Absent: no run event failed to record, because a notice failed first or only the run's end failed.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "notice": {
+                  "description": "The code of the notice troupe raised for the run that wasn't recorded, before any run event failed to be. Absent: no notice failed to record.",
+                  "$ref": "../notice.schema.json#/$defs/fields/properties/code"
+                },
+                "error": {
+                  "$ref": "../error.schema.json"
+                },
+                "endError": {
+                  "description": "Why the run's end couldn't be recorded either. Absent: the end was recorded.",
+                  "$ref": "../error.schema.json"
+                },
+                "transcript": {
+                  "description": "The transcript's artifact reference, which is kept. Absent: the runner never started, so there is none.",
+                  "$ref": "../lineage.schema.json#/$defs/hash"
+                },
+                "transcriptFormat": {
+                  "description": "How the transcript's lines are written, since the run's end may not have been recorded to say so. Present exactly when transcript is.",
+                  "$ref": "../events/run-ended.schema.json#/$defs/transcriptFormat"
+                }
+              },
+              "dependentRequired": {
+                "transcript": [
+                  "transcriptFormat"
+                ],
+                "transcriptFormat": [
+                  "transcript"
+                ]
+              },
+              "not": {
+                "required": [
+                  "failedAt",
+                  "notice"
+                ]
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.not-found"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "run"
+              ],
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.ambiguous-id"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "run",
+                "matches"
+              ],
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "matches": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.recorded-before-performances"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "runs",
+                "remove",
+                "keep"
+              ],
+              "properties": {
+                "runs": {
+                  "description": "Every run whose start names no performance, in the order they were first seen.",
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "remove": {
+                  "description": "The event files, relative to the theatre, that hold those runs' events and nothing else: removing them, and committing that, loses only those runs.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "keep": {
+                  "description": "The event files, relative to the theatre, that hold those runs' events and other events too, such as config changes: removing one would lose those as well.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.not-ended"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "run"
+              ],
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "state": {
+                  "description": "The run's state. Absent: it has no recorded start yet.",
+                  "enum": [
+                    "running",
+                    "interrupted",
+                    "unfinished-elsewhere"
+                  ]
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.no-changes"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "run"
+              ],
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "worktree": {
+                  "description": "The run's worktree, relative to the theatre. Absent: it has been removed.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.changes-uncaptured"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "run"
+              ],
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "worktree": {
+                  "description": "The run's worktree, relative to the theatre. Absent: it has been removed.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "error": {
+                  "description": "Why capturing failed. Absent: the run was interrupted, so nothing tried.",
+                  "$ref": "../error.schema.json"
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.changes-conflict"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "run",
+                "diff",
+                "files"
+              ],
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "diff": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                },
+                "files": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "worktree": {
+                  "description": "The run's worktree, relative to the theatre. Absent: it has been removed.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.not-a-worktree"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "run"
+              ],
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.changes-settled"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "run",
+                "settled"
+              ],
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "settled": {
+                  "enum": [
+                    "accepted",
+                    "discarded",
+                    "rejected"
+                  ]
+                },
+                "at": {
+                  "description": "When they were settled. Absent: not known where the refusal was made.",
+                  "$ref": "../lineage.schema.json#/$defs/timestamp"
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.waiting-at-gate"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "run",
+                "role",
+                "command"
+              ],
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "role": {
+                  "description": "The role the cue is for.",
+                  "enum": [
+                    "troupe",
+                    "director"
+                  ]
+                },
+                "command": {
+                  "description": "The command that answers the cue, troupe approve or troupe reject with the run.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        }
+      ]
+    }
+  }
+}

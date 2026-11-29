@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/error/effects.schema.json",
+  "title": "Effects errors",
+  "description": "The effects.* error codes, each with what its details hold; a code with no details schema carries none. Validate an error against error.schema.json, which refers to this file and adds the fields every error has.",
+  "$defs": {
+    "codes": {
+      "description": "One branch per effects.* code, for error.schema.json's oneOf.",
+      "oneOf": [
+        {
+          "properties": {
+            "code": {
+              "const": "effects.outside-declared"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "actor",
+                "changes"
+              ],
+              "properties": {
+                "actor": {
+                  "$ref": "../client/run.schema.json#/$defs/actorName"
+                },
+                "changes": {
+                  "description": "Each change the actor's declared effects don't allow, in path order.",
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "../effects.schema.json#/$defs/change"
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "effects.audit-failed"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "description": "Why the audit couldn't read the run's workspace.",
+                  "$ref": "../error.schema.json"
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "effects.check-failed"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "errors"
+              ],
+              "properties": {
+                "errors": {
+                  "description": "Each way the effect check failed, as its own error.",
+                  "type": "array",
+                  "minItems": 2,
+                  "items": {
+                    "$ref": "../error.schema.json"
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        }
+      ]
+    }
+  }
+}
