@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/error/replace.schema.json",
+  "title": "Replace errors",
+  "description": "The replace.* error codes, each with what its details hold; a code with no details schema carries none. Validate an error against error.schema.json, which refers to this file and adds the fields every error has.",
+  "$defs": {
+    "codes": {
+      "description": "One branch per replace.* code, for error.schema.json's oneOf.",
+      "oneOf": [
+        {
+          "properties": {
+            "code": {
+              "const": "replace.in-use"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "waitedSeconds"
+              ],
+              "properties": {
+                "waitedSeconds": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "replace.failed"
+            },
+            "details": false
+          }
+        }
+      ]
+    }
+  }
+}

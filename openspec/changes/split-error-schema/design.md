@@ -34,33 +34,45 @@ limit); changing how other schemas refer to the error schema.
 
 ### D1. One file per code family, under `error/`
 
-`protocol/schemas/error/<family>.schema.json`, `$id` `https://troupe.run/protocol/error/<family>.schema.json`,
-where the family is the code's first dotted segment. Each holds `$schema`, `$id`, `title` ("<Family> errors"), a
-`description`, and `oneOf`: that family's branches, byte-for-byte as they were, in their old relative order. The
-families appear in `error.schema.json`'s `oneOf` in the order each first appeared in the old file.
+`protocol/schemas/error/<family>.schema.json`, `$id` `https://troupe.run/protocol/error/<family>.schema.json`, where the
+family is the code's first dotted segment. Each holds `$schema`, `$id`, `title` ("<Family> errors"), a `description`,
+and `$defs/codes`, whose `oneOf` is that family's branches as they were, in their old relative order, except their
+references. Those were written relative to `protocol/` and now sit in `error/`, so each is rebased: a file reference
+gains `../` (`../lineage.schema.json#/$defs/hash`), and `#`, which meant the whole error (five branches nest one, as
+`effects.audit-failed` does), becomes `../error.schema.json`. Left as `#` it would mean the family file, which lacks the
+fields and the closed object. The families appear in `error.schema.json`'s `oneOf` in the order each first appeared in
+the old file.
 
 Why: the rule says where any new code goes without judgement (#553's `performance.elsewhere` goes in
-`performance.schema.json`), and the largest family (`config`, ~14 KB written) is far from the limit. Alternatives:
+`performance.schema.json`), and the largest family (`config`, ~18 KB written) is far from the limit. Alternatives:
 splitting into a few size-balanced files (no rule for where a code goes; files fill up again); moving each details
 schema into a `$defs` file and keeping the branches in the top file (116 branches of `$ref`s still grow the top file
 by every code, and a code's branch and its details sit apart).
+
+The branches sit in `$defs/codes`, not at the file's root, because a family file isn't a schema on its own: a
+branch only refines `code` and `details`, and the closed object and the fields come from `error.schema.json`. The
+strictness check (`tests/strictness.py`) walks every document's root by itself, where the branches would be objects
+that aren't closed; a definition it checks only where it's used, here under `error.schema.json`'s
+`unevaluatedProperties: false`. Teaching the check that a document can be only a fragment was the alternative: a
+change to every schema's check for one file's sake.
 
 `error/` rather than `errors/`, so it doesn't read as the runner contract's `runner/errors.schema.json`.
 
 ### D2. Nested `oneOf`, meaning unchanged
 
-The top level becomes `oneOf: [{"$ref": "error/<family>.schema.json"}, ...]`; each family file's `oneOf` holds its
-branches. Old: valid iff the fields hold, exactly one branch matches, and no property is left unevaluated. New: a
-family matches iff exactly one of its branches does. Every valid error has a `code` (fields require it), and only
-branches whose `const` is that code can match, all in one family (codes are unique), so exactly one family matches
-iff exactly one branch matches. In 2020-12, annotations from a passing `$ref` and a passing `oneOf` subschema reach
-`unevaluatedProperties`, so `details` is evaluated exactly when it was. An instance without `code` fails the fields
-`required` in both. So the verdicts are identical; D3 tests it rather than trusting the argument.
+The top level becomes `oneOf: [{"$ref": "error/<family>.schema.json#/$defs/codes"}, ...]`; each family's `$defs/codes`
+holds its branches in a `oneOf`. Old: valid iff the fields hold, exactly one branch matches, and no property is left
+unevaluated. New: a family matches iff exactly one of its branches does. Every valid error has a `code` (fields require
+it), and only branches whose `const` is that code can match, all in one family (codes are unique), so exactly one family
+matches iff exactly one branch matches. In 2020-12, annotations from a passing `$ref` and a passing `oneOf` subschema
+reach `unevaluatedProperties`, so `details` is evaluated exactly when it was. An instance without `code` fails the
+fields `required` in both. So the verdicts are identical; D3 tests it rather than trusting the argument.
 
 ### D3. Proving it: a flat twin, checked on every error the suite makes and on generated ones
 
 The "old" schema is the flat one: the entry point with every family's branches inlined into one `oneOf`, which is
-exactly the old file's form. At this change, the flat schema built from the family files equals main's
+exactly the old file's form, once the rebasing of D1 is undone (`../X` back to `X`, `../error.schema.json` back to
+`#`). At this change, the flat schema built from the family files equals main's
 `error.schema.json` as JSON, apart from branch order across families (checked once while applying, and its output put in
 the pull request; branch order inside a `oneOf` has no meaning).
 
@@ -69,6 +81,8 @@ Two permanent checks keep the split honest as codes are added:
 - **The protocol guard** validates each error troupe constructs in the tests against the split schema, as now, and
   also against the flat twin, and fails if the verdicts differ. A full run raises every catalogued code (the
   quality-check requirement), so this covers every code with real shapes.
+- **Named cases** with an expected verdict that both must give, including a nested error with a field errors
+  don't have (which a nested reference to the wrong file would let through).
 - **A property test** generates errors (catalogued and unknown codes, details from each code's own property names
   with arbitrary JSON values, missing and extra fields) and checks the two verdicts agree; plus named cases for each
   refusal (unknown code, no code, extra top-level field, details on a code that allows none, missing required
@@ -87,8 +101,9 @@ fail on a correct change or need updating with every one.
 - The guard's `_problems` chooses the leaves under the code's branch by (family index, branch index): the index
   after the first `oneOf` in the schema path, and the one after the next `oneOf`.
 - The runner harnesses add `sorted((SCHEMAS / "error").glob("*.schema.json"))` beside `error.schema.json`.
-- A test checks each family file holds only codes of its family, and that `error.schema.json` refers to every file
-  under `error/` and nothing else, so a new family's file can't be left out.
+- A test checks each family file holds only codes of its family, that every reference in one starts `../`, and that
+  `error.schema.json` refers to every file under `error/` and holds no branch in place, so a new family's file can't
+  be left out.
 
 ### D5. Commit type
 

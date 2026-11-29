@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/error/theatre.schema.json",
+  "title": "Theatre errors",
+  "description": "The theatre.* error codes, each with what its details hold; a code with no details schema carries none. Validate an error against error.schema.json, which refers to this file and adds the fields every error has.",
+  "$defs": {
+    "codes": {
+      "description": "One branch per theatre.* code, for error.schema.json's oneOf.",
+      "oneOf": [
+        {
+          "properties": {
+            "code": {
+              "const": "theatre.not-found"
+            },
+            "details": false
+          }
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "theatre.exists"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "theatre",
+                "directory"
+              ],
+              "properties": {
+                "theatre": {
+                  "description": "The existing theatre's root, or where troupe init was run when a .troupe that isn't a directory is in the way.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "directory": {
+                  "description": "Whether the .troupe found is a directory: false when a file of that name is in the way.",
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        }
+      ]
+    }
+  }
+}

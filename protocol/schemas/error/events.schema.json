@@ -1,0 +1,425 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/error/events.schema.json",
+  "title": "Events errors",
+  "description": "The events.* error codes, each with what its details hold; a code with no details schema carries none. Validate an error against error.schema.json, which refers to this file and adds the fields every error has.",
+  "$defs": {
+    "codes": {
+      "description": "One branch per events.* code, for error.schema.json's oneOf.",
+      "oneOf": [
+        {
+          "properties": {
+            "code": {
+              "const": "events.version-conflict"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "reason"
+              ],
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "events.stream-forked"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "stream",
+                "heads"
+              ],
+              "properties": {
+                "stream": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "heads": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "version",
+                      "file",
+                      "line"
+                    ],
+                    "properties": {
+                      "id": {
+                        "$ref": "../lineage.schema.json#/$defs/hash"
+                      },
+                      "version": {
+                        "type": "integer"
+                      },
+                      "file": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "line": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "events.settle-incomplete"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "stream",
+                "heads",
+                "leftOut",
+                "unknown"
+              ],
+              "properties": {
+                "stream": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "heads": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "../lineage.schema.json#/$defs/hash"
+                  }
+                },
+                "leftOut": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "../lineage.schema.json#/$defs/hash"
+                  }
+                },
+                "unknown": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "events.missing-parent"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "line",
+                "event",
+                "missingParent",
+                "onlyIn"
+              ],
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "event": {
+                  "$ref": "../lineage.schema.json#/$defs/hash"
+                },
+                "missingParent": {
+                  "$ref": "../lineage.schema.json#/$defs/hash"
+                },
+                "onlyIn": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "events.not-droppable"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "reason",
+                "segments"
+              ],
+              "properties": {
+                "reason": {
+                  "description": "Why: committed (in HEAD or the index), shares-segment (its segment holds other events, or an unfinished batch), parent (a later event follows one of them), unknown-event (no such event is visible on this branch), remove-failed (removing a segment failed partway).",
+                  "enum": [
+                    "committed",
+                    "shares-segment",
+                    "parent",
+                    "unknown-event",
+                    "remove-failed"
+                  ]
+                },
+                "segments": {
+                  "description": "The segments concerned: for remove-failed, the ones still there.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "event": {
+                  "description": "For parent, the later event; for unknown-event, the event not found. Absent otherwise.",
+                  "$ref": "../lineage.schema.json#/$defs/hash"
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "events.required-missing"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "missing"
+              ],
+              "properties": {
+                "missing": {
+                  "description": "The events the batch needed that aren't here, sorted.",
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "../lineage.schema.json#/$defs/hash"
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "events.malformed-record"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "line",
+                "reason"
+              ],
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "events.unknown-format"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "line",
+                "format"
+              ],
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "format": {
+                  "description": "The record's format, as JSON text.",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "events.lineage-invalid"
+            },
+            "details": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "problem"
+                  ],
+                  "properties": {
+                    "problem": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "cause",
+                    "change"
+                  ],
+                  "properties": {
+                    "cause": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "change": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "events.cause-unknown"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "cause"
+              ],
+              "properties": {
+                "cause": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "events.unknown-store"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "store",
+                "installed"
+              ],
+              "properties": {
+                "store": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "installed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "events.subscription-not-stopped"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "waitedSeconds",
+                "limitSeconds"
+              ],
+              "properties": {
+                "waitedSeconds": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "limitSeconds": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        }
+      ]
+    }
+  }
+}

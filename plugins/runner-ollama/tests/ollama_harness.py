@@ -45,6 +45,7 @@ EVENT_MAX_BYTES = 65536
 def _registry() -> Registry[Any]:
     paths = [
         SCHEMAS / "error.schema.json",
+        *sorted((SCHEMAS / "error").glob("*.schema.json")),
         SCHEMAS / "effects.schema.json",
         SCHEMAS / "runtime.schema.json",
         *sorted((SCHEMAS / "runner").glob("*.schema.json")),

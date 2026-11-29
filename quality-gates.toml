@@ -101,8 +101,6 @@ exclude = ["**/fixtures/**", "openspec/changes/archive/**", "uv.lock", "**/CHANG
 # (design D2). Each has an issue to split it. Remove an entry once its file is under block_above: the check fails on an
 # entry that's no longer needed.
 [size.allow]
-"protocol/schemas/error.schema.json" = 88064                     # troupe-run/troupe#471
-"packages/troupe/src/troupe/protocol/error.schema.json" = 88064  # troupe-run/troupe#472
 "contributing/runners.md" = 84992                                # troupe-run/troupe#473
 "packages/troupe/tests/integration/test_run_host.py" = 83968     # troupe-run/troupe#474
 "openspec/specs/runner-protocol/spec.md" = 71680                 # troupe-run/troupe#475
