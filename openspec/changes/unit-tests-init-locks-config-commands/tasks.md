@@ -17,8 +17,9 @@
 
 ## 2. troupe.platform.locks (#551)
 
-- [ ] 2.1 Add unit tests for `hold`'s wait with a stand-in lock attempt and clock (design D3), and one real
-  contention. Verify they pass and the kinds detector passes them; commit
+- [x] 2.1 Add unit tests for `hold`'s wait with a stand-in lock attempt and clock (design D3), and one real
+  contention. Verify they pass and the kinds detector passes them; commit. 20 tests
+  (`test_platform_locks_wait_unit.py`), kinds: unit
 - [ ] 2.2 With the slot granted, run mutmut on the unit tests, scoped to `troupe.platform.locks`. Verify it scores
   over 60%; record the score and survivors
 
