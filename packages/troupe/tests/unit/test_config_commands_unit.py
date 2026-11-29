@@ -6,7 +6,9 @@ The same commands against a git theatre are in integration/test_config_*.py; con
 config-keep are in test_config_commands_drop_unit.py."""
 
 import dataclasses
+import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -25,9 +27,15 @@ from troupe.core.client.session import Session
 from troupe.core.config import commands
 from troupe.core.config.changes import UNSET, Rename
 from troupe.core.config.projection import Action, Resolved
+from troupe.core.config.stream import read
 from troupe.core.config.syncing import Request, Synced, sync_config
+from troupe.core.events import EventStore
 from troupe.core.identity import Identity
 from troupe.core.notices import Notice
+from troupe.core.policy import ALLOW_MARK_MERGES_RESOLVED
+from troupe.core.policy import env_name as policy_env
+from troupe.core.settings import MARK_MERGES_RESOLVED, marking
+from troupe.core.settings import env_name as settings_env
 from troupe.core.stores import open_event_store
 from troupe_plugin_sdk.messages import Message
 
@@ -477,3 +485,178 @@ def test_config_offers_its_five_methods(theatre: Theatre) -> None:
     got = theatre.call(methods["config-get"].handler, m.ConfigGetRequest(path=EXPECT))
     assert got.value == ["out/hello.txt"]
     assert theatre.call(methods["sync"].handler, m.SyncRequest()).edits == []
+
+
+# What each command passes on (the session's send, its marking, and every notice)
+
+STORE_NOTICE = Notice(
+    "config.waiting",
+    problem="A notice the store reports.",
+    fix="Nothing to do.",
+    details={"waitedSeconds": 0.0},
+)
+FILE_NOTICE = Notice(
+    "config.waiting",
+    problem="A notice about a file the sync wrote.",
+    fix="Nothing to do.",
+    details={"waitedSeconds": 1.0},
+)
+
+
+def _announcing(monkeypatch: pytest.MonkeyPatch, seen: list[Request]) -> None:
+    """Each sync announces a wait first, as it would for a lock another command holds."""
+
+    def sync(theatre_path: Path, store: object, request: Request) -> Synced:
+        seen.append(request)
+        assert request.on_wait is not None
+        request.on_wait(theatre_path / ".troupe" / ".lock", 1.0)
+        return sync_config(theatre_path, store, request)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(commands, "sync_config", sync)
+
+
+@pytest.mark.parametrize(
+    ("method", "request_"),
+    [
+        ("config-set", set_tester()),
+        ("config-set", dataclasses.replace(set_tester(), rehearse=True)),
+        ("config-get", m.ConfigGetRequest()),
+        ("sync", m.SyncRequest()),
+    ],
+)
+def test_each_command_announces_its_wait_through_the_sessions_send(
+    theatre: Theatre, monkeypatch: pytest.MonkeyPatch, method: str, request_: Message
+) -> None:
+    seen: list[Request] = []
+    _announcing(monkeypatch, seen)
+    theatre.call(commands.methods()[method].handler, request_)
+    assert theatre.notices() == ["config.waiting"]
+    assert len(seen) == 1
+
+
+def test_sync_files_announces_its_wait_through_the_send_given(
+    theatre: Theatre, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _announcing(monkeypatch, [])
+    session = Session(theatre=theatre.path, env=theatre.env)
+    commands.sync_files(session, open_event_store(session), theatre.sent.append)
+    assert theatre.notices() == ["config.waiting"]
+
+
+def test_each_sync_marks_merges_as_the_sessions_settings_say(
+    theatre: Theatre, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[Request] = []
+    _announcing(monkeypatch, seen)
+    theatre.env |= {
+        settings_env(MARK_MERGES_RESOLVED): "true",
+        policy_env(ALLOW_MARK_MERGES_RESOLVED): "true",
+    }
+    theatre.call(commands.config_get, m.ConfigGetRequest())
+    assert seen[0].marking == marking(theatre.env)
+    assert seen[0].marking.on
+
+
+@pytest.mark.parametrize(
+    ("command", "request_"),
+    [
+        (commands.config_set, set_tester()),
+        (commands.config_get, m.ConfigGetRequest()),
+        (commands.sync_files_method, m.SyncRequest()),
+    ],
+)
+def test_each_command_reports_the_stores_notices_after_its_own(
+    theatre: Theatre,
+    monkeypatch: pytest.MonkeyPatch,
+    command: Any,  # noqa: ANN401
+    request_: Message,
+) -> None:
+    theatre.call(commands.config_set, set_tester())
+    theatre.replace("out/hello.txt", "out/a.txt")
+    monkeypatch.setattr(EventStore, "notices", lambda self: [STORE_NOTICE])
+    if command is commands.config_set:
+        request_ = m.ConfigSetRequest(operations=[operation(CHARACTER, "Hi.")])
+    result = theatre.call(command, request_)
+    assert [n.code for n in result.notices[:-1]] == ["config.hand-edit-recorded"]
+    assert result.notices[-1] == m.NoticeData.of(STORE_NOTICE)
+
+
+def test_sync_files_sends_the_stores_notices_last(
+    theatre: Theatre, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _hand_edit(theatre)
+    monkeypatch.setattr(EventStore, "notices", lambda self: [STORE_NOTICE])
+    session = Session(theatre=theatre.path, env=theatre.env)
+    commands.sync_files(session, open_event_store(session), theatre.sent.append)
+    assert theatre.notices() == ["config.hand-edit-recorded", "config.waiting"]
+
+
+@pytest.mark.parametrize("rehearse", [False, True])
+def test_the_file_notices_of_a_sync_are_reported_unless_rehearsed(
+    theatre: Theatre, monkeypatch: pytest.MonkeyPatch, rehearse: bool
+) -> None:
+    monkeypatch.setattr(commands, "file_notices", lambda synced: [FILE_NOTICE])
+    result = theatre.call(commands.sync_files_method, m.SyncRequest(rehearse=rehearse))
+    assert result.notices == ([] if rehearse else [m.NoticeData.of(FILE_NOTICE)])
+
+
+def test_a_config_sets_file_notices_follow_the_syncs_and_precede_the_stores(
+    theatre: Theatre, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    theatre.call(commands.config_set, set_tester())
+    theatre.replace("out/hello.txt", "out/a.txt")
+    monkeypatch.setattr(commands, "file_notices", lambda synced: [FILE_NOTICE])
+    monkeypatch.setattr(EventStore, "notices", lambda self: [STORE_NOTICE])
+    result = theatre.call(
+        commands.config_set, m.ConfigSetRequest(operations=[operation(CHARACTER, "Hi.")])
+    )
+    assert [n.problem for n in result.notices][1:] == [FILE_NOTICE.problem, STORE_NOTICE.problem]
+    assert result.notices[0].code == "config.hand-edit-recorded"
+
+
+# Conflicts config get shows
+
+
+def test_config_get_shows_each_conflict_with_its_changes(theatre: Theatre, tmp_path: Path) -> None:
+    theatre.call(commands.config_set, set_tester())
+    other = Theatre.__new__(Theatre)
+    other.path, other.sent, other.env = (
+        tmp_path / "other",
+        [],
+        {"TROUPE_ACTOR": "human:bea@example.com"},
+    )
+    base = theatre.file(MD).read_bytes()
+    shutil.copytree(theatre.path, other.path)
+    shutil.rmtree(other.path / ".troupe" / "local")
+    theatre.call(
+        commands.config_set, m.ConfigSetRequest(operations=[operation(CHARACTER, "Ours.")])
+    )
+    other.call(
+        commands.config_set, m.ConfigSetRequest(operations=[operation(CHARACTER, "Theirs.")])
+    )
+    for segment in (other.path / ".troupe" / "events").iterdir():
+        if not (theatre.path / ".troupe" / "events" / segment.name).exists():
+            shutil.copy(segment, theatre.path / ".troupe" / "events" / segment.name)
+    # The character file put back as it was, which is what config renders: neither side's value.
+    theatre.file(MD).write_bytes(base)
+    store = open_event_store(Session(theatre=theatre.path, env=theatre.env))
+    (expected,) = read(store).conflicts
+
+    result = theatre.call(commands.config_get, m.ConfigGetRequest(path=CHARACTER))
+
+    (conflict,) = result.conflicts
+    assert conflict.paths == [list(p) for p in expected.paths] == [CHARACTER]
+    assert conflict.rule == expected.rule
+    assert [c.change for c in conflict.changes] == [c.change for c in expected.changes]
+    assert [c.at for c in conflict.changes] == [c.at for c in expected.changes]
+    assert [c.actor.to_data() for c in conflict.changes] == [c.actor for c in expected.changes]
+    assert {c.actor.to_data()["id"] for c in conflict.changes} == {
+        "ada@example.com",
+        "bea@example.com",
+    }
+    assert [c.entries for c in conflict.changes] == [
+        [dict(e) for e in c.entries] for c in expected.changes
+    ]
+    assert sorted(e["after"] for c in conflict.changes for e in c.entries) == ["Ours.", "Theirs."]
+    assert len(result.heads) == 2
+    m.ConfigGetResult.from_data(result.to_data())  # the protocol's shape
