@@ -20,8 +20,10 @@
 - [x] 2.1 Add unit tests for `hold`'s wait with a stand-in lock attempt and clock (design D3), and one real
   contention. Verify they pass and the kinds detector passes them; commit. 20 tests
   (`test_platform_locks_wait_unit.py`), kinds: unit
-- [ ] 2.2 With the slot granted, run mutmut on the unit tests, scoped to `troupe.platform.locks`. Verify it scores
-  over 60%; record the score and survivors
+- [x] 2.2 With the slot granted, run mutmut on the unit tests, scoped to `troupe.platform.locks`. Verify it scores
+  over 60%; record the score and survivors. Measured 2026-11-29 (mutmut 3.8.1, 1 child, the memory cap nulled in
+  the clone only): 44 of 45 caught (97.8%). The one left, `announced = None` for `False`, is equivalent: `not
+  None` is `True`, as `not False` is
 
 ## 3. troupe.core.config.commands (#547)
 
