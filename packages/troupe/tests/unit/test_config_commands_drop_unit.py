@@ -102,7 +102,10 @@ def test_a_drop_names_its_segments_from_the_theatre_however_the_session_reached_
 ) -> None:
     closing = _abandon(theatre)
     link = tmp_path / "link"
-    link.symlink_to(theatre.path, target_is_directory=True)
+    try:
+        link.symlink_to(theatre.path, target_is_directory=True)
+    except OSError:  # Windows without Developer Mode or the privilege
+        pytest.skip("this platform account can't make symbolic links")
     linked = Theatre.__new__(Theatre)
     linked.path, linked.sent, linked.env = link, [], theatre.env
     for rehearse in (True, False):
