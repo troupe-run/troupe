@@ -11,7 +11,7 @@ requires-python = ">=3.12,<3.16"
 # imports nothing else of troupe's. The SDK is bare, like an adapter's dependency on troupe: the bundle pins it
 # (runner-sdk D12). With a library, this runner is troupe-run's anthropic extra, not part of the base install
 # (runner-extras design D1, D2).
-dependencies = ["troupe-plugin-sdk", "anthropic==2.8.0"]
+dependencies = ["troupe-plugin-sdk", "anthropic==2.12.0"]
 
 [project.urls]
 Homepage = "https://troupe.run"
