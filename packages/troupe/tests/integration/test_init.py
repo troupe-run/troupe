@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from ruamel.yaml import YAML
 
 from client_schemas import MESSAGES, is_valid
 from gitrepo import Repo, isolated_environment, make_repo
@@ -70,6 +71,21 @@ def _outside(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     return directory, env
 
 
+AUDITION_FILES = [
+    ".troupe/actors/lead.md",
+    ".troupe/actors/lead.yaml",
+    ".troupe/actors/reviewer.md",
+    ".troupe/actors/reviewer.yaml",
+    ".troupe/flows/review.yaml",
+]
+"""The files a Claude Code audition writes after the git files, in the order it writes them."""
+FLOW_STEPS = [
+    {"actor": "lead", "approvers": ["troupe", "director"]},
+    {"actor": "reviewer", "approvers": ["director"]},
+]
+"""The audition's flow steps as init's result names them (spec: client-protocol)."""
+
+
 # Requirement: Init makes a theatre in the current directory
 
 
@@ -86,7 +102,8 @@ def test_plain_init_makes_only_the_theatres_git_files_and_records_nothing(repo: 
     assert result["entries"] == []
     assert result["steps"] == []
     assert "change" not in result
-    assert "actor" not in result
+    assert "actors" not in result
+    assert "flow" not in result
 
 
 def test_init_in_a_subdirectory_makes_the_theatre_there(repo: Repo) -> None:
@@ -157,11 +174,13 @@ def test_inside_a_repositorys_git_directory_init_is_refused(repo: Repo) -> None:
     assert not (repo.path / ".git" / ".troupe").exists()
 
 
-# Requirement: Init with an audition defines a working example actor
+# Requirement: An audition defines working example actors and a flow
 # Requirement: An audition records one change, like any other (spec: config)
 
 
-def test_an_audition_records_one_change_for_lead_with_a_command_cause(repo: Repo) -> None:
+def test_an_audition_records_one_change_for_both_actors_and_the_flow_with_a_command_cause(
+    repo: Repo,
+) -> None:
     result = _init(repo.path, _env(repo), audition={})
     [event] = git_service(repo).history(aggregate.STREAM)
     assert event.lineage is not None
@@ -169,12 +188,18 @@ def test_an_audition_records_one_change_for_lead_with_a_command_cause(repo: Repo
     assert event.lineage["actor"] == {"kind": "human", "id": "ada@example.com", "source": "env"}
     assert event.lineage["cause"] == {"kind": "command", "id": event.lineage["change"]}
     assert result["change"] == event.lineage["change"]
-    assert result["actor"] == {"name": "lead", "runner": "claude-code"}
+    assert result["actors"] == [
+        {"name": "lead", "runner": "claude-code"},
+        {"name": "reviewer", "runner": "claude-code"},
+    ]
+    assert result["flow"] == {"name": "review", "steps": FLOW_STEPS}
     paths = {tuple(entry["path"]) for entry in result["entries"]}
-    assert ("actors", "lead", "runner") in paths
-    assert ("actors", "lead", "expect") in paths
-    assert ("actors", "lead", "character") in paths
-    assert any(path[:3] == ("actors", "lead", "options") for path in paths)
+    for actor in ("lead", "reviewer"):
+        for value in ("runner", "expect", "character", "approvers"):
+            assert ("actors", actor, value) in paths
+        assert any(path[:3] == ("actors", actor, "options") for path in paths)
+        assert any(path[:3] == ("actors", actor, "effects") for path in paths)
+    assert ("flows", "review", "steps") in paths
 
 
 def test_plain_init_records_no_config_event(repo: Repo) -> None:
@@ -186,12 +211,15 @@ def test_the_claude_code_audition_writes_its_files_as_config_set_would(repo: Rep
     result = _init(repo.path, _env(repo), audition={})
     actors = repo.path / ".troupe" / "actors"
     assert (actors / "lead.md").read_text(encoding="utf-8") == auditions.CHARACTER
+    assert (actors / "reviewer.md").read_text(encoding="utf-8") == auditions.REVIEWER_CHARACTER
     assert [f["path"] for f in result["files"]] == [
         ".troupe/.gitignore",
         ".troupe/.gitattributes",
-        ".troupe/actors/lead.md",
-        ".troupe/actors/lead.yaml",
+        *AUDITION_FILES,
     ]
+    lead = YAML(typ="safe").load((actors / "lead.yaml").read_text(encoding="utf-8"))
+    reviewer = YAML(typ="safe").load((actors / "reviewer.yaml").read_text(encoding="utf-8"))
+    assert lead == reviewer  # all but the character, which is in its own file (design D2)
     assert all(f["action"] == "write" for f in result["files"])
 
 
@@ -324,7 +352,7 @@ def test_a_warm_up_that_fails_leaves_init_succeeding_with_the_runners_problem_an
     }
     _warming(monkeypatch, {"error": error})
     result, _ = _init_watching(repo, audition={"runner": "mistralrs"})
-    assert result["actor"] == {"name": "lead", "runner": "mistralrs"}
+    assert [actor["runner"] for actor in result["actors"]] == ["mistralrs", "mistralrs"]
     (failed,) = [n for n in result["notices"] if n["code"] == "runner.warm-up-failed"]
     assert error["problem"] in failed["problem"]
     assert failed["fix"] == error["fix"]
@@ -507,7 +535,7 @@ def test_the_steps_are_commit_allow_the_local_stage_then_perform(repo: Repo) -> 
         {"kind": "allow-local-stage", "variable": ALLOW_VARIABLE, "value": "true"},
         {
             "kind": "perform",
-            "actor": "lead",
+            "name": "review",
             "runner": "claude-code",
             "direction": auditions.DIRECTION,
         },
@@ -569,10 +597,14 @@ def test_a_rehearsed_audition_reports_its_files_and_entries_and_makes_nothing(
     assert [f["path"] for f in result["files"]] == [
         ".troupe/.gitignore",
         ".troupe/.gitattributes",
-        ".troupe/actors/lead.md",
-        ".troupe/actors/lead.yaml",
+        *AUDITION_FILES,
     ]
-    assert {tuple(e["path"])[:2] for e in result["entries"]} == {("actors", "lead")}
+    assert {tuple(e["path"])[:2] for e in result["entries"]} == {
+        ("actors", "lead"),
+        ("actors", "reviewer"),
+        ("flows", "review"),
+    }
+    assert result["flow"] == {"name": "review", "steps": FLOW_STEPS}
     assert "change" not in result
     assert not (repo.path / ".troupe").exists()
     assert _tree(repo.path) == before

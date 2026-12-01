@@ -564,7 +564,7 @@ INIT_STEPS = (
     )
     | st.fixed_dictionaries({"kind": st.just("allow-local-stage"), "variable": TEXT, "value": TEXT})
     | st.fixed_dictionaries(
-        {"kind": st.just("perform"), "actor": NAMES, "runner": NAMES, "direction": TEXT}
+        {"kind": st.just("perform"), "name": NAMES, "runner": NAMES, "direction": TEXT}
     )
 )
 CASES += [
@@ -767,7 +767,24 @@ CASES += [
                 "notices": st.lists(NOTICES, max_size=2),
             },
             optional={
-                "actor": st.fixed_dictionaries({"name": NAMES, "runner": NAMES}),
+                "actors": st.lists(
+                    st.fixed_dictionaries({"name": NAMES, "runner": NAMES}), min_size=1, max_size=2
+                ),
+                "flow": st.fixed_dictionaries(
+                    {
+                        "name": NAMES,
+                        "steps": st.lists(
+                            st.fixed_dictionaries(
+                                {
+                                    "actor": NAMES,
+                                    "approvers": st.lists(NAMES, min_size=1, max_size=2),
+                                }
+                            ),
+                            min_size=1,
+                            max_size=3,
+                        ),
+                    }
+                ),
                 "change": ULIDS,
             },
         ),

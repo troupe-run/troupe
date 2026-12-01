@@ -138,7 +138,8 @@ def test_init_with_no_audition_makes_only_the_git_files(repo: Path, warm: WarmUp
     assert result == m.InitResult(
         rehearsed=False, files=GIT_FILES, entries=[], steps=[], notices=[]
     )
-    assert result.actor is None
+    assert result.actors is None
+    assert result.flow is None
     assert result.change is None
     assert _made(repo) == [".troupe", ".troupe/.gitattributes", ".troupe/.gitignore"]
     assert b"local/" in (repo / ".troupe" / ".gitignore").read_bytes()
@@ -226,22 +227,51 @@ def test_nobody_identified_is_refused_before_anything_is_made(repo: Path) -> Non
 # An audition
 
 
-def test_an_audition_records_its_actor_as_config_set_would(repo: Path, warm: WarmUp) -> None:
+SCRIPTED_ACTORS = [
+    m.InitActor(name="lead", runner="scripted"),
+    m.InitActor(name="reviewer", runner="scripted"),
+]
+FLOW = m.InitFlow(
+    name="review",
+    steps=[
+        m.InitFlowStep(actor="lead", approvers=["troupe", "director"]),
+        m.InitFlowStep(actor="reviewer", approvers=["director"]),
+    ],
+)
+
+
+def _written(reason: str) -> list[m.FileAction]:
+    return [
+        m.FileAction(path=f".troupe/{path}", action="write", reason=reason)
+        for path in ("actors/lead.yaml", "actors/reviewer.yaml", "flows/review.yaml")
+    ]
+
+
+def test_an_audition_records_its_actors_and_flow_as_config_set_would(
+    repo: Path, warm: WarmUp
+) -> None:
     result = _init(repo, "scripted", env=BEA)
     assert result.rehearsed is False
-    assert result.actor == m.InitActor(name="lead", runner="scripted")
-    assert result.files == [
-        *GIT_FILES,
-        m.FileAction(path=".troupe/actors/lead.yaml", action="write", reason="for this change"),
+    assert result.actors == SCRIPTED_ACTORS
+    assert result.flow == FLOW
+    assert result.files == [*GIT_FILES, *_written("for this change")]
+    paths = [
+        ["approvers"],
+        ["effects", "write"],
+        ["expect"],
+        ["options", "script", "steps"],
+        ["runner"],
     ]
     assert [e["path"] for e in result.entries] == [
-        ["actors", "lead", "approvers"],
-        ["actors", "lead", "effects", "write"],
-        ["actors", "lead", "expect"],
-        ["actors", "lead", "options", "script", "steps"],
-        ["actors", "lead", "runner"],
+        *(["actors", "lead", *path] for path in paths),
+        *(["actors", "reviewer", *path] for path in paths),
+        ["flows", "review", "steps"],
     ]
-    assert result.entries[-1]["after"] == "scripted"
+    assert result.entries[4]["after"] == "scripted"
+    assert result.entries[9]["after"] == "scripted"
+    steps = result.entries[-1]["after"]
+    assert isinstance(steps, list)
+    assert [step["actor"] for step in steps] == ["lead", "reviewer"]
     assert result.notices == []
     events = files_service(repo).history(aggregate.STREAM)
     assert result.change is not None
@@ -255,7 +285,7 @@ def test_an_audition_says_what_to_do_next(repo: Path) -> None:
     assert result.steps == [
         m.CommitStep(paths=[".troupe"]),
         m.AllowLocalStageStep(variable="TROUPE_POLICY_ALLOW_UNENFORCED_LOCAL_STAGE", value="true"),
-        m.PerformStep(actor="lead", runner="scripted", direction=DIRECTION, extra=None),
+        m.PerformStep(name="review", runner="scripted", direction=DIRECTION, extra=None),
     ]
 
 
@@ -274,13 +304,13 @@ def test_a_runner_in_an_extra_names_its_extra_in_the_perform_step(repo: Path) ->
     result = _init(repo, "anthropic", rehearse=True)
     perform = result.steps[-1]
     assert perform == m.PerformStep(
-        actor="lead", runner="anthropic", direction=DIRECTION, extra="anthropic"
+        name="review", runner="anthropic", direction=DIRECTION, extra="anthropic"
     )
 
 
 def test_no_runner_named_auditions_claude_code(repo: Path, warm: WarmUp) -> None:
     result = _init(repo, None)
-    assert result.actor == m.InitActor(name="lead", runner="claude-code")
+    assert [actor.runner for actor in result.actors or []] == ["claude-code", "claude-code"]
     assert [call[0] for call in warm.calls] == ["claude-code"]
 
 
@@ -290,14 +320,12 @@ def test_a_rehearsed_audition_reports_what_it_would_write_and_makes_nothing(
     sent: list[Message] = []
     result = _init(repo, "scripted", rehearse=True, sent=sent)
     assert result.rehearsed is True
-    assert result.files == [
-        *GIT_FILES,
-        m.FileAction(path=".troupe/actors/lead.yaml", action="write", reason="made by troupe init"),
-    ]
-    assert result.actor == m.InitActor(name="lead", runner="scripted")
+    assert result.files == [*GIT_FILES, *_written("made by troupe init")]
+    assert result.actors == SCRIPTED_ACTORS
+    assert result.flow == FLOW
     assert result.change is None
     assert result.notices == []
-    assert len(result.entries) == 5
+    assert len(result.entries) == 11
     assert [type(s) for s in result.steps] == [m.CommitStep, m.AllowLocalStageStep, m.PerformStep]
     assert _made(repo) == []
     assert sent == []
@@ -434,7 +462,11 @@ def test_init_records_the_audition_as_the_actor_it_identified_first(
     assert call["reason"] is None
     assert call["actor"] is not None
     assert call["actor"].id == "bea@example.com"
-    assert {tuple(op[0][:2]) for op in call["args"][1]} == {("actors", "lead")}
+    assert {tuple(op[0][:2]) for op in call["args"][1]} == {
+        ("actors", "lead"),
+        ("actors", "reviewer"),
+        ("flows", "review"),
+    }
 
 
 # The client protocol
@@ -446,5 +478,8 @@ def test_init_is_the_one_method_init_offers(repo: Path) -> None:
     assert methods["init"].request is m.InitRequest
     sent: list[Message] = []
     result = _init(repo, "mistralrs", handler=methods["init"].handler, sent=sent)
-    assert result.actor == m.InitActor(name="lead", runner="mistralrs")
+    assert result.actors == [
+        m.InitActor(name="lead", runner="mistralrs"),
+        m.InitActor(name="reviewer", runner="mistralrs"),
+    ]
     assert sent == [m.NoticeUpdate(notice=m.NoticeData.of(warming("mistralrs")))]

@@ -27,12 +27,13 @@ phrase the steps for its own users.
 
 ### Requirement: Init's result names the actors and the flow it defined
 An `init` result for an audition SHALL name each actor it defined, with its runner, in the flow's order, and the flow,
-with its name and its steps' actors in order. A result with no audition SHALL name neither.
+with its name and its steps in order, each with its actor and the approvers its gate tries. A result with no audition
+SHALL name neither.
 
 #### Scenario: An audition's result
 - **WHEN** an `init` request with an audition on the `scripted` runner succeeds, or is rehearsed
 - **THEN** its result's `actors` are `lead` and `reviewer`, each with runner `scripted`, and its `flow` is `review`
-  with the steps `lead`, `reviewer`
+  with the steps `lead` (approvers `troupe`, `director`), then `reviewer` (approvers `director`)
 
 #### Scenario: Plain init names none
 - **WHEN** an `init` request with no audition succeeds

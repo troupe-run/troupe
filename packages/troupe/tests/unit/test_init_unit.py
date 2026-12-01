@@ -20,12 +20,12 @@ def test_the_anthropic_audition_model_is_claude_haiku_5_5() -> None:
 
 
 def test_the_scripted_init_event_reports_the_installed_runners_version() -> None:
-    lead = auditions.audition("scripted").actor
-    init_event = lead["options"]["script"]["steps"][0]["event"]
-    assert init_event["runner"] == {
-        "name": "scripted",
-        "version": version("troupe-runner-scripted"),
-    }
+    for actor in auditions.audition("scripted").actors.values():
+        init_event = actor["options"]["script"]["steps"][0]["event"]
+        assert init_event["runner"] == {
+            "name": "scripted",
+            "version": version("troupe-runner-scripted"),
+        }
 
 
 # Requirement: The audition's config is valid; every runner has one (design D6)
@@ -35,7 +35,10 @@ def test_the_scripted_init_event_reports_the_installed_runners_version() -> None
 def test_every_runner_troupe_knows_has_an_audition_whose_config_is_valid(runner: str) -> None:
     chosen = auditions.audition(runner)
     assert chosen.runner == runner
-    check(apply({}, change({}, chosen.operations())))
+    after = apply({}, change({}, chosen.operations()))
+    check(after)  # the actor and flow schemas, effects and the flow rules
+    assert sorted(after["actors"]) == ["lead", "reviewer"]
+    assert sorted(after["flows"]) == ["review"]
 
 
 def test_no_runner_named_means_claude_code() -> None:
@@ -47,4 +50,60 @@ def test_no_runner_named_means_claude_code() -> None:
 
 @pytest.mark.parametrize("runner", sorted(interim.RUNNERS))
 def test_every_auditions_actor_waits_at_a_gate_for_director(runner: str) -> None:
-    assert auditions.audition(runner).actor["approvers"] == ["director"]
+    actors = auditions.audition(runner).actors
+    assert list(actors) == ["lead", "reviewer"]
+    assert [actor["approvers"] for actor in actors.values()] == [["director"], ["director"]]
+
+
+# Requirement: The audition defines a review flow (spec: config; audition-flow design D1, D4)
+
+
+@pytest.mark.parametrize("runner", sorted(interim.RUNNERS))
+def test_every_auditions_flow_lets_lead_through_and_waits_for_director_at_reviewer(
+    runner: str,
+) -> None:
+    assert auditions.audition(runner).steps == (
+        {"actor": "lead", "approvers": ["troupe", "director"]},
+        {
+            "actor": "reviewer",
+            "direction": auditions.REVIEWER_DIRECTION,
+            "approvers": ["director"],
+        },
+    )
+
+
+def test_the_flow_is_one_operation_setting_its_steps() -> None:
+    operations = auditions.audition("scripted").operations()
+    flows = [(path, value) for path, value in operations if path[0] == "flows"]
+    assert flows == [(("flows", "review", "steps"), list(auditions.audition("scripted").steps))]
+
+
+# Requirement: Each runner's audition has a reviewer like its lead (spec: config; design D2)
+
+
+@pytest.mark.parametrize("runner", sorted(set(interim.RUNNERS) - {"scripted"}))
+def test_every_runners_reviewer_is_its_lead_but_for_the_reviewers_character(runner: str) -> None:
+    actors = auditions.audition(runner).actors
+    lead, reviewer = actors["lead"], actors["reviewer"]
+    assert {**lead, "character": auditions.REVIEWER_CHARACTER} == reviewer
+    assert lead["character"] == auditions.CHARACTER
+    assert auditions.REVIEWER_CHARACTER.strip()
+    assert auditions.REVIEWER_CHARACTER != auditions.CHARACTER
+
+
+# Requirement: The scripted reviewer rewrites the lead's file (spec: config; design D3)
+
+
+def test_the_scripted_reviewer_rewrites_leads_file_with_other_content() -> None:
+    actors = auditions.audition("scripted").actors
+    writes = [actor["options"]["script"]["steps"][1]["writeFile"] for actor in actors.values()]
+    assert writes == [
+        {"path": auditions.FILE, "content": auditions.SCRIPTED_CONTENT},
+        {"path": auditions.FILE, "content": auditions.SCRIPTED_REVIEWED_CONTENT},
+    ]
+    assert auditions.SCRIPTED_REVIEWED_CONTENT != auditions.SCRIPTED_CONTENT
+    reviewer = actors["reviewer"]
+    assert reviewer["effects"] == {"write": [auditions.FILE]}
+    assert reviewer["expect"] == [auditions.FILE]
+    assert "character" not in reviewer
+    assert "workspace" not in reviewer

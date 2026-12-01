@@ -24,7 +24,7 @@ approvers: [troupe, director]
 - **`director`** is held by whoever runs troupe in the theatre. When the gate reaches it, the run waits for you.
 
 An actor that sets no approvers gets `troupe`, then `director`. `approvers: [director]` makes every run wait for you,
-as the [first run](../opening-night/first-performance.md)'s example actor does. A list must end with `director`,
+as the [first run](../opening-night/first-performance.md)'s example actors do. A list must end with `director`,
 so work never waits with nobody asked, and `troupe` can come only first. An actor that works in the theatre
 (`workspace: theatre`) has no gate: its work lands as it's made.
 

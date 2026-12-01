@@ -78,16 +78,26 @@ def test_init_where_a_theatre_is_exits_1_naming_it(repo: Repo) -> None:
     assert str(repo.path) in err
 
 
-# Requirement: Init with an audition defines a working example actor
+# Requirement: An audition defines working example actors and a flow
 
 
-def test_an_audition_names_the_actor_its_runner_and_both_files(repo: Repo) -> None:
+DEFINED = (
+    "Defined the actors lead and reviewer, with the {} runner, and the flow review: lead, then "
+    "reviewer."
+)
+
+
+def test_an_audition_names_the_actors_their_runner_the_flow_and_every_file(repo: Repo) -> None:
     code, out, _ = cli("init", "--audition")
     assert code == ExitCode.OK
-    assert "Defined the actor lead, with the claude-code runner." in out
-    assert "wrote .troupe/actors/lead.yaml" in out
-    assert "wrote .troupe/actors/lead.md" in out
-    assert "Its character, the prompt it runs with, is .troupe/actors/lead.md." in out
+    assert DEFINED.format("claude-code") in out
+    for path in ("lead.yaml", "lead.md", "reviewer.yaml", "reviewer.md"):
+        assert f"wrote .troupe/actors/{path}" in out
+    assert "wrote .troupe/flows/review.yaml" in out
+    assert (
+        "Their characters, the prompts they run with, are .troupe/actors/lead.md and "
+        ".troupe/actors/reviewer.md." in out
+    )
     code, out, _ = cli("config", "get", "actors.lead.runner")
     assert code == ExitCode.OK
     assert out.strip() == "claude-code"
@@ -97,7 +107,7 @@ def test_an_audition_says_to_change_the_character_by_editing_its_file(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _, out, _ = cli("init", "--audition")
-    assert "To change it, edit that file" in out
+    assert "To change one, edit its file" in out
     assert "config set" not in out.split("Next:")[0]
     lead = repo.path / ".troupe" / "actors" / "lead.md"
     lead.write_bytes(b"You are terse.\n")  # write_text writes CRLF on Windows
@@ -131,9 +141,16 @@ def test_the_steps_are_commit_then_the_policy_variable_then_perform(repo: Repo) 
         else f"export {ALLOW_VARIABLE}=true"
     )
     assert numbered[1] == f"2. {allow}"
-    perform = shlex.join(["troupe", "perform", "lead", "--direction", auditions.DIRECTION])
+    perform = shlex.join(["troupe", "perform", "review", "--direction", auditions.DIRECTION])
     assert numbered[2] == f"3. {perform}"
     assert "   # Claude Code must be installed and logged in." in lines
+    notes = " ".join(lines[lines.index(numbered[2]) + 1 :])
+    for named in ("lead, then reviewer", "troupe passes lead's work on", "reviewer's work waits"):
+        assert named in notes
+    for command in ("troupe diff", "troupe approve", "troupe reject"):
+        assert command in notes
+    assert "troupe accept" not in notes
+    assert "   # troupe perform lead runs lead alone." in lines
 
 
 def _allow_step(out: str) -> list[str]:
@@ -181,15 +198,16 @@ def test_no_policy_step_when_policy_already_allows_the_local_stage(
     numbered = [line for line in _next(out) if line[:1].isdigit()]
     assert len(numbered) == 2
     assert numbered[0] == "1. git add .troupe"
-    assert numbered[1].startswith("2. troupe perform lead --direction ")
+    assert numbered[1].startswith("2. troupe perform review --direction ")
     assert ALLOW_VARIABLE not in out
 
 
 def test_the_scripted_audition_says_nothing_of_claude_code_or_a_character(repo: Repo) -> None:
     _, out, _ = cli("init", "--audition", "--runner", "scripted")
-    assert "Defined the actor lead, with the scripted runner." in out
+    assert DEFINED.format("scripted") in out
     assert "Claude Code must be" not in out
     assert "lead.md" not in out
+    assert "reviewer.md" not in out
 
 
 def test_the_ollama_audition_says_ollama_must_run_names_ollama_pull_and_its_extra(
@@ -199,7 +217,7 @@ def test_the_ollama_audition_says_ollama_must_run_names_ollama_pull_and_its_extr
     # runner in an extra names the extra".
     code, out, _ = cli("init", "--audition", "--runner", "ollama")
     assert code == ExitCode.OK
-    assert "Defined the actor lead, with the ollama runner." in out
+    assert DEFINED.format("ollama") in out
     lines = _next(out)
     assert (
         f"   # Ollama must be running, with its model pulled: ollama pull {OLLAMA_MODEL}" in lines
@@ -250,7 +268,7 @@ def test_the_mistralrs_audition_says_where_the_model_comes_from_and_names_the_ex
     # init prints for it" (in-process-runner design D10, D4).
     code, out, err = cli("init", "--audition", "--runner", "mistralrs")
     assert code == ExitCode.OK, err
-    assert "Defined the actor lead, with the mistralrs runner." in out
+    assert DEFINED.format("mistralrs") in out
     lines = "\n".join(_next(out))
     assert "TROUPE_RUNTIME_MISTRALRS_MODEL" in lines
     assert "--managed-python" in lines
@@ -266,11 +284,11 @@ def test_the_openai_audition_says_which_key_to_set_that_a_run_costs_money_and_it
     # Spec: config, "What init prints for it"; cli, "The OpenAI runner".
     code, out, _ = cli("init", "--audition", "--runner", "openai")
     assert code == ExitCode.OK
-    assert "Defined the actor lead, with the openai runner." in out
+    assert DEFINED.format("openai") in out
     lines = _next(out)
     assert (
         "   # Set OPENAI_API_KEY to your API key for the openai runtime. A run costs money, "
-        "and stops once it has used the actor's budget of 100,000 tokens." in lines
+        "and each run stops once it has used its actor's budget of 100,000 tokens." in lines
     )
     assert any("troupe-run[openai]" in line for line in lines)
     assert "Claude Code must be" not in out
@@ -287,11 +305,11 @@ def test_the_anthropic_audition_says_which_key_to_set_that_a_run_costs_money_and
     monkeypatch.delenv("TROUPE_RUNTIME_ANTHROPIC_CREDENTIAL_ENV", raising=False)
     code, out, err = cli("init", "--audition", "--runner", "anthropic")
     assert code == ExitCode.OK, err
-    assert "Defined the actor lead, with the anthropic runner." in out
+    assert DEFINED.format("anthropic") in out
     lines = _next(out)
     assert (
         "   # Set ANTHROPIC_API_KEY to your API key for the anthropic runtime. A run costs money, "
-        "and stops once it has used the actor's budget of 100,000 tokens." in lines
+        "and each run stops once it has used its actor's budget of 100,000 tokens." in lines
     )
     assert any("troupe-run[anthropic]" in line for line in lines)
     lead = (repo.path / ".troupe" / "actors" / "lead.yaml").read_text(encoding="utf-8")
@@ -358,10 +376,12 @@ def test_a_rehearsal_exits_3_and_leaves_the_directory_byte_for_byte_unchanged(
     assert _tree(repo.path) == before
 
 
-def test_a_rehearsed_audition_shows_the_actor_files_it_would_write(repo: Repo) -> None:
+def test_a_rehearsed_audition_shows_the_actor_and_flow_files_it_would_write(repo: Repo) -> None:
     _, out, _ = cli("init", "--audition", "--rehearse")
     assert "would write .troupe/actors/lead.yaml" in out
-    assert "Would define the actor lead, with the claude-code runner." in out
+    assert "would write .troupe/actors/reviewer.yaml" in out
+    assert "would write .troupe/flows/review.yaml" in out
+    assert "Would define the actors lead and reviewer, with the claude-code runner" in out
     assert "Rehearsal: nothing was made, written or recorded." in out
 
 
@@ -394,7 +414,7 @@ def _git(repo: Repo, *args: str) -> None:
     )
 
 
-def test_the_printed_steps_of_a_scripted_audition_give_a_run_that_succeeds_and_waits_offline(
+def test_the_printed_steps_of_a_scripted_audition_perform_the_flow_to_reviewers_gate_offline(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     code, out, _ = cli("init", "--audition", "--runner", "scripted")
@@ -415,13 +435,49 @@ def test_the_printed_steps_of_a_scripted_audition_give_a_run_that_succeeds_and_w
         variable, value = allow.removeprefix("export ").split("=")
         monkeypatch.setenv(variable, value)
     argv = shlex.split(perform)
-    assert argv[:2] == ["troupe", "perform"]
+    assert argv[:3] == ["troupe", "perform", "review"]
     code, out, err = cli(*argv[1:])
-    # It wrote its file, and waits at its gate for director (spec: cli, "Init prints the next
-    # steps for its audition").
+    # lead runs and troupe lets its work through; reviewer runs and waits at its gate for
+    # director (spec: cli, "Init prints the next steps for its audition").
     assert code == ExitCode.WAITING, err
-    assert out.strip().endswith("succeeded")
+    assert "step 1/2 lead" in err
+    assert "step 2/2 reviewer" in err
     assert "waits at its gate for director" in err
+    performance = out.split()[1].removesuffix(":")
+    assert out.strip().endswith("succeeded")
+    assert not (repo.path / auditions.FILE).exists()
+    code, _, err = cli("approve", performance[:8])
+    assert code == ExitCode.OK, err
+    landed = (repo.path / auditions.FILE).read_bytes()
+    assert landed == auditions.SCRIPTED_REVIEWED_CONTENT.encode()
+    code, out, _ = cli("status", performance[:8])
+    assert code == ExitCode.OK
+    assert out.splitlines()[0].endswith("review  completed")
+
+
+def test_the_flow_can_be_rehearsed_once_a_scripted_auditions_theatre_is_committed(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Spec: cli, "An audition defines working example actors and a flow".
+    code, _, err = cli("init", "--audition", "--runner", "scripted")
+    assert code == ExitCode.OK, err
+    _git(repo, "add", ".troupe")
+    _git(repo, "commit", "-m", "Add a troupe theatre")
+    monkeypatch.setenv(ALLOW_VARIABLE, "true")
+    before = _tree(repo.path)
+    code, out, err = cli("perform", "review", "--rehearse")
+    assert code == ExitCode.WOULD_CHANGE, err
+    # Each step's block names its actor, then its approvers and where they came from: the step.
+    # An exact line each, so the reviewer step's approvers falling back to its actor's fails here.
+    lines = out.splitlines()
+    assert "    approvers: troupe, director (step)" in lines
+    assert "    approvers: director (step)" in lines
+    lead = next(n for n, line in enumerate(lines) if "lead" in line and "would" in line)
+    reviewer = next(n for n, line in enumerate(lines) if "reviewer" in line and "would" in line)
+    assert lead < reviewer
+    assert "    approvers: troupe, director (step)" in lines[lead:reviewer]
+    assert "    approvers: director (step)" in lines[reviewer:]
+    assert _tree(repo.path) == before
 
 
 def test_the_printed_steps_of_an_ollama_audition_give_a_successful_run_with_a_stand_in(
@@ -433,7 +489,8 @@ def test_the_printed_steps_of_an_ollama_audition_give_a_successful_run_with_a_st
     fake = ollama_stand_in._fake()
     model = {"capabilities": ["completion", "tools"]}
     server = fake.FakeOllama(
-        [fake.final("Nothing to change.")], fake.Settings(models={OLLAMA_MODEL: model})
+        [fake.final("Nothing to change."), fake.final("Nothing to review.")],
+        fake.Settings(models={OLLAMA_MODEL: model}),
     ).start()
     try:
         code, out, _ = cli("init", "--audition", "--runner", "ollama")
@@ -454,9 +511,10 @@ def test_the_printed_steps_of_an_ollama_audition_give_a_successful_run_with_a_st
             variable, value = allow.removeprefix("export ").split("=")
             monkeypatch.setenv(variable, value)
         code, out, err = cli(*shlex.split(perform)[1:])
+        # Neither step changed anything, so no gate is reached and the flow completes.
         assert code == ExitCode.OK, err
         assert out.strip().endswith("succeeded")
-        assert server.chats()[0]["model"] == OLLAMA_MODEL
+        assert [chat["model"] for chat in server.chats()] == [OLLAMA_MODEL, OLLAMA_MODEL]
     finally:
         server.stop()
 
@@ -479,7 +537,7 @@ def test_an_audition_on_a_runner_in_an_extra_names_the_extra_in_the_perform_step
     code, out, err = cli("init", "--audition", "--runner", "example")
     assert code == 0, err
     lines = _next(out)
-    perform = next(n for n, line in enumerate(lines) if "troupe perform lead" in line)
+    perform = next(n for n, line in enumerate(lines) if "troupe perform review" in line)
     notes = lines[perform + 1 :]
     assert any("troupe-run[example]" in line and INSTALL_PAGE in line for line in notes), notes
 

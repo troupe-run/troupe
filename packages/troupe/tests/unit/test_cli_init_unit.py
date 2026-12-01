@@ -29,8 +29,18 @@ BARE_FILES = [
     {"path": ".troupe/.gitignore", "action": "write", "reason": "for this change"},
     {"path": ".troupe/.gitattributes", "action": "write", "reason": "for this change"},
 ]
-CHARACTER = {"path": ".troupe/actors/lead.md", "action": "write", "reason": "for this change"}
-ACTOR_FILE = {"path": ".troupe/actors/lead.yaml", "action": "write", "reason": "for this change"}
+
+
+def _file(path: str) -> dict[str, str]:
+    return {"path": f".troupe/{path}", "action": "write", "reason": "for this change"}
+
+
+CHARACTERS = [_file("actors/lead.md"), _file("actors/reviewer.md")]
+CONFIG_FILES = [
+    _file("actors/lead.yaml"),
+    _file("actors/reviewer.yaml"),
+    _file("flows/review.yaml"),
+]
 CHANGE = "01M8B9B0ARS08HDZ44K6PPNT8C"
 WARMED_UP = {
     "code": "runner.warmed-up",
@@ -55,10 +65,31 @@ ALLOW_NOTE = (
     "   # troupe runs an actor on your machine only when policy allows it. Run this line now, and "
     "add it once to ~/.zshrc or ~/.bashrc: it then applies to every theatre you run."
 )
-PERFORM_LINE = f"3. troupe perform lead --direction '{DIRECTION}'"
+PERFORM_LINE = f"3. troupe perform review --direction '{DIRECTION}'"
+FLOW_NOTES = [
+    "   # The flow review runs lead, then reviewer, each in its own worktree on the work before "
+    "it. At its gates, troupe passes lead's work on when it applies cleanly, and reviewer's work "
+    "waits for you: see the flow's work with troupe diff, then keep it with troupe approve, or "
+    "throw it away with troupe reject.",
+    "   # troupe perform lead runs lead alone.",
+]
 WORKTREE_NOTE = (
     "   # The run works in its own worktree, and waits at its gate for you: see what it did with "
     "troupe diff, then keep it with troupe approve, or throw it away with troupe reject."
+)
+"""The perform step's note when the result names no flow to perform."""
+
+
+STEPS: list[dict[str, Any]] = [
+    {"actor": "lead", "approvers": ["troupe", "director"]},
+    {"actor": "reviewer", "approvers": ["director"]},
+]
+"""The audition's flow steps as the result names them, approvers included."""
+
+CHARACTERS_LINE = (
+    "Their characters, the prompts they run with, are .troupe/actors/lead.md and "
+    ".troupe/actors/reviewer.md. To change one, edit its file: troupe records your edit with the "
+    "next command."
 )
 
 
@@ -74,11 +105,12 @@ def _audition(
     extra: str | None = None,
     rehearsed: bool = False,
     character: bool = True,
+    flow: bool = True,
     notices: tuple[dict[str, Any], ...] = (),
 ) -> InitResult:
     perform: dict[str, Any] = {
         "kind": "perform",
-        "actor": "lead",
+        "name": "review" if flow else "lead",
         "runner": runner,
         "direction": DIRECTION,
     }
@@ -86,12 +118,14 @@ def _audition(
         perform["extra"] = extra
     data: dict[str, Any] = {
         "rehearsed": rehearsed,
-        "files": [*BARE_FILES, *([CHARACTER] if character else []), ACTOR_FILE],
+        "files": [*BARE_FILES, *(CHARACTERS if character else []), *CONFIG_FILES],
         "entries": [*entries, {"path": ["actors", "lead", "runner"], "after": runner}],
         "steps": [COMMIT, ALLOW, perform],
         "notices": list(notices),
-        "actor": {"name": "lead", "runner": runner},
+        "actors": [{"name": "lead", "runner": runner}, {"name": "reviewer", "runner": runner}],
     }
+    if flow:
+        data["flow"] = {"name": "review", "steps": STEPS}
     return InitResult.from_data(data if rehearsed else {**data, "change": CHANGE})
 
 
@@ -132,7 +166,7 @@ def test_runner_without_audition_is_refused_before_the_core_is_called(core: Stan
     ran = core.run("init", "--runner", "ollama")
     assert ran.code == ExitCode.USAGE
     assert ran.err == [
-        "troupe: troupe init: --runner names the example actor's runner, so it needs --audition.",
+        "troupe: troupe init: --runner names the example actors' runner, so it needs --audition.",
         "  fix: Add --audition, or leave out --runner. Run `troupe init --help` to see the "
         "options.",
     ]
@@ -187,11 +221,14 @@ def test_an_audition_with_claude_code_prints_each_step_to_copy_with_its_notes(
             ".troupe/.gitignore",
             ".troupe/.gitattributes",
             ".troupe/actors/lead.md",
+            ".troupe/actors/reviewer.md",
             ".troupe/actors/lead.yaml",
+            ".troupe/actors/reviewer.yaml",
+            ".troupe/flows/review.yaml",
         ),
-        "Defined the actor lead, with the claude-code runner.",
-        "Its character, the prompt it runs with, is .troupe/actors/lead.md. To change it, edit "
-        "that file: troupe records your edit with the next command.",
+        "Defined the actors lead and reviewer, with the claude-code runner, and the flow review: "
+        "lead, then reviewer.",
+        CHARACTERS_LINE,
         "",
         "Next:",
         *COMMIT_LINES,
@@ -199,7 +236,7 @@ def test_an_audition_with_claude_code_prints_each_step_to_copy_with_its_notes(
         ALLOW_NOTE,
         PERFORM_LINE,
         "   # Claude Code must be installed and logged in.",
-        WORKTREE_NOTE,
+        *FLOW_NOTES,
     ]
 
 
@@ -225,36 +262,44 @@ def test_a_rehearsed_audition_names_the_actor_and_its_character_but_no_steps(
     assert core.requests == [("init", {"audition": {}, "rehearse": True})]
     assert ran.code == ExitCode.WOULD_CHANGE
     assert ran.out[-3:] == [
-        "Would define the actor lead, with the claude-code runner.",
-        "Its character, the prompt it runs with, is .troupe/actors/lead.md. To change it, edit "
-        "that file: troupe records your edit with the next command.",
+        "Would define the actors lead and reviewer, with the claude-code runner, and the flow "
+        "review: lead, then reviewer.",
+        CHARACTERS_LINE,
         "Rehearsal: nothing was made, written or recorded.",
     ]
     assert ran.out[1] == "  would write .troupe/.gitignore"
 
 
-def test_an_actor_with_no_character_file_gets_no_line_about_one(core: StandIn) -> None:
+def test_actors_with_no_character_file_get_no_line_about_one(core: StandIn) -> None:
     core.reply("init", _audition("scripted", [], character=False))
     ran = core.run("init", "--audition", "--runner", "scripted")
     assert core.requests == [("init", {"audition": {"runner": "scripted"}})]
-    assert ran.out[4:7] == [
-        "Defined the actor lead, with the scripted runner.",
+    assert ran.out[6:9] == [
+        "Defined the actors lead and reviewer, with the scripted runner, and the flow review: "
+        "lead, then reviewer.",
         "",
         "Next:",
     ]
-    assert ran.out[-2:] == [PERFORM_LINE, WORKTREE_NOTE]
+    assert ran.out[-3:] == [PERFORM_LINE, *FLOW_NOTES]
+
+
+def test_a_result_naming_no_flow_says_the_run_waits_at_its_own_gate(core: StandIn) -> None:
+    core.reply("init", _audition("scripted", [], character=False, flow=False))
+    ran = core.run("init", "--audition", "--runner", "scripted")
+    assert "Defined the actors lead and reviewer, with the scripted runner." in ran.out
+    assert ran.out[-2:] == [f"3. troupe perform lead --direction '{DIRECTION}'", WORKTREE_NOTE]
 
 
 def test_ollama_names_the_model_to_pull_and_the_extra_to_install(core: StandIn) -> None:
     model = [{"path": ["actors", "lead", "model"], "after": "qwen3.5:4b"}]
     core.reply("init", _audition("ollama", model, extra="ollama"))
     ran = core.run("init", "--audition", "--runner", "ollama")
-    assert ran.out[-4:] == [
+    assert ran.out[-5:] == [
         PERFORM_LINE,
         "   # Ollama must be running, with its model pulled: ollama pull qwen3.5:4b",
         "   # The ollama runner comes with troupe-run[ollama]: whoever runs this theatre "
         "elsewhere installs it with the command at https://troupe.run/docs/opening-night/install/.",
-        WORKTREE_NOTE,
+        *FLOW_NOTES,
     ]
 
 
@@ -262,7 +307,7 @@ def test_ollama_with_no_model_set_says_to_pull_the_actors_model(core: StandIn) -
     another = [{"path": ["actors", "other", "model"], "after": "qwen3.5:4b"}]
     core.reply("init", _audition("ollama", another))
     ran = core.run("init", "--audition", "--runner", "ollama")
-    assert ran.out[-2] == "   # Ollama must be running, with the actor's model pulled."
+    assert ran.out[-3] == "   # Ollama must be running, with the actor's model pulled."
 
 
 def test_mistralrs_says_how_to_set_its_model_and_shows_its_notices(core: StandIn) -> None:
@@ -278,7 +323,7 @@ def test_mistralrs_says_how_to_set_its_model_and_shows_its_notices(core: StandIn
         f"troupe: {WARMED_UP['problem']}",
         "  fix: Nothing to do.",
     ]
-    assert ran.out[-3] == (
+    assert ran.out[-4] == (
         "   # Set TROUPE_RUNTIME_MISTRALRS_MODEL to the absolute path of a GGUF model file that "
         "can call tools, such as Qwen3-0.6B's. The model runs inside the runner, on this machine. "
         "On macOS, install troupe on a uv-managed Python (uv tool install --managed-python ...)."
@@ -297,16 +342,16 @@ def test_a_paid_runner_names_its_key_and_its_token_budget(
 ) -> None:
     core.reply("init", _audition(runner, _paid(runner, model), extra=runner))
     ran = core.run("init", "--audition", "--runner", runner)
-    assert ran.out[-3] == (
+    assert ran.out[-4] == (
         f"   # Set {variable} to your API key for the {runner} runtime. A run costs money, and "
-        "stops once it has used the actor's budget of 100,000 tokens."
+        "each run stops once it has used its actor's budget of 100,000 tokens."
     )
 
 
 def test_a_paid_runner_with_no_token_budget_just_says_a_run_costs_money(core: StandIn) -> None:
     core.reply("init", _audition("anthropic", _paid("anthropic", "m", tokens=None)))
     ran = core.run("init", "--audition", "--runner", "anthropic")
-    assert ran.out[-2] == (
+    assert ran.out[-3] == (
         "   # Set ANTHROPIC_API_KEY to your API key for the anthropic runtime. A run costs money."
     )
 
@@ -314,20 +359,20 @@ def test_a_paid_runner_with_no_token_budget_just_says_a_run_costs_money(core: St
 def test_a_paid_runner_whose_budget_isnt_a_whole_number_names_no_budget(core: StandIn) -> None:
     core.reply("init", _audition("anthropic", _paid("anthropic", "m", tokens="lots")))
     ran = core.run("init", "--audition", "--runner", "anthropic")
-    assert ran.out[-2].endswith("runtime. A run costs money.")
+    assert ran.out[-3].endswith("runtime. A run costs money.")
 
 
 def test_a_paid_runner_on_a_runtime_troupe_doesnt_build_in_names_no_key(core: StandIn) -> None:
     entries = [{"path": ["actors", "lead", "runtime"], "after": "my-proxy"}]
     core.reply("init", _audition("openai", entries))
     ran = core.run("init", "--audition", "--runner", "openai")
-    assert ran.out[-2] == "   # A run costs money."
+    assert ran.out[-3] == "   # A run costs money."
 
 
 def test_a_paid_runner_with_no_runtime_set_names_no_key(core: StandIn) -> None:
     core.reply("init", _audition("openai", []))
     ran = core.run("init", "--audition", "--runner", "openai")
-    assert ran.out[-2] == "   # A run costs money."
+    assert ran.out[-3] == "   # A run costs money."
 
 
 def test_the_key_variable_named_by_the_runtimes_override_is_the_one_to_set(
@@ -336,7 +381,7 @@ def test_the_key_variable_named_by_the_runtimes_override_is_the_one_to_set(
     monkeypatch.setenv("TROUPE_RUNTIME_ANTHROPIC_CREDENTIAL_ENV", "MY_KEY")
     core.reply("init", _audition("anthropic", _paid("anthropic", "m")))
     ran = core.run("init", "--audition", "--runner", "anthropic")
-    assert ran.out[-2].startswith(
+    assert ran.out[-3].startswith(
         "   # Set MY_KEY to your API key for the anthropic runtime. A run costs money"
     )
 
@@ -347,7 +392,7 @@ def test_an_override_that_isnt_a_variables_name_is_named_but_its_value_never_sho
     monkeypatch.setenv("TROUPE_RUNTIME_ANTHROPIC_CREDENTIAL_ENV", "sk-ant-secret value")
     core.reply("init", _audition("anthropic", _paid("anthropic", "m", tokens=None)))
     ran = core.run("init", "--audition", "--runner", "anthropic")
-    assert ran.out[-2] == (
+    assert ran.out[-3] == (
         "   # TROUPE_RUNTIME_ANTHROPIC_CREDENTIAL_ENV isn't the name of a variable, so a run will "
         "be refused: set it to the name of the variable that holds your key, not the key, or "
         "unset it. A run costs money."
@@ -361,7 +406,7 @@ def test_an_empty_override_falls_back_to_the_built_in_key(
     monkeypatch.setenv("TROUPE_RUNTIME_OPENAI_CREDENTIAL_ENV", "")
     core.reply("init", _audition("openai", _paid("openai", "m", tokens=None)))
     ran = core.run("init", "--audition", "--runner", "openai")
-    assert ran.out[-2] == (
+    assert ran.out[-3] == (
         "   # Set OPENAI_API_KEY to your API key for the openai runtime. A run costs money."
     )
 
@@ -395,3 +440,46 @@ def test_ctrl_c_during_init_asks_the_core_to_cancel_and_prints_nothing_more(
     assert core.calls[0].session.cancel.requested
     assert ran.code == ExitCode.OK
     assert ran.stderr == ""
+
+
+# The perform step's note says what the result's flow does, gate by gate: nothing is assumed about
+# a step the result doesn't describe (review of #594, finding 2).
+
+
+def test_a_one_step_flow_is_described_as_one_run_waiting_for_you() -> None:
+    flow = {"name": "solo", "steps": [{"actor": "lead", "approvers": ["director"]}]}
+    assert init_cli._flow_notes(flow, "solo") == [
+        "The flow solo runs lead, in its own worktree. At its gates, lead's work waits for you: "
+        "see the flow's work with troupe diff, then keep it with troupe approve, or throw it away "
+        "with troupe reject.",
+        "troupe perform lead runs lead alone.",
+    ]
+
+
+def test_an_earlier_step_that_waits_for_a_person_is_not_said_to_be_passed_on() -> None:
+    flow = {
+        "name": "review",
+        "steps": [
+            {"actor": "lead", "approvers": ["director"]},
+            {"actor": "reviewer", "approvers": ["director"]},
+        ],
+    }
+    (note, _) = init_cli._flow_notes(flow, "review")
+    assert "troupe passes" not in note
+    assert "At its gates, lead's work waits for you, and reviewer's work waits for you:" in note
+
+
+def test_a_flow_whose_every_gate_troupe_tries_first_names_no_answer_to_give() -> None:
+    flow = {
+        "name": "review",
+        "steps": [
+            {"actor": "lead", "approvers": ["troupe", "director"]},
+            {"actor": "reviewer", "approvers": ["troupe", "director"]},
+        ],
+    }
+    (note, _) = init_cli._flow_notes(flow, "review")
+    assert note.endswith(
+        "troupe passes lead and reviewer's work on when it applies cleanly. troupe diff shows "
+        "the flow's work."
+    )
+    assert "troupe approve" not in note

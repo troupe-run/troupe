@@ -249,11 +249,20 @@ def test_the_runtimes_page_gives_the_shortest_key_as_the_code_does() -> None:
 # Requirement: The first run answers its gate and says how to drop the wait (spec: user-docs)
 
 
-def test_the_first_runs_keep_section_approves_names_reject_and_gives_no_accept() -> None:
+def test_the_first_runs_keep_section_approves_the_flow_names_reject_and_gives_no_accept() -> None:
     text = section(PAGE, "Keep it, or not")
-    assert sh_lines(text) == ["troupe diff <run>", "troupe approve <run>"]
-    assert "`troupe reject <run>`" in text
+    assert sh_lines(text) == ["troupe diff <performance>", "troupe approve <performance>"]
+    assert "`troupe reject <performance>`" in text
     assert "troupe accept" not in text
+
+
+def test_the_first_run_says_a_flow_runs_and_not_that_flows_come_later() -> None:
+    # Spec: user-docs, "The first run follows the flow and reads its lineage".
+    text = (DOCS / PAGE).read_text(encoding="utf-8")
+    opening = " ".join(text.split("\n## ", 1)[0].split())
+    assert "Your first one runs a small [flow]" in opening
+    assert "comes later" not in opening
+    assert "aren't built" not in text
 
 
 def test_the_first_run_says_clean_work_is_kept_without_asking_and_how_to_drop_the_wait() -> None:

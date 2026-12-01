@@ -45,16 +45,20 @@ wrong or unclear, and say what you checked." It doesn't name `AUDITION.md`, beca
 direction decides what `lead` changes. It's a constant in `troupe.core.audition`.
 
 **D5. The `init` protocol names actors and the flow (BREAKING, pre-1.0).** `InitResult.actor` becomes `actors`
-(a list of `InitActor`, in the flow's order) and gains `flow` (`InitFlow`: `name`, `steps` as actor names).
+(a list of `InitActor`, in the flow's order) and gains `flow` (`InitFlow`: `name`, and `steps`, each an `actor` and
+the `approvers` its gate tries). The steps carry their approvers so a surface can say what each gate does from the
+result, rather than assume troupe passes the earlier steps on (deep review of #594, finding 2).
 `PerformStep.actor` becomes `name`, what `troupe perform` is given, here `review`. Keeping `actor` and adding fields
 beside it would leave a field naming one actor of two. The CLI looks up the runner's values (model, runtime,
 `maxTotalTokens`) for its notes from the first actor in `actors`, since both share them.
 
 **D6. Init's text.** It prints "Defined the actors lead and reviewer, with the <runner> runner, and the flow review:
 lead, then reviewer.", one character line per character file written, and the perform step
-`troupe perform review --direction "<audition DIRECTION>"`. The perform note says lead runs first and troupe passes its
-work on, then reviewer's work waits at its gate for you, with `troupe diff`, `troupe approve` and `troupe reject`, and
-that `troupe perform lead` runs lead alone.
+`troupe perform review --direction "<audition DIRECTION>"`. The perform note says what each gate does, from the
+result's step approvers: troupe passes on the work of a step whose approvers start with `troupe`, and the work of any
+other step waits for the role first named (`you` for `director`), with `troupe diff`, `troupe approve` and
+`troupe reject` when any step waits. A one-step flow reads as one run. It ends saying `troupe perform lead` runs lead
+alone.
 
 **D7. The page.** Order: audition, character, commit, allow, perform the flow, changes the run won't see, follow it
 (`troupe status`, `troupe logs <performance> --follow`), look at the work (`troupe diff <performance>`), answer the gate

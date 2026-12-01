@@ -91,6 +91,9 @@ def test_a_run_whose_actor_kept_its_name_shows_the_name_alone(repo: Repo) -> Non
 
 def test_a_run_whose_actor_was_removed_since_shows_the_name_alone(repo: Repo) -> None:
     run = _performed()
+    # The audition's flow names lead, so it goes first: removing an actor a flow uses is refused.
+    code, _, err = cli("config", "unset", "flows.review")
+    assert code == ExitCode.OK, err
     code, _, err = cli("config", "unset", "actors.lead")
     assert code == ExitCode.OK, err
     code, out, _ = cli("logs", run)
@@ -106,7 +109,9 @@ def test_performing_the_old_name_is_refused_naming_the_new_one(repo: Repo) -> No
     cli("config", "mv", "actors.lead", "actors.star")
     code, _, err = cli("perform", "lead", "--direction", "Write the file.")
     assert code != ExitCode.OK
-    assert "Config has no actor or flow named 'lead' (actors: star; flows: none yet)." in err
+    assert (
+        "Config has no actor or flow named 'lead' (actors: reviewer, star; flows: review)." in err
+    )
     assert "fix: lead was renamed star: troupe perform star." in err
 
 
@@ -126,7 +131,9 @@ def test_performing_a_flows_old_name_is_refused_naming_the_new_one(repo: Repo) -
     assert code == ExitCode.OK, err
     code, _, err = cli("perform", "review", "--direction", "Write the file.")
     assert code != ExitCode.OK
-    assert "Config has no actor or flow named 'review' (actors: lead; flows: check)." in err
+    assert (
+        "Config has no actor or flow named 'review' (actors: lead, reviewer; flows: check)." in err
+    )
     assert "fix: review was renamed check: troupe perform check." in err
 
 

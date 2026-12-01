@@ -45,6 +45,9 @@ def _changes(repo: Repo) -> list[dict[str, object]]:
 def test_config_by_hand_from_init_to_sync(repo: Repo) -> None:
     code, _, err = cli("init", "--audition", "--runner", "scripted")
     assert code == ExitCode.OK, err
+    # A flow's step can't work in place, so the audition's flow goes before lead is moved there.
+    code, _, err = cli("config", "unset", "flows.review")
+    assert code == ExitCode.OK, err
     repo.commit_all("Add a troupe theatre")
     yaml_text = (repo.path / LEAD_YAML).read_text("utf-8")
     (repo.path / LEAD_YAML).write_text(
@@ -59,11 +62,11 @@ def test_config_by_hand_from_init_to_sync(repo: Repo) -> None:
     code, _, err = cli("perform", "lead", "--rehearse")
     assert code == ExitCode.WOULD_CHANGE, err
     assert "would record" in err
-    assert len(_changes(repo)) == 1  # the audition's: a rehearsal records nothing
+    assert len(_changes(repo)) == 2  # the audition's and the unset: a rehearsal records nothing
 
     code, _, err = cli("config", "set", "actors.lead.onContextFull=compact")
     assert code == ExitCode.OK, err
-    audition, *edits, person = _changes(repo)
+    audition, _unset, *edits, person = _changes(repo)
     assert sorted(e["lineage"]["vcs"]["source"]["path"] for e in edits) == [  # type: ignore[index]
         str(LEAD_MD).replace("\\", "/"),
         str(LEAD_YAML).replace("\\", "/"),
@@ -82,7 +85,7 @@ def test_config_by_hand_from_init_to_sync(repo: Repo) -> None:
     assert out == "Nothing to do: the config files are what config says.\n"
     code, _, err = cli("sync", "--rehearse")
     assert code == ExitCode.OK, err
-    assert len(_changes(repo)) == 1 + len(edits) + 1
+    assert len(_changes(repo)) == 2 + len(edits) + 1
     assert audition["lineage"]["actor"]["kind"] == "human"  # type: ignore[index]
 
 
@@ -106,12 +109,15 @@ def test_an_actor_moved_with_git_mv_is_renamed_end_to_end(repo: Repo) -> None:
     assert len(changes) == before + 1
     entries = changes[-1]["changes"]
     assert isinstance(entries, list)
-    [entry] = entries
+    # The rename carries into the audition's flow step that names lead, in the same change.
+    [entry, step] = entries
     assert {key: entry[key] for key in ("path", "renamedFrom")} == {
         "path": ["actors", "star"],
         "renamedFrom": ["actors", "lead"],
     }
     assert "after" not in entry
+    assert step["path"] == ["flows", "review", "steps"]
+    assert [s["actor"] for s in step["after"]] == ["star", "reviewer"]
     code, out, _ = cli("config", "get", "actors.star.character")
     assert code == ExitCode.OK
     assert out.startswith("You are terse.\n")

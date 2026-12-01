@@ -964,6 +964,22 @@ class InitActor(Message):
 
 
 @dataclass(frozen=True)
+class InitFlowStep(Message):
+    """One step of the example flow: its actor, and the approvers its gate tries, in order."""
+
+    actor: str = json_field("actor", pattern=ACTOR_NAME)
+    approvers: list[str] = json_field("approvers", min_items=1)
+
+
+@dataclass(frozen=True)
+class InitFlow(Message):
+    """The example flow an audition defined: its name and its steps, in order."""
+
+    name: str = json_field("name", pattern=ACTOR_NAME)
+    steps: list[InitFlowStep] = json_field("steps", min_items=1)
+
+
+@dataclass(frozen=True)
 class CommitStep(Tagged):
     """Commit these theatre-relative paths, since a run works from the latest commit."""
 
@@ -982,10 +998,10 @@ class AllowLocalStageStep(Tagged):
 
 @dataclass(frozen=True)
 class PerformStep(Tagged):
-    """Perform the example actor with this direction."""
+    """Perform the example flow (or actor), by its name, with this direction."""
 
     TYPE: ClassVar[str | None] = "perform"
-    actor: str = json_field("actor", pattern=ACTOR_NAME)
+    name: str = json_field("name", pattern=ACTOR_NAME)
     runner: str = json_field("runner", pattern=ACTOR_NAME)
     direction: str = json_field("direction", min_length=1)
     extra: str | None = json_field("extra", min_length=1, default=None)
@@ -1002,7 +1018,9 @@ class InitResult(Message):
     entries: list[dict[str, object]] = json_field("entries")
     steps: list[InitStep] = json_field("steps")
     notices: list[NoticeData] = json_field("notices")
-    actor: InitActor | None = json_field("actor", default=None)
+    actors: list[InitActor] | None = json_field("actors", default=None, min_items=1)
+    """The actors an audition defined, in its flow's order; None without an audition."""
+    flow: InitFlow | None = json_field("flow", default=None)
     change: str | None = json_field("change", default=None, pattern=ULID)
 
 

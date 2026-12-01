@@ -21,8 +21,8 @@ A command finds its theatre by looking for a `.troupe/` directory, from where yo
 there's a theatre already, here or above, and it refuses outside a git repository, naming `git init` (see below).
 Add `--rehearse` to see what it would make, and make nothing.
 
-`troupe init --audition` also defines a working example actor, `lead`, that runs Claude Code, and prints what to run
-next. `--runner` gives it another runner: `anthropic`, `claude-code`, `mistralrs`, `ollama`, `openai` or `scripted`,
+`troupe init --audition` also defines working example actors, `lead` and `reviewer`, that run Claude Code, and a
+flow, `review`, that runs them in turn, and prints what to run next. `--runner` gives them another runner: `anthropic`, `claude-code`, `mistralrs`, `ollama`, `openai` or `scripted`,
 which runs offline with no account. A runner that comes as an [extra](install.md#runners-that-come-as-extras) has to
 be installed first: `troupe init` refuses with `runner.not-installed`, naming the extra. For `mistralrs`, it also
 prepares the runner's engine once, so the first run starts quickly, and says how that went. [Your first
@@ -51,12 +51,13 @@ something. Reading never changes your history.
   .gitattributes     keeps git from changing troupe's files' line endings
   actors/            each actor's config, written from config: lead.yaml, and lead.md for its character
   events/            your theatre's history: commit it
+  flows/             each flow's config, written from config: review.yaml
   local/             this clone's own state, never committed
   runtimes/          each runtime config defines, written from config: <name>.yaml
 ```
 
-`actors/` is there once an actor is defined, which `troupe init --audition` does, and `runtimes/` once a runtime
-is. The history in `events/` is
+`actors/` is there once an actor is defined, and `flows/` once a flow is, which `troupe init --audition` does
+both of, and `runtimes/` once a runtime is. The history in `events/` is
 append-only text, one event per line, so two people's history merges in git without conflicts.
 [Theatres](../the-company/theatres.md) says more about what lives here.
 

@@ -35,7 +35,7 @@ def find_theatre(start: Path) -> Path:
         problem=f"There's no troupe theatre here: no {THEATRE_DIR} directory in this directory "
         "or any directory above it.",
         fix="Run troupe inside a project that has a theatre, or make one at your project's root "
-        "with troupe init (troupe init --audition adds a working example actor).",
+        "with troupe init (troupe init --audition adds a working example flow).",
         path=str(start.absolute()),
     )
 

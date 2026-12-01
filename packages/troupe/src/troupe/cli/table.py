@@ -22,10 +22,11 @@ def _configure_init(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--audition",
         action="store_true",
-        help="also define a working example actor, lead (Claude Code unless --runner says)",
+        help="also define working example actors, lead and reviewer, and a flow, review (Claude "
+        "Code unless --runner says)",
     )
     parser.add_argument(
-        "--runner", help="the example actor's runner, such as scripted (only with --audition)"
+        "--runner", help="the example actors' runner, such as scripted (only with --audition)"
     )
     parser.add_argument(
         "--rehearse",
@@ -43,7 +44,7 @@ def _run_init(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> 
 INIT_COMMANDS: tuple[Command, ...] = (
     Command(
         "init",
-        "Make a theatre here, and with --audition, a working example actor.",
+        "Make a theatre here, and with --audition, a working example flow.",
         _configure_init,
         _run_init,
     ),
