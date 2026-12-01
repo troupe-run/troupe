@@ -1,6 +1,6 @@
 """The handlers of a person's commands on a performance: approve, reject, accept, discard and
 diff, each run through the decider primitive over the flow decider (spec: commands, flows;
-actor-sequences design D10; Decision troupe#562).
+actor-sequences design D12; Decision troupe#562).
 
 Each reads the performance and its runs (``read_state``), runs the checks only this clone can make
 (``checks``: something drives it here; it's going on in another clone), decides with
@@ -39,7 +39,6 @@ from troupe.core.runs import flow
 from troupe.core.runs.backends import PERFORM_PID_FILE, Backends, lease_dir
 from troupe.core.runs.changes import conflict_error, not_removed, settle_lock, sweep_worktrees
 from troupe.core.runs.flow import FlowState, Local, Ref
-from troupe.core.runs.performance import Performance
 from troupe.core.runs.projections import RunView
 from troupe.core.runs.queries import (
     _went_on_here,
@@ -47,6 +46,7 @@ from troupe.core.runs.queries import (
     performance_driven,
     performance_running,
     performance_runs,
+    read_performance,
     read_runs,
     record_went_on,
     resolve_ref,
@@ -83,14 +83,14 @@ def read_state(
     else:
         mine = list(runs)
     first = min(mine, key=flow.step_of)
-    # Only its home records a performance's end, so its stream never forks; if the store finds
-    # one anyway, loading refuses it with its own error (owner, 2026-11-30, #124).
-    loaded = store.load(UUID(performance))
-    if not isinstance(loaded, Performance):
+    # Read as status reads it: one ended differently on more than one branch is split, holding
+    # every end (#553 review r3, R3-1; owner, 2026-11-30).
+    view = read_performance(store, performance)
+    if view is None:
         # Its runs are here and its start isn't: refused, never read as something it may not be
         # (owner: a missing input is an error, not a fall-through).
-        raise _start_missing(performance, [view.run_id for view in mine])
-    steps, outcome = len(loaded.steps), loaded.outcome
+        raise _start_missing(performance, [run.run_id for run in mine])
+    steps, outcome = view.steps, view.outcome
     latest = max(mine, key=flow.step_of)
     pids = frozenset(
         view.run_id
@@ -110,11 +110,9 @@ def read_state(
             view.run_id for view in mine if worktree_path(theatre, view.run_id).exists()
         ),
     )
-    state = flow.fold(performance, steps, outcome, mine, local)
+    ends = tuple(end.to_data(theatre) for end in view.ends)
+    state = flow.fold(performance, steps, outcome, mine, local, ends=ends)
     return state, local
-
-
-SETTLES = ("Run.ChangesAccepted", "Run.ChangesDiscarded", "Run.ChangesRejected")
 
 
 def _made_elsewhere(
@@ -168,7 +166,12 @@ def driven_check(ref: Ref, command: str) -> Check[FlowState, Local]:
 
 
 def performance_elsewhere(
-    performance: str, *, fault: bool = False, ended: str | None = None, diff: bool = True
+    performance: str,
+    *,
+    fault: bool = False,
+    ended: str | None = None,
+    diff: bool = True,
+    split: bool = False,
 ) -> TroupeError:
     short = performance[:8]
     if fault:
@@ -186,6 +189,13 @@ def performance_elsewhere(
         fix = (
             f"It has ended ({ended}): nothing more is done with it here. If the clone that ran "
             f"it still exists, troupe discard {short} there removes any worktrees it left."
+        )
+    elif split:
+        # Open but split: its home can only discard it (#553 review r5, R5-4).
+        fix = (
+            f"It's split across branches: troupe discard {short} there, in the clone that ran "
+            "it, is all that can be done with it. If that clone is gone, nothing needs doing: it "
+            "stays unfinished elsewhere (troupe#571)."
         )
     else:
         # A clone that's gone needs nothing done: its performance stays unfinished elsewhere,
@@ -210,7 +220,11 @@ def home_check(command: str) -> Check[FlowState, Local]:
     def check(state: FlowState, local: Local, *, held: bool) -> Refusal | None:
         if local.home:
             return None
-        return Refusal.of(performance_elsewhere(state.performance, ended=state.outcome))
+        return Refusal.of(
+            performance_elsewhere(
+                state.performance, ended=state.outcome, split=state.phase == "split"
+            )
+        )
 
     return check
 
@@ -304,8 +318,12 @@ class Effects:
             case "apply":
                 return list(self.apply(str(arguments["run"]), str(arguments["diff"])))
             case "remove":
+                # What was removed, relative to the theatre; None when nothing was left (#553
+                # review r5, R5-2).
+                path = worktree_path(self.theatre, str(arguments["run"]))
+                there = path.exists()
                 remove_worktree(self.store.vcs, self.theatre, str(arguments["run"]), self.announce)
-                return None
+                return path.relative_to(self.theatre).as_posix() if there else None
             case "sweep":
                 sweep_worktrees(
                     self.store,
@@ -387,6 +405,27 @@ def _claim(
     return claim
 
 
+def _discarded(
+    result: Mapping[str, Any],
+    removed: Callable[[str], str | None],
+    notices: list[m.NoticeData],
+    *,
+    rehearsed: bool = False,
+) -> m.DiscardResult:
+    """discard's result: the run it names, the worktree removed with it, and, when it settled
+    more than one run, every run and the worktree removed with each (#553 review r6, R6-3)."""
+    run = str(result["run"])
+    runs = [str(other) for other in result.get("runs", (run,))]
+    every = (
+        [m.DiscardedRun(run=other, worktree=removed(other)) for other in runs]
+        if len(runs) > 1
+        else None
+    )
+    return m.DiscardResult(
+        run=run, worktree=removed(run), rehearsed=rehearsed, notices=notices, discarded=every
+    )
+
+
 def settle(
     request: m.AcceptRequest | m.DiscardRequest,
     session: Session,
@@ -423,12 +462,7 @@ def settle(
                 rehearsed=False,
                 notices=effects.notices,
             )
-        return m.DiscardResult(
-            run=str(result["run"]),
-            worktree=str(result["worktree"]),
-            rehearsed=False,
-            notices=effects.notices,
-        )
+        return _discarded(result, lambda run: results.get(f"removed:{run}"), effects.notices)
 
     def rehearsed(state: FlowState, decided: Allowed) -> m.AcceptResult | m.DiscardResult:
         result = decided.result or {}
@@ -441,12 +475,12 @@ def settle(
             return m.AcceptResult(
                 run=str(result["run"]), files=list(files), rehearsed=True, notices=[]
             )
-        return m.DiscardResult(
-            run=str(result["run"]),
-            worktree=str(result["worktree"]),
-            rehearsed=True,
-            notices=[],
-        )
+
+        def there(run: str) -> str | None:
+            path = worktree_path(theatre, run)
+            return path.relative_to(theatre).as_posix() if path.exists() else None
+
+        return _discarded(result, there, [], rehearsed=True)
 
     handler: Handler[FlowState, Local, m.AcceptResult | m.DiscardResult] = Handler(
         read=lambda: read_state(store, theatre, ref.performance),

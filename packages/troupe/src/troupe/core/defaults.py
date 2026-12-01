@@ -167,7 +167,8 @@ ARTIFACT_STORE = "local"
 # contributing/runs.md lists them.
 
 STATUS_RUNS_LIMIT = 20
-"""How many runs status lists, newest first, when the request doesn't say."""
+"""How many performances status lists, newest first, every run of each, when the request doesn't
+say."""
 
 LOGS_LEASE_CHECK_SECONDS = 1.0
 """How often logs --follow checks that the run it follows is still running, so a perform that dies

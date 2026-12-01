@@ -172,6 +172,39 @@ def test_rejecting_a_flow_removes_a_worktree_an_earlier_step_left(repo: Repo) ->
         assert not worktree_path(repo.path, run_id).exists()
 
 
+def _noop_then_writer(made: Harness, approvers: list[str] | None = None) -> m.RunSummary:
+    actor(made, "noop", INIT, OK)
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
+    last: dict[str, Any] = {"actor": "writer"}
+    if approvers is not None:
+        last["approvers"] = approvers
+    flow(made, "f", [{"actor": "noop"}, last])
+    return run_flow(made, "f")
+
+
+def test_a_step_that_changed_nothing_leaves_no_worktree_once_the_flow_lands(repo: Repo) -> None:
+    # #553 review r15, S1: its work went on (state none), so the settle that ends the flow tries
+    # its stuck worktree again, as the notice said it would.
+    made, _ = _first_removal_fails(repo)
+    last = _noop_then_writer(made)
+    first, second = runs_of(made, last.performance_id)
+    assert last.changes is not None
+    assert last.changes.state == "accepted"
+    for run_id in (first, second):
+        assert not worktree_path(repo.path, run_id).exists()
+
+
+def test_rejecting_removes_a_worktree_a_step_that_changed_nothing_left(repo: Repo) -> None:
+    made, _ = _first_removal_fails(repo)
+    waiting = _noop_then_writer(made, ["director"])
+    first, second = runs_of(made, waiting.performance_id)
+    assert worktree_path(repo.path, first).exists()  # its removal failed
+    request = m.RejectRequest.from_data({"run": waiting.performance_id, "reason": "no"})
+    settle(made, gate.reject, request)
+    for run_id in (first, second):
+        assert not worktree_path(repo.path, run_id).exists()
+
+
 @pytest.mark.skipif(
     sys.platform == "win32" or os.geteuid() == 0,
     reason="a read-only directory stands in for a file in use, which only POSIX non-root keeps",

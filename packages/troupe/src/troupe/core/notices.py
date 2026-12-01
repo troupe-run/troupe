@@ -27,6 +27,8 @@ CODES: dict[str, str] = {
     "run.interrupted": "A run has no recorded end, and the perform that ran it has stopped.",
     "run.unfinished-elsewhere": "A run started in another clone has no recorded end here.",
     "run.scratch-not-removed": "A run's scratch directory couldn't be removed when it ended.",
+    "performance.split": "A performance's history isn't one line: branches that each carried "
+    "it on were merged, and troupe picks none of what they left.",
     # Warming a runner's engine (in-process-runner design D4). contributing/runners.md lists them.
     "runner.warming-up": "A runner's engine is being prepared outside any run, which can take a "
     "while.",

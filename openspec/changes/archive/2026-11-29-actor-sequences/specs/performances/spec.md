@@ -116,7 +116,7 @@ waiting at a gate, 4 when its work waits at one, 130 when `cancelled`, and 1 oth
 ### Requirement: A performance is answered and settled only in its home
 A performance's home SHALL be the clone or worktree where its step 1 ran, proven by the pid perform wrote into that
 run's lease. Anywhere else, approve, reject, accept, discard and diff SHALL be refused with `performance.elsewhere`,
-before anything is decided. In its home, a flow holding progress recorded elsewhere SHALL let only discard through.
+before anything is decided. In its home, a flow holding progress recorded elsewhere SHALL let only discard and diff through.
 
 #### Scenario: Another clone answers
 - **WHEN** a flow waits at its gate in clone A, and a person in clone B, which pulled its events, runs `troupe approve
@@ -140,14 +140,58 @@ known gap (troupe#571).
 - **THEN** it is refused with `performance.elsewhere`, whose fix says that if the clone that ran it is gone nothing
   needs doing, and nothing is recorded
 
-### Requirement: A forked performance is refused, never settled
-Since only its home records a performance's end, its stream SHALL never fork. One found forked SHALL be refused with
-`events.stream-forked`, by status and by every command naming it, and nothing SHALL settle it.
+### Requirement: A performance whose history isn't one line is split
+A performance SHALL be one line only when it has at most one end, its steps ran 1 to k with one run each, every open
+run below the latest step ended changing nothing, and its latest run, if open, is one its outcome leaves: any when it
+hasn't ended, none when `rejected`, one with an end changing nothing when `completed`, and one with an end pending,
+changing nothing or uncaptured when `failed` or `cancelled`. Any other performance SHALL be split.
 
-#### Scenario: A forked performance
-- **WHEN** a performance's stream holds two ends recorded on two branches, and both lines are merged
-- **THEN** `troupe status` and every command naming it are refused with `events.stream-forked`, and nothing is
-  recorded
+#### Scenario: Pending work beside a reject
+- **WHEN** a flow's last step is left pending on one branch, it's rejected at step 1's gate on another, and the
+  branches are merged
+- **THEN** it's split, and accept is refused with `performance.split`
+
+### Requirement: Status says what a split performance's branches left
+Status SHALL show a split performance as split, saying what each branch left, such as "rejected on one; step 2 waiting
+on two", and a run with no end as this clone reads it, with the notice `performance.split`. It SHALL list none of its
+cues. Outside its home, it SHALL say only discard works, and only there.
+
+#### Scenario: Rejected on one branch, completed on another
+- **WHEN** a flow waits at its gate in its home, a person rejects it on one branch and approves it on another, where
+  it completes, and the branches are merged
+- **THEN** `troupe status` shows it split, with the outcome `split` and both ends, each with its branch, and the
+  notice `performance.split`, and every other performance reads as before
+
+#### Scenario: A later gate waiting on one branch
+- **WHEN** a flow is rejected at step 1's gate on one branch and approved on another, where step 2 then waits at its
+  gate, and the branches are merged
+- **THEN** `troupe status` shows it split, `rejected; step 2 waiting on one`, and lists no cue for it
+
+### Requirement: troupe picks none of what a split performance's branches left
+approve, reject and accept naming a split performance SHALL be refused with `performance.split`. diff SHALL show a
+run, and the performance's work only when a single run holds any. discard SHALL settle every run left open, one event
+each, ending the performance `rejected` when nothing had ended it, and recording nothing on it otherwise; it SHALL
+let a run with no end through unless it's running here, and name every run it settles with the worktree it removed.
+
+#### Scenario: Two steps waiting
+- **WHEN** a flow's step 1 is approved on two branches, so each has a step 2 waiting at its gate, and the branches are
+  merged
+- **THEN** approve and reject are refused with `performance.split`, and discard settles both step 2s and ends the
+  performance `rejected`
+
+#### Scenario: Work left on two branches
+- **WHEN** a flow's step 2 failed with its work pending on each of two branches, and the branches are merged
+- **THEN** accept is refused with `performance.split`, `troupe discard <performance>` settles both runs, recording
+  nothing on the performance, and a second discard is refused with `performance.split`
+
+### Requirement: The sweep never removes a run's worktree that isn't settled
+When a command removes a performance's remaining worktrees, it SHALL leave the worktree of every run whose changes
+aren't settled once the command has recorded, whether settled by this command or before. A run's settle lock SHALL
+be kept outside its lease, so taking it never changes how the run reads.
+
+#### Scenario: A run the command didn't settle
+- **WHEN** a command that settles one run of a performance finds another run whose changes are still open
+- **THEN** that run's worktree is left in place
 
 
 ## REMOVED Requirements

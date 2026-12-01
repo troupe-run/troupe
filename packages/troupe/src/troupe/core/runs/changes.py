@@ -27,16 +27,16 @@ from troupe.core.events import Approval, Command, EventStore
 from troupe.core.events.lineage import timestamp
 from troupe.core.notices import Notice
 from troupe.core.runs.aggregate import Run
-from troupe.core.runs.backends import Backends, lease_dir
+from troupe.core.runs.backends import Backends
 from troupe.core.runs.flow import built_on_earlier as built_on_earlier
 from troupe.core.runs.flow import landing as landing
-from troupe.core.runs.performance import Outcome, Performance
 from troupe.core.runs.projections import RunView
 from troupe.core.runs.queries import (
     performance_runs,
     read_runs,
     resolve_ref,
 )
+from troupe.core.stores import local_dir
 from troupe.core.workspaces import remove_worktree, worktree_path
 
 if TYPE_CHECKING:
@@ -83,7 +83,10 @@ async def diff(
 
 
 def settle_lock(theatre: Path, run_id: str) -> Path:
-    path = lease_dir(theatre, run_id) / "settle"
+    """The lock a run is settled under. Outside its lease directory, whose presence alone says a
+    perform held the run here: taking the lock never changes how the run reads (#553 review r5,
+    R5-2)."""
+    path = local_dir(theatre) / "settle" / run_id
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -97,20 +100,15 @@ def record_settling(
     performance: str,
     command: Command | None = None,
     approved_as: str | None = None,
-    ends: Outcome | None = None,
-    ends_if_open: Outcome | None = None,
     also: Sequence[tuple[str, Callable[[Run], None]]] = (),
 ) -> None:
     """Record what ``settle`` does to the run, as ``command`` (a person's command, through
     cli, by default), naming the run's ``performance`` in its lineage. With ``approved_as``, the
     run's events carry one approval in that role, by the command's own actor (spec: lineage,
-    "Approvals come only from a gate"). With ``ends``, the performance's end, with that outcome, is
-    recorded in the same batch, by the same command, with no approval (performances design D3).
-    With ``ends_if_open``, the same, but only when the performance has no end yet: a person's
-    accept or discard settles a run whose perform stopped before troupe's turn at its gate, and
-    nothing more will happen in its performance (owner, 2026-11-28, on the review of #545).
-    ``also``: other runs of the performance settled in the same batch, by the same command, with
-    no approval."""
+    "Approvals come only from a gate"). ``also``: other runs of the performance settled in the
+    same batch, by the same command, with no approval. It never ends a performance: only the
+    flow decider's emits do, so every way of ending one is checked against what one line leaves
+    open (#553 review r6, R6-4)."""
     run = store.load(UUID(run_id))
     if not isinstance(run, Run):
         raise TypeError(f"run {run_id}'s stream doesn't hold a run")
@@ -131,20 +129,9 @@ def record_settling(
             raise TypeError(f"run {other_id}'s stream doesn't hold a run")
         other_settle(other)
         others.extend(other.collect_events())
-    over: list[Any] = []
-    if ends is not None or ends_if_open is not None:
-        loaded = store.load(UUID(performance))
-        if not isinstance(loaded, Performance):
-            raise TypeError(f"performance {performance}'s stream doesn't hold a performance")
-        if ends is not None:
-            loaded.end(ends)
-        elif ends_if_open is not None and loaded.outcome is None:
-            loaded.end(ends_if_open)
-        over = list(loaded.collect_events())
     store.record_with_lineages(
-        [*settled, *others, *over],
-        [command.lineage(approvals=approvals)] * len(settled)
-        + [command.lineage()] * (len(others) + len(over)),
+        [*settled, *others],
+        [command.lineage(approvals=approvals)] * len(settled) + [command.lineage()] * len(others),
     )
 
 
@@ -196,9 +183,23 @@ def sweep_worktrees(
     """Remove every worktree ``performance`` made that's still there, but those in ``skip``,
     each failure a workspace.not-removed notice: a flow that ends leaves none behind, though a
     removal failed when the next step was built on one, or perform stopped right after (flows
-    spec, "A stopped flow stops whole"; #553 deep review pass 9, N9-2)."""
-    for run_id in performance_runs(performance, read_runs(store)):
+    spec, "A stopped flow stops whole"; #553 deep review pass 9, N9-2). It runs after the
+    command's record, so a run whose changes aren't settled by then, by this command or before,
+    keeps its worktree: never removed with no event saying so, unless a later step took its
+    work on (#553 reviews r4, r15; owner, 2026-11-30)."""
+    runs = read_runs(store)
+    mine = performance_runs(performance, runs)
+    # A run that changed nothing (none) is done with once a later step took its work on, as a
+    # settled one is: only a failed removal left its worktree (#553 review r15, S1). No line's
+    # held run is reached: every sweep skips its command's own settle set.
+    taken_on = {
+        str((runs[run_id].started or {}).get("workspace", {}).get("builtOn")) for run_id in mine
+    }
+    for run_id in mine:
         if run_id in skip or not worktree_path(theatre, run_id).exists():
+            continue
+        state = (runs[run_id].changes() or {}).get("state")
+        if not (state in SETTLED or (state == "none" and run_id in taken_on)):
             continue
         try:
             remove_worktree(store.vcs, theatre, run_id, announce)

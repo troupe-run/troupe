@@ -198,8 +198,9 @@ answer with who gave it, in which role, the reason and when.
   reason ada gave
 
 ### Requirement: Status lists every open cue
-`status` without a run SHALL list every run with an open cue, whatever the limit on runs listed, each with its actor,
-the role the cue is for and when it was raised, before the runs. When no cue is open, it SHALL list none.
+`status` without a run SHALL list every run with an open cue that can be answered here, whatever the limit on runs
+listed, each with its actor, the role the cue is for and when it was raised, before the runs. A cue of a performance
+whose home is elsewhere SHALL NOT be listed: only its home answers it. When no cue is open, it SHALL list none.
 
 #### Scenario: A waiting run beyond the limit
 - **WHEN** a run waiting for `director` is older than the last 20 runs, and a person runs `troupe status`
@@ -208,6 +209,10 @@ the role the cue is for and when it was raised, before the runs. When no cue is 
 #### Scenario: Nothing waiting
 - **WHEN** no run has an open cue
 - **THEN** `troupe status` lists no open cues
+
+#### Scenario: A cue whose home is elsewhere
+- **WHEN** a flow waits at its gate in clone A, and a person in clone B, which pulled its events, runs `troupe status`
+- **THEN** no open cue is listed for it, and the flow shows as `unfinished elsewhere`
 
 ### Requirement: Logs show a run's gate after its events
 `logs` SHALL return a run's gate steps after its events and notices, in the order they were recorded: a pass, a cue,

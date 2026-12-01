@@ -331,10 +331,8 @@ def test_accept_applies_the_diff_records_it_and_removes_the_worktree(theatre: Th
     assert accepted.lineage["actor"]["id"] == actor.id
     assert "approvals" not in accepted.lineage or accepted.lineage["approvals"] == []
     assert not list(worktree_path(theatre.path, run.run_id).parent.glob("*.accept.diff"))
-    assert sorted(p.name for p in lease_dir(theatre.path, run.run_id).iterdir()) == [
-        "perform.pid",
-        "settle",
-    ]
+    # The settle lock is kept apart from the lease (#553 review r5, R5-2).
+    assert sorted(p.name for p in lease_dir(theatre.path, run.run_id).iterdir()) == ["perform.pid"]
 
 
 def test_a_rehearsed_accept_checks_the_diff_and_changes_nothing(theatre: Theatre) -> None:
@@ -468,10 +466,8 @@ def test_discard_removes_the_worktree_and_records_it(theatre: Theatre) -> None:
     assert theatre.git.calls == [("remove_worktree", worktree_path(theatre.path, run.run_id))]
     assert theatre.topics(run)[-1] == "Run.ChangesDiscarded"
     assert theatre.last(run).lineage["reason"] == "not needed"
-    assert sorted(p.name for p in lease_dir(theatre.path, run.run_id).iterdir()) == [
-        "perform.pid",
-        "settle",
-    ]
+    # The settle lock is kept apart from the lease (#553 review r5, R5-2).
+    assert sorted(p.name for p in lease_dir(theatre.path, run.run_id).iterdir()) == ["perform.pid"]
 
 
 def test_a_rehearsed_discard_changes_nothing(theatre: Theatre) -> None:
@@ -576,10 +572,13 @@ def test_settling_a_stream_that_isnt_a_run_is_a_type_error(theatre: Theatre) -> 
 def test_a_settle_lock_an_earlier_settling_left_is_reused(theatre: Theatre) -> None:
     run = theatre.run()
     lease = lease_dir(theatre.path, run.run_id)
+    lock = changes.settle_lock(theatre.path, run.run_id)
     theatre.call(changes.discard, m.DiscardRequest(_ref(run), rehearse=True))
-    assert sorted(p.name for p in lease.iterdir()) == ["perform.pid", "settle"]
+    assert lock.is_dir()
+    assert sorted(p.name for p in lease.iterdir()) == ["perform.pid"]
     theatre.call(changes.discard, m.DiscardRequest(_ref(run)))
-    assert sorted(p.name for p in lease.iterdir()) == ["perform.pid", "settle"]
+    assert lock.is_dir()
+    assert sorted(p.name for p in lease.iterdir()) == ["perform.pid"]
     assert theatre.topics(run)[-1] == "Run.ChangesDiscarded"
 
 

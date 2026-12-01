@@ -216,3 +216,18 @@ def test_diffing_a_stranded_flow_shows_the_work_accept_would_keep(repo: Repo) ->
     assert shown.patch is not None
     assert "+written" in shown.patch
     assert shown.changes.state == "approved"
+
+
+@pytest.mark.parametrize("limit", [1, 2])
+def test_status_limit_counts_performances_listing_every_run_of_each(repo: Repo, limit: int) -> None:
+    # A flow is one performance, never cut part-way (#553, GitHub's review of 5f0472dc).
+    made = Harness(repo)
+    three_steps(made)
+    actor(made, "solo", INIT, write("src/solo.txt", "solo\n"), OK)
+    flow(made, "f", [{"actor": "writer"}, {"actor": "reviewer"}, {"actor": "tester"}])
+    single = run_flow(made, "solo").performance_id
+    flowed = run_flow(made, "f").performance_id
+    listed = status(made, limit=limit)
+    expected = [flowed] if limit == 1 else [flowed, single]
+    assert [p.performance_id for p in listed.performances] == expected
+    assert len([r for r in listed.runs if r.performance_id == flowed]) == 3

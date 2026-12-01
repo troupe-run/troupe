@@ -96,9 +96,9 @@ Added after deep review pass 11, by the owner's decisions of 2026-11-29 (#124).
   VCS port). Verify: the git adapter's and the flow's tests.
 - [x] 7.6 Answer and settle a performance only in its home, with `performance.elsewhere`; a flow holding progress
   recorded elsewhere lets only discard and diff through. Verify: `test_flows_home.py`, `test_run_changes.py`.
-- [x] 7.7 A performance whose home is gone stays `unfinished elsewhere`, its refusal naming no command, and a forked
-  one is refused, never settled (`discard --abandon` and the home's end winning were built and then withdrawn, owner
-  decision 2026-11-30; troupe#571). Verify: `test_flows_home.py`.
+- [x] 7.7 A performance whose home is gone stays `unfinished elsewhere`, its refusal naming no command (`discard
+  --abandon` and the home's end winning were built and then withdrawn, owner decision 2026-11-30; troupe#571); one
+  whose history isn't one line is split (owner decision 2026-11-30). Verify: `test_flows_home.py`.
 - [x] 7.8 The follow-the-suggestion matrix over every state, judging whether each suggestion would succeed. Verify:
   `test_flows_matrix.py`.
 - [x] 7.9 The `commands` spec, the flows, performances, gates, run-workspaces, vcs and cli requirements,

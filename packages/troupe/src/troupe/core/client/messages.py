@@ -8,6 +8,7 @@ client.invalid-request, naming where.
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import ClassVar, Literal
 
@@ -28,8 +29,11 @@ STATUS_LIMIT_MAX = 10000
 """The schema's upper bound on status's limit."""
 
 State = Literal["running", "ended", "interrupted", "unfinished-elsewhere"]
-PerformanceState = Literal["running", "waiting", "ended", "interrupted", "unfinished-elsewhere"]
-PerformanceOutcome = Literal["completed", "failed", "rejected", "cancelled"]
+PerformanceState = Literal[
+    "running", "waiting", "ended", "interrupted", "unfinished-elsewhere", "split"
+]
+PerformanceOutcome = Literal["completed", "failed", "rejected", "cancelled", "split"]
+EndOutcome = Literal["completed", "failed", "rejected", "cancelled"]
 OutcomeName = Literal["succeeded", "failed", "cancelled", "timed-out", "crashed", "could-not-start"]
 
 
@@ -688,6 +692,34 @@ class OpenCue(Message):
 
 
 @dataclass(frozen=True)
+class PerformanceEnd(Message):
+    """One end of a performance ended differently on more than one branch (owner, 2026-11-30)."""
+
+    outcome: EndOutcome = json_field("outcome")
+    at: str = json_field("at", min_length=1)
+    file: str = json_field("file", min_length=1)
+    branch: str | None = json_field("branch", default=None, min_length=1)
+
+
+@dataclass(frozen=True)
+class OpenRun(Message):
+    """A run a split performance's branches left open: its step, and its changes' state, or how
+    this clone reads it when it has no end (owner, 2026-11-30; #553 review r5)."""
+
+    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
+    step: int = json_field("step", minimum=1)
+    state: Literal[
+        "waiting",
+        "pending",
+        "none",
+        "uncaptured",
+        "running",
+        "interrupted",
+        "unfinished-elsewhere",
+    ] = json_field("state")
+
+
+@dataclass(frozen=True)
 class PerformanceSummary(Message):
     """A performance as status shows it: what it performed, its steps, where it is, and its runs
     (actor-sequences design D10)."""
@@ -703,10 +735,23 @@ class PerformanceSummary(Message):
     settle: list[Literal["accept", "discard"]] | None = json_field("settle", default=None)
     """What settles its work so far, once only a person's accept or discard is left: both when
     it holds work, only discard when it holds nothing (#553 review r1, R1-7)."""
+    ends: list[PerformanceEnd] | None = json_field("ends", default=None, min_items=2)
+    """Every end of a performance ended differently on more than one branch; None unless its
+    outcome is split."""
+    open: list[OpenRun] | None = json_field("open", default=None)
+    """The runs a split performance's branches left open; None unless its state is split."""
 
     def _check(self, where: str) -> None:
-        if (self.state == "ended") != (self.outcome is not None):
-            raise fail(where, "outcome is present exactly when the performance ended")
+        if self.state == "ended" and self.outcome is None:
+            raise fail(where, "an ended performance has its outcome")
+        if self.state not in ("ended", "split") and self.outcome is not None:
+            raise fail(where, "outcome is present only when the performance ended or is split")
+        if (self.outcome == "split") != (self.ends is not None):
+            raise fail(where, "ends is present exactly when the outcome is split")
+        if self.outcome == "split" and self.state != "split":
+            raise fail(where, "a performance with more than one end is split")
+        if (self.state == "split") != (self.open is not None):
+            raise fail(where, "open is present exactly when the performance is split")
 
 
 @dataclass(frozen=True)
@@ -1029,8 +1074,58 @@ class DiscardRequest(Message):
 
 
 @dataclass(frozen=True)
+class DiscardedRun(Message):
+    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
+    worktree: str | None = json_field("worktree", default=None, pattern=THEATRE_PATH)
+    """The worktree removed with it (or that would be); None when none was left here."""
+
+
+@dataclass(frozen=True)
 class DiscardResult(Message):
     run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
-    worktree: str = json_field("worktree", pattern=THEATRE_PATH)
     rehearsed: bool = json_field("rehearsed")
     notices: list[NoticeData] = json_field("notices")
+    worktree: str | None = json_field("worktree", default=None, pattern=THEATRE_PATH)
+    """The worktree removed (or that would be); None when none was left (#553 review r5)."""
+    discarded: list[DiscardedRun] | None = json_field("discarded", default=None, min_items=2)
+    """Every run settled, when more than one was, each with its worktree (#553 review r6)."""
+
+
+SPLIT = "split"
+"""The outcome of a performance ended differently on more than one branch, all merged: it holds
+every end, and none is picked (owner, 2026-11-30, "One idea: 'split'")."""
+
+
+def _count(n: int) -> str:
+    return {1: "one", 2: "two", 3: "three"}.get(n, str(n))
+
+
+def split_said(
+    outcome: str | None, ends: Sequence[str], open_parts: Sequence[tuple[int, str]]
+) -> str:
+    """What each branch left, as status and every split refusal say it: "rejected on one; step
+    2 waiting on two" (owner, 2026-11-30). ``ends``: every end's outcome, when there's more than
+    one; ``open_parts``: (step, changes state) of each run left open."""
+    parts: list[str] = [f"{end} on one" for end in ends]
+    if not ends and outcome is not None:
+        parts.append(outcome)
+    grouped: dict[tuple[int, str], int] = {}
+    for part in open_parts:
+        grouped[part] = grouped.get(part, 0) + 1
+    for (step, state), n in sorted(grouped.items()):
+        parts.append(f"step {step} {state} on {_count(n)}")
+    return "; ".join(parts) if parts else "every branch settled"
+
+
+def split_fix(short: str, running: bool, settle: Sequence[str], quote: str = "") -> str:
+    """What settles a split performance, said alike by status's notice and the CLI's line
+    (#553 review r15, N5): a step still running here is followed, then discarded; else discard,
+    when it would go through; else nothing more. ``quote`` marks each command (the CLI's)."""
+    if running:
+        return (
+            f"A step is still running here: follow it with {quote}troupe logs {short} --follow"
+            f"{quote}, and {quote}troupe discard {short}{quote} once it stops."
+        )
+    if "discard" in settle:
+        return f"{quote}troupe discard {short}{quote} discards the work every branch left."
+    return "Nothing more can be done with it: your files hold whatever your merge kept."

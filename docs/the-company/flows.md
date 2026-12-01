@@ -75,6 +75,13 @@ existed. Where some of its events had already reached another clone, `troupe sta
 [#571](https://github.com/troupe-run/troupe/issues/571). Answering a flow from another clone is planned
 ([#12](https://github.com/troupe-run/troupe/issues/12)).
 
+If you carry a flow on along two branches (reject it on one and approve it on the other, say, or approve it on both)
+and then merge them, its history isn't one line any more: it's **split**. troupe picks none of what the branches
+left. `troupe status` says what each left, such as `split across branches: rejected on one; step 2 waiting on two`,
+in its line and in a `performance.split` notice, and lists none of its cues. `approve`, `reject` and `accept` are
+refused. `troupe diff <run>` shows any one run's work. `troupe discard <performance>` discards everything the
+branches left, ending the flow `rejected` if nothing had ended it. Your files hold whatever your merge kept.
+
 ## Reading a flow back
 
 - **`troupe status`** lists a flow as one line, saying where it is (`waiting at step 1/2`, `failed at step 2/3`,

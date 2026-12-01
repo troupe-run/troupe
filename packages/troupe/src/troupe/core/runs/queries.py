@@ -362,20 +362,65 @@ def resolve_ref(ref: str, runs: dict[str, RunView]) -> Named:
 
 
 @dataclasses.dataclass(frozen=True)
+class PerformanceEnd:
+    """One end of a performance ended differently on more than one branch: its outcome, when,
+    which branch, and the event file it's recorded in (#553 review r3, R3-1; owner,
+    2026-11-30)."""
+
+    outcome: str
+    at: str
+    branch: str | None
+    file: Path
+
+    def to_data(self, theatre: Path | None = None) -> dict[str, Any]:
+        file = self.file
+        if theatre is not None and file.is_relative_to(theatre):
+            file = file.relative_to(theatre)
+        data: dict[str, Any] = {"outcome": self.outcome, "at": self.at, "file": file.as_posix()}
+        if self.branch is not None:
+            data["branch"] = self.branch
+        return data
+
+
+@dataclasses.dataclass(frozen=True)
 class PerformanceView:
     """A performance as its stream records it: what it performed, how many steps it has, and its
-    outcome once it ended."""
+    outcome once it ended; ``split`` with every end, when branches ended it differently."""
 
     performance_id: str
     performed: dict[str, Any]
     steps: int
     outcome: str | None = None
+    ends: tuple[PerformanceEnd, ...] = ()
+
+
+def performance_ends(store: EventStore, performance: str) -> tuple[PerformanceEnd, ...]:
+    """Every end recorded on a performance's stream, in the store's order: more than one only when
+    branches that each ended it were merged. Reading them records nothing and picks no winner."""
+    found: list[PerformanceEnd] = []
+    for record in store.history(UUID(performance)):
+        if record.topic != performance_events.ENDED:
+            continue
+        state = strict_json.loads(record.state)
+        if not isinstance(state, dict):
+            raise TypeError("a performance event's state is a JSON object")
+        lineage = record.lineage or {}
+        branch = (lineage.get("vcs") or {}).get("branch")
+        found.append(
+            PerformanceEnd(
+                str(state["outcome"]),
+                str(lineage.get("at", "")),
+                str(branch) if branch is not None else None,
+                Path(record.path),
+            )
+        )
+    return tuple(found)
 
 
 def read_performances(store: EventStore) -> dict[str, PerformanceView]:
-    """Every performance whose start is recorded, by id. Only its home records a performance's
-    end, so its stream never forks; one that has is refused with the store's own error, never
-    read as one of its ends (owner, 2026-11-30, #124)."""
+    """Every performance whose start is recorded, by id. One ended differently on more than one
+    branch, its stream forked, reads as ``split`` with every end it holds: nothing is recorded,
+    no end is picked, and no other performance is affected (owner, 2026-11-30)."""
     found: dict[str, PerformanceView] = {}
     for recording in _recordings(store, performance_events.TOPICS):
         state = strict_json.loads(recording.state)
@@ -387,9 +432,64 @@ def read_performances(store: EventStore) -> dict[str, PerformanceView]:
         elif key in found:
             found[key] = dataclasses.replace(found[key], outcome=str(state["outcome"]))
     for stream in store.forks():
-        if str(stream) in found:
-            store.load(UUID(str(stream)))  # raises the store's refusal of a forked stream
+        view = found.get(str(stream))
+        if view is not None:
+            found[view.performance_id] = split_view(store, view)
     return found
+
+
+def split_view(store: EventStore, view: PerformanceView) -> PerformanceView:
+    """``view``, whose stream forked, read with every end it holds. Its start is one event, so a
+    fork of a performance is always of its ends; one that isn't is refused, in troupe's words."""
+    from troupe.core.runs.flow import SPLIT
+
+    ends = performance_ends(store, view.performance_id)
+    if len(ends) < 2:
+        load_performance(store, view.performance_id)  # raises: a fork that isn't of its ends
+        raise TypeError(f"performance {view.performance_id}'s fork isn't of its ends")
+    return dataclasses.replace(view, outcome=SPLIT, ends=ends)
+
+
+def read_performance(store: EventStore, performance: str) -> PerformanceView | None:
+    """One performance as ``read_performances`` reads it, a fork of its ends included; None when
+    its start isn't recorded."""
+    if UUID(performance) not in {UUID(str(stream)) for stream in store.forks()}:
+        loaded = load_performance(store, performance)
+        if not isinstance(loaded, performance_events.Performance):
+            return None
+        return PerformanceView(
+            performance, dict(loaded.performed), len(loaded.steps), loaded.outcome
+        )
+    started = next(
+        (r for r in store.history(UUID(performance)) if r.topic == performance_events.STARTED),
+        None,
+    )
+    if started is None:
+        return None
+    state = strict_json.loads(started.state)
+    if not isinstance(state, dict):
+        raise TypeError("a performance event's state is a JSON object")
+    view = PerformanceView(performance, dict(state["performed"]), len(state["steps"]))
+    return split_view(store, view)
+
+
+def load_performance(store: EventStore, performance: str) -> object:
+    """The performance's stream loaded, a fork refused in troupe's words: the store's own fix
+    (record a settling event) is no command a person has (#553 review r3, R3-1)."""
+    try:
+        return store.load(UUID(performance))
+    except TroupeError as error:
+        if error.code != "events.stream-forked":
+            raise
+        raise TroupeError(
+            "events.stream-forked",
+            problem=f"Performance {performance}'s stream forked in a way troupe can't read: "
+            "its start, not its ends, differs between branches.",
+            fix="Nothing else is affected: every other performance carries on. troupe records "
+            "nothing more for this one.",
+            path=error.path,
+            details=error.details,
+        ) from None
 
 
 WENT_ON_FILE = "went-on"
@@ -436,6 +536,13 @@ def going_on_elsewhere(view: PerformanceView, latest: RunView, theatre: Path) ->
     return not _went_on_here(view.performance_id, latest, theatre)
 
 
+def home_here(runs: list[RunView], theatre: Path) -> bool:
+    """Whether this clone is the home of the performance whose runs are ``runs``: its step 1 ran
+    here, as the pid perform wrote into that run's lease proves (spec: performances)."""
+    first = min(runs, key=lambda view: int((view.started or {}).get("step", 1)))
+    return (lease_dir(theatre, first.run_id) / PERFORM_PID_FILE).exists()
+
+
 def performance_summary(
     view: PerformanceView, runs: list[RunView], theatre: Path, store: EventStore | None = None
 ) -> m.PerformanceSummary:
@@ -443,8 +550,14 @@ def performance_summary(
     its latest run is doing (actor-sequences design D10)."""
     latest = runs[-1]
     step = int((latest.started or {}).get("step", 1))
+    from troupe.core.runs import flow
+
     state: m.PerformanceState
-    if view.outcome is not None:
+    split = flow.split(view.outcome, runs)
+    if split:
+        # Its history isn't one line: branches merged with what each left (owner, 2026-11-30).
+        state = "split"
+    elif view.outcome is not None:
         state = "ended"
     elif performance_driven(theatre, view.performance_id):
         # Between two steps no run is going, but its perform still is (#553 deep review F2).
@@ -453,6 +566,10 @@ def performance_summary(
         run = run_state(latest, theatre)
         if run in ("running", "unfinished-elsewhere"):
             state = run
+        elif not home_here(runs, theatre):
+            # Open, and answered only in its home, which isn't here: whether waiting at its gate
+            # or stopped, it's unfinished there (#553 review r3, R3-2).
+            state = "unfinished-elsewhere"
         elif (latest.changes() or {}).get("state") == "waiting":
             state = "waiting"
         elif going_on_elsewhere(view, latest, theatre):
@@ -469,6 +586,19 @@ def performance_summary(
     }
     if view.outcome is not None:
         data["outcome"] = view.outcome
+    if view.ends:
+        data["ends"] = [end.to_data(theatre) for end in view.ends]
+    if split:
+        data["open"] = [
+            {
+                "run": run.run_id,
+                "step": flow.step_of(run),
+                "state": flow.open_state(
+                    run, run_state(run, theatre) if run.ended is None else None
+                ),
+            }
+            for run in flow.open_runs(runs)
+        ]
     settle = _settle_by(store, view, runs, theatre) if store is not None else []
     if settle:
         data["settle"] = settle
@@ -544,19 +674,92 @@ def _status(request: m.StatusRequest, session: Session, backends: Backends) -> m
         chosen = [runs[run_id] for run_id in ids]
     else:
         limit = request.limit or defaults.STATUS_RUNS_LIMIT
-        chosen = list(reversed(runs.values()))[:limit]
+        chosen = _newest_performances(runs, limit)
         # Every open cue, whatever the limit, newest first (spec: gates, "Status lists every open
         # cue").
-        found = (view.open_cue() for view in runs.values())
-        cues = sorted((c for c in found if c is not None), key=lambda c: c.raised_at, reverse=True)
+        found = (
+            cue
+            for view in runs.values()
+            if (cue := view.open_cue()) is not None
+            and _answerable_here(view, runs, session.theatre, store)
+        )
+        cues = sorted(found, key=lambda c: c.raised_at, reverse=True)
     names = _names(store)
     summaries = [_summary(view, session.theatre, notices, names) for view in chosen]
+    performances = _performances_of(store, chosen, runs, session.theatre)
+    notices.extend(split_notice(summary) for summary in performances if summary.state == "split")
     return m.StatusResult(
         runs=summaries,
-        performances=_performances_of(store, chosen, runs, session.theatre),
+        performances=performances,
         cues=cues,
         notices=[m.NoticeData.of(n) for n in [*store.notices(), *notices]],
     )
+
+
+def split_notice(summary: m.PerformanceSummary) -> Notice:
+    """Status's notice of a performance split across branches (owner, 2026-11-30)."""
+
+    said = m.split_said(
+        summary.outcome if summary.outcome != m.SPLIT else None,
+        [end.outcome for end in summary.ends or []],
+        [(part.step, part.state) for part in summary.open or []],
+    )
+    details: dict[str, Any] = {
+        "performance": summary.performance_id,
+        "open": [part.to_data() for part in summary.open or []],
+    }
+    if summary.ends:
+        details["ends"] = [end.to_data() for end in summary.ends]
+    elif summary.outcome is not None:
+        details["outcome"] = summary.outcome
+    return Notice(
+        "performance.split",
+        f"Performance {summary.performance_id} is split across branches whose histories were "
+        f"merged: {said}. troupe picks none of them.",
+        m.split_fix(
+            summary.performance_id[:8],
+            any(part.state == "running" for part in summary.open or []),
+            summary.settle or [],
+        ),
+        details=details,
+    )
+
+
+def _answerable_here(
+    view: RunView,
+    runs: dict[str, RunView],
+    theatre: Path,
+    store: EventStore,
+) -> bool:
+    """Whether a cue of ``view`` could be answered here, asked of approve's own checks and the
+    decider: only in its performance's home, while it's open, one line, and not holding progress
+    from elsewhere (#553 review r3, R3-2; review r4; owner, 2026-11-30)."""
+    from troupe.core.events.decider import Allowed
+    from troupe.core.runs import flow
+    from troupe.core.runs.handling import checks_for, read_state
+
+    if view.performance is None:
+        return True
+    mine = [runs[run_id] for run_id in performance_runs(view.performance, runs)]
+    try:
+        state, local = read_state(store, theatre, view.performance, runs=mine)
+    except TroupeError:
+        # Its performance can't be read here (its start not pulled, or forked): its cue can't be
+        # answered here, and status still lists everything else (GitHub's review of 2c2d2bf1).
+        return False
+    ref = flow.Ref("run", view.performance, view.run_id)
+    if any(check(state, local, held=False) for check in checks_for(ref, "approve")):
+        return False
+    return isinstance(flow.decide(state, flow.Approve(ref)), Allowed)
+
+
+def _newest_performances(runs: dict[str, RunView], limit: int) -> list[RunView]:
+    """The runs of the newest ``limit`` performances, newest first, every run of each: the limit
+    counts performances, so a flow is never cut part-way (#553, GitHub's review of 5f0472dc)."""
+    newest = list(reversed(runs.values()))
+    kept = list(dict.fromkeys(view.performance or view.run_id for view in newest))
+    wanted = set(kept[:limit])
+    return [view for view in newest if (view.performance or view.run_id) in wanted]
 
 
 def summarise_performance(

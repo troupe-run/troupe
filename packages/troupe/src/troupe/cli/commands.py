@@ -31,6 +31,7 @@ from troupe.cli.render import (
 )
 from troupe.cli.runtimes import runtime_lines
 from troupe.core.client.dispatch import call
+from troupe.core.client.messages import SPLIT, split_fix, split_said
 from troupe.core.client.session import CancelSignal, Session
 from troupe.core.errors import TroupeError
 from troupe.core.exit_codes import ExitCode
@@ -270,6 +271,48 @@ def _on_cancel(stderr: TextIO) -> Callable[[int], None]:
     return on_cancel
 
 
+def _split_line(performance: dict[str, Any], run: dict[str, Any]) -> str:
+    """What a split performance's branches left, and what settles it, from where this run left
+    it (#553 review r7, R7-3): whether troupe kept its work, and only commands that would go
+    through (wait for a run still going here, then discard)."""
+    outcome = performance.get("outcome")
+    said = split_said(
+        outcome if outcome != SPLIT else None,
+        [end["outcome"] for end in performance.get("ends", [])],
+        [(part["step"], part["state"]) for part in performance.get("open", [])],
+    )
+    short = performance["performanceId"][:8]
+    kept = (run.get("changes") or {}).get("state") == "accepted"
+    running = any(part["state"] == "running" for part in performance.get("open", []))
+    fix = split_fix(short, running, performance.get("settle", []), quote="`")
+    return (
+        f"troupe: performance {performance['performanceId']} is split across branches whose "
+        f"histories were merged: {said}. troupe picks none of them"
+        + ("" if kept else ", and kept nothing")
+        + f". {fix}"
+    )
+
+
+def _performed_split(
+    performance: dict[str, Any], run: dict[str, Any], stdout: TextIO, stderr: TextIO
+) -> ExitCode:
+    """A perform or approve whose performance reads split once it's done: the run's own result
+    first (Ctrl-C stays 130, a failed run shows its error), then what its branches left."""
+    if run["outcome"] == "cancelled":
+        print(f"troupe: run {run['runId']} was cancelled.", file=stderr)
+        print(_split_line(performance, run), file=stderr)
+        return ExitCode.CANCELLED
+    if run["outcome"] not in ("succeeded", "cancelled") and run.get("error"):
+        error = TroupeError(**run["error"])
+        print(f"{render_error(error)}\n  run: {run['runId']} ({run['outcome']})", file=stderr)
+    else:
+        print(
+            f"performance {run['performanceId']}: run {run['runId']} {run['outcome']}", file=stdout
+        )
+    print(_split_line(performance, run), file=stderr)
+    return ExitCode.FAILURE
+
+
 def _performed(
     result: dict[str, Any], stdout: TextIO, stderr: TextIO, *, flow: bool = False
 ) -> ExitCode:
@@ -281,6 +324,10 @@ def _performed(
         return ExitCode.WOULD_CHANGE
     run = result["run"]
     performance = result.get("performance") or {}
+    if performance.get("state") == "split":
+        # Branches merged while it was performed: troupe kept nothing, and only discard settles
+        # it (#553 review r6, R6-2).
+        return _performed_split(performance, run, stdout, stderr)
     hint = _settle_hint(run, flow=flow)
     if hint is not None:
         print(hint, file=stderr)
@@ -564,10 +611,35 @@ def run_reject(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
 def run_discard(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
     params = _settle_params(arguments)
     result = _call("discard", params, _session(), _on_notice(stderr), _ignore_cancel)
-    if result["rehearsed"]:
-        print(f"discarding run {result['run']} would remove {result['worktree']}", file=stdout)
+    if result.get("discarded"):
+        # Every run it settled, each with its worktree (#553 review r6, R6-3).
+        for each in result["discarded"]:
+            where = each.get("worktree")
+            if result["rehearsed"]:
+                said = where if where is not None else "no worktree: none is left here"
+                print(f"discarding run {each['run']} would remove {said}", file=stdout)
+            else:
+                said = f"removed {where}" if where is not None else "no worktree was left here"
+                print(f"run {each['run']} discarded: {said}", file=stdout)
+        if result["rehearsed"]:
+            return ExitCode.WOULD_CHANGE
+    elif result["rehearsed"]:
+        removes = result.get("worktree")
+        print(
+            f"discarding run {result['run']} would remove {removes}"
+            if removes is not None
+            else f"discarding run {result['run']} would remove no worktree: none is left",
+            file=stdout,
+        )
         return ExitCode.WOULD_CHANGE
-    print(f"run {result['run']} discarded: removed {result['worktree']}", file=stdout)
+    else:
+        removed = result.get("worktree")
+        print(
+            f"run {result['run']} discarded: removed {removed}"
+            if removed is not None
+            else f"run {result['run']} discarded: no worktree was left to remove",
+            file=stdout,
+        )
     print(
         "troupe: discarding removes files, not git state: any branches, tags, stashes, config or "
         "hooks the run made are still there (troupe status shows what it saw change).",

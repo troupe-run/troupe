@@ -169,7 +169,9 @@ def performance_summaries(draw: st.DrawFn) -> dict[str, Any]:
     """A performance as status summarises it, in each state, with an outcome once ended."""
     steps = draw(st.integers(1, 4))
     state = draw(
-        st.sampled_from(["running", "waiting", "ended", "interrupted", "unfinished-elsewhere"])
+        st.sampled_from(
+            ["running", "waiting", "ended", "interrupted", "unfinished-elsewhere", "split"]
+        )
     )
     data: dict[str, Any] = {
         "performanceId": draw(RUN_IDS),
@@ -179,8 +181,43 @@ def performance_summaries(draw: st.DrawFn) -> dict[str, Any]:
         "step": draw(st.integers(1, steps)),
         "runs": draw(st.lists(RUN_IDS, min_size=1, max_size=steps)),
     }
+    if state == "split":
+        # Its history isn't one line (owner, 2026-11-30): what its branches left open, and an
+        # outcome when it has ended, split when more than once.
+        opened = st.fixed_dictionaries(
+            {
+                "run": RUN_IDS,
+                "step": st.integers(1, steps),
+                "state": st.sampled_from(
+                    [
+                        "waiting",
+                        "pending",
+                        "none",
+                        "uncaptured",
+                        "running",
+                        "interrupted",
+                        "unfinished-elsewhere",
+                    ]
+                ),
+            }
+        )
+        data["open"] = draw(st.lists(opened, max_size=3))
+        outcome = draw(st.sampled_from([None, "completed", "failed", "rejected", "split"]))
+        if outcome is not None:
+            data["outcome"] = outcome
     if state == "ended":
         data["outcome"] = draw(st.sampled_from(["completed", "failed", "rejected", "cancelled"]))
+    if data.get("outcome") is not None:
+        if data["outcome"] == "split":
+            end = st.fixed_dictionaries(
+                {
+                    "outcome": st.sampled_from(["completed", "failed", "rejected", "cancelled"]),
+                    "at": TIMES,
+                    "file": st.just(".troupe/events/x.jsonl"),
+                },
+                optional={"branch": NAMES},
+            )
+            data["ends"] = draw(st.lists(end, min_size=2, max_size=3))
         if draw(st.booleans()):
             data["settle"] = draw(st.sampled_from([["accept", "discard"], ["discard"], ["accept"]]))
     return data
@@ -615,16 +652,10 @@ CASES += [
         )
         for request_type, name in (
             (m.AcceptRequest, "accept"),
+            (m.DiscardRequest, "discard"),
             (m.ApproveRequest, "approve"),
             (m.RejectRequest, "reject"),
         )
-    ),
-    (
-        m.DiscardRequest,
-        "discard-request.schema.json",
-        st.fixed_dictionaries(
-            {"run": RUN_IDS}, optional={"reason": TEXT, "rehearse": st.booleans()}
-        ),
     ),
     (
         m.AcceptResult,
@@ -644,9 +675,21 @@ CASES += [
         st.fixed_dictionaries(
             {
                 "run": RUN_IDS,
-                "worktree": st.just(".troupe/local/worktrees/0f8fad5b"),
                 "rehearsed": st.booleans(),
                 "notices": st.lists(NOTICES, max_size=2),
+            },
+            optional={
+                # Absent when no worktree was left (#553 review r5); every run settled, when
+                # more than one was (review r6).
+                "worktree": st.just(".troupe/local/worktrees/0f8fad5b"),
+                "discarded": st.lists(
+                    st.fixed_dictionaries(
+                        {"run": RUN_IDS},
+                        optional={"worktree": st.just(".troupe/local/worktrees/1f8fad5b")},
+                    ),
+                    min_size=2,
+                    max_size=3,
+                ),
             },
         ),
     ),

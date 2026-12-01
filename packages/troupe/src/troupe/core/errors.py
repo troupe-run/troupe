@@ -109,6 +109,7 @@ CODES: dict[str, ExitCode] = {
     # Performances (performances design D1, D6, D8). contributing/runs.md lists them.
     "performance.out-of-sequence": ExitCode.FAILURE,
     "performance.settled-whole": ExitCode.FAILURE,
+    "performance.split": ExitCode.FAILURE,
     "performance.running": ExitCode.FAILURE,
     "performance.lock-held": ExitCode.FAILURE,
     "performance.elsewhere": ExitCode.FAILURE,
