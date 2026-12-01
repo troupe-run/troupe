@@ -72,11 +72,12 @@ exist. The rule may get firmer as 1.0 nears.
 
 ### Supported Python versions
 
-**troupe supports the current CPython release and the one before it ("current − 1")**: today 3.14 and 3.15. Each
-October, when a new CPython releases, one change adds it and drops the oldest, everywhere at once: the
-`requires-python` bound in every `pyproject.toml`, CI's and the release install check's matrices, `.python-version`,
-ruff's and mypy's targets, the config models' generator (`scripts/generate_models.py`), every workflow step pinned to one version, the flake hunt's Dockerfile, the README and the
-install page. `scripts/python_versions.py`, run by `scripts/check.py`, fails if any of them disagrees with the root's
+**troupe supports the current CPython release and the one before it ("current − 1")**, as the root `pyproject.toml`'s
+`requires-python` bound says. Each October, when a new CPython releases, one change adds it and drops the oldest,
+everywhere at once: the bound in every `pyproject.toml`, CI's and the release install check's matrices,
+`.python-version`, ruff's and mypy's targets, the config models' generator (`scripts/generate_models.py`), every
+workflow step pinned to one version, the flake hunt's Dockerfile, the README and the install page. Other docs name no
+versions, so they don't go stale. `scripts/python_versions.py`, run by `scripts/check.py`, fails if any of them disagrees with the root's
 bound, or if the bound allows anything but two versions. Before 1.0, dropping a version is a plain breaking change
 (`feat!:`), so every component releases a new minor version.
 
