@@ -29,6 +29,7 @@
                   "enum": [
                     "pending",
                     "waiting",
+                    "approved",
                     "accepted",
                     "discarded",
                     "rejected",
