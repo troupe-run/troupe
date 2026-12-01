@@ -35,12 +35,19 @@ def _file(path: str) -> dict[str, str]:
     return {"path": f".troupe/{path}", "action": "write", "reason": "for this change"}
 
 
-CHARACTERS = [_file("actors/lead.md"), _file("actors/reviewer.md")]
-CONFIG_FILES = [
-    _file("actors/lead.yaml"),
-    _file("actors/reviewer.yaml"),
-    _file("flows/review.yaml"),
-]
+def _audition_files(*, character: bool) -> list[dict[str, str]]:
+    """The files an audition writes after the git files, in the order the core returns them:
+    sorted by path, each actor's character before its config, then the flow."""
+    names = ("lead", "reviewer")
+    actors = [
+        _file(f"actors/{name}.{ext}")
+        for name in names
+        for ext in ("md", "yaml")
+        if character or ext == "yaml"
+    ]
+    return [*actors, _file("flows/review.yaml")]
+
+
 CHANGE = "01M8B9B0ARS08HDZ44K6PPNT8C"
 WARMED_UP = {
     "code": "runner.warmed-up",
@@ -118,7 +125,7 @@ def _audition(
         perform["extra"] = extra
     data: dict[str, Any] = {
         "rehearsed": rehearsed,
-        "files": [*BARE_FILES, *(CHARACTERS if character else []), *CONFIG_FILES],
+        "files": [*BARE_FILES, *_audition_files(character=character)],
         "entries": [*entries, {"path": ["actors", "lead", "runner"], "after": runner}],
         "steps": [COMMIT, ALLOW, perform],
         "notices": list(notices),
@@ -221,8 +228,8 @@ def test_an_audition_with_claude_code_prints_each_step_to_copy_with_its_notes(
             ".troupe/.gitignore",
             ".troupe/.gitattributes",
             ".troupe/actors/lead.md",
-            ".troupe/actors/reviewer.md",
             ".troupe/actors/lead.yaml",
+            ".troupe/actors/reviewer.md",
             ".troupe/actors/reviewer.yaml",
             ".troupe/flows/review.yaml",
         ),
