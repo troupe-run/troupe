@@ -47,15 +47,12 @@ the profile for the platform, so that it applies to every theatre the person run
 #### Scenario: The perform step names the gate
 - **WHEN** a person runs `troupe init --audition`
 - **THEN** the perform step's note says `lead` runs first and troupe passes its work on, that `reviewer` then waits
-  for the person, names `troupe diff`, `troupe approve` and `troupe reject`, and doesn't name `troupe accept`
+  for the person, names `troupe diff`, `troupe approve` and `troupe reject` but not `troupe accept`, and says
+  `troupe perform lead` runs `lead` alone
 
 #### Scenario: The note says what each gate does, from the result
 - **WHEN** an `init` result's flow has one step, or an earlier step whose approvers start with a person's role
 - **THEN** the note says that step's work waits for the person, and doesn't say troupe passes it on
-
-#### Scenario: The perform step names the single actor too
-- **WHEN** a person runs `troupe init --audition`
-- **THEN** the perform step's note says `troupe perform lead` runs `lead` alone
 
 ### Requirement: An audition defines working example actors and a flow
 `troupe init --audition` SHALL make the theatre as `troupe init` does, and SHALL define the example actors `lead` and
@@ -65,9 +62,8 @@ steps, the files written, and the next steps. When the actors have characters, i
 
 #### Scenario: An audition with the default runner
 - **WHEN** a person runs `troupe init --audition` in a fresh git repository
-- **THEN** `.troupe/actors/lead.yaml` and `.troupe/actors/reviewer.yaml` name the runner `claude-code`,
-  `.troupe/actors/lead.md` and `.troupe/actors/reviewer.md` hold their characters, and `.troupe/flows/review.yaml`
-  holds the flow
+- **THEN** `lead`'s and `reviewer`'s files in `.troupe/actors/` name the runner `claude-code` and hold their
+  characters, and `.troupe/flows/review.yaml` holds the flow
 - **AND** standard output names `lead`, `reviewer`, `claude-code`, the flow `review` as `lead`, then `reviewer`, and
   every file
 
