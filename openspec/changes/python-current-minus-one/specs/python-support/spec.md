@@ -1,0 +1,46 @@
+## ADDED Requirements
+
+### Requirement: troupe supports the current CPython release and the one before it
+The declared bound SHALL allow exactly two minor versions: the newest CPython release and the one before it ("current
+− 1"). When a new CPython releases, one change SHALL add it and drop the oldest, so the bound never allows three. A
+bound that allows any other number of versions SHALL fail the repository's check, naming `pyproject.toml`, the
+versions it allows and where the rule is written. Before 1.0, dropping a version is a breaking change like any other.
+
+#### Scenario: Today's bound
+- **WHEN** the newest CPython release is 3.15
+- **THEN** the bound is `>=3.14,<3.16`, and CI tests 3.14 and 3.15 on Linux, macOS and Windows
+
+#### Scenario: A version added without dropping the oldest
+- **WHEN** the bound is widened from `>=3.14,<3.16` to `>=3.14,<3.17` and CI's matrix gains 3.16
+- **THEN** `scripts/check.py` fails, naming `pyproject.toml`, the three versions it allows and the contributing doc
+  that holds the rule
+
+#### Scenario: One version only
+- **WHEN** the bound is narrowed to `>=3.15,<3.16`
+- **THEN** `scripts/check.py` fails, naming `pyproject.toml` and the rule
+
+### Requirement: The docs name the supported versions
+The README and the user docs' install page SHALL say troupe needs `Python 3.X to 3.Y`, the lowest and the highest
+version the bound allows. A page that says anything else SHALL fail the repository's check, naming the page and the
+words it must hold, so moving the docs or the bound alone fails.
+
+#### Scenario: The README moved alone
+- **WHEN** the README says troupe needs Python 3.13 to 3.15 while the bound is `>=3.14,<3.16`
+- **THEN** `scripts/check.py` fails, naming `README.md` and `Python 3.14 to 3.15`
+
+#### Scenario: The install page moved alone
+- **WHEN** the install page says troupe needs Python 3.14 to 3.16 while the bound is `>=3.14,<3.16`
+- **THEN** `scripts/check.py` fails, naming `docs/opening-night/install.md` and `Python 3.14 to 3.15`
+
+### Requirement: A workflow that pins one Python pins a supported one
+Each workflow step that runs on one Python version (CI's coverage leg, the mutation and dependency-report jobs) SHALL
+name a supported version. One that names any other SHALL fail the repository's check, naming the workflow, the
+version and the supported versions.
+
+#### Scenario: A workflow pinned to a dropped version
+- **WHEN** a workflow step sets `python-version: "3.13"` while the bound is `>=3.14,<3.16`
+- **THEN** `scripts/check.py` fails, naming the workflow, `3.13` and the supported versions
+
+#### Scenario: The coverage leg on an unsupported version
+- **WHEN** CI's coverage leg names Python 3.13 while the bound is `>=3.14,<3.16`
+- **THEN** `scripts/check.py` fails, naming `.github/workflows/ci.yml` and `3.13`
