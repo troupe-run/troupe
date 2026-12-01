@@ -1,0 +1,222 @@
+"""The decider primitive (spec: commands; Decision troupe#562): checks only refuse, a command is
+decided again inside its claim and lock, effects run in their phases around one record, and what
+a decision continues with runs after the lock is let go, still under the claim."""
+
+import contextlib
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+from uuid import uuid4
+
+import pytest
+
+from troupe.core.errors import TroupeError
+from troupe.core.events.decider import (
+    Allowed,
+    Continue,
+    Effect,
+    EffectResult,
+    Emit,
+    Handler,
+    Refusal,
+    resolve,
+    run_effects,
+)
+
+
+def logged(log: list[str], entry: str, result: str) -> str:
+    log.append(entry)
+    return result
+
+
+REFUSED = Refusal(
+    "run.changes-settled",
+    "It was settled.",
+    "Nothing more can be done.",
+    {"run": "r", "settled": "accepted", "at": "2026-11-29T00:00:00.000Z"},
+)
+
+
+@dataclass
+class Box:
+    """A boundary whose state the test changes between reads, recording what happens."""
+
+    state: str = "open"
+    log: list[str] = field(default_factory=list)
+
+    def read(self) -> tuple[str, str]:
+        self.log.append(f"read {self.state}")
+        return self.state, "here"
+
+
+def decide(state: str) -> Allowed | Refusal:
+    return Allowed(emits=(Emit(uuid4(), "settle"),)) if state == "open" else REFUSED
+
+
+def test_a_check_can_refuse_before_anything_is_decided() -> None:
+    box = Box()
+
+    def elsewhere(state: str, local: str, *, held: bool) -> Refusal | None:
+        return Refusal("performance.running", "Not here.", "Answer it there.", {"performance": "p"})
+
+    handler: Handler[str, str, str] = Handler(
+        read=box.read, decide=decide, execute=lambda s, d: "done", checks=[elsewhere]
+    )
+    with pytest.raises(TroupeError) as refused:
+        handler.handle()
+    assert refused.value.code == "performance.running"
+    assert box.log == ["read open"]
+
+
+def test_a_check_that_passes_never_makes_a_refused_command_allowed() -> None:
+    box = Box(state="settled")
+
+    def passes(state: str, local: str, *, held: bool) -> Refusal | None:
+        return None
+
+    handler: Handler[str, str, str] = Handler(
+        read=box.read, decide=decide, execute=lambda s, d: "done", checks=[passes]
+    )
+    with pytest.raises(TroupeError) as refused:
+        handler.handle()
+    assert refused.value.code == "run.changes-settled"
+
+
+def test_a_command_is_decided_again_inside_its_lock() -> None:
+    # Another command settled it while this one waited for the lock: the second decision, from
+    # the same table, refuses it, and nothing runs.
+    box = Box()
+    ran: list[str] = []
+
+    @contextlib.contextmanager
+    def lock(state: str, decided: Allowed) -> Iterator[None]:
+        box.state = "settled"
+        yield
+
+    handler: Handler[str, str, str] = Handler(
+        read=box.read, decide=decide, execute=lambda s, d: logged(ran, "ran", "done"), lock=lock
+    )
+    with pytest.raises(TroupeError) as refused:
+        handler.handle()
+    assert refused.value.code == "run.changes-settled"
+    assert ran == []
+    assert box.log == ["read open", "read settled"]
+
+
+def test_checks_inside_the_claim_know_the_caller_holds_it() -> None:
+    box = Box()
+    seen: list[bool] = []
+
+    def driven(state: str, local: str, *, held: bool) -> Refusal | None:
+        seen.append(held)
+        return None
+
+    @contextlib.contextmanager
+    def claim(state: str, decided: Allowed) -> Iterator[None]:
+        yield
+
+    handler: Handler[str, str, str] = Handler(
+        read=box.read, decide=decide, execute=lambda s, d: "done", checks=[driven], claim=claim
+    )
+    assert handler.handle() == "done"
+    assert seen == [False, True]
+
+
+def test_what_a_decision_continues_with_runs_after_the_lock_and_inside_the_claim() -> None:
+    order: list[str] = []
+
+    @contextlib.contextmanager
+    def held(name: str) -> Iterator[None]:
+        order.append(f"take {name}")
+        yield
+        order.append(f"let go {name}")
+
+    def going_on(state: str) -> Allowed | Refusal:
+        return Allowed(then=Continue("carry-on"))
+
+    handler: Handler[str, str, str] = Handler(
+        read=Box().read,
+        decide=going_on,
+        execute=lambda s, d: logged(order, "record", "recorded"),
+        claim=lambda s, d: held("claim"),
+        lock=lambda s, d: held("lock"),
+        carry_on=lambda s, d, r: logged(order, "carry on", "carried"),
+    )
+    assert handler.handle() == "carried"
+    assert order == ["take claim", "take lock", "record", "let go lock", "carry on", "let go claim"]
+
+
+def test_a_rehearsal_decides_inside_the_locks_and_runs_nothing() -> None:
+    ran: list[str] = []
+    handler: Handler[str, str, str] = Handler(
+        read=Box().read, decide=decide, execute=lambda s, d: logged(ran, "ran", "done")
+    )
+    assert handler.handle(rehearse=lambda s, d: "rehearsed") == "rehearsed"
+    assert ran == []
+
+
+def test_a_before_effect_that_fails_records_nothing() -> None:
+    recorded: list[Mapping[str, Any]] = []
+
+    def do(effect: Effect) -> Any:  # noqa: ANN401
+        raise TroupeError(
+            "vcs.failed", problem="p", fix="f", details={"command": "git", "exitStatus": 1}
+        )
+
+    decided = Allowed(effects=(Effect("remove", phase="before"),))
+    with pytest.raises(TroupeError):
+        run_effects(decided, do, recorded.append, lambda effect, error: None)
+    assert recorded == []
+
+
+def test_an_after_effect_that_fails_is_a_notice_and_the_record_stands() -> None:
+    recorded: list[Mapping[str, Any]] = []
+    noticed: list[str] = []
+
+    def do(effect: Effect) -> Any:  # noqa: ANN401
+        raise TroupeError(
+            "vcs.failed", problem="p", fix="f", details={"command": "git", "exitStatus": 1}
+        )
+
+    decided = Allowed(effects=(Effect("sweep", phase="after"),))
+    run_effects(decided, do, recorded.append, lambda effect, error: noticed.append(effect.kind))
+    assert recorded == [{}]
+    assert noticed == ["sweep"]
+
+
+def test_an_emit_can_use_what_an_effect_returned() -> None:
+    recorded: list[Mapping[str, Any]] = []
+    emit = Emit(uuid4(), "accept_changes", {"files": EffectResult("apply"), "diff": "d"})
+    decided = Allowed(
+        emits=(emit,),
+        effects=(
+            Effect("apply", phase="before", name="apply"),
+            Effect("went-on", phase="at-record"),
+        ),
+    )
+    order: list[str] = []
+
+    def do(effect: Effect) -> Any:  # noqa: ANN401
+        order.append(effect.kind)
+        return ["src/a.txt"] if effect.kind == "apply" else None
+
+    def record(results: Mapping[str, Any]) -> None:
+        order.append("record")
+        recorded.append(resolve(emit.arguments, results))
+
+    run_effects(decided, do, record, lambda effect, error: None)
+    assert order == ["apply", "went-on", "record"]
+    assert recorded == [{"files": ["src/a.txt"], "diff": "d"}]
+
+
+def test_decisions_are_data_compared_whole() -> None:
+    stream = uuid4()
+    one = Allowed(
+        emits=(Emit(stream, "approve_changes", {"role": "director"}, approved_as="director"),)
+    )
+    two = Allowed(
+        emits=(Emit(stream, "approve_changes", {"role": "director"}, approved_as="director"),)
+    )
+    assert one == two
+    assert REFUSED.error().to_data()["code"] == "run.changes-settled"
+    assert Refusal.of(REFUSED.error()) == REFUSED

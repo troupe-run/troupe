@@ -1,6 +1,7 @@
 """Flows whose worktrees can't be removed: a later run's when a flow is settled, and a step's
 once the next is built on it (spec: flows, "A stopped flow stops whole")."""
 
+import importlib
 import os
 import stat
 import sys
@@ -215,3 +216,43 @@ def test_a_worktree_still_stuck_when_the_flow_ends_is_named_not_raised(repo: Rep
     assert all(first in n["problem"] for n in notices)
     for run_id in (second, third):
         assert not worktree_path(repo.path, run_id).exists()
+
+
+def test_a_flows_work_troupe_applied_but_couldnt_record_is_accepted_without_applying_it_twice(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # troupe's keep at the last gate applied the files, then failed to record: the flow is
+    # pending after its last step with its work already in the files. accept records it kept,
+    # leaving the files as they are, rather than refusing it as a conflict (#553 decider, R5
+    # [51]).
+    made = Harness(repo)
+    three_steps(made)
+    handling = importlib.import_module("troupe.core.runs.handling")
+    real_record = handling.record
+    calls = {"n": 0}
+
+    def record_fails_once(store: Any, emits: Any, results: Any, commands: Any) -> None:  # noqa: ANN401
+        keeps = any(emit.method == "accept_changes" and emit.lineage == "troupe" for emit in emits)
+        if keeps and calls["n"] == 0:
+            calls["n"] += 1
+            raise TroupeError(
+                "vcs.failed",
+                problem="disk full",
+                fix="f",
+                details={"command": "x", "exitStatus": 1},
+            )
+        real_record(store, emits, results, commands)
+
+    monkeypatch.setattr(handling, "record", record_fails_once)
+    with pytest.raises(TroupeError):
+        run_flow(made, "review")
+    monkeypatch.undo()
+    performance = next(
+        u["performanceId"] for u in made.updates if u.get("kind") == "performance-started"
+    )
+    written = (repo.path / "src" / "a.txt").read_bytes()
+    result = settle(Harness(repo), changes.accept, m.AcceptRequest.from_data({"run": performance}))
+    assert result.files
+    assert (repo.path / "src" / "a.txt").read_bytes() == written
+    *_, (_, end) = events(made, performance)
+    assert end["outcome"] == "completed"

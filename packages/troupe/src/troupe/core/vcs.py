@@ -290,6 +290,12 @@ class Vcs(Protocol):
         """Whether the diff at ``diff`` applies cleanly to the theatre's working tree."""
         ...
 
+    def already_applied(self, diff: Path) -> bool:
+        """Whether the diff at ``diff`` is already in the theatre's working tree: its reverse
+        applies cleanly. Keeping a run's work that's already there records it without applying it
+        twice (#553 decider, R5 [51])."""
+        ...
+
     def apply(self, diff: Path) -> tuple[str, ...]:
         """Apply the diff at ``diff`` to the working tree, unstaged, all or nothing; the files it
         changed. Refused, changing nothing, when any part doesn't apply."""

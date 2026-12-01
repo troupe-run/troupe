@@ -152,11 +152,53 @@ def test_a_run_with_no_end_is_refused_as_not_ended(repo: Repo) -> None:
         step=1,
         approvers={"value": ["troupe", "director"], "source": "default"},
     )
-    store.command(via="cli", performance=PERFORMANCE).record(other.collect_events())
+    from troupe.core.runs.performance import Performance
+
+    performance = Performance(
+        performance_id=PERFORMANCE,
+        performed={"kind": "actor", "name": "tester"},
+        steps=[{"actor": "tester"}],
+        direction="sha256:" + "a" * 64,
+        config=json.loads(store.history(UUID(run.run_id))[0].state)["config"],
+    )
+    store.command(via="cli", performance=PERFORMANCE).record(
+        [*performance.collect_events(), *other.collect_events()]
+    )
     with pytest.raises(TroupeError) as caught:
         call_diff(made, other.run_id)
     assert caught.value.code == "run.not-ended"
     assert caught.value.details["state"] == "unfinished-elsewhere"
+
+
+def test_a_run_whose_performances_start_is_missing_is_refused_not_guessed(repo: Repo) -> None:
+    # Its performance's start isn't in the store (an event file not pulled): what it performed,
+    # and how many steps it has, can't be known, so it's refused rather than read as one step
+    # (owner: a missing input is an error, never a fall-through).
+    made = Harness(repo)
+    asked = configured(made, INIT, OK)
+    run = made.perform(asked).run
+    store = made.stores[-1]
+    from troupe.core.runs.aggregate import Run
+
+    started = json.loads(store.history(UUID(run.run_id))[0].state)
+    orphan = Run(
+        run_id="1f8fad5b-d9cb-469f-a165-70867728950f",
+        actor="tester",
+        runner_requested="scripted",
+        stage=started["stage"],
+        effect_check={"kind": "none"},
+        direction="sha256:" + "a" * 64,
+        config=started["config"],
+        workspace={**started["workspace"], "path": ".troupe/local/worktrees/orphan"},
+        on_context_full={"value": "fail", "source": "default"},
+        step=1,
+        approvers={"value": ["troupe", "director"], "source": "default"},
+    )
+    store.command(via="cli", performance=PERFORMANCE).record(orphan.collect_events())
+    with pytest.raises(TroupeError) as caught:
+        call_diff(made, orphan.run_id)
+    assert caught.value.code == "performance.out-of-sequence"
+    assert caught.value.details == {"performance": PERFORMANCE}
 
 
 # Requirement: Accepting applies the changes to the working tree, all or nothing

@@ -34,6 +34,7 @@ from troupe.core.errors import TroupeError
 from troupe.core.files import directory_lock
 from troupe.core.notices import Notice
 from troupe.core.runs import carry_on, changes, gate, queries
+from troupe.core.runs import flow as flow_decider
 from troupe.core.runs.backends import lease_dir, performance_lease_dir
 from troupe.core.workspaces import worktree_path
 
@@ -701,7 +702,7 @@ def test_a_walk_over_a_settled_run_is_refused_before_anything_changes(
     done = _noop_last(made, None)
     first, _ = runs_of(made, done.performance_id)
     after = (repo.path / "src" / "a.txt").read_bytes()
-    monkeypatch.setattr(changes, "_walked_past", lambda view, theatre: True)
+    monkeypatch.setattr(flow_decider, "_walked_past", lambda view, local: True)
     handler, request = (
         (changes.accept, m.AcceptRequest.from_data({"run": done.performance_id}))
         if command == "accept"
@@ -882,35 +883,32 @@ def test_an_approval_that_failed_to_record_then_one_pulled_from_elsewhere_reads_
     assert summary.state == "unfinished-elsewhere"
 
 
-def test_an_approval_pulled_while_a_settle_waits_for_its_claim_refuses_it(
+def test_a_flow_found_going_on_elsewhere_once_the_claim_is_held_is_refused(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Checked before the claim, the flow waits here; by the time the claim is held, another
-    # clone's approval has been pulled, and the flow is going on there (P6-2).
+    # Checked before the claim, the flow stopped here; by the time the claim is held, it reads as
+    # going on in another clone: the checks run again inside the claim (P6-2). The decider
+    # refuses a flow waiting at its gate before any claim, so the flow here starts stopped.
     before = (repo.path / "src" / "a.txt").read_bytes()
-    made = Harness(repo)
-    waiting = _waiting_at_writer(made)
-    store = made.backends().event_store(made.session())
+    made, performance = _killed_making_step_two(repo)
+    first = runs_of(made, performance)[0]
+    latest = runs_of(made, performance)[-1]
     real_claim = queries.claim_performance
+    handling = importlib.import_module("troupe.core.runs.handling")
 
     @contextlib.contextmanager
-    def claim_after_a_pull(theatre: Path, performance: str) -> Iterator[None]:
-        changes.record_settling(
-            store,
-            waiting.run_id,
-            "from the other clone",
-            lambda run: run.approve_changes("director"),
-            performance=performance,
-            approved_as="director",
-        )
-        with real_claim(theatre, performance):
+    def claim_after_a_pull(theatre: Path, named: str) -> Iterator[None]:
+        # This clone's lease for the latest step goes, as if another clone had started it.
+        shutil.rmtree(lease_dir(repo.path, latest))
+        with real_claim(theatre, named):
             yield
 
-    monkeypatch.setattr(changes, "claim_performance", claim_after_a_pull)
+    monkeypatch.setattr(handling, "claim_performance", claim_after_a_pull)
+    good = Harness(repo)
     with pytest.raises(TroupeError) as refused:
-        _settle(made, changes.discard, m.DiscardRequest.from_data({"run": waiting.performance_id}))
+        _settle(good, changes.discard, m.DiscardRequest.from_data({"run": performance}))
     assert refused.value.code == "performance.running"
-    assert worktree_path(repo.path, waiting.run_id).exists()
+    assert worktree_path(repo.path, first).exists()
     assert (repo.path / "src" / "a.txt").read_bytes() == before
 
 

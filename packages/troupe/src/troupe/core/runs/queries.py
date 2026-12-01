@@ -66,8 +66,9 @@ def performance_running(performance: str) -> TroupeError:
         "performance.running",
         problem=f"Performance {performance} is in use: a perform, or an approve carrying it on, "
         "is driving it, in a step or between two, or another accept or discard is settling it.",
-        fix=f"Wait for it to stop, then try again: troupe status {performance[:8]} shows where "
-        "it is. To stop it now, press Ctrl-C where it's being performed.",
+        fix=f"Follow it with troupe logs {performance[:8]} --follow, or wait for it to stop and "
+        f"check troupe status {performance[:8]}. To stop it now, press Ctrl-C where it's being "
+        "performed.",
         details={"performance": performance},
     )
 

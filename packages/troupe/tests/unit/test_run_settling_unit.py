@@ -22,8 +22,9 @@ from troupe.core.client import messages as m
 from troupe.core.client.session import Session
 from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore
+from troupe.core.events.decider import Emit
 from troupe.core.identity import Identity
-from troupe.core.runs import changes
+from troupe.core.runs import changes, handling
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import Backends, lease_dir
 from troupe.core.runs.performance import Performance
@@ -57,11 +58,16 @@ class Git(FilesAdapter):
         self.applied: tuple[str, ...] = ("a.txt",)
         self.remove_error: TroupeError | None = None
         self.consume = False
+        self.already = False
         """Remove the diff file while applying it, as nothing troupe runs does, but might."""
 
     def check_apply(self, diff: Path) -> Applicability:
         self.calls.append(("check_apply", diff.read_bytes()))
         return Applicability(files=("a.txt", "b.txt"), failing=self.failing)
+
+    def already_applied(self, diff: Path) -> bool:
+        self.calls.append(("already_applied", diff.read_bytes()))
+        return self.already
 
     def apply(self, diff: Path) -> tuple[str, ...]:
         self.calls.append(("apply", diff.read_bytes()))
@@ -351,7 +357,8 @@ def test_a_diff_that_doesnt_apply_is_refused_changing_nothing(theatre: Theatre) 
         "files": ["a.txt", "b.txt"],
         "worktree": _worktree(run),
     }
-    assert theatre.git.calls == [("check_apply", PATCH)]
+    # It isn't already in the files either, so nothing is recorded or applied (R5 [51]).
+    assert theatre.git.calls == [("check_apply", PATCH), ("already_applied", PATCH)]
     assert theatre.topics(run) == ["Run.Started", "Run.Ended"]
     assert not list(worktree_path(theatre.path, run.run_id).parent.glob("*.accept.diff"))
 
@@ -570,28 +577,39 @@ def test_accept_doesnt_mind_a_diff_file_already_gone(theatre: Theatre) -> None:
 
 
 def test_keeping_at_a_gate_records_the_command_and_its_approval(theatre: Theatre) -> None:
+    # The decider's emit carries the approval; recording puts it in that event's lineage only,
+    # with the command's surface and reason (#553 decider).
     run = theatre.run()
     run.raise_cue("director", BRIEF)
     theatre.record(run)
-    view = changes.view_of(theatre.store, run.run_id)
-    pending = view.changes()
-    assert pending is not None
     command = theatre.store.command(via="server", reason="approved at the gate")
-    result = changes.keep(
-        theatre.store,
-        theatre.path,
-        view,
-        pending,
-        PATCH,
-        rehearse=False,
-        reason="ignored",
-        announce=theatre.sent.append,
-        command=command,
+    command = command.in_performance(theatre.performances[run.run_id])
+    emit = Emit(
+        UUID(run.run_id),
+        "accept_changes",
+        {
+            "diff": "sha256:" + "a" * 64,
+            "files": ["a.txt"],
+            "approved_as": "director",
+            "whole": False,
+        },
         approved_as="director",
     )
-    assert result.files == ["a.txt"]
+    handling.record(theatre.store, [emit], {}, command)
     accepted = theatre.last(run)
     assert accepted.topic.endswith("Run.ChangesAccepted")
     assert accepted.lineage["via"] == "server"
     assert accepted.lineage["reason"] == "approved at the gate"
     assert [a["role"] for a in accepted.lineage["approvals"]] == ["director"]
+
+
+def test_a_diff_already_in_the_files_is_recorded_kept_without_applying_it(theatre: Theatre) -> None:
+    # #553 decider, R5 [51]: keeping work that's already there records it, and applies nothing.
+    run = theatre.run()
+    theatre.git.failing = ("a.txt",)
+    theatre.git.already = True
+    result = theatre.call(changes.accept, m.AcceptRequest(_ref(run)))
+    assert result.files == ["a.txt", "b.txt"]
+    assert "apply" not in [call for call, _ in theatre.git.calls]
+    shown = theatre.call(changes.diff, m.DiffRequest(_ref(run)))
+    assert shown.changes.to_data()["state"] == "accepted"

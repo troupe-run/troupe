@@ -234,6 +234,16 @@ class Worktrees:
             raise self.adapter.failed(["git", "apply", "--check", str(diff)], checked)
         return Applicability(files, failing)
 
+    def already_applied(self, diff: Path) -> bool:
+        """``git apply --reverse --check``: the diff's reverse applies cleanly, so it's already in
+        the working tree. An empty diff is in every tree."""
+        if diff.stat().st_size == 0:
+            return True
+        top, _ = self._layout()
+        return (
+            self._git(top, "apply", "--reverse", "--check", str(diff), allow=(0, 1)).returncode == 0
+        )
+
     def apply(self, diff: Path) -> tuple[str, ...]:
         applicability = self.check_apply(diff)
         if not applicability.applies:
