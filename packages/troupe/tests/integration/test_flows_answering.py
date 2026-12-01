@@ -5,7 +5,6 @@ settled whole"; #553 deep review pass 10, P10-2 and P10-3)."""
 import asyncio
 from pathlib import Path
 from typing import Any
-from uuid import UUID
 
 import pytest
 
@@ -15,9 +14,10 @@ from run_workspaces_shared import write
 from runtesting import INIT, OK, Harness, committed
 from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
-from troupe.core.runs import carry_on, changes, gate
-from troupe.core.runs.changes import record_settling, view_of
-from troupe.core.runs.performance import Performance
+from troupe.core.events.decider import Allowed
+from troupe.core.runs import carry_on, changes, gate, handling
+from troupe.core.runs import flow as decider
+from troupe.core.runs.changes import record_settling
 
 
 @pytest.fixture
@@ -99,16 +99,55 @@ def test_an_approve_beaten_to_its_claim_says_the_flow_stopped_not_carrying_on(re
     [first] = runs_of(made, performance_id)
     session, backends = made.session(), made.backends()
     store = backends.event_store(session)
-    stale = view_of(store, first)  # this approve read the step before the other approved it
-    performance = store.load(UUID(performance_id))
-    assert isinstance(performance, Performance)
+    ref = handling.resolve_command_ref(store, performance_id)
+    stale, _ = handling.read_state(store, repo.path, performance_id)  # read before the approval
+    decided = decider.decide(stale, decider.Approve(ref))
+    assert isinstance(decided, Allowed)
     record_settling(
         store, first, None, lambda run: run.approve_changes("director"), performance=performance_id
     )
     request = m.ApproveRequest.from_data({"run": performance_id})
     with pytest.raises(TroupeError) as refused:
-        asyncio.run(
-            carry_on._carry_on(request, session, made.send, backends, stale, performance, 1)
-        )
+        asyncio.run(carry_on._carry_on(request, session, made.send, backends, ref, stale, decided))
     assert "carrying it on now" not in refused.value.fix
     assert f"troupe accept {performance_id[:8]}" in refused.value.fix
+
+
+def test_perform_leaving_a_flow_with_an_error_says_what_settles_its_work_so_far(repo: Repo) -> None:
+    # Step 2 couldn't start, so perform fails with the vcs error; step 1's work waits, and the
+    # error's fix says accept or discard of the performance settles it (#553 decider, R5 [32]).
+    adds = {"n": 0}
+
+    def wrap(store: Any) -> Any:  # noqa: ANN401
+        inner = store.vcs
+
+        def add_worktree(*args: Any) -> Any:  # noqa: ANN401
+            adds["n"] += 1
+            if adds["n"] > 1:
+                raise TroupeError(
+                    "vcs.failed",
+                    problem="git worktree add failed",
+                    fix="Check the disk.",
+                    details={"command": "git worktree add", "exitStatus": 128},
+                )
+            return inner.add_worktree(*args)
+
+        class _Vcs:
+            def __getattr__(self, name: str) -> Any:  # noqa: ANN401
+                return add_worktree if name == "add_worktree" else getattr(inner, name)
+
+        store.vcs = _Vcs()
+        return store
+
+    made = Harness(repo, store_wrapper=wrap)
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
+    actor(made, "tester", INIT, OK)
+    flow(made, "f", [{"actor": "writer"}, {"actor": "tester"}])
+    with pytest.raises(TroupeError) as failed:
+        run_flow(made, "f")
+    performance = next(
+        u["performanceId"] for u in made.updates if u.get("kind") == "performance-started"
+    )
+    assert failed.value.code == "vcs.failed"
+    assert failed.value.fix.startswith("Check the disk.")
+    assert f"troupe accept {performance[:8]}" in failed.value.fix

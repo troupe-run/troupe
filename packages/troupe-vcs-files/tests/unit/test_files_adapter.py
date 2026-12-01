@@ -70,6 +70,7 @@ WORKTREE_CALLS: dict[str, tuple[object, ...]] = {
     "fill_worktree": (Path("wt"), lambda source, destination: "copy", frozenset()),
     "capture": (Path("wt"), "HEAD", (".troupe",), Path("out.diff")),
     "check_apply": (Path("out.diff"),),
+    "already_applied": (Path("out.diff"),),
     "apply": (Path("out.diff"),),
     "apply_in_worktree": (Path("wt"), Path("out.diff")),
     "remove_worktree": (Path("wt"),),

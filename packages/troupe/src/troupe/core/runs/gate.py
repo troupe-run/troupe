@@ -29,26 +29,15 @@ from troupe.core.events import Command, EventStore
 from troupe.core.files import directory_lock
 from troupe.core.identity import Identity
 from troupe.core.notices import Notice
-from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import Backends
 from troupe.core.runs.briefs import diff_counts
 from troupe.core.runs.changes import (
-    SETTLED,
-    keep,
     landing,
-    landing_of,
-    let_go_on_error,
     performance_of,
-    record_settling,
     settle_lock,
-    settled_error,
-    stopped_holder,
-    sweep_worktrees,
-    view_of,
 )
 from troupe.core.runs.performance import Performance
-from troupe.core.runs.projections import RunView, fold_runs
-from troupe.core.workspaces import remove_worktree
+from troupe.core.runs.projections import fold_runs
 
 
 def reaches_gate(
@@ -122,50 +111,39 @@ def troupes_step(
     person: Command,
     announce: Callable[[Notice], None],
 ) -> None:
-    """troupe's turn at a run's gate, after its end: keep the changes, or pass to the next
-    approver and raise its cue. Under the run's settle lock, so a person's accept can't race it."""
+    """troupe's turn at a run's gate, after its end, as the flow engine decides it: keep the
+    changes (``flow.decide_troupes_turn``), or, when they conflict with the person's files, pass
+    to the next approver and raise its cue (``flow.decide_troupes_pass``). Under the run's settle
+    lock, so a person's accept can't race it."""
+    from troupe.core.events.decider import run_effects
+    from troupe.core.runs import flow
+    from troupe.core.runs.handling import Effects, read_state, record
+
     command = troupe_command(store, person)
     with directory_lock(settle_lock(theatre, run_id)):
-        # This run's own events only: troupe's turn doesn't depend on any other run in the store.
+        # This run's own events: troupe's turn doesn't depend on any other run in the store.
         [view] = fold_runs(store.history(UUID(run_id))).values()
-        changes = view.changes() or {}
-        if changes.get("state") != "pending":
-            return  # settled meanwhile: nothing for troupe to do
-        if _performance_ended(store, performance_of(view)):
-            # Settled whole by someone else meanwhile: troupe changes nothing in the person's
-            # files that it couldn't record (#553 deep review F2).
-            return
+        decided = flow.decide_troupes_turn(
+            view, performance_ended=_performance_ended(store, performance_of(view))
+        )
+        if decided is None:
+            return  # settled meanwhile, or settled whole by someone else: nothing to do
+        state, _ = read_state(store, theatre, performance_of(view))
+        work = str(decided.effects[0].arguments["diff"])
+        effects = Effects(store, theatre, None, None, state, announce, command, work={work: data})
         try:
-            keep(
-                store,
-                theatre,
-                view,
-                changes,
-                data,
-                rehearse=False,
-                reason=None,
-                announce=announce,
-                command=command,
-                approved_as=gates.TROUPE,
-                ends="completed",
+            run_effects(
+                decided,
+                effects.do,
+                lambda results: record(store, decided.emits, results, {"troupe": command}),
+                effects.notice,
             )
         except TroupeError as error:
             if error.code != "run.changes-conflict":
                 raise
             files = [str(f) for f in error.details["files"]]
-            to = approvers[1]
-            started = view.started or {}
-            outcome = ((view.ended or {}).get("outcome") or {}).get("outcome", "succeeded")
-            after = {"approver": gates.TROUPE, "reason": "conflict", "files": files}
-
-            def pass_and_cue(run: Run) -> None:
-                run.pass_gate(gates.TROUPE, to, files)
-                shown = cue_changes(changes, landing_of(view, changes), data)
-                run.raise_cue(to, brief(started["actor"], outcome, shown, after))
-
-            record_settling(
-                store, run_id, None, pass_and_cue, performance=performance_of(view), command=command
-            )
+            passed = flow.decide_troupes_pass(view, files, approvers[1], data)
+            record(store, passed.emits, {}, {"troupe": command})
 
 
 def _performance_ended(store: EventStore, performance: str) -> bool:
@@ -174,35 +152,6 @@ def _performance_ended(store: EventStore, performance: str) -> bool:
 
 
 # Answering a cue
-
-
-def _answerable(
-    view: RunView,
-    run_id: str,
-    *,
-    store: EventStore | None = None,
-    theatre: Path | None = None,
-    held: bool = False,
-) -> tuple[dict[str, Any], str]:
-    """The run's waiting changes and the role their cue is for, or why it can't be answered. A
-    flow's step let go on, or a run its flow's settle walks past to one, is refused saying how
-    its flow is settled, given ``store`` and ``theatre``; ``held``: the caller holds the
-    performance (#553 deep review pass 9 N9-1, pass 10 P10-2, P10-3)."""
-    changes = view.changes()
-    if store is not None and theatre is not None:
-        if changes is not None and changes["state"] == "approved":
-            raise let_go_on_error(store, theatre, view, changes, held=held)
-        if changes is None or changes["state"] != "waiting":
-            stopped = stopped_holder(store, theatre, view, held=held)
-            if stopped is not None:
-                raise stopped
-    if changes is None:
-        raise gates.no_cue(run_id, "none")
-    if changes["state"] in SETTLED:
-        raise settled_error(view, changes)
-    if changes["state"] != "waiting":
-        raise gates.no_cue(run_id, changes["state"])
-    return changes, changes["cue"]["role"]
 
 
 def _holder(store: EventStore, role: str) -> Identity:
@@ -220,28 +169,12 @@ def _approve(
     backends: Backends,
     announce: Callable[[Notice], None],
 ) -> m.AcceptResult:
-    theatre = session.theatre
-    store = backends.event_store(session)
-    view = view_of(store, request.run)
-    changes, role = _answerable(view, view.run_id, store=store, theatre=theatre)
-    identity = _holder(store, role)
-    data = backends.artifact_store(session).read(landing_of(view, changes))
-    with directory_lock(settle_lock(theatre, view.run_id)):
-        view = view_of(store, view.run_id)  # again, inside the lock: another answer may have won
-        changes, role = _answerable(view, view.run_id, store=store, theatre=theatre)
-        return keep(
-            store,
-            theatre,
-            view,
-            changes,
-            data,
-            rehearse=bool(request.rehearse),
-            reason=request.reason,
-            announce=announce,
-            command=store.command(via="cli", actor=identity, reason=request.reason),
-            approved_as=role,
-            ends="completed",
-        )
+    from troupe.core.runs.handling import answer
+
+    result = answer(request, session, backends, announce, approve=True, holder=_holder)
+    if not isinstance(result, m.AcceptResult):
+        raise TypeError("approve answered with a reject's result")
+    return result
 
 
 def _reject(
@@ -250,29 +183,12 @@ def _reject(
     backends: Backends,
     announce: Callable[[Notice], None],
 ) -> m.DiscardResult:
-    theatre = session.theatre
-    store = backends.event_store(session)
-    view = view_of(store, request.run)
-    changes, role = _answerable(view, view.run_id, store=store, theatre=theatre)
-    identity = _holder(store, role)
-    with directory_lock(settle_lock(theatre, view.run_id)):
-        view = view_of(store, view.run_id)
-        changes, role = _answerable(view, view.run_id, store=store, theatre=theatre)
-        if not request.rehearse:
-            remove_worktree(store.vcs, theatre, view.run_id, announce)
-            record_settling(
-                store,
-                view.run_id,
-                request.reason,
-                lambda run: run.reject_changes(role),
-                performance=performance_of(view),
-                command=store.command(via="cli", actor=identity, reason=request.reason),
-                ends="rejected",
-            )
-            sweep_worktrees(store, theatre, performance_of(view), announce, skip={view.run_id})
-    return m.DiscardResult(
-        run=view.run_id, worktree=changes["worktree"], rehearsed=bool(request.rehearse), notices=[]
-    )
+    from troupe.core.runs.handling import answer
+
+    result = answer(request, session, backends, announce, approve=False, holder=_holder)
+    if not isinstance(result, m.DiscardResult):
+        raise TypeError("reject answered with an approve's result")
+    return result
 
 
 async def approve(

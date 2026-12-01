@@ -119,6 +119,21 @@ def test_a_worktree_that_cant_be_deleted_is_refused_as_vcs_failed_every_time(
     assert not path.exists()
 
 
+def test_a_diff_already_in_the_working_tree_reads_as_already_applied(
+    repo: Repo, tmp_path: Path
+) -> None:
+    # Keeping work that's already there records it without applying it twice (#553 decider,
+    # R5 [51]).
+    git, path, baseline = worktree(repo, tmp_path)
+    (path / "src" / "a.txt").write_bytes(b"changed\n")
+    diff = tmp_path / "work.diff"
+    diff.write_bytes(git_in(repo, path, "diff", "--binary", baseline).encode("utf-8"))
+    assert not git.already_applied(diff)
+    git.apply(diff)
+    assert git.already_applied(diff)
+    assert not git.check_apply(diff).applies
+
+
 # Requirement: A worktree run works in its own worktree at HEAD
 
 

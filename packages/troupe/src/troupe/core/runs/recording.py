@@ -12,20 +12,19 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from troupe.core import gates
 from troupe.core.client import messages as m
 from troupe.core.client.dispatch import Send
 from troupe.core.errors import TroupeError
-from troupe.core.events import Approval, Command, EventStore
-from troupe.core.events.lineage import timestamp
+from troupe.core.events import Command, EventStore
 from troupe.core.masking import Masker
 from troupe.core.notices import Notice
-from troupe.core.runs import gate
+from troupe.core.runs import flow, gate
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
 from troupe.core.runs.changes import landing
-from troupe.core.runs.performance import Performance, outcome_of
+from troupe.core.runs.handling import record
+from troupe.core.runs.performance import Performance
 from troupe.core.runs.plan import (
     ContextFull,
     PerformanceStart,
@@ -342,73 +341,54 @@ class _Recorder:
     # The end
 
     def _end(self, outcome: dict[str, Any], changes: dict[str, Any] | None) -> None:
+        """Record the run's end, and what the flow engine decides goes with it in the same batch
+        (``flow.decide_step_end``): troupe letting the work go on, a person's cue, or the
+        performance's end."""
         if self.stale:
             loaded = self.store.load(UUID(self.run_id))
             if not isinstance(loaded, Run):
                 raise TypeError(f"run {self.run_id}'s stream doesn't hold a run")
             self.run = loaded
-        run = self._run()
+        self._run()
         recording = self.failure.to_data() if self.failure is not None else None
         changes = _own(changes, outcome.get("outcome"), self.step.position)
-        run.end(outcome, recording, changes)
-        ended = run.collect_events()
-        approvers = self.step.approvers
         position = self.step.position
-        result = outcome.get("outcome")
-        gated = (
+        approvers = self.step.approvers
+        person_first = (
             approvers is not None
             and changes is not None
-            and gate.reaches_gate(result, changes, last=position.last, built=not position.first)
+            and gate.first_is_a_person(approvers.value)
+            and gate.reaches_gate(
+                outcome.get("outcome"), changes, last=position.last, built=not position.first
+            )
         )
-        if not gated:
-            goes_on = result == "succeeded" and (changes is None or "error" not in changes)
-            if position.last or not goes_on:
-                # Nothing more will happen in the performance: it ends with the run, in the same
-                # batch (performances design D3). A flow that stops at a step stops whole: a step
-                # that didn't succeed, or succeeded with changes that couldn't be captured.
-                performance = self._performance()
-                performance.end(outcome_of(result, changes))
-                over = performance.collect_events()
-                self.store.record_with_lineages(
-                    [*ended, *over],
-                    [self.agent.lineage()] * len(ended) + [self.person.lineage()] * len(over),
-                )
-                return
-            # A step before the last that changed nothing reaches no gate: the next goes on.
-            self.agent.record(ended)
-            return
-        if approvers is None or changes is None or not gate.first_is_a_person(approvers.value):
-            if position.last:
-                # troupe goes first, after the end: it keeps the work, ending the performance,
-                # or passes the gate to a person (troupes_step).
-                self.agent.record(ended)
-                return
-            # Before the last step, the work so far always applies to what the next step is
-            # built on, so troupe lets it go on at once, in the end's batch (actor-sequences
-            # design D5).
-            run.approve_changes(gates.TROUPE)
-            approved = run.collect_events()
-            troupe = gate.troupe_command(self.store, self.person)
-            approval = Approval(
-                actor=troupe.actor, role=gates.TROUPE, at=timestamp(self.store.clock())
+        # At the last step a person's cue names what keeping the work lands: the performance's
+        # diff so far, read here for its counts.
+        work = landing(changes, built=not position.first) if position.last and changes else None
+        patch = self.read(work) if person_first and work is not None and self.read else None
+        decided = flow.decide_step_end(
+            flow.StepEnded(
+                performance=self.performance_id,
+                run=self.run_id,
+                actor=self.what.actor,
+                outcome=outcome,
+                recording=recording,
+                changes=changes,
+                first=position.first,
+                last=position.last,
+                approvers=tuple(approvers.value) if approvers is not None else None,
+                cue_patch=patch,
             )
-            self.store.record_with_lineages(
-                [*ended, *approved],
-                [self.agent.lineage()] * len(ended)
-                + [troupe.lineage(approvals=[approval])] * len(approved),
-            )
-            return
-        # A person first: the cue is recorded with the end, so no perform that stops after the
-        # end leaves the run unasked (manual-gates design D3). At the last step its brief names
-        # what keeping the work lands: the performance's diff so far.
-        work = landing(changes, built=not position.first) if position.last else None
-        patch = self.read(work) if work is not None and self.read is not None else None
-        shown = gate.cue_changes(changes, work, patch)
-        run.raise_cue(approvers.value[0], gate.brief(self.what.actor, "succeeded", shown))
-        cue = run.collect_events()
-        troupe = gate.troupe_command(self.store, self.person)
-        self.store.record_with_lineages(
-            [*ended, *cue], [self.agent.lineage()] * len(ended) + [troupe.lineage()] * len(cue)
+        )
+        record(
+            self.store,
+            decided.emits,
+            {},
+            {
+                "agent": self.agent,
+                "command": self.person,
+                "troupe": gate.troupe_command(self.store, self.person),
+            },
         )
 
     def _performance(self) -> Performance:

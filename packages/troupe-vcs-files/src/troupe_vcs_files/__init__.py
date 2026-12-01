@@ -93,6 +93,9 @@ class FilesAdapter:
     def check_apply(self, diff: Path) -> Applicability:
         self._unsupported()
 
+    def already_applied(self, diff: Path) -> bool:
+        self._unsupported()
+
     def apply(self, diff: Path) -> tuple[str, ...]:
         self._unsupported()
 

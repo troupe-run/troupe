@@ -3,6 +3,7 @@ it, reads it as interrupted, or stops following it while the next step is being 
 "A stopped flow stops whole"; actor-sequences design D2, D8, D10; #553 deep review F2, F6)."""
 
 import asyncio
+import importlib
 import os
 import subprocess
 import sys
@@ -281,7 +282,8 @@ def test_a_settle_that_raced_approves_start_is_refused_under_the_lease(
     state = {"done": False}
 
     def settle() -> None:
-        monkeypatch.setattr(changes, "performance_driven", lambda *_: False)
+        handling = importlib.import_module("troupe.core.runs.handling")
+        monkeypatch.setattr(handling, "performance_driven", lambda *_: False)
         other = Harness(repo)
         try:
             if command == "accept":

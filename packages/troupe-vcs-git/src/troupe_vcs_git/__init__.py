@@ -516,6 +516,9 @@ class GitAdapter:
     def check_apply(self, diff: Path) -> Applicability:
         return self._worktrees.check_apply(diff)
 
+    def already_applied(self, diff: Path) -> bool:
+        return self._worktrees.already_applied(diff)
+
     def apply(self, diff: Path) -> tuple[str, ...]:
         return self._worktrees.apply(diff)
 

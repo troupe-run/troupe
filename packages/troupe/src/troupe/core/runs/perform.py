@@ -62,7 +62,7 @@ from troupe.core.runners.effects import (
 from troupe.core.runners.host import RunnerCommand, RunRequest, not_started, run_actor
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import RunOutcome
-from troupe.core.runs import gate
+from troupe.core.runs import flow, gate
 from troupe.core.runs.backends import PERFORM_PID_FILE, performance_lease_dir, pid_file
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
@@ -74,6 +74,7 @@ from troupe.core.runs.briefs import (
     history_files,
 )
 from troupe.core.runs.changes import landing, not_removed
+from troupe.core.runs.handling import record
 from troupe.core.runs.performance import Performance
 from troupe.core.runs.plan import ContextFull as ContextFull
 from troupe.core.runs.plan import (
@@ -255,12 +256,47 @@ async def perform(
     start = PerformanceStart(
         performance_id, performed, [ready.step.recorded() for ready in steps], direction
     )
-    with performance_lease(session.theatre, performance_id):
+    with stopped_says(prepared, performance_id), performance_lease(session.theatre, performance_id):
         summary = await _drive(prepared, steps, performance_id, direction, base, start=start)
     performance = await asyncio.to_thread(
         summarise_performance, store, performance_id, session.theatre
     )
     return m.PerformResult(run=summary, performance=performance)
+
+
+@contextlib.contextmanager
+def stopped_says(prepared: "_Prepared", performance_id: str) -> Iterator[None]:
+    """A flow that perform, or approve carrying it on, leaves with an error, part-way: the error's
+    fix also says what settles the work so far, read from the flow decider once the drive has let
+    go of the flow, so it names only a command that state allows (#553 decider, R5 [32])."""
+    try:
+        yield
+    except TroupeError as error:
+        hint = _settle_hint_after(prepared, performance_id)
+        if hint is None:
+            raise
+        raise TroupeError(
+            error.code,
+            problem=error.problem,
+            fix=f"{error.fix} {hint}",
+            path=error.path,
+            details=dict(error.details),
+        ) from error
+
+
+def _settle_hint_after(prepared: "_Prepared", performance_id: str) -> str | None:
+    """What settles a flow stopped part-way, or None for one step, or a flow not stopped."""
+    from troupe.core.runs.handling import read_state
+
+    try:
+        state, _ = read_state(prepared.store, prepared.session.theatre, performance_id)
+    except (TroupeError, ValueError, TypeError):
+        return None
+    if not state.multi or state.holder is None:
+        return None
+    if state.phase not in ("in-step", "gone-on", "pending-last", "ended-unsettled"):
+        return None
+    return f"Performance {state.short} stopped: {flow.holder_fix(state)}"
 
 
 async def prepare(session: Session, send: Send, backends: Backends) -> _Prepared:
@@ -308,8 +344,9 @@ async def _drive(
     for ready in steps:
         performance = None
         if summary is not None and prepared.session.cancel.requested:
-            # Cancelled between two steps: the next one doesn't start. The work so far waits, to
-            # be settled whole through the performance (#553 deep review, Ctrl-C between steps).
+            # Cancelled between two steps: the engine ends the performance cancelled, and the next
+            # step doesn't start. The work so far waits, to be settled whole through the
+            # performance (#553 deep review, Ctrl-C between steps).
             await asyncio.to_thread(_cancel_between_steps, prepared, performance_id)
             return summary
         if not ready.step.position.first:
@@ -336,8 +373,17 @@ async def _drive(
             return summary
         summary = view.summary("ended")
         changes = summary.changes.to_data() if summary.changes is not None else {}
-        goes_on = summary.outcome == "succeeded" and changes.get("state") in ("approved", "none")
-        if ready.step.position.last or not goes_on:
+        move = flow.decide_advance(
+            flow.Advance(
+                performance=performance_id,
+                outcome=summary.outcome,
+                state=changes.get("state"),
+                last=ready.step.position.last,
+                cancelled=False,
+                ended=False,
+            )
+        )
+        if (move.result or {}).get("move") != "start":
             return summary
         position = ready.step.position
         done.append(
@@ -360,13 +406,24 @@ class _NotStarted(Exception):  # noqa: N818 - control flow, never shown
 
 
 def _cancel_between_steps(prepared: _Prepared, performance_id: str) -> None:
+    """Ctrl-C between two steps, as the engine decides it (``flow.decide_advance``): the
+    performance ends cancelled, unless it has ended already."""
     store = prepared.store
     loaded = store.load(UUID(performance_id))
-    if not isinstance(loaded, Performance) or loaded.outcome is not None:
+    if not isinstance(loaded, Performance):
         return
-    loaded.end("cancelled")
+    move = flow.decide_advance(
+        flow.Advance(
+            performance=performance_id,
+            outcome="succeeded",
+            state="approved",
+            last=False,
+            cancelled=True,
+            ended=loaded.outcome is not None,
+        )
+    )
     command = store.command(via="cli", actor=prepared.person).in_performance(performance_id)
-    store.record_with_lineages(list(loaded.collect_events()), [command.lineage()])
+    record(store, move.emits, {}, command)
 
 
 def _so_far(changes: dict[str, Any], built_on: "_BuiltOn | None") -> str | None:
