@@ -1,6 +1,12 @@
-"""perform: run one actor, and record the run (spec: runs, stages, policy, run-workspaces;
-perform-status-logs design D4, D5, D8, D9, D11; worktree-stage design D8; account-for-every-worktree
-design D1, D2, D5; run-notices-in-history design D2 to D7).
+"""perform: perform an actor or a flow, each step a recorded run (spec: runs, stages, policy,
+run-workspaces, flows; perform-status-logs design D4, D5, D8, D9, D11; worktree-stage design D8;
+account-for-every-worktree design D1, D2, D5; run-notices-in-history design D2 to D7;
+actor-sequences design D2 to D6).
+
+What a performance runs, its steps, is planned in ``troupe.core.runs.plan``; ``_drive`` runs them
+in order, each built on the one before, holding the performance's lease throughout, and returns the
+last run with its performance's summary. Each step's run goes as below, with its recording in
+``troupe.core.runs.recording``.
 
 Everything that can refuse runs first, before a runner starts or anything is written: who is
 acting, the policy, the stage's admission, the runner's name, and, for a worktree run, whether the
@@ -25,8 +31,8 @@ import asyncio
 import contextlib
 import functools
 import hashlib
-import os
-from collections.abc import Callable, Mapping
+import shutil
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -57,7 +63,7 @@ from troupe.core.runners.host import RunnerCommand, RunRequest, not_started, run
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import RunOutcome
 from troupe.core.runs import gate
-from troupe.core.runs.backends import PERFORM_PID_FILE
+from troupe.core.runs.backends import PERFORM_PID_FILE, performance_lease_dir, pid_file
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
 from troupe.core.runs.briefs import (
@@ -67,7 +73,7 @@ from troupe.core.runs.briefs import (
     final_message,
     history_files,
 )
-from troupe.core.runs.changes import landing
+from troupe.core.runs.changes import landing, not_removed
 from troupe.core.runs.performance import Performance
 from troupe.core.runs.plan import ContextFull as ContextFull
 from troupe.core.runs.plan import (
@@ -81,7 +87,11 @@ from troupe.core.runs.plan import _StepPlan as _StepPlan
 from troupe.core.runs.plan import _What as _What
 from troupe.core.runs.plan import resolve_context_full as resolve_context_full
 from troupe.core.runs.projections import RunView, fold_runs
-from troupe.core.runs.queries import refuse_runs_before_performances
+from troupe.core.runs.queries import (
+    leased_pid,
+    refuse_runs_before_performances,
+    summarise_performance,
+)
 from troupe.core.runs.recording import _as_troupe_error as _as_troupe_error
 from troupe.core.runs.recording import _Failure
 from troupe.core.runs.recording import _Recorder as _Recorder
@@ -99,8 +109,8 @@ from troupe.core.workspaces import (
     shared_changed,
     snapshot,
     worktree_base,
+    worktree_path,
 )
-from troupe.platform.processes import namespace_token
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.credential import CREDENTIAL_VARIABLE
 from troupe_plugin_sdk.effects import Effects
@@ -161,11 +171,18 @@ def _summary(text: str | None) -> m.TextSummary | None:
 
 
 def _pid_file() -> bytes:
-    """perform.pid: this process's id, then its namespace token, each on its own line. With no
-    token the pid is written alone, and no reader trusts it (run-test-timing design D5)."""
-    token = namespace_token()
-    lines = [str(os.getpid())] if token is None else [str(os.getpid()), token]
-    return "".join(f"{line}\n" for line in lines).encode("utf-8")
+    return pid_file()
+
+
+@contextlib.contextmanager
+def performance_lease(theatre: Path, performance_id: str) -> Iterator[None]:
+    """Hold the performance for as long as the block drives it, with this process's id in the
+    lease, so between two steps nothing reads it as interrupted or settles it (#553 deep review
+    F2). Taken before the first step's start is recorded, released after the last step's gate."""
+    lease = performance_lease_dir(theatre, performance_id)
+    lease.mkdir(parents=True, exist_ok=True)
+    with directory_lock(lease), leased_pid(lease):
+        yield
 
 
 def _ignore(_: object) -> None:
@@ -202,17 +219,10 @@ class _Ready:
 async def perform(
     request: m.PerformRequest, session: Session, send: Send, *, backends: Backends | None = None
 ) -> m.PerformResult:
-    """Run the actor ``request`` names and record the run; the result is the recorded run."""
-    backends = backends or Backends()
-    store = await asyncio.to_thread(backends.event_store, session)
-    person_identity = await asyncio.to_thread(store.identify)
-    stage = load_stage(defaults.STAGE)
-    policy = read_policy(session.env)
-    admission = stage.admit(policy)
-    scratch_root = refuse_scratch_in_theatre(defaults.run_scratch_root(), session.theatre)
-    prepared = _Prepared(
-        session, send, backends, store, person_identity, stage, admission, policy, scratch_root
-    )
+    """Perform the actor or flow ``request`` names, each step a recorded run; the result is the
+    last run, with its performance's summary."""
+    prepared = await prepare(session, send, backends or Backends())
+    store = prepared.store
     # Imported here, so the queries and changes that share this module don't load config's
     # handlers (cli-starts-fast design D5). The sync sweeps hand edits into config first, and makes
     # the files what config says: a rehearsal does every check and records and writes nothing
@@ -242,9 +252,29 @@ async def perform(
     performed, planned = plan_steps(synced.merged, request.actor)
     steps = [_ready(prepared, step, synced.merged) for step in planned]
     performance_id = str(uuid4())
-    start = PerformanceStart(performance_id, performed, [ready.step.recorded() for ready in steps])
-    summary = await _drive(prepared, steps, performance_id, direction, base, start=start)
-    return m.PerformResult(run=summary)
+    start = PerformanceStart(
+        performance_id, performed, [ready.step.recorded() for ready in steps], direction
+    )
+    with performance_lease(session.theatre, performance_id):
+        summary = await _drive(prepared, steps, performance_id, direction, base, start=start)
+    performance = await asyncio.to_thread(
+        summarise_performance, store, performance_id, session.theatre
+    )
+    return m.PerformResult(run=summary, performance=performance)
+
+
+async def prepare(session: Session, send: Send, backends: Backends) -> _Prepared:
+    """What every perform, and approve carrying a flow on, runs its steps with: the store, who
+    is performing, the stage's admission under policy, and the scratch root."""
+    store = await asyncio.to_thread(backends.event_store, session)
+    person_identity = await asyncio.to_thread(store.identify)
+    stage = load_stage(defaults.STAGE)
+    policy = read_policy(session.env)
+    admission = stage.admit(policy)
+    scratch_root = refuse_scratch_in_theatre(defaults.run_scratch_root(), session.theatre)
+    return _Prepared(
+        session, send, backends, store, person_identity, stage, admission, policy, scratch_root
+    )
 
 
 @dataclass(frozen=True)
@@ -266,53 +296,99 @@ async def _drive(
     start: PerformanceStart | None = None,
     earlier: list[Earlier] | None = None,
     built_on: _BuiltOn | None = None,
+    before: m.RunSummary | None = None,
 ) -> m.RunSummary:
     """Run ``steps`` in order, each built on the one before, until the last step's gate, a gate
     that waits, or a step that doesn't succeed; the last run's summary. ``earlier`` are the steps
-    that ran before ``steps[0]``, when approve carries a waiting flow on (actor-sequences design
-    D2, D7)."""
+    that ran before ``steps[0]``, and ``before`` the last of them, when approve carries a waiting
+    flow on: a cancel before the next step starts returns it (actor-sequences design D2, D7)."""
     store, artifacts = prepared.store, prepared.backends.artifact_store(prepared.session)
     done: list[Earlier] = list(earlier or [])
-    summary: m.RunSummary | None = None
+    summary: m.RunSummary | None = before
     for ready in steps:
         performance = None
+        if summary is not None and prepared.session.cancel.requested:
+            # Cancelled between two steps: the next one doesn't start. The work so far waits, to
+            # be settled whole through the performance (#553 deep review, Ctrl-C between steps).
+            await asyncio.to_thread(_cancel_between_steps, prepared, performance_id)
+            return summary
         if not ready.step.position.first:
             loaded = await asyncio.to_thread(store.load, UUID(performance_id))
             performance = loaded if isinstance(loaded, Performance) else None
         told = direction_for(direction, ready.step.own_direction, done)
-        view = await _run_step(
-            prepared,
-            ready,
-            performance_id,
-            told,
-            base,
-            start=start if ready.step.position.first else None,
-            performance=performance,
-            built_on=built_on,
-            history=history_files(done),
-        )
+        try:
+            view = await _run_step(
+                prepared,
+                ready,
+                performance_id,
+                told,
+                base,
+                start=start if ready.step.position.first else None,
+                performance=performance,
+                built_on=built_on,
+                history=history_files(done),
+            )
+        except _NotStarted as stopped:
+            shutil.rmtree(stopped.lease, ignore_errors=True)
+            await asyncio.to_thread(_cancel_between_steps, prepared, performance_id)
+            if summary is None:
+                raise RuntimeError("only a later step is cancelled before it starts") from None
+            return summary
         summary = view.summary("ended")
         changes = summary.changes.to_data() if summary.changes is not None else {}
         goes_on = summary.outcome == "succeeded" and changes.get("state") in ("approved", "none")
         if ready.step.position.last or not goes_on:
             return summary
-        done.append(await asyncio.to_thread(_earlier, store, artifacts, ready, view))
-        work = changes.get("sofar") or changes.get("diff") or (built_on.patch if built_on else None)
-        built_on = _BuiltOn(view.run_id, work)
+        position = ready.step.position
+        done.append(
+            await asyncio.to_thread(
+                _earlier, store, artifacts, position.index, ready.step.what.actor, view
+            )
+        )
+        built_on = _BuiltOn(view.run_id, _so_far(changes, built_on))
     if summary is None:
         raise RuntimeError("a performance has at least one step")
     return summary
 
 
-def _earlier(store: EventStore, artifacts: ArtifactStore, ready: _Ready, view: RunView) -> Earlier:
+class _NotStarted(Exception):  # noqa: N818 - control flow, never shown
+    """A later step cancelled before its start was recorded: ``lease`` is its unused lease."""
+
+    def __init__(self, lease: Path) -> None:
+        super().__init__(str(lease))
+        self.lease = lease
+
+
+def _cancel_between_steps(prepared: _Prepared, performance_id: str) -> None:
+    store = prepared.store
+    loaded = store.load(UUID(performance_id))
+    if not isinstance(loaded, Performance) or loaded.outcome is not None:
+        return
+    loaded.end("cancelled")
+    command = store.command(via="cli", actor=prepared.person).in_performance(performance_id)
+    store.record_with_lineages(list(loaded.collect_events()), [command.lineage()])
+
+
+def _so_far(changes: dict[str, Any], built_on: "_BuiltOn | None") -> str | None:
+    """The performance's diff so far after a step whose changes are ``changes``, built on
+    ``built_on`` (None for the first step): unchanged when the step changed nothing itself, else
+    its work so far, None when that left nothing, as when it undid the steps before it."""
+    if "diff" not in changes:
+        return built_on.patch if built_on is not None else None
+    return landing(changes, built=built_on is not None)
+
+
+def _earlier(
+    store: EventStore, artifacts: ArtifactStore, index: int, actor: str, view: RunView
+) -> Earlier:
     """The step that just ran, as later steps are told about it and read its history."""
     [logged] = fold_runs(store.history(UUID(view.run_id)), keep_log=True).values()
     changes = view.changes() or {}
     diff = artifacts.read(changes["diff"]) if "diff" in changes else None
     outcome = ((view.ended or {}).get("outcome") or {}).get("outcome", "ended")
     return Earlier(
-        ready.step.position.index,
-        ready.step.what.actor,
+        index,
+        actor,
         str(outcome),
         changed_files(diff),
         final_message(view.ended),
@@ -422,6 +498,12 @@ async def _run_step(
         await asyncio.to_thread(replace_file, lease / PERFORM_PID_FILE, _pid_file())
         artifacts = backends.artifact_store(session)
         direction_ref = await asyncio.to_thread(artifacts.put, direction.encode("utf-8"))
+        if start is not None:
+            # The performance records its own direction, not its first step's (which may add the
+            # step's own), so carrying a flow on tells later steps what it was given.
+            start.direction_ref = await asyncio.to_thread(
+                artifacts.put, start.direction.encode("utf-8")
+            )
         person = store.command(
             via="cli", actor=prepared.person, stage=prepared.admission, performance=performance_id
         )
@@ -447,6 +529,7 @@ async def _run_step(
             step=step,
             start=start,
             performance=performance,
+            read=artifacts.read,
         )
         try:
             announce = recorder.notice
@@ -460,6 +543,10 @@ async def _run_step(
                 if planned is not None
                 else {"kind": "theatre"}
             )
+            if built_on is not None and session.cancel.requested:
+                # Cancelled while this later step was being planned: it doesn't start, and
+                # nothing of it is recorded (#553 deep review, Ctrl-C between steps).
+                raise _NotStarted(lease)
             await recorder.start(recorded_workspace)
             if start is not None:
                 send(
@@ -474,6 +561,7 @@ async def _run_step(
                     run_id=run_id,
                     performance_id=performance_id,
                     step=step.position.index,
+                    steps=step.position.total,
                     actor=what.actor,
                     worktree=recorded_workspace["path"] if planned is not None else None,
                 )
@@ -582,11 +670,31 @@ def _build(
         finally:
             with contextlib.suppress(FileNotFoundError):
                 patch.unlink()
+    else:
+        # Nothing so far to build on, as when a step undid the ones before it: the step's own
+        # diff is still taken from its starting tree, and its end records the work so far beside
+        # it, as every later step's does (actor-sequences design D4).
+        worktree = replace(worktree, own_baseline=worktree.baseline)
     for path, data in history.items():
         target = worktree.cwd.joinpath(*path.split("/"))
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
-    remove_worktree(vcs, prepared.session.theatre, built_on.run_id, announce)
+    theatre = prepared.session.theatre
+    try:
+        remove_worktree(vcs, theatre, built_on.run_id, announce)
+    except TroupeError:
+        # Its work lives on here and in the artifact store, so the flow goes on; the settle
+        # that ends the flow tries again (#553 deep review pass 9, N9-2). Shown, not recorded,
+        # as every workspace.not-removed is.
+        where = worktree_path(theatre, built_on.run_id).relative_to(theatre).as_posix()
+        notice = not_removed(
+            theatre,
+            built_on.run_id,
+            where,
+            f"Run {built_on.run_id}'s work went on to its flow's next step, and its worktree "
+            f"at {where} couldn't be removed.",
+        )
+        prepared.send(m.NoticeUpdate(notice=m.NoticeData.of(notice)))
     return worktree
 
 
@@ -610,11 +718,14 @@ async def _troupes_turn(
         or changes is None
         # Before a flow's last step, the gate was settled with the step's end, or not reached.
         or not step.position.last
-        or not gate.reaches_gate(outcome, changes)
+        or not gate.reaches_gate(outcome, changes, built=not step.position.first)
         or gate.first_is_a_person(approvers.value)
     ):
         return
-    patch = await asyncio.to_thread(artifacts.read, landing(changes))
+    work = landing(changes, built=not step.position.first)
+    if work is None:
+        return
+    patch = await asyncio.to_thread(artifacts.read, work)
     await asyncio.to_thread(
         gate.troupes_step, store, theatre, patch, run_id, approvers.value, person, announce
     )

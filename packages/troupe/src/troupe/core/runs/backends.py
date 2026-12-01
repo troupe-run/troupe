@@ -6,6 +6,7 @@ It lives apart from troupe.core.runs.perform so that ``troupe status``, ``logs``
 runner table's schema checking and the runner host (cli-starts-fast design D5).
 """
 
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,11 +16,27 @@ from troupe.core.client.session import Session
 from troupe.core.events import EventStore
 from troupe.core.runners.limits import RunLimits
 from troupe.core.stores import local_dir, open_artifact_store, open_event_store
+from troupe.platform.processes import namespace_token
 
 
 def lease_dir(theatre: Path, run_id: str) -> Path:
     """Where a run's lease is held while its perform is alive (design D11)."""
     return local_dir(theatre) / "runs" / run_id
+
+
+def pid_file() -> bytes:
+    """perform.pid: this process's id, then its namespace token, each on its own line. With no
+    token the pid is written alone, and no reader trusts it (run-test-timing design D5)."""
+    token = namespace_token()
+    lines = [str(os.getpid())] if token is None else [str(os.getpid()), token]
+    return "".join(f"{line}\n" for line in lines).encode("utf-8")
+
+
+def performance_lease_dir(theatre: Path, performance_id: str) -> Path:
+    """Where a performance's lease is held for as long as a perform, or an approve carrying a
+    flow on, drives it: across every step and the gaps between them (actor-sequences design
+    D2; #553 deep review F2)."""
+    return local_dir(theatre) / "performances" / performance_id
 
 
 PERFORM_PID_FILE = "perform.pid"

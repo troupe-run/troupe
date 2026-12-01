@@ -33,6 +33,9 @@ troupe calls it and sees one behaviour on Linux, macOS and Windows. An import co
   and gives up with `lock.timeout` after `LOCK_TIMEOUT_SECONDS`.
 - **No self-deadlock:** taking a lock the same process already holds fails immediately with
   `lock.already-held`.
+- **A lock dies with its holder:** lock handles are never inherited (PEP 446, and no spawn passes them on), so the
+  lock goes when its holder ends; on Windows the release can lag the holder's exit. A claim on a lease relies on
+  this, and is refused, never let through, while the lock lingers (`test_platform_locks.py` pins it).
 
 ## Child processes
 

@@ -313,10 +313,29 @@ def _changes(changes: Mapping[str, Any]) -> list[str]:
     return lines
 
 
+def render_performance_line(performance: Mapping[str, Any]) -> str:
+    """A flow's line in a list: its id, what it performed, and where it is (spec: performances,
+    "A run is listed and summarised with its performance")."""
+    at = f"step {performance['step']}/{performance['steps']}"
+    state = performance["state"]
+    if state == "ended":
+        outcome = performance["outcome"]
+        where = "completed" if outcome == "completed" else f"{outcome} at {at}"
+    elif state == "running":
+        where = f"running {at}"
+    elif state == "waiting":
+        where = f"waiting at {at}"
+    elif state == "interrupted":
+        where = f"interrupted at {at}"
+    else:
+        where = f"unfinished elsewhere at {at}"
+    return f"{performance['performanceId']}  {performance['performed']['name']}  {where}"
+
+
 def render_run_line(run: Mapping[str, Any]) -> str:
-    """One line for a performance in a list: its id, then its run's, by the first 8 characters,
-    then the run (performances design D7). Until flows, each performance has one run, so its
-    line is its run's."""
+    """One line for a run in a list: its performance's id, then its own, by the first 8
+    characters, then the run (performances design D7). A one-step performance's line is its
+    run's; a flow's runs are listed under its line."""
     status = run["outcome"] if run["state"] == "ended" else run["state"]
     cue = (run.get("changes") or {}).get("cue")
     if cue is not None:

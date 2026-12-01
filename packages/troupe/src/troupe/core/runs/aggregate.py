@@ -31,7 +31,10 @@ A run is its own stream, keyed by its run id (a UUID minted by perform). Its eve
 - ``Run.ChangesAccepted``, ``Run.ChangesDiscarded`` or ``Run.ChangesRejected``: what was done with
   a worktree run's changes. At most one of them, after the end: settling is final (worktree-stage
   design D6, D7). While a cue is open, only an acceptance approved in the cue's role, or a
-  rejection, settles them; a rejection needs an open cue.
+  rejection, settles them; a rejection needs an open cue. One exception: a flow's step let go on
+  (``Run.ChangesApproved``) whose work no later step took on, because the flow stopped first, may
+  then be accepted or discarded once, as the flow is settled whole (``whole``; actor-sequences
+  design D8).
 
 A field with nothing to say (recording that didn't fail, a start with no runtime) is left
 out of the stored event, so each such parameter defaults to None and the event reads back without
@@ -176,7 +179,7 @@ class Run(Aggregate):
     ) -> None:
         self.ended = True
 
-    def _can_settle(self) -> None:
+    def _can_settle(self, *, whole: bool = False) -> None:
         if not self.ended:
             raise TroupeError(
                 "run.not-ended",
@@ -184,11 +187,19 @@ class Run(Aggregate):
                 fix=f"Wait for the run to end, then try again: troupe status {self.run_id}",
                 details={"run": self.run_id},
             )
-        if self.settled is not None:
+        if self.settled is not None and not (whole and self.settled == "approved"):
+            # A step let go on isn't final (#553 deep review pass 9, N9-1).
+            fix = (
+                "Its work went on to its flow's next step, so it's settled with the flow's work: "
+                "through its performance, with troupe accept or troupe discard, once the flow has "
+                "stopped."
+                if self.settled == "approved"
+                else "Nothing more can be done with them: settling a run's changes is final."
+            )
             raise TroupeError(
                 "run.changes-settled",
                 problem=f"Run {self.run_id}'s changes were already {self.settled}.",
-                fix="Nothing more can be done with them: settling a run's changes is final.",
+                fix=fix,
                 details={"run": self.run_id, "settled": self.settled},
             )
 
@@ -220,12 +231,19 @@ class Run(Aggregate):
         self.cue = role
 
     def accept_changes(
-        self, diff: str, files: list[str], *, approved_as: str | None = None
+        self,
+        diff: str,
+        files: list[str],
+        *,
+        approved_as: str | None = None,
+        whole: bool = False,
     ) -> None:
         """Record that the run's diff was applied to the theatre. Refused before the end, once
         the changes are settled, and while a cue is open unless approved in its role
-        (``approved_as``: the role of the approval the acceptance's lineage carries)."""
-        self._can_settle()
+        (``approved_as``: the role of the approval the acceptance's lineage carries). ``whole``:
+        a stopped flow settled through this step, whose work went on to a step that never took
+        it on, so its approval isn't final (actor-sequences design D8)."""
+        self._can_settle(whole=whole)
         if self.cue is not None and approved_as != self.cue:
             raise gates.waiting_at_gate(self.run_id, self.cue, discarding=False)
         self._changes_accepted(diff=diff, files=files)
@@ -234,11 +252,11 @@ class Run(Aggregate):
     def _changes_accepted(self, diff: str, files: list[str]) -> None:
         self.settled = "accepted"
 
-    def discard_changes(self) -> None:
+    def discard_changes(self, *, whole: bool = False) -> None:
         """Record that the run's worktree was removed. Refused once the changes are settled. An
-        interrupted run, which has no end, can be discarded."""
+        interrupted run, which has no end, can be discarded. ``whole``: as accept_changes."""
         if self.settled is not None:
-            self._can_settle()
+            self._can_settle(whole=whole)
         if self.cue is not None:
             raise gates.waiting_at_gate(self.run_id, self.cue, discarding=True)
         self._changes_discarded()
@@ -259,6 +277,7 @@ class Run(Aggregate):
     @event("ChangesApproved")
     def _changes_approved(self, role: str) -> None:
         self.settled = "approved"
+        self.cue = None  # answered
 
     def reject_changes(self, role: str) -> None:
         """Record that the open cue's role rejected the changes. Needs an open cue for ``role``."""

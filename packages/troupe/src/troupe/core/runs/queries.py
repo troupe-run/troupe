@@ -19,20 +19,29 @@ import contextlib
 import dataclasses
 import re
 import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
 
-from troupe.core import defaults
+from troupe.core import defaults, strict_json
 from troupe.core.client import messages as m
 from troupe.core.client.dispatch import Send
 from troupe.core.client.session import Session
 from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore, RecordedEvent
+from troupe.core.files import replace_file
 from troupe.core.notices import Notice
+from troupe.core.runs import performance as performance_events
 from troupe.core.runs.aggregate import STARTED, TOPICS
-from troupe.core.runs.backends import PERFORM_PID_FILE, Backends, lease_dir
+from troupe.core.runs.backends import (
+    PERFORM_PID_FILE,
+    Backends,
+    lease_dir,
+    performance_lease_dir,
+    pid_file,
+)
 from troupe.core.runs.projections import RunView, fold_runs
 from troupe.platform import locks, processes
 from troupe.platform.errors import (
@@ -49,14 +58,124 @@ _PAGE = 1000
 
 def lease_state(theatre: Path, run_id: str) -> m.State:
     """running, interrupted or unfinished-elsewhere, for a run with no recorded end."""
-    lease = lease_dir(theatre, run_id)
+    return _held(lease_dir(theatre, run_id))
+
+
+def performance_running(performance: str) -> TroupeError:
+    return TroupeError(
+        "performance.running",
+        problem=f"Performance {performance} is in use: a perform, or an approve carrying it on, "
+        "is driving it, in a step or between two, or another accept or discard is settling it.",
+        fix=f"Wait for it to stop, then try again: troupe status {performance[:8]} shows where "
+        "it is. To stop it now, press Ctrl-C where it's being performed.",
+        details={"performance": performance},
+    )
+
+
+CLAIM_WAIT_SECONDS = 5.0
+"""How long a claim on a performance waits for its lease: long enough to ride over a reader's
+probe, and over Windows releasing a lock a little after its holder ends, and far shorter than a
+drive, which holds it for minutes (#553 deep review pass 3 P3-2, pass 5)."""
+
+
+@contextlib.contextmanager
+def claim_performance(theatre: Path, performance_id: str) -> Iterator[None]:
+    """Hold the performance for the block, by holding its lease's OS lock and nothing else.
+    Refused with performance.running while another process (or another command in this one)
+    drives or settles it, and with performance.lock-held while the lock is still held by a holder
+    that has ended, which the OS releases in a moment. The claimer's pid is in the lease while it
+    holds it, and gone once it lets go (owner decision 2026-11-29, "Stop riding; refuse clearly":
+    run-test-timing D4 governs how a held lease reads, never taking one)."""
+    lease = performance_lease_dir(theatre, performance_id)
+    lease.mkdir(parents=True, exist_ok=True)
+    with contextlib.ExitStack() as stack:
+        if not _take_within(stack, lease, CLAIM_WAIT_SECONDS):
+            if _holder_has_ended(lease):
+                raise performance_lock_held(performance_id, lease)
+            raise performance_running(performance_id)
+        with leased_pid(lease):
+            yield
+
+
+def performance_lock_held(performance: str, lease: Path) -> TroupeError:
+    try:
+        found = _PID_FILE.fullmatch((lease / PERFORM_PID_FILE).read_bytes())
+    except OSError:
+        found = None
+    pid = int(found[1]) if found is not None else 0
+    lock = lease / locks.LOCK_FILE_NAME
+    return TroupeError(
+        "performance.lock-held",
+        problem=f"Performance {performance}'s lease is still locked, though the process that "
+        f"held it (pid {pid}) has ended: the OS hasn't released its lock yet.",
+        fix=f"Try again in a moment. If it goes on, something still has {lock} open: find it "
+        "with Resource Monitor's handle search on Windows, or lsof or fuser elsewhere, and "
+        "ending that process frees it.",
+        path=str(lock),
+        details={"performance": performance},
+    )
+
+
+def _take_within(stack: contextlib.ExitStack, lease: Path, seconds: float) -> bool:
+    """Take the lease's lock into ``stack`` within ``seconds``; whether it was taken. A holder in
+    this same process is waited out too, as another process's is."""
+    deadline = time.monotonic() + seconds
+    while True:
+        remaining = max(0.0, deadline - time.monotonic())
+        try:
+            stack.enter_context(locks.hold(lease, timeout=remaining, announce_after=seconds))
+            return True
+        except LockTimeoutError:
+            return False
+        except LockAlreadyHeldError:
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(min(0.05, remaining))
+
+
+@contextlib.contextmanager
+def leased_pid(lease: Path) -> Iterator[None]:
+    """This process's pid in the lease for the block, cleared before the lease is let go, so the
+    next holder never finds it and takes it for a holder that has ended."""
+    pid = lease / PERFORM_PID_FILE
+    mine = pid_file()
+    replace_file(pid, mine)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            if pid.read_bytes() == mine:
+                pid.unlink()
+
+
+def performance_driven(theatre: Path, performance_id: str) -> bool:
+    """Whether a perform, or an approve carrying a flow on, is driving the performance in this
+    clone now: its lease is held by a process that hasn't ended (#553 deep review F2)."""
+    return _held(performance_lease_dir(theatre, performance_id)) == "running"
+
+
+PROBE_RETRY_SECONDS = 0.25
+"""How long a reader looks again at a lease that's locked with no pid in it, before reading it as
+running: long enough to outlast another reader's probe."""
+
+
+def _held(lease: Path) -> m.State:
+    """A lease as a reader finds it: running while a live process holds it, interrupted once
+    nobody does or its holder has ended, unfinished-elsewhere when this clone has none."""
     if not lease.is_dir():
         return "unfinished-elsewhere"
-    try:
-        with locks.hold(lease, timeout=0, announce_after=0):
-            return "interrupted"
-    except (LockTimeoutError, LockAlreadyHeldError):
-        return "interrupted" if _holder_has_ended(lease) else "running"
+    deadline = time.monotonic() + PROBE_RETRY_SECONDS
+    while True:
+        try:
+            with locks.hold(lease, timeout=0, announce_after=0):
+                return "interrupted"
+        except (LockTimeoutError, LockAlreadyHeldError):
+            if (lease / PERFORM_PID_FILE).exists() or time.monotonic() >= deadline:
+                return "interrupted" if _holder_has_ended(lease) else "running"
+            # Held with no pid yet: another reader's probe, which lets go at once, or a holder
+            # about to write its pid. Look again before answering (#553 deep review pass 4,
+            # P4-3).
+            time.sleep(0.02)
 
 
 _PID_FILE = re.compile(rb"([1-9][0-9]*)\n([^\r\n]+)\n")
@@ -191,19 +310,28 @@ def _relative(theatre: Path, path: Path) -> str:
         return path.as_posix()
 
 
-def resolve(ref: str, runs: dict[str, RunView]) -> str:
-    """The run ``ref`` names: a run's full id or a performance's, or a prefix of at least 8 hex
-    digits matching exactly one run or performance. A performance names its run when it has
-    exactly one; otherwise it's refused, listing its runs (spec: performances, "A performance id
-    names a run where a run id does")."""
+Named = tuple[Literal["run", "performance"], str]
+"""What a reference names: a run, or a performance, by its full id."""
+
+
+def performance_runs(performance: str, runs: dict[str, RunView]) -> list[str]:
+    """The runs of ``performance``, in step order."""
+    mine = [view for view in runs.values() if view.performance == performance]
+    mine.sort(key=lambda view: int((view.started or {}).get("step", 1)))
+    return [view.run_id for view in mine]
+
+
+def resolve_ref(ref: str, runs: dict[str, RunView]) -> Named:
+    """What ``ref`` names: a run or a performance, by a full id or a prefix of at least 8 hex
+    digits matching exactly one of either (actor-sequences design D9)."""
     performances: dict[str, list[str]] = {}
     for run_id, view in runs.items():
         if view.performance is not None:
             performances.setdefault(view.performance, []).append(run_id)
     if ref in runs:
-        return ref
+        return "run", ref
     if ref in performances:
-        return _the_run_of(ref, performances[ref])
+        return "performance", ref
     matches = sorted(
         {
             *(run_id for run_id in runs if run_id.startswith(ref)),
@@ -228,21 +356,127 @@ def resolve(ref: str, runs: dict[str, RunView]) -> str:
         )
     [match] = matches
     if match in performances:
-        return _the_run_of(match, performances[match])
-    return match
+        return "performance", match
+    return "run", match
 
 
-def _the_run_of(performance: str, run_ids: list[str]) -> str:
-    if len(run_ids) == 1:
-        return run_ids[0]
-    return_ids = ", ".join(run_ids)
-    raise TroupeError(
-        "performance.several-runs",
-        problem=f"Performance {performance} has {len(run_ids)} runs ({return_ids}), and this "
-        "needs one.",
-        fix="Name one of its runs instead, by its id or the first 8 characters of it.",
-        details={"performance": performance, "runs": run_ids},
+@dataclasses.dataclass(frozen=True)
+class PerformanceView:
+    """A performance as its stream records it: what it performed, how many steps it has, and its
+    outcome once it ended."""
+
+    performance_id: str
+    performed: dict[str, Any]
+    steps: int
+    outcome: str | None = None
+
+
+def read_performances(store: EventStore) -> dict[str, PerformanceView]:
+    """Every performance whose start is recorded, by id."""
+    found: dict[str, PerformanceView] = {}
+    for recording in _recordings(store, performance_events.TOPICS):
+        state = strict_json.loads(recording.state)
+        if not isinstance(state, dict):
+            raise TypeError("a performance event's state is a JSON object")
+        key = str(recording.stream)
+        if recording.topic == performance_events.STARTED:
+            found[key] = PerformanceView(key, dict(state["performed"]), len(state["steps"]))
+        elif key in found:
+            found[key] = dataclasses.replace(found[key], outcome=str(state["outcome"]))
+    return found
+
+
+WENT_ON_FILE = "went-on"
+"""In a performance's lease: ``<run id> <change id>`` of the approval by which a person, through
+approve in this clone, last let a step's work go on. Written before that approval is recorded,
+and matched against the change the record carries, so neither a crash nor another clone's
+approval can make it lie. The lease is local and never committed (#553 deep review pass 6,
+P6-1)."""
+
+
+def record_went_on(theatre: Path, performance_id: str, run_id: str, change: str) -> None:
+    """Note that approve in this clone is letting ``run_id``'s work go on, by the approval whose
+    lineage carries ``change``."""
+    lease = performance_lease_dir(theatre, performance_id)
+    lease.mkdir(parents=True, exist_ok=True)
+    replace_file(lease / WENT_ON_FILE, f"{run_id} {change}".encode("ascii"))
+
+
+def _went_on_here(performance_id: str, latest: RunView, theatre: Path) -> bool:
+    """Whether this clone let ``latest``'s work go on. An approval recorded with the step's end
+    (troupe's, or none for a step that changed nothing) came from the clone that ran the step:
+    the one with the step's run lease, where perform wrote its pid before the start was
+    recorded. A person's approval came from this clone iff went-on names it, run and change."""
+    approved = latest.went_on_as
+    if approved is None or approved[0] == "troupe":
+        return (lease_dir(theatre, latest.run_id) / PERFORM_PID_FILE).exists()
+    try:
+        noted = (performance_lease_dir(theatre, performance_id) / WENT_ON_FILE).read_bytes()
+    except OSError:
+        return False
+    return noted == f"{latest.run_id} {approved[1]}".encode("ascii")
+
+
+def going_on_elsewhere(view: PerformanceView, latest: RunView, theatre: Path) -> bool:
+    """Whether an open performance, whose latest step ended letting its work go on, is being
+    driven in another clone: another clone let that step's work go on, so its next step may be
+    going there (#553 deep review pass 4 P4-5, pass 5 P5-3, pass 6 P6-1)."""
+    if view.outcome is not None or latest.ended is None:
+        return False
+    state = (latest.changes() or {}).get("state")
+    step = int((latest.started or {}).get("step", 1))
+    if not (state == "approved" or (state == "none" and step < view.steps)):
+        return False
+    return not _went_on_here(view.performance_id, latest, theatre)
+
+
+def performance_running_elsewhere(performance: str) -> TroupeError:
+    return TroupeError(
+        "performance.running",
+        problem=f"Performance {performance} may still be going in another clone: its last step "
+        "let its work go on, and this clone didn't (its run lease here has no pid, or its "
+        "went-on, in .troupe/local/performances, doesn't name that approval), so its next step "
+        "may be running there.",
+        fix=f"Settle it in the clone that carried it on, or pull from there and check troupe "
+        f"status {performance[:8]} first.",
+        details={"performance": performance},
     )
+
+
+def performance_summary(
+    view: PerformanceView, runs: list[RunView], theatre: Path
+) -> m.PerformanceSummary:
+    """``view`` as status shows it, from its runs in step order: where it is is its end, or what
+    its latest run is doing (actor-sequences design D10)."""
+    latest = runs[-1]
+    step = int((latest.started or {}).get("step", 1))
+    state: m.PerformanceState
+    if view.outcome is not None:
+        state = "ended"
+    elif performance_driven(theatre, view.performance_id):
+        # Between two steps no run is going, but its perform still is (#553 deep review F2).
+        state = "running"
+    else:
+        run = run_state(latest, theatre)
+        if run in ("running", "unfinished-elsewhere"):
+            state = run
+        elif (latest.changes() or {}).get("state") == "waiting":
+            state = "waiting"
+        elif going_on_elsewhere(view, latest, theatre):
+            state = "unfinished-elsewhere"
+        else:
+            state = "interrupted"
+    data: dict[str, Any] = {
+        "performanceId": view.performance_id,
+        "performed": view.performed,
+        "steps": view.steps,
+        "state": state,
+        "step": step,
+        "runs": [run.run_id for run in runs],
+    }
+    if view.outcome is not None:
+        data["outcome"] = view.outcome
+    return m.PerformanceSummary.from_data(data)
 
 
 def _summary(
@@ -288,7 +522,10 @@ def _status(request: m.StatusRequest, session: Session, backends: Backends) -> m
     notices: list[Notice] = []
     cues: list[m.OpenCue] = []
     if request.run is not None:
-        chosen = [runs[resolve(request.run, runs)]]
+        # A run alone, or a performance with every step, newest first (actor-sequences D9).
+        kind, named = resolve_ref(request.run, runs)
+        ids = [named] if kind == "run" else list(reversed(performance_runs(named, runs)))
+        chosen = [runs[run_id] for run_id in ids]
     else:
         limit = request.limit or defaults.STATUS_RUNS_LIMIT
         chosen = list(reversed(runs.values()))[:limit]
@@ -300,9 +537,37 @@ def _status(request: m.StatusRequest, session: Session, backends: Backends) -> m
     summaries = [_summary(view, session.theatre, notices, names) for view in chosen]
     return m.StatusResult(
         runs=summaries,
+        performances=_performances_of(store, chosen, runs, session.theatre),
         cues=cues,
         notices=[m.NoticeData.of(n) for n in [*store.notices(), *notices]],
     )
+
+
+def summarise_performance(
+    store: EventStore, performance_id: str, theatre: Path
+) -> m.PerformanceSummary:
+    """The performance ``performance_id`` as status summarises it, read from the store."""
+    runs = read_runs(store)
+    view = read_performances(store)[performance_id]
+    mine = [runs[run_id] for run_id in performance_runs(performance_id, runs)]
+    return performance_summary(view, mine, theatre)
+
+
+def _performances_of(
+    store: EventStore, chosen: list[RunView], runs: dict[str, RunView], theatre: Path
+) -> list[m.PerformanceSummary]:
+    """The performances ``chosen`` are steps of, newest first, each with every run it has."""
+    recorded = read_performances(store)
+    order = list(dict.fromkeys(view.performance for view in chosen if view.performance))
+    return [
+        performance_summary(
+            recorded[performance],
+            [runs[run_id] for run_id in performance_runs(performance, runs)],
+            theatre,
+        )
+        for performance in order
+        if performance in recorded
+    ]
 
 
 async def status(
@@ -360,12 +625,26 @@ async def logs(
     With follow, each new entry is sent as it is recorded, until the run ends or stops running.
     Following listens to the store's subscription, which wakes it whenever anything is recorded; a
     wake re-reads the run. Every LOGS_LEASE_CHECK_SECONDS it also checks that the run is still
-    running. If the store can only poll, its notice is sent at once.
+    running. If the store can only poll, its notice is sent at once. A performance of more than
+    one step gives every step's log in step order, and following goes on from step to step
+    (actor-sequences design D10).
     """
     backends = backends or Backends()
     store = await asyncio.to_thread(backends.event_store, session)
     runs = await asyncio.to_thread(read_runs, store)
-    run_id = resolve(request.run, runs)
+    kind, named = resolve_ref(request.run, runs)
+    if kind == "run":
+        return await _run_logs(request, session, send, store, named)
+    recorded = await asyncio.to_thread(read_performances, store)
+    ids = performance_runs(named, runs)
+    if named not in recorded or recorded[named].steps == 1:
+        return await _run_logs(request, session, send, store, ids[-1])
+    return await _performance_logs(request, session, send, store, named)
+
+
+async def _run_logs(
+    request: m.LogsRequest, session: Session, send: Send, store: EventStore, run_id: str
+) -> m.LogsResult:
     if not request.follow:
         view = await asyncio.to_thread(_log, store, run_id)
         notices: list[Notice] = []
@@ -382,27 +661,8 @@ async def logs(
     # Listen before the first read, so nothing recorded between the two is missed.
     await asyncio.to_thread(store.recorder.listen, listener)
     try:
-        found = await asyncio.to_thread(store.notices)
-        for notice in found:
-            if notice.code == "events.subscription-polling":
-                send(m.NoticeUpdate(notice=m.NoticeData.of(notice)))
-        view = await asyncio.to_thread(_log, store, run_id)
-        sent = 0
-        while True:
-            for entry in view.log[sent:]:
-                send(entry)
-            sent = len(view.log)
-            if view.ended is not None or cancel.is_set():
-                break
-            if run_state(view, session.theatre) != "running":
-                # One last read: the end may have been recorded as the lease was released.
-                view = await asyncio.to_thread(_log, store, run_id)
-                for entry in view.log[sent:]:
-                    send(entry)
-                break
-            if await _woken(wake, cancel, defaults.LOGS_LEASE_CHECK_SECONDS):
-                wake.clear()  # before reading, so a write during the read wakes the next wait
-                view = await asyncio.to_thread(_log, store, run_id)
+        found = await _polling_notices(store, send)
+        view = await _follow_run(store, session.theatre, run_id, send, wake, cancel, 0)
         found.extend(await asyncio.to_thread(store.notices))
     finally:
         await asyncio.to_thread(store.recorder.unlisten, listener)
@@ -413,4 +673,120 @@ async def logs(
         run=summary,
         log=view.log,
         notices=[m.NoticeData.of(n) for n in _once([*found, *notices])],
+    )
+
+
+async def _polling_notices(store: EventStore, send: Send) -> list[Notice]:
+    found = await asyncio.to_thread(store.notices)
+    for notice in found:
+        if notice.code == "events.subscription-polling":
+            send(m.NoticeUpdate(notice=m.NoticeData.of(notice)))
+    return found
+
+
+async def _follow_run(
+    store: EventStore,
+    theatre: Path,
+    run_id: str,
+    send: Send,
+    wake: asyncio.Event,
+    cancel: asyncio.Event,
+    sent: int,
+) -> RunView:
+    """Send the run's entries from ``sent`` on, as they're recorded, until it ends or stops
+    running; the run as last read."""
+    view = await asyncio.to_thread(_log, store, run_id)
+    while True:
+        for entry in view.log[sent:]:
+            send(entry)
+        sent = len(view.log)
+        if view.ended is not None or cancel.is_set():
+            return view
+        if run_state(view, theatre) != "running":
+            # One last read: the end may have been recorded as the lease was released.
+            view = await asyncio.to_thread(_log, store, run_id)
+            for entry in view.log[sent:]:
+                send(entry)
+            return view
+        if await _woken(wake, cancel, defaults.LOGS_LEASE_CHECK_SECONDS):
+            wake.clear()  # before reading, so a write during the read wakes the next wait
+            view = await asyncio.to_thread(_log, store, run_id)
+
+
+def _goes_on(store: EventStore, performance: str, view: RunView) -> bool:
+    """Whether a performance whose latest run is ``view`` may yet start another step: it has no
+    end, and that run ended with work going on to the next step."""
+    if read_performances(store)[performance].outcome is not None:
+        return False
+    return (view.changes() or {}).get("state") in ("approved", "none")
+
+
+async def _performance_logs(
+    request: m.LogsRequest, session: Session, send: Send, store: EventStore, performance: str
+) -> m.LogsResult:
+    theatre = session.theatre
+
+    def steps() -> list[RunView]:
+        found = read_runs(store)
+        return [_log(store, run_id) for run_id in performance_runs(performance, found)]
+
+    if not request.follow:
+        views = await asyncio.to_thread(steps)
+        found: list[Notice] = list(store.notices())
+    else:
+        cancel = session.cancel.bind()
+        wake = asyncio.Event()
+        listener = _Wakeup(asyncio.get_running_loop(), wake)
+        await asyncio.to_thread(store.recorder.listen, listener)
+        try:
+            found = await _polling_notices(store, send)
+            recorded_steps = (await asyncio.to_thread(read_performances, store))[performance].steps
+            index = 0
+            while not cancel.is_set():
+                views = await asyncio.to_thread(steps)
+                if index >= len(views):
+                    # The step before ended with its work going on: wait for the next to start
+                    # while its perform still drives the performance, and stop once it doesn't
+                    # (#553 deep review F6).
+                    if not await asyncio.to_thread(_goes_on, store, performance, views[-1]):
+                        break
+                    if await _woken(wake, cancel, defaults.LOGS_LEASE_CHECK_SECONDS):
+                        wake.clear()
+                        continue
+                    # Not driven any more: one last read, as the next step's start may have
+                    # been recorded just now.
+                    if not performance_driven(theatre, performance) and len(
+                        await asyncio.to_thread(steps)
+                    ) == len(views):
+                        break
+                    continue
+                current = views[index]
+                started = current.started or {}
+                send(
+                    m.Started(
+                        run_id=current.run_id,
+                        performance_id=performance,
+                        step=int(started.get("step", index + 1)),
+                        steps=recorded_steps,
+                        actor=str(started.get("actor")),
+                    )
+                )
+                done = await _follow_run(store, theatre, current.run_id, send, wake, cancel, 0)
+                index += 1
+                if done.ended is None or not await asyncio.to_thread(
+                    _goes_on, store, performance, done
+                ):
+                    break
+            views = await asyncio.to_thread(steps)
+            found.extend(await asyncio.to_thread(store.notices))
+        finally:
+            await asyncio.to_thread(store.recorder.unlisten, listener)
+    notices: list[Notice] = []
+    names = await asyncio.to_thread(_names, store)
+    summaries = [_summary(view, theatre, notices, names) for view in views]
+    return m.LogsResult(
+        run=summaries[-1],
+        log=[entry for view in views for entry in view.log],
+        notices=[m.NoticeData.of(n) for n in _once([*found, *notices])],
+        steps=summaries if len(summaries) > 1 else None,
     )

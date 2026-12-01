@@ -31,28 +31,52 @@ from troupe.core.identity import Identity
 from troupe.core.notices import Notice
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import Backends
+from troupe.core.runs.briefs import diff_counts
 from troupe.core.runs.changes import (
     SETTLED,
     keep,
     landing,
+    landing_of,
+    let_go_on_error,
     performance_of,
     record_settling,
     settle_lock,
     settled_error,
+    stopped_holder,
+    sweep_worktrees,
     view_of,
 )
+from troupe.core.runs.performance import Performance
 from troupe.core.runs.projections import RunView, fold_runs
 from troupe.core.workspaces import remove_worktree
 
 
-def reaches_gate(outcome: str | None, changes: dict[str, Any] | None, *, last: bool = True) -> bool:
-    """Whether a run's end takes it through a gate: it succeeded with a captured diff. A flow's
-    last step passes it whenever the performance has changes, its own or the steps' before it
-    (spec: flows, "The last step's gate lands the whole flow"); an earlier step only with its
-    own."""
+def reaches_gate(
+    outcome: str | None,
+    changes: dict[str, Any] | None,
+    *,
+    last: bool = True,
+    built: bool = False,
+) -> bool:
+    """Whether a run's end takes it through a gate: it succeeded and its changes were captured,
+    and it has work to let through. A flow's step before the last passes one when it changed
+    anything itself; its last step, or a single run, when there's work so far to keep (spec:
+    flows, "The last step's gate lands the whole flow"). ``built``: the run is a flow's step built
+    on the steps before it."""
     if outcome != "succeeded" or changes is None or "error" in changes:
         return False
-    return "diff" in changes or (last and "sofar" in changes)
+    if not last:
+        return "diff" in changes
+    return landing(changes, built=built) is not None
+
+
+def cue_changes(changes: dict[str, Any], work: str | None, patch: bytes | None) -> dict[str, Any]:
+    """A run's changes as its cue's brief shows them: the work approving keeps (a flow's last
+    step's diff so far), with that diff's counts, not the step's own (#553 deep review F1)."""
+    if work is None or patch is None or work == changes.get("diff"):
+        return changes
+    added, modified, deleted = diff_counts(patch)
+    return {**changes, "diff": work, "added": added, "modified": modified, "deleted": deleted}
 
 
 def brief(
@@ -62,7 +86,7 @@ def brief(
     data: dict[str, Any] = {
         "actor": actor,
         "outcome": outcome,
-        "diff": changes["diff"] if "diff" in changes else changes["sofar"],
+        "diff": changes["diff"],
         "added": changes["added"],
         "modified": changes["modified"],
         "deleted": changes["deleted"],
@@ -107,6 +131,10 @@ def troupes_step(
         changes = view.changes() or {}
         if changes.get("state") != "pending":
             return  # settled meanwhile: nothing for troupe to do
+        if _performance_ended(store, performance_of(view)):
+            # Settled whole by someone else meanwhile: troupe changes nothing in the person's
+            # files that it couldn't record (#553 deep review F2).
+            return
         try:
             keep(
                 store,
@@ -132,19 +160,42 @@ def troupes_step(
 
             def pass_and_cue(run: Run) -> None:
                 run.pass_gate(gates.TROUPE, to, files)
-                run.raise_cue(to, brief(started["actor"], outcome, changes, after))
+                shown = cue_changes(changes, landing_of(view, changes), data)
+                run.raise_cue(to, brief(started["actor"], outcome, shown, after))
 
             record_settling(
                 store, run_id, None, pass_and_cue, performance=performance_of(view), command=command
             )
 
 
+def _performance_ended(store: EventStore, performance: str) -> bool:
+    loaded = store.load(UUID(performance))
+    return isinstance(loaded, Performance) and loaded.outcome is not None
+
+
 # Answering a cue
 
 
-def _answerable(view: RunView, run_id: str) -> tuple[dict[str, Any], str]:
-    """The run's waiting changes and the role their cue is for, or why it can't be answered."""
+def _answerable(
+    view: RunView,
+    run_id: str,
+    *,
+    store: EventStore | None = None,
+    theatre: Path | None = None,
+    held: bool = False,
+) -> tuple[dict[str, Any], str]:
+    """The run's waiting changes and the role their cue is for, or why it can't be answered. A
+    flow's step let go on, or a run its flow's settle walks past to one, is refused saying how
+    its flow is settled, given ``store`` and ``theatre``; ``held``: the caller holds the
+    performance (#553 deep review pass 9 N9-1, pass 10 P10-2, P10-3)."""
     changes = view.changes()
+    if store is not None and theatre is not None:
+        if changes is not None and changes["state"] == "approved":
+            raise let_go_on_error(store, theatre, view, changes, held=held)
+        if changes is None or changes["state"] != "waiting":
+            stopped = stopped_holder(store, theatre, view, held=held)
+            if stopped is not None:
+                raise stopped
     if changes is None:
         raise gates.no_cue(run_id, "none")
     if changes["state"] in SETTLED:
@@ -172,12 +223,12 @@ def _approve(
     theatre = session.theatre
     store = backends.event_store(session)
     view = view_of(store, request.run)
-    changes, role = _answerable(view, view.run_id)
+    changes, role = _answerable(view, view.run_id, store=store, theatre=theatre)
     identity = _holder(store, role)
-    data = backends.artifact_store(session).read(landing(changes))
+    data = backends.artifact_store(session).read(landing_of(view, changes))
     with directory_lock(settle_lock(theatre, view.run_id)):
         view = view_of(store, view.run_id)  # again, inside the lock: another answer may have won
-        changes, role = _answerable(view, view.run_id)
+        changes, role = _answerable(view, view.run_id, store=store, theatre=theatre)
         return keep(
             store,
             theatre,
@@ -202,11 +253,11 @@ def _reject(
     theatre = session.theatre
     store = backends.event_store(session)
     view = view_of(store, request.run)
-    changes, role = _answerable(view, view.run_id)
+    changes, role = _answerable(view, view.run_id, store=store, theatre=theatre)
     identity = _holder(store, role)
     with directory_lock(settle_lock(theatre, view.run_id)):
         view = view_of(store, view.run_id)
-        changes, role = _answerable(view, view.run_id)
+        changes, role = _answerable(view, view.run_id, store=store, theatre=theatre)
         if not request.rehearse:
             remove_worktree(store.vcs, theatre, view.run_id, announce)
             record_settling(
@@ -218,6 +269,7 @@ def _reject(
                 command=store.command(via="cli", actor=identity, reason=request.reason),
                 ends="rejected",
             )
+            sweep_worktrees(store, theatre, performance_of(view), announce, skip={view.run_id})
     return m.DiscardResult(
         run=view.run_id, worktree=changes["worktree"], rehearsed=bool(request.rehearse), notices=[]
     )

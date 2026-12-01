@@ -3,115 +3,37 @@ performance, each built on the work before it, told what came before, with gates
 and the last step's gate landing the whole flow (spec: flows; actor-sequences design D2 to D6)."""
 
 import asyncio
-import json
 from pathlib import Path
 from typing import Any
-from uuid import UUID
 
 import pytest
 
 from event_service_shared import recorded_lines
+from flowtesting import (
+    FAIL,
+    actor,
+    direction_of,
+    events,
+    flow,
+    run_flow,
+    runs_of,
+    three_steps,
+)
 from gitrepo import Repo
 from run_workspaces_shared import Recording, write
-from runtesting import INIT, OK, Harness, committed, script
-from storetesting import git_service
+from runtesting import INIT, OK, Harness, committed
 from troupe.core.artifacts import load_store
 from troupe.core.client import messages as m
-from troupe.core.config.changes import change
-from troupe.core.config.projection import flush
-from troupe.core.config.stream import read as read_config
-from troupe.core.config.stream import record as record_config
 from troupe.core.errors import TroupeError
 from troupe.core.masking import MARKER
+from troupe.core.runs import queries
 from troupe.core.runs.perform import perform
 from troupe.core.workspaces import worktree_path
-
-EVERYWHERE = {"write": ["**"]}
-FAIL = {"event": {"type": "result", "status": "error", "reason": "other", "message": "no"}}
-ADA = {"TROUPE_ACTOR": "human:ada@example.com"}
 
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Repo:
     return committed(tmp_path)
-
-
-def actor(
-    made: Harness,
-    name: str,
-    *steps: dict[str, Any],
-    **fields: Any,  # noqa: ANN401
-) -> None:
-    """Define a worktree actor that may write anything and runs ``steps``."""
-    made.configure(
-        {
-            "actor": name,
-            "runner": "scripted",
-            "options": script(*steps),
-            "effectCheck": {"kind": "none"},
-            "effects": EVERYWHERE,
-            "workspace": "worktree",
-            **fields,
-        }
-    )
-
-
-def flow(made: Harness, name: str, steps: list[dict[str, Any]]) -> None:
-    """Define the flow ``name`` and commit config, so the theatre's HEAD holds it."""
-    store = git_service(made.repo, env={**ADA, **made.env})
-    merged = read_config(store)
-    entries = change(merged.config, [(["flows", name], {"steps": steps})])
-    record_config(store.command(via="cli"), merged, entries, [])
-    flush(made.repo.path, read_config(store).config, {})
-    made.repo.commit_all("config")
-
-
-def run_flow(made: Harness, name: str, direction: str | None = None) -> m.RunSummary:
-    asked: dict[str, Any] = {"actor": name}
-    if direction is not None:
-        asked["direction"] = direction
-    parsed = m.PerformRequest.from_data(asked)
-    result = asyncio.run(perform(parsed, made.session(), made.send, backends=made.backends()))
-    assert result.run is not None
-    return result.run
-
-
-def events(made: Harness, stream: str) -> list[tuple[str, dict[str, Any]]]:
-    store = made.backends().event_store(made.session())
-    return [
-        (event.topic.split(":")[1], {**json.loads(event.state), "_lineage": event.lineage})
-        for event in store.history(UUID(stream))
-    ]
-
-
-def runs_of(made: Harness, performance: str) -> list[str]:
-    """The performance's runs, in the order their starts were sent."""
-    return [
-        u["runId"]
-        for u in made.updates
-        if u.get("kind") == "started" and u["performanceId"] == performance
-    ]
-
-
-def direction_of(made: Harness, run_id: str) -> str:
-    [(_, started), *_] = events(made, run_id)
-    artifacts = load_store("local", made.repo.path / ".troupe" / "local" / "artifacts")
-    return artifacts.read(started["direction"]).decode("utf-8")
-
-
-def three_steps(made: Harness) -> None:
-    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK)
-    actor(made, "reviewer", INIT, write("src/b.txt", "from the reviewer\n"), OK)
-    actor(made, "tester", INIT, write("src/c.txt", "from the tester\n"), OK)
-    flow(
-        made,
-        "review",
-        [
-            {"actor": "writer"},
-            {"actor": "reviewer", "direction": "Review what the writer changed."},
-            {"actor": "tester"},
-        ],
-    )
 
 
 # Requirement: Performing a flow runs its steps in order
@@ -546,7 +468,13 @@ def test_a_middle_step_whose_changes_cant_be_captured_ends_the_flow_failed(repo:
     actor(made, "big", INIT, write("src/uncapturable.txt", "big\n"), OK)
     actor(made, "tester", INIT, OK)
     flow(made, "stuck", [{"actor": "writer"}, {"actor": "big"}, {"actor": "tester"}])
-    last = run_flow(made, "stuck")
+    request = m.PerformRequest.from_data({"actor": "stuck"})
+    result = asyncio.run(perform(request, made.session(), made.send, backends=made.backends()))
+    last = result.run
+    assert last is not None
+    # The result carries the failed performance, which perform's exit code follows.
+    assert result.performance is not None
+    assert (result.performance.state, result.performance.outcome) == ("ended", "failed")
     assert last.step == 2
     assert last.outcome == "succeeded"
     assert last.changes is not None
@@ -563,3 +491,111 @@ def test_a_later_step_counts_nothing_left_out_for_the_history_troupe_wrote(repo:
     last = run_flow(made, "review")
     for run_id in runs_of(made, last.performance_id):
         assert dict(events(made, run_id))["Run.Ended"]["changes"]["leftOut"] == 0
+
+
+def test_a_step_that_changes_a_non_ascii_file_is_named_in_the_next_steps_brief(
+    repo: Repo,
+) -> None:
+    made = Harness(repo)
+    actor(made, "writer", INIT, write("src/café.txt", "new\n"), OK)
+    actor(made, "reader", INIT, OK)
+    flow(made, "accents", [{"actor": "writer"}, {"actor": "reader"}])
+    last = run_flow(made, "accents")
+    _, second = runs_of(made, last.performance_id)
+    assert "Files it changed: src/café.txt." in direction_of(made, second)
+
+
+@pytest.mark.parametrize("third_writes", [False, True], ids=["third changes nothing", "third adds"])
+def test_a_step_that_undoes_the_work_so_far_hands_on_nothing_to_undo(
+    repo: Repo, third_writes: bool
+) -> None:
+    before = (repo.path / "src" / "a.txt").read_bytes()
+    made = Harness(repo)
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
+    actor(made, "reverter", INIT, write("src/a.txt", before.decode("utf-8")), OK)
+    third = [write("src/c.txt", "third\n")] if third_writes else []
+    actor(made, "third", INIT, *third, OK)
+    flow(made, "undo", [{"actor": "writer"}, {"actor": "reverter"}, {"actor": "third"}])
+    last = run_flow(made, "undo")
+    _, middle, final = runs_of(made, last.performance_id)
+    assert last.run_id == final
+    assert last.outcome == "succeeded"
+    middle_end = dict(events(made, middle))["Run.Ended"]["changes"]
+    assert "diff" in middle_end  # the revert is the reverter's own change
+    assert "sofar" not in middle_end  # and leaves nothing so far
+    # The third step started from the base, as nothing so far changed it.
+    assert (repo.path / "src" / "a.txt").read_bytes() == before
+    *_, (ended, end) = events(made, last.performance_id)
+    assert ended == "Performance.Ended"
+    assert end["outcome"] == "completed"
+    assert last.changes is not None
+    if third_writes:
+        assert last.changes.state == "accepted"
+        assert (repo.path / "src" / "c.txt").read_text(encoding="utf-8") == "third\n"
+    else:
+        assert last.changes.state == "none"
+        assert not (repo.path / "src" / "c.txt").exists()
+
+
+def test_a_last_step_that_undoes_the_flow_lands_nothing_and_reads_back(repo: Repo) -> None:
+    # Push 9's review: the last step's own diff is the revert, and nothing is left so far.
+    before = (repo.path / "src" / "a.txt").read_bytes()
+    made = Harness(repo)
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
+    actor(made, "reverter", INIT, write("src/a.txt", before.decode("utf-8")), OK)
+    flow(made, "undo", [{"actor": "writer"}, {"actor": "reverter"}])
+    last = run_flow(made, "undo")
+    assert last.changes is not None
+    assert last.changes.state == "none"
+    assert last.changes.diff is None
+    assert (repo.path / "src" / "a.txt").read_bytes() == before
+    *_, (ended, end) = events(made, last.performance_id)
+    assert (ended, end["outcome"]) == ("Performance.Ended", "completed")
+    # status reads it back.
+    store = made.backends().event_store(made.session())
+    summary = queries.summarise_performance(store, last.performance_id, repo.path)
+    assert (summary.state, summary.outcome) == ("ended", "completed")
+    asyncio.run(
+        queries.status(
+            m.StatusRequest.from_data({"run": last.performance_id}),
+            made.session(),
+            made.send,
+            backends=made.backends(),
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "last_changes", [False, True], ids=["last changed nothing", "last changed"]
+)
+def test_a_conflict_at_the_last_gate_asks_director_about_the_whole_flow(
+    repo: Repo, last_changes: bool
+) -> None:
+    # The person edits src/a.txt while the last step runs, so troupe's keep of the work so far
+    # conflicts and passes to director (#553 deep review F1).
+    made = Recording(repo)
+    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK)
+    own = [write("src/c.txt", "from the tester\n")] if last_changes else []
+    actor(made, "tester", INIT, *own, OK)
+    flow(made, "review", [{"actor": "writer"}, {"actor": "tester"}])
+    count = {"n": 0}
+
+    def edit() -> None:
+        count["n"] += 1
+        if count["n"] == 2:  # while the tester runs
+            (repo.path / "src" / "a.txt").write_bytes(b"mine\n")
+
+    made.on_running = edit
+    last = run_flow(made, "review")
+    assert last.changes is not None
+    assert last.changes.state == "waiting"
+    *_, (ended, _) = events(made, last.performance_id)
+    assert ended == "Performance.Started"  # open, waiting for director
+    cue = next(state for topic, state in events(made, last.run_id) if topic == "Run.CueRaised")
+    brief = cue["brief"]
+    sofar = dict(events(made, last.run_id))["Run.Ended"]["changes"]["sofar"]
+    assert brief["diff"] == sofar
+    # Its counts are the whole flow's: the writer's modified file, and the tester's added one.
+    assert (brief["added"], brief["modified"], brief["deleted"]) == (
+        (1, 1, 0) if last_changes else (0, 1, 0)
+    )

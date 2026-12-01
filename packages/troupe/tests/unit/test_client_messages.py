@@ -164,6 +164,27 @@ def run_changes(draw: st.DrawFn) -> dict[str, Any]:
     return data
 
 
+@st.composite
+def performance_summaries(draw: st.DrawFn) -> dict[str, Any]:
+    """A performance as status summarises it, in each state, with an outcome once ended."""
+    steps = draw(st.integers(1, 4))
+    state = draw(
+        st.sampled_from(["running", "waiting", "ended", "interrupted", "unfinished-elsewhere"])
+    )
+    data: dict[str, Any] = {
+        "performanceId": draw(RUN_IDS),
+        "performed": {"kind": "flow" if steps > 1 else "actor", "name": draw(NAMES)},
+        "steps": steps,
+        "state": state,
+        "step": draw(st.integers(1, steps)),
+        "runs": draw(st.lists(RUN_IDS, min_size=1, max_size=steps)),
+    }
+    if state == "ended":
+        data["outcome"] = draw(st.sampled_from(["completed", "failed", "rejected", "cancelled"]))
+    return data
+
+
+PERFORMANCE_SUMMARIES = performance_summaries()
 ROLES = st.sampled_from(["troupe", "director"])
 APPROVERS = st.fixed_dictionaries(
     {
@@ -349,6 +370,7 @@ CASES: list[tuple[object, str, st.SearchStrategy[Any]]] = [
                 "runId": RUN_IDS,
                 "performanceId": RUN_IDS,
                 "step": st.integers(min_value=1, max_value=10),
+                "steps": st.integers(min_value=1, max_value=10),
                 "actor": NAMES,
             },
             optional={"worktree": st.just(".troupe/local/worktrees/0f8fad5b")},
@@ -366,7 +388,11 @@ CASES: list[tuple[object, str, st.SearchStrategy[Any]]] = [
         | logged_events()
         | NOTICE_UPDATES,
     ),
-    (m.PerformResult, "perform-result.schema.json", st.fixed_dictionaries({"run": SUMMARIES})),
+    (
+        m.PerformResult,
+        "perform-result.schema.json",
+        st.fixed_dictionaries({"run": SUMMARIES}, optional={"performance": PERFORMANCE_SUMMARIES}),
+    ),
     (
         m.StatusRequest,
         "status-request.schema.json",
@@ -392,6 +418,7 @@ CASES: list[tuple[object, str, st.SearchStrategy[Any]]] = [
                     max_size=2,
                 ),
                 "notices": st.lists(NOTICES, max_size=2),
+                "performances": st.lists(PERFORMANCE_SUMMARIES, max_size=2),
             }
         ),
     ),
@@ -400,7 +427,24 @@ CASES: list[tuple[object, str, st.SearchStrategy[Any]]] = [
         "logs-request.schema.json",
         st.fixed_dictionaries({"run": RUN_IDS}, optional={"follow": st.booleans()}),
     ),
-    (m.LogsUpdate, "logs-update.schema.json", logged_events() | LOGGED_NOTICES | NOTICE_UPDATES),
+    (
+        m.LogsUpdate,
+        "logs-update.schema.json",
+        logged_events()
+        | LOGGED_NOTICES
+        | NOTICE_UPDATES
+        # Following a flow's performance: each step's start (actor-sequences design D10).
+        | st.fixed_dictionaries(
+            {
+                "kind": st.just("started"),
+                "runId": RUN_IDS,
+                "performanceId": RUN_IDS,
+                "step": st.integers(min_value=1, max_value=10),
+                "steps": st.integers(min_value=1, max_value=10),
+                "actor": NAMES,
+            }
+        ),
+    ),
     (
         m.LogsResult,
         "logs-result.schema.json",
@@ -409,7 +453,9 @@ CASES: list[tuple[object, str, st.SearchStrategy[Any]]] = [
                 "run": SUMMARIES,
                 "log": st.lists(logged_events() | LOGGED_NOTICES, max_size=3),
                 "notices": st.lists(NOTICES, max_size=2),
-            }
+            },
+            # A flow's performance named: every step's run (actor-sequences design D10).
+            optional={"steps": st.lists(SUMMARIES, min_size=2, max_size=3)},
         ),
     ),
 ]
@@ -597,7 +643,7 @@ CASES += [
         ),
     ),
     (
-        m.AcceptResult,
+        m.ApproveResult,
         "approve-result.schema.json",
         st.fixed_dictionaries(
             {
@@ -605,7 +651,9 @@ CASES += [
                 "files": st.lists(TEXT, min_size=1, max_size=3),
                 "rehearsed": st.booleans(),
                 "notices": st.lists(NOTICES, max_size=2),
-            }
+            },
+            # Approving a flow's step before its last carries the flow on (actor-sequences D7).
+            optional={"carriedOn": st.fixed_dictionaries({"run": SUMMARIES})},
         ),
     ),
     (

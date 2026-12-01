@@ -53,7 +53,7 @@ INIT_COMMANDS: tuple[Command, ...] = (
 
 
 def _configure_perform(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("actor", help="the actor's name, as config defines it")
+    parser.add_argument("actor", help="an actor's or a flow's name, as config defines it")
     parser.add_argument("--direction", help="what the actor is asked to do in this run")
     parser.add_argument(
         "--rehearse",
@@ -184,7 +184,7 @@ def _run_reject(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
 RUN_COMMANDS: tuple[Command, ...] = (
     Command(
         "perform",
-        "Run one actor and record the run, as a new performance.",
+        "Run an actor, or a flow's steps in order, and record it as a new performance.",
         _configure_perform,
         _run_perform,
     ),
@@ -255,7 +255,9 @@ def _run_unset(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
 
 
 def _configure_mv(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("old", metavar="old", help="the actor or runtime, such as actors.tester")
+    parser.add_argument(
+        "old", metavar="old", help="the actor, runtime or flow, such as actors.tester"
+    )
     parser.add_argument("new", metavar="new", help="its new name, such as actors.qa")
     parser.add_argument("--reason", help="why, recorded with the change")
     parser.add_argument(
@@ -359,7 +361,7 @@ CONFIG_COMMANDS: tuple[Command, ...] = (
     ),
     Command(
         "config mv",
-        "Rename an actor or runtime, as one change, keeping its history.",
+        "Rename an actor, runtime or flow, as one change, keeping its history.",
         _configure_mv,
         _run_mv,
     ),

@@ -222,3 +222,14 @@ def test_brief_is_kept_as_given(  # the payload is recorded as built
     state: dict[str, Any] = vars(event)
     assert state["role"] == "director"
     assert state["brief"] == BRIEF
+
+
+def test_a_step_let_go_on_points_to_settling_its_flow_not_finality() -> None:
+    # #553 deep review pass 9, N9-1: a step let go on isn't settled for good; its work is
+    # settled with its flow's, through the performance.
+    run = ended()
+    run.approve_changes("troupe")
+    with pytest.raises(TroupeError) as caught:
+        run.accept_changes(DIFF, ["src/a.txt"])
+    assert "final" not in caught.value.fix
+    assert "performance" in caught.value.fix

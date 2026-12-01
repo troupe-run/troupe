@@ -28,31 +28,43 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   `runner.warm-up-cut-off` that it took longer than two minutes and the first run will finish it, or
   `runner.warm-up-failed` why the runner can't run here.
 - **`troupe perform`** runs one actor, as config defines it, and records the run as the one step of a new
-  performance. Progress goes to standard error, starting with the performance's id and then the run's; on success,
+  performance; given a [flow](../the-company/flows.md), it runs its steps one after another as one performance,
+  naming each as it starts (`step 2/3 reviewer: run …`). Progress goes to standard error, starting with the
+  performance's id and then the run's; on success,
   standard output gets `performance <id>: run <id> succeeded`, and when a run fails, standard error gets why, with
-  its id. Wherever a command takes a run, its performance's id works too. It exits by the run's outcome: 0
-  succeeded, 130 cancelled with Ctrl-C, 1 otherwise.
+  its id. Wherever a command takes a run, its performance's id works too. It exits by its performance's outcome: 0
+  when the run succeeded and nothing waits, 4 when its work waits at a gate, 130 cancelled with Ctrl-C, and 1
+  otherwise, including a performance that failed though its last run succeeded, which standard output explains.
 - **`troupe status`** lists the most recent performances, newest first, each line starting with the performance's
-  id and then its run's first 8 characters, with its cost when it has one, or shows one run, with its performance,
+  id and then its run's first 8 characters, with its cost when it has one; a flow's line says where it is
+  (`waiting at step 1/2`) with its runs under it. Given a flow's performance, it shows every step; given a run, it
+  shows that run, with its performance,
   the tokens it used and its cost, what the audit of its changes found beside its outcome, and the notices troupe
   raised while it went. A cost says whether the service reported it or it's estimated from the runtime's
   price (`~$0.0136, estimated`); a figure the runner didn't report isn't shown.
 - **`troupe logs`** shows a run's events and the notices troupe raised while it went, in order, with the tokens and
-  cost on the result's line, then its outcome and its audit; `--follow` waits for more until the run ends.
+  cost on the result's line, then its outcome and its audit; `--follow` waits for more until the run ends. Given a
+  flow's performance, it shows every step's log in order, each headed by its step, and `--follow` goes on from step
+  to step until the flow ends or waits.
 - **A run keeps the name its actor ran under.** When the actor has been renamed since (`troupe config mv`, or its
   files moved by hand), `troupe status` shows it as `tester (now qa)`, following every rename to the name it has
   now, and `troupe logs` adds the line `actor: tester (now qa)` after the outcome. `troupe perform tester` after the
   rename is refused, and its fix names `qa`.
 - **`troupe diff`** shows what a run in its own worktree changed, as git's binary diff, byte for byte, so you can
-  pipe it to `git apply`.
+  pipe it to `git apply`. Given a flow's performance, it shows the flow's work so far, every step's changes as one
+  diff.
 - **`troupe approve`** and **`troupe reject`** answer a run that waits at its gate. Approve keeps its changes:
   it applies them to your files, unstaged, all or nothing, and records your approval. Reject removes its worktree.
-  Accept and discard are refused for such a run, and name these instead.
+  Accept and discard are refused for such a run, and name these instead. Approving a flow's step before its last
+  lets the work go on and runs the rest of the flow, as `perform` would, exiting as it does.
 - **`troupe accept`** applies the changes of a worktree run that reached no gate (one that didn't succeed) to your
   files, unstaged, all or nothing, then removes its worktree. If they don't apply cleanly it changes nothing and
   names the files.
 - **`troupe discard`** removes a worktree run's worktree. It removes files, not git state: branches, tags, stashes,
   config, hooks or pushes the run made stay.
+- **A flow that stopped is settled whole.** When a flow's step fails or is cancelled, `troupe accept <performance>`
+  keeps the flow's work so far, and `troupe discard <performance>` removes it. Naming one of its runs is refused with
+  `performance.settled-whole`, since each step builds on the ones before.
 - **`troupe config set`**, **`config unset`** and **`config get`** change and show config. Each change is recorded
   with who made it and why (`--reason`), and troupe writes the files under `.troupe/` from config.
 - **`troupe config mv`** renames a whole actor, runtime or flow, such as `troupe config mv actors.tester actors.qa`,
@@ -146,7 +158,7 @@ troupe init [--audition] [--runner <runner>] [--rehearse]
 
 ### `troupe perform`
 
-Run one actor and record the run, as a new performance.
+Run an actor, or a flow's steps in order, and record it as a new performance.
 
 ```text
 troupe perform <actor> [--direction <direction>] [--rehearse]
@@ -154,7 +166,7 @@ troupe perform <actor> [--direction <direction>] [--rehearse]
 
 | Argument | Required | What it is |
 |---|---|---|
-| `<actor>` | Yes | The actor's name, as config defines it |
+| `<actor>` | Yes | An actor's or a flow's name, as config defines it |
 | `--direction <direction>` | No | What the actor is asked to do in this run |
 | `--rehearse` | No | Run every check and start nothing: show what would run |
 
@@ -286,7 +298,7 @@ troupe config unset <path> [--reason <reason>] [--rehearse]
 
 ### `troupe config mv`
 
-Rename an actor or runtime, as one change, keeping its history.
+Rename an actor, runtime or flow, as one change, keeping its history.
 
 ```text
 troupe config mv <old> <new> [--reason <reason>] [--rehearse]
@@ -294,7 +306,7 @@ troupe config mv <old> <new> [--reason <reason>] [--rehearse]
 
 | Argument | Required | What it is |
 |---|---|---|
-| `<old>` | Yes | The actor or runtime, such as actors.tester |
+| `<old>` | Yes | The actor, runtime or flow, such as actors.tester |
 | `<new>` | Yes | Its new name, such as actors.qa |
 | `--reason <reason>` | No | Why, recorded with the change |
 | `--rehearse` | No | Change nothing: show what would be recorded and written |

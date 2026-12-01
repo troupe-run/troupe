@@ -177,6 +177,32 @@ and its `sofar`:
 - Both are recorded on the last run, and end the performance if it's open (as #545 built).
 - Naming any run of such a performance in `accept` or `discard` is refused with `performance.settled-whole`, naming
   the performance.
+- The run that holds the work so far is found by walking back from the latest past runs that never took that work on
+  or changed nothing: ended `could-not-start`, stopped with no end recorded, or succeeded with no diff of its own. A
+  step that undid the work so far has a diff of its own, so it's never walked past. When the walk ends at a step that
+  let its work go on, its `Run.ChangesApproved` isn't final: the whole settle accepts or discards it, and discards
+  every run walked past in the same batch and change (#553 deep review F4, F5, pass 2 P2-1). A last step that changed
+  nothing itself still holds the work so far (its `sofar`), so it's never walked past; and a run walked past that is
+  settled or waiting refuses the settle before anything changes (pass 3 P3-1).
+- A performance lease, held by a perform or an approve carrying a flow on across every step and the gaps between, makes
+  status read the flow as running and refuses accept, discard and diff with `performance.running` while it's driven
+  (#553 deep review F2). accept, discard and approve's carry-on claim it by holding its OS lock and nothing else, so
+  no settle races a drive and no second approve waits on the first (pass 2 P2-3, P2-4). A claim waits up to five
+  seconds, to ride over a reader's probe and over Windows releasing a lock a little after its holder ends, and every
+  holder clears its pid before it lets go, so a pid left in the lease always names a holder that died (pass 3 P3-2).
+- Owner decision (2026-11-29), "Stop riding; refuse clearly": run-test-timing D4 governs how a held lease **reads**
+  (status, logs, interrupted), never **taking** one. A claim that finds the lock still held by a holder proven ended
+  is refused with `performance.lock-held`, naming its pid and saying the OS hasn't released the lock yet; it never
+  goes ahead without the lock. This is safe because lock handles are never inherited (PEP 446, and no spawn passes
+  them on; `test_platform_locks.py` pins it), so the OS always releases the lock when its holder ends, and the
+  refusal is a delay, never a block (pass 5 P5-1, P5-2, replacing pass 4's riding).
+- A performance whose latest step let its work go on, where this clone didn't let it go on, is being driven in another
+  clone: it reads as `unfinished-elsewhere` and isn't settled here (pass 4 P4-5, pass 5 P5-3). Whether this clone did
+  is read from evidence tied to the record (pass 6 P6-1): an approval recorded with the step's end (troupe's, or none
+  for a step that changed nothing) came from the clone holding the step's run lease with its `perform.pid`; a person's
+  approval came from this clone iff the lease's `went-on`, written before the approval is recorded, names that run and
+  the change the approval's lineage carries. It's read again under the claim and the settle lock (P6-2), and a
+  `went-on` that can't be read counts as absent (P6-3).
 
 ### D9. A reference resolves to a run or a performance
 
@@ -197,12 +223,18 @@ and its `sofar`:
   - its state: `running`, `waiting`, `ended`, `interrupted` or `unfinished-elsewhere`, worked out from its end and
     its current run;
   - its outcome and the step it's at;
-  - its runs' summaries.
+  - its runs, by id: the run summaries themselves stay in the result's `runs`, so each is given once, and a client
+    groups them by performance.
 
   A one-step performance's line is unchanged. A flow's line reads like `01JD6…  review  waiting at step 1/2`, with
   its runs indented under it. Open cues stay listed above.
-- **Logs:** `troupe logs <performance>` returns every step's log in order, each entry naming its run. `--follow`
-  follows step after step until the performance ends or stops.
+- **Logs:** `troupe logs <performance>` returns every step's log in order, each entry naming its run, with every
+  step's run summary. `--follow` follows step after step until the performance ends, waits at a gate, or no next step
+  starts, sending each step's `started` update before its entries.
+- **Exit codes (owner, 2026-11-29):** perform's result carries its performance's summary, and `perform` and `approve`
+  exit 1 whenever the performance ended `failed`, even when its last run `succeeded`, saying why. The requirement
+  moves from the cli spec to the performances spec, as "Perform's exit code follows the performance's outcome": it's
+  about the performance now, and the cli spec is at its size limit.
 
 ### D11. Protocol
 

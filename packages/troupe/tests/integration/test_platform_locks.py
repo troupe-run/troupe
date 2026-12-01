@@ -2,14 +2,21 @@
 
 Its tests that stay in their own process are in unit/test_platform_locks_unit.py."""
 
+import os
+import signal
+import subprocess
+import sys
+import textwrap
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from platform_locks_shared import held_by_another_process
 from troupe.core.errors import TroupeError
 from troupe.core.files import directory_lock
+from troupe.platform import locks, processes
 
 STALL_ALLOWANCE = 30.0
 """How far past its timeout a lock wait may end on a loaded machine before it counts as a bug."""
@@ -93,3 +100,67 @@ def test_a_stall_past_the_timeout_still_announces_the_wait_before_giving_up(
         ):
             pytest.fail("the lock was taken while another process held it")
     assert [(path, waited) for path, waited in waits] == [(tmp_path / ".lock", 10.0)]
+
+
+# Requirement: a lock dies with its holder (owner decision 2026-11-29, "Stop riding; refuse
+# clearly"): a claim on a lease relies on it
+
+
+def test_a_locks_handle_is_never_inherited(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    opened: list[int] = []
+    real_open = os.open
+
+    def recording_open(path: Any, flags: int, mode: int = 0o777) -> int:  # noqa: ANN401
+        fd = real_open(path, flags, mode)
+        opened.append(fd)
+        return fd
+
+    monkeypatch.setattr(os, "open", recording_open)
+    with locks.hold(tmp_path, timeout=1, announce_after=1):
+        monkeypatch.undo()
+        [fd] = opened
+        assert os.get_inheritable(fd) is False
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="a Windows child is in its parent's kill-on-close job, so it ends with it and this "
+    "proves nothing there; test_a_locks_handle_is_never_inherited covers Windows",
+)
+def test_on_posix_a_child_started_while_a_lock_is_held_doesnt_keep_it(tmp_path: Path) -> None:
+    # The holder starts a long-lived child through troupe's own spawning, then exits: the lock
+    # is free at once, as the child holds no copy of its handle.
+    holder = textwrap.dedent(
+        """
+        import asyncio, os, sys
+        from troupe.platform import locks, processes
+
+        async def main() -> None:
+            with locks.hold(sys.argv[1], timeout=5, announce_after=5):
+                child = await processes.start(
+                    [sys.executable, "-c", "import time; time.sleep(30)"],
+                    cwd=sys.argv[1], env={}, line_limit=1024,
+                )
+                print(child.pid, flush=True)
+                # Exit at once, holding the lock, as a holder that dies does: no teardown (which
+                # can end the child) and no release, so only the exit frees the lock.
+                os._exit(0)
+
+        asyncio.run(main())
+        """
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", holder, str(tmp_path)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    child = int(done.stdout.strip())
+    try:
+        assert processes.is_running(child)  # the child outlives its parent
+        with directory_lock(tmp_path, timeout=2, announce_after=2):
+            pass  # and the lock is free
+    finally:
+        if sys.platform != "win32" and processes.is_running(child):
+            os.kill(child, signal.SIGKILL)

@@ -403,7 +403,7 @@
                   }
                 },
                 "renamedTo": {
-                  "description": "The actor's name now, when it was renamed away from the name given.",
+                  "description": "Its name now, when it was renamed away from the name given.",
                   "type": "string",
                   "minLength": 1
                 }
@@ -612,6 +612,40 @@
                   "items": {
                     "type": "string",
                     "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "config.version-unknown"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "heads",
+                "missing"
+              ],
+              "properties": {
+                "heads": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "../lineage.schema.json#/$defs/hash"
+                  }
+                },
+                "missing": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "../lineage.schema.json#/$defs/hash"
                   }
                 }
               }

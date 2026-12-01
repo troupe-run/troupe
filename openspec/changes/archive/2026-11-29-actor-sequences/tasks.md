@@ -48,34 +48,34 @@ Each group lands as its own push on one pull request, in this order, and is revi
 
 ## 4. Carrying on, stopping, settling
 
-- [ ] 4.1 `config_at(store, heads)`, reading config as at the performance's start (D7). Verify: unit tests reading an
+- [x] 4.1 `config_at(store, heads)`, reading config as at the performance's start (D7). Verify: unit tests reading an
   actor's options at an earlier version after a later change, and through a merge.
-- [ ] 4.2 `approve` at a step before the last records `Run.ChangesApproved`, then drives the remaining steps with
+- [x] 4.2 `approve` at a step before the last records `Run.ChangesApproved`, then drives the remaining steps with
   perform's updates and exit codes; `--rehearse` checks them and runs nothing. Verify: integration tests for carrying
   on to a landing, config edited while waiting, and a rehearsal; a CLI test of approve's output and exit code.
-- [ ] 4.3 `reject` removes every worktree a performance still has, and ends it `rejected`. Verify: a test rejecting a
+- [x] 4.3 `reject` removes every worktree a performance still has, and ends it `rejected`. Verify: a test rejecting a
   waiting step of a three-step flow.
-- [ ] 4.4 A failed or cancelled flow stops whole (D8): `accept <performance>` applies `sofar`, `discard` removes the
+- [x] 4.4 A failed or cancelled flow stops whole (D8): `accept <performance>` applies `sofar`, `discard` removes the
   worktree, and naming any of its runs is refused with `performance.settled-whole` (catalogued). Verify: integration
   tests for a failed second step accepted whole and discarded whole, Ctrl-C mid-flow, and the refusal.
 
 ## 5. Reading flows back
 
-- [ ] 5.1 `resolve` returns a run or a performance (D9), with approve, reject, accept, discard and diff acting as the
+- [x] 5.1 `resolve` returns a run or a performance (D9), with approve, reject, accept, discard and diff acting as the
   performances spec says, and `performance.several-runs` removed from the catalogue. Verify: tests for each command
   through a flow's performance id, and `gate.no-cue` when nothing waits.
-- [ ] 5.2 Status lists performance summaries (D10), a flow's line with its progress and runs indented under it, and
+- [x] 5.2 Status lists performance summaries (D10), a flow's line with its progress and runs indented under it, and
   `status <performance>` showing every step. Verify: client schema tests and CLI tests for a waiting, failed and
   completed flow, and an unchanged one-step line.
-- [ ] 5.3 `logs <performance>` returns every step's log, and `--follow` follows across steps. Verify: an integration
+- [x] 5.3 `logs <performance>` returns every step's log, and `--follow` follows across steps. Verify: an integration
   test following a two-step flow from another process to its end.
-- [ ] 5.4 `troupe diff <performance>` shows the latest `sofar`. Verify: a test diffing a flow failed at step 2.
+- [x] 5.4 `troupe diff <performance>` shows the latest `sofar`. Verify: a test diffing a flow failed at step 2.
 
 ## 6. Docs and integration
 
-- [ ] 6.1 Write `docs/the-company/flows.md` in full, and update performances-and-runs, gates-and-decisions, lineage,
+- [x] 6.1 Write `docs/the-company/flows.md` in full, and update performances-and-runs, gates-and-decisions, lineage,
   the glossary (flow, step), the events and CLI references, and `contributing/runs.md`. Verify: the docs checks pass.
-- [ ] 6.2 Run `openspec validate actor-sequences --strict`, the spec size gate, and the full `uv run scripts/check.py`
+- [x] 6.2 Run `openspec validate actor-sequences --strict`, the spec size gate, and the full `uv run scripts/check.py`
   with its output kept. Verify: all pass.
 
 ## Workflow follow-up

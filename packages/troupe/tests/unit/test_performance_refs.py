@@ -1,6 +1,6 @@
-"""Reading runs back: a performance id names its run, a prefix matching a run and a performance is
-ambiguous, a performance with several runs is refused, and a run recorded before performances is
-refused with the files that hold it (spec: performances, runs; performances design D6, D8)."""
+"""Reading runs back: a reference names a run or a performance, a prefix matching a run and a
+performance is ambiguous, and a run recorded before performances is refused with the files that
+hold it (spec: performances, runs; performances design D6, D8; actor-sequences design D9)."""
 
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -14,7 +14,7 @@ from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.projections import RunView
-from troupe.core.runs.queries import read_runs, resolve
+from troupe.core.runs.queries import performance_runs, read_runs, resolve_ref
 
 
 def view(run_id: str, performance: str | None) -> RunView:
@@ -25,42 +25,42 @@ RUN = "1a2b3c4d-0000-4000-8000-000000000001"
 OTHER = "5e6f7a8b-0000-4000-8000-000000000002"
 
 
-def test_a_performances_full_id_names_its_one_run() -> None:
+def test_a_performances_full_id_names_the_performance() -> None:
     runs = {RUN: view(RUN, PERFORMANCE)}
-    assert resolve(PERFORMANCE, runs) == RUN
+    assert resolve_ref(PERFORMANCE, runs) == ("performance", PERFORMANCE)
 
 
-def test_a_prefix_of_a_performance_names_its_one_run() -> None:
+def test_a_prefix_of_a_performance_names_the_performance() -> None:
     runs = {RUN: view(RUN, PERFORMANCE)}
-    assert resolve(PERFORMANCE[:8], runs) == RUN
+    assert resolve_ref(PERFORMANCE[:8], runs) == ("performance", PERFORMANCE)
 
 
 def test_a_run_id_still_names_the_run() -> None:
     runs = {RUN: view(RUN, PERFORMANCE)}
-    assert resolve(RUN, runs) == RUN
-    assert resolve(RUN[:8], runs) == RUN
+    assert resolve_ref(RUN, runs) == ("run", RUN)
+    assert resolve_ref(RUN[:8], runs) == ("run", RUN)
 
 
 def test_a_prefix_matching_a_run_and_another_performance_is_ambiguous_listing_both() -> None:
     performance = "1a2b3c4d-0000-4000-8000-00000000000f"
     runs = {RUN: view(RUN, PERFORMANCE), OTHER: view(OTHER, performance)}
     with pytest.raises(TroupeError) as caught:
-        resolve("1a2b3c4d", runs)
+        resolve_ref("1a2b3c4d", runs)
     assert caught.value.code == "run.ambiguous-id"
     assert caught.value.details["matches"] == sorted([RUN, performance])
 
 
-def test_a_performance_with_several_runs_is_refused_listing_them() -> None:
-    runs = {RUN: view(RUN, PERFORMANCE), OTHER: view(OTHER, PERFORMANCE)}
-    with pytest.raises(TroupeError) as caught:
-        resolve(PERFORMANCE, runs)
-    assert caught.value.code == "performance.several-runs"
-    assert caught.value.details == {"performance": PERFORMANCE, "runs": [RUN, OTHER]}
+def test_a_performance_with_several_runs_is_named_whole_with_its_runs_in_step_order() -> None:
+    second = RunView(run_id=RUN, started={"actor": "b", "step": 2}, performance=PERFORMANCE)
+    first = RunView(run_id=OTHER, started={"actor": "a", "step": 1}, performance=PERFORMANCE)
+    runs = {RUN: second, OTHER: first}
+    assert resolve_ref(PERFORMANCE, runs) == ("performance", PERFORMANCE)
+    assert performance_runs(PERFORMANCE, runs) == [OTHER, RUN]
 
 
 def test_an_id_that_matches_nothing_is_not_found() -> None:
     with pytest.raises(TroupeError) as caught:
-        resolve("deadbeef", {RUN: view(RUN, PERFORMANCE)})
+        resolve_ref("deadbeef", {RUN: view(RUN, PERFORMANCE)})
     assert caught.value.code == "run.not-found"
 
 

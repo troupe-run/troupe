@@ -7,8 +7,8 @@ prerelease: true
 
 A **gate** is a point where work waits for a decision from whoever owns it. Every run that works in its own
 worktree and succeeds with changes passes one when it ends: its actor's **approvers** say who may let its work
-through. Gates between the steps of a [flow](flows.md), and gates addressed to roles you define, come later
-([#124](https://github.com/troupe-run/troupe/issues/124), [#148](https://github.com/troupe-run/troupe/issues/148)).
+through. A [flow](flows.md) has one after each step ([Between a flow's steps](#between-a-flows-steps)). Gates
+addressed to roles you define come later ([#148](https://github.com/troupe-run/troupe/issues/148)).
 
 ## Who approves
 
@@ -42,6 +42,21 @@ name.)
 - `troupe diff <run>` shows the changes. `troupe approve <run>` keeps them, and `troupe reject <run>` throws them
   away. Both take `--reason` and `--rehearse`. While a cue is open, `troupe accept` and `troupe discard` are refused,
   so nothing gets round the gate.
+
+## Between a flow's steps
+
+A flow's step can set its own approvers, written as an actor's are. Without them it uses its actor's approvers, or
+troupe's default, and `troupe status <run>` says which (`step`, `actor` or `default`).
+
+- **Before the last step,** approving means the work goes on to the next step, not to your files: troupe approves
+  at once, so a flow runs unattended, unless the step's approvers put `director` first. Then the flow waits, and
+  `troupe approve <performance>` lets the work go on and runs the rest of the flow in your terminal, with config as
+  it was when the flow started. `troupe reject <performance>` ends the flow and removes its worktree.
+- **A step that changes nothing** reaches no gate, and the next step starts.
+- **The last step's gate** keeps the whole flow's work at once, as a single run's gate keeps its own. It's reached
+  whenever the flow has changes, even if the last step made none itself.
+
+Each approval between steps is recorded as `Run.ChangesApproved`, with the approval in its lineage.
 
 ## The answer is recorded
 

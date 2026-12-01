@@ -50,7 +50,7 @@ async def _discard(request: Any, session: Session, send: Send) -> Message:  # no
 
 
 async def _approve(request: Any, session: Session, send: Send) -> Message:  # noqa: ANN401
-    from troupe.core.runs.gate import approve
+    from troupe.core.runs.carry_on import approve
 
     return await approve(request, session, send)
 

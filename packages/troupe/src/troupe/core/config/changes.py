@@ -10,9 +10,10 @@ A change is a list of entries, one per value it changes:
   value's canonical JSON, absent when there was none; ``after`` is the new value, absent when it's
   removed, and never an object.
 - A group is removed as one entry addressed to the group: its ``before`` hashes the whole group.
-- A whole actor or runtime is renamed as one entry: ``{"path": [kind, new], "renamedFrom": [kind,
-  old], "before": <the group's hash>}``, with no ``after`` (config-mv design D1). A runtime's rename
-  carries the actors that name it, each as an ordinary entry setting its ``runtime``.
+- A whole actor, runtime or flow is renamed as one entry: ``{"path": [kind, new], "renamedFrom":
+  [kind, old], "before": <the group's hash>}``, with no ``after`` (config-mv design D1). A runtime's
+  rename carries the actors that name it, each as an ordinary entry setting its ``runtime``, and an
+  actor's the flows that name it, each flow's steps as one entry.
 
 Entries are sorted by path, so the same change is always written the same way, and an entry that
 changes nothing is never written.

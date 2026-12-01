@@ -13,17 +13,62 @@ another.
 
 A flow in your config names actors in order. [Build a flow](../stagecraft/build-a-flow.md) shows how to write one.
 `troupe perform <flow>` runs its steps one after another as one [performance](performances-and-runs.md), each step a
-run:
+run, and names each as it starts:
+
+```text
+troupe: performance 01JD6… (review, 3 steps) starting
+troupe: step 1/3 writer: run 5e1f… starting; …
+```
 
 - **Each step builds on the work before it.** A step works in its own worktree, made from the work of the steps
-  before it, so your files don't change while the flow runs.
+  before it, so your files don't change while the flow runs. Its own changes are recorded apart from the flow's work
+  so far, and the check of what it may change judges only its own.
 - **Each step is told what came before.** It gets the direction you gave the flow, its own direction, the previous
-  step's brief, and one line for each earlier step. Each earlier step's brief, diff and log are in its worktree, under
-  `.troupe/performance/`.
-- **A [gate](gates-and-decisions.md) sits after every step.** Before the last step, troupe lets the work go on by
-  itself, unless the step's approvers put a person first: then the flow waits for them. The last step's gate keeps the
-  whole flow's work at once, as a single run's gate keeps its own.
-- **A step that doesn't succeed stops the flow**, and the performance ends failed. Nothing reaches your files.
+  step's brief (how it ended, the files it changed, and what it said last), and one line for each earlier step. Each
+  earlier step's brief, diff and log are in its worktree, under `.troupe/performance/`, never in a diff and with any
+  credential masked.
+- **A [gate](gates-and-decisions.md#between-a-flows-steps) sits after every step.** Before the last step, troupe
+  lets the work go on by itself, unless the step's approvers put a person first: then the flow waits for them. A
+  step that changes nothing reaches no gate. The last step's gate keeps the whole flow's work at once, as a single
+  run's gate keeps its own.
+- **Every check runs over every step before anything runs.** A step whose actor is missing, whose runtime has no
+  credential, or that policy refuses, refuses the whole flow, and nothing is recorded. `troupe perform <flow>
+  --rehearse` shows every step as its run would start.
+
+## When a flow waits
+
+A flow that waits at a step's gate stops with exit 4, as a single run does. `troupe diff <performance>` shows the
+flow's work so far. Then:
+
+- **`troupe approve <performance>`** lets the work go on and runs the rest of the flow in your terminal, as
+  `perform` would, with config as it was when the flow started: an edit made while it waited doesn't change what it
+  runs. `--rehearse` checks the remaining steps and runs nothing.
+- **`troupe reject <performance>`** ends the flow `rejected` and removes its worktrees. Nothing reaches your files.
+
+## When a flow stops
+
+A step that fails, couldn't start, or is cancelled with Ctrl-C stops the flow, and the performance ends `failed` or
+`cancelled`. The flow's work so far waits, settled as a whole: `troupe accept <performance>` keeps it, and
+`troupe discard <performance>` removes it. Naming one of its runs is refused with `performance.settled-whole`, since
+each step builds on the ones before. `troupe perform` exits 1 when the flow failed, even if the step it stopped at
+succeeded, and says why. If a step couldn't start, or `troupe perform` stopped partway through one, the work so far is
+the earlier steps', and accept and discard settle that. While a flow is being performed, even between two steps,
+`troupe status` shows it running, and accept, discard and diff are refused with `performance.running`. A flow
+pulled from another clone between two steps shows as `unfinished elsewhere`: settle it in the clone that performed it.
+A flow stopped between two steps has no step waiting, so `troupe approve` and `troupe reject` point you to accept or
+discard; while it's still being performed, they point you to `troupe logs <performance> --follow`.
+
+Once a step's work goes on, its worktree is removed. If that fails (a file still open, on Windows), troupe says so
+with `workspace.not-removed` and carries on, since the work is already in the next step. Whatever ends the flow (its
+last gate, a reject, accept or discard) tries again to remove every worktree the flow made, and names any it can't.
+
+## Reading a flow back
+
+- **`troupe status`** lists a flow as one line, saying where it is (`waiting at step 1/2`, `failed at step 2/3`,
+  `completed`), with its runs under it. `troupe status <performance>` shows every step.
+- **`troupe logs <performance>`** shows every step's log in order, each headed by its step. With `--follow`, it goes
+  on from step to step until the flow ends or waits.
+- **`troupe diff <performance>`** shows the flow's work so far as one diff.
 
 ## Not decided yet
 

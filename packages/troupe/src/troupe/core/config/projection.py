@@ -490,7 +490,8 @@ def refuse(plan_: Plan) -> None:
             problem=f"{listed}: no kind of config file is named like this, so troupe doesn't "
             "know what it is.",
             fix="Move it out of .troupe/, or delete it. Config files are written by troupe "
-            "config set; an actor is actors/<name>.yaml, with actors/<name>.md for its character.",
+            "config set; an actor is actors/<name>.yaml, with actors/<name>.md for its "
+            "character, a runtime runtimes/<name>.yaml, and a flow flows/<name>.yaml.",
             path=f"{THEATRE_DIR}/{plan_.unknown[0]}",
             details={"paths": [f"{THEATRE_DIR}/{p}" for p in plan_.unknown]},
         )

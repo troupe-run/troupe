@@ -57,8 +57,8 @@ CODES: dict[str, str] = {
     "config.kept-unreadable": "troupe's record of the abandoned edits a person kept can't be "
     "read, so it may ask about one again.",
     # Hand moves (config-mv design D6). contributing/config.md lists them.
-    "config.hand-move-recorded": "The sweep recorded files a person moved as renaming an actor "
-    "or runtime, by the unknown author.",
+    "config.hand-move-recorded": "The sweep recorded files a person moved as renaming an actor, "
+    "runtime or flow, by the unknown author.",
     "config.move-not-detected": "Files a person moved were read as a removal and an addition, "
     "not a rename: their values differ, or a built-in runtime's name is involved.",
     # Run workspaces (worktree-stage design D9). contributing/runs.md lists them.
@@ -68,7 +68,10 @@ CODES: dict[str, str] = {
     "worktree run won't see.",
     "workspace.shared-git-changed": "Refs, config or hooks every worktree shares changed during "
     "a run, which discarding it won't undo.",
-    "workspace.not-removed": "A run's changes were accepted, and its worktree couldn't be removed.",
+    "workspace.not-removed": (
+        "A run's changes are settled, or its work went on to its flow's next step, and its "
+        "worktree couldn't be removed."
+    ),
 }
 """Every notice code, with what it means."""
 

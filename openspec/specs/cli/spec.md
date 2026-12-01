@@ -225,27 +225,6 @@ id.
 - **THEN** standard output is empty
 - **AND** standard error shows the run id, the problem and the fix
 
-### Requirement: Perform's exit code follows the run's outcome
-`troupe perform` SHALL exit 0 when the run `succeeded` and nothing of it waits at a gate, 4 when it `succeeded` and
-its work waits at a gate for a role's answer, 130 when it was `cancelled`, and 1 for every other outcome. A `perform`
-refused before the run starts SHALL exit with its error's code.
-
-#### Scenario: Cancelled with Ctrl-C
-- **WHEN** a person cancels a run with Ctrl-C
-- **THEN** `troupe perform` exits 130, on Linux, macOS and Windows
-
-#### Scenario: A crashed run
-- **WHEN** a run ends `crashed`
-- **THEN** `troupe perform` exits 1
-
-#### Scenario: Waiting at a gate
-- **WHEN** a run of an actor with approvers `[director]` ends `succeeded` with changes
-- **THEN** `troupe perform` exits 4, and the exit-code table names 4 as waiting at a gate
-
-#### Scenario: Kept at the gate
-- **WHEN** a run with the default approvers ends `succeeded` and `troupe` keeps its changes
-- **THEN** `troupe perform` exits 0
-
 ### Requirement: Status and logs commands
 `troupe status [<ref>] [--limit <n>]` SHALL show performances and runs, and `troupe logs <ref> [--follow]` SHALL show
 a run's log, each as the `status` and `logs` queries return them, where `<ref>` names a run or a performance. Each

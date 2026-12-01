@@ -106,8 +106,28 @@ def test_performing_the_old_name_is_refused_naming_the_new_one(repo: Repo) -> No
     cli("config", "mv", "actors.lead", "actors.star")
     code, _, err = cli("perform", "lead", "--direction", "Write the file.")
     assert code != ExitCode.OK
-    assert "Config has no actor named 'lead' (it has: star)." in err
+    assert "Config has no actor or flow named 'lead' (actors: star; flows: none yet)." in err
     assert "fix: lead was renamed star: troupe perform star." in err
+
+
+def test_performing_a_flows_old_name_is_refused_naming_the_new_one(repo: Repo) -> None:
+    # #553, GitHub's review of 3d111b60: an unknown name lists flows too, and a renamed flow is
+    # pointed to its new name, as a renamed actor is.
+    from storetesting import git_service
+    from troupe.core.config.changes import change
+    from troupe.core.config.stream import read
+    from troupe.core.config.stream import record as record_config
+
+    store = git_service(repo, env={**ADA, **repo.env})
+    merged = read(store)
+    entries = change(merged.config, [(["flows", "review"], {"steps": [{"actor": "lead"}]})])
+    record_config(store.command(via="cli"), merged, entries, [])
+    code, _, err = cli("config", "mv", "flows.review", "flows.check")
+    assert code == ExitCode.OK, err
+    code, _, err = cli("perform", "review", "--direction", "Write the file.")
+    assert code != ExitCode.OK
+    assert "Config has no actor or flow named 'review' (actors: lead; flows: check)." in err
+    assert "fix: review was renamed check: troupe perform check." in err
 
 
 def test_an_old_name_follows_a_chain_of_renames_in_perform_s_fix(repo: Repo) -> None:

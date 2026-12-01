@@ -34,6 +34,14 @@
       "items": {
         "$ref": "../notice.schema.json"
       }
+    },
+    "steps": {
+      "description": "Every step's run, in order, when a performance of more than one step was named: log then holds every step's entries in step order, each naming its run, and run is its last step's. Absent: a run, or a one-step performance, was named.",
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "$ref": "run.schema.json#/$defs/summary"
+      }
     }
   }
 }
