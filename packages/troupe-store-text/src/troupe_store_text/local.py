@@ -199,7 +199,7 @@ class OrderLog:
         return self.after + len(self.ids)
 
     @classmethod
-    def load(cls, path: Path, *, trim: bool = False) -> "OrderLog":
+    def load(cls, path: Path, *, trim: bool = False) -> OrderLog:
         log = cls(path)
         log.catch_up(trim=trim)
         return log
@@ -386,7 +386,7 @@ class TrackingLog:
     lines: int = 0
 
     @classmethod
-    def load(cls, path: Path, *, trim: bool = False) -> "TrackingLog":
+    def load(cls, path: Path, *, trim: bool = False) -> TrackingLog:
         log = cls(path)
         log.catch_up(trim=trim)
         return log

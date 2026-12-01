@@ -77,8 +77,8 @@ def test_an_unsupported_version_is_refused_listing_the_supported_ones_and_nothin
     assert uv.calls == []
     assert capsys.readouterr().err == (
         f'on: Python {unsupported} isn\'t supported: requires-python "{BOUND}" in pyproject.toml '
-        f"supports {listed(SUPPORTED)}. Run on one of those, or widen the bound and CI's matrix "
-        "together.\n"
+        f"supports {listed(SUPPORTED)}, the current CPython release and the one before it "
+        "(contributing/releasing.md). Run on one of those.\n"
     )
 
 

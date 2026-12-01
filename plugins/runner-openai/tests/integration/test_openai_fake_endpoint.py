@@ -145,7 +145,7 @@ def test_a_cut_ends_the_stream_without_done() -> None:
             try:
                 while chunk := response.read1(65536):
                     received += chunk
-            except (OSError, ValueError):
+            except OSError, ValueError:
                 pass
     assert b"[DONE]" not in received
     assert received.startswith(b"data: {}")

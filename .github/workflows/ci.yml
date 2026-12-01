@@ -142,7 +142,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.12", "3.13", "3.14", "3.15"]
+        python: ["3.14", "3.15"]
         include:
           # The coverage leg: coverage and the dependency audit run here and nowhere else
           # (troupe-run/infrastructure spec: quality-gates; quality-gates design D3).

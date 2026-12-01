@@ -458,7 +458,7 @@ class Runner:
         return self._service.stream(params)
 
     @staticmethod
-    def _make_service(runtime: Runtime) -> "Service":
+    def _make_service(runtime: Runtime) -> Service:
         from troupe_runner_anthropic.service import Service  # slow: see _open
 
         return Service(runtime)

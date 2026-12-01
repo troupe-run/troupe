@@ -66,11 +66,9 @@ class HuntError(Exception):
 
 def usable_cpus() -> int:
     """The CPUs this process may use: its affinity, or a container's limit, where Python sees it."""
-    process_cpu_count: Callable[[], int | None] | None = getattr(os, "process_cpu_count", None)
-    if process_cpu_count is not None:  # Python 3.13
-        counted = process_cpu_count()
-        if counted:
-            return counted
+    counted = os.process_cpu_count()
+    if counted:
+        return counted
     if hasattr(os, "sched_getaffinity"):
         return len(os.sched_getaffinity(0))
     return os.cpu_count() or 1
@@ -502,7 +500,7 @@ def read_report(path: Path) -> tuple[tuple[str, ...], tuple[Failure, ...]] | Non
     """Every test a round ran and every failure it reported, or None if there is no report."""
     try:
         tree = ET.parse(path)  # noqa: S314 - pytest's own report, written by this hunt's round
-    except (FileNotFoundError, ET.ParseError):
+    except FileNotFoundError, ET.ParseError:
         return None
     tests: list[str] = []
     failures: list[Failure] = []

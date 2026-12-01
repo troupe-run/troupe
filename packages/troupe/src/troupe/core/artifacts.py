@@ -118,7 +118,7 @@ class MemoryArtifactStore:
     def __init__(self) -> None:
         self.artifacts: dict[str, bytes] = {}
 
-    def open_writer(self) -> "MemoryArtifactWriter":
+    def open_writer(self) -> MemoryArtifactWriter:
         return MemoryArtifactWriter(self)
 
     def put(self, data: bytes) -> str:
@@ -162,7 +162,7 @@ class MemoryArtifactWriter(WriterBase):
 ENTRY_POINT_GROUP = "troupe.artifacts"
 
 
-def installed_stores() -> dict[str, "importlib.metadata.EntryPoint"]:
+def installed_stores() -> dict[str, importlib.metadata.EntryPoint]:
     """The artifact stores installed, by name."""
     return {entry.name: entry for entry in importlib.metadata.entry_points(group=ENTRY_POINT_GROUP)}
 

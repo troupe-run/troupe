@@ -33,7 +33,7 @@ class ChainIndex:
         """Each chain's parents (``after``) not here yet: the parent, and an event naming it
         (#553 review r11, R11-3: kept as events are added, not walked on every insert)."""
 
-    def copy(self) -> "ChainIndex":
+    def copy(self) -> ChainIndex:
         """A copy to read outside the store's lock, which the store's next refresh won't change
         under its reader (#553 review r9, R9-3)."""
         other = ChainIndex()

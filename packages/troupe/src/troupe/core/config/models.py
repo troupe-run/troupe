@@ -4,8 +4,6 @@ Don't edit this file: change the schemas, then run `uv run scripts/generate_mode
 Validate with ``parse``, which is strict (config-model design D11).
 """
 
-from __future__ import annotations
-
 from typing import Annotated, Any, Literal, Union
 
 from pydantic import ConfigDict, Field, RootModel, StringConstraints

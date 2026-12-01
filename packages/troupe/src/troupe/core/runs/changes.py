@@ -107,7 +107,7 @@ def conflict(view: RunView, changes: dict[str, Any], failing: list[str]) -> Trou
 
 
 def conflict_error(
-    view: RunView, changes: dict[str, Any], failing: list[str], state: "FlowState"
+    view: RunView, changes: dict[str, Any], failing: list[str], state: FlowState
 ) -> TroupeError:
     """run.changes-conflict for keeping ``view``'s work; for a flow, its fix names the
     performance, whose diff is the work so far, not the step's own (#553 deep review, R5 [9])."""

@@ -141,7 +141,7 @@ class Pair:
     new: str
     gone: tuple[str, ...]
     """The old entity's files, gone since this clone's last sync."""
-    arrived: tuple["FileValues", ...]
+    arrived: tuple[FileValues, ...]
     """The new entity's files, as read."""
 
     @property
@@ -150,7 +150,7 @@ class Pair:
         return files_of(self.kind, self.new)[0]
 
 
-def _whole(reads: Sequence["FileValues"]) -> dict[str, Any]:
+def _whole(reads: Sequence[FileValues]) -> dict[str, Any]:
     values: dict[str, Any] = {}
     for read in reads:
         values.update(read.values)
@@ -158,7 +158,7 @@ def _whole(reads: Sequence["FileValues"]) -> dict[str, Any]:
 
 
 def pair_moves(
-    config: Mapping[str, Any], reads: Sequence["FileValues"], removed: Sequence[str]
+    config: Mapping[str, Any], reads: Sequence[FileValues], removed: Sequence[str]
 ) -> tuple[list[Pair], list[Notice]]:
     """The hand moves among a sweep's ``reads`` and ``removed`` files: each entity whose files are
     all gone, paired with a new entity of its kind (one config doesn't hold) holding equal values.
@@ -218,8 +218,8 @@ def _gone(config: Mapping[str, Any], removed: Sequence[str]) -> dict[tuple[str, 
 
 
 def _arrived(
-    config: Mapping[str, Any], reads: Sequence["FileValues"]
-) -> dict[tuple[str, str], list["FileValues"]]:
+    config: Mapping[str, Any], reads: Sequence[FileValues]
+) -> dict[tuple[str, str], list[FileValues]]:
     """Each entity config doesn't hold whose main file was read, with the files read for it."""
     found: dict[tuple[str, str], list[FileValues]] = {}
     for read in reads:
@@ -232,7 +232,7 @@ def _ambiguous(
     olds: Sequence[tuple[str, str]],
     news: Sequence[tuple[str, str]],
     gone: Mapping[tuple[str, str], Any],
-    arrived: Mapping[tuple[str, str], Sequence["FileValues"]],
+    arrived: Mapping[tuple[str, str], Sequence[FileValues]],
 ) -> TroupeError:
     files = sorted(
         [f"{THEATRE_DIR}/{files_of(*key)[0]}" for key in olds]

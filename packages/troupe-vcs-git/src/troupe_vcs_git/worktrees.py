@@ -73,7 +73,7 @@ def _pathspec(leave_out: Sequence[str]) -> list[str]:
 class Worktrees:
     """The worktree operations, run through one adapter's git."""
 
-    def __init__(self, adapter: "GitAdapter") -> None:
+    def __init__(self, adapter: GitAdapter) -> None:
         self.adapter = adapter
         self._top: Path | None = None
         self._prefix: str | None = None
@@ -350,14 +350,14 @@ def _failing(stderr: str) -> tuple[str, ...]:
 def _digest(path: Path) -> str | None:
     try:
         return hashlib.sha256(path.read_bytes()).hexdigest()
-    except (FileNotFoundError, NotADirectoryError):
+    except FileNotFoundError, NotADirectoryError:
         return None
 
 
 def _hooks(directory: Path) -> dict[str, str]:
     try:
         entries = sorted(directory.iterdir())
-    except (FileNotFoundError, NotADirectoryError):
+    except FileNotFoundError, NotADirectoryError:
         return {}
     hooks: dict[str, str] = {}
     for entry in entries:

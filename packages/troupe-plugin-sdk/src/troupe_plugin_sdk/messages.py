@@ -154,7 +154,7 @@ def _holds_null(value: object) -> bool:
     return False
 
 
-def decode_one_of(choices: Sequence[object], value: object, where: str) -> "Message":
+def decode_one_of(choices: Sequence[object], value: object, where: str) -> Message:
     """``value`` as whichever of ``choices`` (message types, each with its own TYPE under the same
     discriminator field) its discriminator names."""
     kinds: dict[object, type[Message]] = {}

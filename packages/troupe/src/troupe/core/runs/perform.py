@@ -116,7 +116,7 @@ from troupe_plugin_sdk.credential import CREDENTIAL_VARIABLE
 from troupe_plugin_sdk.effects import Effects
 
 
-def expected_files_for(what: "_What", workspace: Path) -> EffectCheck:
+def expected_files_for(what: _What, workspace: Path) -> EffectCheck:
     """The run's expected files, read in its workspace: checked only for an ok result."""
     check = what.effect_check
     if isinstance(check, m.NoEffectCheck):
@@ -125,7 +125,7 @@ def expected_files_for(what: "_What", workspace: Path) -> EffectCheck:
 
 
 def audit_for(
-    what: "_What", workspace: Path, vcs: Vcs, baseline: str | None = None
+    what: _What, workspace: Path, vcs: Vcs, baseline: str | None = None
 ) -> DeclaredEffects:
     """The audit of every change the run makes in its workspace against its declared effects,
     whatever its outcome (spec: effects; declared-effects design D3, D4; failed-run-audit design
@@ -261,7 +261,7 @@ async def perform(
 
 
 @contextlib.contextmanager
-def stopped_says(prepared: "_Prepared", performance_id: str) -> Iterator[None]:
+def stopped_says(prepared: _Prepared, performance_id: str) -> Iterator[None]:
     """A flow that perform, or approve carrying it on, leaves with an error, part-way: the error's
     fix also says what settles the work so far, read from the flow decider once the drive has let
     go of the flow, so it names only a command that state allows (#553 decider, R5 [32])."""
@@ -280,13 +280,13 @@ def stopped_says(prepared: "_Prepared", performance_id: str) -> Iterator[None]:
         ) from error
 
 
-def _settle_hint_after(prepared: "_Prepared", performance_id: str) -> str | None:
+def _settle_hint_after(prepared: _Prepared, performance_id: str) -> str | None:
     """What settles a flow stopped part-way, or None for one step, or a flow not stopped."""
     from troupe.core.runs.handling import read_state
 
     try:
         state, _ = read_state(prepared.store, prepared.session.theatre, performance_id)
-    except (TroupeError, ValueError, TypeError):
+    except TroupeError, ValueError, TypeError:
         return None
     if not state.multi or state.holder is None or state.local.driven:
         # Still driven (a refused claim while another carry-on runs): nothing to settle yet
@@ -419,7 +419,7 @@ def _cancel_between_steps(prepared: _Prepared, performance_id: str) -> None:
     record(store, move.emits, {}, command)
 
 
-def _so_far(changes: dict[str, Any], built_on: "_BuiltOn | None") -> str | None:
+def _so_far(changes: dict[str, Any], built_on: _BuiltOn | None) -> str | None:
     """The performance's diff so far after a step whose changes are ``changes``, built on
     ``built_on`` (None for the first step): unchanged when the step changed nothing itself, else
     its work so far, None when that left nothing, as when it undid the steps before it."""

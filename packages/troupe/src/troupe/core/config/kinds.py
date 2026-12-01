@@ -137,7 +137,7 @@ Shapes = Mapping[str, "runtimes.Resolved | None"]
 own and so isn't judged for fit (runtime-checks design D3)."""
 
 
-def runtime_shapes(config: Mapping[str, Any]) -> dict[str, "runtimes.Resolved | None"]:
+def runtime_shapes(config: Mapping[str, Any]) -> dict[str, runtimes.Resolved | None]:
     """Every runtime an actor can name, built-in or in config, each from its built-in and theatre
     values with no environment, or None when it breaks a rule of its own (runtime-checks design
     D3)."""
@@ -558,7 +558,7 @@ def _runtime_problems(
 def _schema_problems(
     base: tuple[str, ...],
     value: object,
-    validator: "jsonschema.Draft202012Validator",
+    validator: jsonschema.Draft202012Validator,
     *,
     runner: str | None = None,
     against: str = "actor",
@@ -633,7 +633,7 @@ def _schema_problems(
 ALTERNATIVES = ("oneOf", "anyOf")
 
 
-def _closest(error: "jsonschema.ValidationError") -> list["jsonschema.ValidationError"]:
+def _closest(error: jsonschema.ValidationError) -> list[jsonschema.ValidationError]:
     """``error`` as the failures of the one alternative an object came closest to, when it fits
     none of a ``oneOf``'s or ``anyOf``'s alternatives; otherwise ``error`` itself, worded by its
     description (config-oneof-message design D1, D2). An alternative is set aside when the object
@@ -647,7 +647,7 @@ def _closest(error: "jsonschema.ValidationError") -> list["jsonschema.Validation
     for failure in error.context or ():
         branches.setdefault(failure.relative_schema_path[0], []).append(failure)
 
-    def set_aside(failures: list["jsonschema.ValidationError"]) -> bool:
+    def set_aside(failures: list[jsonschema.ValidationError]) -> bool:
         return any(
             (
                 failure.validator in ("additionalProperties", "type")
@@ -667,7 +667,7 @@ MAP_KEY = "<key>"
 """How a key the person chose inside a value is shown: never itself."""
 
 
-def _free_keys(error: "jsonschema.ValidationError") -> set[int]:
+def _free_keys(error: jsonschema.ValidationError) -> set[int]:
     """The positions in ``error``'s instance path that are keys of a map (``additionalProperties``
     or ``patternProperties``) rather than fields a schema names: keys the person chose."""
     free: set[int] = set()
@@ -701,7 +701,7 @@ path from that key on, each such key shown as ``MAP_KEY``."""
 
 
 def _in_a_map(
-    base: tuple[str, ...], error: "jsonschema.ValidationError", typed: Typed
+    base: tuple[str, ...], error: jsonschema.ValidationError, typed: Typed
 ) -> Inside | None:
     """Where ``error`` broke, when its path passes a map key from inside a value the person set:
     such a key may be anything a map's key check lets through, a URL with a password included, so
@@ -718,7 +718,7 @@ def _in_a_map(
     return (*base, *parts[:hidden]), rest[hidden:]
 
 
-def _in_entry(inside: Inside, error: "jsonschema.ValidationError", against: str) -> Problem:
+def _in_entry(inside: Inside, error: jsonschema.ValidationError, against: str) -> Problem:
     """The problem for a rule broken inside a map entry whose key isn't shown."""
     at, rest = inside
     if error.validator == "additionalProperties":
@@ -736,7 +736,7 @@ EFFECTS = "effects"
 
 
 def _effect_pattern_problem(
-    path: tuple[str, ...], error: "jsonschema.ValidationError"
+    path: tuple[str, ...], error: jsonschema.ValidationError
 ) -> Problem | None:
     """A malformed effect pattern, in the SDK's own words (spec: effects, "A pattern that can't
     be meant is refused"): the list it's in, its position and the rule, never the pattern, which is
@@ -825,7 +825,7 @@ JSON_TYPES = {
 }
 
 
-def _rule(error: "jsonschema.ValidationError", against: str) -> str:
+def _rule(error: jsonschema.ValidationError, against: str) -> str:
     """What ``error`` says, in words: the schema's own description where it has one. Never the
     value refused: jsonschema's own messages start with it, and it may hold a password (spec:
     config, "A refused config value is repeated nowhere"; config-set-json-redacts design D4)."""

@@ -239,7 +239,7 @@ class Entities:
         keys: list[Key],
         claims: dict[Key, list[NameWrite]],
         dropped: set[Id],
-        clash: "_Clash",
+        clash: _Clash,
         within: set[str],
     ) -> bool:
         """Settle one name that ``keys`` came out with; whether any name changed."""

@@ -278,10 +278,6 @@ def test_a_kill_sent_after_the_child_exited_but_before_asyncio_saw_it_did_not_en
                 _precondition("asyncio saw the exit before the kill, so the race was not set up")
             child.kill_tree()
             exit_code = await asyncio.wait_for(child.wait(), timeout=30)
-            if own_status is None:
-                # Reaped before the kill, so asyncio reports the child's own status, which the
-                # kill couldn't change.
-                own_status = exit_code
             if own_status != 0:
                 _precondition(f"the child exited with {own_status} before the kill, not 0")
             return exit_code, child.ended_by_kill(exit_code)
@@ -826,7 +822,7 @@ def test_the_time_after_the_end_tells_a_20_ms_tick_put_back(
 SLEEP_A_MINUTE = "import time; time.sleep(60)"
 
 
-def _ended_by_kill(child: "subprocess.Popen[bytes]") -> None:
+def _ended_by_kill(child: subprocess.Popen[bytes]) -> None:
     child.kill()
     child.wait(timeout=30)
 
@@ -964,7 +960,7 @@ def test_a_child_that_exited_with_the_still_active_code_reads_as_ended() -> None
         assert not processes.is_running(child.pid)
 
 
-def _wait_until_exited_while_held(child: "subprocess.Popen[bytes]") -> None:
+def _wait_until_exited_while_held(child: subprocess.Popen[bytes]) -> None:
     """Wait for the child to exit while ``child`` keeps its handle open.
 
     ``Popen.poll`` reads the exit code through the handle it keeps, and can't tell 259 from

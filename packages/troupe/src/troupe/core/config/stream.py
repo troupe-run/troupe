@@ -132,7 +132,7 @@ def record(
 def record_with_edits(
     store: EventStore,
     merged: Merged,
-    edits: Sequence["Edit"],
+    edits: Sequence[Edit],
     own: tuple[Command, Sequence[dict[str, Any]], Sequence[dict[str, Any]]] | None = None,
     typed: Collection[tuple[str, ...]] | None = None,
     *,

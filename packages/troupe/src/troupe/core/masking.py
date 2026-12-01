@@ -211,7 +211,7 @@ class Masker:
             done = match.end()
         return "".join([*out, value[done:]])
 
-    def _mask_across_values(self, pieces: list["_Piece"]) -> str:
+    def _mask_across_values(self, pieces: list[_Piece]) -> str:
         """The record put back together, with each form still left (only across JSON's syntax)
         replacing the smallest value that holds it, else its lines' values (design D3). Each pass
         replaces every covered run it finds, so a record costs a few passes however many runs it
@@ -257,7 +257,7 @@ class Masker:
                 runs.append((start, end))
         return runs
 
-    def stream(self) -> "StreamMask":
+    def stream(self) -> StreamMask:
         """A mask for a stream of chunks, such as standard error."""
         return StreamMask(self)
 
@@ -342,7 +342,7 @@ def _is_json_container(text: str) -> bool:
         return False
     try:
         json.loads(stripped, parse_constant=_not_json)
-    except (ValueError, RecursionError):
+    except ValueError, RecursionError:
         return False
     return True
 

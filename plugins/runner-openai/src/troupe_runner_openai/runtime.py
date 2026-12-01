@@ -46,7 +46,7 @@ class Runtime:
     @classmethod
     def checked(
         cls, endpoint: str | None, model: str, credential: str | None, price: Price | None = None
-    ) -> "Runtime":
+    ) -> Runtime:
         """A Runtime from its parts, refused when there's no endpoint (an in-process runtime), the
         endpoint isn't a base http or https URL with a path, the model is empty, or a credential
         would go in the clear to another machine."""

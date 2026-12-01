@@ -294,7 +294,7 @@ def options_schema(name: str) -> dict[str, Any]:
     return schemas.plugin_schema(installed_runner(name).package, "options.schema.json")
 
 
-def options_validator(name: str) -> "jsonschema.Draft202012Validator":
+def options_validator(name: str) -> jsonschema.Draft202012Validator:
     """A validator for the runner named ``name``'s options, against its published options schema,
     which may refer to the runner contract's schemas by their ``$id``s."""
     runner_ = installed_runner(name)

@@ -57,5 +57,6 @@ None.
 - **Users:** anyone on 3.12 or 3.13 gets a refusal naming the bound; `uv tool install` with uv-managed Pythons picks
   3.14 or 3.15 by itself.
 - **CI:** 6 check legs instead of 12; the required `check` job reports for them as before.
-- **Scripts run by the runner's own `python3`** (Ubuntu 24.04's is 3.12) stay 3.12-compatible: they're CI tooling,
-  not troupe, and ruff keeps targeting 3.12 for them (design D4).
+- **Files delivered from troupe-run/infrastructure, and scripts run by the runner's own `python3`** (Ubuntu 24.04's
+  is 3.12), stay 3.12-compatible: they aren't troupe, and ruff keeps targeting 3.12 for them, from a list the check
+  derives (design D4).

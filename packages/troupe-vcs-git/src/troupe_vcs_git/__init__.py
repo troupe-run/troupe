@@ -540,7 +540,7 @@ def _ref_named_by(head_file: Path, common: Path) -> Path | None:
     when HEAD is detached, or the file can't be read (git will say why)."""
     try:
         text = head_file.read_text("utf-8")
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         return None
     if not text.startswith("ref: "):
         return None
@@ -632,6 +632,6 @@ def _nul_separated(data: bytes) -> list[str]:
 def _stat_token(path: Path) -> _Stat:
     try:
         info = os.stat(path)
-    except (FileNotFoundError, NotADirectoryError):
+    except FileNotFoundError, NotADirectoryError:
         return None  # under reftable, refs/heads is a file, so a path below it is not a directory
     return (info.st_mtime_ns, info.st_size, info.st_ino)

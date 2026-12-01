@@ -275,7 +275,7 @@ def problems(
             continue
         try:
             text = (root / path).read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
+        except UnicodeDecodeError, OSError:
             continue
         for name, notice in licences.weak.items():
             if notice in text:

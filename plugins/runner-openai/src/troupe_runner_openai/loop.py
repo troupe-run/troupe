@@ -213,7 +213,7 @@ class Loop:
     """Whether run/start's onContextFull is compact: a refusal as too long then compacts the
     conversation and asks again, instead of ending the run."""
     _warned_usage: bool = False
-    _outputs: list["_Output"] = field(default_factory=list)
+    _outputs: list[_Output] = field(default_factory=list)
     _turn: int = 0
     _estimate: Estimate = field(default_factory=Estimate)
     _accepted_tokens: int | None = None

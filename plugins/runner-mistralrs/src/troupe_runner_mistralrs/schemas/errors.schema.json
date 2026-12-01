@@ -37,7 +37,7 @@
       "properties": {"code": {"const": "mistralrs.model-not-found"}, "details": {"$ref": "#/$defs/model"}}
     },
     {
-      "description": "On macOS, the engine can't compile its Metal kernels under the Python the runner runs in, which depends on the SDK that Python was built with: Homebrew's Pythons on macOS 27 and python.org's 3.12 fail, and uv-managed Pythons work. The fix says to install troupe on a uv-managed Python.",
+      "description": "On macOS, the engine can't compile its Metal kernels under the Python the runner runs in, which depends on the SDK that Python was built with: Homebrew's Pythons on macOS 27 fail, and uv-managed Pythons work. The fix says to install troupe on a uv-managed Python.",
       "required": ["details"],
       "properties": {
         "code": {"const": "mistralrs.unsupported-python"},

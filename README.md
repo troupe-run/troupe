@@ -11,7 +11,7 @@ for the open decisions and what's next.
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/). troupe needs Python 3.12 to 3.15, on Linux, macOS or Windows, and uv
+You need [uv](https://docs.astral.sh/uv/). troupe needs Python 3.14 to 3.15, on Linux, macOS or Windows, and uv
 downloads one for it if you don't have one. This installs the latest release:
 
 <!-- x-release-please-start-version -->
@@ -43,17 +43,18 @@ uv sync
 uv run scripts/check.py
 ```
 
-troupe supports Python 3.12 to 3.15, exactly the versions CI tests. Every `pyproject.toml` says so
-(`requires-python = ">=3.12,<3.16"`), and uv refuses any other version, naming the bound. Plain `uv run` uses
-3.12, the lowest. To run on another supported version, name it:
+troupe supports the current CPython release and the one before it, exactly the versions CI tests. Every
+`pyproject.toml` says so (`requires-python = ">=3.14,<3.16"`), and uv refuses any other version, naming the bound.
+Plain `uv run` uses 3.14, the lowest. To run on the other supported version, name it:
 
 ```console
 uv run scripts/on.py 3.15 scripts/check.py
 ```
 
 Each version gets its own environment in `.venvs/`, so switching back and forth rebuilds nothing. Delete
-`.venvs/` whenever you like. To support a new Python version, widen the bound and add the version to CI's matrix
-in the same change. `scripts/check.py` fails if either moves without the other.
+`.venvs/` whenever you like. Each October, when a new CPython releases, one change adds it and drops the oldest
+([contributing/releasing.md](contributing/releasing.md#supported-python-versions)). `scripts/check.py` fails if the
+bound, CI's matrices, the default or these docs move without the others.
 
 `scripts/check.py` runs every gate in order, and stops at the first failure: ruff (lint and format), `mypy --strict`,
 the import contracts, complexity, and the tests.

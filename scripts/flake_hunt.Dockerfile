@@ -1,13 +1,13 @@
 # The flake hunt on Linux (contributing/flake-hunt.md; flake-hunt design D8). Build it from the committed tree,
 # so the container holds its own copy and nothing is bind-mounted from the host:
 #
-#   git archive HEAD | docker build -t troupe-hunt:3.12 --build-arg PY=3.12 -f scripts/flake_hunt.Dockerfile -
+#   git archive HEAD | docker build -t troupe-hunt:3.14 --build-arg PY=3.14 -f scripts/flake_hunt.Dockerfile -
 #
 # and run it with --init, so orphans are reaped as on a CI runner:
 #
-#   docker run --init --name hunt troupe-hunt:3.12 --workers 3 --rounds 10
+#   docker run --init --name hunt troupe-hunt:3.14 --workers 3 --rounds 10
 
-ARG PY=3.12
+ARG PY=3.14
 FROM ghcr.io/astral-sh/uv:0.13.1-python${PY}-trixie
 
 # Debian trixie's git (2.47) prints the same --local-env-vars the git adapter excludes.

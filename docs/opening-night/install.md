@@ -11,7 +11,7 @@ one command.
 ## Install the latest release
 
 You need uv: [install it](https://docs.astral.sh/uv/getting-started/installation/) first if you don't have it. You
-don't need Python: troupe needs Python 3.12 to 3.15, and uv downloads a version troupe supports if you don't have
+don't need Python: troupe needs Python 3.14 to 3.15, and uv downloads a version troupe supports if you don't have
 one. troupe runs on Linux, macOS and Windows, all supported from the start and tested on every change.
 
 Then install troupe:
@@ -58,7 +58,7 @@ An actor on a runner you haven't installed is refused, and the message names the
 
 On a Mac, install the `mistralrs` extra on a uv-managed Python: add `--managed-python` after `uv tool install`.
 mistral.rs compiles its GPU code when it loads a model, and that works under uv's own Pythons, but not under
-python.org's Python 3.12 or Homebrew's Pythons on macOS 27. The runner refuses a Python it can't run under, and says
+every Python built elsewhere, such as Homebrew's on macOS 27. The runner refuses a Python it can't run under, and says
 so. The first time on a Mac, that compile takes 15 to 20 seconds. `troupe init --audition --runner mistralrs` does it
 for you before the first run, and says if this Python can't run the model. It stops after two minutes, keeping what
 it compiled, and the first run finishes it.

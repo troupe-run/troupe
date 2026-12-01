@@ -96,7 +96,7 @@ class EnvironmentPolicy:
         prefixes: Iterable[str] | None = None,
         never: Iterable[str] = (),
         never_prefixes: Iterable[str] = (),
-    ) -> "EnvironmentPolicy":
+    ) -> EnvironmentPolicy:
         """A narrower policy: keep only ``names`` and ``prefixes`` (each already selected here),
         and pass ``never`` and ``never_prefixes`` in addition. Anything wider is refused."""
         kept_names = self.names if names is None else frozenset(names)
@@ -520,7 +520,7 @@ def namespace_token() -> str | None:
     """
     try:
         parts = _namespace_parts()
-    except (OSError, ValueError):  # ValueError: a part that isn't text, such as a non-ASCII boot id
+    except OSError, ValueError:  # ValueError: a part that isn't text, such as a non-ASCII boot id
         return None
     if not parts or any(not part or "\n" in part or "\r" in part for part in parts):
         return None
@@ -713,7 +713,7 @@ class _Output:
         with self._lock:
             return self._ended == 2
 
-    def drain(self, stream: "typing.IO[bytes]", into: bytearray) -> None:
+    def drain(self, stream: typing.IO[bytes], into: bytearray) -> None:
         try:
             with contextlib.suppress(OSError, ValueError):
                 while chunk := stream.read1(_READ_CHUNK):  # type: ignore[attr-defined]
@@ -832,7 +832,7 @@ def run_to_completion(
     return Completed(process.returncode, bytes(output.stdout), bytes(output.stderr))
 
 
-def _feed(stdin: "typing.IO[bytes]", data: bytes) -> None:
+def _feed(stdin: typing.IO[bytes], data: bytes) -> None:
     with contextlib.suppress(OSError, ValueError):
         stdin.write(data)
     with contextlib.suppress(OSError, ValueError):

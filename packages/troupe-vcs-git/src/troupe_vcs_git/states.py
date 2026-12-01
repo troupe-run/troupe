@@ -36,7 +36,7 @@ def _fields(data: bytes) -> list[str]:
 class States:
     """File states, read through one adapter's git."""
 
-    def __init__(self, adapter: "GitAdapter") -> None:
+    def __init__(self, adapter: GitAdapter) -> None:
         self.adapter = adapter
 
     def _git(self, cwd: Path, *args: str, input: bytes | None = None) -> bytes:

@@ -11,14 +11,14 @@ The spec is `openspec/specs/mistralrs-runner/spec.md`, and the design is in the 
 ## Install
 
 The runner comes as an extra of `troupe-run`: `troupe-run[mistralrs]`, or `troupe-run[all]`. `mistralrs` 0.9.5 is
-MIT-licensed, has no Python dependencies, and ships one wheel per platform for Python 3.12 to 3.15: macOS on Apple
+MIT-licensed, has no Python dependencies, and ships one wheel per platform for each Python troupe supports: macOS on Apple
 silicon (Metal), Linux on x86_64 and aarch64, and Windows on x86_64 (CPU). There's no wheel for Intel Macs, Windows
 on Arm or musl Linux, so the extra doesn't install there.
 
 **On macOS, install troupe on a uv-managed Python:** add `--managed-python` after `uv tool install`, as the
 [install page](../../docs/opening-night/install.md#runners-that-come-as-extras) says. mistral.rs compiles its
 Metal kernels when it loads a model, and whether they compile depends on the macOS SDK the Python was built with.
-python.org's 3.12 and Homebrew's Pythons on macOS 27 fail, and uv's own Pythons work. The runner checks before it
+Homebrew's Pythons on macOS 27 fail, and uv's own Pythons work. The runner checks before it
 starts a run, and refuses an unsupported Python with `mistralrs.unsupported-python`.
 
 ## The model

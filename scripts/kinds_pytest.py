@@ -247,7 +247,7 @@ def _imports_problem(path: Path, seen: dict[Path, str | None]) -> str | None:
     if path not in seen:
         try:
             imported = imported_tests(path.read_text(encoding="utf-8"))
-        except (OSError, SyntaxError, ValueError):
+        except OSError, SyntaxError, ValueError:
             imported = []
         seen[path] = (
             f"{path.name} imports the test module {', '.join(imported)}; no test module imports "

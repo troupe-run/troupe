@@ -479,7 +479,7 @@ def platform_refusal(failure: EngineFailure) -> tuple[str, str, str, dict[str, A
             "mistralrs.unsupported-python",
             f"mistral.rs can't compile its Metal kernels under this Python ({sys.executable}, "
             f"{platform.python_version()}): which Pythons work depends on the macOS SDK each was "
-            "built with, and Homebrew's on macOS 27 and python.org's 3.12 don't. The engine said: "
+            "built with, and Homebrew's on macOS 27 don't. The engine said: "
             f"{failure.message}",
             MANAGED_PYTHON_FIX,
             {"python": sys.executable, "version": platform.python_version()},

@@ -221,7 +221,7 @@ class FakeOllama:
         host, port = self._server.server_address[:2]
         return f"http://{host!s}:{port}"
 
-    def start(self) -> "FakeOllama":
+    def start(self) -> FakeOllama:
         self._thread.start()
         return self
 
@@ -329,7 +329,7 @@ class FakeOllama:
             return
         try:
             asked = json.loads(body).get("model")
-        except (ValueError, AttributeError):
+        except ValueError, AttributeError:
             asked = None
         self._stream(handler, answer, asked)
 

@@ -98,7 +98,7 @@ class Merged:
     changes: tuple[Change, ...] = ()
     files: dict[str, frozenset[str]] = field(default_factory=dict)
     """Every hash troupe recorded for each config file, on any line of history."""
-    names: "Names | None" = None
+    names: Names | None = None
     """Which entity a name meant at a config version, and what it's called now (config-mv
     design D4)."""
 

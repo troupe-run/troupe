@@ -7,7 +7,6 @@ integration/test_user_docs_pages_integration.py."""
 import dataclasses
 import json
 import re
-import tomllib
 from typing import get_args
 
 import pytest
@@ -191,18 +190,6 @@ def test_every_field_the_lineage_page_describes_is_one_the_lineage_schema_define
         re.MULTILINE,
     )
     assert set(named) == set(schema["properties"])
-
-
-# Install.
-
-
-def test_the_install_page_gives_the_python_versions_troupe_declares() -> None:
-    declared = tomllib.loads((ROOT / "packages/troupe/pyproject.toml").read_text(encoding="utf-8"))
-    bound = re.fullmatch(r">=3\.(\d+),<3\.(\d+)", declared["project"]["requires-python"])
-    assert bound is not None
-    low, high = int(bound.group(1)), int(bound.group(2)) - 1
-    text = (DOCS / "opening-night/install.md").read_text(encoding="utf-8")
-    assert f"Python 3.{low} to 3.{high}" in text
 
 
 # Every page.

@@ -226,7 +226,7 @@ def _holds_as_before(path: str, have: bytes | None, config: Tree) -> bool:
 
 def _moves_aside(
     config: Tree, reads: list[FileValues], removed: list[str]
-) -> tuple["_Found", list[Notice]]:
+) -> tuple[_Found, list[Notice]]:
     """Hand moves first: an entity's files gone and another's arrived with the same values are a
     rename, not a removal and an addition (config-mv design D6). The files they pair are set
     aside from the reads and removals the rest of the sweep works edits out from."""

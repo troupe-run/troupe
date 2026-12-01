@@ -33,13 +33,17 @@ words it must hold, so moving the docs or the bound alone fails.
 - **THEN** `scripts/check.py` fails, naming `docs/opening-night/install.md` and `Python 3.14 to 3.15`
 
 ### Requirement: A workflow that pins one Python pins a supported one
-Each workflow step that runs on one Python version (CI's coverage leg, the mutation and dependency-report jobs) SHALL
-name a supported version. One that names any other SHALL fail the repository's check, naming the workflow, the
-version and the supported versions.
+Each workflow step that runs on one Python version (CI's coverage leg, the mutation and dependency-report jobs), and
+the flake hunt's container image, SHALL name a supported version by default. One that names any other SHALL fail the
+repository's check, naming the file, the version and the supported versions.
 
 #### Scenario: A workflow pinned to a dropped version
 - **WHEN** a workflow step sets `python-version: "3.13"` while the bound is `>=3.14,<3.16`
 - **THEN** `scripts/check.py` fails, naming the workflow, `3.13` and the supported versions
+
+#### Scenario: The flake hunt's image on a dropped version
+- **WHEN** `scripts/flake_hunt.Dockerfile` defaults to Python 3.13 while the bound is `>=3.14,<3.16`
+- **THEN** `scripts/check.py` fails, naming `scripts/flake_hunt.Dockerfile` and `3.13`
 
 #### Scenario: The coverage leg on an unsupported version
 - **WHEN** CI's coverage leg names Python 3.13 while the bound is `>=3.14,<3.16`

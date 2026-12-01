@@ -145,7 +145,7 @@ class Runtime:
         price: Price | None = None,
         engine: str | None = None,
         name: str | None = None,
-    ) -> "Runtime":
+    ) -> Runtime:
         """A Runtime from its parts, refused when there's no endpoint (an in-process runtime), the
         endpoint can't be used, the model is empty, the credential is malformed, or it would go in
         the clear to another machine."""

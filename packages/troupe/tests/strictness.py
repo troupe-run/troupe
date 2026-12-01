@@ -151,7 +151,7 @@ class _Walk:
         if fragment == "" or fragment.startswith("/"):
             try:
                 _pointer(document, fragment)
-            except (KeyError, IndexError, ValueError, TypeError):
+            except KeyError, IndexError, ValueError, TypeError:
                 return None
             return target, fragment
         for name, pointer in _anchors(document):
