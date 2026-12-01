@@ -157,9 +157,10 @@ def test_a_flow_ended_completed_with_nothing_kept_holds_its_worktrees_for_discar
     assert folded.phase == "nothing-kept"
 
 
-def test_a_flow_ended_rejected_with_no_run_settled_is_abandoned() -> None:
-    folded = state([run(1, cue="director")], outcome="rejected")
-    assert folded.phase == "abandoned"
+def test_a_flow_ended_rejected_is_settled() -> None:
+    # Only a reject, or a discard, in its home ends it rejected (owner, 2026-11-30, #124).
+    folded = state([run(1, settled="rejected")], outcome="rejected")
+    assert folded.phase == "settled"
 
 
 def test_a_flow_whose_last_gate_kept_its_work_is_settled() -> None:
@@ -494,3 +495,17 @@ def test_the_flows_next_move(
     )
     assert decided.result == {"move": move}
     assert bool(decided.emits) is ends
+
+
+def test_a_fault_whose_step_from_elsewhere_has_no_end_is_discarded_in_its_home() -> None:
+    # #553 review r2, R2-5: discard takes the latest run, ending the performance rejected; diff,
+    # which has nothing to show, isn't named.
+    first = run(1, settled="approved")
+    second = run(2, outcome=None)
+    local = Local(fault=True, run_states={second.run_id: "unfinished-elsewhere"})
+    folded = state([first, second], steps=3, local=local)
+    decided = allowed(flow.decide(folded, Discard(perf())))
+    assert decided.emits[0].stream == UUID(second.run_id)
+    assert decided.emits[-1].arguments == {"outcome": "rejected"}
+    named_run = refused(flow.decide(folded, Accept(named(first))))
+    assert "troupe diff" not in named_run.fix

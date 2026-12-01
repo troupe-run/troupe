@@ -169,7 +169,8 @@ the performance's start. `--rehearse` SHALL check the remaining steps and run no
 ### Requirement: A stopped flow stops whole
 Rejecting a step SHALL end the performance `rejected` and remove every worktree it made. A step that doesn't succeed
 SHALL end it `failed` (`cancelled` for Ctrl-C), with nothing after it run, and its work so far SHALL be accepted or
-discarded only as a whole, through the performance. A waiting performance SHALL NOT time out.
+discarded only as a whole, through the performance: naming one of its runs SHALL be refused with
+`performance.settled-whole`, whose fix names what the flow's state allows. A waiting performance SHALL NOT time out.
 
 #### Scenario: A failed second step
 - **WHEN** step 2 of 3 fails after step 1 changed files
@@ -179,3 +180,71 @@ discarded only as a whole, through the performance. A waiting performance SHALL 
 #### Scenario: Naming one of a failed flow's runs
 - **WHEN** a person runs `troupe accept` with step 1's run id from a failed two-step performance
 - **THEN** it is refused with `performance.settled-whole`, naming the performance
+
+### Requirement: A stopped flow is settled from the run that holds its work
+`accept <performance>`, `discard <performance>` and `diff <performance>` SHALL act on the run holding the flow's work
+so far: walking back from the latest past runs that couldn't start, stopped with no end, or succeeded holding no work,
+never past a step that undid it. A step found that let its work go on SHALL be settled whole, with every run walked
+past discarded in the same batch. While anything holds the flow, all three SHALL be refused with
+`performance.running`.
+
+#### Scenario: A step that couldn't start
+- **WHEN** step 2's worktree can't be built on step 1's work, and a person runs `troupe accept <performance>`
+- **THEN** step 1's work is applied, step 2's run is discarded, and the flow's worktrees are gone
+
+#### Scenario: A step that changed nothing before one that couldn't start
+- **WHEN** step 1 changes files, step 2 changes nothing, step 3 can't start, and a person runs `troupe accept
+  <performance>`
+- **THEN** step 1's work is applied, and steps 2 and 3 are discarded
+
+#### Scenario: A step that undid the work before one that couldn't start
+- **WHEN** step 2 undoes step 1's changes, step 3 can't start, and a person runs `troupe accept <performance>`
+- **THEN** it is refused with `run.no-changes`, and step 1's work isn't applied
+
+#### Scenario: Between two steps
+- **WHEN** a person runs `troupe discard <performance>` while perform is between step 1's end and step 2's start
+- **THEN** it is refused with `performance.running`, and the flow carries on
+
+### Requirement: A flow's commands are decided by its decider
+approve, reject, accept, discard and diff on a flow, naming it or any of its runs, SHALL be decided from its recorded
+events and its runs': where it is, the run holding its work so far, and what that run holds. Each refusal's fix SHALL
+name only commands that state allows: the performance, not a run, and only discard when there's nothing to keep.
+
+#### Scenario: A failed step holding the work
+- **WHEN** step 2 of 3 fails after writing, and a person runs `troupe approve <performance>`
+- **THEN** it is refused with `gate.no-cue`, whose fix names `troupe accept <performance>` and `troupe discard
+  <performance>`, not step 2's run
+
+#### Scenario: A step that undid the work, then one that couldn't start
+- **WHEN** step 2 undoes step 1's work, step 3 can't start, and a person runs `troupe approve <performance>`
+- **THEN** it is refused, and its fix names only `troupe discard <performance>`
+
+#### Scenario: A step taken on by the next
+- **WHEN** step 2 waits at its gate, and a person runs `troupe approve` naming step 1's run
+- **THEN** it is refused, and its fix names `troupe approve <performance>` and `troupe reject <performance>`
+
+#### Scenario: Answering a flow that's being carried on
+- **WHEN** this clone carries a flow on, and a person runs `troupe reject` naming any of its runs
+- **THEN** it is refused with `performance.running`, whose fix names `troupe logs <performance> --follow`
+
+#### Scenario: Following a refusal's fix
+- **WHEN** any command on a flow is refused, and the person runs a command its fix names
+- **THEN** that command succeeds, unless the first refusal said to wait while something holds the flow
+
+### Requirement: A flow's next move is decided over its positions
+What a step's end records with it, troupe's turn at the last gate, and whether the next step starts SHALL be decided by
+the flow's decider, over the places the flow is at: one, for a sequence. A later kind of flow SHALL add places, phases
+and rows to that decider, not checks beside it.
+
+#### Scenario: A middle step troupe passes
+- **WHEN** step 1 of 2 ends with changes and troupe is its first approver
+- **THEN** its end and troupe's approval are recorded in one batch, and step 2 starts on its work
+
+#### Scenario: Ctrl-C between steps
+- **WHEN** a person presses Ctrl-C after step 1's end, before step 2 starts
+- **THEN** step 2 doesn't start, and the performance ends `cancelled`
+
+#### Scenario: perform leaving a flow with an error
+- **WHEN** step 2's worktree can't be made, and perform fails with that error
+- **THEN** the error's fix also names `troupe accept <performance>` and `troupe discard <performance>`, which settle
+  step 1's work

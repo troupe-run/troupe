@@ -57,8 +57,9 @@ class Git(FilesAdapter):
         self.failing: tuple[str, ...] = ()
         self.applied: tuple[str, ...] = ("a.txt",)
         self.remove_error: TroupeError | None = None
-        self.consume = False
         self.already = False
+        """The diff is already in the working tree (git apply --reverse --check passes)."""
+        self.consume = False
         """Remove the diff file while applying it, as nothing troupe runs does, but might."""
 
     def check_apply(self, diff: Path) -> Applicability:
@@ -114,9 +115,16 @@ class Theatre:
         kind: str = "worktree",
         ended: bool = True,
         patch: bytes = PATCH,
+        here: bool = True,
     ) -> Run:
+        """A run as perform records it. ``here``: performed in this clone, which wrote its pid
+        into the run's lease before the start, as perform does; otherwise pulled from another."""
         workspace: dict[str, Any] = {"kind": kind}
         run_id = str(uuid4())
+        if here:
+            lease = lease_dir(self.path, run_id)
+            lease.mkdir(parents=True)
+            (lease / "perform.pid").write_bytes(b"1\nended\n")
         if kind == "worktree":
             workspace |= {"path": WORKTREE + run_id, "base": BASE, "dirty": False}
             worktree_path(self.path, run_id).mkdir(parents=True)  # as perform made it
@@ -245,7 +253,7 @@ def test_diff_of_accepted_changes_still_shows_them(theatre: Theatre) -> None:
 
 def test_diff_of_an_interrupted_run_that_was_discarded_has_no_patch(theatre: Theatre) -> None:
     run = theatre.run(ended=False)
-    lease_dir(theatre.path, run.run_id).mkdir(parents=True)
+    lease_dir(theatre.path, run.run_id).mkdir(parents=True, exist_ok=True)
     theatre.call(changes.discard, m.DiscardRequest(_ref(run)))
     result = theatre.call(changes.diff, m.DiffRequest(_ref(run)))
     assert result.patch is None
@@ -265,18 +273,18 @@ def test_diff_of_a_theatre_run_is_refused_as_not_a_worktree(theatre: Theatre) ->
 
 
 def test_diff_of_a_run_with_no_end_is_refused_as_not_ended(theatre: Theatre) -> None:
+    # Performed here, its perform gone: interrupted.
     run = theatre.run(ended=False)
     error = _refusal(theatre, changes.diff, m.DiffRequest(_ref(run)))
     assert error.code == "run.not-ended"
     assert error.problem == (
-        f"Run {run.run_id} is unfinished-elsewhere: it has no recorded end, so its changes aren't "
-        "captured."
+        f"Run {run.run_id} is interrupted: it has no recorded end, so its changes aren't captured."
     )
     assert error.fix == (
         f"Wait for it to end (troupe logs {_ref(run)} --follow), or discard it if it was "
         "interrupted."
     )
-    assert error.details == {"run": run.run_id, "state": "unfinished-elsewhere"}
+    assert error.details == {"run": run.run_id, "state": "interrupted"}
 
 
 def test_diff_of_uncaptured_changes_is_refused_naming_the_worktree(theatre: Theatre) -> None:
@@ -323,7 +331,10 @@ def test_accept_applies_the_diff_records_it_and_removes_the_worktree(theatre: Th
     assert accepted.lineage["actor"]["id"] == actor.id
     assert "approvals" not in accepted.lineage or accepted.lineage["approvals"] == []
     assert not list(worktree_path(theatre.path, run.run_id).parent.glob("*.accept.diff"))
-    assert [p.name for p in lease_dir(theatre.path, run.run_id).iterdir()] == ["settle"]
+    assert sorted(p.name for p in lease_dir(theatre.path, run.run_id).iterdir()) == [
+        "perform.pid",
+        "settle",
+    ]
 
 
 def test_a_rehearsed_accept_checks_the_diff_and_changes_nothing(theatre: Theatre) -> None:
@@ -396,7 +407,7 @@ def test_accept_of_a_theatre_run_is_refused(theatre: Theatre) -> None:
 
 def test_accept_of_a_run_with_no_end_is_refused(theatre: Theatre) -> None:
     run = theatre.run(ended=False)
-    lease_dir(theatre.path, run.run_id).mkdir(parents=True)
+    lease_dir(theatre.path, run.run_id).mkdir(parents=True, exist_ok=True)
     error = _refusal(theatre, changes.accept, m.AcceptRequest(_ref(run)))
     assert error.code == "run.not-ended"
     assert error.details == {"run": run.run_id, "state": "interrupted"}
@@ -457,7 +468,10 @@ def test_discard_removes_the_worktree_and_records_it(theatre: Theatre) -> None:
     assert theatre.git.calls == [("remove_worktree", worktree_path(theatre.path, run.run_id))]
     assert theatre.topics(run)[-1] == "Run.ChangesDiscarded"
     assert theatre.last(run).lineage["reason"] == "not needed"
-    assert [p.name for p in lease_dir(theatre.path, run.run_id).iterdir()] == ["settle"]
+    assert sorted(p.name for p in lease_dir(theatre.path, run.run_id).iterdir()) == [
+        "perform.pid",
+        "settle",
+    ]
 
 
 def test_a_rehearsed_discard_changes_nothing(theatre: Theatre) -> None:
@@ -471,17 +485,18 @@ def test_a_rehearsed_discard_changes_nothing(theatre: Theatre) -> None:
 
 def test_an_interrupted_run_can_be_discarded(theatre: Theatre) -> None:
     run = theatre.run(ended=False)
-    lease_dir(theatre.path, run.run_id).mkdir(parents=True)
+    lease_dir(theatre.path, run.run_id).mkdir(parents=True, exist_ok=True)
     result = theatre.call(changes.discard, m.DiscardRequest(_ref(run)))
     assert result.worktree == _worktree(run)
     assert theatre.topics(run) == ["Run.Started", "Run.ChangesDiscarded"]
 
 
 def test_discard_of_a_run_unfinished_elsewhere_is_refused(theatre: Theatre) -> None:
-    run = theatre.run(ended=False)
+    # Pulled from the clone that's running it: only its home settles it (#553, owner decision
+    # 7, strict).
+    run = theatre.run(ended=False, here=False)
     error = _refusal(theatre, changes.discard, m.DiscardRequest(_ref(run)))
-    assert error.code == "run.not-ended"
-    assert error.details == {"run": run.run_id, "state": "unfinished-elsewhere"}
+    assert error.code == "performance.elsewhere"
     assert theatre.git.calls == []
 
 
@@ -562,9 +577,9 @@ def test_a_settle_lock_an_earlier_settling_left_is_reused(theatre: Theatre) -> N
     run = theatre.run()
     lease = lease_dir(theatre.path, run.run_id)
     theatre.call(changes.discard, m.DiscardRequest(_ref(run), rehearse=True))
-    assert [p.name for p in lease.iterdir()] == ["settle"]
+    assert sorted(p.name for p in lease.iterdir()) == ["perform.pid", "settle"]
     theatre.call(changes.discard, m.DiscardRequest(_ref(run)))
-    assert [p.name for p in lease.iterdir()] == ["settle"]
+    assert sorted(p.name for p in lease.iterdir()) == ["perform.pid", "settle"]
     assert theatre.topics(run)[-1] == "Run.ChangesDiscarded"
 
 

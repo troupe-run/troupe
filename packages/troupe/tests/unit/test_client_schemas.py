@@ -138,6 +138,19 @@ STEP_WORKSPACE: dict[str, Any] = {
 """A flow's later step's worktree, built on the step before (actor-sequences design D3)."""
 
 
+def PERF_ENDED_WITH(settle: list[str]) -> dict[str, Any]:  # noqa: N802 (a table's row maker)
+    return {
+        "performanceId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "performed": {"kind": "flow", "name": "review"},
+        "steps": 2,
+        "state": "ended",
+        "step": 2,
+        "runs": ["0f8fad5b-d9cb-469f-a165-70867728950e"],
+        "outcome": "failed",
+        "settle": settle,
+    }
+
+
 ACCEPTED = [
     ("perform-result.schema.json", {"run": WORKTREE_SUMMARY}, "a worktree run with its approvers"),
     # A flow's steps (spec: flows; actor-sequences design D3, D4, D5)
@@ -463,6 +476,22 @@ ACCEPTED = [
         },
         "an audit that found every change declared",
     ),
+    # What settles a stopped performance (#553 review of 1c3e55ad)
+    (
+        "status-result.schema.json",
+        {
+            "cues": [],
+            "performances": [PERF_ENDED_WITH(["accept", "discard"])],
+            "runs": [],
+            "notices": [],
+        },
+        "a stopped performance settled by accept or discard",
+    ),
+    (
+        "status-result.schema.json",
+        {"cues": [], "performances": [PERF_ENDED_WITH(["discard"])], "runs": [], "notices": []},
+        "a performance holding nothing, settled by discard alone",
+    ),
 ]
 
 
@@ -561,6 +590,7 @@ REFUSED = [
         },
         "uncaptured changes with a diff so far",
     ),
+    # Each breaks one rule, so each pins it: a settled state has its time and no worktree.
     (
         "perform-result.schema.json",
         {
@@ -569,11 +599,17 @@ REFUSED = [
                 changes={
                     "state": "approved",
                     "diff": HASH,
+                    "settledAt": AT,
                     "worktree": ".troupe/local/worktrees/x",
                 },
             )
         },
-        "approved changes with no settling time and a worktree",
+        "approved changes with a worktree",
+    ),
+    (
+        "perform-result.schema.json",
+        {"run": changed(WORKTREE_SUMMARY, changes={"state": "approved", "diff": HASH})},
+        "approved changes with no settling time",
     ),
     (
         "perform-result.schema.json",
@@ -968,6 +1004,11 @@ REFUSED = [
             "notices": [],
         },
         "a running run with an audit",
+    ),
+    (
+        "status-result.schema.json",
+        {"cues": [], "performances": [PERF_ENDED_WITH(["keep"])], "runs": [], "notices": []},
+        "a settle naming a command that isn't accept or discard",
     ),
 ]
 

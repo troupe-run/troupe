@@ -774,12 +774,14 @@ def test_a_flow_pulled_mid_flow_is_unfinished_elsewhere_and_cant_be_settled_here
         if command == "accept"
         else (changes.discard, m.DiscardRequest.from_data({"run": performance}))
     )
+    # Read in a clone that never held its leases: not its home, so neither settles it there
+    # (#553, owner decision 7, strict).
+    [first] = runs_of(made, performance)
     with pytest.raises(TroupeError) as refused:
         _settle(good, handler, request)
-    assert refused.value.code == "performance.running"
+    assert refused.value.code == "performance.elsewhere"
     assert "another clone" in refused.value.problem
     assert (repo.path / "src" / "a.txt").read_bytes() == before
-    [first] = runs_of(made, performance)
     assert [t for t, _ in events(good, first)][-1] == "Run.ChangesApproved"
 
 
@@ -803,7 +805,7 @@ def test_an_approval_pulled_from_another_clone_reads_as_going_on_there(repo: Rep
     assert summary.state == "unfinished-elsewhere"
     with pytest.raises(TroupeError) as refused:
         _settle(made, changes.accept, m.AcceptRequest.from_data({"run": waiting.performance_id}))
-    assert refused.value.code == "performance.running"
+    assert refused.value.code == "performance.elsewhere"
     assert (repo.path / "src" / "a.txt").read_bytes() == before
 
 
@@ -892,14 +894,14 @@ def test_a_flow_found_going_on_elsewhere_once_the_claim_is_held_is_refused(
     before = (repo.path / "src" / "a.txt").read_bytes()
     made, performance = _killed_making_step_two(repo)
     first = runs_of(made, performance)[0]
-    latest = runs_of(made, performance)[-1]
     real_claim = queries.claim_performance
     handling = importlib.import_module("troupe.core.runs.handling")
 
     @contextlib.contextmanager
     def claim_after_a_pull(theatre: Path, named: str) -> Iterator[None]:
-        # This clone's lease for the latest step goes, as if another clone had started it.
-        shutil.rmtree(lease_dir(repo.path, latest))
+        # This clone's lease for step 1 goes, as if another clone had performed it: it's no
+        # longer this performance's home.
+        shutil.rmtree(lease_dir(repo.path, first))
         with real_claim(theatre, named):
             yield
 
@@ -907,7 +909,7 @@ def test_a_flow_found_going_on_elsewhere_once_the_claim_is_held_is_refused(
     good = Harness(repo)
     with pytest.raises(TroupeError) as refused:
         _settle(good, changes.discard, m.DiscardRequest.from_data({"run": performance}))
-    assert refused.value.code == "performance.running"
+    assert refused.value.code == "performance.elsewhere"
     assert worktree_path(repo.path, first).exists()
     assert (repo.path / "src" / "a.txt").read_bytes() == before
 

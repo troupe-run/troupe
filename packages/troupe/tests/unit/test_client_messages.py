@@ -181,6 +181,8 @@ def performance_summaries(draw: st.DrawFn) -> dict[str, Any]:
     }
     if state == "ended":
         data["outcome"] = draw(st.sampled_from(["completed", "failed", "rejected", "cancelled"]))
+        if draw(st.booleans()):
+            data["settle"] = draw(st.sampled_from([["accept", "discard"], ["discard"], ["accept"]]))
     return data
 
 
@@ -613,10 +615,16 @@ CASES += [
         )
         for request_type, name in (
             (m.AcceptRequest, "accept"),
-            (m.DiscardRequest, "discard"),
             (m.ApproveRequest, "approve"),
             (m.RejectRequest, "reject"),
         )
+    ),
+    (
+        m.DiscardRequest,
+        "discard-request.schema.json",
+        st.fixed_dictionaries(
+            {"run": RUN_IDS}, optional={"reason": TEXT, "rehearse": st.booleans()}
+        ),
     ),
     (
         m.AcceptResult,
@@ -639,7 +647,7 @@ CASES += [
                 "worktree": st.just(".troupe/local/worktrees/0f8fad5b"),
                 "rehearsed": st.booleans(),
                 "notices": st.lists(NOTICES, max_size=2),
-            }
+            },
         ),
     ),
     (
@@ -653,7 +661,11 @@ CASES += [
                 "notices": st.lists(NOTICES, max_size=2),
             },
             # Approving a flow's step before its last carries the flow on (actor-sequences D7).
-            optional={"carriedOn": st.fixed_dictionaries({"run": SUMMARIES})},
+            optional={
+                "carriedOn": st.fixed_dictionaries(
+                    {"run": SUMMARIES}, optional={"performance": PERFORMANCE_SUMMARIES}
+                )
+            },
         ),
     ),
     (

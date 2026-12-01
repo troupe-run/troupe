@@ -1,6 +1,6 @@
 """Renaming an actor or runtime with config mv, end to end through the client protocol (spec:
 config-renames, "A rename is one entry naming the old name", "A runtime's rename carries the actors
-that name it", "Only a whole actor or runtime can be renamed", "A rename needs its source and
+that name it", "Only a whole actor, runtime or flow can be renamed", "A rename needs its source and
 refuses an existing target", "A built-in runtime's name is never renamed to or from"; config-files,
 "A rename moves an entity's files as they are"; config-hand-edits, "Config mv on files already moved
 records the rename"; config-mv design D5, D7)."""

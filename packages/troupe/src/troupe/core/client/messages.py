@@ -68,8 +68,8 @@ EffectCheck = NoEffectCheck | FilesEffectCheck
 
 @dataclass(frozen=True)
 class PerformRequest(Message):
-    """Run an actor as config defines it: the request names only the actor, the run's direction
-    and whether to rehearse (config-model design D14)."""
+    """Perform an actor, or a flow, as config defines it: the request names only the actor or
+    flow (``actor``), the direction and whether to rehearse (config-model design D14)."""
 
     actor: str = json_field("actor", pattern=ACTOR_NAME)
     direction: str | None = json_field("direction", default=None)
@@ -700,6 +700,9 @@ class PerformanceSummary(Message):
     runs: list[str] = json_field("runs", min_items=1)
     outcome: PerformanceOutcome | None = json_field("outcome", default=None)
     """How it ended; None until it has."""
+    settle: list[Literal["accept", "discard"]] | None = json_field("settle", default=None)
+    """What settles its work so far, once only a person's accept or discard is left: both when
+    it holds work, only discard when it holds nothing (#553 review r1, R1-7)."""
 
     def _check(self, where: str) -> None:
         if (self.state == "ended") != (self.outcome is not None):

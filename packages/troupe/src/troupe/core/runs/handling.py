@@ -36,19 +36,17 @@ from troupe.core.events.lineage import timestamp
 from troupe.core.files import directory_lock
 from troupe.core.notices import Notice
 from troupe.core.runs import flow
-from troupe.core.runs.backends import Backends
+from troupe.core.runs.backends import PERFORM_PID_FILE, Backends, lease_dir
 from troupe.core.runs.changes import conflict_error, not_removed, settle_lock, sweep_worktrees
 from troupe.core.runs.flow import FlowState, Local, Ref
 from troupe.core.runs.performance import Performance
 from troupe.core.runs.projections import RunView
 from troupe.core.runs.queries import (
+    _went_on_here,
     claim_performance,
-    going_on_elsewhere,
     performance_driven,
     performance_running,
-    performance_running_elsewhere,
     performance_runs,
-    read_performances,
     read_runs,
     record_went_on,
     resolve_ref,
@@ -74,10 +72,19 @@ def resolve_command_ref(store: EventStore, ref: str) -> Ref:
     return Ref("run", performance, named)
 
 
-def read_state(store: EventStore, theatre: Path, performance: str) -> tuple[FlowState, Local]:
-    """The performance and its runs, folded, with what this clone can see of them."""
-    runs = read_runs(store)
-    mine = [runs[run_id] for run_id in performance_runs(performance, runs)]
+def read_state(
+    store: EventStore, theatre: Path, performance: str, *, runs: list[RunView] | None = None
+) -> tuple[FlowState, Local]:
+    """The performance and its runs, folded, with what this clone can see of them. ``runs``:
+    its runs, already read (status reads every run once)."""
+    if runs is None:
+        every = read_runs(store)
+        mine = [every[run_id] for run_id in performance_runs(performance, every)]
+    else:
+        mine = list(runs)
+    first = min(mine, key=flow.step_of)
+    # Only its home records a performance's end, so its stream never forks; if the store finds
+    # one anyway, loading refuses it with its own error (owner, 2026-11-30, #124).
     loaded = store.load(UUID(performance))
     if not isinstance(loaded, Performance):
         # Its runs are here and its start isn't: refused, never read as something it may not be
@@ -85,17 +92,42 @@ def read_state(store: EventStore, theatre: Path, performance: str) -> tuple[Flow
         raise _start_missing(performance, [view.run_id for view in mine])
     steps, outcome = len(loaded.steps), loaded.outcome
     latest = max(mine, key=flow.step_of)
-    recorded = read_performances(store).get(performance)
-    elsewhere = (recorded is not None and going_on_elsewhere(recorded, latest, theatre)) or (
-        latest.ended is None and run_state(latest, theatre) == "unfinished-elsewhere"
+    pids = frozenset(
+        view.run_id
+        for view in mine
+        if (lease_dir(theatre, view.run_id) / PERFORM_PID_FILE).exists()
     )
+    home = first.run_id in pids
     local = Local(
+        home=home,
+        fault=home
+        and steps > 1
+        and outcome is None
+        and _made_elsewhere(performance, mine, latest, pids, theatre),
         driven=performance_driven(theatre, performance),
-        elsewhere=elsewhere,
         run_states={view.run_id: run_state(view, theatre) for view in mine if view.ended is None},
+        worktrees_here=frozenset(
+            view.run_id for view in mine if worktree_path(theatre, view.run_id).exists()
+        ),
     )
     state = flow.fold(performance, steps, outcome, mine, local)
     return state, local
+
+
+SETTLES = ("Run.ChangesAccepted", "Run.ChangesDiscarded", "Run.ChangesRejected")
+
+
+def _made_elsewhere(
+    performance: str, mine: list[RunView], latest: RunView, pids: frozenset[str], theatre: Path
+) -> bool:
+    """Whether a flow holds progress its home didn't make: a step whose start this clone has no
+    pid for, or a latest step let go on by a person whose approval went-on doesn't name. Each
+    earlier approval is followed by a step start, which has its own pid (R5 [43])."""
+    if any(view.run_id not in pids for view in mine):
+        return True
+    state = (latest.changes() or {}).get("state")
+    gone_on = latest.ended is not None and state == "approved"
+    return gone_on and not _went_on_here(performance, latest, theatre)
 
 
 def _start_missing(performance: str, runs: list[str]) -> TroupeError:
@@ -135,15 +167,73 @@ def driven_check(ref: Ref, command: str) -> Check[FlowState, Local]:
     return check
 
 
-def elsewhere_check(state: FlowState, local: Local, *, held: bool) -> Refusal | None:
-    """A flow going on in another clone is refused here, whatever is asked of it."""
-    if local.elsewhere and state.multi:
-        return Refusal.of(performance_running_elsewhere(state.performance))
-    return None
+def performance_elsewhere(
+    performance: str, *, fault: bool = False, ended: str | None = None, diff: bool = True
+) -> TroupeError:
+    short = performance[:8]
+    if fault:
+        return TroupeError(
+            "performance.elsewhere",
+            problem=f"Performance {performance} holds progress recorded in another clone: a step "
+            "started there (this clone has no pid for it), or a step let go on there (its "
+            "went-on, in .troupe/local/performances, doesn't name that approval). Only the clone "
+            "that ran it answers or settles it; answers from elsewhere are #12's.",
+            fix=f"troupe discard {short} removes its work and worktrees here"
+            + (f"; troupe diff {short} shows its work so far first." if diff else "."),
+            details={"performance": performance},
+        )
+    if ended is not None:
+        fix = (
+            f"It has ended ({ended}): nothing more is done with it here. If the clone that ran "
+            f"it still exists, troupe discard {short} there removes any worktrees it left."
+        )
+    else:
+        # A clone that's gone needs nothing done: its performance stays unfinished elsewhere,
+        # a known gap (owner, 2026-11-30; troupe#571).
+        fix = (
+            "Answer it in the clone that ran it. If that clone is gone, nothing needs doing: it "
+            "stays unfinished elsewhere (troupe#571)."
+        )
+    return TroupeError(
+        "performance.elsewhere",
+        problem=f"Performance {performance} was run in another clone or worktree (or this "
+        "clone's .troupe/local, which marks it, was removed): it's answered and settled there.",
+        fix=fix,
+        details={"performance": performance},
+    )
+
+
+def home_check(command: str) -> Check[FlowState, Local]:
+    """Only a performance's home answers or settles it (D12, owner decision 7): anywhere else,
+    every command is refused before the decider."""
+
+    def check(state: FlowState, local: Local, *, held: bool) -> Refusal | None:
+        if local.home:
+            return None
+        return Refusal.of(performance_elsewhere(state.performance, ended=state.outcome))
+
+    return check
+
+
+def fault_check(command: str) -> Check[FlowState, Local]:
+    """In the home, an open flow holding progress recorded elsewhere: refused but for discard,
+    which lands nothing (E3)."""
+
+    def check(state: FlowState, local: Local, *, held: bool) -> Refusal | None:
+        if not local.fault or command in ("discard", "diff"):
+            # diff records nothing, and the fault's own fix names it (#553 review r1, R1-5).
+            return None
+        # Name diff only where it would show something (#553 review r2, R2-5).
+        shows = isinstance(
+            flow.decide(state, flow.Diff(Ref("performance", state.performance))), Allowed
+        )
+        return Refusal.of(performance_elsewhere(state.performance, fault=True, diff=shows))
+
+    return check
 
 
 def checks_for(ref: Ref, command: str) -> list[Check[FlowState, Local]]:
-    return [driven_check(ref, command), elsewhere_check]
+    return [home_check(command), driven_check(ref, command), fault_check(command)]
 
 
 # Recording and effects
@@ -352,7 +442,10 @@ def settle(
                 run=str(result["run"]), files=list(files), rehearsed=True, notices=[]
             )
         return m.DiscardResult(
-            run=str(result["run"]), worktree=str(result["worktree"]), rehearsed=True, notices=[]
+            run=str(result["run"]),
+            worktree=str(result["worktree"]),
+            rehearsed=True,
+            notices=[],
         )
 
     handler: Handler[FlowState, Local, m.AcceptResult | m.DiscardResult] = Handler(
@@ -433,8 +526,23 @@ def answer(
         checks=checks_for(ref, "approve" if approve else "reject"),
         after_decide=[who],
         lock=_settle_lock(theatre),
+        pin=lambda state, first: _pinned(state, first, approve=approve),
     )
     return handler.handle(rehearse=rehearsed if rehearse else None)
+
+
+def pinned_ref(state: FlowState, first: Allowed) -> Ref:
+    """The run the first decision was for, named outright: the decision inside the locks is for
+    it, not for whichever run is latest by then (#553 review r1, R1-1)."""
+    return Ref("run", state.performance, str((first.result or {})["run"]))
+
+
+def _pinned(
+    state: FlowState, first: Allowed, *, approve: bool
+) -> Callable[[FlowState], Allowed | Refusal]:
+    ref = pinned_ref(state, first)
+    command = flow.Approve(ref) if approve else flow.Reject(ref)
+    return lambda fresh: flow.decide(fresh, command)
 
 
 def diff(request: m.DiffRequest, session: Session, backends: Backends) -> m.DiffResult:

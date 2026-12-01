@@ -25,6 +25,7 @@ from troupe.core.runs.flow import FlowState, Ref
 from troupe.core.runs.handling import (
     Effects,
     checks_for,
+    pinned_ref,
     read_state,
     record,
     resolve_command_ref,
@@ -134,9 +135,12 @@ async def _carry_on(
         # Decided again, holding the claim: a step settled while the claim waited (a reject takes
         # only the settle lock) is refused from the same table, as without a Ctrl-C (#553 deep
         # review pass 8, N8-2).
+        # The same run as the first decision: another approve may have carried the flow on to a
+        # later step while this one waited for the claim (#553 review r1, R1-1).
+        pinned = pinned_ref(state, decided)
         fresh, local = await asyncio.to_thread(read_state, store, theatre, state.performance)
-        run_checks(checks_for(ref, "approve"), fresh, local, held=True)
-        refuse_unless_allowed(flow.decide(fresh, flow.Approve(ref)))
+        run_checks(checks_for(pinned, "approve"), fresh, local, held=True)
+        refuse_unless_allowed(flow.decide(fresh, flow.Approve(pinned)))
         if session.cancel.requested:
             # Ctrl-C before the approval is recorded: nothing is, and the step still waits
             # (#553 deep review pass 2, P2-2).
@@ -144,7 +148,7 @@ async def _carry_on(
         # The approval's command first, so its change is known: went-on names it before it's
         # recorded, and only that record matches it (#553 deep review pass 6, P6-1).
         command = store.command(via="cli", actor=identity, reason=request.reason)
-        await asyncio.to_thread(_let_go_on, prepared, ref, command)
+        await asyncio.to_thread(_let_go_on, prepared, pinned, command)
         approved = await asyncio.to_thread(view_of, store, view.run_id)
         done = await asyncio.to_thread(_steps_so_far, prepared, view, step)
         work = landing(changes, built=step > 1)
@@ -176,8 +180,7 @@ def _let_go_on(prepared: _Prepared, ref: Ref, command: Command) -> None:
     just before the record, so an approve that was beaten, by another approve or a reject, never
     writes it (#553 deep review pass 7, P7-1). The lock is let go before the flow carries on."""
     store, theatre, session = prepared.store, prepared.session.theatre, prepared.session
-    state, local = read_state(store, theatre, ref.performance)
-    run_id = state.latest.run_id
+    run_id = str(ref.run)  # the pinned run: its lock, and the decision, are for it
     with directory_lock(settle_lock(theatre, run_id)):
         again, local = read_state(store, theatre, ref.performance)
         run_checks(checks_for(ref, "approve"), again, local, held=True)

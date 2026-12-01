@@ -3,8 +3,8 @@ gates; perform-status-logs design D14; config-model design D14; worktree-stage d
 
 Each command builds its request as data and calls the core through the client protocol's
 dispatcher, in process, then renders the updates and the result. Nothing here decides anything
-the core does. ``perform`` names an actor and its direction: the runner, its options, the effect
-check and the character are the actor's config.
+the core does. ``perform`` names an actor or a flow, and its direction: the runner, its options,
+the effect check and the character are each actor's config.
 """
 
 import argparse
@@ -280,16 +280,18 @@ def _performed(
         _render_rehearsal(result["rehearsal"], stdout)
         return ExitCode.WOULD_CHANGE
     run = result["run"]
+    performance = result.get("performance") or {}
     hint = _settle_hint(run, flow=flow)
     if hint is not None:
         print(hint, file=stderr)
-    performance = result.get("performance") or {}
     if run["outcome"] == "succeeded" and performance.get("outcome") == "cancelled":
         # Cancelled between a flow's steps: the next one didn't start (#553 deep review, nit).
+        short = run["performanceId"][:8]
+        # Only what settles it: discard alone when it kept nothing (#553 review r1, R1-7).
+        waits = " or ".join(f"`troupe {verb} {short}`" for verb in performance.get("settle", []))
         print(
             f"troupe: performance {run['performanceId']} was cancelled after step "
-            f"{run.get('step', 1)}; its work so far waits for `troupe accept "
-            f"{run['performanceId'][:8]}` or `troupe discard {run['performanceId'][:8]}`.",
+            f"{run.get('step', 1)}" + (f"; its work so far waits for {waits}." if waits else "."),
             file=stderr,
         )
         return ExitCode.CANCELLED

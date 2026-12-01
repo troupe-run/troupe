@@ -246,7 +246,38 @@ Every change below lands in the commits whose code needs it, marked breaking:
 - the approvers' `source` gains `step`, in the event, client and config schemas;
 - `run-ended`'s changes gain `sofar`, and a run start's workspace gains `builtOn`;
 - the client's status result, performance summary, logs result and approve result and updates;
-- the error catalogue: `performance.settled-whole` added, `performance.several-runs` removed.
+- the error catalogue: `performance.settled-whole`, `performance.running`, `performance.lock-held`,
+  `performance.elsewhere` and `config.version-unknown` added, `performance.several-runs` removed (in
+  `protocol/schemas/error/`, split by #564).
+
+### D12. Commands are decided by a pure decider (troupe#562)
+
+Deep review passes 3 to 11 each found a state the performance's checks disagreed on (25 wrong state × command cells by
+pass 11). The owner's decisions, 2026-11-29, recorded on #124 and #562:
+
+1. "A: formalise now, in #553", then 2. "CQRS decider": every command is decided by a pure decider over its consistency
+   boundary's recorded events; checks only this clone can make sit in the handler and only refuse.
+3. "Generic primitive in #553": `troupe.core.events.decider` (Refusal, Emit, Effect with phases and results, Continue,
+   Allowed, Handler). 4. "troupe's flow engine": `troupe.core.runs.flow` decides a person's commands and troupe's own
+   turns (a step's end, keep or pass at the last gate, the next move) over a flow's places and their phases; later
+   flow kinds add rows. 5. "performance.running (Recommended)" for approve and reject while a flow is driven.
+6. The convention is written down: the `commands` spec and `contributing/commands.md`; converting the rest is #563.
+7. "Strict now, merge idea to #12": only a performance's home (where step 1 ran, proven by the pid perform wrote into
+   its lease) answers or settles it. 8. "New performance.elsewhere now", after the error schema split (#564). 9. "Keep
+   unfinished-elsewhere (Recommended)" in status. 10 to 12 (`discard --abandon` outside the home; a plain discard in
+   the home; the home's end winning a fork of two ends, settled by the home's next command) were built, then
+   **withdrawn** (owner decision, 2026-11-30, "Drop it, document the gap":
+   https://github.com/troupe-run/troupe/issues/124#issuecomment-7263144452): "a dropped worktree that no longer exists
+   should just behave like it never existed." Nothing outside a performance's home ends it, so only its home records
+   its end and its stream never forks; one found forked is refused with `events.stream-forked`. A gone home's
+   performance stays `unfinished elsewhere` in status, which says nothing needs doing; clearing it is troupe#571.
+   13. "Fix design issues, then build", the follow-the-suggestion matrix judging every cell.
+
+What only this clone can see: the home (step 1's pid), the steps it started (each step's pid), the latest approval it
+made (went-on, written under the settle lock just before the record, so a beaten approve never writes it), whether it
+drives the performance (its lease, leaving out the caller's own claim), and which worktrees are here. A flow holding
+progress recorded elsewhere, in its home, is a fault: only discard is let through. A one-step performance keeps its
+codes and texts, but for the home check. How a home applies an answer recorded elsewhere is #12's.
 
 ## Risks / Trade-offs
 
@@ -263,4 +294,5 @@ Every change below lands in the commits whose code needs it, marked breaking:
 ## Migration Plan
 
 None for data: older runs are already refused (#545). The protocol release is breaking. After the merge,
-troupe-run/infrastructure records the `flows` spec's Purpose, and updates `cap:config`'s description to name flows.
+troupe-run/infrastructure records the `flows` and `commands` specs' Purposes, and updates `cap:config`'s description to
+name flows.

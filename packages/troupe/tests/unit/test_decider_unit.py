@@ -220,3 +220,28 @@ def test_decisions_are_data_compared_whole() -> None:
     assert one == two
     assert REFUSED.error().to_data()["code"] == "run.changes-settled"
     assert Refusal.of(REFUSED.error()) == REFUSED
+
+
+def test_the_decision_inside_the_locks_is_for_the_first_decisions_target() -> None:
+    # #553 review r1, R1-1: decided again for what the first decision chose, not for whatever
+    # the command's reference names by then.
+    box = Box()
+    seen: list[str] = []
+
+    def first(state: str) -> Allowed | Refusal:
+        return Allowed(result={"target": "step 1"})
+
+    def pin(state: str, decided: Allowed) -> Any:  # noqa: ANN401
+        target = decided.result["target"]
+
+        def again(fresh: str) -> Allowed | Refusal:
+            seen.append(target)
+            return Allowed(result={"target": target})
+
+        return again
+
+    handler: Handler[str, str, str] = Handler(
+        read=box.read, decide=first, execute=lambda s, d: str(d.result["target"]), pin=pin
+    )
+    assert handler.handle() == "step 1"
+    assert seen == ["step 1"]

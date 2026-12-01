@@ -28,6 +28,8 @@ from troupe.core.events.lineage import timestamp
 from troupe.core.notices import Notice
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import Backends, lease_dir
+from troupe.core.runs.flow import built_on_earlier as built_on_earlier
+from troupe.core.runs.flow import landing as landing
 from troupe.core.runs.performance import Outcome, Performance
 from troupe.core.runs.projections import RunView
 from troupe.core.runs.queries import (
@@ -41,20 +43,6 @@ if TYPE_CHECKING:
     from troupe.core.runs.flow import FlowState
 
 SETTLED = ("approved", "accepted", "discarded", "rejected")
-
-
-def landing(changes: dict[str, Any], *, built: bool) -> str | None:
-    """The diff a run's work so far is, which keeping it applies; None when it leaves nothing. A
-    flow's step built on the steps before it has the performance's diff so far (``sofar``),
-    absent when the steps so far changed nothing in all, as when one undid the others; any other
-    run has its own diff (actor-sequences design D4, D5)."""
-    found = changes.get("sofar") if built else changes.get("diff")
-    return str(found) if found is not None else None
-
-
-def built_on_earlier(view: RunView) -> bool:
-    """Whether ``view``'s run is a flow's step built on the steps before it."""
-    return bool(view.workspace.get("builtOn"))
 
 
 def landing_of(view: RunView, changes: dict[str, Any]) -> str:
