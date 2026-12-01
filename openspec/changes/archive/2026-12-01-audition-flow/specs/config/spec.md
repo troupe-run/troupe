@@ -56,8 +56,8 @@ the work before it. So the flow's first step runs unattended and its last waits 
   approvers `director` and a non-empty direction
 
 #### Scenario: The flow stops at the reviewer's gate
-- **WHEN** a person runs `troupe init --audition --runner scripted`, commits, allows the local stage and runs
-  `troupe perform review`, with no network
+- **WHEN** a person performs the scripted audition's flow `review` offline, after committing and allowing the
+  local stage
 - **THEN** `lead`'s run succeeds and troupe approves its gate, `reviewer`'s run succeeds and waits at its gate for
   `director`, and perform exits 4
 
