@@ -19,6 +19,7 @@ from troupe.core.client.session import CancelSignal, Session
 from troupe.core.defaults import RUNTIMES
 from troupe.core.errors import TroupeError
 from troupe.core.exit_codes import ExitCode
+from troupe.core.gates import DIRECTOR, TROUPE
 from troupe.core.runtimes import VARIABLE_PATTERN, env_name
 from troupe.core.schemas import INSTALL_PAGE
 from troupe.core.theatre import THEATRE_DIR
@@ -32,7 +33,7 @@ def _missing_audition() -> TroupeError:
     """--runner without --audition: the parser has no "requires" shape (design D4)."""
     return TroupeError(
         "usage.missing-argument",
-        problem=f"{COMMAND}: --runner names the example actor's runner, so it needs --audition.",
+        problem=f"{COMMAND}: --runner names the example actors' runner, so it needs --audition.",
         fix=f"Add --audition, or leave out --runner. Run `{COMMAND} --help` to see the options.",
         details={"command": COMMAND, "argument": "--audition"},
     )
@@ -73,7 +74,7 @@ def _step_lines(step: dict[str, Any]) -> list[str]:
         ]
     if kind == "allow-local-stage":
         return [SHELL.allow_line(step["variable"], step["value"])]
-    return [shlex.join(["troupe", "perform", step["actor"], "--direction", step["direction"]])]
+    return [shlex.join(["troupe", "perform", step["name"], "--direction", step["direction"]])]
 
 
 def _option(entries: list[dict[str, Any]], actor: str, name: str) -> object:
@@ -119,9 +120,12 @@ def _key_variable(runtime: object) -> str | None:
     return env if isinstance(env, str) else None
 
 
-def _step_notes(step: dict[str, Any], entries: list[dict[str, Any]]) -> list[str]:
+def _step_notes(
+    step: dict[str, Any], entries: list[dict[str, Any]], result: dict[str, Any]
+) -> list[str]:
     """What a person should know about one step, after its commands. ``entries`` are the audition's
-    config changes, which say what the step's actor runs with."""
+    config changes, which say what its actors run with: they share one runner's values, so the
+    first actor's are read (audition-flow design D5)."""
     kind = step["kind"]
     if kind == "commit":
         return ["A run works from your latest commit, so commit the theatre first."]
@@ -130,11 +134,13 @@ def _step_notes(step: dict[str, Any], entries: list[dict[str, Any]]) -> list[str
             "troupe runs an actor on your machine only when policy allows it. Run this line now, "
             f"and add it once to {SHELL.profile}: it then applies to every theatre you run."
         ]
+    actors = [actor["name"] for actor in result.get("actors") or []]
+    actor = actors[0] if actors else step["name"]
     notes = []
     if step["runner"] == "claude-code":
         notes.append("Claude Code must be installed and logged in.")
     if step["runner"] == "ollama":
-        model = _value(entries, step["actor"], "model")
+        model = _value(entries, actor, "model")
         notes.append(
             f"Ollama must be running, with its model pulled: ollama pull {model}"
             if isinstance(model, str)
@@ -148,13 +154,13 @@ def _step_notes(step: dict[str, Any], entries: list[dict[str, Any]]) -> list[str
             "--managed-python ...)."
         )
     if step["runner"] in ("anthropic", "openai"):
-        runtime = _value(entries, step["actor"], "runtime")
-        tokens = _option(entries, step["actor"], "maxTotalTokens")
+        runtime = _value(entries, actor, "runtime")
+        tokens = _option(entries, actor, "maxTotalTokens")
         notes.append(
             _key_note(runtime)
             + "A run costs money"
             + (
-                f", and stops once it has used the actor's budget of {tokens:,} tokens."
+                f", and each run stops once it has used its actor's budget of {tokens:,} tokens."
                 if isinstance(tokens, int)
                 else "."
             )
@@ -164,11 +170,52 @@ def _step_notes(step: dict[str, Any], entries: list[dict[str, Any]]) -> list[str
             f"The {step['runner']} runner comes with troupe-run[{step['extra']}]: whoever runs "
             f"this theatre elsewhere installs it with the command at {INSTALL_PAGE}."
         )
-    notes.append(
-        "The run works in its own worktree, and waits at its gate for you: see what it did with "
-        "troupe diff, then keep it with troupe approve, or throw it away with troupe reject."
-    )
+    notes.extend(_flow_notes(result.get("flow"), step["name"]))
     return notes
+
+
+def _flow_notes(flow: dict[str, Any] | None, name: str) -> list[str]:
+    """What performing the flow does, step by step, and how to perform its first actor alone."""
+    if flow is None or flow["name"] != name:
+        return [
+            "The run works in its own worktree, and waits at its gate for you: see what it did "
+            "with troupe diff, then keep it with troupe approve, or throw it away with troupe "
+            "reject."
+        ]
+    steps = flow["steps"]
+    actors = [step["actor"] for step in steps]
+    runs = (
+        f"The flow {name} runs {', then '.join(actors)}, each in its own worktree on the work "
+        "before it."
+        if len(actors) > 1
+        else f"The flow {name} runs {actors[0]}, in its own worktree."
+    )
+    # Each gate as the result's approvers say: troupe first lets clean work through; a person's
+    # role first waits for them (spec: gates). Nothing is assumed about a step the result doesn't
+    # describe.
+    passed = [step["actor"] for step in steps if step["approvers"][0] == TROUPE]
+    waiting = [step for step in steps if step["approvers"][0] != TROUPE]
+    gates = []
+    if passed:
+        gates.append(f"troupe passes {' and '.join(passed)}'s work on when it applies cleanly")
+    gates.extend(
+        f"{step['actor']}'s work waits for {_role(step['approvers'][0])}" for step in waiting
+    )
+    answer = (
+        ": see the flow's work with troupe diff, then keep it with troupe approve, or throw it "
+        "away with troupe reject."
+        if waiting
+        else ". troupe diff shows the flow's work."
+    )
+    return [
+        f"{runs} At its gates, {', and '.join(gates)}{answer}",
+        f"troupe perform {actors[0]} runs {actors[0]} alone.",
+    ]
+
+
+def _role(role: str) -> str:
+    """Who a gate waits for: you, for the role whoever runs troupe holds (spec: gates)."""
+    return "you" if role == DIRECTOR else role
 
 
 def render_init(result: dict[str, Any], directory: Path, stdout: TextIO) -> None:
@@ -177,8 +224,8 @@ def render_init(result: dict[str, Any], directory: Path, stdout: TextIO) -> None
     print(f"{would} a theatre in {directory}: {THEATRE_DIR}/", file=stdout)
     for file in result["files"]:
         print(f"  {'would write' if rehearsed else 'wrote'} {file['path']}", file=stdout)
-    actor = result.get("actor")
-    if actor is None:
+    actors = result.get("actors")
+    if not actors:
         if not rehearsed:
             print(
                 f"Next: commit {THEATRE_DIR}/, and define an actor with troupe config set, or run "
@@ -186,17 +233,21 @@ def render_init(result: dict[str, Any], directory: Path, stdout: TextIO) -> None
                 file=stdout,
             )
         return
-    print(
-        f"{'Would define' if rehearsed else 'Defined'} the actor {actor['name']}, with the "
-        f"{actor['runner']} runner.",
-        file=stdout,
-    )
-    character = f"{THEATRE_DIR}/actors/{actor['name']}.md"
-    if any(file["path"] == character for file in result["files"]):
+    names = " and ".join(actor["name"] for actor in actors)
+    defined = f"{'Would define' if rehearsed else 'Defined'} the actors {names}, with the "
+    defined += f"{actors[0]['runner']} runner"
+    flow = result.get("flow")
+    if flow is not None:
+        steps = ", then ".join(step["actor"] for step in flow["steps"])
+        defined += f", and the flow {flow['name']}: {steps}"
+    print(f"{defined}.", file=stdout)
+    characters = [f"{THEATRE_DIR}/actors/{actor['name']}.md" for actor in actors]
+    written = [path for path in characters if any(f["path"] == path for f in result["files"])]
+    if written:
         # Hand edits are read back (hand-edit-sweep, #119): the next command records the edit.
         print(
-            f"Its character, the prompt it runs with, is {character}. To change it, edit that "
-            "file: troupe records your edit with the next command.",
+            f"Their characters, the prompts they run with, are {' and '.join(written)}. To "
+            "change one, edit its file: troupe records your edit with the next command.",
             file=stdout,
         )
     if rehearsed:
@@ -208,7 +259,7 @@ def render_init(result: dict[str, Any], directory: Path, stdout: TextIO) -> None
         print(f"{number}. {lines[0]}", file=stdout)
         for line in lines[1:]:
             print(f"   {line}", file=stdout)
-        for note in _step_notes(step, result["entries"]):
+        for note in _step_notes(step, result["entries"], result):
             # A comment in sh and PowerShell alike, so the whole block can be copied as it is.
             print(f"   # {note}", file=stdout)
 

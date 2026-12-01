@@ -17,10 +17,11 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
 
 - **`troupe init`** makes a theatre in the directory you're in, which must be in a git repository and have no
   theatre in it or above it. It writes `.troupe/.gitignore` and `.troupe/.gitattributes`, and without `--audition`
-  records nothing. `--audition` also defines a working example actor, `lead`, recorded as a config change, and
-  prints what to run next: commit, allow the local stage, and `troupe perform lead` with an example direction. The
-  actor runs Claude Code, with a USD 1 budget and a character in `.troupe/actors/lead.md`, which you change by
-  editing the file. `--runner` gives it another runner: `anthropic`, `claude-code`,
+  records nothing. `--audition` also defines working example actors, `lead` and `reviewer`, and a flow, `review`,
+  that runs `lead` then `reviewer`, recorded as one config change, and prints what to run next: commit, allow the
+  local stage, and `troupe perform review` with an example direction. troupe passes `lead`'s work on, and
+  `reviewer`'s waits at its gate for you. The actors run Claude Code, each with a USD 1 budget and a character in
+  `.troupe/actors/<name>.md`, which you change by editing the file. `--runner` gives them another runner: `anthropic`, `claude-code`,
   `mistralrs`, `ollama`, `openai` or `scripted`, which runs offline with no account. A runner that comes as an
   [extra](../opening-night/install.md#runners-that-come-as-extras) and isn't installed is refused with
   `runner.not-installed`, naming the extra. For `mistralrs`, `init` then prepares the runner's engine, so the first
@@ -144,7 +145,7 @@ troupe is already cancelling: the run is stopped within its grace period either 
 <!-- generated: cli (from troupe.cli.COMMANDS and the global options; regenerate with `uv run scripts/docs_reference.py`) -->
 ### `troupe init`
 
-Make a theatre here, and with --audition, a working example actor.
+Make a theatre here, and with --audition, a working example flow.
 
 ```text
 troupe init [--audition] [--runner <runner>] [--rehearse]
@@ -152,8 +153,8 @@ troupe init [--audition] [--runner <runner>] [--rehearse]
 
 | Argument | Required | What it is |
 |---|---|---|
-| `--audition` | No | Also define a working example actor, lead (Claude Code unless --runner says) |
-| `--runner <runner>` | No | The example actor's runner, such as scripted (only with --audition) |
+| `--audition` | No | Also define working example actors, lead and reviewer, and a flow, review (Claude Code unless --runner says) |
+| `--runner <runner>` | No | The example actors' runner, such as scripted (only with --audition) |
 | `--rehearse` | No | Run every check and make nothing: show what would be made |
 
 ### `troupe perform`

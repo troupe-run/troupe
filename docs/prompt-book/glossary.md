@@ -18,7 +18,7 @@ prerelease: false
 | flow | Actors in order, kept in config: performing one runs its steps one after another, each built on the work before it |
 | step | One place in a performance, run as one run of an actor: an actor's performance has one, a flow's has one per actor it names |
 | rehearsal | A dry run: any command that changes something, run with --rehearse, checks everything, shows what it would do, and changes nothing |
-| audition | What troupe init --audition writes: a working example actor, Claude Code by default, ready to perform or edit. Not a rehearsal, which is a dry run (--rehearse) |
+| audition | What troupe init --audition writes: working example actors and a flow, Claude Code by default, ready to perform or edit. Not a rehearsal, which is a dry run (--rehearse) |
 | stage | Where an actor runs: on the host, in a container, or elsewhere |
 | runner | What runs an agent for an actor, named in the actor's config, such as claude-code or ollama. Some come with troupe, and others as extras of troupe-run |
 | runtime | The service a runner talks to, or for an in-process runner the model file it loads: where it is, which model, and the variable its key is in, never the key itself. troupe has built-in ones, and config can define more |

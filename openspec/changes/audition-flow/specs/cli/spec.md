@@ -49,6 +49,10 @@ the profile for the platform, so that it applies to every theatre the person run
 - **THEN** the perform step's note says `lead` runs first and troupe passes its work on, that `reviewer` then waits
   for the person, names `troupe diff`, `troupe approve` and `troupe reject`, and doesn't name `troupe accept`
 
+#### Scenario: The note says what each gate does, from the result
+- **WHEN** an `init` result's flow has one step, or an earlier step whose approvers start with a person's role
+- **THEN** the note says that step's work waits for the person, and doesn't say troupe passes it on
+
 #### Scenario: The perform step names the single actor too
 - **WHEN** a person runs `troupe init --audition`
 - **THEN** the perform step's note says `troupe perform lead` runs `lead` alone
@@ -76,6 +80,7 @@ steps, the files written, and the next steps. When the actors have characters, i
   names, then runs `troupe perform lead --rehearse`
 - **THEN** the rehearsal isn't refused, and `troupe config get actors.lead.character` prints the file's text
 
-#### Scenario: The flow can be rehearsed straight away
-- **WHEN** a person runs `troupe init --audition --runner scripted`, then `troupe perform review --rehearse`
+#### Scenario: The flow can be rehearsed once the theatre is committed
+- **WHEN** a person runs `troupe init --audition --runner scripted`, commits `.troupe`, then
+  `troupe perform review --rehearse`
 - **THEN** the rehearsal shows both steps, `reviewer`'s approvers `director` from the step, and records nothing

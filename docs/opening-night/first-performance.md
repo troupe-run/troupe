@@ -5,17 +5,17 @@ status: written
 prerelease: true
 ---
 
-A performance is one run of your process. Today troupe runs one actor at a time, so your first performance is one
-actor's run: troupe starts it, records everything it reports, checks it did what it was for, and lets you read it
-back. Running your whole process end to end, through every role, comes later: it needs
-[flows](../the-company/flows.md), [roles](../stagecraft/configure-roles.md) and
-[gates](../the-company/gates-and-decisions.md), none of which are built yet.
+A performance is one run of your process. Your first one runs a small [flow](../the-company/flows.md): two actors,
+one after the other. `lead` does the work you ask for, and `reviewer` reviews it. troupe lets `lead`'s work through
+to `reviewer` by itself, and then waits for you at a [gate](../the-company/gates-and-decisions.md) before anything
+reaches your files. You see where it is while it runs, look at what it did, keep it or throw it away, and read back
+who did what. Performing one actor on its own comes after that.
 
 This page runs [Claude Code](https://code.claude.com) on your own code, in a git repository you already have, with a
 character you write and a direction you type. You need Claude Code installed and logged in. Without an account, [try
 it offline](#try-it-offline-with-no-account) instead.
 
-## Audition an actor
+## Audition a flow
 
 In the directory you want troupe to work in, at the top of your code or anywhere in it:
 
@@ -23,19 +23,21 @@ In the directory you want troupe to work in, at the top of your code or anywhere
 troupe init --audition
 ```
 
-This makes the [theatre](first-theatre.md) and defines a working example actor, `lead`. An actor is config: its
-runner, the runner's options, and what a run of it is for. `lead`'s runner is `claude-code`, and its options let
-Claude Code read your files and write them, with a budget of USD 1 a run. troupe writes it to
-`.troupe/actors/lead.yaml`, so you can read it, and review it as a diff. `troupe init` then prints what to run next,
-which is what the rest of this page does.
+This makes the [theatre](first-theatre.md) and defines two working example actors, `lead` and `reviewer`, and a
+flow, `review`, that runs them in turn. An actor is config: its runner, the runner's options, and what a run of it is
+for. Both actors' runner is `claude-code`, and their options let Claude Code read your files and write them, with a
+budget of USD 1 a run. A flow is config too: its steps, in order. troupe writes them to `.troupe/actors/lead.yaml`,
+`.troupe/actors/reviewer.yaml` and `.troupe/flows/review.yaml`, so you can read them, and review them as a diff.
+`troupe init` then prints what to run next, which is what the rest of this page does.
 
 `troupe init` refuses where there's a theatre already. If you have one, [define your own
-actor](#define-your-own-actor) in it instead.
+actor](#define-your-own-actor) in it instead, and [build a flow](../stagecraft/build-a-flow.md) from your actors.
 
 ## Write its character
 
 An actor's **character** is the prompt it runs with: the Claude Code runner adds it to Claude Code's system prompt.
-`lead` has one to start with, in `.troupe/actors/lead.md`. Open it and write your own, such as:
+`lead` and `reviewer` each have one to start with, in `.troupe/actors/lead.md` and `.troupe/actors/reviewer.md`.
+Open `lead.md` and write your own, such as:
 
 ```markdown title=".troupe/actors/lead.md"
 You are a technical writer joining this team. Read what's there before you write anything, keep what you write
@@ -83,26 +85,28 @@ enforced. When [policy files](https://github.com/troupe-run/troupe/issues/71) ar
 
 ## Perform
 
-Say what this run is for with `--direction`. This one is an example: type your own.
+Say what this performance is for with `--direction`. This one is an example: type your own.
 
 ```sh
-troupe perform lead --direction "Write NOTES.md: what this code is for, in a few lines"
+troupe perform review --direction "Write NOTES.md: what this code is for, in a few lines"
 ```
 
-`lead` is the actor's name, and troupe takes the rest from config. Add `--rehearse` to see what would run without
-starting anything.
+`review` is the flow's name, and troupe takes the rest from config. Add `--rehearse` to see each step as its run
+would start, without starting anything.
 
-While it runs, troupe shows its progress on standard error, starting with the
-[performance](../the-company/performances-and-runs.md)'s id, then the run's. When it succeeds, standard output gets
-one line, `performance <id>: run <id> succeeded`. Either id works wherever troupe asks for a run.
+While it runs, troupe shows its progress on standard error: the
+[performance](../the-company/performances-and-runs.md)'s id, then each step as it starts, `step 1/2 lead` and
+`step 2/2 reviewer`, with its run's id. Each step's run works in its own git worktree, under
+`.troupe/local/worktrees/`, `reviewer`'s on top of `lead`'s work, so your files haven't changed yet: `NOTES.md` is in
+a worktree, not beside your files. That's a worktree's whole point: you see what the actors did before any of it is
+yours.
 
-The run worked in its own git worktree, under `.troupe/local/worktrees/`, so your files haven't changed yet:
-`NOTES.md` is in the worktree, not beside your files. That's a worktree's whole point: you see what an actor did
-before any of it is yours. The example actor's work then waits at a [gate](../the-company/gates-and-decisions.md)
-for you, so `troupe perform` says the run succeeded and waits for `director`, the role you hold, and exits 4
-rather than 0. Exit 4 isn't a failure: it means the run succeeded and its work is waiting for you. A shell or a
-script reads any exit but 0 as an error, so check for 4 when you script `troupe perform`. The [exit
-codes](../prompt-book/cli.md#exit-codes) list every code.
+`lead`'s step lets troupe pass its work on, so `reviewer` starts as soon as `lead` succeeds. `reviewer`'s step waits
+for you: its approvers are `director`, the role you hold. So when `reviewer`'s run succeeds, `troupe perform` says
+the run succeeded and its work waits at its gate for `director`, writes `performance <id>: run <id> succeeded` on
+standard output, and exits 4 rather than 0. Exit 4 isn't a failure: it means the run succeeded and its work is
+waiting for you. A shell or a script reads any exit but 0 as an error, so check for 4 when you script
+`troupe perform`. The [exit codes](../prompt-book/cli.md#exit-codes) list every code.
 
 ## Changes the run won't see
 
@@ -117,18 +121,63 @@ troupe: 1 path(s) differ from HEAD (3f9c2a1b7d4e), and the run won't see them: i
 
 troupe doesn't commit for you. If the run needs your changes, commit them, or stash them, and perform again.
 
+## See where it is
+
+```sh
+troupe status
+troupe logs <performance> --follow
+```
+
+`troupe status` lists your performances, newest first, each with its runs: `review  waiting at step 2/2` while
+`reviewer`'s work waits for you, and something waiting for you first of all. `troupe logs <performance> --follow`
+shows each step's events as troupe records them, and its outcome and gate, and stops when the performance stops
+running: run it from another terminal while `troupe perform` is going, or afterwards. Name a performance or a run by
+its id, or the first 8 characters of it.
+
 ## Keep it, or not
 
 ```sh
-troupe diff <run>
-troupe approve <run>
+troupe diff <performance>
+troupe approve <performance>
 ```
 
-`troupe diff <run>` shows what the run changed, as a diff. `troupe approve <run>` keeps it: it applies the diff to
-your files, unstaged, so `NOTES.md` is now beside your files and `git diff` shows it like any change of your own,
-and it records your approval. `troupe reject <run>` throws it away instead. A worktree catches an actor's mistakes,
-not its intent: it can still write outside the worktree, and [throwing it away doesn't
-undo](../the-company/performances-and-runs.md#workspaces) what it does to git itself.
+`troupe diff <performance>` shows the whole flow's work, both steps', as one diff. `troupe approve <performance>`
+keeps it: it applies the diff to your files, unstaged, so `NOTES.md` is now beside your files and `git diff` shows it
+like any change of your own, and it records your approval. `troupe reject <performance>` throws it away instead, and
+the worktrees with it. A worktree catches an actor's mistakes, not its intent: it can still write outside the
+worktree, and [throwing it away doesn't undo](../the-company/performances-and-runs.md#workspaces) what it does to git
+itself.
+
+## Read the lineage
+
+```sh
+troupe status <performance>
+troupe logs <performance>
+```
+
+`troupe status <performance>` shows the performance, `review  completed` once you've approved it, and each step's
+run: who started it, its runner and stage, whether its changes were declared, the approvers it had and where they
+came from (`step`, as the flow sets them), and each answer at its gate. `lead`'s shows troupe's own approval, as
+`core@<host>`, and `reviewer`'s yours, in the role `director`. `troupe logs <performance>` shows the same story as
+events, in order, step by step.
+
+Everything you've seen is recorded in `.troupe/events/`, with who started each run, on which stage, why it was
+allowed to run there, and which version of config it used. A run that fails says why in `troupe logs`, such as the
+budget it reached, and what it should do next, and a step that fails stops the flow. [Performances and
+runs](../the-company/performances-and-runs.md) says what a run records, [Flows](../the-company/flows.md) how a flow
+waits and stops, and [Read the lineage](../stagecraft/read-the-lineage.md) how to answer questions from it.
+
+## Perform one actor
+
+A flow's steps are actors, and you can perform any of them alone:
+
+```sh
+troupe perform lead --direction "Write TODO.md: three things to look at next"
+```
+
+It's one run, of `lead` alone. `lead`'s own approvers are `director` too, so its work waits at its gate as
+`reviewer`'s did, and `troupe perform` exits 4. Answer it with `troupe approve <run>` or `troupe reject <run>`, and
+see it with `troupe diff <run>`, naming the run.
 
 ## Keep clean work without asking
 
@@ -141,29 +190,8 @@ runs through, remove its approvers:
 troupe config unset actors.lead.approvers
 ```
 
-Set them back to `["director"]` for an actor whose every run you want to see first.
-
-## Read it back
-
-```sh
-troupe status
-troupe logs <run>
-```
-
-`troupe status` lists your performances, newest first, each with its run. `troupe logs <run>` shows one run's events
-in order, each with when troupe recorded it: name the run by its id, its performance's, or the first 8 characters of
-either. Add `--follow` to watch a run from another
-terminal while it's going.
-
-A run that fails says why in `troupe logs`, such as the budget it reached, and what it should do next. Every run's
-changes are audited, whatever its outcome, so you can see whether a failed run also changed files it wasn't allowed
-to. A run whose `troupe perform` was killed before it could record the end shows as `interrupted`. [How a run
-ends](../the-company/performances-and-runs.md#how-a-run-ends) says more.
-
-Everything you've seen is recorded in `.troupe/events/`, with who started the run, on which stage, why it was
-allowed to run there, and which version of config it used. [Performances and
-runs](../the-company/performances-and-runs.md) says what a run records, and [Read the
-lineage](../stagecraft/read-the-lineage.md) how to answer questions from it.
+Set them back to `["director"]` for an actor whose every run you want to see first. The `review` flow is
+unchanged: its steps say who approves them, so it still waits for you at `reviewer`'s gate.
 
 ## Try it offline, with no account
 
@@ -177,12 +205,16 @@ git init
 troupe init --audition --runner scripted
 git add .troupe
 git commit -m 'Add a troupe theatre'
-troupe perform lead
+troupe perform review
+troupe diff <performance>
+troupe approve <performance>
 ```
 
-Allow the local stage first, as above, if this shell doesn't have it. The run writes `AUDITION.md` in its worktree,
-and troupe checks it did: the actor's `expect` names the file, and a run that didn't create or change it fails.
-`troupe diff`, `approve`, `status` and `logs` work as they do above.
+Allow the local stage first, as above, if this shell doesn't have it. The scripted actors ignore the direction:
+`lead` writes `AUDITION.md` in its worktree, and `reviewer` adds a line to it in its own, and troupe checks each did:
+each actor's `expect` names the file, and a run that didn't create or change it fails. The flow then waits at
+`reviewer`'s gate, `troupe diff` shows `AUDITION.md` as both steps left it, and `troupe approve` keeps it. `troupe
+status`, `logs` and `perform lead` work as they do above.
 
 ## Try it with a model on your own machine
 
@@ -200,10 +232,13 @@ git init
 troupe init --audition --runner ollama
 git add .troupe
 git commit -m 'Add a troupe theatre'
-troupe perform lead
+troupe perform review --direction "Write NOTES.md: what this code is for, in a few lines"
+troupe diff <performance>
+troupe approve <performance>
 ```
 
-Allow the local stage first, as above, if this shell doesn't have it. The model is about 3.4 GB to download. The
+Allow the local stage first, as above, if this shell doesn't have it. The flow runs both actors on the model and
+waits at `reviewer`'s gate, as above. The model is about 3.4 GB to download. Each
 actor names it (`model`), and the [runtime](../stagecraft/runtimes.md) its runs talk to: `ollama`, troupe's built-in
 one for the Ollama on your machine (`http://127.0.0.1:11434`). Point it at an Ollama elsewhere with
 `troupe config set runtimes.ollama.endpoint=<url>` for the theatre, or `TROUPE_RUNTIME_OLLAMA_ENDPOINT` for you alone.
@@ -230,12 +265,15 @@ git init
 troupe init --audition --runner openai
 git add .troupe
 git commit -m 'Add a troupe theatre'
-troupe perform lead
+troupe perform review --direction "Write NOTES.md: what this code is for, in a few lines"
+troupe diff <performance>
+troupe approve <performance>
 ```
 
-Allow the local stage first, as above, if this shell doesn't have it. The actor runs on the built-in `openai` runtime
-with a small, cheap model, and a small budget: a run stops after 10 requests, or once it has used 100,000 tokens. Each
-response is counted whole, so a run can end a little over. A run that stops says which option to raise (`maxTurns`,
+Allow the local stage first, as above, if this shell doesn't have it. The flow waits at `reviewer`'s gate, as
+above. Both actors run on the built-in `openai` runtime with a small, cheap model, and a small budget: a run stops
+after 10 requests, or once it has used 100,000 tokens, and the flow is two runs. Each response is counted whole, so a
+run can end a little over. A run that stops says which option to raise (`maxTurns`,
 `maxTotalTokens`). When you define your own actor on it, start with
 lower limits still, such as `maxTurns` 5 and `maxTotalTokens` 20,000, and raise them once it behaves.
 [Point actors at a service](../stagecraft/runtimes.md) says how to use another model, another key, or another service
@@ -257,12 +295,15 @@ git init
 troupe init --audition --runner anthropic
 git add .troupe
 git commit -m 'Add a troupe theatre'
-troupe perform lead
+troupe perform review --direction "Write NOTES.md: what this code is for, in a few lines"
+troupe diff <performance>
+troupe approve <performance>
 ```
 
-Allow the local stage first, as above, if this shell doesn't have it. The actor runs on the built-in `anthropic`
-runtime, Claude's API, with Claude's cheapest model, `claude-haiku-5-5`, and a small budget: a run stops after 10
-requests, or once it has used 100,000 tokens. A run that stops says which option to raise (`maxTurns`,
+Allow the local stage first, as above, if this shell doesn't have it. The flow waits at `reviewer`'s gate, as
+above. Both actors run on the built-in `anthropic` runtime, Claude's API, with Claude's cheapest model,
+`claude-haiku-5-5`, and a small budget: a run stops after 10 requests, or once it has used 100,000 tokens, and the
+flow is two runs. A run that stops says which option to raise (`maxTurns`,
 `maxTotalTokens`). The same runner reaches a local engine that serves the Messages API, such as LM Studio, through a
 runtime you define: [Point actors at a service](../stagecraft/runtimes.md) says how. The
 [Anthropic runner's README](https://github.com/troupe-run/troupe/blob/main/plugins/runner-anthropic/README.md) lists
@@ -287,12 +328,14 @@ git init
 troupe init --audition --runner mistralrs
 git add .troupe
 git commit -m 'Add a troupe theatre'
-troupe perform lead
+troupe perform review --direction "Write NOTES.md: what this code is for, in a few lines"
+troupe diff <performance>
+troupe approve <performance>
 ```
 
-Allow the local stage first, as above, if this shell doesn't have it. The actor runs on the built-in `mistralrs`
-runtime, which has no endpoint: the model runs in the runner's own process, on this machine. `troupe init --audition`
-warms the engine up before the first run, which on a Mac compiles mistral.rs's GPU code once, in 15 to 20 seconds,
+Allow the local stage first, as above, if this shell doesn't have it. The flow waits at `reviewer`'s gate, as
+above. Both actors run on the built-in `mistralrs` runtime, which has no endpoint: the model runs in the runner's
+own process, on this machine. `troupe init --audition` warms the engine up before the first run, which on a Mac compiles mistral.rs's GPU code once, in 15 to 20 seconds,
 and says if this Python can't run the model. A run stops after 10 requests (`maxTurns`). A small model is less
 reliable at using tools than Claude Code: troupe's effects and audit still decide what a run may change. The
 [mistralrs runner's README](https://github.com/troupe-run/troupe/blob/main/plugins/runner-mistralrs/README.md) lists
@@ -307,25 +350,25 @@ Write the actor's options, which set its budget and the tools it may use besides
 {"allowedTools": ["Read", "Glob", "Grep"], "maxBudgetUsd": 1}
 ```
 
-```markdown title="reviewer.md"
-You are a reviewer. Read the change you're asked about, say what's wrong with it and why, and change nothing but the
+```markdown title="critic.md"
+You are a critic. Read the change you're asked about, say what's wrong with it and why, and change nothing but the
 file you're asked to write.
 ```
 
 Then set all of it in one change, commit, and perform:
 
 ```sh
-troupe config set actors.reviewer.runner=claude-code actors.reviewer.options=@claude.json actors.reviewer.character=@reviewer.md 'actors.reviewer.expect=[]' 'actors.reviewer.effects.write=["REVIEW.md"]'
+troupe config set actors.critic.runner=claude-code actors.critic.options=@claude.json actors.critic.character=@critic.md 'actors.critic.expect=[]' 'actors.critic.effects.write=["REVIEW.md"]'
 git add .troupe
-git commit -m 'Add the reviewer actor'
-troupe perform reviewer --direction "Review the last commit, and write what you found in REVIEW.md"
+git commit -m 'Add the critic actor'
+troupe perform critic --direction "Review the last commit, and write what you found in REVIEW.md"
 ```
 
 `expect` is what a run is for: the paths it must create or change, or `[]` when no file has to, so any direction can
 succeed. `effects` is what a run may change: here, only `REVIEW.md`.
 
 - **What the agent may change is up to its effects.** troupe turns `effects.write` into Claude Code's own permission
-  rules, so the reviewer can write `REVIEW.md` and nothing else. With nothing declared, it may read but not write.
+  rules, so the critic can write `REVIEW.md` and nothing else. With nothing declared, it may read but not write.
   The run reports each tool it was denied, rather than doing nothing silently, and troupe checks afterwards that
   nothing changed outside what's declared ([Effects](../the-company/performances-and-runs.md#effects)).
 - **Every run has a budget:** `maxBudgetUsd`, or USD 5 when it isn't set. Claude Code stops when it's spent.

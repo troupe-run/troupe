@@ -24,22 +24,66 @@
         "$ref": "config.schema.json#/$defs/file"
       }
     },
-    "actor": {
-      "description": "The example actor. Absent: there was no audition.",
+    "actors": {
+      "description": "The example actors, in the example flow's order. Absent: there was no audition.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "runner"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "runner": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          }
+        }
+      }
+    },
+    "flow": {
+      "description": "The example flow: its name, and its steps in order, each with its actor and the approvers its gate tries. Absent: there was no audition.",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "name",
-        "runner"
+        "steps"
       ],
       "properties": {
         "name": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]{0,63}$"
         },
-        "runner": {
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "actor",
+              "approvers"
+            ],
+            "properties": {
+              "actor": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,63}$"
+              },
+              "approvers": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -118,12 +162,12 @@
           }
         },
         {
-          "description": "Perform the example actor with this direction.",
+          "description": "Perform the example flow, named as troupe perform takes it, with this direction.",
           "type": "object",
           "additionalProperties": false,
           "required": [
             "kind",
-            "actor",
+            "name",
             "runner",
             "direction"
           ],
@@ -131,7 +175,7 @@
             "kind": {
               "const": "perform"
             },
-            "actor": {
+            "name": {
               "type": "string",
               "pattern": "^[a-z][a-z0-9-]{0,63}$"
             },

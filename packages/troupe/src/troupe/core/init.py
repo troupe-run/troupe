@@ -1,5 +1,5 @@
-"""troupe init: make a theatre, and with an audition, a working example actor in it (spec: cli,
-config, client-protocol; init-and-audition design D1, D2, D8).
+"""troupe init: make a theatre, and with an audition, working example actors and a flow in it (spec:
+cli, config, client-protocol; init-and-audition design D1, D2, D8; audition-flow design D5).
 
 The session's theatre is the directory to make the theatre in: there is none yet, so no surface can
 find one. Everything is checked before anything is made (design D2): a theatre here or above, a
@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from troupe.core import defaults, interim
-from troupe.core.audition import ACTOR, Audition, audition
+from troupe.core.audition import FLOW, Audition, audition
 from troupe.core.client import messages as m
 from troupe.core.client.dispatch import Method, Send
 from troupe.core.client.session import Session
@@ -52,7 +52,8 @@ def _git_files() -> list[m.FileAction]:
 
 def _steps(session: Session, chosen: Audition) -> list[m.InitStep]:
     """What to do next, as data (design D8): commit, allow the local stage when the session's policy
-    doesn't (a malformed policy value fails here, as it would fail perform), then perform."""
+    doesn't (a malformed policy value fails here, as it would fail perform), then perform the
+    flow."""
     steps: list[m.InitStep] = [m.CommitStep(paths=[THEATRE_DIR])]
     if not read_unenforced_local_stage(session.env).value:
         steps.append(
@@ -61,9 +62,19 @@ def _steps(session: Session, chosen: Audition) -> list[m.InitStep]:
     # The extra a runner comes with is its own name (runner-extras design D1, D8).
     extra = chosen.runner if interim.RUNNERS[chosen.runner].in_extra else None
     steps.append(
-        m.PerformStep(actor=ACTOR, runner=chosen.runner, direction=chosen.direction, extra=extra)
+        m.PerformStep(name=FLOW, runner=chosen.runner, direction=chosen.direction, extra=extra)
     )
     return steps
+
+
+def _named(chosen: Audition) -> tuple[list[m.InitActor], m.InitFlow]:
+    """The actors and the flow an audition defines, as its result names them (design D5)."""
+    actors = [m.InitActor(name=name, runner=chosen.runner) for name in chosen.actors]
+    steps = [
+        m.InitFlowStep(actor=str(step["actor"]), approvers=[str(a) for a in step["approvers"]])
+        for step in chosen.steps
+    ]
+    return actors, m.InitFlow(name=FLOW, steps=steps)
 
 
 async def init(request: m.InitRequest, session: Session, send: Send) -> Message:
@@ -82,14 +93,20 @@ async def init(request: m.InitRequest, session: Session, send: Send) -> Message:
     store = open_event_store(session)
     actor: Actor | None = None if chosen is None else store.identify()
     steps = [] if chosen is None else _steps(session, chosen)
-    named = None if chosen is None else m.InitActor(name=ACTOR, runner=chosen.runner)
+    named = None if chosen is None else _named(chosen)
     if request.rehearse:
         would = _git_files() + [
             m.FileAction(path=f"{THEATRE_DIR}/{path}", action="write", reason=MADE)
             for path in sorted(render(after))
         ]
         return m.InitResult(
-            rehearsed=True, files=would, actor=named, entries=entries, steps=steps, notices=[]
+            rehearsed=True,
+            files=would,
+            actors=None if named is None else named[0],
+            flow=None if named is None else named[1],
+            entries=entries,
+            steps=steps,
+            notices=[],
         )
     # 5. Make the theatre. mkdir refuses a .troupe made since step 1, as theatre.exists does.
     try:
@@ -115,10 +132,12 @@ async def init(request: m.InitRequest, session: Session, send: Send) -> Message:
     if interim.runner(chosen.runner).warm_up:
         send(m.NoticeUpdate(notice=m.NoticeData.of(warming(chosen.runner))))
     warmed = await asyncio.to_thread(warm_up, chosen.runner, directory, session.env)
+    actors, flow = _named(chosen)
     return m.InitResult(
         rehearsed=False,
         files=_git_files() + recorded.files,
-        actor=named,
+        actors=actors,
+        flow=flow,
         change=recorded.change,
         entries=recorded.entries,
         steps=steps,
