@@ -117,7 +117,7 @@ class EventStore:
         store: str = "text",
         env: Mapping[str, str] | None = None,
         clock: Clock = utc_now,
-    ) -> "EventStore":
+    ) -> EventStore:
         """The theatre's event store, with its VCS adapter and store found by name."""
         adapter = load_vcs(vcs, theatre)
         return cls(
@@ -139,7 +139,7 @@ class EventStore:
         actor: Actor | None = None,
         stage: StageLineage | None = None,
         performance: str | None = None,
-    ) -> "Command":
+    ) -> Command:
         """Start a command: resolve the actor (unless given, as for an agent troupe runs or an
         unknown hand edit) and mint its change id. Nothing is written yet. ``stage`` is where the
         run this command records ran, when it records one (design D7); ``performance`` is the
@@ -368,7 +368,7 @@ class Command:
         self.performance = performance
         self.change = new_ulid() if change is None else change
 
-    def acting_as(self, actor: Actor, *, via: Via) -> "Command":
+    def acting_as(self, actor: Actor, *, via: Via) -> Command:
         """This command, recording as another actor through another surface: the same change id,
         cause, reason, stage and performance. A run's own events are the agent's, through the
         runner, though a person's command records them (perform-status-logs design D8)."""
@@ -382,7 +382,7 @@ class Command:
             performance=self.performance,
         )
 
-    def in_performance(self, performance: str) -> "Command":
+    def in_performance(self, performance: str) -> Command:
         """This command, recording events that belong to ``performance``: the same actor, surface,
         reason, stage and change id (performances design D4)."""
         return Command(

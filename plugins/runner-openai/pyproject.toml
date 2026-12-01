@@ -5,7 +5,7 @@ description = "An actor runner for troupe that drives OpenAI's Responses API, or
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-requires-python = ">=3.12,<3.16"
+requires-python = ">=3.14,<3.16"
 # The plugin SDK, for the runner contract's types and the file tools (spec: plugin-sdk), and the openai package,
 # pinned, which sends each request to the Responses API (decision #319; openai-library design D1). A plugin imports
 # nothing else of troupe's. The SDK is bare, like an adapter's dependency on troupe: the bundle pins it (runner-sdk

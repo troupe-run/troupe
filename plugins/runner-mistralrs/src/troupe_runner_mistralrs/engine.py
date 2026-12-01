@@ -48,7 +48,7 @@ def failure(error: BaseException) -> EngineFailure:
     return EngineFailure(f"the engine panicked: {type(error).__name__}: {error}")
 
 
-def _gguf(directory: str, filename: str) -> "mistralrs.Which":
+def _gguf(directory: str, filename: str) -> mistralrs.Which:
     """A GGUF file to load. The library's stub types its variants apart from Which, which takes
     them at run time."""
     return cast(
@@ -57,7 +57,7 @@ def _gguf(directory: str, filename: str) -> "mistralrs.Which":
     )
 
 
-def _runner(spec: LoadSpec) -> "mistralrs.Runner":
+def _runner(spec: LoadSpec) -> mistralrs.Runner:
     which = _gguf(str(spec.model.parent), spec.model.name)
     extra: dict[str, Any] = {}
     if spec.kv_tokens is not None:
@@ -74,7 +74,7 @@ def _runner(spec: LoadSpec) -> "mistralrs.Runner":
         raise failure(error) from None
 
 
-def load(spec: LoadSpec) -> "MistralRs":
+def load(spec: LoadSpec) -> MistralRs:
     """The run's model, loaded. Raises EngineFailure with the engine's own words."""
     return MistralRs(_runner(spec))
 
@@ -100,7 +100,7 @@ def check_platform() -> None:
         del checked
 
 
-def serialised(response: "mistralrs.ChatCompletionResponse") -> dict[str, Any]:
+def serialised(response: mistralrs.ChatCompletionResponse) -> dict[str, Any]:
     """The response as the library returned it, for the transcript: its id, model, choices (each
     message's content, reasoning and tool calls, and the finish reason) and usage's token counts.
     Usage's timings are left out (design D9)."""
@@ -139,7 +139,7 @@ def serialised(response: "mistralrs.ChatCompletionResponse") -> dict[str, Any]:
     }
 
 
-def answer_of(response: "mistralrs.ChatCompletionResponse") -> Answer:
+def answer_of(response: mistralrs.ChatCompletionResponse) -> Answer:
     """The runner's view of a response: its first choice, and the token counts."""
     choice = response.choices[0]
     message = choice.message
@@ -160,7 +160,7 @@ def answer_of(response: "mistralrs.ChatCompletionResponse") -> Answer:
 class MistralRs:
     """A model loaded by mistral.rs."""
 
-    def __init__(self, runner: "mistralrs.Runner") -> None:
+    def __init__(self, runner: mistralrs.Runner) -> None:
         self._runner = runner
 
     @property

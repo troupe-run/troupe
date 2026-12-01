@@ -230,7 +230,7 @@ class Mapper:
             text = line.decode("utf-8")
             record, replaced = p.unicode_text_counted(loads_strict(text))
             self._replaced += replaced
-        except (UnicodeDecodeError, NotJsonError):
+        except UnicodeDecodeError, NotJsonError:
             record = None
         if not isinstance(record, dict):
             events = [_log("warning", "Claude Code wrote a line that isn't a JSON object")]

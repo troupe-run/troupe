@@ -75,7 +75,7 @@ class _Entry:
     notice: dict[str, Any] | None = None
     clones: tuple[str, ...] | None = None
     """The clone mechanisms of a worktree run's made worktree."""
-    done: "asyncio.Future[str | None] | None" = None
+    done: asyncio.Future[str | None] | None = None
 
 
 def _settle(entry: _Entry, at: str | None, error: BaseException | None = None) -> None:
@@ -127,7 +127,7 @@ class _Recorder:
         self,
         performance_id: str,
         run_id: str,
-        what: "_What",
+        what: _What,
         store: EventStore,
         person: Command,
         agent: Command,

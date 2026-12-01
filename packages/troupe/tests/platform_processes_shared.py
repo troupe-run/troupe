@@ -27,8 +27,8 @@ def _not_exited(pid: int) -> typing.NoReturn:
 
 
 # Each _exit_of watches one child's exit at the OS level, without the seam under test, and yields
-# a wait that returns the exit status the OS recorded, or None where asyncio's watcher has already
-# taken it. Nothing in it yields to the event loop, so asyncio can't record the exit meanwhile.
+# a wait that returns the exit status the OS recorded. Nothing in it yields to the event loop, so
+# asyncio can't record the exit meanwhile.
 if sys.platform == "win32":
     import ctypes
     from ctypes import wintypes
@@ -51,7 +51,7 @@ if sys.platform == "win32":
         _precondition(f"{doing} failed: {ctypes.WinError(ctypes.get_last_error())}")
 
     @contextlib.contextmanager
-    def _exit_of(pid: int) -> Iterator[Callable[[], int | None]]:
+    def _exit_of(pid: int) -> Iterator[Callable[[], int]]:
         """A handle opened now, while the child runs, pins that process, so a reused pid can't
         stand in for it. Waiting on it is one answer: exited, or not within the bound."""
         handle = _kernel32.OpenProcess(
@@ -60,7 +60,7 @@ if sys.platform == "win32":
         if not handle:
             _windows_error(f"opening the child ({pid}) to watch its exit")
 
-        def wait() -> int | None:
+        def wait() -> int:
             waited = _kernel32.WaitForSingleObject(handle, int(EXIT_BOUND_SECONDS * 1000))
             if waited == _WAIT_TIMEOUT:
                 _not_exited(pid)
@@ -76,57 +76,32 @@ if sys.platform == "win32":
         finally:
             _kernel32.CloseHandle(handle)
 
-elif hasattr(os, "waitid"):
-    # Chosen by what os offers, not the platform: who reaps the child depends on the Python
-    # version (python-3-14-3-15 design D2). Linux's pidfd watcher, and the threaded watcher on
-    # macOS from 3.14, reap on the loop, so a blocked loop leaves a zombie whose status waitid
-    # reads. On macOS 3.13 the watcher thread reaps, and waitid says so with ChildProcessError.
+else:
+    # Linux's pidfd watcher, and the threaded watcher on macOS (from Python 3.14), reap on the
+    # loop, so a blocked loop leaves a zombie whose status waitid reads (python-3-14-3-15 design
+    # D2).
 
     class _Waited(typing.Protocol):
         si_code: int
         si_status: int
 
-    # typeshed declares waitid for Linux only, but macOS has it from Python 3.13.
+    # typeshed declares waitid for Linux only, but macOS has it too.
     _waitid = typing.cast(
         Callable[[int, int, int], _Waited | None],
         getattr(os, "waitid"),  # noqa: B009
     )
 
     @contextlib.contextmanager
-    def _exit_of(pid: int) -> Iterator[Callable[[], int | None]]:
+    def _exit_of(pid: int) -> Iterator[Callable[[], int]]:
         """waitid without reaping, polled to the bound: the status is there to read until the
-        loop reaps, unless a watcher thread already has."""
+        loop reaps."""
 
-        def wait() -> int | None:
+        def wait() -> int:
             deadline = time.monotonic() + EXIT_BOUND_SECONDS
             while True:
-                try:
-                    seen = _waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT | os.WNOHANG)
-                except ChildProcessError:
-                    return None  # a watcher thread reaped it, which only an exit allows
+                seen = _waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT | os.WNOHANG)
                 if seen is not None:
                     return seen.si_status if seen.si_code == os.CLD_EXITED else -seen.si_status
-                if time.monotonic() >= deadline:
-                    _not_exited(pid)
-                time.sleep(0.01)
-
-        yield wait
-
-else:
-    # No waitid: macOS on 3.12, where asyncio's watcher thread reaps the child itself.
-
-    @contextlib.contextmanager
-    def _exit_of(pid: int) -> Iterator[Callable[[], int | None]]:
-        """asyncio's watcher thread reaps the child but can only schedule its returncode on the
-        blocked loop, so the pid disappearing proves the exit. The status went to asyncio."""
-
-        def wait() -> int | None:
-            deadline = time.monotonic() + EXIT_BOUND_SECONDS
-            while True:
-                try:
-                    os.kill(pid, 0)
-                except ProcessLookupError:
-                    return None
                 if time.monotonic() >= deadline:
                     _not_exited(pid)
                 time.sleep(0.01)

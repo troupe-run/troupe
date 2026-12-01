@@ -89,7 +89,7 @@ def _crlf(text: str) -> bool:
     return first > 0 and text[first - 1] == "\r"
 
 
-def _compose(text: str) -> "MappingNode":
+def _compose(text: str) -> MappingNode:
     from ruamel.yaml.nodes import MappingNode
 
     node = _composer().compose(text)
@@ -99,7 +99,7 @@ def _compose(text: str) -> "MappingNode":
 
 
 @cache
-def _composer() -> "YAML":
+def _composer() -> YAML:
     from ruamel.yaml import YAML
 
     return YAML(typ="rt")
@@ -115,7 +115,7 @@ def _line_end(text: str, index: int) -> int:
     return len(text) if found < 0 else found + 1
 
 
-def _end(text: str, node: "Node") -> int:
+def _end(text: str, node: Node) -> int:
     """Where ``node``'s own text ends, leaving out the blank lines and comments a block node's
     end mark takes in after it."""
     from ruamel.yaml.nodes import MappingNode, SequenceNode
@@ -172,7 +172,7 @@ def _flow_value(value: object) -> str | None:
 
 def _mapping(
     text: str,
-    node: "MappingNode",
+    node: MappingNode,
     current: Mapping[str, Any],
     wanted: Mapping[str, Any],
     order: Sequence[str] | None,
@@ -202,8 +202,8 @@ def _mapping(
 
 def _changed(
     text: str,
-    key: "Node",
-    value: "Node",
+    key: Node,
+    value: Node,
     old: object,
     new: object,
     crlf: bool,
@@ -235,7 +235,7 @@ def _inserts(
     entries: Sequence[tuple[str, Any, Any]],
     missing: Sequence[str],
     wanted: Mapping[str, Any],
-    rank: "Callable[[str], int]",
+    rank: Callable[[str], int],
     column: int,
     crlf: bool,
     splices: list[Splice],
@@ -255,7 +255,7 @@ def _inserts(
         splices.append((at, at, lead + "".join(blocks)))
 
 
-def _ranks(order: Sequence[str] | None, names: Sequence[str]) -> "Callable[[str], int]":
+def _ranks(order: Sequence[str] | None, names: Sequence[str]) -> Callable[[str], int]:
     """A sort key for keys in ``order``, or in sorted order when it's None. A key the order
     doesn't name goes last."""
     listed = list(order) if order is not None else sorted(names)

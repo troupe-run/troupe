@@ -151,7 +151,7 @@ def invalid(
 
 
 @cache
-def _yaml() -> "YAML":
+def _yaml() -> YAML:
     from ruamel.yaml import YAML
 
     yaml = YAML(typ="safe", pure=True)
@@ -233,7 +233,7 @@ def _yaml_values(path: str, text: str, group: tuple[str, str]) -> dict[str, Any]
     return loaded
 
 
-def _check_events(path: str, yaml: "YAML", text: str) -> None:
+def _check_events(path: str, yaml: YAML, text: str) -> None:
     """Refuse YAML that could be read in more than one way: anchors, aliases, explicit tags and
     merge keys. Config is plain values, so each file has one reading."""
     from ruamel.yaml.events import (

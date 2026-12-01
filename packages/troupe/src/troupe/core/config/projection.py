@@ -95,7 +95,7 @@ _STRING = "tag:yaml.org,2002:str"
 
 
 @cache
-def _yaml_1_1() -> "VersionedResolver":
+def _yaml_1_1() -> VersionedResolver:
     from ruamel.yaml.resolver import VersionedResolver
 
     return VersionedResolver(version=(1, 1))
@@ -109,7 +109,7 @@ def file_hash(data: bytes) -> str:
 # Rendering.
 
 
-def _represent_string(representer: "RoundTripRepresenter", value: str) -> Any:  # noqa: ANN401
+def _represent_string(representer: RoundTripRepresenter, value: str) -> Any:  # noqa: ANN401
     from ruamel.yaml.nodes import ScalarNode
 
     # Every string reads back the same in every editor, not only under YAML 1.2: one holding a
@@ -124,7 +124,7 @@ def _represent_string(representer: "RoundTripRepresenter", value: str) -> Any:  
     return representer.represent_scalar(_STRING, value, style=style)
 
 
-def _represent_float(representer: "RoundTripRepresenter", value: float) -> Any:  # noqa: ANN401
+def _represent_float(representer: RoundTripRepresenter, value: float) -> Any:  # noqa: ANN401
     # Python's shortest round-trip form, with a dot in the mantissa, since a YAML 1.1 float needs
     # one (1e-05 would read back as a string there). Config never holds NaN or Infinity.
     text = repr(value)
@@ -134,7 +134,7 @@ def _represent_float(representer: "RoundTripRepresenter", value: float) -> Any: 
     return representer.represent_scalar("tag:yaml.org,2002:float", mantissa + exponent + power)
 
 
-def _yaml() -> "YAML":
+def _yaml() -> YAML:
     from ruamel.yaml import YAML
 
     yaml = YAML(typ="rt")
@@ -610,7 +610,7 @@ class Flushed:
     actions: tuple[Action, ...]
     kept: dict[str, str] = field(default_factory=dict)
     """Each file forced past, and the artifact its bytes were kept under."""
-    resolved: "Resolved" = field(default_factory=lambda: Resolved({}))
+    resolved: Resolved = field(default_factory=lambda: Resolved({}))
     """What marking each file git left unmerged resolved did, or would do."""
 
     def notices(self) -> list[Notice]:

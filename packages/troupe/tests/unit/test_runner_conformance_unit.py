@@ -84,7 +84,7 @@ def _refusal(id_: object, code: str, problem: str) -> dict[str, object]:
 class _Input:
     """The child's standard input: each line written is a request the runner answers."""
 
-    def __init__(self, child: "Child") -> None:
+    def __init__(self, child: Child) -> None:
         self.child = child
 
     def write(self, line: bytes) -> None:

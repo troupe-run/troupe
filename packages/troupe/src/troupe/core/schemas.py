@@ -93,7 +93,7 @@ def plugin_schema(package: str, name: str) -> dict[str, Any]:
     return _load(path)
 
 
-def registry(*plugins: str) -> "Registry[Any]":
+def registry(*plugins: str) -> Registry[Any]:
     """Every schema troupe carries, and each named plugin's, by ``$id``."""
     from referencing import Registry, Resource
     from referencing.jsonschema import DRAFT202012
@@ -105,7 +105,7 @@ def registry(*plugins: str) -> "Registry[Any]":
     )
 
 
-def validator(uri: str, *plugins: str) -> "jsonschema.Draft202012Validator":
+def validator(uri: str, *plugins: str) -> jsonschema.Draft202012Validator:
     """A validator for the schema at ``uri`` (an ``$id``, optionally with a fragment), which may
     refer to any schema troupe carries or the named plugins publish."""
     import jsonschema

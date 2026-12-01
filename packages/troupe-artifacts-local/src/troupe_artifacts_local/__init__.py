@@ -58,7 +58,7 @@ class LocalArtifactStore:
         digest = digest_of(ref)
         return self.root / "sha256" / digest[:2] / digest
 
-    def open_writer(self) -> "LocalArtifactWriter":
+    def open_writer(self) -> LocalArtifactWriter:
         self._prepare()
         return LocalArtifactWriter(self)
 

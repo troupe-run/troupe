@@ -137,7 +137,7 @@ class FlowState:
     ends: tuple[Mapping[str, Any], ...] = ()
     """Every end of a performance ended differently on more than one branch, as status shows
     them (outcome, at, branch, file)."""
-    lines: tuple["FlowState", ...] = ()
+    lines: tuple[FlowState, ...] = ()
     """A split performance's branches, each folded alone from its line of the chain (#553
     review r8): what each left, read as that branch alone reads it."""
     forked: frozenset[str] = frozenset()

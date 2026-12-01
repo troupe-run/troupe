@@ -340,7 +340,7 @@ class NoticeData(Message):
     details: dict[str, object] | None = json_field("details", default=None)
 
     @classmethod
-    def of(cls, notice: Notice) -> "NoticeData":
+    def of(cls, notice: Notice) -> NoticeData:
         return cls.from_data(notice.to_data())
 
     def to_notice(self) -> Notice:
@@ -643,7 +643,7 @@ class Rehearsal(Message):
     """None for a run in the theatre, which has no gate."""
     flow: str | None = json_field("flow", default=None, pattern=ACTOR_NAME)
     """The flow that would be performed; None for an actor."""
-    steps: list["Rehearsal"] | None = json_field("steps", default=None, min_items=1)
+    steps: list[Rehearsal] | None = json_field("steps", default=None, min_items=1)
     """Each of a flow's steps as its run would start (spec: flows, "Performing a flow runs its
     steps in order"); None for an actor. The fields above are the first step's."""
 
@@ -660,7 +660,7 @@ class PerformResult(Message):
     """The run as recorded, or, for a rehearsal, what would run: exactly one."""
 
     run: RunSummary | None = json_field("run", default=None)
-    performance: "PerformanceSummary | None" = json_field("performance", default=None)
+    performance: PerformanceSummary | None = json_field("performance", default=None)
     """The run's performance, as status summarises it; None for a rehearsal."""
     rehearsal: Rehearsal | None = json_field("rehearsal", default=None)
 

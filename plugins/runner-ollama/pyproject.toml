@@ -5,7 +5,7 @@ description = "An actor runner for troupe that drives a model served by Ollama, 
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-requires-python = ">=3.12,<3.16"
+requires-python = ">=3.14,<3.16"
 # The plugin SDK, for the runner contract's types and the tools (spec: plugin-sdk, ollama-runner), and httpx2 with its
 # transport layer httpcore2, pinned, which carry each request to Ollama (decision #319; #332; ollama-library design
 # D1, D2). httpx2 rather than the ollama package, whose API can't send what the spec needs, and rather than httpx, so

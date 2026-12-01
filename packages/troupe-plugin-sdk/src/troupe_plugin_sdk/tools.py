@@ -206,7 +206,7 @@ def _summary(raw: Mapping[str, object] | str) -> str:
         return raw
     try:
         return json.dumps(raw, ensure_ascii=False, separators=(",", ":"))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return repr(raw)
 
 
@@ -267,7 +267,7 @@ class Tools:
     run's scratch directory. It's the SDK's ``checked`` way of applying a declaration: each call
     is checked against it before it's carried out."""
 
-    mode: "Mode" = "checked"
+    mode: Mode = "checked"
 
     def __init__(
         self,
@@ -291,14 +291,12 @@ class Tools:
         }
 
     @classmethod
-    def for_declaration(
-        cls, declaration: "Declaration", limits: ToolLimits | None = None
-    ) -> "Tools":
+    def for_declaration(cls, declaration: Declaration, limits: ToolLimits | None = None) -> Tools:
         """The tools for a run's declaration: its workspace, effects and scratch directory."""
         scratch = None if declaration.scratch is None else Path(declaration.scratch)
         return cls(Path(declaration.workspace), declaration.effects, limits, scratch)
 
-    def translate(self, declaration: "Declaration") -> "Tools":
+    def translate(self, declaration: Declaration) -> Tools:
         """The ``EffectsTranslation`` form: the tools that check each call against
         ``declaration``."""
         return Tools.for_declaration(declaration, self.limits)

@@ -1,6 +1,6 @@
 """Every install command the docs give is the one the install check runs (spec: installation;
-install-with-uv design D3), and the README names the Python versions troupe supports. (The install
-page's are checked by core's test_the_install_page_gives_the_python_versions_troupe_declares.)
+install-with-uv design D3). The Python versions the pages name are checked with every other place
+that names them, by python_versions.py (python-current-minus-one design D2).
 
 A command may name the bundle's release tag only at the version the release manifest gives it, and
 only between release-please's markers in the pages each release updates, so every release moves it
@@ -21,15 +21,12 @@ import pytest
 from conftest import REPO
 
 import install_check
-import python_versions
 import release_config
 
 pytestmark = pytest.mark.docs  # reads docs/ (scripts/check-paths.toml)
 
 INSTALL_PAGES = release_config.TAGGED_PAGES
 """The pages that say how to install troupe: each release moves the tag their command names."""
-PYTHON_PAGE = "README.md"
-"""The install page checked here for the Python versions: core's tests check the user docs' one."""
 OTHER_PAGES = ("packages/troupe-run/README.md",)
 BUNDLE_PYPROJECT = "packages/troupe-run/pyproject.toml"
 EXTRAS_PAGE = "docs/opening-night/install.md"
@@ -213,23 +210,16 @@ def problems(root: Path) -> list[str]:
             f"but troupe-run has {release_config.listed(have)}: {', '.join(fixes)}, under its "
             "| Extra | header."
         )
-    versions = python_versions.supported(root)
-    needs = f"Python {versions[0]} to {versions[-1]}"
     for page in INSTALL_PAGES:
         text = (root / page).read_text(encoding="utf-8")
         if not any(COMMAND in line and "troupe-run[" not in line for line in text.splitlines()):
             found.append(f"{page} doesn't give the install command: give {suggested(page)!r}.")
-    if needs not in (root / PYTHON_PAGE).read_text(encoding="utf-8"):
-        found.append(
-            f"{PYTHON_PAGE} doesn't say troupe needs {needs}, the versions the root "
-            "pyproject.toml's requires-python allows: say it in those words."
-        )
     return found
 
 
 @pytest.fixture
 def copy(tmp_path: Path) -> Path:
-    """The pages, the root pyproject.toml the Python bound is read from, and the release files."""
+    """The pages, the root pyproject.toml and the release files."""
     shutil.copy(REPO / "pyproject.toml", tmp_path / "pyproject.toml")
     shutil.copy(REPO / release_config.MANIFEST, tmp_path / release_config.MANIFEST)
     shutil.copy(REPO / release_config.CONFIG, tmp_path / release_config.CONFIG)
@@ -323,19 +313,6 @@ def test_a_command_on_any_docs_page_is_checked(copy: Path) -> None:
         file.write(f"\n{bad}\n")
     [problem] = problems(copy)
     assert problem.startswith(f"{page}:{line_of(copy, page, bad)} gives the install command as")
-
-
-def test_a_readme_without_the_python_versions_is_named(copy: Path) -> None:
-    page = PYTHON_PAGE
-    versions = python_versions.supported(REPO)
-    needs = f"Python {versions[0]} to {versions[-1]}"
-    text = (copy / page).read_text(encoding="utf-8")
-    assert needs in text, f"{page} no longer says {needs!r}: update the case"
-    (copy / page).write_text(text.replace(needs, "a recent Python"), encoding="utf-8")
-    assert problems(copy) == [
-        f"{page} doesn't say troupe needs {needs}, the versions the root "
-        "pyproject.toml's requires-python allows: say it in those words."
-    ]
 
 
 def test_main_on_the_readme_after_a_release_is_named_with_the_tag_command(copy: Path) -> None:

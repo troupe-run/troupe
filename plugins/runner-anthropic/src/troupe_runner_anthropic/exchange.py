@@ -134,7 +134,7 @@ def retry_after(headers: Mapping[str, str], now: float | None = None) -> float |
     except ValueError:
         try:
             when = email.utils.parsedate_to_datetime(value)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return None
         seconds = when.timestamp() - (time.time() if now is None else now)
     if not math.isfinite(seconds):

@@ -5,7 +5,7 @@
 
 Usage: uv run scripts/on.py VERSION COMMAND...
 
-For example, `uv run scripts/on.py 3.13 scripts/check.py`. Each version gets its own environment
+For example, `uv run scripts/on.py 3.15 scripts/check.py`. Each version gets its own environment
 in .venvs/VERSION, so switching versions rebuilds nothing, and two terminals on different versions
 don't clash. A version outside the root's requires-python is refused before uv runs
 (python-version-bounds design D5).
@@ -72,8 +72,8 @@ def main(argv: Sequence[str], run: Runner = _subprocess) -> int:
         print(
             f"on: Python {version} isn't supported: requires-python "
             f'"{python_versions.bound(ROOT)}" in {python_versions.PYPROJECT} supports '
-            f"{_listed(supported)}. Run on one of those, or widen the bound and CI's matrix "
-            "together.",
+            f"{_listed(supported)}, the current CPython release and the one before it "
+            f"({python_versions.RULE}). Run on one of those.",
             file=sys.stderr,
         )
         return 2

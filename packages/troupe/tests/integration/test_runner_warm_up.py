@@ -106,8 +106,8 @@ def test_the_warm_up_gets_the_runners_environment_and_no_more(
 def test_the_real_mistralrs_runners_warm_up_answers_in_one_line(tmp_path: Path) -> None:
     notices = warm_up("mistralrs", tmp_path, {})
     if sys.platform == "darwin":
-        # Under a Python whose build the engine's Metal kernels don't compile under (python.org's
-        # 3.12, as on CI's macOS 3.12 leg), the warm-up says so, with the runner's own refusal.
+        # Under a Python whose build the engine's Metal kernels don't compile under (Homebrew's on
+        # macOS 27), the warm-up says so, with the runner's own refusal.
         (notice,) = notices
         if notice.code == "runner.warm-up-failed":
             assert notice.details["code"] == "mistralrs.unsupported-python", notice.problem

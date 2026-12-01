@@ -472,7 +472,7 @@ def _converts(
 ) -> bool:
     try:
         converted = value if convert is None else convert(value)
-    except (argparse.ArgumentTypeError, TypeError, ValueError):
+    except argparse.ArgumentTypeError, TypeError, ValueError:
         return False
     return choices is None or converted in choices
 

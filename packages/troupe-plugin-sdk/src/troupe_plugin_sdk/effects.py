@@ -10,7 +10,7 @@ A pattern has one language, shared with the ``Glob`` tool: ``*`` matches any cha
 part of a path, ``?`` matches one character, and ``**``, as a whole part, matches any number of
 whole parts. Anything else matches itself. Matching is case-sensitive on every platform, so on a
 case-insensitive filesystem it refuses more, never less. ``fnmatch`` lets ``*`` cross ``/``, and
-``PurePath.full_match`` needs Python 3.13, so the matcher is the SDK's own.
+``PurePath.full_match`` matches case-insensitively on Windows, so the matcher is the SDK's own.
 """
 
 import re

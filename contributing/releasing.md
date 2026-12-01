@@ -70,6 +70,25 @@ back. There's no lenient "absent: recorded before this change" form. The owner d
 [#296](https://github.com/troupe-run/troupe/issues/296) that schemas aren't made flexible for records that don't
 exist. The rule may get firmer as 1.0 nears.
 
+### Supported Python versions
+
+**troupe supports the current CPython release and the one before it ("current − 1")**: today 3.14 and 3.15. Each
+October, when a new CPython releases, one change adds it and drops the oldest, everywhere at once: the
+`requires-python` bound in every `pyproject.toml`, CI's and the release install check's matrices, `.python-version`,
+ruff's and mypy's targets, the config models' generator (`scripts/generate_models.py`), every workflow step pinned to one version, the flake hunt's Dockerfile, the README and the
+install page. `scripts/python_versions.py`, run by `scripts/check.py`, fails if any of them disagrees with the root's
+bound, or if the bound allows anything but two versions. Before 1.0, dropping a version is a plain breaking change
+(`feat!:`), so every component releases a new minor version.
+
+Users don't need either version installed: `uv tool install` downloads a supported Python. Two versions rather than
+one, because a fresh x.0 has early bugs, and current − 1 is the fallback. The owner decided this on 2026-12-01
+([troupe#593](https://github.com/troupe-run/troupe/issues/593)).
+
+Two kinds of Python file in `scripts/` aren't troupe, and stay 3.12-compatible: the files delivered from
+troupe-run/infrastructure (`.github/guard-delivery.json`), and the scripts CI runs with the runner's own `python3`
+before uv is set up (Ubuntu's 3.12), with what they import. Ruff targets 3.12 for them (`per-file-target-version` in
+`pyproject.toml`), and the check fails when that list isn't exactly those files.
+
 ### The protocol version troupe ships
 
 The troupe package carries a copy of `protocol/schemas/` (`packages/troupe/src/troupe/protocol/`), and records which

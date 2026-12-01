@@ -55,7 +55,7 @@ class Refusal:
         )
 
     @staticmethod
-    def of(error: TroupeError) -> "Refusal":
+    def of(error: TroupeError) -> Refusal:
         return Refusal(error.code, error.problem, error.fix, dict(error.details), error.path)
 
 

@@ -170,7 +170,7 @@ def _held(lease: Path) -> m.State:
         try:
             with locks.hold(lease, timeout=0, announce_after=0):
                 return "interrupted"
-        except (LockTimeoutError, LockAlreadyHeldError):
+        except LockTimeoutError, LockAlreadyHeldError:
             if (lease / PERFORM_PID_FILE).exists() or time.monotonic() >= deadline:
                 return "interrupted" if _holder_has_ended(lease) else "running"
             # Held with no pid yet: another reader's probe, which lets go at once, or a holder
@@ -203,7 +203,7 @@ def _holder_has_ended(lease: Path) -> bool:
         return False
     try:
         return not processes.is_running(int(found[1]))
-    except (ValueError, ProcessStateUnknownError):
+    except ValueError, ProcessStateUnknownError:
         return False
 
 
@@ -609,7 +609,7 @@ def _settle_by(
 
 
 def _summary(
-    view: RunView, theatre: Path, notices: list[Notice], names: "Names | None" = None
+    view: RunView, theatre: Path, notices: list[Notice], names: Names | None = None
 ) -> m.RunSummary:
     state = run_state(view, theatre)
     notice = state_notice(view.run_id, state)
@@ -619,7 +619,7 @@ def _summary(
     return _with_name_now(summary, view, names)
 
 
-def _names(store: EventStore) -> "Names | None":
+def _names(store: EventStore) -> Names | None:
     """What each actor name at a config version is called now (config-mv design D4). None when
     config's stream can't be read: status and logs read runs, so they still show them, without
     the name now, and every command that uses config says what's wrong with it."""
@@ -631,7 +631,7 @@ def _names(store: EventStore) -> "Names | None":
         return None
 
 
-def _with_name_now(summary: m.RunSummary, view: RunView, names: "Names | None") -> m.RunSummary:
+def _with_name_now(summary: m.RunSummary, view: RunView, names: Names | None) -> m.RunSummary:
     """``summary`` with ``actorNow`` when the run's actor was renamed since: the entity its name
     meant at the run's config version, under the name it has now."""
     from troupe.core.config.kinds import ACTORS

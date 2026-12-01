@@ -153,7 +153,7 @@ class Harness:
 
             flush(self.repo.path, read_config(store).config, {})
 
-    def perform(self, request: dict[str, Any]) -> "Performed":
+    def perform(self, request: dict[str, Any]) -> Performed:
         """Configure the actor, then perform it: the run, as perform's result names it."""
         self.configure(request)
         asked = {k: request[k] for k in ("actor", "direction", "rehearse") if k in request}

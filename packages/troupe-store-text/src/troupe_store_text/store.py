@@ -1106,7 +1106,7 @@ def _subscription_polling(store: TextStore, reason: str, detail: str) -> Notice:
     )
 
 
-_stores: "weakref.WeakValueDictionary[tuple[str, str], TextStore]" = weakref.WeakValueDictionary()
+_stores: weakref.WeakValueDictionary[tuple[str, str], TextStore] = weakref.WeakValueDictionary()
 _stores_guard = threading.Lock()
 
 

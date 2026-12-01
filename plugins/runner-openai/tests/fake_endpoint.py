@@ -102,8 +102,8 @@ class _State:
 
 def pause(seconds: float) -> None:
     """Wait until ``seconds`` have passed on time.monotonic, the clock the tests measure with. A
-    bare sleep can end up to one of its ticks early by that clock: about 15.6 ms on Windows with
-    Python 3.12 (#352)."""
+    bare sleep can end up to one of the clock's ticks early by it, wherever the clock is coarser
+    than the sleep's timer (#352)."""
     deadline = time.monotonic() + seconds
     while (left := deadline - time.monotonic()) > 0:
         time.sleep(left)
@@ -241,7 +241,7 @@ class FakeEndpoint:
         """Whether a held or streaming response saw the client close within ``timeout``."""
         return self._state.closed_by_client.wait(timeout)
 
-    def __enter__(self) -> "FakeEndpoint":
+    def __enter__(self) -> FakeEndpoint:
         self._thread.start()
         return self
 

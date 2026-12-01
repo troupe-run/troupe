@@ -37,29 +37,40 @@ removed, so one file lists every place that names versions, and one test can mov
 "3.14 to 3.15": it reads correctly for two versions and needs no doc rewording next year.
 
 The agreement test (`test_each_place_moved_alone_is_named`) is parametrized over every place: the root bound, a
-member's bound, each matrix, the coverage leg, a single-version workflow pin, `.python-version`, ruff, mypy, the
-README and the install page. Each case edits that one place in a copy of the real files and asserts the check names
+member's bound, each matrix, the coverage leg, a single-version workflow pin, the flake hunt's Dockerfile,
+`.python-version`, ruff, mypy, the config models' generator (`scripts/generate_models.py`'s
+`--target-python-version`, which found 3.12 too and now drops `from __future__ import annotations` from
+`models.py`), the README and the install page. Each case edits that one place in a copy of the real files and asserts the check names
 that file. Changing the bound alone is covered by the same test (every other place then disagrees).
 
 ### D3. Single-version workflow pins must be supported
 
-Every `python-version: "3.X"` in `.github/workflows/*.yml`, and every `python: "3.X"` in a matrix's `include`, must be
-a supported version. "Supported", not "the highest": the coverage leg and the mutation job choose the highest today
+Every `python-version: "3.X"` in `.github/workflows/*.yml`, every `python: "3.X"` in a matrix's `include`, and the
+flake hunt's Dockerfile's `ARG PY=` default must be a supported version. "Supported", not "the highest": the coverage leg and the mutation job choose the highest today
 for their own reasons (quality-gates design D3), and the spec shouldn't take that choice from them. A
 `python-version: ${{ ... }}` expression isn't a literal and is skipped.
 
-### D4. Scripts the runner's own python3 runs stay 3.12-compatible
+### D4. Python that isn't troupe stays 3.12-compatible
 
-Several scripts run as `python3 scripts/<name>.py` on `ubuntu-latest` (Ubuntu 24.04, Python 3.12) before uv is set
-up: `queue_passed`, `check_range`, `check_result`, `mutation_pr`, `mutation_run`, `release_check_report`,
-`release_notes`, `release_tags` and the modules they import. They're CI tooling, not troupe, so troupe's support
-range doesn't apply to them. Ruff's `per-file-target-version` keeps them at `py312`, so pyupgrade never rewrites them
-into 3.14-only syntax and ruff reports 3.13+ syntax there. mypy has one `python_version` for the run, so a 3.13+
-standard-library call in them would not be caught; that gap is named in the files' docstrings, which already say
-"Python 3.12+".
+Two kinds of Python file in `scripts/` aren't troupe, so troupe's support range doesn't apply to them:
 
-*Alternative:* run them with `uv run` after setup-uv. Rejected here: it adds setup steps to jobs that run before
-anything is installed, for a risk no change has hit.
+- **The files delivered from troupe-run/infrastructure** (`.github/guard-delivery.json`: `guard.py`,
+  `quality_gates.py`, the `mutation_*.py` files...). Infrastructure targets 3.12, and a delivered file must stay
+  byte-for-byte what it delivers. Ruff's formatter at `py314` rewrites `except (A, B):` as `except A, B:` (PEP 758),
+  which would change them.
+- **The scripts CI runs with the runner's own `python3`** before uv is set up (Ubuntu 24.04's 3.12): `queue_passed`,
+  `check_range`, `check_result`, `release_check_report`, `release_notes`, `release_tags`, and the scripts' own
+  modules they import.
+
+Ruff's `per-file-target-version` keeps them at `py312`, so neither the linter's pyupgrade nor the formatter rewrites
+them into 3.14-only syntax. The list isn't hand-kept: `python_versions.old_target_files()` derives it from the
+delivery manifest, every `python3 ….py` in a workflow and those scripts' imports, transitively, and the check fails
+when `pyproject.toml`'s list differs in either direction. mypy has one `python_version` per run, so a 3.13+
+standard-library call in those files isn't caught; for the delivered files, infrastructure's own CI checks them on
+3.12.
+
+*Alternative:* run the runner-`python3` scripts with `uv run` after setup-uv. Rejected here: it adds setup steps to
+jobs that run before anything is installed, for a risk no change has hit.
 
 ### D5. The lock is re-resolved for the range only
 

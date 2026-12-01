@@ -51,7 +51,7 @@ class Declaration:
     scratch: PurePath | None = None
 
     @classmethod
-    def from_run_start(cls, params: RunStartParams) -> "Declaration":
+    def from_run_start(cls, params: RunStartParams) -> Declaration:
         """The declaration a ``run/start`` carries. Raises ProtocolError naming the effect and the
         pattern when one is malformed."""
         declared = params.effects

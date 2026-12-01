@@ -39,7 +39,7 @@ def test_every_line_on_standard_output_is_a_contract_message_with_the_real_engin
 
 def _refused_python(answer: dict[str, object]) -> bool:
     """Whether run/start was refused because the engine can't compile its Metal kernels under
-    this Python, as it is on CI's macOS leg with python.org's 3.12 (design D4). Only on macOS."""
+    this Python, as under Homebrew's Pythons on macOS 27 (design D4). Only on macOS."""
     error = answer.get("error")
     if not isinstance(error, dict):
         return False

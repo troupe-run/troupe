@@ -114,7 +114,7 @@ class SharedState:
     config: Mapping[str, str] = field(default_factory=dict)
     hooks: Mapping[str, str] = field(default_factory=dict)
 
-    def compare(self, after: "SharedState") -> SharedChanges:
+    def compare(self, after: SharedState) -> SharedChanges:
         return SharedChanges(
             refs=_compare(self.refs, after.refs),
             config=_compare(self.config, after.config),

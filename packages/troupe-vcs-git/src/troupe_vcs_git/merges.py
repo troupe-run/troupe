@@ -84,7 +84,7 @@ def _tree(data: bytes) -> dict[str, str]:
 class Merges:
     """Merge sides, read through one adapter's git."""
 
-    def __init__(self, adapter: "GitAdapter") -> None:
+    def __init__(self, adapter: GitAdapter) -> None:
         self.adapter = adapter
 
     def under(self, directory: str) -> dict[str, MergeSides]:

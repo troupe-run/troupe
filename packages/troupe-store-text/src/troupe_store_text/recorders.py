@@ -93,7 +93,7 @@ class TextApplicationRecorder(TextAggregateRecorder, ApplicationRecorder):
     def max_notification_id(self) -> int | None:
         return self.store.max_notification_id()
 
-    def subscribe(self, gt: int | None = None, topics: Sequence[str] = ()) -> "TextSubscription":
+    def subscribe(self, gt: int | None = None, topics: Sequence[str] = ()) -> TextSubscription:
         return TextSubscription(self, gt=gt, topics=topics)
 
     def listen(self, event: Event) -> None:

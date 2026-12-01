@@ -136,7 +136,7 @@ def _descendants(root: int) -> tuple[list[int], dict[int, int]]:
     return found, groups
 
 
-def stop_tree(process: "subprocess.Popen[Any]") -> None:
+def stop_tree(process: subprocess.Popen[Any]) -> None:
     """Kill ``process`` and everything it started, for a test that gives up on it (#364).
 
     The tree is read before anything is killed: once a process dies its children are re-parented
@@ -171,7 +171,7 @@ def run_within(
     *,
     cwd: Path | None = None,
     env: dict[str, str] | None = None,
-) -> "subprocess.CompletedProcess[bytes]":
+) -> subprocess.CompletedProcess[bytes]:
     """Run ``command`` to its end, as subprocess.run with captured output does, but give up after
     ``seconds`` by stopping its whole tree, then fail with what it wrote so far (#364)."""
     process = subprocess.Popen(
@@ -197,7 +197,7 @@ def run_with_progress(
     waiting_for: str = "its next line",
     cwd: Path | None = None,
     env: dict[str, str] | None = None,
-) -> "subprocess.CompletedProcess[bytes]":
+) -> subprocess.CompletedProcess[bytes]:
     """Run ``command`` to its end with captured output, as run_within does, but bound the time
     between the lines it writes to standard output rather than its whole run (#397): a command
     that keeps writing them may take as long as it needs. When ``each_within`` seconds pass with no

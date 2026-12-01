@@ -443,7 +443,7 @@ def fitting(fit: interim.RuntimeFit) -> str:
     return words + ("" if fit.credential else " and no credential")
 
 
-def as_configured(config: Mapping[str, Any]) -> dict[str, "Resolved | None"]:
+def as_configured(config: Mapping[str, Any]) -> dict[str, Resolved | None]:
     """Every runtime there is, each as its built-in and theatre values make it, with no
     environment: how config judges fit, since config is shared and the environment is one
     person's (runtime-checks design D3). ``config``'s runtimes have been checked for their own
@@ -453,7 +453,7 @@ def as_configured(config: Mapping[str, Any]) -> dict[str, "Resolved | None"]:
     for name in names(config):
         try:
             shapes[name] = resolve(name, config, {})
-        except (RuntimeError, TroupeError):
+        except RuntimeError, TroupeError:
             shapes[name] = None
     return shapes
 
@@ -528,7 +528,7 @@ def refuse_unfit(
     for other in names(config):
         try:
             candidate = resolve(other, config, env)
-        except (RuntimeError, TroupeError):
+        except RuntimeError, TroupeError:
             continue
         if not unfit(fit, candidate.endpoint_value, candidate.credential is not None, other):
             fits.append(other)

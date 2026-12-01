@@ -3,7 +3,7 @@
 [project]
 name = "troupe-workspace"
 version = "0"
-requires-python = ">=3.12,<3.16"
+requires-python = ">=3.14,<3.16"
 
 [tool.uv]
 package = false
@@ -67,7 +67,7 @@ dev = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py314"
 # ruff format checks the Python blocks in Markdown, and no gate may read openspec/: CI skips the check for a change
 # to it alone (scripts/check-paths.toml; ci-check-scope design D4).
 extend-exclude = ["openspec"]
@@ -105,6 +105,30 @@ src = [
     "scripts",
 ]
 
+# Python files that aren't troupe and stay 3.12-compatible: the files delivered from troupe-run/infrastructure
+# (.github/guard-delivery.json), which targets 3.12, and the scripts CI runs with the runner's own python3 before uv
+# is set up (Ubuntu's 3.12), with what they import. scripts/python_versions.py derives the list and fails if it
+# differs (contributing/releasing.md, "Supported Python versions"; python-current-minus-one design D4).
+[tool.ruff.per-file-target-version]
+"scripts/check_range.py" = "py312"
+"scripts/check_result.py" = "py312"
+"scripts/guard.py" = "py312"
+"scripts/guard_pytest.py" = "py312"
+"scripts/mutation_children.py" = "py312"
+"scripts/mutation_pr.py" = "py312"
+"scripts/mutation_report.py" = "py312"
+"scripts/mutation_run.py" = "py312"
+"scripts/mutation_settings.py" = "py312"
+"scripts/mutation_show.py" = "py312"
+"scripts/mutation_state.py" = "py312"
+"scripts/quality_audit.py" = "py312"
+"scripts/quality_gates.py" = "py312"
+"scripts/queue_passed.py" = "py312"
+"scripts/release_check_report.py" = "py312"
+"scripts/release_config.py" = "py312"
+"scripts/release_notes.py" = "py312"
+"scripts/release_tags.py" = "py312"
+
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "UP", "B", "SIM", "RUF", "PT", "N", "ANN", "S"]
 
@@ -128,7 +152,7 @@ extend-immutable-calls = ["troupe_plugin_sdk.messages.json_field"]
 [tool.mypy]
 strict = true
 plugins = ["pydantic.mypy"]
-python_version = "3.12"
+python_version = "3.14"
 files = [
     "packages/troupe/src",
     "packages/troupe/tests",

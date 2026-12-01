@@ -8,16 +8,40 @@ import shutil
 from pathlib import Path
 
 import pytest
-from conftest import BOUND, HIGHEST, LOWEST, REPO, SUPPORTED, minor_after
+from conftest import BOUND, HIGHEST, LOWEST, REPO, SUPPORTED, listed, minor_after
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
 import python_versions
 import release_config
-from python_versions import CI, PIN, PYPROJECT, RELEASE_CHECK, BoundError
+from python_versions import (
+    CI,
+    DELIVERY,
+    DOCKERFILE,
+    DOCS,
+    GENERATOR,
+    PIN,
+    PYPROJECT,
+    README,
+    RELEASE_CHECK,
+    RULE,
+    SCRIPTS,
+    WORKFLOWS,
+    BoundError,
+)
+
+pytestmark = pytest.mark.docs  # reads the README and the install page (scripts/check-paths.toml)
 
 NEXT = minor_after(HIGHEST)
 """The first version the bound doesn't allow."""
+OLDER = minor_after(LOWEST, -1)
+"""The version the bound last dropped."""
+NEEDS = f"Python {LOWEST} to {HIGHEST}"
+"""What the README and the install page say troupe needs."""
+INSTALL_PAGE = DOCS[1]
+COVERAGE_LEG = f'python: "{HIGHEST}"\n            gates: true'
+REPORT = f"{WORKFLOWS}/dependency-report.yml"
+"""A workflow whose job runs on one Python version."""
 PY_LOWEST = "py" + LOWEST.replace(".", "")
 
 
@@ -32,7 +56,11 @@ FORM = re.compile(r" *>= *3\.(0|[1-9][0-9]*) *, *< *3\.(0|[1-9][0-9]*) *")
 @pytest.fixture
 def copy(tmp_path: Path) -> Path:
     """The files the check reads, copied from the repository."""
-    for name in (PYPROJECT, CI, RELEASE_CHECK, PIN):
+    shutil.copytree(REPO / WORKFLOWS, tmp_path / WORKFLOWS)
+    (tmp_path / SCRIPTS).mkdir()
+    for script in (REPO / SCRIPTS).glob("*.py"):
+        shutil.copy(script, tmp_path / SCRIPTS / script.name)
+    for name in (PYPROJECT, PIN, DOCKERFILE, DELIVERY, *DOCS):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(REPO / name, tmp_path / name)
     for path in release_config.members(REPO):
@@ -193,15 +221,201 @@ def test_a_mypy_version_that_isnt_the_lowest_supported_version_is_named(copy: Pa
     ]
 
 
-def test_widening_the_bound_and_the_matrix_together_has_no_problems(copy: Path) -> None:
-    """The way the next versions are added: the bound and the matrices move, and nothing else."""
-    widened = [*SUPPORTED, NEXT, minor_after(HIGHEST, 2)]
+def move_window(root: Path) -> list[str]:
+    """What next October's change does: add the next version and drop the lowest, in every place
+    that names them. Single-version pins on the highest stay supported."""
+    moved = [*SUPPORTED[1:], NEXT]
+    bound = f">={moved[0]},<{minor_after(NEXT)}"
+    for path in ["", *(f"{member}/" for member in release_config.members(root))]:
+        set_bound(root, f"{path}{PYPROJECT}", bound)
+    for workflow in (CI, RELEASE_CHECK):
+        set_matrix(root, ", ".join(f'"{version}"' for version in moved), workflow)
+    (root / PIN).write_text(f"{moved[0]}\n", encoding="utf-8")
+    py = "py" + moved[0].replace(".", "")
+    replace(root, PYPROJECT, f'target-version = "{PY_LOWEST}"', f'target-version = "{py}"')
+    replace(root, PYPROJECT, f'python_version = "{LOWEST}"', f'python_version = "{moved[0]}"')
+    replace(root, DOCKERFILE, f"ARG PY={LOWEST}", f"ARG PY={moved[0]}")
+    replace(root, GENERATOR, f'"{LOWEST}",', f'"{moved[0]}",')
+    for page in DOCS:
+        text = (
+            (root / page).read_text(encoding="utf-8").replace(NEEDS, f"Python {moved[0]} to {NEXT}")
+        )
+        (root / page).write_text(text.replace(BOUND, bound), encoding="utf-8")
+    return moved
+
+
+def test_moving_the_window_in_every_place_together_has_no_problems(copy: Path) -> None:
+    """The way the next version is added: it comes in, the oldest goes, in one change."""
+    moved = move_window(copy)
+    assert python_versions.problems(copy) == []
+    assert python_versions.supported(copy) == moved
+
+
+def test_a_bound_allowing_a_third_version_names_the_rule(copy: Path) -> None:
+    widened = [*SUPPORTED, NEXT]
+    bound = f">={LOWEST},<{minor_after(NEXT)}"
     for path in ["", *(f"{member}/" for member in release_config.members(copy))]:
-        set_bound(copy, f"{path}{PYPROJECT}", f">={LOWEST},<{minor_after(HIGHEST, 3)}")
+        set_bound(copy, f"{path}{PYPROJECT}", bound)
     for workflow in (CI, RELEASE_CHECK):
         set_matrix(copy, ", ".join(f'"{version}"' for version in widened), workflow)
-    assert python_versions.problems(copy) == []
-    assert python_versions.supported(copy) == widened
+    for page in DOCS:
+        text = (
+            (copy / page).read_text(encoding="utf-8").replace(NEEDS, f"Python {LOWEST} to {NEXT}")
+        )
+        (copy / page).write_text(text.replace(BOUND, bound), encoding="utf-8")
+    assert python_versions.problems(copy) == [
+        f'{PYPROJECT} has requires-python = "{bound}", which allows {listed(widened)}: troupe '
+        "supports exactly two Python versions, the current CPython release and the one before it "
+        f'({RULE}, "Supported Python versions"). Add the new version and drop the oldest in the '
+        "same change."
+    ]
+
+
+def test_a_bound_allowing_one_version_names_the_rule(copy: Path) -> None:
+    set_bound(copy, PYPROJECT, f">={HIGHEST},<{NEXT}")
+    rule = (
+        f'{PYPROJECT} has requires-python = ">={HIGHEST},<{NEXT}", which allows {HIGHEST}: troupe '
+        "supports exactly two Python versions"
+    )
+    assert any(problem.startswith(rule) for problem in python_versions.problems(copy))
+
+
+def test_a_workflow_pinned_to_a_dropped_version_is_named(copy: Path) -> None:
+    replace(copy, REPORT, f'python-version: "{HIGHEST}"', f'python-version: "{OLDER}"')
+    assert python_versions.problems(copy) == [
+        f"{REPORT} pins Python {OLDER}, which isn't supported: name one of {listed(SUPPORTED)}."
+    ]
+
+
+def test_the_coverage_leg_on_an_unsupported_version_is_named(copy: Path) -> None:
+    replace(copy, CI, COVERAGE_LEG, COVERAGE_LEG.replace(HIGHEST, OLDER))
+    assert python_versions.problems(copy) == [
+        f"{CI} pins Python {OLDER}, which isn't supported: name one of {listed(SUPPORTED)}."
+    ]
+
+
+def test_the_hunts_dockerfile_on_an_unsupported_version_is_named(copy: Path) -> None:
+    replace(copy, DOCKERFILE, f"ARG PY={LOWEST}", f"ARG PY={OLDER}")
+    assert python_versions.problems(copy) == [
+        f"{DOCKERFILE} pins Python {OLDER}, which isn't supported: name one of {listed(SUPPORTED)}."
+    ]
+
+
+@pytest.mark.parametrize("value", ["3.x", "'3.15", "latest", "3"])
+def test_a_pin_that_isnt_a_quoted_minor_version_is_named(copy: Path, value: str) -> None:
+    replace(copy, REPORT, f'python-version: "{HIGHEST}"', f"python-version: {value}")
+    assert python_versions.problems(copy) == [
+        f'{REPORT} pins Python {value}: give a quoted minor version, like "{HIGHEST}", or a '
+        "${{ ... }} expression."
+    ]
+
+
+@pytest.mark.parametrize("page", DOCS)
+def test_a_page_that_names_other_versions_is_named(copy: Path, page: str) -> None:
+    replace(copy, page, NEEDS, f"Python {OLDER} to {HIGHEST}")
+    assert python_versions.problems(copy) == [
+        f"{page} doesn't say troupe needs {NEEDS}, the versions the root {PYPROJECT}'s "
+        "requires-python allows: say it in those words."
+    ]
+
+
+def test_a_readme_giving_another_bound_is_named(copy: Path) -> None:
+    other = f">={OLDER},<{NEXT}"
+    replace(copy, README, f'requires-python = "{BOUND}"', f'requires-python = "{other}"')
+    assert python_versions.problems(copy) == [
+        f'{README} doesn\'t give the bound as requires-python = "{BOUND}", as every '
+        f"{PYPROJECT} says it: give it in those words."
+    ]
+
+
+RUNNER_SCRIPT = f"{SCRIPTS}/check_result.py"
+"""A script ci.yml runs with the runner's own python3."""
+
+
+def test_the_files_that_stay_on_3_12_are_derived_not_listed() -> None:
+    files = python_versions.old_target_files(REPO)
+    assert RUNNER_SCRIPT in files  # run by ci.yml's python3
+    assert f"{SCRIPTS}/guard.py" in files  # delivered from infrastructure
+    assert f"{SCRIPTS}/release_config.py" in files  # imported by release_tags.py, run by python3
+    assert f"{SCRIPTS}/python_versions.py" not in files  # troupe's own, run by uv
+
+
+def test_a_script_ci_runs_with_python3_without_the_old_target_is_named(copy: Path) -> None:
+    replace(copy, PYPROJECT, f'"{RUNNER_SCRIPT}" = "py312"\n', "")
+    assert python_versions.problems(copy) == [
+        f'{PYPROJECT} doesn\'t give {RUNNER_SCRIPT} = "py312" under [tool.ruff.per-file-target-'
+        "version]: it's delivered from troupe-run/infrastructure or run by CI's own python3, so it "
+        "stays 3.12-compatible. Add it."
+    ]
+
+
+def test_a_newly_run_script_without_the_old_target_is_named(copy: Path) -> None:
+    (copy / SCRIPTS / "fresh.py").write_text("import helper\n", encoding="utf-8")
+    (copy / SCRIPTS / "helper.py").write_text("import json\n", encoding="utf-8")
+    with (copy / CI).open("a", encoding="utf-8") as file:
+        file.write("        run: python3 scripts/fresh.py\n")
+    named = sorted(problem.split(" = ")[0] for problem in python_versions.problems(copy))
+    # The script and the module it imports, which python3 runs too.
+    assert named == [
+        f"{PYPROJECT} doesn't give {SCRIPTS}/fresh.py",
+        f"{PYPROJECT} doesn't give {SCRIPTS}/helper.py",
+    ]
+
+
+def test_an_old_target_for_troupes_own_script_is_named(copy: Path) -> None:
+    replace(
+        copy,
+        PYPROJECT,
+        "[tool.ruff.per-file-target-version]\n",
+        '[tool.ruff.per-file-target-version]\n"scripts/on.py" = "py312"\n',
+    )
+    assert python_versions.problems(copy) == [
+        f"{PYPROJECT} gives {SCRIPTS}/on.py its own ruff target, but it's neither delivered nor "
+        "run by CI's own python3: remove it."
+    ]
+
+
+PLACES = {
+    "the root's bound": (
+        PYPROJECT,
+        f'requires-python = "{BOUND}"',
+        f'requires-python = ">={OLDER},<{HIGHEST}"',
+    ),
+    "a member's bound": (
+        f"packages/troupe/{PYPROJECT}",
+        f'requires-python = "{BOUND}"',
+        f'requires-python = ">={OLDER},<{HIGHEST}"',
+    ),
+    "CI's matrix": (CI, matrix(SUPPORTED), matrix([OLDER, *SUPPORTED[:-1]])),
+    "the release check's matrix": (
+        RELEASE_CHECK,
+        matrix(SUPPORTED),
+        matrix([OLDER, *SUPPORTED[:-1]]),
+    ),
+    "the coverage leg": (CI, COVERAGE_LEG, COVERAGE_LEG.replace(HIGHEST, OLDER)),
+    "a workflow's pin": (REPORT, f'python-version: "{HIGHEST}"', f'python-version: "{OLDER}"'),
+    "the hunt's Dockerfile": (DOCKERFILE, f"ARG PY={LOWEST}", f"ARG PY={OLDER}"),
+    "the default": (PIN, LOWEST, OLDER),
+    "ruff's target": (PYPROJECT, f'target-version = "{PY_LOWEST}"', 'target-version = "py399"'),
+    "the models' generator": (
+        GENERATOR,
+        f'"--target-python-version",\n    "{LOWEST}"',
+        f'"--target-python-version",\n    "{OLDER}"',
+    ),
+    "mypy's version": (PYPROJECT, f'python_version = "{LOWEST}"', f'python_version = "{OLDER}"'),
+    "the README": (README, NEEDS, f"Python {OLDER} to {HIGHEST}"),
+    "the install page": (INSTALL_PAGE, NEEDS, f"Python {OLDER} to {HIGHEST}"),
+}
+"""Every place that names the supported versions, and an edit moving it alone (design D2)."""
+
+
+@pytest.mark.parametrize("place", PLACES)
+def test_each_place_moved_alone_is_named(copy: Path, place: str) -> None:
+    name, old, new = PLACES[place]
+    replace(copy, name, old, new)
+    found = python_versions.problems(copy)
+    assert found, f"moving {place} alone went unnoticed"
+    assert any(name in problem for problem in found), found
 
 
 def test_the_real_repository_has_no_problems() -> None:
@@ -230,3 +444,16 @@ def test_any_other_bound_is_refused_naming_pyproject(bound: str) -> None:
     assume(match is None or int(match[1]) >= int(match[2]))
     with pytest.raises(BoundError, match=re.escape(f'{PYPROJECT} has requires-python = "')):
         python_versions.parse_bound(bound)
+
+
+def test_a_models_generator_not_on_the_lowest_supported_version_is_named(copy: Path) -> None:
+    replace(
+        copy,
+        GENERATOR,
+        f'"--target-python-version",\n    "{LOWEST}"',
+        '"--target-python-version",\n    "3.10"',
+    )
+    assert python_versions.problems(copy) == [
+        f'{GENERATOR} has --target-python-version 3.10, not "{LOWEST}", the lowest supported '
+        f'version: give it "--target-python-version", "{LOWEST}" and regenerate the models.'
+    ]

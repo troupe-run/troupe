@@ -75,7 +75,7 @@ class OsLoginSource:
     def resolve(self, context: IdentityContext) -> Identity | None:
         try:
             name = self.lookup().strip()
-        except (OSError, KeyError):
+        except OSError, KeyError:
             return None  # no login name at all: absent, not malformed
         if not name:
             return None
