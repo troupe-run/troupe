@@ -91,8 +91,12 @@ Goes:
 Stays, with the 3.12 reasoning reworded:
 - The fakes' `pause()` (sleep until `time.monotonic` says the time has passed). It holds under any clock, and its
   unit test is renamed from "as coarse as Windows on 3.12" to what it checks: a coarse monotonic clock.
-- The plugin SDK's own path matcher. `PurePath.full_match` (3.13) is now available, but it matches case-insensitively
-  on Windows paths, and the matcher shares one language with the Glob tool. Only the docstring's 3.13 reason goes.
+- The plugin SDK's own path matcher. `PurePath.full_match` (3.13) is now available, but it follows each platform's
+  path rules, accepts the malformed patterns the SDK refuses, and gives no regex, which the Glob tool and config's
+  effects compile from the same pattern. Only the docstring's "needs 3.13" reason goes.
+- Example versions in messages (`scripts/on.py`'s malformed-version refusal, `python_versions.py`'s matrix hints)
+  come from the supported versions, or name the form (`3.X`) where none are known, so they don't go stale each
+  October.
 - `guard.py`'s note on cp1252: Windows' default encoding is still cp1252 on 3.14.
 - `contributing/event-store.md`'s benchmark, which records the Python it was measured on.
 

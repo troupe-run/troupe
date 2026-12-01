@@ -9,8 +9,11 @@ actor is read-only. #241 builds an ``Effects`` from actor config.
 A pattern has one language, shared with the ``Glob`` tool: ``*`` matches any characters within one
 part of a path, ``?`` matches one character, and ``**``, as a whole part, matches any number of
 whole parts. Anything else matches itself. Matching is case-sensitive on every platform, so on a
-case-insensitive filesystem it refuses more, never less. ``fnmatch`` lets ``*`` cross ``/``, and
-``PurePath.full_match`` matches case-insensitively on Windows, so the matcher is the SDK's own.
+case-insensitive filesystem it refuses more, never less. ``fnmatch`` lets ``*`` cross ``/``.
+``PurePath.full_match`` follows each platform's path rules (case-insensitive on Windows unless told
+otherwise), accepts the malformed patterns ``pattern_regex`` refuses, and gives no regex, which the
+``Glob`` tool and config's effects compile from the same pattern. So the matcher is the SDK's own,
+the same on every platform.
 """
 
 import re

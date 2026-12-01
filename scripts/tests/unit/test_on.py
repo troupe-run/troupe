@@ -64,8 +64,8 @@ def test_a_malformed_version_is_refused_showing_the_form_and_nothing_runs(
     assert on.main([version, "scripts/check.py"], run=uv) == 2
     assert uv.calls == []
     assert capsys.readouterr().err == (
-        f"on: {version!r} isn't a Python version: give a minor version like 3.13, for example "
-        "`uv run scripts/on.py 3.13 scripts/check.py`.\n"
+        f"on: {version!r} isn't a Python version: give a minor version like {HIGHEST}, for "
+        f"example `uv run scripts/on.py {HIGHEST} scripts/check.py`.\n"
     )
 
 

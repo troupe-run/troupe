@@ -119,7 +119,7 @@ def test_a_root_bound_not_of_the_form_is_named_and_nothing_else_is_checked(
     set_bound(copy, PYPROJECT, bound)
     assert python_versions.problems(copy) == [
         f'{PYPROJECT} has requires-python = "{bound}": it must be ">=3.X,<3.Y" with X below Y, '
-        'for example ">=3.12,<3.14".'
+        "allowing 3.X up to but not including 3.Y."
     ]
 
 
@@ -127,7 +127,7 @@ def test_a_root_with_no_bound_is_named(copy: Path) -> None:
     replace(copy, PYPROJECT, f'requires-python = "{BOUND}"\n', "")
     assert python_versions.problems(copy) == [
         f'{PYPROJECT} has no requires-python: it must be ">=3.X,<3.Y" with X below Y, '
-        'for example ">=3.12,<3.14".'
+        "allowing 3.X up to but not including 3.Y."
     ]
 
 
@@ -151,8 +151,7 @@ def test_a_release_install_check_with_no_python_matrix_names_its_install_job(cop
     replace(copy, RELEASE_CHECK, matrix(SUPPORTED), "pythons: []")
     assert python_versions.problems(copy) == [
         f"{RELEASE_CHECK} has 0 'python: [...]' lines: keep exactly one, in the install job's "
-        'matrix, listing the supported versions as quoted strings, like python: ["3.12", '
-        '"3.13"].'
+        f"matrix, listing the supported versions as quoted strings, like {matrix(SUPPORTED)}."
     ]
 
 
@@ -168,7 +167,7 @@ def test_a_ci_file_with_no_python_matrix_is_named(copy: Path) -> None:
     replace(copy, CI, matrix(SUPPORTED), "pythons: []")
     assert python_versions.problems(copy) == [
         f"{CI} has 0 'python: [...]' lines: keep exactly one, in the check job's matrix, listing "
-        'the supported versions as quoted strings, like python: ["3.12", "3.13"].'
+        f"the supported versions as quoted strings, like {matrix(SUPPORTED)}."
     ]
 
 
@@ -176,7 +175,7 @@ def test_a_ci_file_with_two_python_matrices_is_named(copy: Path) -> None:
     replace(copy, CI, matrix(SUPPORTED), f"{matrix(SUPPORTED)}\n        python: []")
     assert python_versions.problems(copy) == [
         f"{CI} has 2 'python: [...]' lines: keep exactly one, in the check job's matrix, listing "
-        'the supported versions as quoted strings, like python: ["3.12", "3.13"].'
+        f"the supported versions as quoted strings, like {matrix(SUPPORTED)}."
     ]
 
 
@@ -187,7 +186,7 @@ def test_a_ci_matrix_entry_that_isnt_a_quoted_minor_version_is_named(
     set_matrix(copy, f'"{LOWEST}", {entry}')
     assert python_versions.problems(copy) == [
         f"{CI} lists {entry} in its Python matrix: each entry must be a quoted minor version, "
-        'like "3.13" (unquoted, YAML reads 3.10 as the number 3.1).'
+        f'like "{HIGHEST}" (unquoted, YAML reads 3.10 as the number 3.1).'
     ]
 
 
@@ -415,7 +414,9 @@ def test_each_place_moved_alone_is_named(copy: Path, place: str) -> None:
     replace(copy, name, old, new)
     found = python_versions.problems(copy)
     assert found, f"moving {place} alone went unnoticed"
-    assert any(name in problem for problem in found), found
+    # Starts with: every member's problem holds "pyproject.toml" too, so a substring can't tell
+    # the root from a member.
+    assert any(problem.startswith(f"{name} ") for problem in found), found
 
 
 def test_the_real_repository_has_no_problems() -> None:
