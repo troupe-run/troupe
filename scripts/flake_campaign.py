@@ -158,7 +158,7 @@ def _list[T](name: str, item: Callable[[str], T]) -> Callable[[str], tuple[T, ..
 
 def _version(text: str) -> str:
     if not re.fullmatch(r"\d+\.\d+", text):
-        raise argparse.ArgumentTypeError(f"{text!r} isn't a Python version like 3.12")
+        raise argparse.ArgumentTypeError(f"{text!r} isn't a Python minor version, like 3.X")
     return text
 
 

@@ -63,8 +63,8 @@ def main(argv: Sequence[str], run: Runner = _subprocess) -> int:
     version, arguments = argv[0], list(argv[1:])
     if _VERSION.fullmatch(version) is None:
         print(
-            f"on: {version!r} isn't a Python version: give a minor version like 3.13, for example "
-            f"{EXAMPLE.format(version='3.13')}.",
+            f"on: {version!r} isn't a Python version: give a minor version like {supported[-1]}, "
+            f"for example {EXAMPLE.format(version=supported[-1])}.",
             file=sys.stderr,
         )
         return 2

@@ -60,7 +60,7 @@ _RUNNER_PYTHON = re.compile(r"python3 \S*?([A-Za-z_][A-Za-z0-9_]*)\.py\b")
 """A workflow running a script with the runner's own python3, before uv is set up."""
 _GENERATOR_TARGET = re.compile(r'"--target-python-version",\s*"([^"]*)"')
 _DOCKER_ARG = re.compile(r"^ARG PY=(.*)$", re.MULTILINE)
-_FORM = 'it must be ">=3.X,<3.Y" with X below Y, for example ">=3.12,<3.14".'
+_FORM = 'it must be ">=3.X,<3.Y" with X below Y, allowing 3.X up to but not including 3.Y.'
 
 
 class BoundError(ValueError):
@@ -140,8 +140,7 @@ def _ci_problems(
     if len(lines) != 1:
         return [
             f"{workflow} has {len(lines)} 'python: [...]' lines: keep exactly one, in {job} "
-            'matrix, listing the supported versions as quoted strings, like python: ["3.12", '
-            '"3.13"].'
+            f"matrix, listing the supported versions as quoted strings, like {_matrix(versions)}."
         ]
     tested: list[str] = []
     found: list[str] = []
@@ -150,7 +149,7 @@ def _ci_problems(
         if match is None:
             found.append(
                 f"{workflow} lists {entry} in its Python matrix: each entry must be a quoted minor "
-                'version, like "3.13" (unquoted, YAML reads 3.10 as the number 3.1).'
+                f'version, like "{versions[-1]}" (unquoted, YAML reads 3.10 as the number 3.1).'
             )
         else:
             tested.append(f"3.{match[2]}")
@@ -169,6 +168,10 @@ def _ci_problems(
         if version not in versions
     )
     return found
+
+
+def _matrix(versions: list[str]) -> str:
+    return "python: [" + ", ".join(f'"{version}"' for version in versions) + "]"
 
 
 def _pin_problems(root: Path, lowest: str) -> list[str]:
