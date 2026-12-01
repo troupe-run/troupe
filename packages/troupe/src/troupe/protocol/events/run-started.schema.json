@@ -97,7 +97,7 @@
       }
     },
     "step": {
-      "description": "The run's step in its performance, counting from 1. Every performance has one step until flows.",
+      "description": "The run's step in its performance, counting from 1: always 1 for an actor's performance, and the step's place in its flow for a flow's.",
       "type": "integer",
       "minimum": 1
     },

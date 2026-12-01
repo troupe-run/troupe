@@ -541,6 +541,7 @@
                 },
                 "settled": {
                   "enum": [
+                    "approved",
                     "accepted",
                     "discarded",
                     "rejected"
