@@ -37,17 +37,17 @@ containers.
 - **With `--docker` or `--docker-only`, commit first.** The image is built from the commit, so the campaign refuses
   to start over uncommitted changes, and lists them. Otherwise the direct and Docker hunts would hunt different code.
 - **How long:** each hunt takes about 10 rounds of the selection. That's roughly 25 minutes on a laptop for the
-  OS-sensitive tests. With two supported Pythons (3.14 and 3.15) and two loads, that's 4 hunts: about 1.75
-  hours direct, about 1.75 with `--docker-only`, and about 3.5 with `--docker`. Leave it running. Ctrl-C (or Ctrl-Break) stops
-  the running hunt cleanly, runs no more, and still writes the report.
+  OS-sensitive tests. With two supported Pythons and two loads, that's 4 hunts: about 1.75 hours direct, about 1.75
+  with `--docker-only`, and about 3.5 with `--docker`. Leave it running. Ctrl-C (or Ctrl-Break) stops the running hunt
+  cleanly, runs no more, and still writes the report.
 - **The report** is written after every hunt, to `report.md` (Markdown, ready to paste on #100) and `campaign.json`,
   in the directory printed at the start, by default `flake-campaign/<timestamp>` under the system temp directory.
   It names the commit, the machine, each hunt with its result, and every failing test with its runs, failures and
-  first traceback. Each hunt's own results are in a subdirectory named after it, such as `direct-3.14-load2`.
+  first traceback. Each hunt's own results are in a subdirectory named after it, such as `direct-<version>-load2`.
 - The campaign exits 0 only when every hunt was clean, 1 when one failed or didn't run, 2 when it refused to start,
   and 130 when it was stopped.
 
-Options: `--workers`, `--rounds`, `--loads 0,2` and `--pythons 3.14,3.15` change the plan. Change it only to try
+Options: `--workers`, `--rounds`, `--loads 0,2` and `--pythons <version>,<version>` change the plan. Change it only to try
 something out. The agreed campaign is the default.
 
 ## Options
@@ -122,7 +122,7 @@ To hunt on another supported Python without touching the environment you develop
 which gives each version its own environment in `.venvs/<version>`:
 
 ```console
-uv run scripts/on.py 3.15 scripts/flake_hunt.py --workers auto --rounds 10 <selection>
+uv run scripts/on.py <version> scripts/flake_hunt.py --workers auto --rounds 10 <selection>
 ```
 
 ## Linux in Docker
@@ -131,14 +131,15 @@ The image is built from the committed tree (`git archive HEAD`), so commit what 
 works on its own copy: a bind mount from the host would change how file locking and watching behave.
 
 ```console
-git archive HEAD | docker build -t troupe-hunt:3.14 --build-arg PY=3.14 -f scripts/flake_hunt.Dockerfile -
-docker run --init --name hunt troupe-hunt:3.14 --workers auto --rounds 10 <selection>
+git archive HEAD | docker build -t troupe-hunt -f scripts/flake_hunt.Dockerfile -
+docker run --init --name hunt troupe-hunt --workers auto --rounds 10 <selection>
 docker cp hunt:/home/hunter/out ./flake-hunt-out
 docker rm hunt
 ```
 
-For 3.15, build with `--build-arg PY=3.15` and tag it `troupe-hunt:3.15`. Options after the image name go to the hunt,
-and its results go to `/home/hunter/out` in the container.
+That builds on the lowest supported Python. For another, build with `--build-arg PY=<version>` and tag it
+`troupe-hunt:<version>`. Options after the image name go to the hunt, and its results go to `/home/hunter/out` in the
+container.
 
 - **`--init` is needed.** Without an init process as PID 1, killed processes' orphans are never reaped. They stay
   zombies, which read as running, and the kill-the-whole-tree tests fail for a reason no CI runner has (#100).
@@ -157,10 +158,10 @@ uv run scripts/flake_hunt.py --workers auto --rounds 10 <selection>
 uv run scripts/flake_hunt.py --workers auto --rounds 10 --load 2 <selection>
 ```
 
-For Python 3.15, in its own environment:
+For another supported Python, in its own environment:
 
 ```powershell
-uv run scripts/on.py 3.15 scripts/flake_hunt.py --workers auto --rounds 10 <selection>
+uv run scripts/on.py <version> scripts/flake_hunt.py --workers auto --rounds 10 <selection>
 ```
 
 - **Use Windows Terminal**, or don't click in the console window during a hunt. A classic console window has
