@@ -284,6 +284,7 @@ The sweep's limits, in `troupe.core.defaults` (hand-edit-sweep design D4):
 | `runtime.insecure-endpoint` | A run would send its credential over plain HTTP to a host that isn't a loopback address |
 | `runtime.unfit` | The run's runtime, as it resolves with the person's environment, doesn't fit the actor's runner (`troupe.core.interim.RuntimeFit`). Names the reasons, where each value came from (never the value), and the runtimes that fit. Judged before the model and the credential |
 | `config.not-resolvable` | `config get --resolved` was given a path that isn't `runtimes` or `runtimes.<name>` |
+| `config.version-unknown` | A command needed config as at a recorded version (a waiting flow's start) the config stream doesn't hold |
 | `config.waiting` | (notice) Another troupe command is writing config files, and this one is waiting |
 | `config.move-not-entity` | `config mv` was given something other than two whole actors or two whole runtimes: a value path, another kind, or two kinds. `details` hold `path`, `from` and the `rule` |
 | `config.move-built-in` | `config mv` names a built-in runtime as the source or the target. Names the runtime |

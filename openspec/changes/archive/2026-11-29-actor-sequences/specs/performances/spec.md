@@ -83,6 +83,36 @@ a whole. `status` and `logs` SHALL show the performance and every step.
 - **WHEN** a two-step performance failed at step 2, and a person runs `troupe discard <step 1's run>`
 - **THEN** it is refused with `performance.settled-whole`, naming the performance, and nothing is removed
 
+### Requirement: Perform's exit code follows the performance's outcome
+`troupe perform`, and `troupe approve` carrying a flow on, SHALL exit 0 when the last run `succeeded` with nothing
+waiting at a gate, 4 when its work waits at one, 130 when `cancelled`, and 1 otherwise or when the performance ended
+`failed`, saying why on standard output. A `perform` refused before the run starts SHALL exit with its error's code.
+
+#### Scenario: Cancelled with Ctrl-C
+- **WHEN** a person cancels a run with Ctrl-C
+- **THEN** `troupe perform` exits 130, on Linux, macOS and Windows
+
+#### Scenario: A crashed run
+- **WHEN** a run ends `crashed`
+- **THEN** `troupe perform` exits 1
+
+#### Scenario: Waiting at a gate
+- **WHEN** a run of an actor with approvers `[director]` ends `succeeded` with changes
+- **THEN** `troupe perform` exits 4, and the exit-code table names 4 as waiting at a gate
+
+#### Scenario: Kept at the gate
+- **WHEN** a run with the default approvers ends `succeeded` and `troupe` keeps its changes
+- **THEN** `troupe perform` exits 0
+
+#### Scenario: A run that succeeded in a performance that failed
+- **WHEN** a run succeeds but its changes can't be captured, so its performance ends `failed`
+- **THEN** `troupe perform` exits 1, and standard output says the run succeeded but its changes couldn't be captured,
+  so the performance failed
+
+#### Scenario: A flow that stops at a step whose changes couldn't be captured
+- **WHEN** a flow's step 2 of 3 succeeds but its changes can't be captured
+- **THEN** step 3 doesn't run, the performance ends `failed`, and `troupe perform` exits 1
+
 ## REMOVED Requirements
 
 ### Requirement: A performance id names a run where a run id does

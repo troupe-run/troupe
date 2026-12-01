@@ -7,6 +7,7 @@ Moved from troupe.core.runs.perform, which re-exports it, when perform became a 
 import asyncio
 import contextlib
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -141,7 +142,10 @@ class _Recorder:
         step: _StepPlan | None = None,
         start: PerformanceStart | None = None,
         performance: Performance | None = None,
+        read: Callable[[str], bytes] | None = None,
     ) -> None:
+        self.read = read
+        """Reads an artifact: a last step's cue counts the diff so far it shows."""
         self.performance_id = performance_id
         self.run_id = run_id
         self.what = what
@@ -180,7 +184,7 @@ class _Recorder:
                 performance_id=self.performance_id,
                 performed=begun.performed.to_data(),
                 steps=begun.steps,
-                direction=self.direction_ref,
+                direction=begun.direction_ref or self.direction_ref,
                 config=list(self.what.config),
             )
             started = list(performance.collect_events())
@@ -354,7 +358,7 @@ class _Recorder:
         gated = (
             approvers is not None
             and changes is not None
-            and gate.reaches_gate(result, changes, last=position.last)
+            and gate.reaches_gate(result, changes, last=position.last, built=not position.first)
         )
         if not gated:
             goes_on = result == "succeeded" and (changes is None or "error" not in changes)
@@ -397,7 +401,9 @@ class _Recorder:
         # A person first: the cue is recorded with the end, so no perform that stops after the
         # end leaves the run unasked (manual-gates design D3). At the last step its brief names
         # what keeping the work lands: the performance's diff so far.
-        shown = {**changes, "diff": landing(changes)} if position.last else changes
+        work = landing(changes, built=not position.first) if position.last else None
+        patch = self.read(work) if work is not None and self.read is not None else None
+        shown = gate.cue_changes(changes, work, patch)
         run.raise_cue(approvers.value[0], gate.brief(self.what.actor, "succeeded", shown))
         cue = run.collect_events()
         troupe = gate.troupe_command(self.store, self.person)

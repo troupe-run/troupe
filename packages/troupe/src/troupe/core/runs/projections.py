@@ -92,6 +92,10 @@ class RunView:
     """The cue raised at the gate: its role and when."""
     kept_files: list[str] | None = None
     """The files an acceptance changed."""
+    went_on_as: tuple[str, str] | None = None
+    """For a flow's step let go on (Run.ChangesApproved): the approval's role and the change id
+    in its lineage, which tells the clone that approved it from any other (#553 deep review pass
+    6, P6-1)."""
     performance: str | None = None
     """The performance the run is a step of, from its start's lineage (spec: performances). None
     only for a run recorded before performances, which reading runs back refuses (performances
@@ -163,6 +167,8 @@ class RunView:
             if not approvals:
                 return
             role, step = approvals[0]["role"], "approved"
+            if recording.topic == CHANGES_APPROVED:
+                self.went_on_as = (str(role), str(lineage.get("change")))
         elif recording.topic == CHANGES_REJECTED:
             role, step = state["role"], "rejected"
         else:
@@ -229,8 +235,14 @@ class RunView:
         elif self.captured is None or "error" in captured:
             data["state"] = "uncaptured"
         else:
-            has_work = "diff" in captured or "sofar" in captured
+            # A flow's later step's work is the diff so far; any other run's, its own diff.
+            built = bool(workspace.get("builtOn"))
+            has_work = ("sofar" if built else "diff") in captured
             data["state"] = "pending" if has_work else "none"
+            if not has_work:
+                # A flow's step that undid the work so far: its own diff is the undo, and none
+                # of it is left to keep (push 9's review of #553).
+                data.pop("diff", None)
         return data
 
     @property

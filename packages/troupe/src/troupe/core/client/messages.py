@@ -28,6 +28,8 @@ STATUS_LIMIT_MAX = 10000
 """The schema's upper bound on status's limit."""
 
 State = Literal["running", "ended", "interrupted", "unfinished-elsewhere"]
+PerformanceState = Literal["running", "waiting", "ended", "interrupted", "unfinished-elsewhere"]
+PerformanceOutcome = Literal["completed", "failed", "rejected", "cancelled"]
 OutcomeName = Literal["succeeded", "failed", "cancelled", "timed-out", "crashed", "could-not-start"]
 
 
@@ -495,6 +497,8 @@ class Started(Tagged):
     run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
     performance_id: str = json_field("performanceId", pattern=p.RUN_ID_PATTERN)
     step: int = json_field("step", minimum=1)
+    steps: int = json_field("steps", minimum=1)
+    """How many steps the performance has, so each step is named k/n wherever it's followed."""
     actor: str = json_field("actor", pattern=ACTOR_NAME)
     worktree: str | None = json_field("worktree", default=None, pattern=THEATRE_PATH)
 
@@ -522,7 +526,7 @@ class NoticeUpdate(Tagged):
 
 
 PerformUpdate = PerformanceStarted | Started | LoggedEvent | NoticeUpdate
-LogsUpdate = LoggedEvent | LoggedNotice | NoticeUpdate
+LogsUpdate = LoggedEvent | LoggedNotice | NoticeUpdate | Started
 
 
 # Results and the queries' requests.
@@ -652,6 +656,8 @@ class PerformResult(Message):
     """The run as recorded, or, for a rehearsal, what would run: exactly one."""
 
     run: RunSummary | None = json_field("run", default=None)
+    performance: "PerformanceSummary | None" = json_field("performance", default=None)
+    """The run's performance, as status summarises it; None for a rehearsal."""
     rehearsal: Rehearsal | None = json_field("rehearsal", default=None)
 
     def _check(self, where: str) -> None:
@@ -682,10 +688,31 @@ class OpenCue(Message):
 
 
 @dataclass(frozen=True)
+class PerformanceSummary(Message):
+    """A performance as status shows it: what it performed, its steps, where it is, and its runs
+    (actor-sequences design D10)."""
+
+    performance_id: str = json_field("performanceId", pattern=p.RUN_ID_PATTERN)
+    performed: Performed = json_field("performed")
+    steps: int = json_field("steps", minimum=1)
+    state: PerformanceState = json_field("state")
+    step: int = json_field("step", minimum=1)
+    runs: list[str] = json_field("runs", min_items=1)
+    outcome: PerformanceOutcome | None = json_field("outcome", default=None)
+    """How it ended; None until it has."""
+
+    def _check(self, where: str) -> None:
+        if (self.state == "ended") != (self.outcome is not None):
+            raise fail(where, "outcome is present exactly when the performance ended")
+
+
+@dataclass(frozen=True)
 class StatusResult(Message):
     runs: list[RunSummary] = json_field("runs")
     cues: list[OpenCue] = json_field("cues")
     notices: list[NoticeData] = json_field("notices")
+    performances: list[PerformanceSummary] = json_field("performances")
+    """The performances the runs are steps of, newest first."""
 
 
 @dataclass(frozen=True)
@@ -699,6 +726,9 @@ class LogsResult(Message):
     run: RunSummary = json_field("run")
     log: list[LogEntry] = json_field("log")
     notices: list[NoticeData] = json_field("notices")
+    steps: list[RunSummary] | None = json_field("steps", default=None, min_items=2)
+    """Every step's run, in order, when a performance of more than one step was named: ``log``
+    then holds every step's entries, and ``run`` is its last step's."""
 
 
 # Config (spec: config, config-files; config-model design D10).
@@ -717,8 +747,8 @@ def _check_path(path: list[str], where: str) -> None:
 
 @dataclass(frozen=True)
 class ConfigOperation(Message):
-    """Set the value or group at ``path``, unset it, or rename to it the actor or runtime at
-    ``renamedFrom``: exactly one of ``value``, ``unset`` and ``renamedFrom``."""
+    """Set the value or group at ``path``, unset it, or rename to it the actor, runtime or flow
+    at ``renamedFrom``: exactly one of ``value``, ``unset`` and ``renamedFrom``."""
 
     path: list[str] = json_field("path", min_items=1)
     value: object | None = json_field("value", default=None)
@@ -977,6 +1007,15 @@ class AcceptResult(Message):
     files: list[str] = json_field("files", min_items=1)
     rehearsed: bool = json_field("rehearsed")
     notices: list[NoticeData] = json_field("notices")
+
+
+@dataclass(frozen=True)
+class ApproveResult(AcceptResult):
+    """What approving did: kept the work, or let a flow's step go on and carried the flow on
+    (actor-sequences design D7)."""
+
+    carried_on: PerformResult | None = json_field("carriedOn", default=None)
+    """The rest of the flow, as perform returns it; None when approving kept the work."""
 
 
 @dataclass(frozen=True)

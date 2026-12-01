@@ -57,9 +57,10 @@ the diff doesn't apply cleanly, it SHALL change no file and pass.
 - **THEN** no file in the theatre changes, and the worktree is still there
 
 ### Requirement: An approval is recorded in the lineage of the event that keeps the work
-The event that keeps a run's work at a gate SHALL be the run's acceptance, and its lineage's `approvals` SHALL hold
-one approval naming the approver's actor, the role it approved in, and when. An approval by `troupe` SHALL name the
-system actor and the role `troupe`.
+The event that lets a run's work through its gate SHALL carry the approval: the run's acceptance when the gate keeps
+the work, or `Run.ChangesApproved` when it lets a flow's step go on. Its lineage's `approvals` SHALL hold one approval
+naming the approver's actor, the role it approved in, and when. An approval by `troupe` SHALL name the system actor and
+the role `troupe`.
 
 #### Scenario: troupe's approval
 - **WHEN** `troupe` keeps a run's changes
@@ -70,6 +71,10 @@ system actor and the role `troupe`.
 - **WHEN** a person whose identity resolves to `ada@example.com` approves a run's cue with `--reason "fine"`
 - **THEN** the run's acceptance has actor `human` `ada@example.com`, reason `fine`, and `approvals` holding one
   entry with that actor and role `director`
+
+#### Scenario: Letting a step go on
+- **WHEN** `troupe` approves a flow's first step of two
+- **THEN** the step's run records `Run.ChangesApproved`, and its `approvals` holds troupe's, in role `troupe`
 
 ### Requirement: A pass is recorded with its reason
 When an approver passes a gate, troupe SHALL record the pass on the run's stream, naming the approver that passed,
@@ -109,9 +114,10 @@ only a person holds it until roles config, and nothing SHALL be recorded.
 - **THEN** it is refused with `gate.not-a-holder`, and the cue stays open
 
 ### Requirement: Approving a cue keeps the work
-`approve` SHALL answer a run's open cue by keeping its changes as an accept does, recorded with the approval. When
-the diff doesn't apply cleanly, it SHALL be refused with `run.changes-conflict`, naming the files, and the cue SHALL
-stay open. It SHALL take a reason and `rehearse`.
+`approve` SHALL answer a run's open cue at the last step of its performance by keeping the performance's changes as an
+accept does, recorded with the approval, and at an earlier step by letting the work go on (spec: flows). When the
+diff doesn't apply cleanly, it SHALL be refused with `run.changes-conflict`, naming the files, and the cue SHALL stay
+open. It SHALL take a reason and `rehearse`.
 
 #### Scenario: Approving after fixing a conflict
 - **WHEN** a run's cue came from a conflict in `src/a.txt`, the person restores `src/a.txt`, and runs

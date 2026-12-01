@@ -7,12 +7,8 @@ import hashlib
 import importlib
 import json
 import os
-import queue
 import re
-import signal
 import subprocess
-import sys
-import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -22,6 +18,8 @@ from uuid import UUID
 import pytest
 
 from cli_runs_shared import (
+    TROUPE,
+    Process,
     cli,
     configure,
     repo_fixture,  # noqa: F401
@@ -42,8 +40,6 @@ from troupe.core.runners.limits import RunLimits
 
 # troupe.core.runs re-exports perform the function, so the module is reached by name.
 PERFORM = importlib.import_module("troupe.core.runs.perform")
-
-TROUPE = [sys.executable, "-c", "import sys; from troupe.cli import main; sys.exit(main())"]
 
 
 def started(repo: Repo, run_id: str) -> dict[str, Any]:
@@ -85,7 +81,7 @@ def test_an_actor_config_doesnt_have_is_refused_naming_the_actors_it_has(repo: R
     code, out, err = cli("perform", "nobody")
     assert code == 1
     assert out == ""
-    assert "Config has no actor named 'nobody' (it has: tester)" in err
+    assert "Config has no actor or flow named 'nobody' (actors: tester; flows: none yet)" in err
 
 
 def test_perform_uses_the_actors_effect_check_from_config(repo: Repo) -> None:
@@ -366,59 +362,6 @@ def test_the_help_lists_perform_status_and_logs(repo: Repo) -> None:
 
 
 # 10.3 and 10.4, end to end: real processes, Ctrl-C, another terminal.
-
-
-class Process:
-    """troupe running as a real process, its standard error read line by line as it comes."""
-
-    def __init__(self, repo: Repo, *argv: str) -> None:
-        flags = 0
-        if sys.platform == "win32":
-            flags = subprocess.CREATE_NEW_PROCESS_GROUP
-        self.process = subprocess.Popen(
-            [*TROUPE, *argv],
-            cwd=repo.path,
-            env=dict(os.environ),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            creationflags=flags,
-        )
-        self.lines: queue.Queue[str] = queue.Queue()
-        self.seen: list[str] = []
-        assert self.process.stderr is not None
-        stderr = self.process.stderr
-        threading.Thread(target=self._read, args=(stderr,), daemon=True).start()
-
-    def _read(self, stream: Any) -> None:  # noqa: ANN401
-        for line in stream:
-            self.lines.put(line)
-
-    def wait_for(self, text: str, timeout: float = 60) -> str:
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            try:
-                line = self.lines.get(timeout=0.5)
-            except queue.Empty:
-                continue
-            self.seen.append(line)
-            if text in line:
-                return line
-        raise AssertionError(f"{text!r} never appeared; saw {self.seen}")
-
-    def interrupt(self) -> None:
-        if sys.platform == "win32":
-            self.process.send_signal(signal.CTRL_BREAK_EVENT)
-        else:
-            self.process.send_signal(signal.SIGINT)
-
-    def finish(self, timeout: float = 60) -> tuple[int, str]:
-        assert self.process.stdout is not None
-        out = self.process.stdout.read()
-        code = self.process.wait(timeout=timeout)
-        while not self.lines.empty():
-            self.seen.append(self.lines.get())
-        return code, out
 
 
 def test_one_ctrl_c_cancels_the_run_records_cancelled_and_exits_130(repo: Repo) -> None:

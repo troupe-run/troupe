@@ -2,8 +2,8 @@
 line follows a rename", "A name after a rename is a new entity", "Renames that can't both hold are a
 conflict"; config-mv design D2, D3).
 
-The merge (``troupe.core.config.merge``) contests and replays writes by path. A rename moves a
-whole actor or runtime to a new name, so before it contests anything, it asks this module which
+The merge (``troupe.core.config.merge``) contests and replays writes by path. A rename moves a whole
+actor, runtime or flow to a new name, so before it contests anything, it asks this module which
 entity each write names, and writes the path as ``(kind, key, rest...)``:
 
 - **A key** is the name the entity was born with, plus, when renames in the writing event's history

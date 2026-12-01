@@ -110,7 +110,9 @@ the platform seam whether that process has ended. Only a pid proven ended, with 
 reader's own, reads as `interrupted`. A pid only names a process within its pid namespace: a theatre shared with a
 container holds its lock across the mount, but a pid from inside says nothing outside. So a missing or malformed
 file, a missing or different token, a pid still running, or a process the OS can't answer for keeps `running`,
-because a wrong `interrupted` would let `discard` remove a live run's worktree.
+because a wrong `interrupted` would let `discard` remove a live run's worktree. That reading is all the pid is for: a
+command that takes a lease (accept, discard, or approve carrying a flow on, on a performance's) proceeds only by holding
+its lock, and is refused with `performance.lock-held` while a holder that has ended still has it (owner, 2026-11-29).
 
 Nothing is ever recorded on behalf of an interrupted run: how it ended would be a guess. Its events and transcript
 show how far it got. Lease directories stay in `.troupe/local/runs/` (they're local and small); removing one while a
@@ -141,9 +143,10 @@ Ctrl-C, saying why.
   once the run reads as interrupted: nobody holds the lease, or it's still held but its `perform.pid` names a
   process that has ended in the reader's pid namespace (see the states above).
 
-A run is named by its full id, its performance's, or a prefix of at least 8 hex digits that matches exactly one run or
-performance; a performance names its run when it has exactly one (`performance.several-runs` otherwise). Both commands
-work from another terminal while a run is going: they read the event store, which `perform` writes as it goes.
+A run or a performance is named by its full id, or a prefix of at least 8 hex digits that matches exactly one run or
+performance. `status <performance>` shows every step's run, and `logs <performance>` every step's log in step order,
+following from step to step with `--follow`; a one-step performance shows as its run does. Both commands work from
+another terminal while a run is going: they read the event store, which `perform` writes as it goes.
 
 ## Stages
 
@@ -245,7 +248,9 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `run.recording-failed` | A run event, a notice raised for the run, or the run's end, couldn't be recorded, so the run was stopped |
 | `run.not-found` | No run or performance here has an id starting with what was given |
 | `run.ambiguous-id` | More than one run or performance has an id starting with what was given; it lists them |
-| `performance.several-runs` | A performance id was given where one run is meant, and the performance has more than one run; it lists them |
+| `performance.running` | `accept`, `discard` or `diff` named a performance that a perform, or an approve carrying it on, is still driving, in a step or between two |
+| `performance.lock-held` | `accept`, `discard` or approve's carrying a flow on found the performance's lease still locked by a process that has ended: the OS hasn't released the lock yet, so try again |
+| `performance.settled-whole` | `accept` or `discard` named a run of a performance of more than one step: a flow's work is settled whole, by naming the performance |
 | `performance.out-of-sequence` | A performance's end was recorded after it had already ended: a fault, never retried |
 | `run.recorded-before-performances` | The theatre holds runs recorded before performances, which this troupe doesn't read; it lists them, the event files that hold only them (to remove and commit) and those that hold other events too (to keep), or says to read them with a troupe before 0.5 |
 | `run.not-ended` | A run's changes can't be shown or accepted, or a running run discarded, before its end is recorded |
@@ -253,14 +258,14 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `run.changes-uncaptured` | A worktree run's changes weren't captured (it was interrupted, or capturing failed), so they can't be accepted; it names the worktree |
 | `run.changes-conflict` | A run's diff doesn't apply cleanly to the theatre's working tree, so nothing was changed; it names the files, the diff and the worktree |
 | `run.not-a-worktree` | A run that worked in the theatre has no changes to show, accept or discard |
-| `run.changes-settled` | A run's changes were already approved (a flow's step let through), accepted, discarded or rejected: settling them is final |
+| `run.changes-settled` | A run's changes were already accepted, discarded or rejected, which is final, or approved: a flow's step let through, whose work is settled with its flow's through the performance (`accept` or `discard`), or followed with `logs --follow` while the flow carries on |
 | `run.waiting-at-gate` | A run's changes wait at its gate for a role's answer, so accept and discard are refused; it names the role and the `troupe approve` or `troupe reject` command |
 | `gate.no-cue` | `troupe approve` or `troupe reject` was given a run with no open cue; it names the state its changes are in, and for pending ones `troupe accept` and `troupe discard` |
 | `gate.not-a-holder` | An agent identity tried to answer a cue for `director`, which only a person holds until roles config |
 | `workspace.no-head` | A worktree run needs a commit to start from, and the theatre has none yet |
 | `workspace.diff-too-large` | A run's changes make a diff larger than `GIT_DIFF_MAX_BYTES`, so they weren't captured |
 | `workspace.waiting` | (notice) Making, filling, capturing or removing a run's worktree has taken longer than `WORKSPACE_ANNOUNCE_AFTER_SECONDS`; at most once per operation |
-| `workspace.not-removed` | (notice) A run's changes were accepted, but its worktree couldn't be removed; it names the path and `git worktree remove` |
+| `workspace.not-removed` | (notice) A run's changes are settled (accepted, or discarded with a flow settled whole), or its work went on to its flow's next step, but its worktree couldn't be removed; it names the path, to delete before `git worktree prune`. The settle that ends a flow tries every worktree the flow made again |
 | `workspace.uncommitted-unseen` | (notice) The theatre has changes that differ from HEAD; the worktree run starts from HEAD and won't see them |
 | `workspace.shared-git-changed` | (notice) Refs, config or hooks that every worktree shares changed during the run; it names hooks first, and discarding won't undo any of them |
 | `run.cancelling` | (notice) Ctrl-C was pressed: the run is stopping within its grace period |

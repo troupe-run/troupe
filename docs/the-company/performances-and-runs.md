@@ -14,18 +14,22 @@ steps, one after another. A **rehearsal** will be the dry-run counterpart of a p
 
 ## A performance
 
-`troupe perform` prints the performance's id at once, then its run's id as the run starts, and on success standard
-output gets `performance <id>: run <id> succeeded`. Wherever a command takes a run (`status`, `logs`, `diff`,
-`accept`, `discard`, `approve`, `reject`), the performance's id works too, or its first 8 characters, as long as the
-performance has one run. A prefix that matches both a run and a performance is refused, listing both.
+`troupe perform` prints the performance's id at once, then each run's id as it starts, and on success standard
+output gets `performance <id>: run <id> succeeded`. It exits by the performance's outcome: a performance that failed
+exits 1 even when its last run succeeded, as when that run's changes couldn't be captured, and says so.
+
+Wherever a command takes a run (`status`, `logs`, `diff`, `accept`, `discard`, `approve`, `reject`), the
+performance's id works too, or its first 8 characters. `approve` and `reject` act on the step waiting at its gate,
+`accept`, `discard` and `diff` on the performance's work as a whole, and `status` and `logs` show every step. A
+prefix that matches both a run and a performance is refused, listing both.
 
 A performance is recorded as its own stream of events:
 
-- **`Performance.Started`:** what was performed (an actor, by name), its steps (each step's actor, and for a run in
-  its own worktree, its approvers and where they came from), the direction, by reference, and the config version.
-  It's recorded together with its run's start, so neither is ever there without the other.
-- **`Performance.Ended`:** how it ended, once nothing more will happen in it: `completed` when its run succeeded and
-  its work was kept, or there was none; `failed` when its run didn't succeed, or its changes couldn't be captured;
+- **`Performance.Started`:** what was performed (an actor or a flow, by name), its steps (each step's actor, and for
+  a run in its own worktree, its approvers and where they came from), the direction, by reference, and the config
+  version. It's recorded together with its first run's start, so neither is ever there without the other.
+- **`Performance.Ended`:** how it ended, once nothing more will happen in it: `completed` when its last run succeeded
+  and its work was kept, or there was none; `failed` when a run didn't succeed, or its changes couldn't be captured;
   `rejected` when its work was turned down at its gate or discarded; `cancelled` when you cancelled its run. It's
   recorded together with whatever settled it: the run's end, troupe keeping its work, or your answer at the gate. A
   performance whose work waits for you hasn't ended. If its `troupe perform` stopped before it could end it, your
@@ -33,8 +37,10 @@ A performance is recorded as its own stream of events:
 
 Every event of a performance and of its runs names the performance in its [lineage](lineage.md).
 
-`troupe status` lists the most recent performances, newest first. Each line starts with the performance's id, then
-its run's first 8 characters, then the run as before. `troupe status <run>` shows the run's performance and its step.
+`troupe status` lists the most recent performances, newest first. An actor's performance is one line: the
+performance's id, then its run's first 8 characters, then the run. A flow's line names it and where it is, such as
+`review  waiting at step 1/2`, with its runs listed under it. `troupe status <run>` shows the run's performance and its
+step, and `troupe status <performance>` shows a flow's line and every step.
 
 **Runs from before performances.** Runs recorded by a troupe before 0.5.0 have no performance, and this troupe
 doesn't read them. `perform` refuses before it runs anything, and `status`, `logs` and every command that reads runs

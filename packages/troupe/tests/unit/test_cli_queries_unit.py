@@ -23,6 +23,7 @@ from troupe.cli.render import (
     render_audit,
     render_gate,
     render_log_entry,
+    render_performance_line,
     render_run,
     render_run_line,
 )
@@ -151,8 +152,26 @@ def _status(
     notices: tuple[dict[str, Any], ...] = (),
     cues: tuple[dict[str, Any], ...] = (),
 ) -> StatusResult:
+    # Each run its own actor's performance, as perform records one.
+    performances = [
+        {
+            "performanceId": run["performanceId"],
+            "performed": {"kind": "actor", "name": run["actor"]},
+            "steps": 1,
+            "state": "ended" if run["state"] == "ended" else run["state"],
+            "step": 1,
+            "runs": [run["runId"]],
+            **({"outcome": "completed"} if run["state"] == "ended" else {}),
+        }
+        for run in runs
+    ]
     return StatusResult.from_data(
-        {"runs": list(runs), "cues": list(cues), "notices": list(notices)}
+        {
+            "runs": list(runs),
+            "performances": performances,
+            "cues": list(cues),
+            "notices": list(notices),
+        }
     )
 
 
@@ -525,3 +544,139 @@ def test_status_of_a_run_shows_its_approvers(core: StandIn) -> None:
     core.reply("status", _status(_run()))
     ran = core.run("status", SHORT)
     assert "  approvers: troupe, director (default)" in ran.out
+
+
+# Requirement: A run is listed and summarised with its performance (spec: performances; flows)
+
+FLOW_ID = "9b2c0d2e-0000-4000-8000-00000000000b"
+SECOND_ID = "68579fbe-278c-4d46-998f-2bf19f27255d"
+
+
+def _flow_status(state: str, step: int, outcome: str | None = None) -> StatusResult:
+    first = _run(performanceId=FLOW_ID, step=1, actor="writer")
+    runs = [first]
+    if step == 2:
+        runs.insert(0, _run(runId=SECOND_ID, performanceId=FLOW_ID, step=2, actor="reviewer"))
+    performance = {
+        "performanceId": FLOW_ID,
+        "performed": {"kind": "flow", "name": "review"},
+        "steps": 2,
+        "state": state,
+        "step": step,
+        "runs": [run["runId"] for run in sorted(runs, key=lambda run: run["step"])],
+        **({"outcome": outcome} if outcome else {}),
+    }
+    single = _run(runId="11111111-0000-4000-8000-000000000001")
+    single_performance = {
+        "performanceId": single["performanceId"],
+        "performed": {"kind": "actor", "name": "lead"},
+        "steps": 1,
+        "state": "ended",
+        "outcome": "completed",
+        "step": 1,
+        "runs": [single["runId"]],
+    }
+    return StatusResult.from_data(
+        {
+            "runs": [*runs, single],
+            "performances": [performance, single_performance],
+            "cues": [],
+            "notices": [],
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("state", "step", "outcome", "where"),
+    [
+        ("waiting", 1, None, "waiting at step 1/2"),
+        ("ended", 2, "failed", "failed at step 2/2"),
+        ("ended", 2, "completed", "completed"),
+    ],
+)
+def test_status_lists_a_flow_with_where_it_is_and_its_runs_under_it(
+    core: StandIn, state: str, step: int, outcome: str | None, where: str
+) -> None:
+    result = _flow_status(state, step, outcome)
+    core.reply("status", result)
+    ran = core.run("status")
+    data = result.to_data()
+    runs = {run["runId"]: run for run in data["runs"]}
+    flow_runs = data["performances"][0]["runs"]
+    assert ran.out[0] == f"{FLOW_ID}  review  {where}"
+    assert ran.out[1 : 1 + len(flow_runs)] == ["  " + render_run_line(runs[r]) for r in flow_runs]
+    # An actor's performance is listed as its run, unchanged.
+    assert ran.out[-1] == render_run_line(data["runs"][-1])
+    assert render_performance_line(data["performances"][0]) == ran.out[0]
+
+
+def test_status_of_a_flow_shows_its_line_then_every_step(core: StandIn) -> None:
+    first = _run(performanceId=FLOW_ID, step=1, actor="writer")
+    second = _run(runId=SECOND_ID, performanceId=FLOW_ID, step=2, actor="reviewer")
+    performance = {
+        "performanceId": FLOW_ID,
+        "performed": {"kind": "flow", "name": "review"},
+        "steps": 2,
+        "state": "ended",
+        "outcome": "failed",
+        "step": 2,
+        "runs": [RUN_ID, SECOND_ID],
+    }
+    core.reply(
+        "status",
+        StatusResult.from_data(
+            {"runs": [second, first], "performances": [performance], "cues": [], "notices": []}
+        ),
+    )
+    ran = core.run("status", FLOW_ID[:8])
+    text = "\n".join(ran.out)
+    assert text == "\n\n".join(
+        [
+            f"{FLOW_ID}  review  failed at step 2/2",
+            "\n".join(render_run(first)),
+            "\n".join(render_run(second)),
+        ]
+    )
+
+
+def test_logs_of_a_flow_head_each_steps_entries_and_end_each_step(core: StandIn) -> None:
+    first = _run(performanceId=FLOW_ID, step=1, actor="writer")
+    second = _run(runId=SECOND_ID, performanceId=FLOW_ID, step=2, actor="reviewer")
+    entry = EVENTS[0]
+    log = [
+        {**entry, "runId": run_id, "event": {**entry["event"], "runId": run_id}}
+        for run_id in (RUN_ID, SECOND_ID)
+    ]
+    core.reply(
+        "logs",
+        LogsResult.from_data({"run": second, "log": log, "notices": [], "steps": [first, second]}),
+    )
+    ran = core.run("logs", FLOW_ID[:8])
+    assert ran.out[0] == f"step 1 writer: run {RUN_ID}"
+    assert ran.out[1] == render_log_entry(log[0])
+    assert ran.out[2] == f"step 2 reviewer: run {SECOND_ID}"
+    assert ran.out[3] == render_log_entry(log[1])
+    ends = [line for line in ran.out if line.startswith("run ")]
+    assert ends == [f"run {RUN_ID}: succeeded", f"run {SECOND_ID}: succeeded"]
+
+
+def test_status_of_a_flow_with_one_step_run_so_far_shows_its_line(core: StandIn) -> None:
+    first = _run(performanceId=FLOW_ID, step=1, actor="writer")
+    performance = {
+        "performanceId": FLOW_ID,
+        "performed": {"kind": "flow", "name": "review"},
+        "steps": 2,
+        "state": "waiting",
+        "step": 1,
+        "runs": [RUN_ID],
+    }
+    result = StatusResult.from_data(
+        {"runs": [first], "performances": [performance], "cues": [], "notices": []}
+    )
+    core.reply("status", result)
+    ran = core.run("status", FLOW_ID[:8])
+    assert ran.out[0] == f"{FLOW_ID}  review  waiting at step 1/2"
+    assert "\n".join(ran.out[2:]) == "\n".join(render_run(first))
+    # Naming its run shows that run alone, as before.
+    core.reply("status", result)
+    assert core.run("status", SHORT).out == render_run(first)

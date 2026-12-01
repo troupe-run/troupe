@@ -30,13 +30,12 @@ config.
 **Conflicts from validation.** When the merged config breaks a rule (``kinds.problems``), the
 changes since the split that touched what broke it are in conflict too.
 
-**Entities and renames** (config-mv design D2, D3; ``troupe.core.config.entities``). An actor or
-runtime can be renamed, so a write names an entity, not just a name. Each write is read against
-its event's view of names, and the contests and replay above run on entity paths (``kind``, key,
-the rest). With no renames every key is its name, and the merge is exactly what it was. Names come
-back at the end: each key is shown under its name, and name conflicts (two renames, a rename and a
-removal, a clash) are reported with the rest.
-"""
+**Entities and renames** (config-mv design D2, D3; ``troupe.core.config.entities``). An actor,
+runtime or flow can be renamed, so a write names an entity, not just a name. Each write is read
+against its event's view of names, and the contests and replay above run on entity paths (``kind``,
+key, the rest). With no renames every key is its name, and the merge is exactly what it was. Names
+come back at the end: each key is shown under its name, and name conflicts (two renames, a rename
+and a removal, a clash) are reported with the rest."""
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field

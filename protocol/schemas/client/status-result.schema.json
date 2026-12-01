@@ -2,11 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/client/status-result.schema.json",
   "title": "status: result",
-  "description": "The runs asked for, newest first, every open cue in the theatre, and any notices from reading the store.",
+  "description": "The runs asked for, newest first, the performances they're steps of, every open cue in the theatre, and any notices from reading the store.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "runs",
+    "performances",
     "cues",
     "notices"
   ],
@@ -15,6 +16,13 @@
       "type": "array",
       "items": {
         "$ref": "run.schema.json#/$defs/summary"
+      }
+    },
+    "performances": {
+      "description": "The performances the runs are steps of, newest first: a flow's runs grouped under it. Empty: there are no runs.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/performance"
       }
     },
     "cues": {
@@ -54,6 +62,99 @@
         },
         "raisedAt": {
           "$ref": "run.schema.json#/$defs/timestamp"
+        }
+      }
+    },
+    "performance": {
+      "title": "A performance's summary",
+      "description": "A performance as status shows it: what it performed, its number of steps, where it is, and its runs, which runs lists.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "performanceId",
+        "performed",
+        "steps",
+        "state",
+        "step",
+        "runs"
+      ],
+      "properties": {
+        "performanceId": {
+          "$ref": "run.schema.json#/$defs/runId"
+        },
+        "performed": {
+          "description": "What it performs: an actor or a flow, by its name then.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "actor",
+                "flow"
+              ]
+            },
+            "name": {
+              "$ref": "run.schema.json#/$defs/actorName"
+            }
+          }
+        },
+        "steps": {
+          "description": "How many steps it has: one for an actor, a flow's number of steps.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "state": {
+          "description": "Where it is: running (its current step's run is), waiting (its current step's work waits at its gate), ended (its end is recorded), interrupted (its current run stopped with no end of the performance), or unfinished-elsewhere (its current run was started in another clone and has no end here).",
+          "enum": [
+            "running",
+            "waiting",
+            "ended",
+            "interrupted",
+            "unfinished-elsewhere"
+          ]
+        },
+        "step": {
+          "description": "The step it's at: its latest run's.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "outcome": {
+          "description": "How it ended. Present exactly when state is ended.",
+          "enum": [
+            "completed",
+            "failed",
+            "rejected",
+            "cancelled"
+          ]
+        },
+        "runs": {
+          "description": "Its runs, in step order, by id.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "run.schema.json#/$defs/runId"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "state": {
+            "const": "ended"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "outcome"
+        ]
+      },
+      "else": {
+        "properties": {
+          "outcome": false
         }
       }
     }

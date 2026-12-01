@@ -10,6 +10,10 @@
       "description": "The run, as recorded. Absent: this was a rehearsal.",
       "$ref": "run.schema.json#/$defs/summary"
     },
+    "performance": {
+      "description": "The performance the run is a step of, as status summarises it: perform's exit code follows its outcome. Absent: this was a rehearsal.",
+      "$ref": "status-result.schema.json#/$defs/performance"
+    },
     "rehearsal": {
       "description": "What would run. Absent: the actor ran.",
       "$ref": "#/$defs/rehearsal"

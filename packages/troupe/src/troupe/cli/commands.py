@@ -25,6 +25,7 @@ from troupe.cli.render import (
     render_gate,
     render_log_entry,
     render_notice,
+    render_performance_line,
     render_run,
     render_run_line,
 )
@@ -88,7 +89,8 @@ def _render_rehearsal(rehearsal: dict[str, Any], stdout: TextIO) -> None:
         # A flow: every step, each as its run would start (spec: flows, "Performing a flow runs
         # its steps in order").
         steps = rehearsal["steps"]
-        lines = [f"would perform the flow {rehearsal['flow']}, {len(steps)} steps"]
+        noun = "step" if len(steps) == 1 else "steps"
+        lines = [f"would perform the flow {rehearsal['flow']}, {len(steps)} {noun}"]
         for index, step in enumerate(steps, start=1):
             block = _rehearsal_lines(step)
             lines.append(f"step {index}/{len(steps)}: {block[0]}")
@@ -143,7 +145,7 @@ def _gate_passed(run: dict[str, Any]) -> dict[str, Any] | None:
     return passed[-1] if passed else None
 
 
-def _settle_hint(run: dict[str, Any]) -> str | None:
+def _settle_hint(run: dict[str, Any], *, flow: bool = False) -> str | None:
     """What became of a worktree run's changes, and what to do next; None for a run in the
     theatre (spec: cli, "Perform says where a worktree run works")."""
     changes = run.get("changes")
@@ -158,6 +160,9 @@ def _settle_hint(run: dict[str, Any]) -> str | None:
     if "worktree" not in changes:
         return None
     where = changes["worktree"]
+    # A flow's later step is settled whole, and its work so far shown whole, through its
+    # performance (actor-sequences D8; #553 deep review, nit).
+    settle = run["performanceId"][:8] if flow or run.get("step", 1) > 1 else short
     if changes["state"] == "waiting":
         role = changes["cue"]["role"]
         passed = _gate_passed(run)
@@ -171,23 +176,23 @@ def _settle_hint(run: dict[str, Any]) -> str | None:
         return (
             f"troupe: run {short} succeeded, and its work waits at its gate for {role}{because}: "
             f"exit 4 means waiting for {role}, not failure. Its changes are in its worktree, "
-            f"{where}. See them with `troupe diff {short}`, then `troupe approve {short}` or "
-            f"`troupe reject {short}`."
+            f"{where}. See them with `troupe diff {settle}`, then `troupe approve {settle}` or "
+            f"`troupe reject {settle}`."
         )
     if changes["state"] == "pending":
         return (
             f"troupe: run {short}'s changes are in its worktree, {where}, not yet in your files. "
-            f"See them with `troupe diff {short}`, then `troupe accept {short}` or "
-            f"`troupe discard {short}`."
+            f"See them with `troupe diff {settle}`, then `troupe accept {settle}` or "
+            f"`troupe discard {settle}`."
         )
     if changes["state"] == "none":
         return (
-            f"troupe: run {short} changed nothing. `troupe discard {short}` removes its worktree, "
-            f"{where}."
+            f"troupe: run {short} changed nothing. `troupe discard {settle}` removes its "
+            f"worktree, {where}."
         )
     return (
         f"troupe: run {short}'s changes weren't captured. Look at what it wrote in {where}, then "
-        f"`troupe discard {short}`."
+        f"`troupe discard {settle}`."
     )
 
 
@@ -198,8 +203,14 @@ def run_perform(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
         params["direction"] = arguments.direction
     if arguments.rehearse:
         params["rehearse"] = True
-
     steps = {"total": 1}
+    result = _call("perform", params, session, _perform_updates(stderr, steps), _on_cancel(stderr))
+    return _performed(result, stdout, stderr, flow=steps["total"] > 1)
+
+
+def _perform_updates(stderr: TextIO, steps: dict[str, int]) -> Update:
+    """How perform's updates are shown: the performance, each step's run as it starts, and the
+    runs' events and notices. ``steps`` learns the performance's number of steps."""
 
     def on_update(update: dict[str, Any]) -> None:
         if update["kind"] == "performance-started":
@@ -215,10 +226,11 @@ def run_perform(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
         elif update["kind"] == "started":
             run_id = update["runId"]
             # A flow's step is named by its place and actor (spec: flows, "Perform names each step
-            # as it starts"); a single run's line is as it was.
+            # as it starts"), approve's carrying a flow on too; a single run's line is as it was.
+            steps["total"] = update["steps"]
             step = (
-                f"step {update['step']}/{steps['total']} {update['actor']}: "
-                if steps["total"] > 1
+                f"step {update['step']}/{update['steps']} {update['actor']}: "
+                if update["steps"] > 1
                 else ""
             )
             print(
@@ -239,6 +251,10 @@ def run_perform(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
         else:
             print(render_notice(update["notice"]), file=stderr, flush=True)
 
+    return on_update
+
+
+def _on_cancel(stderr: TextIO) -> Callable[[int], None]:
     def on_cancel(presses: int) -> None:
         notice = Notice(
             "run.cancelling",
@@ -251,14 +267,43 @@ def run_perform(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
         )
         print(render_notice(notice.to_data()), file=stderr, flush=True)
 
-    result = _call("perform", params, session, on_update, on_cancel)
+    return on_cancel
+
+
+def _performed(
+    result: dict[str, Any], stdout: TextIO, stderr: TextIO, *, flow: bool = False
+) -> ExitCode:
+    """A perform result shown, and its exit code: a rehearsal, or the last run of the
+    performance, waiting (4), succeeded, cancelled or failed. ``flow``: the performance has more
+    than one step, so its work is settled through it."""
     if "rehearsal" in result:
         _render_rehearsal(result["rehearsal"], stdout)
         return ExitCode.WOULD_CHANGE
     run = result["run"]
-    hint = _settle_hint(run)
+    hint = _settle_hint(run, flow=flow)
     if hint is not None:
         print(hint, file=stderr)
+    performance = result.get("performance") or {}
+    if run["outcome"] == "succeeded" and performance.get("outcome") == "cancelled":
+        # Cancelled between a flow's steps: the next one didn't start (#553 deep review, nit).
+        print(
+            f"troupe: performance {run['performanceId']} was cancelled after step "
+            f"{run.get('step', 1)}; its work so far waits for `troupe accept "
+            f"{run['performanceId'][:8]}` or `troupe discard {run['performanceId'][:8]}`.",
+            file=stderr,
+        )
+        return ExitCode.CANCELLED
+    if run["outcome"] == "succeeded" and performance.get("outcome") == "failed":
+        # The exit code follows the performance's outcome (owner, 2026-11-29, on #553): a run
+        # that succeeded doesn't make a failed performance a success.
+        uncaptured = (run.get("changes") or {}).get("state") == "uncaptured"
+        why = "its changes couldn't be captured" if uncaptured else "the performance stopped"
+        print(
+            f"performance {run['performanceId']}: run {run['runId']} succeeded, but {why}: "
+            "performance failed",
+            file=stdout,
+        )
+        return ExitCode.FAILURE
     if run["outcome"] == "succeeded":
         print(f"performance {run['performanceId']}: run {run['runId']} succeeded", file=stdout)
         waiting = (run.get("changes") or {}).get("state") == "waiting"
@@ -293,15 +338,51 @@ def run_status(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
     _notices(result, stderr)
     if arguments.json:
         print(json.dumps(result, ensure_ascii=False), file=stdout)
-    elif arguments.run is not None:
+    elif arguments.run is not None and not _names_a_flow(arguments.run, result):
         print("\n".join(render_run(result["runs"][0])), file=stdout)
+    elif arguments.run is not None:
+        # A flow's performance: its line, then every step in full, in step order.
+        [performance] = result["performances"]
+        blocks = [render_performance_line(performance)]
+        for run in sorted(result["runs"], key=lambda run: run["step"]):
+            blocks.append("\n".join(render_run(run)))
+        print("\n\n".join(blocks), file=stdout)
     elif result["runs"]:
         for cue in result["cues"]:
             print(render_cue(cue), file=stdout)
-        print("\n".join(render_run_line(run) for run in result["runs"]), file=stdout)
+        print("\n".join(_status_lines(result)), file=stdout)
     else:
         print("No runs yet.", file=stdout)
     return ExitCode.OK
+
+
+def _names_a_flow(ref: str, result: dict[str, Any]) -> bool:
+    """Whether ``status <ref>`` named a flow's performance, not one of its runs: the flow's line
+    is shown then, however many of its steps have run (#553 deep review, nit)."""
+    performances = result["performances"]
+    if len(performances) != 1 or performances[0]["steps"] == 1:
+        return False
+    return not any(run["runId"].startswith(ref) for run in result["runs"])
+
+
+def _status_lines(result: dict[str, Any]) -> list[str]:
+    """One line per performance, newest first: a one-step performance's is its run's, and a
+    flow's names it and where it is, with its runs listed under it."""
+    runs = {run["runId"]: run for run in result["runs"]}
+    lines: list[str] = []
+    listed: set[str] = set()
+    flows = {p["performanceId"]: p for p in result["performances"] if p["steps"] > 1}
+    for run in result["runs"]:
+        performance = flows.get(run["performanceId"])
+        if performance is None:
+            lines.append(render_run_line(run))
+            continue
+        if performance["performanceId"] in listed:
+            continue
+        listed.add(performance["performanceId"])
+        lines.append(render_performance_line(performance))
+        lines += ["  " + render_run_line(runs[r]) for r in performance["runs"] if r in runs]
+    return lines
 
 
 def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
@@ -309,6 +390,15 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
     if arguments.follow:
         params["follow"] = True
     shown = 0
+
+    headed: set[str] = set()
+
+    def heading(run_id: str, step: int, actor: str) -> None:
+        # A performance of several steps: its steps' logs follow one another, each headed by its
+        # step (spec: performances, "A performance id is taken wherever a run id is").
+        if run_id not in headed:
+            headed.add(run_id)
+            print(f"step {step} {actor}: run {run_id}", file=stdout, flush=True)
 
     def on_update(update: dict[str, Any]) -> None:
         nonlocal shown
@@ -318,6 +408,8 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
             # Both are the run's history: standard output, in the order they were recorded.
             print(render_log_entry(update), file=stdout, flush=True)
             shown += 1
+        elif update["kind"] == "started":
+            heading(update["runId"], update["step"], update["actor"])
         else:
             print(render_notice(update["notice"]), file=stderr, flush=True)
 
@@ -326,10 +418,14 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
     _notices(result, stderr)
     if arguments.json:
         print(json.dumps(result, ensure_ascii=False), file=stdout)
-    else:
-        for entry in result["log"][shown:]:
-            print(render_log_entry(entry), file=stdout)
-        run = result["run"]
+        return ExitCode.CANCELLED if session.cancel.requested else ExitCode.OK
+    steps = {step["runId"]: step for step in result.get("steps", [])}
+    for entry in result["log"][shown:]:
+        if entry["runId"] in steps:
+            step = steps[entry["runId"]]
+            heading(step["runId"], step["step"], step["actor"])
+        print(render_log_entry(entry), file=stdout)
+    for run in result.get("steps", [result["run"]]):
         print(f"run {run['runId']}: {run.get('outcome', run['state'])}", file=stdout)
         if "actorNow" in run:
             print(f"  actor: {actor_shown(run)}", file=stdout)
@@ -397,8 +493,50 @@ def run_accept(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
 
 def run_approve(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
     params = _settle_params(arguments)
-    result = _call("approve", params, _session(), _on_notice(stderr), _ignore_cancel)
+    # Approving a flow's step before its last carries the flow on in the foreground, sending
+    # perform's updates (spec: flows, "Approving a waiting flow carries it on").
+    steps = {"total": 1}
+    started: list[dict[str, Any]] = []
+    shown = _perform_updates(stderr, steps)
+
+    def on_update(update: dict[str, Any]) -> None:
+        if update["kind"] == "started":
+            started.append(update)
+        shown(update)
+
+    cancelling = _on_cancel(stderr)
+
+    def on_cancel(presses: int) -> None:
+        # Only a flow carried on has a run to cancel: until a step starts, a Ctrl-C only stops
+        # the carrying on, and a plain approve finishes (#553 deep review pass 2, P2-5).
+        if started:
+            cancelling(presses)
+
+    result = _call("approve", params, _session(), on_update, on_cancel)
     files = "\n".join(f"  {name}" for name in result["files"])
+    carried = (result.get("carriedOn") or {}).get("run") or {}
+    if (
+        carried.get("runId") == result["run"]
+        and (carried.get("changes") or {}).get("state") == "waiting"
+    ):
+        print(
+            f"troupe: approve was cancelled before it was recorded: run {result['run']} still "
+            "waits at its gate.",
+            file=stderr,
+        )
+        return ExitCode.CANCELLED
+    if "carriedOn" in result:
+        if result["rehearsed"]:
+            print(
+                f"approving run {result['run']} would let its work go on, changing:\n{files}",
+                file=stdout,
+            )
+        else:
+            print(
+                f"run {result['run']} approved: its work goes on to the next step, with:\n{files}",
+                file=stdout,
+            )
+        return _performed(result["carriedOn"], stdout, stderr, flow=True)
     if result["rehearsed"]:
         print(f"approving run {result['run']} would change:\n{files}", file=stdout)
         return ExitCode.WOULD_CHANGE

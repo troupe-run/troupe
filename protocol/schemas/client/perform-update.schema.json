@@ -55,7 +55,8 @@
         "runId",
         "performanceId",
         "step",
-        "actor"
+        "actor",
+        "steps"
       ],
       "properties": {
         "kind": {
@@ -70,6 +71,11 @@
         },
         "step": {
           "description": "The run's step in its performance, counting from 1.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "steps": {
+          "description": "How many steps the performance has: one for an actor, a flow's number of steps.",
           "type": "integer",
           "minimum": 1
         },

@@ -101,13 +101,16 @@ CODES: dict[str, ExitCode] = {
     "runtime.insecure-endpoint": ExitCode.FAILURE,
     "runtime.unfit": ExitCode.FAILURE,
     "config.not-resolvable": ExitCode.USAGE,
+    "config.version-unknown": ExitCode.FAILURE,
     "run.out-of-sequence": ExitCode.FAILURE,
     "run.recording-failed": ExitCode.FAILURE,
     "run.not-found": ExitCode.FAILURE,
     "run.ambiguous-id": ExitCode.FAILURE,
     # Performances (performances design D1, D6, D8). contributing/runs.md lists them.
     "performance.out-of-sequence": ExitCode.FAILURE,
-    "performance.several-runs": ExitCode.FAILURE,
+    "performance.settled-whole": ExitCode.FAILURE,
+    "performance.running": ExitCode.FAILURE,
+    "performance.lock-held": ExitCode.FAILURE,
     "run.recorded-before-performances": ExitCode.FAILURE,
     # A run's changes (worktree-stage design D6, D9). contributing/runs.md lists them.
     "run.not-ended": ExitCode.FAILURE,
@@ -142,7 +145,7 @@ CODES: dict[str, ExitCode] = {
     "config.no-round-trip": ExitCode.FAILURE,
     "config.round-trip-kept": ExitCode.FAILURE,
     "config.unknown-actor": ExitCode.FAILURE,
-    # Renaming an actor or runtime (config-mv design D5, D6).
+    # Renaming an actor, runtime or flow (config-mv design D5, D6).
     "config.move-not-entity": ExitCode.FAILURE,
     "config.move-built-in": ExitCode.FAILURE,
     "config.move-source-missing": ExitCode.FAILURE,

@@ -18,6 +18,7 @@ import pytest
 from cli_core_stand_in import StandIn, stand_in
 from troupe.cli.render import render_event
 from troupe.core.client.messages import (
+    ApproveResult,
     LoggedEvent,
     NoticeUpdate,
     PerformanceStarted,
@@ -162,12 +163,13 @@ def _run(**fields: Any) -> PerformResult:  # noqa: ANN401
     return PerformResult.from_data({"run": run})
 
 
-def _started(*, worktree: bool = True) -> Started:
+def _started(*, worktree: bool = True, steps: int = 1) -> Started:
     data = {
         "kind": "started",
         "runId": RUN_ID,
         "performanceId": PERFORMANCE,
         "step": 1,
+        "steps": steps,
         "actor": "lead",
     }
     return Started.from_data({**data, "worktree": WORKTREE} if worktree else data)
@@ -388,7 +390,7 @@ def test_the_run_starts_in_a_session_for_the_theatre_found_from_here(
 
 
 # Requirement: Perform says where a worktree run works (spec: cli; manual-gates)
-# Requirement: Perform's exit code follows the run's outcome
+# Requirement: Perform's exit code follows the performance's outcome (spec: performances)
 
 AT = "2026-11-26T06:56:25.000Z"
 TROUPE = {"kind": "system", "id": "core@build-01"}
@@ -498,6 +500,7 @@ def test_a_flows_performance_names_its_steps_and_each_step_its_place_and_actor(
             "runId": RUN_ID,
             "performanceId": PERFORMANCE,
             "step": 2,
+            "steps": 3,
             "actor": "reviewer",
         }
     )
@@ -508,3 +511,176 @@ def test_a_flows_performance_names_its_steps_and_each_step_its_place_and_actor(
         f"troupe: step 2/3 reviewer: run {RUN_ID} starting; follow it from another terminal "
         f"with `troupe logs {SHORT} --follow`",
     ]
+
+
+# Requirement: Approving a waiting flow carries it on (spec: flows)
+
+WAITED = "0f8fad5b-d9cb-469f-a165-70867728950e"
+
+
+def _carried(carried: PerformResult, *, rehearsed: bool = False) -> ApproveResult:
+    return ApproveResult(
+        run=WAITED, files=["src/a.txt"], rehearsed=rehearsed, notices=[], carried_on=carried
+    )
+
+
+def test_approving_a_waiting_step_shows_the_rest_of_the_flow_as_perform_does(
+    core: StandIn,
+) -> None:
+    step = Started.from_data(
+        {
+            "kind": "started",
+            "runId": RUN_ID,
+            "performanceId": PERFORMANCE,
+            "step": 2,
+            "steps": 2,
+            "actor": "reviewer",
+        }
+    )
+    core.reply("approve", _carried(_in_theatre()), step)
+    ran = core.run("approve", WAITED[:8], "--reason", "looks right")
+    assert core.requests == [("approve", {"run": WAITED[:8], "reason": "looks right"})]
+    assert ran.code == ExitCode.OK
+    assert ran.out == [
+        f"run {WAITED} approved: its work goes on to the next step, with:",
+        "  src/a.txt",
+        f"performance {PERFORMANCE}: run {RUN_ID} succeeded",
+    ]
+    assert ran.err == [
+        f"troupe: step 2/2 reviewer: run {RUN_ID} starting; follow it from another terminal "
+        f"with `troupe logs {SHORT} --follow`",
+    ]
+
+
+def test_a_flow_that_waits_again_after_approve_exits_4(core: StandIn) -> None:
+    waiting = {**PENDING, "state": "waiting", "cue": {"role": "director", "raisedAt": AT}}
+    gate = [{"step": "cue", "role": "director", "at": AT}]
+    core.reply("approve", _carried(_run(changes=waiting, gate=gate)))
+    ran = core.run("approve", WAITED[:8])
+    assert ran.code == ExitCode.WAITING
+
+
+def test_a_rehearsed_approve_of_a_waiting_step_shows_the_remaining_steps(core: StandIn) -> None:
+    rehearsal = {**REHEARSAL, "flow": "review", "steps": [REHEARSAL]}
+    core.reply(
+        "approve", _carried(PerformResult.from_data({"rehearsal": rehearsal}), rehearsed=True)
+    )
+    ran = core.run("approve", WAITED[:8], "--rehearse")
+    assert ran.code == ExitCode.WOULD_CHANGE
+    assert ran.out[:3] == [
+        f"approving run {WAITED} would let its work go on, changing:",
+        "  src/a.txt",
+        "would perform the flow review, 1 step",
+    ]
+
+
+def test_a_flow_that_stops_says_to_settle_it_through_its_performance(core: StandIn) -> None:
+    started = PerformanceStarted.from_data(
+        {
+            "kind": "performance-started",
+            "performanceId": PERFORMANCE,
+            "performed": {"kind": "flow", "name": "review"},
+            "steps": 2,
+        }
+    )
+    error = {"code": "run.failed", "problem": "It failed.", "fix": "Look at its log."}
+    core.reply(
+        "perform",
+        _run(outcome="failed", error=error, changes=PENDING, performanceId=PERFORMANCE),
+        started,
+        _started(steps=2),
+    )
+    ran = core.run("perform", "review")
+    assert ran.code == ExitCode.FAILURE
+    hint = next(line for line in ran.err if "not yet in your files" in line)
+    assert f"`troupe accept {PERFORMANCE[:8]}` or `troupe discard {PERFORMANCE[:8]}`" in hint
+    # The flow's work so far is what accept keeps, so diff shows it (#553 deep review, nit).
+    assert f"`troupe diff {PERFORMANCE[:8]}`" in hint
+
+
+# The same requirement, for a performance that failed though its run succeeded (owner, 2026-11-29)
+
+
+def _failed_performance(steps: int) -> dict[str, Any]:
+    return {
+        "performanceId": PERFORMANCE,
+        "performed": {"kind": "flow" if steps > 1 else "actor", "name": "lead"},
+        "steps": steps,
+        "state": "ended",
+        "outcome": "failed",
+        "step": 1,
+        "runs": [RUN_ID],
+    }
+
+
+@pytest.mark.parametrize("steps", [1, 3], ids=["a single run", "a flow's step"])
+def test_a_run_that_succeeded_in_a_failed_performance_exits_1_saying_why(
+    core: StandIn, steps: int
+) -> None:
+    uncaptured = {
+        "state": "uncaptured",
+        "worktree": WORKTREE,
+        "error": {"code": "vcs.failed", "problem": "git diff failed.", "fix": "f"},
+    }
+    run = _run(changes=uncaptured, performanceId=PERFORMANCE).to_data()["run"]
+    result = PerformResult.from_data({"run": run, "performance": _failed_performance(steps)})
+    core.reply("perform", result, _started())
+    ran = core.run("perform", "lead")
+    assert ran.code == ExitCode.FAILURE
+    assert ran.out == [
+        f"performance {PERFORMANCE}: run {RUN_ID} succeeded, but its changes couldn't be "
+        "captured: performance failed"
+    ]
+
+
+def test_a_flow_cancelled_between_steps_exits_130_and_says_how_to_settle_it(core: StandIn) -> None:
+    performance = {**_failed_performance(2), "outcome": "cancelled"}
+    run = _in_theatre(performanceId=PERFORMANCE).to_data()["run"]
+    core.reply("perform", PerformResult.from_data({"run": run, "performance": performance}))
+    ran = core.run("perform", "review")
+    assert ran.code == ExitCode.CANCELLED
+    assert ran.err[-1] == (
+        f"troupe: performance {PERFORMANCE} was cancelled after step 1; its work so far waits for "
+        f"`troupe accept {PERFORMANCE[:8]}` or `troupe discard {PERFORMANCE[:8]}`."
+    )
+
+
+def test_ctrl_c_before_approve_records_anything_exits_130_saying_the_step_still_waits(
+    core: StandIn,
+) -> None:
+    waiting = {**PENDING, "state": "waiting", "cue": {"role": "director", "raisedAt": AT}}
+    still = _run(runId=WAITED, changes=waiting).to_data()["run"]
+    core.reply("approve", _carried(PerformResult.from_data({"run": still})), presses=1)
+    ran = core.run("approve", WAITED[:8])
+    assert ran.code == ExitCode.CANCELLED
+    assert ran.out == []
+    assert ran.err[-1] == (
+        f"troupe: approve was cancelled before it was recorded: run {WAITED} still waits at its "
+        "gate."
+    )
+
+
+def test_ctrl_c_during_a_plain_approve_claims_to_cancel_nothing(core: StandIn) -> None:
+    result = ApproveResult(run=WAITED, files=["src/a.txt"], rehearsed=False, notices=[])
+    core.reply("approve", result, presses=1)
+    ran = core.run("approve", WAITED[:8])
+    assert ran.code == ExitCode.OK
+    assert not any("Cancelling the run" in line for line in ran.err)
+
+
+def test_an_approve_whose_carried_on_performance_failed_exits_1(core: StandIn) -> None:
+    # GitHub's review of 17e99adb: approve exits as perform does.
+    uncaptured = {
+        "state": "uncaptured",
+        "worktree": WORKTREE,
+        "error": {"code": "vcs.failed", "problem": "git diff failed.", "fix": "f"},
+    }
+    run = _run(changes=uncaptured, performanceId=PERFORMANCE).to_data()["run"]
+    carried = PerformResult.from_data({"run": run, "performance": _failed_performance(2)})
+    core.reply("approve", _carried(carried))
+    ran = core.run("approve", WAITED[:8])
+    assert ran.code == ExitCode.FAILURE
+    assert ran.out[-1] == (
+        f"performance {PERFORMANCE}: run {RUN_ID} succeeded, but its changes couldn't be "
+        "captured: performance failed"
+    )

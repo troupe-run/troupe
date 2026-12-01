@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/client/approve-result.schema.json",
   "title": "approve: result",
-  "description": "The files approving kept, or would keep.",
+  "description": "The files approving kept, or would keep; or, at a flow's step before its last, the files the step changed and the rest of the flow, as perform returns it.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -16,7 +16,7 @@
       "$ref": "run.schema.json#/$defs/runId"
     },
     "files": {
-      "description": "The files the diff changed, or would change, relative to the repository's top level.",
+      "description": "The files the diff changed, or would change, relative to the repository's top level. At a flow's step before its last, the files that step changed, which go on to the next step rather than to the working tree.",
       "type": "array",
       "minItems": 1,
       "items": {
@@ -34,6 +34,10 @@
       "items": {
         "$ref": "../notice.schema.json"
       }
+    },
+    "carriedOn": {
+      "description": "The rest of the flow, when approving let a step before its last go on: its next steps run, and this is perform's result for them (its rehearsal, when rehearsed). Absent: approving kept the work.",
+      "$ref": "perform-result.schema.json"
     }
   }
 }

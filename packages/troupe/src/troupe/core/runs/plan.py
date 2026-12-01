@@ -84,6 +84,10 @@ class PerformanceStart:
     steps: list[dict[str, Any]] = field(default_factory=list)
     """Each step as Performance.Started records it: its actor, and its approvers with their
     source when it works in a worktree."""
+    direction: str = ""
+    """The performance's own direction, as given: a step's adds its own and the steps' before."""
+    direction_ref: str | None = None
+    """The direction's artifact reference, once stored; Performance.Started records it."""
 
 
 @dataclass(frozen=True)
@@ -149,30 +153,14 @@ def resolve_context_full(actor: str, own: str | None, policy: PolicyCompaction) 
     return ContextFull("fail", "default")
 
 
-def _from_config(merged: Merged, name: str) -> _What:
-    """The actor ``name`` as config defines it. Refused when config has no such actor."""
+def _from_config(merged: Merged, name: str, *, performed: bool = False) -> _What:
+    """The actor ``name`` as config defines it. Refused when config has no such actor; for the
+    name perform was given (``performed``), the refusal names flows too, since it could have
+    named one (#553, GitHub's review of 3d111b60)."""
     actors = merged.config.get("actors", {})
     actor = actors.get(name) if isinstance(actors, dict) else None
     if not isinstance(actor, dict):
-        known = sorted(actors) if isinstance(actors, dict) else []
-        listed = ", ".join(known) or "none yet"
-        renamed = merged.names.renamed_to("actors", name) if merged.names is not None else None
-        details: dict[str, object] = {"actor": name, "known": known}
-        if renamed is not None:
-            details["renamedTo"] = renamed
-            fix = f"{name} was renamed {renamed}: troupe perform {renamed}."
-        else:
-            fix = (
-                f"Perform one of the actors config has, or define {name} with troupe config "
-                f"set {shown(('actors', name, 'runner'))}=... "
-                f"{shown(('actors', name, 'expect'))}=..."
-            )
-        raise TroupeError(
-            "config.unknown-actor",
-            problem=f"Config has no actor named {name!r} (it has: {listed}).",
-            fix=fix,
-            details=details,
-        )
+        raise _unknown(merged, name, sorted(actors) if isinstance(actors, dict) else [], performed)
     paths = list(dict.fromkeys(actor["expect"]))
     check: m.EffectCheck = m.FilesEffectCheck(paths=paths) if paths else m.NoEffectCheck()
     character = actor.get("character")
@@ -236,6 +224,39 @@ def _rehearsed_approvers(step: _StepPlan) -> m.ApproversData | None:
     return m.ApproversData.from_data(data) if data is not None else None
 
 
+def _unknown(merged: Merged, name: str, known: list[str], performed: bool) -> TroupeError:
+    """config.unknown-actor for ``name``: for a name perform was given, it lists config's flows
+    as well as its actors, and follows a renamed flow as it does a renamed actor."""
+    flows = merged.config.get("flows", {})
+    flow_names = sorted(flows) if performed and isinstance(flows, dict) else []
+    kinds = ("actors", "flows") if performed else ("actors",)
+    names = merged.names
+    renamed = next(
+        (now for kind in kinds if names is not None and (now := names.renamed_to(kind, name))),
+        None,
+    )
+    details: dict[str, object] = {"actor": name, "known": known}
+    what = "actor or flow" if performed else "actor"
+    listed = ", ".join(known) or "none yet"
+    if performed:
+        problem = (
+            f"Config has no {what} named {name!r} (actors: {listed}; flows: "
+            f"{', '.join(flow_names) or 'none yet'})."
+        )
+    else:
+        problem = f"Config has no actor named {name!r} (it has: {listed})."
+    if renamed is not None:
+        details["renamedTo"] = renamed
+        fix = f"{name} was renamed {renamed}: troupe perform {renamed}."
+    else:
+        fix = (
+            f"Perform one of the {'actors or flows' if performed else 'actors'} config has, or "
+            f"define {name} with troupe config set {shown(('actors', name, 'runner'))}=... "
+            f"{shown(('actors', name, 'expect'))}=..."
+        )
+    return TroupeError("config.unknown-actor", problem=problem, fix=fix, details=details)
+
+
 def plan_steps(merged: Merged, name: str) -> tuple[Performed, list[_StepPlan]]:
     """What performing ``name`` runs: a flow's steps, in order, when config has a flow of that
     name; otherwise the actor ``name``, as one step (spec: flows, "Performing a flow runs its
@@ -243,7 +264,7 @@ def plan_steps(merged: Merged, name: str) -> tuple[Performed, list[_StepPlan]]:
     flows = merged.config.get("flows", {})
     flow = flows.get(name) if isinstance(flows, dict) else None
     if not isinstance(flow, dict):
-        return Performed("actor", name), [_StepPlan(_from_config(merged, name))]
+        return Performed("actor", name), [_StepPlan(_from_config(merged, name, performed=True))]
     steps = list(flow["steps"])
     return Performed("flow", name), [
         _StepPlan(

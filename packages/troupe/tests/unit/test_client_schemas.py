@@ -234,7 +234,14 @@ ACCEPTED = [
     ),
     (
         "perform-update.schema.json",
-        {"kind": "started", "runId": RUN_ID, "performanceId": RUN_ID, "step": 1, "actor": "tester"},
+        {
+            "kind": "started",
+            "runId": RUN_ID,
+            "performanceId": RUN_ID,
+            "step": 1,
+            "steps": 1,
+            "actor": "tester",
+        },
         "started",
     ),
     (
@@ -284,16 +291,65 @@ ACCEPTED = [
     ("status-request.schema.json", {"limit": 5}, "list with a limit"),
     ("status-request.schema.json", {"run": "0f8fad5b"}, "an 8-digit prefix"),
     ("status-request.schema.json", {"run": RUN_ID}, "a full id"),
-    ("status-result.schema.json", {"cues": [], "runs": [SUMMARY], "notices": []}, "a list"),
     (
         "status-result.schema.json",
-        {"cues": [], "runs": [changed(SUMMARY, transcriptFormat="kinds")], "notices": []},
+        {"cues": [], "performances": [], "runs": [SUMMARY], "notices": []},
+        "a list",
+    ),
+    (
+        "status-result.schema.json",
+        {
+            "cues": [],
+            "performances": [
+                {
+                    "performanceId": SUMMARY["performanceId"],
+                    "performed": {"kind": "flow", "name": "review"},
+                    "steps": 2,
+                    "state": "waiting",
+                    "step": 1,
+                    "runs": [SUMMARY["runId"]],
+                }
+            ],
+            "runs": [SUMMARY],
+            "notices": [],
+        },
+        "a flow waiting at its first step",
+    ),
+    (
+        "status-result.schema.json",
+        {
+            "cues": [],
+            "performances": [
+                {
+                    "performanceId": SUMMARY["performanceId"],
+                    "performed": {"kind": "actor", "name": "tester"},
+                    "steps": 1,
+                    "state": "ended",
+                    "outcome": "completed",
+                    "step": 1,
+                    "runs": [SUMMARY["runId"]],
+                }
+            ],
+            "runs": [SUMMARY],
+            "notices": [],
+        },
+        "an actor's performance that ended",
+    ),
+    (
+        "status-result.schema.json",
+        {
+            "cues": [],
+            "performances": [],
+            "runs": [changed(SUMMARY, transcriptFormat="kinds")],
+            "notices": [],
+        },
         "a run whose transcript has kinds",
     ),
     (
         "status-result.schema.json",
         {
             "cues": [],
+            "performances": [],
             "runs": [
                 changed(
                     SUMMARY,
@@ -328,13 +384,19 @@ ACCEPTED = [
     # Requirement: A run summary carries its run's recorded notices
     (
         "status-result.schema.json",
-        {"cues": [], "runs": [changed(SUMMARY, notices=[RUN_NOTICE])], "notices": []},
+        {
+            "cues": [],
+            "performances": [],
+            "runs": [changed(SUMMARY, notices=[RUN_NOTICE])],
+            "notices": [],
+        },
         "a run that fell silent",
     ),
     (
         "status-result.schema.json",
         {
             "cues": [],
+            "performances": [],
             "runs": [
                 changed(
                     SUMMARY,
@@ -383,12 +445,22 @@ ACCEPTED = [
     ),
     (
         "status-result.schema.json",
-        {"cues": [], "runs": [changed(SUMMARY, audit={"outside": [OUTSIDE]})], "notices": []},
+        {
+            "cues": [],
+            "performances": [],
+            "runs": [changed(SUMMARY, audit={"outside": [OUTSIDE]})],
+            "notices": [],
+        },
         "a failed run's audit naming a change outside the declaration",
     ),
     (
         "status-result.schema.json",
-        {"cues": [], "runs": [changed(SUMMARY, audit={"outside": []})], "notices": []},
+        {
+            "cues": [],
+            "performances": [],
+            "runs": [changed(SUMMARY, audit={"outside": []})],
+            "notices": [],
+        },
         "an audit that found every change declared",
     ),
 ]
@@ -422,19 +494,28 @@ REFUSED = [
         {"run": {**SUMMARY, "step": 0}},
         "a run summary with step 0",
     ),
-    (
-        "perform-update.schema.json",
-        {"kind": "started", "runId": RUN_ID, "step": 1},
-        "started without its performance",
+    *(
+        (
+            "perform-update.schema.json",
+            {
+                key: value
+                for key, value in {
+                    "kind": "started",
+                    "runId": RUN_ID,
+                    "performanceId": RUN_ID,
+                    "step": 1,
+                    "steps": 2,
+                    "actor": "tester",
+                }.items()
+                if key != missing
+            },
+            f"started without its {missing}",
+        )
+        for missing in ("performanceId", "step", "steps", "actor")
     ),
     (
         "perform-update.schema.json",
-        {"kind": "started", "runId": RUN_ID, "performanceId": RUN_ID},
-        "started without its step",
-    ),
-    (
-        "perform-update.schema.json",
-        {"kind": "performance-started", "performanceId": RUN_ID},
+        {"kind": "performance-started", "performanceId": RUN_ID, "steps": 1},
         "performance-started without what was performed",
     ),
     (
@@ -567,7 +648,60 @@ REFUSED = [
         },
         "rejected changes that still name a worktree",
     ),
-    ("status-result.schema.json", {"runs": [], "notices": []}, "a status result without cues"),
+    (
+        "status-result.schema.json",
+        {"runs": [], "performances": [], "notices": []},
+        "a status result without cues",
+    ),
+    (
+        "status-result.schema.json",
+        {"runs": [], "cues": [], "notices": []},
+        "a status result without performances",
+    ),
+    (
+        "status-result.schema.json",
+        {
+            "runs": [],
+            "cues": [],
+            "notices": [],
+            "performances": [
+                {
+                    "performanceId": RUN_ID,
+                    "performed": {"kind": "flow", "name": "review"},
+                    "steps": 2,
+                    "state": "ended",
+                    "step": 2,
+                    "runs": [RUN_ID],
+                }
+            ],
+        },
+        "an ended performance with no outcome",
+    ),
+    (
+        "status-result.schema.json",
+        {
+            "runs": [],
+            "cues": [],
+            "notices": [],
+            "performances": [
+                {
+                    "performanceId": RUN_ID,
+                    "performed": {"kind": "flow", "name": "review"},
+                    "steps": 2,
+                    "state": "waiting",
+                    "outcome": "failed",
+                    "step": 1,
+                    "runs": [RUN_ID],
+                }
+            ],
+        },
+        "a waiting performance with an outcome",
+    ),
+    (
+        "logs-result.schema.json",
+        {"run": SUMMARY, "log": [], "notices": [], "steps": [SUMMARY]},
+        "logs naming one step as several",
+    ),
     ("perform-result.schema.json", files("/etc/passwd"), "an absolute path"),
     ("perform-result.schema.json", files("C:/x.txt"), "a drive"),
     ("perform-result.schema.json", files("out\\x.txt"), "a backslash"),
@@ -652,6 +786,7 @@ REFUSED = [
         "status-result.schema.json",
         {
             "cues": [],
+            "performances": [],
             "runs": [
                 changed(
                     SUMMARY,
@@ -670,27 +805,52 @@ REFUSED = [
     ),
     (
         "status-result.schema.json",
-        {"cues": [], "runs": [changed(SUMMARY, drop_endedAt=None)], "notices": []},
+        {
+            "cues": [],
+            "performances": [],
+            "runs": [changed(SUMMARY, drop_endedAt=None)],
+            "notices": [],
+        },
         "an ended run without endedAt",
     ),
     (
         "status-result.schema.json",
-        {"cues": [], "runs": [changed(SUMMARY, drop_outcome=None)], "notices": []},
+        {
+            "cues": [],
+            "performances": [],
+            "runs": [changed(SUMMARY, drop_outcome=None)],
+            "notices": [],
+        },
         "an ended run without an outcome",
     ),
     (
         "status-result.schema.json",
-        {"cues": [], "runs": [changed(SUMMARY, drop_transcriptFormat=None)], "notices": []},
+        {
+            "cues": [],
+            "performances": [],
+            "runs": [changed(SUMMARY, drop_transcriptFormat=None)],
+            "notices": [],
+        },
         "a transcript without its format",
     ),
     (
         "status-result.schema.json",
-        {"cues": [], "runs": [changed(SUMMARY, drop_transcript=None)], "notices": []},
+        {
+            "cues": [],
+            "performances": [],
+            "runs": [changed(SUMMARY, drop_transcript=None)],
+            "notices": [],
+        },
         "a transcript format without a transcript",
     ),
     (
         "status-result.schema.json",
-        {"cues": [], "runs": [changed(SUMMARY, transcriptFormat="framed")], "notices": []},
+        {
+            "cues": [],
+            "performances": [],
+            "runs": [changed(SUMMARY, transcriptFormat="framed")],
+            "notices": [],
+        },
         "a transcript format the schema doesn't define",
     ),
     *[
@@ -741,12 +901,17 @@ REFUSED = [
     ),
     (
         "status-result.schema.json",
-        {"cues": [], "runs": [changed(SUMMARY, notices=[])], "notices": []},
+        {"cues": [], "performances": [], "runs": [changed(SUMMARY, notices=[])], "notices": []},
         "a summary with an empty notices list",
     ),
     (
         "status-result.schema.json",
-        {"cues": [], "runs": [changed(SUMMARY, notices=[NOTICE["notice"]])], "notices": []},
+        {
+            "cues": [],
+            "performances": [],
+            "runs": [changed(SUMMARY, notices=[NOTICE["notice"]])],
+            "notices": [],
+        },
         "a recorded notice without its time",
     ),
     (
@@ -768,6 +933,7 @@ REFUSED = [
         "status-result.schema.json",
         {
             "cues": [],
+            "performances": [],
             "runs": [
                 changed(
                     SUMMARY,
@@ -785,6 +951,7 @@ REFUSED = [
         "status-result.schema.json",
         {
             "cues": [],
+            "performances": [],
             "runs": [
                 changed(
                     SUMMARY,

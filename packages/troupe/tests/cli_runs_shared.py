@@ -1,7 +1,14 @@
-"""What test_cli_runs.py and test_cli_runs_unit.py share."""
+"""What test_cli_runs.py, test_cli_runs_unit.py and the flows' CLI tests share."""
 
 import io
 import json
+import os
+import queue
+import signal
+import subprocess
+import sys
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -51,3 +58,59 @@ def configure(
     (repo.path / name).write_text(json.dumps(actor), encoding="utf-8")
     code, _, err = cli("config", "set", f"actors.tester=@{name}")
     assert code == 0, err
+
+
+TROUPE = [sys.executable, "-c", "import sys; from troupe.cli import main; sys.exit(main())"]
+
+
+class Process:
+    """troupe running as a real process, its standard error read line by line as it comes."""
+
+    def __init__(self, repo: Repo, *argv: str) -> None:
+        flags = 0
+        if sys.platform == "win32":
+            flags = subprocess.CREATE_NEW_PROCESS_GROUP
+        self.process = subprocess.Popen(
+            [*TROUPE, *argv],
+            cwd=repo.path,
+            env=dict(os.environ),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            creationflags=flags,
+        )
+        self.lines: queue.Queue[str] = queue.Queue()
+        self.seen: list[str] = []
+        assert self.process.stderr is not None
+        stderr = self.process.stderr
+        threading.Thread(target=self._read, args=(stderr,), daemon=True).start()
+
+    def _read(self, stream: Any) -> None:  # noqa: ANN401
+        for line in stream:
+            self.lines.put(line)
+
+    def wait_for(self, text: str, timeout: float = 60) -> str:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                line = self.lines.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            self.seen.append(line)
+            if text in line:
+                return line
+        raise AssertionError(f"{text!r} never appeared; saw {self.seen}")
+
+    def interrupt(self) -> None:
+        if sys.platform == "win32":
+            self.process.send_signal(signal.CTRL_BREAK_EVENT)
+        else:
+            self.process.send_signal(signal.SIGINT)
+
+    def finish(self, timeout: float = 60) -> tuple[int, str]:
+        assert self.process.stdout is not None
+        out = self.process.stdout.read()
+        code = self.process.wait(timeout=timeout)
+        while not self.lines.empty():
+            self.seen.append(self.lines.get())
+        return code, out

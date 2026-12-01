@@ -279,7 +279,23 @@ class Worktrees:
                 theatre, "worktree", "remove", "--force", "--force", str(path), allow=(0, 128)
             )
         if path.exists():  # not registered (made part-way), or holding something git won't remove
-            remove_tree(path)
+            try:
+                remove_tree(path)
+            except OSError as error:
+                # git unregisters a worktree even when it fails to delete it, so a retry gets
+                # here; it's vcs.failed, as git's own failure is (#553 deep review pass 10).
+                raise TroupeError(
+                    "vcs.failed",
+                    problem=f"The worktree's directory couldn't be deleted: "
+                    f"{error.strerror or error}: {error.filename or path}",
+                    fix="Close any program that has a file in it open, then delete the "
+                    f"directory {path} and run git worktree prune.",
+                    path=str(path),
+                    details={
+                        "command": f"git worktree remove --force --force {path}",
+                        "exitStatus": 128,
+                    },
+                ) from error
         self._git(theatre, "worktree", "prune")
 
     def shared_state(self) -> SharedState:

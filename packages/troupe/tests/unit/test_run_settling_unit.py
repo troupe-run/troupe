@@ -367,10 +367,10 @@ def test_a_worktree_that_cant_be_removed_is_a_notice_after_accepting(theatre: Th
     result = theatre.call(changes.accept, m.AcceptRequest(_ref(run)))
     notice = m.NoticeData(
         code="workspace.not-removed",
-        problem=f"Run {run.run_id}'s changes were accepted, and its worktree at {_worktree(run)} "
+        problem=f"Run {run.run_id}'s changes are settled, and its worktree at {_worktree(run)} "
         "couldn't be removed.",
-        fix=f"Remove it with git worktree remove --force {_worktree(run)}. Nothing in it is needed "
-        "now.",
+        fix=f"Close any program that has a file in it open, then delete the directory "
+        f"{_worktree(run)} and run git worktree prune. Nothing in it is needed now.",
         path=str(theatre.path / _worktree(run)),
         details={"worktree": _worktree(run)},
     )

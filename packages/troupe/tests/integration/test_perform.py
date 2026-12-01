@@ -239,6 +239,7 @@ def test_updates_are_the_performance_then_the_run_id_then_each_event_as_recorded
             "runId": run_id,
             "performanceId": performance,
             "step": 1,
+            "steps": 1,
             "actor": "tester",
         },
     ]

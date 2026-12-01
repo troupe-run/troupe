@@ -33,13 +33,14 @@
         {
           "properties": {
             "code": {
-              "const": "performance.several-runs"
+              "const": "performance.settled-whole"
             },
             "details": {
               "type": "object",
               "additionalProperties": false,
               "required": [
                 "performance",
+                "run",
                 "runs"
               ],
               "properties": {
@@ -47,14 +48,63 @@
                   "type": "string",
                   "minLength": 1
                 },
+                "run": {
+                  "type": "string",
+                  "minLength": 1
+                },
                 "runs": {
-                  "description": "The performance's runs, in the order they started: name one of them instead.",
                   "type": "array",
-                  "minItems": 2,
+                  "minItems": 1,
                   "items": {
                     "type": "string",
                     "minLength": 1
                   }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "performance.running"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "performance"
+              ],
+              "properties": {
+                "performance": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "performance.lock-held"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "performance"
+              ],
+              "properties": {
+                "performance": {
+                  "type": "string",
+                  "minLength": 1
                 }
               }
             }

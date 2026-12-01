@@ -18,7 +18,30 @@ from typing import Any
 from troupe.core.client import messages as m
 from troupe.core.workspaces import HISTORY
 
-_DIFF_PATH = re.compile(rb"^diff --git a/(.+?) b/(.+)$", re.MULTILINE)
+_HEADER = re.compile(rb"^diff --git (.*)$", re.MULTILINE)
+_QUOTED = rb'"((?:[^"\\]|\\.)*)"'
+_TARGET = re.compile(rb"\A(?:" + _QUOTED + rb"|a/\S+) (?:" + _QUOTED + rb"|b/(.+))\Z")
+_ESCAPES = {b"a": 7, b"b": 8, b"t": 9, b"n": 10, b"v": 11, b"f": 12, b"r": 13, b'"': 34, b"\\": 92}
+
+
+def _unquote(quoted: bytes) -> bytes:
+    """A path git quoted C-style (core.quotepath): its escapes and octal bytes undone."""
+    out = bytearray()
+    index = 0
+    while index < len(quoted):
+        char = quoted[index : index + 1]
+        if char != b"\\":
+            out += char
+            index += 1
+            continue
+        following = quoted[index + 1 : index + 2]
+        if following.isdigit():
+            out.append(int(quoted[index + 1 : index + 4], 8))
+            index += 4
+        else:
+            out.append(_ESCAPES.get(following, following[0] if following else 92))
+            index += 2
+    return bytes(out)
 
 
 @dataclass(frozen=True)
@@ -58,15 +81,55 @@ class Earlier:
 
 
 def changed_files(diff: bytes | None) -> tuple[str, ...]:
-    """The files a git diff changes, from its ``diff --git`` headers, in its order."""
+    """The files a git diff changes, from its ``diff --git`` headers, in its order, including the
+    paths git quotes, such as non-ASCII ones."""
     if not diff:
         return ()
     found: list[str] = []
-    for old, new in _DIFF_PATH.findall(diff):
-        name = (new if new != b"/dev/null" else old).decode("utf-8", "replace")
+    for header in _HEADER.findall(diff):
+        if b'"' not in header and header.startswith(b"a/"):
+            # Unquoted, it names the same path twice (diffs are taken with --no-renames), and a
+            # path may hold " b/" itself: read it by length, not at the first " b/".
+            rest = header[2:]
+            path = rest[: (len(rest) - 3) // 2]
+        else:
+            target = _TARGET.match(header)
+            if target is None:
+                continue
+            quoted_b, plain_b = target.group(2), target.group(3)
+            path = _unquote(quoted_b)[2:] if quoted_b is not None else plain_b
+        name = path.decode("utf-8", "replace")
         if name not in found:
             found.append(name)
     return tuple(found)
+
+
+def diff_counts(diff: bytes) -> tuple[int, int, int]:
+    """How many files a git diff adds, modifies and deletes, from each file's header block, as
+    ``--name-status`` counts them. A type change (a symlink becoming a file, or the reverse) is
+    written as two blocks under one header, a deletion then an addition; it counts as one
+    modified file, as name-status's ``T`` does (#553 deep review pass 8, N8-1)."""
+    counts = {"added": 0, "modified": 0, "deleted": 0}
+    found = list(_HEADER.finditer(diff))
+    previous: tuple[bytes, str] | None = None
+    for index, match in enumerate(found):
+        end = found[index + 1].start() if index + 1 < len(found) else len(diff)
+        block = diff[match.start() : end]
+        header = match.group(0).splitlines()[0]
+        if b"\nnew file mode " in block:
+            kind = "added"
+        elif b"\ndeleted file mode " in block:
+            kind = "deleted"
+        else:
+            kind = "modified"
+        if previous is not None and previous[0] == header:
+            counts[previous[1]] -= 1  # the first half of a type change
+            kind = "modified"
+            previous = None
+        else:
+            previous = (header, kind)
+        counts[kind] += 1
+    return counts["added"], counts["modified"], counts["deleted"]
 
 
 def final_message(ended: dict[str, Any] | None) -> str | None:

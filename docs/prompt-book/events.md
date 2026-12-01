@@ -81,7 +81,7 @@ The payload of a run's acceptance (topic troupe.core.runs.aggregate:Run.ChangesA
 
 ### Run.ChangesApproved
 
-The payload of an approval at a flow's step before its last (topic troupe.core.runs.aggregate:Run.ChangesApproved): the step's work goes on to the next step, built on it, and nothing reaches the theatre yet. Its lineage carries the approval, troupe's in role troupe or a person's in the cue's role. Final: nothing else settles the run's changes after it.
+The payload of an approval at a flow's step before its last (topic troupe.core.runs.aggregate:Run.ChangesApproved): the step's work goes on to the next step, built on it, and nothing reaches the theatre yet. Its lineage carries the approval, troupe's in role troupe or a person's in the cue's role. Final once the next step has started on the work: if the flow stops before that, accepting or discarding the flow whole settles this step's changes after it.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
