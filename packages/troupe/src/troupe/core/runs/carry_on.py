@@ -24,10 +24,11 @@ from troupe.core.runs.changes import landing, performance_of, settle_lock, view_
 from troupe.core.runs.flow import FlowState, Ref
 from troupe.core.runs.handling import (
     Effects,
+    checked_record,
     checks_for,
     pinned_ref,
     read_state,
-    record,
+    recordable,
     resolve_command_ref,
 )
 from troupe.core.runs.perform import (
@@ -120,6 +121,9 @@ async def _carry_on(
     own = await asyncio.to_thread(artifacts.read, changes["diff"])
     files = list(changed_files(own))
     if request.rehearse:
+        # The record's own check, as the approval would run it (#553 review r13, R13-1).
+        rehearsing = store.command(via="cli", actor=identity, reason=request.reason)
+        recordable(store, decided.emits, rehearsing.in_performance(state.performance))
         rehearsal = _rehearsed(prepared, Performed("flow", name), rest, direction, base)
         return m.ApproveResult(
             run=view.run_id,
@@ -189,12 +193,8 @@ def _let_go_on(prepared: _Prepared, ref: Ref, command: Command) -> None:
         effects = Effects(
             store, theatre, session, prepared.backends, again, lambda _: None, command
         )
-        run_effects(
-            decided,
-            effects.do,
-            lambda results: record(store, decided.emits, results, command),
-            effects.notice,
-        )
+        ready, write = checked_record(store, decided.emits, command)
+        run_effects(decided, effects.do, write, effects.notice, ready=ready)
 
 
 def _steps_so_far(prepared: _Prepared, view: RunView, through: int) -> list[Earlier]:

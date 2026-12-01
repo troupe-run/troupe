@@ -116,7 +116,7 @@ def troupes_step(
     lock, so a person's accept can't race it."""
     from troupe.core.events.decider import run_effects
     from troupe.core.runs import flow
-    from troupe.core.runs.handling import Effects, read_state, record
+    from troupe.core.runs.handling import Effects, checked_record, read_state, record
 
     command = troupe_command(store, person)
     with directory_lock(settle_lock(theatre, run_id)):
@@ -133,17 +133,15 @@ def troupes_step(
         work = str(decided.effects[0].arguments["diff"])
         effects = Effects(store, theatre, None, None, state, announce, command, work={work: data})
         try:
-            run_effects(
-                decided,
-                effects.do,
-                lambda results: record(store, decided.emits, results, {"troupe": command}),
-                effects.notice,
-            )
+            ready, write = checked_record(store, decided.emits, {"troupe": command})
+            run_effects(decided, effects.do, write, effects.notice, ready=ready)
         except TroupeError as error:
             if error.code != "run.changes-conflict":
                 raise
             files = [str(f) for f in error.details["files"]]
             passed = flow.decide_troupes_pass(view, files, approvers[1], data)
+            # No checked plan, on purpose: this record has no effect before it (the apply that
+            # conflicted changed no file), so there's nothing for a check to guard (review r13).
             record(store, passed.emits, {}, {"troupe": command})
 
 

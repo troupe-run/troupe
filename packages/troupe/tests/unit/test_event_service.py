@@ -22,6 +22,7 @@ from eventsourcing.domain import Aggregate, decorated_funcs, event
 import troupe.core
 from event_schemas import is_valid
 from event_service_shared import lineage_of, recorded_lines
+from runtesting import performance_store
 from storetesting import ADA, Counter, files_service, snapshot
 from troupe.core import strict_json
 from troupe.core.errors import TroupeError
@@ -593,7 +594,7 @@ def test_an_event_outside_a_performance_records_no_performance(tmp_path: Path) -
 def test_a_commands_performance_is_in_what_it_records_and_carried_by_its_agent(
     tmp_path: Path,
 ) -> None:
-    service = files_service(tmp_path)
+    service = performance_store(tmp_path, PERFORMANCE)
     person = service.command(via="cli", stage=LOCAL, performance=PERFORMANCE)
     agent = person.acting_as(TESTER, via="runner")
     [started] = person.record(_run_started())

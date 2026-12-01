@@ -719,6 +719,20 @@ class OpenRun(Message):
     ] = json_field("state")
 
 
+BranchPhase = Literal[
+    "in-step", "waiting", "gone-on", "pending-last", "ended-unsettled", "nothing-kept", "settled"
+]
+
+
+@dataclass(frozen=True)
+class BranchLine(Message):
+    """One branch of a split performance, as that branch alone reads it (#553 review r8)."""
+
+    phase: BranchPhase = json_field("phase")
+    step: int = json_field("step", minimum=1)
+    outcome: EndOutcome | None = json_field("outcome", default=None)
+
+
 @dataclass(frozen=True)
 class PerformanceSummary(Message):
     """A performance as status shows it: what it performed, its steps, where it is, and its runs
@@ -740,6 +754,8 @@ class PerformanceSummary(Message):
     outcome is split."""
     open: list[OpenRun] | None = json_field("open", default=None)
     """The runs a split performance's branches left open; None unless its state is split."""
+    lines: list[BranchLine] | None = json_field("lines", default=None)
+    """Each branch of a split performance, as it alone reads; None unless its state is split."""
 
     def _check(self, where: str) -> None:
         if self.state == "ended" and self.outcome is None:
@@ -1129,3 +1145,25 @@ def split_fix(short: str, running: bool, settle: Sequence[str], quote: str = "")
     if "discard" in settle:
         return f"{quote}troupe discard {short}{quote} discards the work every branch left."
     return "Nothing more can be done with it: your files hold whatever your merge kept."
+
+
+def lines_said(lines: Sequence[tuple[str, int, str | None]]) -> str:
+    """What each branch of a split performance left, from its own line: "rejected on one; step
+    2's work went on and never landed on one" (#553 review r8). ``lines``: (phase, step,
+    outcome) of each."""
+
+    def one(phase: str, step: int, outcome: str | None) -> str:
+        return {
+            "in-step": f"step {step} stopped in its run",
+            "waiting": f"step {step} waiting at its gate",
+            "gone-on": f"step {step}'s work went on and never landed",
+            "pending-last": f"step {step}'s work pending",
+            "ended-unsettled": f"{outcome} at step {step}, its work left",
+            "nothing-kept": "completed with nothing to keep",
+        }.get(phase, outcome or "settled")
+
+    counted: dict[str, int] = {}
+    for phase, step, outcome in lines:
+        said = one(phase, step, outcome)
+        counted[said] = counted.get(said, 0) + 1
+    return "; ".join(f"{said} on {_count(n)}" for said, n in counted.items())

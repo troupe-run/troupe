@@ -165,7 +165,7 @@ def test_a_before_effect_that_fails_records_nothing() -> None:
 
     decided = Allowed(effects=(Effect("remove", phase="before"),))
     with pytest.raises(TroupeError):
-        run_effects(decided, do, recorded.append, lambda effect, error: None)
+        run_effects(decided, do, recorded.append, lambda effect, error: None, ready=lambda: None)
     assert recorded == []
 
 
@@ -179,7 +179,13 @@ def test_an_after_effect_that_fails_is_a_notice_and_the_record_stands() -> None:
         )
 
     decided = Allowed(effects=(Effect("sweep", phase="after"),))
-    run_effects(decided, do, recorded.append, lambda effect, error: noticed.append(effect.kind))
+    run_effects(
+        decided,
+        do,
+        recorded.append,
+        lambda effect, error: noticed.append(effect.kind),
+        ready=lambda: None,
+    )
     assert recorded == [{}]
     assert noticed == ["sweep"]
 
@@ -204,7 +210,7 @@ def test_an_emit_can_use_what_an_effect_returned() -> None:
         order.append("record")
         recorded.append(resolve(emit.arguments, results))
 
-    run_effects(decided, do, record, lambda effect, error: None)
+    run_effects(decided, do, record, lambda effect, error: None, ready=lambda: None)
     assert order == ["apply", "went-on", "record"]
     assert recorded == [{"files": ["src/a.txt"], "diff": "d"}]
 
@@ -245,3 +251,25 @@ def test_the_decision_inside_the_locks_is_for_the_first_decisions_target() -> No
     )
     assert handler.handle() == "step 1"
     assert seen == ["step 1"]
+
+
+def test_effects_never_run_when_the_record_couldnt_go_through() -> None:
+    # #553 review r9: a stream the record can't load (forked, or gone) refuses before any
+    # effect, never after a worktree's removal.
+    done: list[str] = []
+    decided = Allowed(effects=(Effect("remove", {"run": "r"}, "before"),))
+
+    def ready() -> None:
+        raise TroupeError(
+            "events.stream-forked", problem="p", fix="f", details={"stream": "r", "heads": []}
+        )
+
+    with pytest.raises(TroupeError):
+        run_effects(
+            decided,
+            lambda effect: done.append(effect.kind),
+            lambda results: done.append("record"),
+            lambda effect, error: None,
+            ready=ready,
+        )
+    assert done == []

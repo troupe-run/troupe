@@ -32,7 +32,7 @@ def test_a_session_writes_its_header_with_its_first_batch_and_appends_after(
     [segment] = segments(theatre)
     header, first, second = lines(segment)
     assert header == {
-        "format": 1,
+        "format": 2,
         "segment": {
             "session": segment.stem,
             "vcs": "files",

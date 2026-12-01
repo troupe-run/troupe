@@ -241,11 +241,13 @@ def test_a_later_gate_waiting_on_one_branch_after_a_reject_on_another_is_split(
 
 def test_discarding_a_split_performance_settles_every_run_its_branches_left(repo: Repo) -> None:
     # S2/S5 (#553 review r4): both branches approved, so both step 2s failed with work pending
-    # and both ended it failed (one event): accept would pick one; discard settles both.
+    # and both ended it failed: accept would pick one; discard settles both. The two ends are
+    # two events, each after its own branch's history (owner, 2026-11-30, "B: exact chain").
     _, perf = _two_steps(repo, {"actor": "breaker"})
-    _on_two_branches(repo, perf, _approve(repo), _approve(repo), forks=False)
+    _on_two_branches(repo, perf, _approve(repo), _approve(repo))
     summary = _summary(repo, perf)
-    assert (summary.state, summary.outcome) == ("split", "failed")
+    assert (summary.state, summary.outcome) == ("split", "split")
+    assert [end.outcome for end in summary.ends or []] == ["failed", "failed"]
     left = [part.run for part in summary.open or []]
     assert len(left) == 2
     assert _refused(repo, "accept", perf).code == "performance.split"
@@ -314,3 +316,42 @@ def test_a_flow_pending_after_its_last_step_outside_its_home_is_unfinished_elsew
     _no_longer_home(repo, first)
     summary = queries.summarise_performance(git_service(repo), last.performance_id, repo.path)
     assert summary.state == "unfinished-elsewhere"
+
+
+class _Died(BaseException):
+    """perform dying before the next step starts."""
+
+
+def test_a_split_discard_settles_work_one_branch_let_go_on_and_never_landed(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # #553 review r8, shape C: on one branch step 2 was approved and perform died before step 3
+    # (gone on, its work never landed); on the other, step 2 waits at its gate. Discard settles
+    # both step 2s, and the sweep never takes one's worktree with the other's discard.
+    _, perf = _two_steps(repo, {"actor": "reviewer", "approvers": ["director"]})
+
+    def approve_twice_and_die(perf: str) -> object:
+        _approve(repo)(perf)
+
+        async def dies(*args: object, **kwargs: object) -> object:
+            raise _Died()
+
+        monkeypatch.setattr(carry_on, "_drive", dies)
+        with pytest.raises(_Died):
+            _approve(repo)(perf)
+        monkeypatch.undo()
+        return None
+
+    _on_two_branches(repo, perf, approve_twice_and_die, _approve(repo), forks=False)
+    summary = _summary(repo, perf)
+    assert summary.state == "split"
+    said = sorted((line.phase, line.step) for line in summary.lines or [])
+    assert said == [("gone-on", 2), ("waiting", 2)]
+    left = [r for r, s in _states(repo, perf).items() if s in ("approved", "waiting") and r]
+    step_2 = [r for r in left if worktree_path(repo.path, r).exists()]
+    assert len(step_2) == 2
+    discarded = settle(Harness(repo), changes.discard, m.DiscardRequest.from_data({"run": perf}))
+    assert isinstance(discarded, m.DiscardResult)
+    assert sorted(each.run for each in discarded.discarded or []) == sorted(step_2)
+    assert [_states(repo, perf)[r] for r in step_2] == ["discarded", "discarded"]
+    assert not any(worktree_path(repo.path, r).exists() for r in step_2)

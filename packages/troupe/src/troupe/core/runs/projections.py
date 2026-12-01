@@ -97,9 +97,9 @@ class RunView:
     in its lineage, which tells the clone that approved it from any other (#553 deep review pass
     6, P6-1)."""
     performance: str | None = None
-    """The performance the run is a step of, from its start's lineage (spec: performances). None
-    only for a run recorded before performances, which reading runs back refuses (performances
-    design D8)."""
+    """The performance the run is a step of, from its start's lineage (spec: performances). Never
+    None for a run recorded now: the store refuses recording a run event without one, and refuses
+    format 1 records, from before performances."""
 
     def apply(self, recording: Recording, *, keep_log: bool) -> None:
         state = _state(recording)

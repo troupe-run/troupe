@@ -13,7 +13,15 @@ from hypothesis import strategies as st
 from event_schemas import is_valid
 from troupe.core import strict_json
 from troupe.core.errors import TroupeError
-from troupe_store_text.codec import Header, Record, content_id, decode, encode_event, encode_header
+from troupe_store_text.codec import (
+    FORMAT,
+    Header,
+    Record,
+    content_id,
+    decode,
+    encode_event,
+    encode_header,
+)
 
 PATH = Path("segment.jsonl")
 BATCH = ("01K7ZX3N8V4Q2M6R9T5W1Y0B3C", 0, 1)
@@ -102,7 +110,7 @@ def test_the_id_ignores_lineage_and_time(
     )
 
 
-@given(payloads, st.sampled_from(["stream", "version", "topic", "parents", "payload"]))
+@given(payloads, st.sampled_from(["stream", "version", "topic", "parents", "after", "payload"]))
 def test_the_id_changes_with_every_content_field(payload: dict[str, Any], field: str) -> None:
     body = {k: v for k, v in payload.items() if k not in ("lineage", "timestamp")}
     base: dict[str, Any] = {
@@ -111,6 +119,7 @@ def test_the_id_changes_with_every_content_field(payload: dict[str, Any], field:
         "topic": "t",
         "parents": (PARENT,),
         "state": canonical(body),
+        "after": (),
     }
     changed = dict(base)
     if field == "stream":
@@ -121,9 +130,20 @@ def test_the_id_changes_with_every_content_field(payload: dict[str, Any], field:
         changed["topic"] = "t2"
     elif field == "parents":
         changed["parents"] = ()
+    elif field == "after":
+        # The chain parents: identical events collapse only after identical histories (#553).
+        changed["after"] = (PARENT,)
     else:
         changed["state"] = canonical({**body, "__changed__": True})
     assert content_id(**base) != content_id(**changed)
+
+
+def test_the_chain_parent_order_doesnt_change_the_id() -> None:
+    other = "sha256:" + "cd" * 32
+    state = canonical({"x": 1})
+    assert content_id("s", 2, "t", (), state, (PARENT, other)) == content_id(
+        "s", 2, "t", (), state, (other, PARENT)
+    )
 
 
 def test_the_parent_order_doesnt_change_the_id() -> None:
@@ -159,7 +179,7 @@ def test_a_header_written_with_no_branch_leaves_branch_out() -> None:
 def test_a_header_whose_branch_is_null_or_empty_is_refused_naming_file_and_line(
     branch: str | None,
 ) -> None:
-    line = {"format": 1, "segment": {**SEGMENT, "branch": branch}}
+    line = {"format": FORMAT, "segment": {**SEGMENT, "branch": branch}}
     assert not is_valid(line, "event-record.schema.json")
     with pytest.raises(TroupeError) as caught:
         decode(json.dumps(line).encode(), PATH, 1)
@@ -190,7 +210,7 @@ SEGMENT = {"session": "01K7ZX3N8V4Q2M6R9T5W1Y0B3C", "vcs": "git", "protocol": "0
 def test_a_header_without_a_protocol_version_is_refused_naming_file_and_line(
     segment: dict[str, object],
 ) -> None:
-    line = {"format": 1, "segment": segment}
+    line = {"format": FORMAT, "segment": segment}
     assert not is_valid(line, "event-record.schema.json")
     with pytest.raises(TroupeError) as caught:
         decode(json.dumps(line).encode(), PATH, 1)
@@ -266,6 +286,9 @@ def test_a_duplicate_key_or_non_finite_number_anywhere_is_refused_and_the_clean_
         pytest.param({"batch": {"id": "x", "index": 1, "size": 1}}, id="an index past the size"),
         pytest.param({"colour": "blue"}, id="an extra field"),
         pytest.param({"stream_type": "int"}, id="an unknown stream type"),
+        pytest.param({"after": ["nope"]}, id="a chain parent that isn't a hash"),
+        pytest.param({"after": [PARENT, PARENT]}, id="a repeated chain parent"),
+        pytest.param({"after": PARENT}, id="chain parents that aren't a list"),
     ],
 )
 def test_a_line_that_breaks_the_record_rules_is_refused(change: dict[str, Any]) -> None:
@@ -278,8 +301,28 @@ def test_a_line_that_breaks_the_record_rules_is_refused(change: dict[str, Any]) 
 
 def test_an_unknown_format_is_refused_saying_to_upgrade() -> None:
     _, line = encode_event("s", 1, "t", (), canonical({"x": 1}), BATCH)
-    data = json.loads(line) | {"format": 2}
+    data = json.loads(line) | {"format": FORMAT + 1}
     with pytest.raises(TroupeError) as caught:
         decode(json.dumps(data).encode(), PATH, 3)
     assert caught.value.code == "events.unknown-format"
     assert "Upgrade troupe" in caught.value.fix
+
+
+def test_a_format_1_line_is_refused_with_no_migration() -> None:
+    # Format 2 chains each performance's events (owner, 2026-11-30, "B: exact chain"; #553).
+    _, line = encode_event("s", 1, "t", (), canonical({"x": 1}), BATCH)
+    data = {k: v for k, v in json.loads(line).items() if k != "after"} | {"format": 1}
+    with pytest.raises(TroupeError) as caught:
+        decode(json.dumps(data).encode(), PATH, 3)
+    assert caught.value.code == "events.unknown-format"
+    assert "format 1" in caught.value.problem
+    assert "git rm -r .troupe/events" in caught.value.fix
+    assert "config's history" in caught.value.fix
+
+
+def test_a_line_without_its_chain_parents_is_refused() -> None:
+    _, line = encode_event("s", 1, "t", (), canonical({"x": 1}), BATCH)
+    data = {key: value for key, value in json.loads(line).items() if key != "after"}
+    with pytest.raises(TroupeError) as caught:
+        decode(json.dumps(data).encode(), PATH, 3)
+    assert caught.value.code == "events.malformed-record"

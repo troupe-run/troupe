@@ -14,20 +14,18 @@ that never came true. Either way nothing is lost: the diff stays in the artifact
 """
 
 import asyncio
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from uuid import UUID
 
 from troupe.core.client import messages as m
 from troupe.core.client.dispatch import Send
 from troupe.core.client.session import Session
 from troupe.core.errors import TroupeError
-from troupe.core.events import Approval, Command, EventStore
-from troupe.core.events.lineage import timestamp
+from troupe.core.events import EventStore
 from troupe.core.notices import Notice
-from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import Backends
+from troupe.core.runs.flow import FINAL, WENT_ON
 from troupe.core.runs.flow import built_on_earlier as built_on_earlier
 from troupe.core.runs.flow import landing as landing
 from troupe.core.runs.projections import RunView
@@ -42,8 +40,6 @@ from troupe.core.workspaces import remove_worktree, worktree_path
 if TYPE_CHECKING:
     from troupe.core.runs.flow import FlowState
 
-SETTLED = ("approved", "accepted", "discarded", "rejected")
-
 
 def landing_of(view: RunView, changes: dict[str, Any]) -> str:
     """The diff keeping ``view``'s run applies, which its state says there is."""
@@ -54,8 +50,9 @@ def landing_of(view: RunView, changes: dict[str, Any]) -> str:
 
 
 def performance_of(view: RunView) -> str:
-    """The performance ``view``'s run is a step of. Reading runs back refuses a run without one,
-    so every view a command acts on has it (performances design D8)."""
+    """The performance ``view``'s run is a step of. The store refuses recording a run event
+    without one, and refuses format 1 records, so a view without one is a bug: an invariant
+    check."""
     if view.performance is None:
         raise TypeError(f"run {view.run_id} names no performance")
     return view.performance
@@ -89,50 +86,6 @@ def settle_lock(theatre: Path, run_id: str) -> Path:
     path = local_dir(theatre) / "settle" / run_id
     path.mkdir(parents=True, exist_ok=True)
     return path
-
-
-def record_settling(
-    store: EventStore,
-    run_id: str,
-    reason: str | None,
-    settle: Callable[[Run], None],
-    *,
-    performance: str,
-    command: Command | None = None,
-    approved_as: str | None = None,
-    also: Sequence[tuple[str, Callable[[Run], None]]] = (),
-) -> None:
-    """Record what ``settle`` does to the run, as ``command`` (a person's command, through
-    cli, by default), naming the run's ``performance`` in its lineage. With ``approved_as``, the
-    run's events carry one approval in that role, by the command's own actor (spec: lineage,
-    "Approvals come only from a gate"). ``also``: other runs of the performance settled in the
-    same batch, by the same command, with no approval. It never ends a performance: only the
-    flow decider's emits do, so every way of ending one is checked against what one line leaves
-    open (#553 review r6, R6-4)."""
-    run = store.load(UUID(run_id))
-    if not isinstance(run, Run):
-        raise TypeError(f"run {run_id}'s stream doesn't hold a run")
-    settle(run)
-    command = (
-        command or store.command(via="cli", actor=store.identify(), reason=reason)
-    ).in_performance(performance)
-    approvals = (
-        [Approval(actor=command.actor, role=approved_as, at=timestamp(store.clock()))]
-        if approved_as is not None
-        else []
-    )
-    settled = run.collect_events()
-    others: list[Any] = []
-    for other_id, other_settle in also:
-        other = store.load(UUID(other_id))
-        if not isinstance(other, Run):
-            raise TypeError(f"run {other_id}'s stream doesn't hold a run")
-        other_settle(other)
-        others.extend(other.collect_events())
-    store.record_with_lineages(
-        [*settled, *others],
-        [command.lineage(approvals=approvals)] * len(settled) + [command.lineage()] * len(others),
-    )
 
 
 def conflict(view: RunView, changes: dict[str, Any], failing: list[str]) -> TroupeError:
@@ -189,9 +142,10 @@ def sweep_worktrees(
     work on (#553 reviews r4, r15; owner, 2026-11-30)."""
     runs = read_runs(store)
     mine = performance_runs(performance, runs)
-    # A run that changed nothing (none) is done with once a later step took its work on, as a
-    # settled one is: only a failed removal left its worktree (#553 review r15, S1). No line's
-    # held run is reached: every sweep skips its command's own settle set.
+    # A run whose work went on (approved, or changing nothing) is done with only once a later step
+    # took it on: one whose work never landed (its branch stopped there) is work left (#553
+    # reviews r8, R8-1; r15, S1). No line's held run is reached: every sweep skips its command's
+    # own settle set, and a split discard's is every line's left.
     taken_on = {
         str((runs[run_id].started or {}).get("workspace", {}).get("builtOn")) for run_id in mine
     }
@@ -199,7 +153,7 @@ def sweep_worktrees(
         if run_id in skip or not worktree_path(theatre, run_id).exists():
             continue
         state = (runs[run_id].changes() or {}).get("state")
-        if not (state in SETTLED or (state == "none" and run_id in taken_on)):
+        if not (state in FINAL or (state in WENT_ON and run_id in taken_on)):
             continue
         try:
             remove_worktree(store.vcs, theatre, run_id, announce)

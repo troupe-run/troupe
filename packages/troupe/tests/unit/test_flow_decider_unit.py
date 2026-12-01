@@ -517,83 +517,23 @@ def test_troupes_turn_keeps_nothing_when_the_performance_reads_split() -> None:
     assert flow.decide_troupes_turn(run(1), performance_ended=False, split=True) is None
 
 
-# Where a performance ends, and what one line leaves open (#553 review r5)
-
-END_SITES = {
-    "_answered": {"rejected", "completed"},
-    "_accept": {"completed"},
-    "_discard": {"rejected"},
-    "_discard_split": {"rejected"},
-    "decide_troupes_turn": {"completed"},
-    "decide_step_end": {"completed", "failed", "cancelled"},
-    "decide_advance": {"cancelled"},
-}
-"""Each function in the flow decider that emits a performance's ``end``, and the outcomes it can
-end it with. A new one fails the test below until it's listed here, and its outcomes are rows of
-flow.ONE_LINE_OPEN, so split's whitelist covers every way of ending."""
-
-
-def test_every_way_of_ending_a_performance_has_a_row_in_what_one_line_leaves_open() -> None:
-    import ast
-    import inspect
-
-    tree = ast.parse(inspect.getsource(flow))
-    found: set[str] = set()
-    for function in ast.walk(tree):
-        if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
-            continue
-        for call in ast.walk(function):
-            if not (
-                isinstance(call, ast.Call)
-                and isinstance(call.func, ast.Name)
-                and call.func.id == "Emit"
-            ):
-                continue
-            # The method, as an argument or a keyword (#553 review r6, R6-4).
-            method = call.args[1] if len(call.args) >= 2 else None
-            method = next((k.value for k in call.keywords if k.arg == "method"), method)
-            assert isinstance(method, ast.Constant), (
-                f"{function.name} emits a method that isn't a literal, so whether it ends a "
-                "performance can't be checked"
-            )
-            if method.value == "end":
-                found.add(function.name)
-    assert found == set(END_SITES)
-    outcomes = set().union(*END_SITES.values())
-    assert outcomes <= set(flow.ONE_LINE_OPEN)
-
-
-OPEN: dict[str, dict[str, Any]] = {
-    "pending": {},
-    "none": {"diff": False},
-    "uncaptured": {"error": True},
-    "waiting": {"cue": "director"},
-    "no end": {"outcome": None},
-}
-
-
-@pytest.mark.parametrize(
-    ("outcome", "left", "split"),
-    [
-        ("rejected", "pending", True),
-        ("completed", "pending", True),
-        ("completed", "none", False),
-        ("failed", "pending", False),
-        ("failed", "none", False),
-        ("failed", "waiting", True),
-        ("cancelled", "uncaptured", False),
-        ("failed", "no end", True),
-        (None, "waiting", False),
-        (None, "no end", False),
-    ],
-)
-def test_one_line_is_what_its_outcome_can_leave_open_and_anything_else_is_split(
-    outcome: str | None, left: str, split: bool
-) -> None:
-    runs = [run(1, settled="approved"), run(2, **OPEN[left])]
-    assert flow.split(outcome, runs) is split
-
-
-def test_steps_that_dont_run_one_to_k_are_split() -> None:
-    assert flow.split(None, [run(2)])
-    assert flow.split(None, [run(1, settled="approved"), run(3)])
+def test_a_split_discard_refuses_a_run_whose_own_stream_forked_before_any_effect() -> None:
+    # #553 review r9: neither side of the run's fork settled, so no record on it can go through;
+    # refused with no effect, not discard named again (troupe#572's). No history we know of
+    # reaches it since R10-1 closed.
+    pending = run(1, outcome="failed")
+    line = state([pending], steps=1, outcome="failed")
+    split = flow.fold(
+        PERF,
+        1,
+        "failed",
+        [pending],
+        Local(),
+        split=True,
+        lines=(line,),
+        forked=frozenset({pending.run_id}),
+    )
+    decision = refused(flow.decide(split, Discard(perf())))
+    assert decision.code == "performance.split"
+    assert "troupe#572" in decision.fix
+    assert "troupe discard" not in decision.fix

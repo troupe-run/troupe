@@ -50,6 +50,7 @@ CODES: dict[str, ExitCode] = {
     # The event store, identity and version control (event-store design D12).
     "events.version-conflict": ExitCode.FAILURE,
     "events.stream-forked": ExitCode.FAILURE,
+    "events.history-not-here": ExitCode.FAILURE,
     "events.settle-incomplete": ExitCode.FAILURE,
     "events.missing-parent": ExitCode.FAILURE,
     # A person's drop of an abandoned edit (abandoned-edits design D4).
@@ -113,7 +114,6 @@ CODES: dict[str, ExitCode] = {
     "performance.running": ExitCode.FAILURE,
     "performance.lock-held": ExitCode.FAILURE,
     "performance.elsewhere": ExitCode.FAILURE,
-    "run.recorded-before-performances": ExitCode.FAILURE,
     # A run's changes (worktree-stage design D6, D9). contributing/runs.md lists them.
     "run.not-ended": ExitCode.FAILURE,
     "run.no-changes": ExitCode.FAILURE,

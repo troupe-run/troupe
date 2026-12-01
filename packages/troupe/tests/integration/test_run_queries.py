@@ -20,7 +20,18 @@ import pytest
 from gitrepo import Repo, clone
 from platform_locks_shared import held_by_another_process
 from run_queries_shared import STAGE, Child, started
-from runtesting import INIT, OK, PERFORMANCE, Harness, failing_at, request, script, theatre, turn
+from runtesting import (
+    INIT,
+    OK,
+    PERFORMANCE,
+    Harness,
+    ensure_performance,
+    failing_at,
+    request,
+    script,
+    theatre,
+    turn,
+)
 from storetesting import (
     FOLLOW_BOUND,
     SLOW_STRETCH_SECONDS,
@@ -66,6 +77,7 @@ def recorded_start(store: EventStore, run_id: str) -> None:
         on_context_full={"value": "fail", "source": "default"},
         step=1,
     )
+    ensure_performance(store)
     store.command(via="cli", performance=PERFORMANCE).record(run.collect_events())
     run.report(0, {"runId": run_id, "seq": 0, "type": "log", "level": "info", "message": "m"})
     store.command(via="runner", performance=PERFORMANCE).record(run.collect_events())

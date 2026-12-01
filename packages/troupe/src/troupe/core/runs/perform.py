@@ -90,7 +90,6 @@ from troupe.core.runs.plan import resolve_context_full as resolve_context_full
 from troupe.core.runs.projections import RunView, fold_runs
 from troupe.core.runs.queries import (
     leased_pid,
-    refuse_runs_before_performances,
     summarise_performance,
 )
 from troupe.core.runs.recording import _as_troupe_error as _as_troupe_error
@@ -242,9 +241,6 @@ async def perform(
     base: tuple[str, str] | None = None
     if any(ready.step.what.workspace == "worktree" for ready in steps):
         base = await asyncio.to_thread(worktree_base, store.vcs, steps[0].step.what.actor)
-    # A theatre holding runs from before performances is refused here, before anything runs or is
-    # recorded, rather than at troupe's turn at the gate, after the work (performances design D8).
-    await asyncio.to_thread(refuse_runs_before_performances, store)
     if request.rehearse:
         return m.PerformResult(rehearsal=_rehearsed(prepared, rehearsed, steps, direction, base))
     # Now for real, just before the run: hand edits recorded, files written. The run uses the
@@ -344,16 +340,12 @@ async def _drive(
     done: list[Earlier] = list(earlier or [])
     summary: m.RunSummary | None = before
     for ready in steps:
-        performance = None
         if summary is not None and prepared.session.cancel.requested:
             # Cancelled between two steps: the engine ends the performance cancelled, and the next
             # step doesn't start. The work so far waits, to be settled whole through the
             # performance (#553 deep review, Ctrl-C between steps).
             await asyncio.to_thread(_cancel_between_steps, prepared, performance_id)
             return summary
-        if not ready.step.position.first:
-            loaded = await asyncio.to_thread(store.load, UUID(performance_id))
-            performance = loaded if isinstance(loaded, Performance) else None
         told = direction_for(direction, ready.step.own_direction, done)
         try:
             view = await _run_step(
@@ -363,7 +355,6 @@ async def _drive(
                 told,
                 base,
                 start=start if ready.step.position.first else None,
-                performance=performance,
                 built_on=built_on,
                 history=history_files(done),
             )
@@ -529,13 +520,11 @@ async def _run_step(
     base: tuple[str, str] | None,
     *,
     start: PerformanceStart | None = None,
-    performance: Performance | None = None,
     built_on: _BuiltOn | None = None,
     history: dict[str, bytes] | None = None,
 ) -> RunView:
     """Run one step of a performance as a run, from its lease to its gate, and return the run as
-    recorded. The first step's start records the performance's (``start``); a later one is given
-    the ``performance`` it's a step of."""
+    recorded. The first step's start records the performance's (``start``)."""
     session, store, backends, send = (
         prepared.session,
         prepared.store,
@@ -587,7 +576,6 @@ async def _run_step(
             runtime,
             step=step,
             start=start,
-            performance=performance,
             read=artifacts.read,
         )
         try:

@@ -27,7 +27,7 @@ from flowtesting import (
 )
 from gitrepo import Repo
 from run_workspaces_shared import Recording, write
-from runtesting import INIT, OK, Harness, committed
+from runtesting import INIT, OK, Harness, committed, record_settling
 from troupe.core.client import messages as m
 from troupe.core.client.session import CancelSignal
 from troupe.core.errors import TroupeError
@@ -793,7 +793,7 @@ def test_an_approval_pulled_from_another_clone_reads_as_going_on_there(repo: Rep
     made = Harness(repo)
     waiting = _waiting_at_writer(made)
     store = made.backends().event_store(made.session())
-    changes.record_settling(
+    record_settling(
         store,
         waiting.run_id,
         "looks right",
@@ -873,7 +873,7 @@ def test_an_approval_that_failed_to_record_then_one_pulled_from_elsewhere_reads_
         approve_flow(made, waiting.run_id)
     monkeypatch.undo()
     store = made.backends().event_store(made.session())
-    changes.record_settling(
+    record_settling(
         store,
         waiting.run_id,
         "from the other clone",
@@ -919,7 +919,7 @@ def test_a_corrupted_went_on_reads_as_absent_and_is_named_in_the_refusal(repo: R
     made = Harness(repo)
     waiting = _waiting_at_writer(made)
     store = made.backends().event_store(made.session())
-    changes.record_settling(
+    record_settling(
         store,
         waiting.run_id,
         "from the other clone",

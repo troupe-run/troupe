@@ -15,8 +15,8 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from runtesting import PERFORMANCE, STAGE, outcome
-from storetesting import ADA, Counter
+from runtesting import STAGE, outcome
+from storetesting import ADA
 from troupe.core.artifacts import MemoryArtifactStore
 from troupe.core.client import messages as m
 from troupe.core.client.session import Session
@@ -521,52 +521,6 @@ def test_discard_of_a_theatre_run_is_refused(theatre: Theatre) -> None:
 
 
 # Recording a settling
-
-
-def test_a_settling_approved_in_a_role_carries_that_approval(theatre: Theatre) -> None:
-    run = theatre.run()
-    run.raise_cue("director", BRIEF)
-    theatre.record(run)
-    diff = theatre.artifacts.put(PATCH)
-    changes.record_settling(
-        theatre.store,
-        run.run_id,
-        "approved",
-        lambda r: r.accept_changes(diff, ["a.txt"], approved_as="director"),
-        performance=theatre.performances[run.run_id],
-        approved_as="director",
-    )
-    accepted = theatre.last(run)
-    (approval,) = accepted.lineage["approvals"]
-    assert approval["role"] == "director"
-    assert approval["actor"] == accepted.lineage["actor"]
-    assert accepted.lineage["reason"] == "approved"
-
-
-def test_a_settling_recorded_as_a_given_command_is_that_commands(theatre: Theatre) -> None:
-    run = theatre.run()
-    command = theatre.store.command(via="server", reason="kept at the gate")
-    changes.record_settling(
-        theatre.store,
-        run.run_id,
-        "ignored",
-        lambda r: r.discard_changes(),
-        performance=theatre.performances[run.run_id],
-        command=command,
-    )
-    discarded = theatre.last(run)
-    assert discarded.lineage["via"] == "server"
-    assert discarded.lineage["reason"] == "kept at the gate"
-
-
-def test_settling_a_stream_that_isnt_a_run_is_a_type_error(theatre: Theatre) -> None:
-    counter = Counter(value=1)
-    theatre.store.command(via="cli").record(counter.collect_events())
-    stream = str(counter.id)
-    with pytest.raises(TypeError, match=f"run {stream}'s stream doesn't hold a run"):
-        changes.record_settling(
-            theatre.store, stream, None, lambda r: None, performance=PERFORMANCE
-        )
 
 
 def test_a_settle_lock_an_earlier_settling_left_is_reused(theatre: Theatre) -> None:

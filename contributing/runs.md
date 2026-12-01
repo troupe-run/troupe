@@ -65,9 +65,9 @@ run: an actor's performance has one, and a [flow](../docs/the-company/flows.md)'
 | `Performance.Ended` | Once nothing more will happen in it, in the same batch as what settled it: the run's end (`completed`, `failed` or `cancelled`; `failed` too for a run that succeeded but whose changes couldn't be captured) when no gate follows, troupe's acceptance at the gate (`completed`), or a person's approve (`completed`) or reject (`rejected`). A person's accept (`completed`) or discard (`rejected`) ends a performance its perform left open. A performance whose work waits at a gate has none. A second end is refused (`performance.out-of-sequence`) | Whoever recorded the event it's batched with (you for the run's end), with no approval |
 
 Every event in a performance's or a run's stream names the performance in its lineage, and no other event does: the
-event store refuses either mistake (`events.lineage-invalid`), and each event's schema says the same. Reading runs back
-refuses a store holding a run whose start names no performance, which a troupe before performances wrote, with
-`run.recorded-before-performances` (see [contributing/releasing.md](releasing.md#records-an-older-troupe-wrote)).
+event store refuses either mistake (`events.lineage-invalid`), and each event's schema says the same. A troupe before
+performances wrote record format 1, which the event store refuses (see
+[contributing/releasing.md](releasing.md#records-an-older-troupe-wrote)).
 
 **A run's notices** are every notice `perform` raises for it from when it mints the run id until the end is recorded:
 the run host's (`run.silent`, `run.retrying`, `run.estimate-dropped`, `run.scratch-not-removed`) and the workspace
@@ -254,7 +254,6 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `performance.settled-whole` | `accept` or `discard` named a run of a performance of more than one step: a flow's work is settled whole, by naming the performance |
 | `performance.split` | `approve`, `reject` or `accept` named a split performance (branches that each carried it on were merged): troupe picks none of what they left, and only `diff` and a `discard` of everything they left are let through |
 | `performance.out-of-sequence` | A performance's end was recorded after it had already ended: a fault, never retried |
-| `run.recorded-before-performances` | The theatre holds runs recorded before performances, which this troupe doesn't read; it lists them, the event files that hold only them (to remove and commit) and those that hold other events too (to keep), or says to read them with a troupe before 0.5 |
 | `run.not-ended` | A run's changes can't be shown or accepted, or a running run discarded, before its end is recorded |
 | `run.no-changes` | A worktree run changed nothing, so there's nothing to accept; discard removes its worktree |
 | `run.changes-uncaptured` | A worktree run's changes weren't captured (it was interrupted, or capturing failed), so they can't be accepted; it names the worktree |

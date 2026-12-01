@@ -167,6 +167,44 @@
           "items": {
             "$ref": "run.schema.json#/$defs/openRun"
           }
+        },
+        "lines": {
+          "description": "Each branch of a split performance, as that branch alone reads it: its phase, the step its line reached, and how it ended, if it did. Absent: not split, or read without its store.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "phase",
+              "step"
+            ],
+            "properties": {
+              "phase": {
+                "enum": [
+                  "in-step",
+                  "waiting",
+                  "gone-on",
+                  "pending-last",
+                  "ended-unsettled",
+                  "nothing-kept",
+                  "settled"
+                ]
+              },
+              "step": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "outcome": {
+                "description": "How that branch ended it. Absent: it didn't.",
+                "enum": [
+                  "completed",
+                  "failed",
+                  "rejected",
+                  "cancelled"
+                ]
+              }
+            }
+          }
         }
       },
       "allOf": [

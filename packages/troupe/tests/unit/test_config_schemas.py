@@ -199,13 +199,14 @@ def test_without_a_runner_bound_only_empty_options_validate() -> None:
 
 def _record(state: dict[str, Any]) -> dict[str, Any]:
     return {
-        "format": 1,
+        "format": 2,
         "id": HASH,
         "stream": "6c1e2a3b-0000-5000-8000-000000000001",
         "stream_type": "uuid",
         "version": 2,
         "topic": "troupe.core.config.aggregate:Config.Changed",
         "parents": [HASH],
+        "after": [],
         "state": {
             "lineage": LINEAGE,
             "timestamp": {"_type_": "datetime_iso", "_data_": "2026-10-21T03:04:05.678000+00:00"},

@@ -9,8 +9,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from protocol_schemas import PROTOCOL_BASE, validator_for
-from runtesting import PERFORMANCE, STAGE, outcome
-from storetesting import files_service
+from runtesting import PERFORMANCE, STAGE, outcome, performance_store
 from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore
 from troupe.core.runs.aggregate import Run
@@ -61,7 +60,7 @@ def changes_of(store: EventStore, run: Run) -> dict[str, Any] | None:
 
 @pytest.fixture
 def store(tmp_path: Path) -> EventStore:
-    return files_service(tmp_path)
+    return performance_store(tmp_path)
 
 
 # Requirement: Accepting and discarding are recorded, and final

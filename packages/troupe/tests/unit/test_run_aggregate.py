@@ -10,8 +10,8 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from runtesting import PERFORMANCE, STAGE, outcome
-from storetesting import files_service, snapshot
+from runtesting import PERFORMANCE, STAGE, outcome, performance_store
+from storetesting import snapshot
 from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore
 from troupe.core.runs.aggregate import ENDED, NOTICED, REPORTED, STARTED, WORKTREE_MADE, Run
@@ -50,7 +50,7 @@ def log(run: Run, seq: int) -> dict[str, Any]:
 
 def recorded(tmp_path: Path) -> tuple[EventStore, Run]:
     """A run whose start and first two events are recorded."""
-    store = files_service(tmp_path)
+    store = performance_store(tmp_path)
     run = new_run()
     run.report(0, log(run, 0))
     run.report(1, log(run, 1))
@@ -155,7 +155,7 @@ def test_a_second_start_for_a_recorded_run_is_refused_by_the_store_and_writes_no
 def test_any_gap_free_sequence_is_accepted_and_reads_back_in_order(
     tmp_path_factory: pytest.TempPathFactory, count: int, end: bool
 ) -> None:
-    store = files_service(tmp_path_factory.mktemp("run"))
+    store = performance_store(tmp_path_factory.mktemp("run"))
     run = new_run()
     store.command(via="cli", performance=PERFORMANCE).record(run.collect_events())
     for seq in range(count):
@@ -176,7 +176,7 @@ def test_any_gap_free_sequence_is_accepted_and_reads_back_in_order(
 def test_a_worktree_made_after_the_start_is_recorded_before_the_first_report(
     tmp_path: Path,
 ) -> None:
-    store = files_service(tmp_path)
+    store = performance_store(tmp_path)
     run = new_run(workspace=WORKTREE)
     run.made_worktree(["clonefile"])
     run.report(0, log(run, 0))
@@ -226,7 +226,7 @@ def test_a_worktree_made_out_of_place_is_refused_as_out_of_sequence(
 
 
 def test_a_worktree_runs_start_replays_with_its_workspace(tmp_path: Path) -> None:
-    store = files_service(tmp_path)
+    store = performance_store(tmp_path)
     run = new_run(workspace=WORKTREE)
     store.command(via="cli", performance=PERFORMANCE).record(run.collect_events())
     loaded = store.load(UUID(run.run_id))

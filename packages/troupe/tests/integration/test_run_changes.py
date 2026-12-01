@@ -25,10 +25,12 @@ from runtesting import (
     PERFORMANCE,
     Harness,
     committed,
+    ensure_performance,
     request,
     script,
     theatre,
 )
+from storetesting import git_service
 from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
 from troupe.core.runs.changes import accept, diff
@@ -195,7 +197,13 @@ def test_a_run_whose_performances_start_is_missing_is_refused_not_guessed(repo: 
         step=1,
         approvers={"value": ["troupe", "director"], "source": "default"},
     )
-    store.command(via="cli", performance=PERFORMANCE).record(orphan.collect_events())
+    # Its start is recorded first, as perform records it, then its file goes (not pulled).
+    events = repo.path / ".troupe" / "events"
+    before = set(events.glob("*.jsonl"))
+    ensure_performance(git_service(repo))
+    [start_file] = set(events.glob("*.jsonl")) - before
+    git_service(repo).command(via="cli", performance=PERFORMANCE).record(orphan.collect_events())
+    start_file.unlink()
     with pytest.raises(TroupeError) as caught:
         call_diff(made, orphan.run_id)
     assert caught.value.code == "performance.out-of-sequence"
@@ -240,7 +248,12 @@ def test_status_lists_everything_else_beside_a_cued_run_whose_performances_start
     )
     orphan.end(outcome("succeeded"), None, ended["changes"])
     orphan.raise_cue(cued["role"], cued["brief"])
-    store.command(via="cli", performance=PERFORMANCE).record(orphan.collect_events())
+    events = repo.path / ".troupe" / "events"
+    before = set(events.glob("*.jsonl"))
+    ensure_performance(git_service(repo))
+    [start_file] = set(events.glob("*.jsonl")) - before
+    git_service(repo).command(via="cli", performance=PERFORMANCE).record(orphan.collect_events())
+    start_file.unlink()
     result = made.status()
     assert other.performance_id in [p.performance_id for p in result.performances or []]
     assert [cue.run for cue in result.cues or []] == [other.run_id]

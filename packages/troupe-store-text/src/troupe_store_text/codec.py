@@ -1,9 +1,14 @@
 """One line of an event segment (spec: event-store; design D3; event-record.schema.json).
 
 A segment starts with a header line, followed by one line per event. Lines are strict JSON. An
-event's id is the SHA-256 of what it changed: its stream, version, topic, parents and state, with
-the state's ``timestamp`` and ``lineage`` left out, so two clones that make the same change agree on
-the id whoever made it, wherever and whenever.
+event's id is the SHA-256 of what it changed: its stream, version, topic, parents, chain parents
+and state, with the state's ``timestamp`` and ``lineage`` left out, so two clones that make the same
+change, after the same history, agree on the id whoever made it, wherever and whenever.
+
+An event that names a performance in its lineage also names its chain parents (``after``): the
+events recorded for that performance just before it, on any of its streams. Every performance's
+events form one chain, so a performance whose history isn't one line is one whose chain forks
+(owner, 2026-11-30, "B: exact chain"; #553).
 
 State is written inline as JSON when its bytes are canonical JSON (troupe's own events always are);
 otherwise its bytes are written as base64, so every payload reads back byte for byte.
@@ -13,6 +18,7 @@ import base64
 import binascii
 import hashlib
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -20,7 +26,9 @@ from uuid import UUID
 from troupe.core import schemas, strict_json
 from troupe.core.errors import TroupeError
 
-FORMAT = 1
+FORMAT = 2
+"""The record format. 2 adds each event's chain parents (``after``), and refuses format 1: troupe
+has no migration before 1.0."""
 HASH_PREFIX = "sha256:"
 _HASH_LENGTH = len(HASH_PREFIX) + 64
 LEFT_OUT_OF_THE_HASH = ("timestamp", "lineage")
@@ -48,11 +56,18 @@ class Record:
     topic: str
     parents: tuple[str, ...]
     state: bytes
+    after: tuple[str, ...]
     batch_id: str
     batch_index: int
     batch_size: int
     path: Path
     line: int
+
+    @cached_property
+    def chain(self) -> str | None:
+        """The performance this event's chain is, from its lineage; None when it names none.
+        Parsed once per record (#553 review r11, R11-4)."""
+        return chain_of(self.state)
 
     @property
     def lineage(self) -> dict[str, Any] | None:
@@ -65,6 +80,18 @@ class Record:
             lineage: dict[str, Any] = data["lineage"]
             return lineage
         return None
+
+
+def chain_of(state: bytes) -> str | None:
+    """The performance an event's state names in its lineage, which its chain is; None for one
+    that names none (config's events, say)."""
+    try:
+        data = strict_json.loads(state)
+    except strict_json.StrictJSONError:
+        return None
+    lineage = data.get("lineage") if isinstance(data, dict) else None
+    performance = lineage.get("performance") if isinstance(lineage, dict) else None
+    return performance if isinstance(performance, str) and performance else None
 
 
 def stream_fields(stream: UUID | str) -> tuple[str, str]:
@@ -85,9 +112,16 @@ def _inline(state: bytes) -> dict[str, Any] | None:
 
 
 def content_id(
-    stream: UUID | str, version: int, topic: str, parents: tuple[str, ...], state: bytes
+    stream: UUID | str,
+    version: int,
+    topic: str,
+    parents: tuple[str, ...],
+    state: bytes,
+    after: tuple[str, ...] = (),
 ) -> str:
-    """The event's id: the SHA-256 of what it changed, leaving out when and by whom."""
+    """The event's id: the SHA-256 of what it changed, after what, leaving out when and by whom.
+    ``after`` is in it, so identical events collapse only when their performance's history up to
+    them is identical too (#553 review r7, R7-4)."""
     text, kind = stream_fields(stream)
     inline = _inline(state)
     content: object
@@ -102,6 +136,7 @@ def content_id(
             "version": version,
             "topic": topic,
             "parents": sorted(parents),
+            "after": sorted(after),
             "state": content,
         }
     )
@@ -123,9 +158,10 @@ def encode_event(
     parents: tuple[str, ...],
     state: bytes,
     batch: tuple[str, int, int],
+    after: tuple[str, ...] = (),
 ) -> tuple[str, bytes]:
     """The event's id and its line."""
-    event_id = content_id(stream, version, topic, parents, state)
+    event_id = content_id(stream, version, topic, parents, state, after)
     text, kind = stream_fields(stream)
     line: dict[str, Any] = {
         "format": FORMAT,
@@ -135,6 +171,7 @@ def encode_event(
         "version": version,
         "topic": topic,
         "parents": list(parents),
+        "after": list(after),
         "batch": {"id": batch[0], "index": batch[1], "size": batch[2]},
     }
     inline = _inline(state)
@@ -154,6 +191,18 @@ def decode(raw: bytes, path: Path, line: int) -> Header | Record:
         raise malformed(path, line, str(error)) from error
     if not isinstance(data, dict):
         raise malformed(path, line, "a line must be a JSON object")
+    if data.get("format") == 1:
+        raise TroupeError(
+            "events.unknown-format",
+            problem=f"Line {line} was written in record format 1, by a troupe before 0.5.0; this "
+            f"troupe reads format {FORMAT}, which chains each performance's events, and has no "
+            "migration before 1.0.",
+            fix="Start a new history, which drops config's history too: git rm -r .troupe/events "
+            "and commit, on each branch that has format 1 segments. Or use the troupe that wrote "
+            "it.",
+            path=str(path.absolute()),
+            details={"line": line, "format": "1"},
+        )
     if data.get("format") != FORMAT:
         raise TroupeError(
             "events.unknown-format",
@@ -196,7 +245,17 @@ def _header(segment: object, path: Path, line: int) -> Header:
     return Header(session=session, vcs=vcs, branch=branch, protocol=protocol)
 
 
-_EVENT_KEYS = {"format", "id", "stream", "stream_type", "version", "topic", "parents", "batch"}
+_EVENT_KEYS = {
+    "format",
+    "id",
+    "stream",
+    "stream_type",
+    "version",
+    "topic",
+    "parents",
+    "after",
+    "batch",
+}
 
 
 def _record(data: dict[str, Any], path: Path, line: int) -> Record:
@@ -216,15 +275,13 @@ def _record(data: dict[str, Any], path: Path, line: int) -> Record:
         stream = stream_text
     else:
         raise malformed(path, line, "stream_type must be uuid or str")
-    version, topic, parents = data["version"], data["topic"], data["parents"]
+    version, topic = data["version"], data["topic"]
     if not isinstance(version, int) or isinstance(version, bool):
         raise malformed(path, line, "version must be an integer")
     if not isinstance(topic, str) or not topic:
         raise malformed(path, line, "topic must be a non-empty string")
-    if not isinstance(parents, list) or not all(_is_hash(p) for p in parents):
-        raise malformed(path, line, "parents must be a list of sha256: hashes")
-    if len(set(parents)) != len(parents):
-        raise malformed(path, line, "parents must not repeat")
+    parents = _hashes(data, "parents", path, line)
+    after = _hashes(data, "after", path, line)
     batch = data["batch"]
     if (
         not isinstance(batch, dict)
@@ -246,7 +303,7 @@ def _record(data: dict[str, Any], path: Path, line: int) -> Record:
         except (binascii.Error, TypeError) as error:
             raise malformed(path, line, "state_b64 isn't base64") from error
     event_id = data["id"]
-    expected = content_id(stream, version, topic, tuple(parents), state)
+    expected = content_id(stream, version, topic, tuple(parents), state, tuple(after))
     if event_id != expected:
         raise malformed(path, line, f"id {event_id!r} doesn't match the event's content")
     return Record(
@@ -256,12 +313,23 @@ def _record(data: dict[str, Any], path: Path, line: int) -> Record:
         topic=topic,
         parents=tuple(parents),
         state=state,
+        after=tuple(after),
         batch_id=batch["id"],
         batch_index=batch["index"],
         batch_size=batch["size"],
         path=path,
         line=line,
     )
+
+
+def _hashes(data: dict[str, Any], key: str, path: Path, line: int) -> list[str]:
+    """``data[key]``, a list of distinct sha256: hashes (``parents``, ``after``)."""
+    value = data[key]
+    if not isinstance(value, list) or not all(_is_hash(item) for item in value):
+        raise malformed(path, line, f"{key} must be a list of sha256: hashes")
+    if len(set(value)) != len(value):
+        raise malformed(path, line, f"{key} must not repeat")
+    return value
 
 
 def _is_hash(value: object) -> bool:
