@@ -453,6 +453,15 @@ def test_the_printed_steps_of_a_scripted_audition_perform_the_flow_to_reviewers_
     code, out, _ = cli("status", performance[:8])
     assert code == ExitCode.OK
     assert out.splitlines()[0].endswith("review  completed")
+    # lead's run added the file and reviewer's modified it (spec: config, "Both steps change the
+    # file"): each run's block, in step order, names its own changes.
+    blocks = out.split("\nrun ")[1:]
+    assert [block.split("\n", 2)[1] for block in blocks] == [
+        f"  performance: {performance} (step 1)",
+        f"  performance: {performance} (step 2)",
+    ]
+    assert "  changes: approved (1 added, 0 modified, 0 deleted) at " in blocks[0]
+    assert "  changes: accepted (0 added, 1 modified, 0 deleted) at " in blocks[1]
 
 
 def test_the_flow_can_be_rehearsed_once_a_scripted_auditions_theatre_is_committed(
