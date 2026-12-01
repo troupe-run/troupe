@@ -517,7 +517,8 @@ nothing, and exit with the "would change" code, or with a refusal's own code.
 
 #### Scenario: Rehearsing an audition
 - **WHEN** a person runs `troupe init --audition --rehearse` in a fresh git repository
-- **THEN** it shows `.troupe/`, its git files, the actor files, and the change's entries for `actors.lead`
+- **THEN** it shows `.troupe/`, its git files, the actor and flow files, and the change's entries for both actors and
+  the flow
 - **AND** no `.troupe/` is made, and the exit code is the "would change" code
 
 #### Scenario: Rehearsing where a theatre exists
@@ -793,7 +794,7 @@ flush`.
 `troupe init --audition` SHALL make the theatre as `troupe init` does, and SHALL define the example actors `lead` and
 `reviewer` and the flow `review` in the same command. On success it SHALL print the actors, their runner, the flow's
 steps, the files written, and the next steps. When the actors have characters, it SHALL say to change them by editing
-`.troupe/actors/lead.md` and `.troupe/actors/reviewer.md`.
+their `.md` files in `.troupe/actors/`.
 
 #### Scenario: An audition with the default runner
 - **WHEN** a person runs `troupe init --audition` in a fresh git repository
