@@ -39,14 +39,12 @@ Phase = Literal[
     "pending-last",
     "ended-unsettled",
     "nothing-kept",
-    "abandoned",
     "settled",
 ]
 """Where a flow is, from its recorded events: a step started with no end; a step waiting at its
 gate; a step that let its work go on with the next not started; the last step pending with
 troupe's turn never recorded; ended failed or cancelled with its work unsettled; ended completed
-with nothing to keep, its worktrees kept for discard; ended rejected by an abandon from outside its
-home, with no run settled; settled, so nothing more can happen."""
+with nothing to keep, its worktrees kept for discard; settled, so nothing more can happen."""
 
 Kind = Literal["work", "nothing-undid", "nothing-changed", "uncaptured", "no-end", "no-worktree"]
 """What the run holding a flow's work so far holds."""
@@ -56,14 +54,24 @@ RefKind = Literal["performance", "run"]
 
 @dataclass(frozen=True)
 class Local:
-    """What only this clone can see, read by the handler: whether something drives the
-    performance here (its lease held by a live process), whether it's going on in another clone,
-    and the state of each run with no recorded end (running, interrupted or
-    unfinished-elsewhere)."""
+    """What only this clone can see, read by the handler (R5 [52]):
 
+    - ``home``: this clone is the performance's home, where its step 1 ran (step 1's run lease
+      holds the pid perform wrote before recording its start);
+    - ``fault``: in the home, an open flow holds progress this clone didn't make (a step started,
+      or the latest step let go on by a person, elsewhere): D12's owner decision 7 says nothing
+      outside the home records any, so it's a fault, and only discard and diff are let through
+      (E3);
+    - ``driven``: something drives the performance here (its lease held by a live process);
+    - ``run_states``: each run with no recorded end, running, interrupted or
+      unfinished-elsewhere;
+    - ``worktrees_here``: the runs whose worktrees exist in this theatre."""
+
+    home: bool = True
+    fault: bool = False
     driven: bool = False
-    elsewhere: bool = False
     run_states: Mapping[str, str] = field(default_factory=dict)
+    worktrees_here: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -212,8 +220,7 @@ def _phase(
     states = [_state_of(view) for view in runs]
     held = _state_of(holder) if holder is not None else None
     if outcome == "rejected":
-        settled = any(state in ("rejected", "discarded", "accepted") for state in states)
-        return "settled" if settled else "abandoned"
+        return "settled"  # only a reject, or a discard, in its home ends it rejected
     if outcome == "completed":
         if "accepted" in states or held in ("discarded", None) or holder is None:
             return "settled"
@@ -426,7 +433,14 @@ def settled_whole_refusal(state: FlowState, view: RunView, command: str) -> Refu
     """Naming one of a flow's runs to accept or discard: refused, naming the performance, with a
     fix for the flow's state (owner's 4b.3 rule)."""
     short = state.short
-    if state.local.driven or state.local.elsewhere:
+    if state.local.fault:
+        shows = isinstance(_diff(state, Ref("performance", state.performance)), Allowed)
+        fix = (
+            f"It holds progress recorded in another clone: troupe discard {short} removes its "
+            f"work and worktrees here"
+            + (f"; troupe diff {short} shows its work so far first." if shows else ".")
+        )
+    elif state.local.driven:
         fix = (
             f"It's in use (a perform or approve is driving it, or an accept or discard is settling "
             f"it): check troupe status {short}, and name the performance once it stops."
@@ -483,7 +497,7 @@ def _answer(state: FlowState, ref: Ref, *, approve: bool) -> Allowed | Refusal:
     own = _state_of(view)
     if state.phase == "waiting" and view.run_id == state.latest.run_id:
         return _answered(state, view, changes or {}, approve=approve)
-    if state.phase in ("settled", "abandoned"):
+    if state.phase == "settled":
         if changes is not None and own in SETTLED:
             return settled_refusal(view, changes)
         return no_cue_refusal(view.run_id, own or "none")
@@ -600,6 +614,20 @@ def _settle_flow(state: FlowState, *, accept: bool) -> Allowed | Refusal:
     """accept or discard naming a flow's performance: settled whole, through its holder."""
     holder = state.holder
     latest = state.latest
+    if state.local.fault and not accept and holder is None:
+        # Progress recorded elsewhere, its step with no end and no lease here: discard takes
+        # the latest run as the holder, which its home can remove; a later end from the other
+        # clone is still accepted (#553 review r2, R2-5).
+        holder = latest
+    if state.local.fault and not accept and holder is not None and holder.changes() is not None:
+        # Progress recorded elsewhere: discard is let through in every phase, a cue still open
+        # included, since it lands nothing (E3; #553 review r1, R1-6's matrix).
+        return _discard(
+            state,
+            holder,
+            holder.changes() or {},
+            ends="rejected" if state.outcome is None else None,
+        )
     if holder is None:
         run_state = state.local.run_states.get(latest.run_id, "running")
         return not_ended_refusal(
@@ -627,20 +655,12 @@ def _settle_flow(state: FlowState, *, accept: bool) -> Allowed | Refusal:
 def _flow_refusal(
     state: FlowState, holder: RunView, held: Mapping[str, Any] | None, *, accept: bool
 ) -> Allowed | Refusal | None:
-    """What a flow's phase says before its holder's kind does: settled, abandoned (discard only),
+    """What a flow's phase says before its holder's kind does: settled,
     waiting at a gate, or a later run that the walk to the holder shouldn't have passed."""
     latest = state.latest
     if state.phase == "settled":
         settled = holder if held is not None and held["state"] in SETTLED else latest
         return settled_refusal(settled, settled.changes() or {"state": "accepted"})
-    if state.phase == "abandoned":
-        if not accept:
-            return _discard(state, holder, held or {}, ends=None)
-        return settled_refusal(
-            latest,
-            {"state": "rejected"},
-            f"It was abandoned: troupe discard {state.short} removes its worktrees.",
-        )
     if state.phase == "waiting":
         return waiting_refusal(state, latest, latest.changes() or {}, discarding=not accept)
     for later in state.later:
@@ -713,8 +733,10 @@ def _discard(
     state: FlowState, holder: RunView, changes: Mapping[str, Any], *, ends: str | None
 ) -> Allowed:
     stranded = changes.get("state") == "approved"
+    # Progress recorded elsewhere: its home discards it, a cue still open included (E3).
+    gone = state.local.fault
     emits = [
-        Emit(UUID(holder.run_id), "discard_changes", {"whole": stranded}),
+        Emit(UUID(holder.run_id), "discard_changes", {"whole": stranded, "fault": gone}),
         *(Emit(UUID(later), "discard_changes", {"whole": False}) for later in state.later),
     ]
     if ends is not None:

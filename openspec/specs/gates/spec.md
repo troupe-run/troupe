@@ -247,3 +247,12 @@ run list SHALL show a waiting run's changes as `waiting` with the role.
 #### Scenario: A run's approvers
 - **WHEN** a person runs `troupe status <run>` for a run of an actor with no approvers set
 - **THEN** it shows `approvers: troupe, director (default)`
+
+### Requirement: A cue is answered only in its performance's home
+approve and reject SHALL be refused with `performance.elsewhere` outside the home of the run's performance (spec:
+performances, "A performance is answered and settled only in its home"), before the cue's state or the person's role
+is checked.
+
+#### Scenario: Answering a pulled cue
+- **WHEN** a person runs `troupe reject <run>` in a clone that pulled the run's events from the clone that ran it
+- **THEN** it is refused with `performance.elsewhere`, and the run's cue stays open

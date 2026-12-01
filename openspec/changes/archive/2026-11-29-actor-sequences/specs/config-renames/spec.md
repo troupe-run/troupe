@@ -1,6 +1,6 @@
 ## MODIFIED Requirements
 
-### Requirement: Only a whole actor or runtime can be renamed
+### Requirement: Only a whole actor, runtime or flow can be renamed
 `config mv` SHALL be refused, recording nothing, with `config.move-not-entity`, when either path isn't
 `actors.<name>`, `runtimes.<name>` or `flows.<name>`, or the two paths are of different kinds. The new name SHALL be
 checked like any name of its kind, and a flow's new name SHALL NOT be an actor's, or an actor's a flow's.

@@ -38,3 +38,14 @@ open. It SHALL take a reason and `rehearse`.
 #### Scenario: Rehearsing an approve
 - **WHEN** a person runs `troupe approve <run> --rehearse` and the diff applies cleanly
 - **THEN** it names the files it would change, and no file or event changes
+
+## ADDED Requirements
+
+### Requirement: A cue is answered only in its performance's home
+approve and reject SHALL be refused with `performance.elsewhere` outside the home of the run's performance (spec:
+performances, "A performance is answered and settled only in its home"), before the cue's state or the person's role
+is checked.
+
+#### Scenario: Answering a pulled cue
+- **WHEN** a person runs `troupe reject <run>` in a clone that pulled the run's events from the clone that ran it
+- **THEN** it is refused with `performance.elsewhere`, and the run's cue stays open

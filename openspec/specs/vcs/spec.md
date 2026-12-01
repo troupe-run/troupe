@@ -395,3 +395,11 @@ commit. An unborn HEAD MAY take more commands, no more than its scenarios below 
 - **WHEN** reading the branch and HEAD fails for a reason other than an unborn HEAD, such as a repository git refuses
   to read
 - **THEN** the failure names the git command and what git said, as any failed git call does
+
+### Requirement: The VCS port says whether a diff is already applied
+The VCS port SHALL say whether a diff is already in the theatre's working tree. The git adapter SHALL answer with `git
+apply --reverse --check`, and an empty diff SHALL read as applied.
+
+#### Scenario: A diff applied by hand
+- **WHEN** a diff has been applied to the theatre's working tree
+- **THEN** the git adapter reads it as already applied, and checking it applies reports a conflict

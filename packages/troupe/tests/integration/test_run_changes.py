@@ -128,12 +128,12 @@ def test_a_run_in_the_theatre_has_no_diff_to_show(repo: Repo) -> None:
     assert caught.value.code == "run.not-a-worktree"
 
 
-def test_a_run_with_no_end_is_refused_as_not_ended(repo: Repo) -> None:
+def test_a_run_with_no_end_pulled_from_another_clone_is_refused_as_elsewhere(repo: Repo) -> None:
     made = Harness(repo)
     asked = configured(made, INIT, OK)
     run = made.perform(asked).run
     store = made.stores[-1]
-    # A run whose end isn't recorded and whose perform is gone: interrupted.
+    # A run whose end isn't recorded, started in another clone: this clone has no lease for it.
     from troupe.core.runs.aggregate import Run
 
     other = Run(
@@ -166,8 +166,9 @@ def test_a_run_with_no_end_is_refused_as_not_ended(repo: Repo) -> None:
     )
     with pytest.raises(TroupeError) as caught:
         call_diff(made, other.run_id)
-    assert caught.value.code == "run.not-ended"
-    assert caught.value.details["state"] == "unfinished-elsewhere"
+    # Its lease isn't here: it was performed in another clone, which alone answers or settles
+    # it (#553, owner decision 7, strict).
+    assert caught.value.code == "performance.elsewhere"
 
 
 def test_a_run_whose_performances_start_is_missing_is_refused_not_guessed(repo: Repo) -> None:
@@ -355,7 +356,9 @@ def test_discarding_an_interrupted_run_removes_its_worktree_and_records_the_disc
     store.command(via="cli", performance=PERFORMANCE).record(
         [*performance.collect_events(), *interrupted.collect_events()]
     )
-    (repo.path / ".troupe" / "local" / "runs" / other_id).mkdir(parents=True)  # a free lease
+    lease = repo.path / ".troupe" / "local" / "runs" / other_id
+    lease.mkdir(parents=True)  # a free lease, with the pid perform wrote here before the start
+    (lease / "perform.pid").write_bytes(b"1\nended\n")
     worktree = worktree_path(repo.path, other_id)
     store.vcs.add_worktree(worktree, started["workspace"]["base"])
     call_discard(made, other_id)

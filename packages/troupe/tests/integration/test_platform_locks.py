@@ -85,7 +85,6 @@ def test_a_stall_past_the_timeout_still_announces_the_wait_before_giving_up(
 ) -> None:
     # A loaded machine can stall a waiter past its timeout before its first announcement
     # (#100: a lock wait took 10.8 s against a 0.8 s timeout). It must still not end silently.
-    from troupe.platform import locks
     from troupe.platform.errors import LockTimeoutError
 
     waits: list[tuple[Path, float]] = []

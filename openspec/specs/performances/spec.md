@@ -250,3 +250,40 @@ waiting at a gate, 4 when its work waits at one, 130 when `cancelled`, and 1 oth
 #### Scenario: A flow that stops at a step whose changes couldn't be captured
 - **WHEN** a flow's step 2 of 3 succeeds but its changes can't be captured
 - **THEN** step 3 doesn't run, the performance ends `failed`, and `troupe perform` exits 1
+
+### Requirement: A performance is answered and settled only in its home
+A performance's home SHALL be the clone or worktree where its step 1 ran, proven by the pid perform wrote into that
+run's lease. Anywhere else, approve, reject, accept, discard and diff SHALL be refused with `performance.elsewhere`,
+before anything is decided. In its home, a flow holding progress recorded elsewhere SHALL let only discard through.
+
+#### Scenario: Another clone answers
+- **WHEN** a flow waits at its gate in clone A, and a person in clone B, which pulled its events, runs `troupe approve
+  <performance>`
+- **THEN** it is refused with `performance.elsewhere`, whose fix says to answer it in the clone that ran it, and nothing
+  is recorded
+
+#### Scenario: A step started elsewhere
+- **WHEN** a flow's home finds one of its steps started in another clone
+- **THEN** accept is refused with `performance.elsewhere`, and discard removes its work and worktrees here
+
+### Requirement: A performance whose home is gone stays unfinished elsewhere
+Nothing outside a performance's home SHALL end or settle it. Where some of its events reached another clone and its
+home is gone, that clone's `troupe status` SHALL show it `unfinished elsewhere`, and its `performance.elsewhere`
+refusal SHALL say that if that clone is gone, nothing needs doing, naming no command. Clearing such a performance is a
+known gap (troupe#571).
+
+#### Scenario: Its home is gone
+- **WHEN** clone A, which ran a flow now waiting at its gate, is deleted, and a person in clone B, which pulled its
+  events, runs `troupe approve <performance>`
+- **THEN** it is refused with `performance.elsewhere`, whose fix says that if the clone that ran it is gone nothing
+  needs doing, and nothing is recorded
+
+### Requirement: A forked performance is refused, never settled
+Since only its home records a performance's end, its stream SHALL never fork. One found forked SHALL be refused with
+`events.stream-forked`, by status and by every command naming it, and nothing SHALL settle it.
+
+#### Scenario: A forked performance
+- **WHEN** a performance's stream holds two ends recorded on two branches, and both lines are merged
+- **THEN** `troupe status` and every command naming it are refused with `events.stream-forked`, and nothing is
+  recorded
+

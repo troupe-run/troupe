@@ -53,14 +53,27 @@ A step that fails, couldn't start, or is cancelled with Ctrl-C stops the flow, a
 each step builds on the ones before. `troupe perform` exits 1 when the flow failed, even if the step it stopped at
 succeeded, and says why. If a step couldn't start, or `troupe perform` stopped partway through one, the work so far is
 the earlier steps', and accept and discard settle that. While a flow is being performed, even between two steps,
-`troupe status` shows it running, and accept, discard and diff are refused with `performance.running`. A flow
-pulled from another clone between two steps shows as `unfinished elsewhere`: settle it in the clone that performed it.
-A flow stopped between two steps has no step waiting, so `troupe approve` and `troupe reject` point you to accept or
-discard; while it's still being performed, they point you to `troupe logs <performance> --follow`.
+`troupe status` shows it running, and approve, reject, accept, discard and diff are refused with
+`performance.running`, pointing you to `troupe logs <performance> --follow`. A flow stopped between two steps has no
+step waiting, so `troupe approve` and `troupe reject` point you to accept or discard. Every refusal names only commands
+that would work then: the performance, not one of its runs, and only discard when there's nothing to keep.
 
 Once a step's work goes on, its worktree is removed. If that fails (a file still open, on Windows), troupe says so
 with `workspace.not-removed` and carries on, since the work is already in the next step. Whatever ends the flow (its
 last gate, a reject, accept or discard) tries again to remove every worktree the flow made, and names any it can't.
+
+## Where a flow is answered
+
+A flow is answered and settled only in its home: the clone or worktree that performed it, where its first step ran.
+Its diffs and worktrees are there, in `.troupe/local`, which is never committed. In another clone that has pulled its
+events, approve, reject, accept, discard and diff are refused with `performance.elsewhere`. `troupe status` still
+shows it there, as `unfinished elsewhere` while it's open.
+
+If its home is gone (deleted, or its `.troupe/local` cleared), nothing needs doing: troupe behaves as if it never
+existed. Where some of its events had already reached another clone, `troupe status` there goes on showing it as
+`unfinished elsewhere`; it blocks nothing. Clearing such a line is a known gap,
+[#571](https://github.com/troupe-run/troupe/issues/571). Answering a flow from another clone is planned
+([#12](https://github.com/troupe-run/troupe/issues/12)).
 
 ## Reading a flow back
 

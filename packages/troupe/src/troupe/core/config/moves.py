@@ -1,5 +1,5 @@
 """Renaming an actor, runtime or flow: what a rename may do, the files it moves, and the hand moves
-a sweep pairs (spec: config-renames, "Only a whole actor or runtime can be renamed", "A rename
+a sweep pairs (spec: config-renames, "Only a whole actor, runtime or flow can be renamed", "A rename
 needs its source and refuses an existing target", "A built-in runtime's name is never renamed to
 or from"; config-hand-edits, "A hand move with the same values is a rename", "An ambiguous hand
 move is refused"; config-mv design D5, D6, D7)."""

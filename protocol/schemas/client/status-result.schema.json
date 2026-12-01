@@ -138,6 +138,18 @@
           "items": {
             "$ref": "run.schema.json#/$defs/runId"
           }
+        },
+        "settle": {
+          "description": "What settles its work so far, once nothing more will happen in it but a person's accept or discard: both when it holds work to keep, only discard when it holds nothing. Absent: it's going, waiting at a gate, or settled.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "accept",
+              "discard"
+            ]
+          }
         }
       },
       "if": {

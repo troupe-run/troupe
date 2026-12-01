@@ -373,7 +373,9 @@ class PerformanceView:
 
 
 def read_performances(store: EventStore) -> dict[str, PerformanceView]:
-    """Every performance whose start is recorded, by id."""
+    """Every performance whose start is recorded, by id. Only its home records a performance's
+    end, so its stream never forks; one that has is refused with the store's own error, never
+    read as one of its ends (owner, 2026-11-30, #124)."""
     found: dict[str, PerformanceView] = {}
     for recording in _recordings(store, performance_events.TOPICS):
         state = strict_json.loads(recording.state)
@@ -384,6 +386,9 @@ def read_performances(store: EventStore) -> dict[str, PerformanceView]:
             found[key] = PerformanceView(key, dict(state["performed"]), len(state["steps"]))
         elif key in found:
             found[key] = dataclasses.replace(found[key], outcome=str(state["outcome"]))
+    for stream in store.forks():
+        if str(stream) in found:
+            store.load(UUID(str(stream)))  # raises the store's refusal of a forked stream
     return found
 
 
@@ -431,21 +436,8 @@ def going_on_elsewhere(view: PerformanceView, latest: RunView, theatre: Path) ->
     return not _went_on_here(view.performance_id, latest, theatre)
 
 
-def performance_running_elsewhere(performance: str) -> TroupeError:
-    return TroupeError(
-        "performance.running",
-        problem=f"Performance {performance} may still be going in another clone: its last step "
-        "let its work go on, and this clone didn't (its run lease here has no pid, or its "
-        "went-on, in .troupe/local/performances, doesn't name that approval), so its next step "
-        "may be running there.",
-        fix=f"Settle it in the clone that carried it on, or pull from there and check troupe "
-        f"status {performance[:8]} first.",
-        details={"performance": performance},
-    )
-
-
 def performance_summary(
-    view: PerformanceView, runs: list[RunView], theatre: Path
+    view: PerformanceView, runs: list[RunView], theatre: Path, store: EventStore | None = None
 ) -> m.PerformanceSummary:
     """``view`` as status shows it, from its runs in step order: where it is is its end, or what
     its latest run is doing (actor-sequences design D10)."""
@@ -477,7 +469,30 @@ def performance_summary(
     }
     if view.outcome is not None:
         data["outcome"] = view.outcome
+    settle = _settle_by(store, view, runs, theatre) if store is not None else []
+    if settle:
+        data["settle"] = settle
     return m.PerformanceSummary.from_data(data)
+
+
+def _settle_by(
+    store: EventStore, view: PerformanceView, runs: list[RunView], theatre: Path
+) -> list[str]:
+    """What settles a performance's work so far, asked of the decider itself: accept and discard
+    naming the performance, each run through its checks and decided, listed when allowed. So it
+    names only commands its state allows, by construction (#553 review r2, R2-4)."""
+    from troupe.core.events.decider import Allowed
+    from troupe.core.runs import flow
+    from troupe.core.runs.handling import checks_for, read_state
+
+    state, local = read_state(store, theatre, view.performance_id, runs=runs)
+    ref = flow.Ref("performance", view.performance_id)
+    allowed: list[str] = []
+    for verb, command in (("accept", flow.Accept(ref)), ("discard", flow.Discard(ref))):
+        refused = any(check(state, local, held=False) for check in checks_for(ref, verb))
+        if not refused and isinstance(flow.decide(state, command), Allowed):
+            allowed.append(verb)
+    return allowed
 
 
 def _summary(
@@ -551,7 +566,7 @@ def summarise_performance(
     runs = read_runs(store)
     view = read_performances(store)[performance_id]
     mine = [runs[run_id] for run_id in performance_runs(performance_id, runs)]
-    return performance_summary(view, mine, theatre)
+    return performance_summary(view, mine, theatre, store)
 
 
 def _performances_of(
@@ -565,6 +580,7 @@ def _performances_of(
             recorded[performance],
             [runs[run_id] for run_id in performance_runs(performance, runs)],
             theatre,
+            store,
         )
         for performance in order
         if performance in recorded

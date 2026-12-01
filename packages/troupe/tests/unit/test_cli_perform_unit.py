@@ -634,7 +634,11 @@ def test_a_run_that_succeeded_in_a_failed_performance_exits_1_saying_why(
 
 
 def test_a_flow_cancelled_between_steps_exits_130_and_says_how_to_settle_it(core: StandIn) -> None:
-    performance = {**_failed_performance(2), "outcome": "cancelled"}
+    performance = {
+        **_failed_performance(2),
+        "outcome": "cancelled",
+        "settle": ["accept", "discard"],  # its work so far waits (core's summary says so)
+    }
     run = _in_theatre(performanceId=PERFORMANCE).to_data()["run"]
     core.reply("perform", PerformResult.from_data({"run": run, "performance": performance}))
     ran = core.run("perform", "review")

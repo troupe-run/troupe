@@ -248,8 +248,9 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `run.recording-failed` | A run event, a notice raised for the run, or the run's end, couldn't be recorded, so the run was stopped |
 | `run.not-found` | No run or performance here has an id starting with what was given |
 | `run.ambiguous-id` | More than one run or performance has an id starting with what was given; it lists them |
-| `performance.running` | `accept`, `discard` or `diff` named a performance that a perform, or an approve carrying it on, is still driving, in a step or between two |
+| `performance.running` | `accept`, `discard` or `diff` named a performance (or `approve` or `reject` a flow) that a perform, or an approve carrying it on, is still driving, in a step or between two, or that another accept or discard is settling |
 | `performance.lock-held` | `accept`, `discard` or approve's carrying a flow on found the performance's lease still locked by a process that has ended: the OS hasn't released the lock yet, so try again |
+| `performance.elsewhere` | A command named a performance that another clone or worktree ran (only its home, where its step 1 ran, answers or settles it; nothing ends it from anywhere else, troupe#571), or, in its home, a flow holding progress recorded elsewhere (only `discard` is let through) |
 | `performance.settled-whole` | `accept` or `discard` named a run of a performance of more than one step: a flow's work is settled whole, by naming the performance |
 | `performance.out-of-sequence` | A performance's end was recorded after it had already ended: a fault, never retried |
 | `run.recorded-before-performances` | The theatre holds runs recorded before performances, which this troupe doesn't read; it lists them, the event files that hold only them (to remove and commit) and those that hold other events too (to keep), or says to read them with a troupe before 0.5 |

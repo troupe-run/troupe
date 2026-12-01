@@ -292,7 +292,9 @@ def _settle_hint_after(prepared: "_Prepared", performance_id: str) -> str | None
         state, _ = read_state(prepared.store, prepared.session.theatre, performance_id)
     except (TroupeError, ValueError, TypeError):
         return None
-    if not state.multi or state.holder is None:
+    if not state.multi or state.holder is None or state.local.driven:
+        # Still driven (a refused claim while another carry-on runs): nothing to settle yet
+        # (#553 review r1, R1-11).
         return None
     if state.phase not in ("in-step", "gone-on", "pending-last", "ended-unsettled"):
         return None
@@ -802,12 +804,17 @@ async def _could_not_start(
         await recorder.end(data, None)
     except Exception as ended:
         failed = _as_troupe_error(ended)
+        # A flow is settled whole, through its performance (#553 review r1, R1-9).
+        position = recorder.step.position
+        flowing = not (position.first and position.last)
+        target = recorder.performance_id[:8] if flowing else run_id[:8]
+        what = "the flow" if flowing else "the run"
         raise TroupeError(
             "run.recording-failed",
             problem=f"Run {run_id} couldn't start: {stopped.problem} Its end couldn't be recorded "
             f"either ({failed.problem}), so status shows it as interrupted.",
-            fix=f"{stopped.fix} Then discard the run to remove anything it left: troupe discard "
-            f"{run_id[:8]}",
+            fix=f"{stopped.fix} Then discard {what} to remove anything it left: troupe discard "
+            f"{target}",
             details={"run": run_id, "error": stopped.to_data(), "endError": failed.to_data()},
         ) from ended
 

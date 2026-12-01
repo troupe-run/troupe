@@ -78,9 +78,35 @@ Each group lands as its own push on one pull request, in this order, and is revi
 - [x] 6.2 Run `openspec validate actor-sequences --strict`, the spec size gate, and the full `uv run scripts/check.py`
   with its output kept. Verify: all pass.
 
+## 7. The decider (troupe#562; design D12)
+
+Added after deep review pass 11, by the owner's decisions of 2026-11-29 (#124).
+
+- [x] 7.1 The decider primitive, `troupe.core.events.decider`: Refusal, Emit (lineage, approval), Effect (phases,
+  results), Continue, Allowed, checks that only refuse, and Handler (decide, claim and lock, decide again for the same
+  target, effects around one record). Verify: `tests/unit/test_decider_unit.py`.
+- [x] 7.2 The flow decider, `troupe.core.runs.flow`: fold a performance and its runs into a phase, a holder and its
+  kind; decide approve, reject, accept, discard and diff, each refusal's fix naming only commands that state allows.
+  Verify: `tests/unit/test_flow_decider_unit.py`.
+- [x] 7.3 Move approve, reject, accept, discard and diff onto it (`troupe.core.runs.handling`), removing the checks it
+  replaces. Verify: the flow, gate and settle suites pass unchanged in outcome.
+- [x] 7.4 troupe's own turns through the decider: a step's end, keep or pass at the last gate, the next move; perform's
+  error exit names what settles the work so far. Verify: the engine's table tests and `test_flows_answering.py`.
+- [x] 7.5 Keeping work already in the working tree records it kept without applying it twice (`already_applied` on the
+  VCS port). Verify: the git adapter's and the flow's tests.
+- [x] 7.6 Answer and settle a performance only in its home, with `performance.elsewhere`; a flow holding progress
+  recorded elsewhere lets only discard and diff through. Verify: `test_flows_home.py`, `test_run_changes.py`.
+- [x] 7.7 A performance whose home is gone stays `unfinished elsewhere`, its refusal naming no command, and a forked
+  one is refused, never settled (`discard --abandon` and the home's end winning were built and then withdrawn, owner
+  decision 2026-11-30; troupe#571). Verify: `test_flows_home.py`.
+- [x] 7.8 The follow-the-suggestion matrix over every state, judging whether each suggestion would succeed. Verify:
+  `test_flows_matrix.py`.
+- [x] 7.9 The `commands` spec, the flows, performances, gates, run-workspaces, vcs and cli requirements,
+  `contributing/commands.md`, design D12 and the flows doc. Verify: `openspec validate --strict` on each spec.
+
 ## Workflow follow-up
 
 - Draft PR closing #124, one push per group above. Act on Claude's review of each push.
 - Archive before marking ready.
-- After the merge: troupe-run/infrastructure records the `flows` spec's Purpose and updates `cap:config`'s
-  description to name flows.
+- After the merge: troupe-run/infrastructure records the `flows` and `commands` specs' Purposes and updates
+  `cap:config`'s description to name flows.

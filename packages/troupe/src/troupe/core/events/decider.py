@@ -151,6 +151,9 @@ class Handler[State, Local, Result]:
     claim: Callable[[State, Allowed], AbstractContextManager[None]] | None = None
     lock: Callable[[State, Allowed], AbstractContextManager[None]] | None = None
     carry_on: Callable[[State, Allowed, Result], Result] | None = None
+    pin: Callable[[State, Allowed], Callable[[State], Decision]] | None = None
+    """How the decision inside the locks is made for the same target as the first: given the
+    first decision, the decide to use again (#553 review r1, R1-1). By default, ``decide``."""
 
     def handle(self, *, rehearse: Callable[[State, Allowed], Result] | None = None) -> Result:
         """Decide and run the command: refused before anything changes, decided again inside
@@ -161,11 +164,12 @@ class Handler[State, Local, Result]:
         decided = refuse_unless_allowed(self.decide(state))
         for check in self.after_decide:
             check(state, decided)
+        again = self.pin(state, decided) if self.pin is not None else self.decide
         with self._held(self.claim, state, decided):
             with self._held(self.lock, state, decided):
                 state, local = self.read()
                 run_checks(self.checks, state, local, held=self.claim is not None)
-                decided = refuse_unless_allowed(self.decide(state))
+                decided = refuse_unless_allowed(again(state))
                 result = (rehearse or self.execute)(state, decided)
             if rehearse is None and decided.then is not None and self.carry_on is not None:
                 return self.carry_on(state, decided, result)
