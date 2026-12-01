@@ -21,13 +21,14 @@ from event_schemas import (
 from protocol_schemas import PROTOCOL_BASE, validator_for
 
 EVENT: dict[str, Any] = {
-    "format": 1,
+    "format": 2,
     "id": HASH,
     "stream": "6c1e2a3b-0000-4000-8000-000000000001",
     "stream_type": "uuid",
     "version": 1,
     "topic": "troupe.core.runs.aggregate:Run.Reported",
     "parents": [],
+    "after": [HASH],
     "state": {
         "lineage": lineage(performance="6c1e2a3b-0000-4000-8000-000000000002"),
         "timestamp": {"_type_": "datetime_iso", "_data_": "2026-10-12T03:04:05.678000+00:00"},
@@ -215,7 +216,7 @@ def test_lineage_the_schema_refuses(value: dict[str, Any]) -> None:
 
 def test_a_header_line_and_an_event_line_are_both_records() -> None:
     header = {
-        "format": 1,
+        "format": 2,
         "segment": {"session": ULID, "vcs": "git", "branch": "main", "protocol": "0.2.0"},
     }
     assert is_valid(header, "event-record.schema.json")
@@ -223,7 +224,7 @@ def test_a_header_line_and_an_event_line_are_both_records() -> None:
 
 
 def test_a_header_line_without_a_protocol_version_is_not_a_record() -> None:
-    header = {"format": 1, "segment": {"session": ULID, "vcs": "git", "branch": "main"}}
+    header = {"format": 2, "segment": {"session": ULID, "vcs": "git", "branch": "main"}}
     assert not is_valid(header, "event-record.schema.json")
 
 
@@ -294,7 +295,9 @@ def test_a_payload_field_its_topic_does_not_define_is_refused() -> None:
 @pytest.mark.parametrize(
     "change",
     [
-        pytest.param({"format": 2}, id="an unknown format"),
+        pytest.param({"format": 3}, id="an unknown format"),
+        pytest.param({"format": 1}, id="format 1, before chains"),
+        pytest.param({"after": [HASH, HASH]}, id="a repeated chain parent"),
         pytest.param({"version": float("nan")}, id="NaN version"),
         pytest.param({"version": float("inf")}, id="infinite version"),
         pytest.param({"state_b64": "c3RhdGUx"}, id="both state and state_b64"),

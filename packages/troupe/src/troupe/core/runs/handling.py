@@ -33,6 +33,7 @@ from troupe.core.events.decider import (
     run_effects,
 )
 from troupe.core.events.lineage import timestamp
+from troupe.core.events.port import BatchPlan
 from troupe.core.files import directory_lock
 from troupe.core.notices import Notice
 from troupe.core.runs import flow
@@ -46,6 +47,7 @@ from troupe.core.runs.queries import (
     performance_driven,
     performance_running,
     performance_runs,
+    read_lines,
     read_performance,
     read_runs,
     record_went_on,
@@ -111,7 +113,26 @@ def read_state(
         ),
     )
     ends = tuple(end.to_data(theatre) for end in view.ends)
-    state = flow.fold(performance, steps, outcome, mine, local, ends=ends)
+    lines = (
+        tuple(
+            flow.fold(performance, steps, line_outcome, line_runs, local)
+            for line_outcome, line_runs in read_lines(store, performance, mine)
+        )
+        if view.split
+        else ()
+    )
+    forked = frozenset(str(stream) for stream in store.forks()) if view.split else frozenset()
+    state = flow.fold(
+        performance,
+        steps,
+        outcome,
+        mine,
+        local,
+        ends=ends,
+        split=view.split,
+        lines=lines,
+        forked=forked & {run.run_id for run in mine},
+    )
     return state, local
 
 
@@ -253,11 +274,71 @@ def checks_for(ref: Ref, command: str) -> list[Check[FlowState, Local]]:
 # Recording and effects
 
 
+def plan_for(
+    store: EventStore, emits: Sequence[Emit], chain: Callable[[Emit], str | None]
+) -> BatchPlan:
+    """The plan of the batch ``emits`` record (#553 review r12): each stream, loaded (a fork or a
+    missing one refuses), its next version, and the chain ``chain`` says its events join."""
+    entries: dict[tuple[UUID, str | None], tuple[UUID, int, str | None]] = {}
+    for emit in emits:
+        key = (emit.stream, chain(emit))
+        if key not in entries:
+            aggregate = store.load(emit.stream)
+            if aggregate is None:
+                raise TypeError(f"stream {emit.stream} holds nothing to record on")
+            entries[key] = (emit.stream, aggregate.version + 1, key[1])
+    return BatchPlan(tuple(entries.values()))
+
+
+def recordable(
+    store: EventStore, emits: Sequence[Emit], commands: Command | Mapping[str, Command]
+) -> BatchPlan:
+    """Refuse, before any effect runs, what recording ``emits`` through ``commands`` (as
+    ``record`` is given them) would refuse, and return the plan checked: the batch's plan, by the
+    store's own rules for insert, so a performance with events hidden on another branch, or a
+    chain parent that isn't here, refuses before a diff is applied or a worktree removed, not
+    after (#553 reviews r9, r12). A rehearsal runs it too (review r13, R13-1)."""
+    by_role = {"command": commands} if isinstance(commands, Command) else dict(commands)
+    plan = plan_for(store, emits, lambda emit: by_role[emit.lineage].performance)
+    roles = dict.fromkeys(emit.lineage for emit in emits)
+    store.check_record(plan, [by_role[role].lineage() for role in roles])
+    return plan
+
+
+def checked_record(
+    store: EventStore, emits: Sequence[Emit], commands: Command | Mapping[str, Command]
+) -> tuple[Callable[[], None], Callable[[Mapping[str, Any]], None]]:
+    """``run_effects``' ready and record for ``emits``: ready checks the batch's plan before any
+    effect (recordable), and record hands the store the plan it checked, which refuses a batch
+    the plan doesn't cover, a caller's bug (#553 review r13, R13-2)."""
+    checked: list[BatchPlan] = []
+
+    def ready() -> None:
+        checked.append(recordable(store, emits, commands))
+
+    def write(results: Mapping[str, Any]) -> None:
+        record(store, emits, results, commands, checked=checked[-1])
+
+    return ready, write
+
+
+def store_allows(store: EventStore, decided: Allowed, performance: str) -> bool:
+    """Whether the store would take what ``decided`` records for ``performance``, by its own
+    rules for insert: status names only commands that would go through (#553 review r13)."""
+    try:
+        store.check_record(plan_for(store, decided.emits, lambda _: performance), ())
+    except TroupeError:
+        return False
+    return True
+
+
 def record(
     store: EventStore,
     emits: Sequence[Emit],
     results: Mapping[str, Any],
     commands: Command | Mapping[str, Command],
+    *,
+    checked: BatchPlan | None = None,
 ) -> None:
     """Record ``emits``, in one batch, through their aggregates (whose guards stay the last line),
     each with the lineage of its role's command (``command``, ``troupe`` or ``agent``), and an
@@ -281,7 +362,7 @@ def record(
         collected = list(aggregate.collect_events())
         events.extend(collected)
         lineages.extend([command.lineage(approvals=approvals)] * len(collected))
-    store.record_with_lineages(events, lineages)
+    store.record_with_lineages(events, lineages, checked=checked)
 
 
 class Effects:
@@ -444,16 +525,16 @@ def settle(
     decide_with = flow.Accept(ref) if accept else flow.Discard(ref)
     rehearse = bool(request.rehearse)
 
-    def execute(state: FlowState, decided: Allowed) -> m.AcceptResult | m.DiscardResult:
+    def command_for(state: FlowState) -> Command:
+        # The one command the record and its check use, rehearsed or not (review r13, R13-1).
         command = store.command(via="cli", actor=store.identify(), reason=request.reason)
-        command = command.in_performance(state.performance)
+        return command.in_performance(state.performance)
+
+    def execute(state: FlowState, decided: Allowed) -> m.AcceptResult | m.DiscardResult:
+        command = command_for(state)
         effects = Effects(store, theatre, session, backends, state, announce, command)
-        results = run_effects(
-            decided,
-            effects.do,
-            lambda results: record(store, decided.emits, results, command),
-            effects.notice,
-        )
+        ready, write = checked_record(store, decided.emits, command)
+        results = run_effects(decided, effects.do, write, effects.notice, ready=ready)
         result = decided.result or {}
         if accept:
             return m.AcceptResult(
@@ -465,6 +546,7 @@ def settle(
         return _discarded(result, lambda run: results.get(f"removed:{run}"), effects.notices)
 
     def rehearsed(state: FlowState, decided: Allowed) -> m.AcceptResult | m.DiscardResult:
+        recordable(store, decided.emits, command_for(state))
         result = decided.result or {}
         if accept:
             apply = next(effect for effect in decided.effects if effect.kind == "apply")
@@ -516,16 +598,16 @@ def answer(
         # of the step's state comes first, as it always has.
         answering["identity"] = holder(store, str((decided.result or {})["role"]))
 
-    def execute(state: FlowState, decided: Allowed) -> m.AcceptResult | m.DiscardResult:
+    def command_for(state: FlowState) -> Command:
+        # The one command the record and its check use, rehearsed or not (review r13, R13-1).
         command = store.command(via="cli", actor=answering["identity"], reason=request.reason)
-        command = command.in_performance(state.performance)
+        return command.in_performance(state.performance)
+
+    def execute(state: FlowState, decided: Allowed) -> m.AcceptResult | m.DiscardResult:
+        command = command_for(state)
         effects = Effects(store, theatre, session, backends, state, announce, command)
-        results = run_effects(
-            decided,
-            effects.do,
-            lambda results: record(store, decided.emits, results, command),
-            effects.notice,
-        )
+        ready, write = checked_record(store, decided.emits, command)
+        results = run_effects(decided, effects.do, write, effects.notice, ready=ready)
         result = decided.result or {}
         if approve:
             return m.AcceptResult(
@@ -539,6 +621,7 @@ def answer(
         )
 
     def rehearsed(state: FlowState, decided: Allowed) -> m.AcceptResult | m.DiscardResult:
+        recordable(store, decided.emits, command_for(state))
         result = decided.result or {}
         if approve:
             apply = next(effect for effect in decided.effects if effect.kind == "apply")

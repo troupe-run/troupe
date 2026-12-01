@@ -12,14 +12,16 @@ import pytest
 from event_service_shared import recorded_lines
 from gitrepo import Repo
 from run_workspaces_shared import Recording, configured, write
-from runtesting import INIT, OK, Harness, committed, request, script, theatre
+from runtesting import INIT, OK, Harness, committed, request, script, theatre, turn
 from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runs import gate
 from troupe.core.runs.changes import accept, discard
+from troupe.core.runs.perform import perform
 from troupe.core.runs.performance import ENDED, STARTED
+from troupe.core.runs.queries import read_runs
 
 FAIL = {"event": {"type": "result", "status": "error", "reason": "other", "message": "no"}}
 EVERYWHERE = {"write": ["**"]}
@@ -303,52 +305,47 @@ def test_settling_a_run_whose_performance_was_left_open_ends_it_in_the_same_batc
     assert ended["state"]["lineage"]["performance"] == run.performance_id
 
 
-# Requirement: A run recorded before performances is refused with its fix (perform refuses first)
+# Requirement (event-store): Each performance's events form one chain; scenario: Its earlier
+# events are on another branch, reached by perform holding its run across a switch there and
+# back (#553 review r10, R10-1).
 
 
-def _record_an_old_run(made: Harness) -> str:
-    """A run's start as a troupe before performances recorded it, with no performance in its
-    lineage. The service refuses to record that now, so it goes to the recorder directly."""
-    from protocol_guard import unchecked
-    from troupe.core.runs.aggregate import Run
-
-    run_id = "01d00000-0000-4000-8000-000000000000"
-    run = Run(
-        run_id=run_id,
-        actor="tester",
-        runner_requested="scripted",
-        stage={
-            "name": "local",
-            "effects": "unenforced",
-            "allowedBy": {"setting": "allow_unenforced_local_stage", "source": "env"},
-        },
-        effect_check={"kind": "none"},
-        direction="sha256:" + "a" * 64,
-        config=["sha256:" + "b" * 64],
-        workspace={"kind": "theatre"},
-        on_context_full={"value": "fail", "source": "default"},
-        step=1,
-    )
-    store = made.backends().event_store(made.session())
-    lineage = store.command(via="cli").lineage().to_data()
-    with unchecked():  # invalid on purpose: an older troupe's record
-        stored = [store._stored(event, lineage) for event in run.collect_events()]
-    store.recorder.insert(stored)
-    return run_id
-
-
-@pytest.mark.parametrize("rehearse", [False, True], ids=["for real", "rehearsed"])
-def test_perform_refuses_a_theatre_holding_a_run_from_before_performances_before_running(
-    repo: Repo, rehearse: bool
+def test_a_perform_that_switches_there_and_back_records_nothing_past_the_hidden_events(
+    tmp_path: Path,
 ) -> None:
-    made = Harness(repo)
-    old = _record_an_old_run(made)
-    asked = configured(made, INIT, write("src/a.txt", "two\n"), OK, effects=EVERYWHERE)
-    before = {line["id"] for line in recorded_lines(repo.path)}
-    with pytest.raises(TroupeError) as caught:
-        made.perform_result({**asked, **({"rehearse": True} if rehearse else {})})
-    assert caught.value.code == "run.recorded-before-performances"
-    assert caught.value.details["runs"] == [old]
-    after = [line for line in recorded_lines(repo.path) if line["id"] not in before]
-    assert not [line for line in after if line["topic"].startswith("troupe.core.runs.")]
-    assert not [u for u in made.updates if u.get("kind") in ("started", "event")]
+    class Switching(Recording):
+        def send(self, update: Any) -> None:  # noqa: ANN401
+            super(Recording, self).send(update)
+            data = update.to_data()
+            if data.get("kind") != "event":
+                return
+            if data["seq"] == 0:
+                self.repo.git("add", "-A", ".troupe/events")
+                self.repo.git("commit", "-q", "-m", "events mid-run")
+                self.repo.git("switch", "-q", "-c", "feature")
+            elif data["seq"] == 1:
+                self.repo.git("switch", "-q", "main")
+
+    made = Switching(committed(tmp_path))
+    asked = configured(made, INIT, turn("a"), turn("b"), turn("c"), turn("d"), OK)
+    asked_perform = m.PerformRequest.from_data({"actor": asked["actor"]})
+    with pytest.raises(TroupeError) as stopped:
+        asyncio.run(perform(asked_perform, made.session(), made.send, backends=made.backends()))
+    assert stopped.value.code == "run.recording-failed"
+    assert "a segment of branch feature not committed on this one" in stopped.value.problem
+    store = made.backends().event_store(made.session())
+    runs = read_runs(store)
+    for run_id in runs:
+        store.load(UUID(run_id))  # no version gap was recorded: it loads
+    for run_id in runs:
+        with pytest.raises(TroupeError) as refused:
+            asyncio.run(
+                discard(
+                    m.DiscardRequest.from_data({"run": run_id}),
+                    made.session(),
+                    made.send,
+                    backends=made.backends(),
+                )
+            )
+        assert refused.value.code == "events.history-not-here"
+        assert refused.value.details["branch"] == "feature"

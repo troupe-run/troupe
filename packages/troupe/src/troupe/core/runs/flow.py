@@ -32,6 +32,12 @@ from troupe.core.events.decider import (
 from troupe.core.runs.projections import RunView
 
 SETTLED = ("approved", "accepted", "discarded", "rejected")
+FINAL = ("accepted", "discarded", "rejected")
+"""Settled for good. A run ``approved`` is settled only once a later step took its work on: one
+whose work never landed (its flow stopped before the next step, or a branch's line ends there)
+is work left (#553 review r8, R8-1)."""
+WENT_ON = ("approved", "none")
+"""A step's states that let the flow go on: let go on (approved), or changing nothing (none)."""
 
 Phase = Literal[
     "in-step",
@@ -131,6 +137,12 @@ class FlowState:
     ends: tuple[Mapping[str, Any], ...] = ()
     """Every end of a performance ended differently on more than one branch, as status shows
     them (outcome, at, branch, file)."""
+    lines: tuple["FlowState", ...] = ()
+    """A split performance's branches, each folded alone from its line of the chain (#553
+    review r8): what each left, read as that branch alone reads it."""
+    forked: frozenset[str] = frozenset()
+    """Its runs whose own streams forked: the merge reads each by merge order (#572), and the
+    store refuses to record on one (#553 review r9)."""
 
     @property
     def open_runs(self) -> tuple[RunView, ...]:
@@ -238,42 +250,17 @@ def open_runs(runs: Sequence[RunView]) -> tuple[RunView, ...]:
     )
 
 
-ONE_LINE_OPEN: dict[str, frozenset[str]] = {
-    "rejected": frozenset(),
-    "completed": frozenset({"none"}),
-    "failed": frozenset({"pending", "none", "uncaptured"}),
-    "cancelled": frozenset({"pending", "none", "uncaptured"}),
-}
-"""For each outcome, the changes states its latest run, with an end, may be left open in on one
-line: every way of ending a performance (each ``end`` the decider emits) leaves only these. Not
-ended, it may be left in any; an outcome missing here leaves none (#553 review r5)."""
-
-
-def split(outcome: str | None, runs: Sequence[RunView]) -> bool:
-    """Whether a performance's history isn't one line (owner, 2026-11-30, "One idea: 'split'"),
-    asked the other way round so a shape nobody listed reads split (#553 review r5): it's one
-    line only when it has at most one end, its steps ran 1..k with one run each, every open run
-    below the latest is one that changed nothing and went on (a step the advance walks past
-    unsettled; review r6), and the latest is one its outcome leaves open (``ONE_LINE_OPEN``)."""
-    if outcome == SPLIT:
-        return True
-    ordered = sorted(runs, key=step_of)
-    if [step_of(view) for view in ordered] != list(range(1, len(ordered) + 1)):
-        return True
-    for view in open_runs(ordered[:-1]):
-        if view.ended is None or (view.changes() or {}).get("state") != "none":
-            return True
-    latest = ordered[-1]
-    if outcome is None or latest not in open_runs(ordered[-1:]):
-        return False
-    allowed = ONE_LINE_OPEN.get(outcome, frozenset())
-    return latest.ended is None or (latest.changes() or {}).get("state") not in allowed
-
-
 def _phase(
-    steps: int, outcome: str | None, runs: tuple[RunView, ...], holder: RunView | None
+    steps: int,
+    outcome: str | None,
+    runs: tuple[RunView, ...],
+    holder: RunView | None,
+    *,
+    split: bool,
 ) -> Phase:
-    if outcome == SPLIT or split(outcome, runs):
+    if split or outcome == SPLIT:
+        # Its events' chain forked: branches each carried it on (owner, 2026-11-30, "B: exact
+        # chain"). The store says so; nothing here infers it.
         return "split"
     states = [_state_of(view) for view in runs]
     held = _state_of(holder) if holder is not None else None
@@ -306,6 +293,9 @@ def fold(
     local: Local,
     *,
     ends: tuple[Mapping[str, Any], ...] = (),
+    split: bool = False,
+    lines: tuple[FlowState, ...] = (),
+    forked: frozenset[str] = frozenset(),
 ) -> FlowState:
     """A performance's state, from its planned steps, its outcome, its runs in step order and what
     this clone can see; ``ends``: every end of one ended differently on more than one branch."""
@@ -317,11 +307,13 @@ def fold(
         outcome=outcome,
         runs=ordered,
         local=local,
-        phase=_phase(steps, outcome, ordered, holder),
+        phase=_phase(steps, outcome, ordered, holder, split=split),
         holder=holder,
         later=later,
         kind=_kind(holder) if holder is not None else None,
         ends=ends,
+        lines=lines,
+        forked=forked,
     )
 
 
@@ -534,10 +526,10 @@ def settled_whole_refusal(state: FlowState, view: RunView, command: str) -> Refu
 
 
 def _holding_work(state: FlowState) -> tuple[RunView, ...]:
-    """The runs of a split performance that hold work a diff would show."""
+    """The runs a split performance's branches left that hold work a diff would show."""
     return tuple(
         view
-        for view in state.open_runs
+        for view in split_left(state)
         if view.ended is not None
         and landing(view.changes() or {}, built=built_on_earlier(view)) is not None
     )
@@ -552,7 +544,15 @@ def open_state(view: RunView, local: str | None) -> str:
     return str((view.changes() or {}).get("state"))
 
 
+def line_of(line: FlowState) -> tuple[str, int, str | None]:
+    """One branch's line as status says it: its phase, its latest step, its outcome."""
+    return line.phase, step_of(line.latest), line.outcome
+
+
 def _split_said(state: FlowState) -> str:
+    if state.lines:
+        # Each branch from its own line (#553 review r8).
+        return m.lines_said([line_of(line) for line in state.lines])
     return m.split_said(
         state.outcome if state.outcome != SPLIT else None,
         [str(end["outcome"]) for end in state.ends],
@@ -587,7 +587,7 @@ def split_refusal(state: FlowState) -> Refusal:
     picks between what its branches left; only discard of all of it, and diff, go through."""
     # Named from discard's own answer, so it names only what would go through (#553 review r5,
     # R5-3).
-    discarding = _discard_split(state) if state.open_runs else None
+    discarding = _discard_split(state) if split_left(state) else None
     if isinstance(discarding, Refusal):
         fix = discarding.fix
     elif discarding is not None:
@@ -650,13 +650,54 @@ def _split(state: FlowState, command: Command) -> Allowed | Refusal:
             return Allowed(
                 result={"run": view.run_id, "diff": landing(changes, built=built_on_earlier(view))}
             )
-        case Discard(ref) if ref.kind == "performance" and state.open_runs:
+        case Discard(ref) if ref.kind == "performance" and split_left(state):
             return _discard_split(state)
     return split_refusal(state)
 
 
+def split_left(state: FlowState) -> tuple[RunView, ...]:
+    """What a split performance's branches left: every line's ``left``, and every run still
+    open in the merge, but a run settled for good on any line, or in the merge (#553 reviews r8,
+    r9): exactly the union of what each branch alone would discard. Settled for good on a line
+    is order-free, where the merge reads a forked run stream by merge order (#572); in the merge
+    covers what a split discard recorded after the lines' first join."""
+    final = {
+        view.run_id
+        for line in state.lines
+        for view in line.runs
+        if (view.changes() or {}).get("state") in FINAL
+    }
+    wanted = {view.run_id for line in state.lines for view in left(line)}
+    wanted |= {view.run_id for view in open_runs(state.runs)}
+    return tuple(
+        view
+        for view in state.runs
+        if view.run_id in wanted
+        and view.run_id not in final
+        and view.changes() is not None
+        and (view.changes() or {}).get("state") not in FINAL
+    )
+
+
+def _forked_refusal(state: FlowState, view: RunView) -> Refusal:
+    return Refusal(
+        "performance.split",
+        f"Performance {state.performance} is split across branches whose histories were merged, "
+        f"and run {view.run_id}'s own history forked between them with neither side settled.",
+        "troupe can't record on that run until it reads forked runs (troupe#572); your files "
+        "hold whatever your merge kept.",
+        split_details(state),
+    )
+
+
 def _discard_split(state: FlowState) -> Allowed | Refusal:
-    runs = state.open_runs
+    runs = split_left(state)  # never empty: its callers ask split_left first
+    forked = [view for view in runs if view.run_id in state.forked]
+    if forked:
+        # Neither side of its fork settled: no record on it can go through (#553 review r9). Not
+        # reached by any history we know of; R10-1 was one, closed by the store's version and
+        # chain checks. Kept as defence in depth.
+        return _forked_refusal(state, forked[0])
     for view in runs:
         # A run going here is never discarded from under it; one started elsewhere with no end
         # is, as the one-line fault's discard does (R2-5): a later end from there is still taken.
@@ -671,7 +712,10 @@ def _discard_split(state: FlowState) -> Allowed | Refusal:
         Emit(
             UUID(view.run_id),
             "discard_changes",
-            {"whole": False, "unanswered": (view.changes() or {}).get("state") == "waiting"},
+            {
+                "whole": (view.changes() or {}).get("state") == "approved",
+                "unanswered": (view.changes() or {}).get("state") == "waiting",
+            },
         )
         for view in runs
     ]
@@ -943,6 +987,15 @@ def _accept(
     )
 
 
+def left(state: FlowState) -> tuple[RunView, ...]:
+    """The work a line leaves for discard: its holder, unless settled for good, and the runs
+    after it, as ``_discard`` settles them on one line (#553 review r8, R8-1)."""
+    holder = state.holder
+    if holder is None or (holder.changes() or {}).get("state") in FINAL:
+        return ()
+    return (holder, *(state.run(later) for later in state.later))
+
+
 def _discard(
     state: FlowState, holder: RunView, changes: Mapping[str, Any], *, ends: str | None
 ) -> Allowed:
@@ -1182,7 +1235,7 @@ def decide_advance(move: Advance) -> Allowed:
     ``stop`` at a gate that waits, an end, or a step that didn't go on; or, on Ctrl-C between two
     steps, ``stop`` having ended the performance ``cancelled``: the next step never starts, and
     the work so far waits to be settled whole (#553 deep review, Ctrl-C between steps)."""
-    goes_on = move.outcome == "succeeded" and move.state in ("approved", "none")
+    goes_on = move.outcome == "succeeded" and move.state in WENT_ON
     if move.last or not goes_on:
         return Allowed(result={"move": "stop"})
     if move.cancelled:

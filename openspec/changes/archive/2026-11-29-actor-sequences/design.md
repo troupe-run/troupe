@@ -281,8 +281,12 @@ pass 11). The owner's decisions, 2026-11-29, recorded on #124 and #562:
    listed reads split: at most one end, steps 1 to k with one run each, and only the open runs its outcome can leave
    (`flow.ONE_LINE_OPEN`, tied by a test to every place an end is emitted). Review r6 made it positional (every open run
    below the latest step changed nothing, as the advance walks past one unsettled; the latest is in its outcome's row),
-   checked by construction: a Hypothesis model drives the real deciders through a real store, a single line never
-   reads split, and two merged branches read split, as one branch's line, or with nothing open.
+   checked by construction: a Hypothesis model drives the real deciders through a real store. Review r7 showed the
+   inferred rule couldn't be complete, so "B: exact chain" (owner decision, 2026-11-30:
+   https://github.com/troupe-run/troupe/issues/124#issuecomment-7277744650): every event naming a performance carries
+   its chain parents (`after`), set by the store under its write lock and in the event's id; a performance is split
+   exactly when its chain has forked. The inferred rule is gone from production; the property test keeps its shape as
+   an assertion, and its merged property is exact. Record format 2; format 1 is refused, with no migration.
    13. "Fix design issues, then build", the follow-the-suggestion matrix judging every cell.
 
 What only this clone can see: the home (step 1's pid), the steps it started (each step's pid), the latest approval it

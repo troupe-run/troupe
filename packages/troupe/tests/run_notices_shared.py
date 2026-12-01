@@ -2,7 +2,7 @@
 
 from uuid import uuid4
 
-from runtesting import INIT, PERFORMANCE, STAGE, Harness
+from runtesting import INIT, PERFORMANCE, STAGE, Harness, ensure_performance
 from storetesting import git_service
 from troupe.core.runs.aggregate import (
     Run,
@@ -36,6 +36,7 @@ def interrupted_with_a_notice(harness: Harness) -> str:
         on_context_full={"value": "fail", "source": "default"},
         step=1,
     )
+    ensure_performance(store)
     person = store.command(via="cli", performance=PERFORMANCE)
     person.record(run.collect_events())
     run.report(0, {**INIT["event"], "effects": "checked", "runId": run_id, "seq": 0})

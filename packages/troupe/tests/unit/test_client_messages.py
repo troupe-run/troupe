@@ -164,6 +164,17 @@ def run_changes(draw: st.DrawFn) -> dict[str, Any]:
     return data
 
 
+BRANCH_PHASES = (
+    "in-step",
+    "waiting",
+    "gone-on",
+    "pending-last",
+    "ended-unsettled",
+    "nothing-kept",
+    "settled",
+)
+
+
 @st.composite
 def performance_summaries(draw: st.DrawFn) -> dict[str, Any]:
     """A performance as status summarises it, in each state, with an outcome once ended."""
@@ -202,6 +213,16 @@ def performance_summaries(draw: st.DrawFn) -> dict[str, Any]:
             }
         )
         data["open"] = draw(st.lists(opened, max_size=3))
+        line = st.fixed_dictionaries(
+            {
+                "phase": st.sampled_from(BRANCH_PHASES),
+                "step": st.integers(1, steps),
+            },
+            optional={"outcome": st.sampled_from(["completed", "failed", "rejected", "cancelled"])},
+        )
+        if draw(st.booleans()):
+            # Each branch as it alone reads (#553 review r8).
+            data["lines"] = draw(st.lists(line, min_size=2, max_size=3))
         outcome = draw(st.sampled_from([None, "completed", "failed", "rejected", "split"]))
         if outcome is not None:
             data["outcome"] = outcome

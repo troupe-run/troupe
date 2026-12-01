@@ -45,7 +45,7 @@ from troupe.core.events.lineage import (
     performance_problem,
     timestamp,
 )
-from troupe.core.events.port import EventRecorder, RecordedEvent, load_store
+from troupe.core.events.port import BatchPlan, EventRecorder, RecordedEvent, load_store
 from troupe.core.events.settling import Settled
 from troupe.core.identity import IdentityContext, IdentitySource, resolve_identity
 from troupe.core.notices import Notice
@@ -218,42 +218,54 @@ class EventStore:
         *,
         settling_parents: Sequence[str] | None = None,
         requires: Sequence[str] = (),
+        checked: BatchPlan | None = None,
     ) -> list[Recorded]:
         """Record ``events``, each with its own lineage, all or nothing: every lineage is checked
         first, and an invalid one writes nothing (hand-edit-sweep design D7: one batch can hold a
-        settle, a sweep's hand edits and a person's change, each with its own actor and change)."""
+        settle, a sweep's hand edits and a person's change, each with its own actor and change).
+        ``checked``: the plan a command checked before its effects; the store refuses a batch it
+        doesn't cover (#553 review r13, R13-2)."""
         if len(lineages) != len(events):
             msg = "record_with_lineages needs exactly one lineage per event"
             raise ValueError(msg)
         datas = [lineage.to_data() for lineage in lineages]
         for event, lineage, data in zip(events, lineages, datas, strict=True):
-            problem = lineage_problem(data) or performance_problem(get_topic(type(event)), data)
-            if problem is not None:
-                raise TroupeError(
-                    "events.lineage-invalid",
-                    problem=f"An event's lineage isn't valid: {problem}.",
-                    fix="This is a bug in whatever built the lineage: every event troupe records "
-                    "must name its actor, via, time, change, cause and VCS state.",
-                    details={"problem": problem},
-                )
-            self._check_cause(lineage.cause, lineage.change)
+            self._check_lineage(lineage, data, performance_problem(get_topic(type(event)), data))
         stored = [self._stored(event, data) for event, data in zip(events, datas, strict=True)]
         try:
             numbers = self.recorder.insert(
-                stored, settling_parents=settling_parents, requires=requires
+                stored, settling_parents=settling_parents, requires=requires, checked=checked
             )
         except IntegrityError as error:
-            raise TroupeError(
-                "events.version-conflict",
-                problem=f"Another change was recorded first: {error}.",
-                fix="Load the latest state and try the command again.",
-                details={"reason": str(error)},
-            ) from error
+            raise _version_conflict(error) from error
         if not numbers:
             return []
         ordered = self.recorder.notifications(numbers[0], len(numbers), numbers[-1], ())
         at = {n: lineage.at for n, lineage in zip(numbers, lineages, strict=False)}
         return [Recorded(n, record.id, at[n]) for n, record in ordered if n in at]
+
+    def check_record(self, plan: BatchPlan, lineages: Sequence[Lineage]) -> None:
+        """Refuse what recording a batch of ``plan``, with these lineages, would refuse, without
+        recording: what a command checks before any of its effects run, so none runs before a
+        record that would fail (#553 review r12). The store refuses by the same rules as insert."""
+        for lineage in lineages:
+            self._check_lineage(lineage, lineage.to_data(), None)
+        try:
+            self.recorder.check(plan)
+        except IntegrityError as error:
+            raise _version_conflict(error) from error
+
+    def _check_lineage(self, lineage: Lineage, data: dict[str, Any], problem: str | None) -> None:
+        problem = lineage_problem(data) or problem
+        if problem is not None:
+            raise TroupeError(
+                "events.lineage-invalid",
+                problem=f"An event's lineage isn't valid: {problem}.",
+                fix="This is a bug in whatever built the lineage: every event troupe records "
+                "must name its actor, via, time, change, cause and VCS state.",
+                details={"problem": problem},
+            )
+        self._check_cause(lineage.cause, lineage.change)
 
     def _check_cause(self, cause: Cause, change: str) -> None:
         if isinstance(cause, CommandCause):
@@ -320,6 +332,15 @@ class EventStore:
 
     def forks(self) -> list[UUID | str]:
         return self.recorder.forks()
+
+    def chain_lines(self, chain: str) -> list[frozenset[str]]:
+        """Each branch's line of a split performance, to fold as that branch alone (#553 r8)."""
+        return self.recorder.chains().lines(chain)
+
+    def splits(self) -> frozenset[str]:
+        """Every performance whose history isn't one line: its events' chain forked (owner,
+        2026-11-30, "B: exact chain"; #553)."""
+        return frozenset(self.recorder.chains().split)
 
     def notices(self) -> list[Notice]:
         return self.recorder.notices()
@@ -434,4 +455,13 @@ def _cause_unknown(event: str) -> TroupeError:
         problem=f"An event names {event} as its cause, but no such event is recorded here.",
         fix="Name an event recorded on this branch as the cause.",
         details={"cause": event},
+    )
+
+
+def _version_conflict(error: IntegrityError) -> TroupeError:
+    return TroupeError(
+        "events.version-conflict",
+        problem=f"Another change was recorded first: {error}.",
+        fix="Load the latest state and try the command again.",
+        details={"reason": str(error)},
     )

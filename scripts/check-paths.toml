@@ -22,7 +22,8 @@ paths = ["docs/**", "contributing/**", "plugins/runner-scripted/README.md"]
 # source, and scripts/tests/unit/test_check_paths_reach.py fails a full run when a `tests` list disagrees with it: run
 # `uv run scripts/check_paths_reach.py` for the lists to declare.
 
-# Reached by core's artifacts loader, and through the bundle by its tests (scripts/tests/workspace).
+# Reached by core's artifacts loader, which the store-text suite uses (its chains tests record runs), and through
+# the bundle by its tests (scripts/tests/workspace).
 [scopes.artifacts_local]
 paths = [
     "packages/troupe-artifacts-local/src/**",
@@ -30,7 +31,12 @@ paths = [
     "packages/troupe-artifacts-local/README.md",
     "packages/troupe-artifacts-local/LICENSE",
 ]
-tests = ["packages/troupe/tests/**", "packages/troupe-artifacts-local/tests/**", "scripts/tests/workspace/**"]
+tests = [
+    "packages/troupe/tests/**",
+    "packages/troupe-artifacts-local/tests/**",
+    "packages/troupe-store-text/tests/**",
+    "scripts/tests/workspace/**",
+]
 
 # Reached by core's identity loader, which the store-text and stage-local suites use, and through the bundle by its
 # tests (scripts/tests/workspace).
@@ -77,7 +83,8 @@ tests = [
     "scripts/tests/workspace/**",
 ]
 
-# Reached by core's stages loader, and through the bundle by its tests (scripts/tests/workspace).
+# Reached by core's stages loader, which the store-text suite uses (its chains tests record runs), and through the
+# bundle by its tests (scripts/tests/workspace).
 [scopes.stage_local]
 paths = [
     "packages/troupe-stage-local/src/**",
@@ -85,7 +92,12 @@ paths = [
     "packages/troupe-stage-local/README.md",
     "packages/troupe-stage-local/LICENSE",
 ]
-tests = ["packages/troupe/tests/**", "packages/troupe-stage-local/tests/**", "scripts/tests/workspace/**"]
+tests = [
+    "packages/troupe/tests/**",
+    "packages/troupe-stage-local/tests/**",
+    "packages/troupe-store-text/tests/**",
+    "scripts/tests/workspace/**",
+]
 
 # Reached by core's store loader, which the stage-local suite uses, and named by the flake campaign's selection
 # (scripts/tests/workspace).

@@ -32,6 +32,7 @@ from eventsourcing.persistence import IntegrityError, StoredEvent, Tracking
 
 from troupe.core import defaults, schemas
 from troupe.core.errors import TroupeError
+from troupe.core.events.port import BatchPlan
 from troupe.core.files import directory_lock
 from troupe.core.notices import Notice
 from troupe.core.theatre import ensure_git_files
@@ -41,7 +42,8 @@ from troupe.platform.errors import WatchDirectoryMissingError, WatchUnavailableE
 from troupe.platform.files import WaitCallback, append_bytes, remove_file
 from troupe.platform.paths import friendly as display
 from troupe.platform.watching import DirectoryWatch, watch
-from troupe_store_text.codec import Header, Record, encode_event, encode_header
+from troupe_store_text.chains import ChainIndex, covered, plan_of, refuse
+from troupe_store_text.codec import Header, Record, chain_of, encode_event, encode_header
 from troupe_store_text.local import OrderLog, TrackingLog, branch_key
 from troupe_store_text.segments import Segment
 
@@ -121,6 +123,7 @@ class TextStore:
         self._heads: dict[UUID | str, set[str]] = {}
         self._has_child: set[str] = set()
         self._taken: dict[UUID | str, dict[int, str]] = {}
+        self._chains = ChainIndex()
 
     def _index(self, record: Record) -> None:
         self._recordings.setdefault(record.id, []).append(record)
@@ -135,6 +138,8 @@ class TextStore:
         for parent in record.parents:
             self._has_child.add(parent)
             heads.discard(parent)
+        if record.chain is not None:
+            self._chains.add(record.chain, record)
 
     # Reading the files.
 
@@ -190,9 +195,11 @@ class TextStore:
                 return  # nothing complete yet
             self._visible[name] = self._is_visible(segment.header, name)
             records = segment.records  # first sight of it: every complete batch so far
-        if self._visible[name]:
-            for record in records:
+        for record in records:
+            if self._visible[name]:
                 self._index(record)
+            elif record.chain is not None:
+                self._chains.hide(record.chain, record, name)
 
     def _is_visible(self, header: Header, name: str) -> bool:
         if header.branch == self._branch:
@@ -402,6 +409,12 @@ class TextStore:
             self.refresh()
             return [self._head_of(h) for h in sorted(self._heads.get(stream, ()))]
 
+    def chains(self) -> ChainIndex:
+        """Each performance's chain (chains.py)."""
+        with self._lock:
+            self.refresh()
+            return self._chains.copy()
+
     def forks(self) -> list[UUID | str]:
         """Every stream with more than one head, without loading any (design D6)."""
         with self._lock:
@@ -462,22 +475,14 @@ class TextStore:
         tracking: Tracking | None = None,
         settling_parents: Sequence[str] | None = None,
         requires: Sequence[str] = (),
+        checked: BatchPlan | None = None,
     ) -> list[int]:
         """Record a batch, all or nothing, and return its notification ids (design D4, D5).
         ``requires`` names events that must still be here (abandoned-edits design D4)."""
         with self._lock, self._write_lock():
             self.refresh()
             self._order_locked()
-            missing = sorted(set(requires) - self._events.keys())
-            if missing:
-                raise TroupeError(
-                    "events.required-missing",
-                    problem=f"Events this batch depends on are no longer here: "
-                    f"{', '.join(missing)}. They were dropped, or their file removed, since "
-                    "they were read.",
-                    fix="Run the command again: it reads what's here now.",
-                    details={"missing": missing},
-                )
+            self._refuse(covered(plan_of(stored_events, requires), checked))
             self._check_unique(stored_events)
             if tracking is not None:
                 self._check_tracking(tracking)
@@ -486,10 +491,14 @@ class TextStore:
             if stored_events:
                 batch = new_ulid()
                 tips: dict[UUID | str, tuple[str, ...]] = {}
+                chain_tips: dict[str, tuple[str, ...]] = {}
                 for index, stored in enumerate(stored_events):
                     stream = stored.originator_id
                     if stream not in tips:
                         tips[stream] = self._parents_for(stream, index, settling_parents)
+                    chain = chain_of(stored.state)
+                    if chain is not None and chain not in chain_tips:
+                        chain_tips[chain] = self._chains.tips(chain)
                     event_id, line = encode_event(
                         stream,
                         stored.originator_version,
@@ -497,8 +506,11 @@ class TextStore:
                         tips[stream],
                         stored.state,
                         (batch, index, len(stored_events)),
+                        after=chain_tips[chain] if chain is not None else (),
                     )
                     tips[stream] = (event_id,)
+                    if chain is not None:
+                        chain_tips[chain] = (event_id,)
                     batch_ids.append(event_id)
                     lines.append(line)
                 self._append(b"".join(lines))
@@ -512,6 +524,18 @@ class TextStore:
         if stored_events:
             self._notify()
         return numbers
+
+    def check(self, plan: BatchPlan) -> None:
+        with self._lock:
+            self.refresh()
+            self._refuse(plan)
+
+    def _refuse(self, plan: BatchPlan) -> None:
+        refused = refuse(
+            plan, self._taken, self._chains, self._events, self._segments, self.theatre
+        )
+        if refused is not None:
+            raise refused(lambda e, p: self._missing_parent(self._events[e], p))
 
     def _check_unique(self, stored_events: Sequence[StoredEvent]) -> None:
         seen: set[tuple[UUID | str, int]] = set()
@@ -629,7 +653,9 @@ class TextStore:
                 raise _not_droppable(reason, paths)
             wanted = set(events)
             for record in self._events.values():
-                if record.id not in wanted and wanted.intersection(record.parents):
+                if record.id not in wanted and wanted.intersection(
+                    (*record.parents, *record.after)
+                ):
                     raise _not_droppable("parent", (record.path,), event=record.id)
             order = {event: n for n, event in enumerate(self._replay_order(list(self._events)))}
             latest = {

@@ -12,7 +12,18 @@ import pytest
 
 from protocol_guard import ProtocolGuardError
 from protocol_schemas import PROTOCOL_BASE, SCHEMAS, SCRIPTED, load, validator_for
-from runtesting import INIT, OK, PERFORMANCE, Harness, failing_at, request, script, theatre, turn
+from runtesting import (
+    INIT,
+    OK,
+    PERFORMANCE,
+    Harness,
+    ensure_performance,
+    failing_at,
+    request,
+    script,
+    theatre,
+    turn,
+)
 from storetesting import git_service, segments
 from troupe.core import defaults
 from troupe.core.errors import TroupeError
@@ -344,6 +355,7 @@ def test_recording_a_run_whose_payloads_match_their_topics_passes_the_guard(
     tmp_path: Path,
 ) -> None:
     store = git_service(theatre(tmp_path))
+    ensure_performance(store)
     run = _run()
     run.report(0, {**INIT["event"], "effects": "checked", "runId": run.run_id, "seq": 0})
     assert len(store.command(via="cli", performance=PERFORMANCE).record(run.collect_events())) == 2

@@ -194,10 +194,15 @@ def run_effects(
     do: Callable[[Effect], Any],
     record: Callable[[Mapping[str, Any]], None],
     notice: Callable[[Effect, TroupeError], None],
+    *,
+    ready: Callable[[], None],
 ) -> dict[str, Any]:
     """Run ``decided``'s effects around its record: ``before`` ones (a failure raises, nothing
     recorded), then ``at-record`` ones, then the record (given the named effects' results), then
-    ``after`` ones, each failure going to ``notice``. Returns the named effects' results."""
+    ``after`` ones, each failure going to ``notice``. Returns the named effects' results.
+    ``ready``: checked first, raising when the record couldn't go through, so no effect runs
+    before a record that would fail (#553 reviews r9, r12). Required, so no caller can skip it."""
+    ready()
     results: dict[str, Any] = {}
     for phase in ("before", "at-record"):
         for effect in decided.effects:

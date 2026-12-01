@@ -35,6 +35,12 @@ The primitive is `troupe.core.events.decider`. It knows nothing of runs or perfo
   decision, take the claim and the lock, read, check and decide again inside them (a check made while holding the
   claim leaves out the caller's own hold), run the effects in their phases around one batch recorded through the
   aggregates, let the lock go, then run `then` under the claim. The aggregates' own guards stay the last line.
+- **The batch is checked before any effect.** `run_effects`' required `ready` checks the batch's plan (each stream's
+  next version and the chain its events join) by the store's own rules for insert (`handling.recordable`,
+  `EventStore.check_record`), so a record the store would refuse refuses before a diff is applied or a worktree
+  removed. The record hands the store the plan it checked (`checked_record`), and insert refuses, as a caller's bug,
+  a batch that plan doesn't cover. A rehearsal runs the same check, with the same command, and status's hints ask
+  it too (`store_allows`), so neither says a command would go through when it wouldn't.
 
 ## Writing a decider
 

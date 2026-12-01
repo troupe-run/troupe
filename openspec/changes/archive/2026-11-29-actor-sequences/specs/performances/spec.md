@@ -141,10 +141,9 @@ known gap (troupe#571).
   needs doing, and nothing is recorded
 
 ### Requirement: A performance whose history isn't one line is split
-A performance SHALL be one line only when it has at most one end, its steps ran 1 to k with one run each, every open
-run below the latest step ended changing nothing, and its latest run, if open, is one its outcome leaves: any when it
-hasn't ended, none when `rejected`, one with an end changing nothing when `completed`, and one with an end pending,
-changing nothing or uncaptured when `failed` or `cancelled`. Any other performance SHALL be split.
+A performance SHALL be split exactly when its events' chain has forked (spec: event-store, "Each performance's events
+form one chain"): two branches each recorded something for it, after a common point, that the other didn't record
+identically. Nothing SHALL infer it from the shape of its runs, and once split it SHALL stay split.
 
 #### Scenario: Pending work beside a reject
 - **WHEN** a flow's last step is left pending on one branch, it's rejected at step 1's gate on another, and the
@@ -195,6 +194,11 @@ be kept outside its lease, so taking it never changes how the run reads.
 
 
 ## REMOVED Requirements
+
+### Requirement: A run recorded before performances is refused with its fix
+**Reason**: Records from before performances are record format 1, which the event store now refuses before any run is
+read (spec: event-store, "An older record format is refused"; #553 review r8, R8-3), so this refusal can't be reached.
+**Migration**: None: a theatre holding them gets `events.unknown-format`, whose fix says how to start a new history.
 
 ### Requirement: A performance id names a run where a run id does
 **Reason**: A performance now has several runs, so a performance id names the performance, and each command acts on

@@ -20,8 +20,8 @@
     },
     "format": {
       "title": "Format",
-      "description": "The record format version. A reader refuses a format it doesn't know.",
-      "const": 1
+      "description": "The record format version. A reader refuses a format it doesn't know. 2 adds each event's chain parents (after); format 1 is refused, with no migration before 1.0.",
+      "const": 2
     },
     "header": {
       "title": "Segment header",
@@ -78,7 +78,7 @@
     },
     "envelope": {
       "title": "Event envelope",
-      "description": "What every event line holds besides its payload. Its id is the content hash of stream, stream_type, version, topic, parents and state, leaving out the state's timestamp and lineage.",
+      "description": "What every event line holds besides its payload. Its id is the content hash of stream, stream_type, version, topic, parents, after and state, leaving out the state's timestamp and lineage.",
       "type": "object",
       "required": [
         "format",
@@ -88,6 +88,7 @@
         "version",
         "topic",
         "parents",
+        "after",
         "batch"
       ],
       "properties": {
@@ -116,6 +117,14 @@
         },
         "parents": {
           "description": "The ids of the stream's heads this event follows. Empty for a stream's first event; two or more for a settling event.",
+          "type": "array",
+          "items": {
+            "$ref": "lineage.schema.json#/$defs/hash"
+          },
+          "uniqueItems": true
+        },
+        "after": {
+          "description": "The event's chain parents: the events recorded for the performance its lineage names just before it, on any of that performance's streams (every chain head, so a join names each). Empty for an event that names no performance, or its performance's first. In the id, so identical events collapse only after identical histories; a performance whose chain forks is split (owner, 2026-11-30, \"B: exact chain\"; #553).",
           "type": "array",
           "items": {
             "$ref": "lineage.schema.json#/$defs/hash"

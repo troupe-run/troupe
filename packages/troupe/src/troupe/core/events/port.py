@@ -9,6 +9,7 @@ import importlib.metadata
 import os
 import threading
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 from uuid import UUID
@@ -52,8 +53,34 @@ class Head(Protocol):
     def version(self) -> int: ...
 
 
+class Chains(Protocol):
+    """Each performance's events' chain (spec: event-store; #553): the performances whose chain
+    has ever forked, and each branch's line of one, from its heads before any join."""
+
+    split: set[str]
+
+    def lines(self, chain: str) -> list[frozenset[str]]: ...
+    def tips(self, chain: str) -> tuple[str, ...]: ...
+
+
+@dataclass(frozen=True)
+class BatchPlan:
+    """What a batch's refusals read, known before the batch is built (#553 review r12): for each
+    stream and chain, the stream's first version in the batch and the performance whose chain
+    its events join; the chains it starts; and the events it requires. A command checks its plan
+    before any effect, and the store's insert refuses by the same rules, so the two can't drift."""
+
+    entries: tuple[tuple[UUID | str, int, str | None], ...]
+    starts: frozenset[str] = frozenset()
+    requires: tuple[str, ...] = ()
+
+
 class EventRecorder(Protocol):
     """What the service needs from a store, beyond the library's recorder contract."""
+
+    def check(self, plan: BatchPlan) -> None:
+        """Refuse, exactly as ``insert`` would for a batch of this plan, without recording."""
+        ...
 
     def insert(
         self,
@@ -62,11 +89,13 @@ class EventRecorder(Protocol):
         tracking: Tracking | None = None,
         settling_parents: Sequence[str] | None = None,
         requires: Sequence[str] = (),
+        checked: BatchPlan | None = None,
     ) -> list[int]:
         """Record a batch, all or nothing. ``requires`` names events that must still be here,
         checked holding the write lock: refused with ``events.required-missing`` otherwise, so a
         batch that names them (a run's config version) can't race a person's drop
-        (abandoned-edits design D4)."""
+        (abandoned-edits design D4). ``checked``: the plan checked before the batch's effects; a
+        TypeError (a caller's bug) when the batch's own plan isn't covered by it (#553 r13)."""
         ...
 
     def select(
@@ -81,6 +110,10 @@ class EventRecorder(Protocol):
 
     def heads(self, stream: UUID | str) -> Sequence[Head]: ...
     def forks(self) -> list[UUID | str]: ...
+    def chains(self) -> "Chains":
+        """Each performance's chain, as the visible events give it."""
+        ...
+
     def history(self, stream: UUID | str) -> Sequence[RecordedEvent]: ...
     def recordings(self, event: str) -> Sequence[RecordedEvent]: ...
     def event(self, event: str) -> RecordedEvent | None: ...

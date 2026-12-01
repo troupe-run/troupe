@@ -418,6 +418,57 @@
           "required": [
             "details"
           ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "events.history-not-here"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "what",
+                "id"
+              ],
+              "properties": {
+                "what": {
+                  "description": "What the batch continues: a stream, or a performance's chain.",
+                  "enum": [
+                    "stream",
+                    "performance"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "segment": {
+                  "description": "The segment, relative to the theatre, holding its earlier events on another branch. Absent: they're gone from .troupe/events.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "branch": {
+                  "description": "The branch that segment was written on. Absent: unknown, or no segment.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "visibleVersion": {
+                  "description": "The stream's highest version this branch can see. Absent: none of it, or a performance's chain.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "batchVersion": {
+                  "description": "The version the batch starts the stream at, past what's visible. Absent: a performance's chain.",
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
         }
       ]
     }

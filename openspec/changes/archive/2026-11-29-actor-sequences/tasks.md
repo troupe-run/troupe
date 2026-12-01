@@ -103,6 +103,15 @@ Added after deep review pass 11, by the owner's decisions of 2026-11-29 (#124).
   `test_flows_matrix.py`.
 - [x] 7.9 The `commands` spec, the flows, performances, gates, run-workspaces, vcs and cli requirements,
   `contributing/commands.md`, design D12 and the flows doc. Verify: `openspec validate --strict` on each spec.
+- [x] 7.10 Each performance's events form one chain (owner decision 2026-11-30, "B: exact chain"): `after` on every
+  event naming a performance, in `content_id`; record format 2, format 1 refused; the chain index (`chains.py`) giving
+  split, each branch's line and drop's refusal; a split read from it; nothing recorded past history this branch can't
+  see (`events.history-not-here`) or after a missing chain parent (`events.missing-parent`). Verify:
+  `test_chains.py`, `test_codec.py`, `test_segments.py`, `test_flow_one_line_property.py`, `test_flows_home.py`.
+- [x] 7.11 A batch is checked by the store's rules before any effect (`BatchPlan`, `EventRecorder.check`,
+  `EventStore.check_record`, `handling.recordable`), insert refuses a batch its checked plan doesn't cover, and
+  rehearsals and status's hints run the same check. Verify: `test_flows_checked_first.py`, the store's
+  check-and-insert agreement test in `test_chains.py`, and `test_decider_unit.py`.
 
 ## Workflow follow-up
 

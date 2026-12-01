@@ -31,7 +31,7 @@ from troupe.cli.render import (
 )
 from troupe.cli.runtimes import runtime_lines
 from troupe.core.client.dispatch import call
-from troupe.core.client.messages import SPLIT, split_fix, split_said
+from troupe.core.client.messages import SPLIT, lines_said, split_fix, split_said
 from troupe.core.client.session import CancelSignal, Session
 from troupe.core.errors import TroupeError
 from troupe.core.exit_codes import ExitCode
@@ -276,10 +276,14 @@ def _split_line(performance: dict[str, Any], run: dict[str, Any]) -> str:
     it (#553 review r7, R7-3): whether troupe kept its work, and only commands that would go
     through (wait for a run still going here, then discard)."""
     outcome = performance.get("outcome")
-    said = split_said(
-        outcome if outcome != SPLIT else None,
-        [end["outcome"] for end in performance.get("ends", [])],
-        [(part["step"], part["state"]) for part in performance.get("open", [])],
+    said = (
+        lines_said([(ln["phase"], ln["step"], ln.get("outcome")) for ln in performance["lines"]])
+        if performance.get("lines")
+        else split_said(
+            outcome if outcome != SPLIT else None,
+            [end["outcome"] for end in performance.get("ends", [])],
+            [(part["step"], part["state"]) for part in performance.get("open", [])],
+        )
     )
     short = performance["performanceId"][:8]
     kept = (run.get("changes") or {}).get("state") == "accepted"

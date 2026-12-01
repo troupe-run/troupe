@@ -120,27 +120,6 @@ refused as a fault, and nothing SHALL be written for it.
 - **WHEN** an end is recorded for a performance that has ended
 - **THEN** recording fails with `performance.out-of-sequence`, and nothing is written
 
-### Requirement: A run recorded before performances is refused with its fix
-Reading runs back SHALL refuse a store holding any run whose start names no performance, with
-`run.recorded-before-performances`, listing every such run and the event files that hold their events, saying which
-of those files hold other events too. Its fix SHALL say to read them with a troupe before 0.5, or to remove and
-commit the files that hold nothing else. It SHALL NOT be read without a performance or skipped.
-
-#### Scenario: A run from before performances
-- **WHEN** a theatre's committed events hold a run whose start's lineage has no `performance`, alone in its file,
-  and a person runs `troupe status`
-- **THEN** it is refused with `run.recorded-before-performances`, naming the run and its file as one that holds
-  nothing else
-
-#### Scenario: A file shared with a config change
-- **WHEN** such a run's start is in the same file as a config change, and a person runs `troupe status`
-- **THEN** the refusal names that file as one that holds other events, to keep
-
-#### Scenario: Perform refuses before it runs anything
-- **WHEN** a theatre holds such a run, and a person performs an actor, for real or with `--rehearse`
-- **THEN** it is refused with `run.recorded-before-performances` before any performance or run is recorded, and
-  no runner starts
-
 ### Requirement: A run is listed and summarised with its performance
 `status` SHALL list one line per performance. A performance of one step SHALL be listed as its run, naming the
 performance; a flow's line SHALL show its name and progress (the running, waiting or failed step, or its end), with each
@@ -279,10 +258,9 @@ known gap (troupe#571).
   needs doing, and nothing is recorded
 
 ### Requirement: A performance whose history isn't one line is split
-A performance SHALL be one line only when it has at most one end, its steps ran 1 to k with one run each, every open
-run below the latest step ended changing nothing, and its latest run, if open, is one its outcome leaves: any when it
-hasn't ended, none when `rejected`, one with an end changing nothing when `completed`, and one with an end pending,
-changing nothing or uncaptured when `failed` or `cancelled`. Any other performance SHALL be split.
+A performance SHALL be split exactly when its events' chain has forked (spec: event-store, "Each performance's events
+form one chain"): two branches each recorded something for it, after a common point, that the other didn't record
+identically. Nothing SHALL infer it from the shape of its runs, and once split it SHALL stay split.
 
 #### Scenario: Pending work beside a reject
 - **WHEN** a flow's last step is left pending on one branch, it's rejected at step 1's gate on another, and the

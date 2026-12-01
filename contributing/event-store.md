@@ -37,18 +37,23 @@ A segment's first line is its header; every later line is one event. Lines are s
 ([`event-record.schema.json`](../protocol/schemas/event-record.schema.json)).
 
 ```json
-{"format":1,"segment":{"branch":"main","protocol":"0.2.0","session":"01K7…","vcs":"git"}}
-{"batch":{"id":"01K7…","index":0,"size":1},"format":1,"id":"sha256:9f2c…","parents":["sha256:41ab…"],"state":{"lineage":{…},"timestamp":"…","value":5},"stream":"6c1e…","stream_type":"uuid","topic":"troupe…:Counter.Set","version":3}
+{"format":2,"segment":{"branch":"main","protocol":"0.2.0","session":"01K7…","vcs":"git"}}
+{"after":[],"batch":{"id":"01K7…","index":0,"size":1},"format":2,"id":"sha256:9f2c…","parents":["sha256:41ab…"],"state":{"lineage":{…},"timestamp":"…","value":5},"stream":"6c1e…","stream_type":"uuid","topic":"troupe…:Counter.Set","version":3}
 ```
 
 - **The header says who wrote the segment.** `session` is the session's id (also the file's name), `vcs` the
   version-control adapter, `branch` the branch it was written on (left out when there was none), and `protocol` the
   protocol version of the troupe that wrote it (`troupe --version` prints it). A header without a `protocol` is a
   malformed record.
-- **Content-hash ids.** An event's `id` is the SHA-256 of what it changed: its stream, version, topic, parents and
-  state, leaving out the state's `timestamp` and `lineage`. Two clones that make the same change agree on its id,
+- **Content-hash ids.** An event's `id` is the SHA-256 of what it changed: its stream, version, topic, parents, chain
+  parents (`after`) and state, leaving out the state's `timestamp` and `lineage`. Two clones that make the same change agree on its id,
   whoever made it and wherever. When a merge brings the same event twice, both lines stay (nothing is rewritten),
   reads return the event once, and every recording's lineage stays readable.
+- **Performance chains.** An event whose lineage names a performance also names `after`: its performance's chain
+  heads when it's recorded, read under the write lock, or the event before it in its batch. `after` is in the id, so
+  identical events collapse only after identical histories. A performance whose chain has ever forked is split
+  (`splits()`); a fast-forward, cherry-pick, rebase or the same decision on both branches never forks it. Format 2
+  added the chain; a format 1 line is refused with no migration before 1.0 (#553; owner, 2026-11-30).
 - **Readable payloads.** troupe's own events are canonical JSON (sorted keys, no spaces), so their state is written
   inline and reads well in a diff. Any other payload (encrypted, compressed, or not canonical) is written as
   `state_b64`, so every payload reads back byte for byte.
@@ -166,7 +171,9 @@ it checks that every parent is here itself, and refuses with `events.missing-par
 - **Committed events are always read**, whatever branch made them.
 - **Uncommitted events made on another branch are left out.** Untracked event files travel with `git switch`. On
   any other branch they are left out of every read and every version check, and `events.other-branch` names the
-  file and the branch it was made on. A staged file counts as committed.
+  file and the branch it was made on. A staged file counts as committed. A performance that has events in such a
+  file can't be recorded on here, though: that refuses with `events.history-not-here`, naming the file and its
+  branch, until it's committed here (when its branch is gone) or that branch is switched back to.
 - **Nothing is classified.** An edit and the edit that reverts it are both recorded, so history reads 3 → 5 → 3.
   Events around a `git stash` and `stash pop` are all kept. The store never decides what's abandoned: config does,
   and asks the person (`config.edit-abandoned`, [config.md](config.md#abandoned-edits)).
@@ -266,8 +273,9 @@ path ([`notice.schema.json`](../protocol/schemas/notice.schema.json)).
 |---|---|
 | `events.version-conflict` | Another change recorded the same version first |
 | `events.stream-forked` | A stream has two heads and hasn't been settled |
+| `events.history-not-here` | A batch continues a stream, or a performance's chain, whose earlier events aren't visible here. Another branch's uncommitted segment is named, with its branch: commit it here, or switch back. Otherwise a stream's next version isn't one past its highest visible one (`visibleVersion`, `batchVersion`): the versions between were stashed, removed, or committed on another branch and not merged; bring them back with `git stash pop`, by undoing the removal, or by merging |
 | `events.settle-incomplete` | A settling event doesn't name every head |
-| `events.missing-parent` | An event's parent isn't here |
+| `events.missing-parent` | An event's parent isn't here: a stream parent, or a chain parent (`after`), as a partial cherry-pick leaves one |
 | `events.not-droppable` | A person's drop can't remove those events whole |
 | `events.required-missing` | A batch needs events that aren't here any more, such as a run's config version a person dropped since the run read it |
 | `events.malformed-record` | A line of a segment, or of a local file, isn't valid |

@@ -216,7 +216,7 @@ def _pending_last(
     _flow(made, *[{"actor": name} for name in actors][:steps])
     real = handling.record
 
-    def fails(store: Any, emits: Any, results: Any, commands: Any) -> None:  # noqa: ANN401
+    def fails(store: Any, emits: Any, results: Any, commands: Any, **kw: Any) -> None:  # noqa: ANN401
         if any(e.method == "accept_changes" and e.lineage == "troupe" for e in emits):
             raise TroupeError(
                 "vcs.failed",
@@ -224,7 +224,7 @@ def _pending_last(
                 fix="f",
                 details={"command": "x", "exitStatus": 1},
             )
-        real(store, emits, results, commands)
+        real(store, emits, results, commands, **kw)
 
     monkeypatch.setattr(handling, "record", fails)
     with pytest.raises(TroupeError):
@@ -300,7 +300,7 @@ def _one_step_pending(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Built:
     actor(made, "solo", INIT, write("src/a.txt", "written\n"), OK)
     real = handling.record
 
-    def fails(store: Any, emits: Any, results: Any, commands: Any) -> None:  # noqa: ANN401
+    def fails(store: Any, emits: Any, results: Any, commands: Any, **kw: Any) -> None:  # noqa: ANN401
         if any(e.method == "accept_changes" and e.lineage == "troupe" for e in emits):
             raise TroupeError(
                 "vcs.failed",
@@ -308,7 +308,7 @@ def _one_step_pending(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Built:
                 fix="f",
                 details={"command": "x", "exitStatus": 1},
             )
-        real(store, emits, results, commands)
+        real(store, emits, results, commands, **kw)
 
     monkeypatch.setattr(handling, "record", fails)
     with pytest.raises(TroupeError):
@@ -352,10 +352,10 @@ def _left_pending(monkeypatch: pytest.MonkeyPatch) -> Branch:
     def branch(made: Harness, perf: str) -> None:
         real = handling.record
 
-        def fails(store: Any, emits: Any, results: Any, commands: Any) -> None:  # noqa: ANN401
+        def fails(store: Any, emits: Any, results: Any, commands: Any, **kw: Any) -> None:  # noqa: ANN401
             if any(e.method == "accept_changes" and e.lineage == "troupe" for e in emits):
                 _vcs_fails()
-            real(store, emits, results, commands)
+            real(store, emits, results, commands, **kw)
 
         monkeypatch.setattr(handling, "record", fails)
         with pytest.raises(TroupeError):
@@ -708,9 +708,10 @@ def test_pending_work_beside_a_reject_on_another_branch_is_split_and_discarded(
             run(built.made, command, built.performance[:8], rehearse=False)
         assert refused.value.code == "performance.split"
     run(built.made, "discard", built.performance[:8], rehearse=False)
-    # Every run settled, it's one line again: ended rejected, nothing open.
+    # Every run settled, nothing open; still split, as its chain forked (owner, 2026-11-30,
+    # "B: exact chain"): a history that wasn't one line never becomes one.
     after = _summary(built)
-    assert (after.state, after.outcome, after.open) == ("ended", "rejected", None)
+    assert (after.state, after.outcome, after.open) == ("split", "rejected", [])
 
 
 def test_a_rehearsed_discard_changes_nothing_this_clone_reads(
@@ -749,9 +750,10 @@ def test_a_split_performances_run_unfinished_elsewhere_is_named_and_discarded(
     assert [part.state for part in summary.open or []] == ["unfinished-elsewhere"]
     assert summary.settle == ["discard"]
     run(built.made, "discard", built.performance[:8], rehearse=False)
-    # Every run settled, it's one line again: ended rejected, nothing open.
+    # Every run settled, nothing open; still split, as its chain forked (owner, 2026-11-30,
+    # "B: exact chain"): a history that wasn't one line never becomes one.
     after = _summary(built)
-    assert (after.state, after.outcome, after.open) == ("ended", "rejected", None)
+    assert (after.state, after.outcome, after.open) == ("split", "rejected", [])
 
 
 def test_an_open_split_performance_outside_its_home_names_discard_there(
@@ -771,11 +773,20 @@ def test_a_merge_landing_while_performed_keeps_nothing_and_names_only_discard(
 ) -> None:
     # R6-2 and the live-perform guard (#553 review r5, r6): a merged branch brings in another
     # run of step 1 while the step's work is captured; troupe's turn keeps nothing, perform
-    # exits 1, and every command it names would go through.
+    # exits 1, and every command it names would go through. The other branch parted just after
+    # the performance started and recorded its run there, so the chain forks (owner,
+    # 2026-11-30, "B: exact chain").
     import asyncio
     from uuid import uuid4
 
+    from gitrepo import Repo as GitRepo
     from runtesting import STAGE
+    from storetesting import git_service
+
+    # The other branch: this repository as it is while the step runs, after the performance
+    # started (a branch's history can only part from it after that).
+    elsewhere = GitRepo(repo.path.parent / "elsewhere", repo.env)
+    events = repo.path / ".troupe" / "events"
     from troupe.core.runs.aggregate import Run
     from troupe.core.runs.perform import perform
 
@@ -783,7 +794,14 @@ def test_a_merge_landing_while_performed_keeps_nothing_and_names_only_discard(
 
     def merged_meanwhile(real: Callable[..., Any], *args: Any) -> Any:  # noqa: ANN401
         captured = real(*args)
-        store = holder["made"].backends().event_store(holder["made"].session())
+        # The other branch parted just after the performance started: its copy of this step's
+        # segment holds only the start batch (the header, then Performance and Run Started).
+        shutil.copytree(repo.path, elsewhere.path)
+        for segment in (elsewhere.path / ".troupe" / "events").glob("*.jsonl"):
+            lines = segment.read_text().splitlines(keepends=True)
+            if any("Performance.Started" in line for line in lines):
+                segment.write_text("".join(lines[:3]))
+        store = git_service(elsewhere)
         perf = _performance_of(holder["made"])
         other = str(uuid4())
         run_ = Run(
@@ -805,6 +823,9 @@ def test_a_merge_landing_while_performed_keeps_nothing_and_names_only_discard(
             approvers={"value": ["troupe", "director"], "source": "default"},
         )
         store.command(via="cli", performance=perf).record(list(run_.collect_events()))
+        for segment in (elsewhere.path / ".troupe" / "events").glob("*.jsonl"):
+            if not (events / segment.name).exists():
+                shutil.copyfile(segment, events / segment.name)  # the merge brings it in
         return captured
 
     made = _vcs_wrapped(repo, "capture", merged_meanwhile)

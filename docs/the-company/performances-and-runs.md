@@ -42,11 +42,10 @@ performance's id, then its run's first 8 characters, then the run. A flow's line
 `review  waiting at step 1/2`, with its runs listed under it. `troupe status <run>` shows the run's performance and its
 step, and `troupe status <performance>` shows a flow's line and every step.
 
-**Runs from before performances.** Runs recorded by a troupe before 0.5.0 have no performance, and this troupe
-doesn't read them. `perform` refuses before it runs anything, and `status`, `logs` and every command that reads runs
-refuse too, with `run.recorded-before-performances`, naming those runs and the files in `.troupe/events/` that hold
-them: the ones that hold nothing else, which you can remove and commit to go on without those runs, and the ones that
-hold other events too, to keep. Or read them with a troupe before 0.5.
+**Records from before 0.5.0.** A troupe before 0.5.0 wrote its events in an older record format, which this troupe
+doesn't read: every command refuses with `events.unknown-format`. To go on, start a new history, which drops config's
+history too: `git rm -r .troupe/events` and commit, on each branch that has them. Or keep using the troupe that wrote
+them.
 
 ## A run
 

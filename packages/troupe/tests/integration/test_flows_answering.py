@@ -12,13 +12,12 @@ import pytest
 from flowtesting import actor, flow, run_flow, runs_of, settle
 from gitrepo import Repo
 from run_workspaces_shared import write
-from runtesting import INIT, OK, Harness, committed
+from runtesting import INIT, OK, Harness, committed, record_settling
 from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
 from troupe.core.events.decider import Allowed
 from troupe.core.runs import carry_on, changes, gate, handling, queries
 from troupe.core.runs import flow as decider
-from troupe.core.runs.changes import record_settling
 
 
 @pytest.fixture

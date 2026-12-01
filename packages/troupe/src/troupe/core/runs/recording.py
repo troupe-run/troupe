@@ -140,7 +140,6 @@ class _Recorder:
         *,
         step: _StepPlan | None = None,
         start: PerformanceStart | None = None,
-        performance: Performance | None = None,
         read: Callable[[str], bytes] | None = None,
     ) -> None:
         self.read = read
@@ -168,13 +167,11 @@ class _Recorder:
         self.queue: asyncio.Queue[_Entry] = asyncio.Queue()
         self.writer: asyncio.Task[None] | None = None
         self.run: Run | None = None
-        self.performance: Performance | None = performance
         self.failure: _Failure | None = None
 
     def _start(self) -> None:
         approvers = _approvers_data(self.step)
         started: list[Any] = []
-        performance = self.performance
         if self.step.position.first:
             begun = self.start_of or PerformanceStart(
                 self.performance_id, Performed("actor", self.what.actor), [self.step.recorded()]
@@ -206,7 +203,6 @@ class _Recorder:
         # run naming events that are gone (abandoned-edits design D4). The performance's start is
         # in the same batch, so neither is recorded without the other (performances design D2).
         self.person.record([*started, *run.collect_events()], requires=list(self.what.config))
-        self.performance = performance
         self.run = run
 
     async def start(self, workspace: dict[str, Any]) -> None:
@@ -390,11 +386,6 @@ class _Recorder:
                 "troupe": gate.troupe_command(self.store, self.person),
             },
         )
-
-    def _performance(self) -> Performance:
-        if self.performance is None:
-            raise RuntimeError(f"performance {self.performance_id}'s start isn't recorded")
-        return self.performance
 
     async def end(self, outcome: dict[str, Any], changes: dict[str, Any] | None) -> None:
         """Record the run's end, once every run event and notice raised before it is recorded."""

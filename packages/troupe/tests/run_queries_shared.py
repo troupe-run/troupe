@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from gitrepo import Repo
-from runtesting import PERFORMANCE, request
+from runtesting import PERFORMANCE, ensure_performance, request
 from storetesting import (
     wait_until,
 )
@@ -117,5 +117,6 @@ def started(store: EventStore, workspace: dict[str, Any]) -> Run:
             else None
         ),
     )
+    ensure_performance(store)
     store.command(via="cli", performance=PERFORMANCE).record(run.collect_events())
     return run

@@ -355,7 +355,8 @@ def test_a_lease_still_locked_by_an_ended_holder_refuses_a_settle_until_released
         check=True,
     )
     token = namespace_token()
-    assert token is not None
+    if token is None:
+        pytest.skip("no namespace token here, so no pid is trusted")
     with directory_lock(lease):
         # Still locked, but its perform.pid names a process that has ended: the OS hasn't let
         # go yet. The settle is refused, saying so, and goes through once it has (owner

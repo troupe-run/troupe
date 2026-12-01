@@ -264,7 +264,7 @@ def test_a_flows_work_troupe_applied_but_couldnt_record_is_accepted_without_appl
     real_record = handling.record
     calls = {"n": 0}
 
-    def record_fails_once(store: Any, emits: Any, results: Any, commands: Any) -> None:  # noqa: ANN401
+    def record_fails_once(store: Any, emits: Any, results: Any, commands: Any, **kw: Any) -> None:  # noqa: ANN401
         keeps = any(emit.method == "accept_changes" and emit.lineage == "troupe" for emit in emits)
         if keeps and calls["n"] == 0:
             calls["n"] += 1
@@ -274,7 +274,7 @@ def test_a_flows_work_troupe_applied_but_couldnt_record_is_accepted_without_appl
                 fix="f",
                 details={"command": "x", "exitStatus": 1},
             )
-        real_record(store, emits, results, commands)
+        real_record(store, emits, results, commands, **kw)
 
     monkeypatch.setattr(handling, "record", record_fails_once)
     with pytest.raises(TroupeError):
