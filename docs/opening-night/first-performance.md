@@ -333,13 +333,13 @@ troupe diff <performance>
 troupe approve <performance>
 ```
 
-Allow the local stage first, as above, if this shell doesn't have it. The flow waits at `reviewer`'s gate, as
-above. Both actors run on the built-in `mistralrs` runtime, which has no endpoint: the model runs in the runner's
-own process, on this machine. `troupe init --audition` warms the engine up before the first run, which on a Mac compiles mistral.rs's GPU code once, in 15 to 20 seconds,
-and says if this Python can't run the model. A run stops after 10 requests (`maxTurns`). A small model is less
-reliable at using tools than Claude Code: troupe's effects and audit still decide what a run may change. The
-[mistralrs runner's README](https://github.com/troupe-run/troupe/blob/main/plugins/runner-mistralrs/README.md) lists
-every option.
+Allow the local stage first, as above, if this shell doesn't have it. The flow waits at `reviewer`'s gate, as above.
+Both actors run on the built-in `mistralrs` runtime, which has no endpoint: the model runs in the runner's own process,
+on this machine. `troupe init --audition` warms the engine up before the first run, which on a Mac compiles mistral.rs's
+GPU code once, in 15 to 20 seconds, and says if this Python can't run the model. A run stops after 10 requests
+(`maxTurns`). A small model is less reliable at using tools than Claude Code: troupe's effects and audit still decide
+what a run may change. The [mistralrs runner's
+README](https://github.com/troupe-run/troupe/blob/main/plugins/runner-mistralrs/README.md) lists every option.
 
 ## Define your own actor
 

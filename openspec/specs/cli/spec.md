@@ -448,11 +448,11 @@ the profile for the platform, so that it applies to every theatre the person run
   `troupe perform lead` runs `lead` alone
 
 #### Scenario: The note says what each gate does, from the result
-- **WHEN** an `init` result's flow has one step, or an earlier step whose approvers start with a person's role
-- **THEN** the note says that step's work waits for the person, and doesn't say troupe passes it on
+- **WHEN** an `init` result's flow has one step, or an earlier step whose approvers start with a person
+- **THEN** the note says that step's work waits for the person, not that troupe passes it on
 
 ### Requirement: Init's audition runner is named with --runner
-`troupe init --audition --runner <runner>` SHALL define the example actor for that runner. Claude Code SHALL be the
+`troupe init --audition --runner <runner>` SHALL define the example actors and flow for that runner. Claude Code SHALL be the
 runner when `--runner` is absent. A runner troupe doesn't know SHALL be refused with `runner.unknown`, naming the
 runners troupe has, before anything is made. A runner troupe knows but isn't installed SHALL be refused with
 `runner.not-installed`, naming its extra, before anything is made. `--runner` without `--audition` SHALL be refused as

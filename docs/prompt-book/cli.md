@@ -15,17 +15,17 @@ Pre-alpha. The conventions below apply to every subcommand.
 Every command but `init` runs in a **theatre**: the nearest directory, from where you are upwards, that holds
 `.troupe/`. `troupe init` makes one; without one, every other command fails with `theatre.not-found`.
 
-- **`troupe init`** makes a theatre in the directory you're in, which must be in a git repository and have no
-  theatre in it or above it. It writes `.troupe/.gitignore` and `.troupe/.gitattributes`, and without `--audition`
-  records nothing. `--audition` also defines working example actors, `lead` and `reviewer`, and a flow, `review`,
-  that runs `lead` then `reviewer`, recorded as one config change, and prints what to run next: commit, allow the
-  local stage, and `troupe perform review` with an example direction. troupe passes `lead`'s work on, and
-  `reviewer`'s waits at its gate for you. The actors run Claude Code, each with a USD 1 budget and a character in
-  `.troupe/actors/<name>.md`, which you change by editing the file. `--runner` gives them another runner: `anthropic`, `claude-code`,
-  `mistralrs`, `ollama`, `openai` or `scripted`, which runs offline with no account. A runner that comes as an
+- **`troupe init`** makes a theatre in the directory you're in, which must be in a git repository and have no theatre in
+  it or above it. It writes `.troupe/.gitignore` and `.troupe/.gitattributes`, and without `--audition` records nothing.
+  `--audition` also defines working example actors, `lead` and `reviewer`, and a flow, `review`, that runs `lead` then
+  `reviewer`, recorded as one config change, and prints what to run next: commit, allow the local stage, and `troupe
+  perform review` with an example direction. troupe passes `lead`'s work on, and `reviewer`'s waits at its gate for you.
+  The actors run Claude Code, each with a USD 1 budget and a character in `.troupe/actors/<name>.md`, which you change
+  by editing the file. `--runner` gives them another runner: `anthropic`, `claude-code`, `mistralrs`, `ollama`, `openai`
+  or `scripted`, which runs offline with no account. A runner that comes as an
   [extra](../opening-night/install.md#runners-that-come-as-extras) and isn't installed is refused with
-  `runner.not-installed`, naming the extra. For `mistralrs`, `init` then prepares the runner's engine, so the first
-  run starts quickly. The notice `runner.warming-up` says it has started; then `runner.warmed-up` says it's done,
+  `runner.not-installed`, naming the extra. For `mistralrs`, `init` then prepares the runner's engine, so the first run
+  starts quickly. The notice `runner.warming-up` says it has started; then `runner.warmed-up` says it's done,
   `runner.warm-up-cut-off` that it took longer than two minutes and the first run will finish it, or
   `runner.warm-up-failed` why the runner can't run here.
 - **`troupe perform`** runs one actor, as config defines it, and records the run as the one step of a new
