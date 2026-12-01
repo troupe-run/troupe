@@ -202,6 +202,50 @@ def test_a_run_whose_performances_start_is_missing_is_refused_not_guessed(repo: 
     assert caught.value.details == {"performance": PERFORMANCE}
 
 
+def test_status_lists_everything_else_beside_a_cued_run_whose_performances_start_is_missing(
+    repo: Repo,
+) -> None:
+    # GitHub's review of 2c2d2bf1: a run waiting at its gate whose performance's start isn't
+    # here (an event file not pulled) has a cue no one can answer here; status lists the rest.
+    from runtesting import outcome
+    from troupe.core.runs.aggregate import Run
+
+    made = Harness(repo)
+    asked = configured(
+        made,
+        INIT,
+        write("src/a.txt", "two\n"),
+        OK,
+        effects={"write": ["**"]},
+        approvers=["director"],
+    )
+    other = made.perform(asked).run
+    store = made.stores[-1]
+    history = [json.loads(event.state) for event in store.history(UUID(other.run_id))]
+    started = history[0]
+    (ended,) = [state for state in history if "changes" in state and "outcome" in state]
+    (cued,) = [state for state in history if "brief" in state]
+    orphan = Run(
+        run_id="2f8fad5b-d9cb-469f-a165-70867728950f",
+        actor=started["actor"],
+        runner_requested="scripted",
+        stage=started["stage"],
+        effect_check={"kind": "none"},
+        direction="sha256:" + "a" * 64,
+        config=started["config"],
+        workspace={**started["workspace"], "path": ".troupe/local/worktrees/orphan"},
+        on_context_full={"value": "fail", "source": "default"},
+        step=1,
+        approvers={"value": ["director"], "source": "actor"},
+    )
+    orphan.end(outcome("succeeded"), None, ended["changes"])
+    orphan.raise_cue(cued["role"], cued["brief"])
+    store.command(via="cli", performance=PERFORMANCE).record(orphan.collect_events())
+    result = made.status()
+    assert other.performance_id in [p.performance_id for p in result.performances or []]
+    assert [cue.run for cue in result.cues or []] == [other.run_id]
+
+
 # Requirement: Accepting applies the changes to the working tree, all or nothing
 
 

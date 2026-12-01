@@ -151,6 +151,20 @@ def PERF_ENDED_WITH(settle: list[str]) -> dict[str, Any]:  # noqa: N802 (a table
     }
 
 
+SPLIT_OPEN = {
+    "performanceId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+    "performed": {"kind": "flow", "name": "review"},
+    "steps": 3,
+    "state": "split",
+    "step": 2,
+    "runs": ["0f8fad5b-d9cb-469f-a165-70867728950e"],
+    "open": [
+        {"run": "1f8fad5b-d9cb-469f-a165-70867728950e", "step": 2, "state": "waiting"},
+        {"run": "2f8fad5b-d9cb-469f-a165-70867728950e", "step": 2, "state": "waiting"},
+    ],
+}
+
+
 ACCEPTED = [
     ("perform-result.schema.json", {"run": WORKTREE_SUMMARY}, "a worktree run with its approvers"),
     # A flow's steps (spec: flows; actor-sequences design D3, D4, D5)
@@ -475,6 +489,67 @@ ACCEPTED = [
             "notices": [],
         },
         "an audit that found every change declared",
+    ),
+    # discard's result, as #553 left it (reviews r5 and r6)
+    (
+        "discard-result.schema.json",
+        {"run": RUN_ID, "rehearsed": False, "notices": []},
+        "a discard that found no worktree left",
+    ),
+    (
+        "discard-result.schema.json",
+        {
+            "run": RUN_ID,
+            "rehearsed": True,
+            "notices": [],
+            "discarded": [
+                {"run": RUN_ID, "worktree": ".troupe/local/worktrees/x"},
+                {"run": RUN_ID},
+            ],
+        },
+        "a discard that settled several runs",
+    ),
+    # Split across branches (owner, 2026-11-30, "One idea: 'split'")
+    (
+        "status-result.schema.json",
+        {"cues": [], "performances": [SPLIT_OPEN], "runs": [], "notices": []},
+        "a split performance nothing ended, two step 2s waiting",
+    ),
+    (
+        "status-result.schema.json",
+        {
+            "cues": [],
+            "performances": [{**SPLIT_OPEN, "outcome": "rejected"}],
+            "runs": [],
+            "notices": [],
+        },
+        "a split performance ended once, a later step waiting",
+    ),
+    (
+        "status-result.schema.json",
+        {
+            "cues": [],
+            "performances": [
+                {
+                    **PERF_ENDED_WITH(["discard"]),
+                    "state": "split",
+                    "outcome": "split",
+                    "ends": [
+                        {
+                            "outcome": "rejected",
+                            "at": "2026-11-30T00:00:00Z",
+                            "branch": "main",
+                            "file": "e/a.jsonl",
+                        },
+                        {"outcome": "failed", "at": "2026-11-30T00:01:00Z", "file": "e/b.jsonl"},
+                    ],
+                    "open": [],
+                }
+            ],
+            "runs": [],
+            "notices": [],
+        },
+        "a performance ended on two branches, holding both ends",
     ),
     # What settles a stopped performance (#553 review of 1c3e55ad)
     (
@@ -1009,6 +1084,72 @@ REFUSED = [
         "status-result.schema.json",
         {"cues": [], "performances": [PERF_ENDED_WITH(["keep"])], "runs": [], "notices": []},
         "a settle naming a command that isn't accept or discard",
+    ),
+    (
+        "status-result.schema.json",
+        {
+            "cues": [],
+            "performances": [{**SPLIT_OPEN, "outcome": "split"}],
+            "runs": [],
+            "notices": [],
+        },
+        "a split outcome with no ends",
+    ),
+    (
+        "status-result.schema.json",
+        {
+            "cues": [],
+            "performances": [{k: v for k, v in SPLIT_OPEN.items() if k != "open"}],
+            "runs": [],
+            "notices": [],
+        },
+        "a split performance not saying what its branches left open",
+    ),
+    (
+        "status-result.schema.json",
+        {
+            "cues": [],
+            "performances": [{**PERF_ENDED_WITH(["discard"]), "open": []}],
+            "runs": [],
+            "notices": [],
+        },
+        "open runs on a performance that isn't split",
+    ),
+    (
+        "status-result.schema.json",
+        {
+            "cues": [],
+            "performances": [
+                {
+                    **{
+                        **PERF_ENDED_WITH(["discard"]),
+                        "outcome": "split",
+                        "ends": [
+                            {
+                                "outcome": "rejected",
+                                "at": "2026-11-30T00:00:00Z",
+                                "branch": "main",
+                                "file": "e/a.jsonl",
+                            },
+                            {
+                                "outcome": "failed",
+                                "at": "2026-11-30T00:01:00Z",
+                                "file": "e/b.jsonl",
+                            },
+                        ],
+                    },
+                    "outcome": "failed",
+                }
+            ],
+            "runs": [],
+            "notices": [],
+        },
+        "ends on a performance whose outcome isn't split",
+    ),
+    (
+        "discard-result.schema.json",
+        {"run": RUN_ID, "rehearsed": False, "notices": [], "discarded": [{"run": RUN_ID}]},
+        "a discarded list of one run, which the run itself says",
     ),
 ]
 

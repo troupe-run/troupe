@@ -158,7 +158,7 @@ def _status(
             "performanceId": run["performanceId"],
             "performed": {"kind": "actor", "name": run["actor"]},
             "steps": 1,
-            "state": "ended" if run["state"] == "ended" else run["state"],
+            "state": run["state"],
             "step": 1,
             "runs": [run["runId"]],
             **({"outcome": "completed"} if run["state"] == "ended" else {}),
@@ -439,6 +439,54 @@ def test_a_rehearsed_discard_says_what_it_would_remove(core: StandIn) -> None:
     assert ran.stderr == ""
 
 
+OTHER_ID = "79680acf-389d-4e5e-8a9f-3ca0a038366e"
+GIT_STATE = (
+    "troupe: discarding removes files, not git state: any branches, tags, stashes, config or "
+    "hooks the run made are still there (troupe status shows what it saw change)."
+)
+
+
+@pytest.mark.parametrize("rehearse", [False, True])
+def test_a_discard_that_found_no_worktree_says_so(core: StandIn, rehearse: bool) -> None:
+    # #553 review r5: a flow's holder whose work went on has no worktree left; never "None".
+    result = {"run": RUN_ID, "rehearsed": rehearse, "notices": []}
+    core.reply("discard", DiscardResult.from_data(result))
+    ran = core.run("discard", SHORT, *(["--rehearse"] if rehearse else []))
+    if rehearse:
+        assert ran.code == ExitCode.WOULD_CHANGE
+        assert ran.out == [f"discarding run {RUN_ID} would remove no worktree: none is left"]
+    else:
+        assert ran.code == ExitCode.OK
+        assert ran.out == [f"run {RUN_ID} discarded: no worktree was left to remove"]
+        assert ran.err == [GIT_STATE]
+
+
+@pytest.mark.parametrize("rehearse", [False, True])
+def test_a_discard_that_settled_several_runs_names_each(core: StandIn, rehearse: bool) -> None:
+    # #553 review r6, R6-3: each run settled, with the worktree removed with it, or none here.
+    result = {
+        "run": OTHER_ID,
+        "rehearsed": rehearse,
+        "notices": [],
+        "discarded": [{"run": RUN_ID, "worktree": WORKTREE}, {"run": OTHER_ID}],
+    }
+    core.reply("discard", DiscardResult.from_data(result))
+    ran = core.run("discard", SHORT, *(["--rehearse"] if rehearse else []))
+    if rehearse:
+        assert ran.code == ExitCode.WOULD_CHANGE
+        assert ran.out == [
+            f"discarding run {RUN_ID} would remove {WORKTREE}",
+            f"discarding run {OTHER_ID} would remove no worktree: none is left here",
+        ]
+    else:
+        assert ran.code == ExitCode.OK
+        assert ran.out == [
+            f"run {RUN_ID} discarded: removed {WORKTREE}",
+            f"run {OTHER_ID} discarded: no worktree was left here",
+        ]
+        assert ran.err == [GIT_STATE]
+
+
 # What every query and settle command does while the core runs it
 
 
@@ -680,3 +728,23 @@ def test_status_of_a_flow_with_one_step_run_so_far_shows_its_line(core: StandIn)
     # Naming its run shows that run alone, as before.
     core.reply("status", result)
     assert core.run("status", SHORT).out == render_run(first)
+
+
+def test_a_split_performance_says_what_each_branch_left() -> None:
+    # Owner, 2026-11-30, "One idea: 'split'": none is picked.
+    line = render_performance_line(
+        {
+            "performanceId": FLOW_ID,
+            "performed": {"kind": "flow", "name": "review"},
+            "steps": 2,
+            "state": "split",
+            "outcome": "rejected",
+            "open": [
+                {"run": FLOW_ID, "step": 2, "state": "waiting"},
+                {"run": SECOND_ID, "step": 2, "state": "waiting"},
+            ],
+            "step": 2,
+            "runs": [FLOW_ID],
+        }
+    )
+    assert line.endswith("split across branches: rejected; step 2 waiting on two")

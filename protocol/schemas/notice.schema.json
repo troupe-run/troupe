@@ -972,6 +972,60 @@
         },
         "details": false
       }
+    },
+    {
+      "properties": {
+        "code": {
+          "const": "performance.split"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "performance",
+            "open"
+          ],
+          "properties": {
+            "performance": {
+              "type": "string",
+              "minLength": 1
+            },
+            "outcome": {
+              "enum": [
+                "completed",
+                "failed",
+                "rejected",
+                "cancelled"
+              ],
+              "description": "How it ended, when every branch that ended it ended it alike. Absent: nothing ended it, or it ended differently (see ends)."
+            },
+            "ends": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "$ref": "client/run.schema.json#/$defs/performanceEnd"
+              },
+              "description": "Every end, when branches ended it differently. Absent: it ended once, or not at all (see outcome)."
+            },
+            "open": {
+              "type": "array",
+              "items": {
+                "$ref": "client/run.schema.json#/$defs/openRun"
+              },
+              "description": "The runs its branches left open, settled by none of its commands but discard."
+            }
+          },
+          "not": {
+            "required": [
+              "outcome",
+              "ends"
+            ]
+          }
+        }
+      },
+      "required": [
+        "details"
+      ]
     }
   ],
   "$defs": {

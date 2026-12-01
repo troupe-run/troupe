@@ -321,6 +321,18 @@ def render_performance_line(performance: Mapping[str, Any]) -> str:
     if state == "ended":
         outcome = performance["outcome"]
         where = "completed" if outcome == "completed" else f"{outcome} at {at}"
+    elif state == "split":
+        # Branches that each carried it on were merged: what each left, none picked (owner,
+        # 2026-11-30, "One idea: 'split'").
+        from troupe.core.client.messages import SPLIT, split_said
+
+        outcome = performance.get("outcome")
+        said = split_said(
+            outcome if outcome != SPLIT else None,
+            [end["outcome"] for end in performance.get("ends", [])],
+            [(part["step"], part["state"]) for part in performance["open"]],
+        )
+        where = f"split across branches: {said}"
     elif state == "running":
         where = f"running {at}"
     elif state == "waiting":

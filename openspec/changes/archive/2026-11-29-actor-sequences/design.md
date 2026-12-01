@@ -268,9 +268,21 @@ pass 11). The owner's decisions, 2026-11-29, recorded on #124 and #562:
    the home; the home's end winning a fork of two ends, settled by the home's next command) were built, then
    **withdrawn** (owner decision, 2026-11-30, "Drop it, document the gap":
    https://github.com/troupe-run/troupe/issues/124#issuecomment-7263144452): "a dropped worktree that no longer exists
-   should just behave like it never existed." Nothing outside a performance's home ends it, so only its home records
-   its end and its stream never forks; one found forked is refused with `events.stream-forked`. A gone home's
-   performance stays `unfinished elsewhere` in status, which says nothing needs doing; clearing it is troupe#571.
+   should just behave like it never existed." Nothing outside a performance's home ends it. A gone home's performance
+   stays `unfinished elsewhere` in status, which says nothing needs doing; clearing it is troupe#571. Its home can
+   still carry it on along branches that are then merged (reviews r3 and r4). "One idea: 'split'" (owner decision,
+   2026-11-30: https://github.com/troupe-run/troupe/issues/124#issuecomment-7267372668, replacing "Ended, showing
+   both ends", #issuecomment-7266655395): a performance is split when its history isn't one line (more than one
+   distinct end, a step with more than one run, or an end while a run is still open). Status says what each branch
+   left, with `performance.split`, and lists none of its cues; approve, reject and accept are refused with
+   `performance.split`; diff shows a run, or the performance when one run holds work; discard settles every open
+   run, ending it `rejected` when nothing had ("Yes, end it rejected"). The sweep never removes the worktree of a run
+   it didn't settle. Review r5 made "one line" the definition and split everything else, so a shape nobody
+   listed reads split: at most one end, steps 1 to k with one run each, and only the open runs its outcome can leave
+   (`flow.ONE_LINE_OPEN`, tied by a test to every place an end is emitted). Review r6 made it positional (every open run
+   below the latest step changed nothing, as the advance walks past one unsettled; the latest is in its outcome's row),
+   checked by construction: a Hypothesis model drives the real deciders through a real store, a single line never
+   reads split, and two merged branches read split, as one branch's line, or with nothing open.
    13. "Fix design issues, then build", the follow-the-suggestion matrix judging every cell.
 
 What only this clone can see: the home (step 1's pid), the steps it started (each step's pid), the latest approval it

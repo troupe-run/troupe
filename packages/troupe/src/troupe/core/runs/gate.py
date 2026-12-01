@@ -36,7 +36,6 @@ from troupe.core.runs.changes import (
     performance_of,
     settle_lock,
 )
-from troupe.core.runs.performance import Performance
 from troupe.core.runs.projections import fold_runs
 
 
@@ -123,12 +122,14 @@ def troupes_step(
     with directory_lock(settle_lock(theatre, run_id)):
         # This run's own events: troupe's turn doesn't depend on any other run in the store.
         [view] = fold_runs(store.history(UUID(run_id))).values()
+        state, _ = read_state(store, theatre, performance_of(view))
         decided = flow.decide_troupes_turn(
-            view, performance_ended=_performance_ended(store, performance_of(view))
+            view,
+            performance_ended=state.outcome is not None,
+            split=state.phase == "split",
         )
         if decided is None:
-            return  # settled meanwhile, or settled whole by someone else: nothing to do
-        state, _ = read_state(store, theatre, performance_of(view))
+            return  # settled meanwhile, settled whole by someone else, or split: nothing to do
         work = str(decided.effects[0].arguments["diff"])
         effects = Effects(store, theatre, None, None, state, announce, command, work={work: data})
         try:
@@ -144,11 +145,6 @@ def troupes_step(
             files = [str(f) for f in error.details["files"]]
             passed = flow.decide_troupes_pass(view, files, approvers[1], data)
             record(store, passed.emits, {}, {"troupe": command})
-
-
-def _performance_ended(store: EventStore, performance: str) -> bool:
-    loaded = store.load(UUID(performance))
-    return isinstance(loaded, Performance) and loaded.outcome is not None
 
 
 # Answering a cue

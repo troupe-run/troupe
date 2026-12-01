@@ -7,7 +7,6 @@
   "additionalProperties": false,
   "required": [
     "run",
-    "worktree",
     "rehearsed",
     "notices"
   ],
@@ -16,7 +15,7 @@
       "$ref": "run.schema.json#/$defs/runId"
     },
     "worktree": {
-      "description": "The run's worktree, relative to the theatre.",
+      "description": "The worktree removed (or that would be), relative to the theatre. Absent: none was left to remove, as when the run's work had already gone on to the next step.",
       "$ref": "run.schema.json#/$defs/theatrePath"
     },
     "rehearsed": {
@@ -28,6 +27,27 @@
       "type": "array",
       "items": {
         "$ref": "../notice.schema.json"
+      }
+    },
+    "discarded": {
+      "description": "Every run the discard settled, when it settled more than one (the rest of a flow's work, or what a split performance's branches left), each with the worktree removed with it. Absent: it settled one run (#553 review r6).",
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "run"
+        ],
+        "properties": {
+          "run": {
+            "$ref": "run.schema.json#/$defs/runId"
+          },
+          "worktree": {
+            "description": "The worktree removed with it (or that would be), relative to the theatre. Absent: none was left here.",
+            "$ref": "run.schema.json#/$defs/theatrePath"
+          }
+        }
       }
     }
   }

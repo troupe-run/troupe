@@ -1,5 +1,5 @@
 """Deciders: how troupe decides whether a command may happen, and what it says when it may not
-(spec: commands; Decision troupe#562; actor-sequences design D10).
+(spec: commands; Decision troupe#562; actor-sequences design D12).
 
 A command is decided by a pure function over its consistency boundary's recorded events:
 ``decide(fold(events), command)`` gives the events to record, as data (``Allowed``), or the refusal

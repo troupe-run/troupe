@@ -252,14 +252,15 @@ class Run(Aggregate):
     def _changes_accepted(self, diff: str, files: list[str]) -> None:
         self.settled = "accepted"
 
-    def discard_changes(self, *, whole: bool = False, fault: bool = False) -> None:
+    def discard_changes(self, *, whole: bool = False, unanswered: bool = False) -> None:
         """Record that the run's worktree was removed. Refused once the changes are settled. An
         interrupted run, which has no end, can be discarded. ``whole``: as accept_changes.
-        ``fault``: its flow holds progress recorded in another clone, so its home discards it,
-        a cue still open included, which will never be answered here (#553, design D12, E3)."""
+        ``unanswered``: its cue, still open, will never be answered, so it's discarded with it:
+        its flow holds progress recorded in another clone (#553, design D12, E3), or is split
+        across branches (owner, 2026-11-30)."""
         if self.settled is not None:
             self._can_settle(whole=whole)
-        if self.cue is not None and not fault:
+        if self.cue is not None and not unanswered:
             raise gates.waiting_at_gate(self.run_id, self.cue, discarding=True)
         self._changes_discarded()
 

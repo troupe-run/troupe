@@ -10,6 +10,31 @@
       "type": "string",
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
     },
+    "performanceEnd": {
+      "title": "A performance's end, one of several",
+      "description": "One end of a performance that branches ended differently, all then merged: its outcome, when it was recorded, on which branch, and the event file holding it (owner, 2026-11-30; #553).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "at", "file"],
+      "properties": {
+        "outcome": {"enum": ["completed", "failed", "rejected", "cancelled"]},
+        "at": {"description": "When the end was recorded, from its lineage.", "type": "string", "minLength": 1},
+        "branch": {"description": "The branch it was recorded on. Absent: HEAD was detached, or the adapter has no branches.", "type": "string", "minLength": 1},
+        "file": {"description": "The event file holding it, relative to the theatre when it's inside it.", "type": "string", "minLength": 1}
+      }
+    },
+    "openRun": {
+      "title": "A run a split performance's branches left open",
+      "description": "Its id, its step, and its changes' state, or, when it has no end, how this clone reads it: running, interrupted or unfinished-elsewhere (owner, 2026-11-30, \"One idea: 'split'\"; #553 review r5).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run", "step", "state"],
+      "properties": {
+        "run": {"$ref": "#/$defs/runId"},
+        "step": {"type": "integer", "minimum": 1},
+        "state": {"enum": ["waiting", "pending", "none", "uncaptured", "running", "interrupted", "unfinished-elsewhere"]}
+      }
+    },
     "workspace": {
       "title": "Workspace",
       "description": "Where a run works: its own worktree, or the theatre itself, as its start recorded it, with a worktree's clone mechanisms once it is made.",

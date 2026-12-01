@@ -467,19 +467,34 @@ def test_the_runtime_model_accepts_exactly_what_its_schema_accepts(value: dict[s
     assert _accepts(Runtime, value) == _bundled("Runtime").is_valid(value)
 
 
-@pytest.mark.parametrize(
-    "value",
-    [
-        {"steps": [{"actor": "writer"}]},
-        {"steps": []},
-        {"steps": [{"actor": "writer", "approvers": ["director"], "direction": "d"}]},
-        {"steps": [{"actor": "writer", "approvers": ["ada"]}]},
-        {"steps": [{"actor": "w\n"}]},
-        {"steps": [{"actor": "writer", "direction": ""}]},
-        {"steps": [{"actor": "writer", "x": 1}]},
-    ],
-)
+@st.composite
+def flow_steps(draw: st.DrawFn) -> dict[str, Any]:
+    data: dict[str, Any] = {"actor": draw(st.one_of(NAMES, st.text(max_size=6)))}
+    if draw(st.booleans()):
+        data["approvers"] = draw(
+            st.lists(st.one_of(st.sampled_from(["troupe", "director"]), NAMES), max_size=3)
+        )
+    if draw(st.booleans()):
+        data["direction"] = draw(st.text(max_size=6))
+    return _near_miss(draw, data, list(data))
+
+
+@st.composite
+def flows(draw: st.DrawFn) -> dict[str, Any]:
+    data: dict[str, Any] = {"steps": draw(st.lists(flow_steps(), max_size=3))}
+    return _near_miss(draw, data, list(data))
+
+
+@given(flows())
+@example({"steps": [{"actor": "writer"}]})
+@example({"steps": []})
+@example({"steps": [{"actor": "writer", "approvers": ["director"], "direction": "d"}]})
+@example({"steps": [{"actor": "writer", "approvers": ["ada"]}]})
+@example({"steps": [{"actor": "w\n"}]})
+@example({"steps": [{"actor": "writer", "direction": ""}]})
+@example({"steps": [{"actor": "writer", "x": 1}]})
 def test_the_flow_model_accepts_exactly_what_its_schema_accepts(value: dict[str, Any]) -> None:
+    # Generated near-misses, as for actors and runtimes (#553, GitHub's review of 9f1f00eb).
     assert _accepts(Flow, value) == _bundled("Flow").is_valid(value)
 
 

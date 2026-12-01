@@ -108,13 +108,14 @@
           "minimum": 1
         },
         "state": {
-          "description": "Where it is: running (its current step's run is), waiting (its current step's work waits at its gate), ended (its end is recorded), interrupted (its current run stopped with no end of the performance), or unfinished-elsewhere (its current run was started in another clone and has no end here).",
+          "description": "Where it is: running (its current step's run is), waiting (its current step's work waits at its gate), ended (its end is recorded), interrupted (its current run stopped with no end of the performance), or unfinished-elsewhere (its current run was started in another clone and has no end here), or split (its history isn't one line: branches that each carried it on were merged; open lists what they left).",
           "enum": [
             "running",
             "waiting",
             "ended",
             "interrupted",
-            "unfinished-elsewhere"
+            "unfinished-elsewhere",
+            "split"
           ]
         },
         "step": {
@@ -123,12 +124,13 @@
           "minimum": 1
         },
         "outcome": {
-          "description": "How it ended. Present exactly when state is ended.",
+          "description": "How it ended. Present when state is ended, and when a split performance has ended. split: branches ended it differently and were merged; ends lists every end, and none is picked.",
           "enum": [
             "completed",
             "failed",
             "rejected",
-            "cancelled"
+            "cancelled",
+            "split"
           ]
         },
         "runs": {
@@ -150,25 +152,104 @@
               "discard"
             ]
           }
-        }
-      },
-      "if": {
-        "properties": {
-          "state": {
-            "const": "ended"
+        },
+        "ends": {
+          "description": "Every end of a performance ended differently on more than one branch, in the store's order. Present exactly when outcome is split.",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "run.schema.json#/$defs/performanceEnd"
+          }
+        },
+        "open": {
+          "description": "The runs a split performance's branches left open, settled by none of its commands but discard. Present exactly when state is split.",
+          "type": "array",
+          "items": {
+            "$ref": "run.schema.json#/$defs/openRun"
           }
         }
       },
-      "then": {
-        "required": [
-          "outcome"
-        ]
-      },
-      "else": {
-        "properties": {
-          "outcome": false
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "ended"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "outcome"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "running",
+                  "waiting",
+                  "interrupted",
+                  "unfinished-elsewhere"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "outcome": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "split"
+              }
+            },
+            "required": [
+              "outcome"
+            ]
+          },
+          "then": {
+            "required": [
+              "ends"
+            ],
+            "properties": {
+              "state": {
+                "const": "split"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "ends": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "split"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "open"
+            ]
+          },
+          "else": {
+            "properties": {
+              "open": false
+            }
+          }
         }
-      }
+      ]
     }
   }
 }

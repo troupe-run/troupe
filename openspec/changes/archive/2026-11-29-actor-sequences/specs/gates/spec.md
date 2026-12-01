@@ -1,5 +1,22 @@
 ## MODIFIED Requirements
 
+### Requirement: Status lists every open cue
+`status` without a run SHALL list every run with an open cue that can be answered here, whatever the limit on runs
+listed, each with its actor, the role the cue is for and when it was raised, before the runs. A cue of a performance
+whose home is elsewhere SHALL NOT be listed: only its home answers it. When no cue is open, it SHALL list none.
+
+#### Scenario: A waiting run beyond the limit
+- **WHEN** a run waiting for `director` is older than the last 20 runs, and a person runs `troupe status`
+- **THEN** the run is listed among the open cues, with its actor, `director` and when its cue was raised
+
+#### Scenario: Nothing waiting
+- **WHEN** no run has an open cue
+- **THEN** `troupe status` lists no open cues
+
+#### Scenario: A cue whose home is elsewhere
+- **WHEN** a flow waits at its gate in clone A, and a person in clone B, which pulled its events, runs `troupe status`
+- **THEN** no open cue is listed for it, and the flow shows as `unfinished elsewhere`
+
 ### Requirement: An approval is recorded in the lineage of the event that keeps the work
 The event that lets a run's work through its gate SHALL carry the approval: the run's acceptance when the gate keeps
 the work, or `Run.ChangesApproved` when it lets a flow's step go on. Its lineage's `approvals` SHALL hold one approval
