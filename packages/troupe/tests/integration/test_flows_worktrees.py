@@ -80,6 +80,17 @@ def _three_with_noop_failing_removal(made_repo: Repo) -> tuple[Harness, str, dic
     return made, performance, armed
 
 
+def _notices(made: Harness) -> list[dict[str, Any]]:
+    """The notices perform sent, but workspace.waiting: a worktree step slower than
+    WORKSPACE_ANNOUNCE_AFTER_SECONDS, as on a loaded machine, sends one between any two (#402; it
+    failed this file's land test on a Windows leg at 8 workers, #587)."""
+    return [
+        u["notice"]
+        for u in made.updates
+        if u.get("kind") == "notice" and u["notice"]["code"] != "workspace.waiting"
+    ]
+
+
 def test_a_discard_that_cant_remove_a_later_worktree_records_nothing(repo: Repo) -> None:
     made, performance, armed = _three_with_noop_failing_removal(repo)
     first, middle, third = runs_of(made, performance)
@@ -103,7 +114,7 @@ def test_an_accept_that_cant_remove_a_later_worktree_says_so_and_succeeds(repo: 
     made.updates.clear()
     result = settle(made, changes.accept, m.AcceptRequest.from_data({"run": performance}))
     assert result.files == ["src/a.txt"]
-    notices = [u["notice"] for u in made.updates if u.get("kind") == "notice"]
+    notices = _notices(made)
     assert [n["code"] for n in notices] == ["workspace.not-removed"]
     assert middle in notices[0]["problem"]
     assert [t for t, _ in events(made, middle)][-1] == "Run.ChangesDiscarded"
@@ -149,7 +160,7 @@ def test_a_step_whose_worktree_cant_be_removed_lets_the_flow_go_on_and_land(repo
     first, second, third = runs_of(made, last.performance_id)
     assert last.changes is not None
     assert last.changes.state == "accepted"
-    notices = [u["notice"] for u in made.updates if u.get("kind") == "notice"]
+    notices = _notices(made)
     assert [n["code"] for n in notices] == ["workspace.not-removed"]
     assert first in notices[0]["problem"]
     assert "went on" in notices[0]["problem"]
@@ -244,7 +255,7 @@ def test_a_worktree_still_stuck_when_the_flow_ends_is_named_not_raised(repo: Rep
     assert last.changes is not None
     assert last.changes.state == "accepted"
     first, second, third = runs_of(made, last.performance_id)
-    notices = [u["notice"] for u in made.updates if u.get("kind") == "notice"]
+    notices = _notices(made)
     assert [n["code"] for n in notices] == ["workspace.not-removed"] * 2
     assert all(first in n["problem"] for n in notices)
     for run_id in (second, third):
