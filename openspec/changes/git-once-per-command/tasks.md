@@ -35,7 +35,7 @@
 - [x] 5.1 `test_git_once_per_command.py`: `config set`, `perform` and `approve` under `GIT_TRACE`, failing on a
   repeated command in the same directory unless allowlisted with its reason, and pinning the spec's counts; verify it
   fails on main (revert groups 1–4 in a scratch copy) and passes here
-- [ ] 5.2 Run the touched suites and `uv run scripts/check.py` (after the orchestrator clears a full run); verify a
+- [x] 5.2 Run the touched suites and `uv run scripts/check.py` (after the orchestrator clears a full run); verify a
   GIT_TRACE profile shows the counts dropped (config set 13 → 7, approve without the second apply check, perform's
   merge lookups 6 → 2), and record before/after in the PR body
 
