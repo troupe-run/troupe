@@ -371,9 +371,9 @@ own to it. As committed on `runner-contract` (5b5d02f, eab458c, 46dd1b6; checked
 The git adapter calls `run_to_completion` with `env=build_environment(GIT_ENVIRONMENT)` and passes no `explicit`
 values. It runs only local commands (`rev-parse`, `symbolic-ref`, `config --get-all`, `ls-files`), none of which
 contacts a remote, so git starts no credential helper or `ssh`, and nothing lingers on its pipes. The default
-`GIT_TIMEOUT_SECONDS` of 10 is set for that. `troupe.core` wraps the
-platform errors as `command.not-found`, `command.timeout` and `command.output-too-large`, with
-`GIT_TIMEOUT_SECONDS` and `GIT_MAX_OUTPUT_BYTES` (the adapter's own named defaults).
+`GIT_TIMEOUT_SECONDS` of 10 is set for that (60 since git-timeout-flake, #613: a hang guard, not a bound on
+speed). `troupe.core` wraps the platform errors as `command.not-found`, `command.timeout` and
+`command.output-too-large`, with `GIT_TIMEOUT_SECONDS` and `GIT_MAX_OUTPUT_BYTES` (the adapter's own named defaults).
 
 **Policies are per adapter, not one rule (owner, 2026-10-12).** Each adapter that runs commands declares its policy
 as a named default in one place, **in its own package**. `troupe.core` never imports an adapter (D1), so a
