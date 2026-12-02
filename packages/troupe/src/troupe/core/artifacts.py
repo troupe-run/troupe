@@ -15,6 +15,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Protocol, Self
 
+from troupe.core import plugins
 from troupe.core.errors import TroupeError
 
 PREFIX = "sha256:"
@@ -164,7 +165,7 @@ ENTRY_POINT_GROUP = "troupe.artifacts"
 
 def installed_stores() -> dict[str, importlib.metadata.EntryPoint]:
     """The artifact stores installed, by name."""
-    return {entry.name: entry for entry in importlib.metadata.entry_points(group=ENTRY_POINT_GROUP)}
+    return plugins.entry_points(group=ENTRY_POINT_GROUP)
 
 
 def load_store(name: str, root: str | os.PathLike[str]) -> ArtifactStore:

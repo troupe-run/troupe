@@ -7,7 +7,7 @@ that lookup, because what's installed can't change while a process runs. The plu
 plugin that isn't installed or can't be loaded, SHALL be the same as looking them up each time.
 
 #### Scenario: Several commands in one process
-- **WHEN** one process runs `init` and then several commands that open the event store, the VCS adapter and the
+- **WHEN** one process runs several commands that each open the event store, the VCS adapter and the
   identity chain
 - **THEN** the installed plugins are looked up once
 

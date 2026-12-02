@@ -15,7 +15,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from troupe.core import defaults
+from troupe.core import defaults, plugins
 from troupe.core.errors import TroupeError
 from troupe.core.vcs import Vcs
 
@@ -61,7 +61,7 @@ class IdentitySource(Protocol):
 
 
 def installed_sources() -> dict[str, importlib.metadata.EntryPoint]:
-    return {ep.name: ep for ep in importlib.metadata.entry_points(group=ENTRY_POINT_GROUP)}
+    return plugins.entry_points(group=ENTRY_POINT_GROUP)
 
 
 def load_sources(chain: Sequence[str]) -> list[tuple[str, IdentitySource]]:

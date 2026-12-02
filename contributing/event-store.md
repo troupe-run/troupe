@@ -242,7 +242,9 @@ the runner never claims one.
 
 The store, the VCS and the identity sources are ports defined in `troupe.core`. Their bundled implementations ship
 with troupe as their own packages and run in process (#37), found by name through entry point groups; `troupe` never
-imports them.
+imports them. A loader asks `troupe.core.plugins.entry_points(group=...)`, which scans the installed packages once per
+process (#607): what's installed can't change while troupe runs. A test that installs or fakes a plugin in its own
+process calls `plugins.forget()` first, and after.
 
 | Port | Group | Bundled |
 |---|---|---|

@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, Protocol
 
+from troupe.core import plugins
 from troupe.core.errors import TroupeError
 
 ENTRY_POINT_GROUP = "troupe.vcs"
@@ -334,7 +335,7 @@ def is_committed(vcs: Vcs, path: str) -> bool:
 
 
 def installed_adapters() -> dict[str, importlib.metadata.EntryPoint]:
-    return {ep.name: ep for ep in importlib.metadata.entry_points(group=ENTRY_POINT_GROUP)}
+    return plugins.entry_points(group=ENTRY_POINT_GROUP)
 
 
 def load_vcs(name: str, theatre: str | os.PathLike[str]) -> Vcs:
