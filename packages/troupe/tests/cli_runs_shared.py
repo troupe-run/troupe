@@ -63,15 +63,30 @@ def configure(
 TROUPE = [sys.executable, "-c", "import sys; from troupe.cli import main; sys.exit(main())"]
 
 
+def with_cancel_grace(seconds: float) -> list[str]:
+    """troupe as a process whose runners' cancel grace is ``seconds``, set by the test before the
+    runner limits are read (owner, 2026-12-02: tests may inject a shorter grace; the default
+    doesn't change). It refuses to start if the grace didn't take, so an import that reads the
+    limits first fails loudly rather than waiting out the default."""
+    program = (
+        "import sys; from troupe.core import defaults; "
+        f"defaults.RUNNER_CANCEL_GRACE_SECONDS = {seconds!r}; "
+        "from troupe.core.runners.limits import RunLimits; "
+        f"assert RunLimits().cancel_grace == {seconds!r}, 'grace read before it was set'; "
+        "from troupe.cli import main; sys.exit(main())"
+    )
+    return [sys.executable, "-c", program]
+
+
 class Process:
     """troupe running as a real process, its standard error read line by line as it comes."""
 
-    def __init__(self, repo: Repo, *argv: str) -> None:
+    def __init__(self, repo: Repo, *argv: str, program: list[str] = TROUPE) -> None:
         flags = 0
         if sys.platform == "win32":
             flags = subprocess.CREATE_NEW_PROCESS_GROUP
         self.process = subprocess.Popen(
-            [*TROUPE, *argv],
+            [*program, *argv],
             cwd=repo.path,
             env=dict(os.environ),
             stdout=subprocess.PIPE,

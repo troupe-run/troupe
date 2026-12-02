@@ -10,7 +10,8 @@ and a person's approve, reject, accept, discard and diff), records each decision
 
 The model is flowmodel.py's, shared with the flows tests at the store layer (#587's test layers).
 What it maps by hand is perform's capture of a step's changes (``captured``);
-``test_the_models_capture_is_what_perform_records`` ties that to real performs. Its limits: one
+test_flows_perform.py ties that to real performs (``flowmodel.capture_disagrees``, on four of
+its performs). Its limits: one
 clone, and two branches; another clone's runs and three-way merges are the matrix's.
 """
 
@@ -26,15 +27,13 @@ from hypothesis import strategies as st
 from flowmodel import ONE_LINE_OPEN, Line
 from flowmodel import Scripted as _Scripted
 from flowmodel import begin as _begin
-from flowmodel import captured as _captured
 from flowmodel import command as _command
 from flowmodel import merge as _merge
-from flowmodel import own as _own
 from flowmodel import record as _record
 from flowmodel import said as _said
 from flowmodel import theatre as _theatre
 from troupe.core.events.decider import Allowed, Refusal
-from troupe.core.runs import flow, queries
+from troupe.core.runs import flow
 
 EXAMPLES = int(__import__("os").environ.get("ONE_LINE_EXAMPLES", "300"))
 MERGED_EXAMPLES = int(__import__("os").environ.get("ONE_LINE_MERGED_EXAMPLES", "120"))
@@ -191,58 +190,6 @@ def test_a_step_that_changed_nothing_below_a_reject_is_one_line() -> None:
         assert state.outcome == "rejected"
         assert [_said(view) for view in state.runs] == [(1, "none", True), (2, "rejected", True)]
         assert state.phase == "settled"
-
-
-CAPTURE_KEYS = {"diff", "sofar", "error"}
-"""What tells the projection a run's changes apart: the counts are always there with a diff."""
-
-
-@pytest.mark.parametrize(
-    ("steps", "kinds"),
-    [
-        (("writer", "idle", "reviewer"), ("work", "nothing", "work")),
-        (("writer", "undoer", "idle"), ("work", "undo", "nothing")),
-        (("idle", "writer"), ("nothing", "work")),
-    ],
-)
-def test_the_models_capture_is_what_perform_records(
-    tmp_path: Path, steps: tuple[str, ...], kinds: tuple[str, ...]
-) -> None:
-    """The model's hand-made capture (``_captured``, then ``_own`` for a middle step) against what
-    real performs record, step by step: the keys that tell changes apart agree."""
-    from flowtesting import actor, flow, run_flow
-    from run_workspaces_shared import write
-    from runtesting import INIT, OK, Harness, committed
-
-    made = Harness(committed(tmp_path))
-    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
-    actor(made, "undoer", INIT, write("src/a.txt", "one\n"), OK)
-    actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK)
-    actor(made, "idle", INIT, OK)
-    flow(made, "f", [{"actor": name} for name in steps])
-    performance = run_flow(made, "f").performance_id
-    store = made.backends().event_store(made.session())
-    runs = queries.read_runs(store)
-    real = sorted(
-        (runs[run_id] for run_id in queries.performance_runs(performance, runs)),
-        key=_step_of,
-    )
-    work = False
-    for position, (view, kind) in enumerate(zip(real, kinds, strict=True)):
-        built, last = position > 0, position == len(kinds) - 1
-        model = _captured(kind, built=built, work_before=work)
-        assert model is not None
-        if not last:
-            model = _own(model)
-        assert (view.captured or {}).keys() & CAPTURE_KEYS == model.keys() & CAPTURE_KEYS, (
-            position + 1,
-            kind,
-        )
-        work = kind == "work" or (kind == "nothing" and work)
-
-
-def _step_of(view: Any) -> int:  # noqa: ANN401
-    return flow.step_of(view)
 
 
 def _replay(prefix: list[Any], a: list[Any], b: list[Any]) -> list[tuple[bool, flow.FlowState]]:

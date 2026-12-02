@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from event_service_shared import recorded_lines
+from flowmodel import capture_disagrees
 from flowtesting import (
     FAIL,
     actor,
@@ -36,89 +37,15 @@ def repo(tmp_path: Path) -> Repo:
     return committed(tmp_path)
 
 
-# Requirement: Performing a flow runs its steps in order
-
-
-def test_a_flow_runs_each_step_in_order_as_one_performance_and_lands_the_whole_work(
-    repo: Repo,
-) -> None:
-    made = Harness(repo)
-    three_steps(made)
-    last = run_flow(made, "review", "Add the feature.")
-    performance = last.performance_id
-    runs = runs_of(made, performance)
-    assert len(runs) == 3
-    assert last.run_id == runs[-1]
-    assert last.step == 3
-    # The last gate kept the whole performance's work: every step's file is in the theatre.
-    for name, text in (("a", "writer"), ("b", "reviewer"), ("c", "tester")):
-        assert (repo.path / "src" / f"{name}.txt").read_text(encoding="utf-8") == (
-            f"from the {text}\n"
-        )
-    [(started, start), *_, (ended, end)] = events(made, performance)
-    assert started == "Performance.Started"
-    assert start["performed"] == {"kind": "flow", "name": "review"}
-    assert [s["actor"] for s in start["steps"]] == ["writer", "reviewer", "tester"]
-    assert ended == "Performance.Ended"
-    assert end["outcome"] == "completed"
-    # One Performance.Started, no matter how many steps.
-    assert [t for t, _ in events(made, performance)].count("Performance.Started") == 1
-
-
-def test_each_steps_start_names_its_place_and_actor_in_perform_updates(repo: Repo) -> None:
-    made = Harness(repo)
-    three_steps(made)
-    run_flow(made, "review")
-    [begun] = [u for u in made.updates if u.get("kind") == "performance-started"]
-    assert begun["performed"] == {"kind": "flow", "name": "review"}
-    assert begun["steps"] == 3
-    started = [(u["step"], u["actor"]) for u in made.updates if u.get("kind") == "started"]
-    assert started == [(1, "writer"), (2, "reviewer"), (3, "tester")]
+def _recorded(made: Harness, performance: str) -> list[dict[str, Any] | None]:
+    """Each step's changes as its end recorded them, in step order."""
+    return [
+        dict(events(made, run_id))["Run.Ended"].get("changes")
+        for run_id in runs_of(made, performance)
+    ]
 
 
 # Requirement: Each step works on the steps before it
-
-
-def test_a_later_step_records_what_it_was_built_on_and_its_own_diff_beside_the_sofar(
-    repo: Repo,
-) -> None:
-    made = Harness(repo)
-    three_steps(made)
-    last = run_flow(made, "review")
-    first, second, third = runs_of(made, last.performance_id)
-    [(_, started), *_] = events(made, second)
-    assert started["workspace"]["builtOn"] == first
-    [(_, started3), *_] = events(made, third)
-    assert started3["workspace"]["builtOn"] == second
-    ended = dict(events(made, second))["Run.Ended"]
-    assert "diff" in ended["changes"]
-    assert "sofar" in ended["changes"]
-    # The step before's worktree is gone once the next was made from it.
-    for run_id in (first, second, third):
-        assert not worktree_path(repo.path, run_id).exists()
-
-
-def test_a_steps_own_diff_omits_the_earlier_work_and_the_theatre_is_untouched_mid_flow(
-    repo: Repo,
-) -> None:
-    before = (repo.path / "src" / "a.txt").read_bytes()
-    made = _Watching(repo)
-    three_steps(made)
-    last = run_flow(made, "review")
-    # While each step ran, the person's files were as they were before the flow.
-    assert made.theatre == [before, before, before]
-    # Each later step's worktree holds the writer's file when its runner starts (the writer's own
-    # is read after it may have written it, so it proves nothing).
-    assert made.worktree[1:] == [b"from the writer\n", b"from the writer\n"]
-    _, second, _ = runs_of(made, last.performance_id)
-    artifacts = load_store("local", repo.path / ".troupe" / "local" / "artifacts")
-    changes = dict(events(made, second))["Run.Ended"]["changes"]
-    own = artifacts.read(changes["diff"])
-    assert b"src/b.txt" in own
-    assert b"src/a.txt" not in own
-    sofar = artifacts.read(changes["sofar"])
-    assert b"src/a.txt" in sofar
-    assert b"src/b.txt" in sofar
 
 
 def test_a_rehearsal_refused_by_the_second_step_records_nothing(repo: Repo) -> None:
@@ -139,23 +66,6 @@ def test_a_rehearsal_refused_by_the_second_step_records_nothing(repo: Repo) -> N
 # Requirement: Before the last step, approving lets the work go on
 
 
-def test_troupe_lets_each_earlier_step_through_at_once_recording_its_approval(
-    repo: Repo,
-) -> None:
-    made = Harness(repo)
-    three_steps(made)
-    last = run_flow(made, "review")
-    first, *_ = runs_of(made, last.performance_id)
-    history = events(made, first)
-    topics = [t for t, _ in history]
-    assert topics[-2:] == ["Run.Ended", "Run.ChangesApproved"]
-    approved = history[-1][1]
-    assert approved["role"] == "troupe"
-    [approval] = approved["_lineage"]["approvals"]
-    assert approval["role"] == "troupe"
-    assert approved["_lineage"]["performance"] == last.performance_id
-
-
 def test_a_step_that_changes_nothing_reaches_no_gate_and_the_next_goes_on(repo: Repo) -> None:
     made = Harness(repo)
     actor(made, "looker", INIT, OK)
@@ -165,9 +75,14 @@ def test_a_step_that_changes_nothing_reaches_no_gate_and_the_next_goes_on(repo: 
     first, _second = runs_of(made, last.performance_id)
     assert "Run.ChangesApproved" not in [t for t, _ in events(made, first)]
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "written\n"
+    # The model the store-layer tests build states with captures what this perform recorded.
+    assert not capture_disagrees(_recorded(made, last.performance_id), ("nothing", "work"))
 
 
-@pytest.mark.parametrize("approvers", [None, ["director"]], ids=["troupe first", "person first"])
+# troupe first only: with a person first, the empty middle step reaches no gate either, which is
+# the decider's (test_flow_decider_unit.py's
+# test_a_step_that_changed_nothing_reaches_no_gate_whoever_is_first); the git path is the same.
+@pytest.mark.parametrize("approvers", [None], ids=["troupe first"])
 def test_a_middle_step_that_changes_nothing_reaches_no_gate_and_the_last_step_runs(
     repo: Repo, approvers: list[str] | None
 ) -> None:
@@ -198,6 +113,8 @@ def test_a_middle_step_that_changes_nothing_reaches_no_gate_and_the_last_step_ru
     *_, (ended, end) = events(made, last.performance_id)
     assert ended == "Performance.Ended"
     assert end["outcome"] == "completed"
+    # The model the store-layer tests build states with captures what this perform recorded.
+    assert not capture_disagrees(_recorded(made, last.performance_id), ("work", "nothing", "work"))
 
 
 def test_a_person_first_between_steps_stops_the_flow_waiting_at_that_steps_gate(
@@ -256,26 +173,8 @@ def test_a_failed_step_stops_the_flow_and_ends_the_performance_failed(repo: Repo
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") != "written\n"
 
 
+# Requirement: Performing a flow runs its steps in order
 # Requirement: A step is told the performance's direction, its own, and the step before
-
-
-def test_a_step_is_told_the_direction_its_own_and_the_step_before(repo: Repo) -> None:
-    made = Harness(repo)
-    three_steps(made)
-    last = run_flow(made, "review", "Add the feature.")
-    first, second, third = runs_of(made, last.performance_id)
-    assert direction_of(made, first) == "Add the feature."
-    told = direction_of(made, second)
-    assert told.startswith("Add the feature.\n\nReview what the writer changed.")
-    assert "Step 1, writer: succeeded." in told
-    assert "Files it changed: src/a.txt." in told
-    assert "What it said last: done" in told
-    told3 = direction_of(made, third)
-    assert "Step 2, reviewer: succeeded." in told3
-    assert "1 writer, succeeded, 1 file: .troupe/performance/1-writer/" in told3
-    assert "2 reviewer, succeeded, 1 file: .troupe/performance/2-reviewer/" in told3
-
-
 # Requirement: Earlier steps' history is readable in each step's worktree
 
 
@@ -326,31 +225,128 @@ class _Watching(Recording):
     worktree: list[bytes]
 
 
-def test_each_step_can_read_the_earlier_steps_brief_diff_and_log(repo: Repo) -> None:
+# One three-step flow, performed once, read for every claim below (#587's test layers, design D5):
+# each subtest is named for the test it was, and checks what that test checked.
+
+
+def test_a_three_step_flow_performed_once(repo: Repo, subtests: pytest.Subtests) -> None:
+    before = (repo.path / "src" / "a.txt").read_bytes()
     made = _Watching(repo)
     three_steps(made)
-    run_flow(made, "review")
-    assert made.seen[0] == []
-    assert made.seen[1] == ["1-writer/brief.md", "1-writer/changes.diff", "1-writer/log.md"]
-    assert made.seen[2] == [
-        "1-writer/brief.md",
-        "1-writer/changes.diff",
-        "1-writer/log.md",
-        "2-reviewer/brief.md",
-        "2-reviewer/changes.diff",
-        "2-reviewer/log.md",
-    ]
-    assert made.brief.startswith("Step 1, writer: succeeded.")
-
-
-def test_history_files_never_reach_the_theatre_or_a_diff(repo: Repo) -> None:
-    made = Harness(repo)
-    three_steps(made)
-    last = run_flow(made, "review")
-    assert not (repo.path / ".troupe" / "performance").exists()
+    last = run_flow(made, "review", "Add the feature.")
+    performance = last.performance_id
+    runs = runs_of(made, performance)
+    first, second, third = runs
     artifacts = load_store("local", repo.path / ".troupe" / "local" / "artifacts")
-    ended = dict(events(made, last.run_id))["Run.Ended"]
-    assert b".troupe/performance" not in artifacts.read(ended["changes"]["sofar"])
+
+    with subtests.test(
+        "a flow runs each step in order as one performance and lands the whole work"
+    ):
+        assert len(runs) == 3
+        assert last.run_id == runs[-1]
+        assert last.step == 3
+        # The last gate kept the whole performance's work: every step's file is in the theatre.
+        for name, text in (("a", "writer"), ("b", "reviewer"), ("c", "tester")):
+            assert (repo.path / "src" / f"{name}.txt").read_text(encoding="utf-8") == (
+                f"from the {text}\n"
+            )
+        [(started, start), *_, (ended, end)] = events(made, performance)
+        assert started == "Performance.Started"
+        assert start["performed"] == {"kind": "flow", "name": "review"}
+        assert [s["actor"] for s in start["steps"]] == ["writer", "reviewer", "tester"]
+        assert ended == "Performance.Ended"
+        assert end["outcome"] == "completed"
+        # One Performance.Started, no matter how many steps.
+        assert [t for t, _ in events(made, performance)].count("Performance.Started") == 1
+
+    with subtests.test("each step's start names its place and actor in perform's updates"):
+        [begun] = [u for u in made.updates if u.get("kind") == "performance-started"]
+        assert begun["performed"] == {"kind": "flow", "name": "review"}
+        assert begun["steps"] == 3
+        started_at = [(u["step"], u["actor"]) for u in made.updates if u.get("kind") == "started"]
+        assert started_at == [(1, "writer"), (2, "reviewer"), (3, "tester")]
+
+    with subtests.test(
+        "a later step records what it was built on and its own diff beside the sofar"
+    ):
+        [(_, started2), *_] = events(made, second)
+        assert started2["workspace"]["builtOn"] == first
+        [(_, started3), *_] = events(made, third)
+        assert started3["workspace"]["builtOn"] == second
+        ended2 = dict(events(made, second))["Run.Ended"]
+        assert "diff" in ended2["changes"]
+        assert "sofar" in ended2["changes"]
+        # The step before's worktree is gone once the next was made from it.
+        for run_id in runs:
+            assert not worktree_path(repo.path, run_id).exists()
+
+    with subtests.test("a step's own diff omits the earlier work and the theatre is untouched"):
+        # While each step ran, the person's files were as they were before the flow.
+        assert made.theatre == [before, before, before]
+        # Each later step's worktree holds the writer's file when its runner starts.
+        assert made.worktree[1:] == [b"from the writer\n", b"from the writer\n"]
+        changes = dict(events(made, second))["Run.Ended"]["changes"]
+        own = artifacts.read(changes["diff"])
+        assert b"src/b.txt" in own
+        assert b"src/a.txt" not in own
+        sofar = artifacts.read(changes["sofar"])
+        assert b"src/a.txt" in sofar
+        assert b"src/b.txt" in sofar
+
+    with subtests.test("troupe lets each earlier step through at once, recording its approval"):
+        history = events(made, first)
+        assert [t for t, _ in history][-2:] == ["Run.Ended", "Run.ChangesApproved"]
+        approved = history[-1][1]
+        assert approved["role"] == "troupe"
+        [approval] = approved["_lineage"]["approvals"]
+        assert approval["role"] == "troupe"
+        assert approved["_lineage"]["performance"] == performance
+
+    with subtests.test("a step is told the direction, its own, and the step before"):
+        # What the text is, case by case, is unit/test_step_builders_unit.py's; this is perform
+        # handing it to each step's runner.
+        assert direction_of(made, first) == "Add the feature."
+        told = direction_of(made, second)
+        assert told.startswith("Add the feature.\n\nReview what the writer changed.")
+        assert "Step 1, writer: succeeded." in told
+        assert "Files it changed: src/a.txt." in told
+        assert "What it said last: done" in told
+        told3 = direction_of(made, third)
+        assert "Step 2, reviewer: succeeded." in told3
+        assert "1 writer, succeeded, 1 file: .troupe/performance/1-writer/" in told3
+        assert "2 reviewer, succeeded, 1 file: .troupe/performance/2-reviewer/" in told3
+
+    with subtests.test("each step can read the earlier steps' brief, diff and log"):
+        assert made.seen[0] == []
+        assert made.seen[1] == ["1-writer/brief.md", "1-writer/changes.diff", "1-writer/log.md"]
+        assert made.seen[2] == [
+            "1-writer/brief.md",
+            "1-writer/changes.diff",
+            "1-writer/log.md",
+            "2-reviewer/brief.md",
+            "2-reviewer/changes.diff",
+            "2-reviewer/log.md",
+        ]
+        assert made.brief.startswith("Step 1, writer: succeeded.")
+
+    with subtests.test("each history file holds the earlier steps' brief, diff and log"):
+        ended1 = dict(events(made, first))["Run.Ended"]
+        assert made.files["1-writer/changes.diff"] == artifacts.read(ended1["changes"]["diff"])
+        assert made.files["1-writer/brief.md"] == (
+            b"Step 1, writer: succeeded.\nFiles it changed: src/a.txt.\nWhat it said last: done\n"
+        )
+        log = made.files["1-writer/log.md"].decode("utf-8")
+        assert "init" in log
+        assert "result" in log
+
+    with subtests.test("history files never reach the theatre or a diff"):
+        assert not (repo.path / ".troupe" / "performance").exists()
+        ended3 = dict(events(made, third))["Run.Ended"]
+        assert b".troupe/performance" not in artifacts.read(ended3["changes"]["sofar"])
+
+    with subtests.test("a later step counts nothing left out for the history troupe wrote"):
+        for run_id in runs:
+            assert dict(events(made, run_id))["Run.Ended"]["changes"]["leftOut"] == 0
 
 
 def test_a_credential_an_earlier_step_printed_is_masked_in_the_history_a_later_step_reads(
@@ -369,22 +365,6 @@ def test_a_credential_an_earlier_step_printed_is_masked_in_the_history_a_later_s
     assert MARKER.encode() in joined
     for part in (key, key[:10], key[10:]):
         assert part.encode() not in joined
-
-
-def test_each_history_file_holds_the_earlier_steps_brief_diff_and_log(repo: Repo) -> None:
-    made = _Watching(repo)
-    three_steps(made)
-    last = run_flow(made, "review")
-    first, *_ = runs_of(made, last.performance_id)
-    artifacts = load_store("local", repo.path / ".troupe" / "local" / "artifacts")
-    ended = dict(events(made, first))["Run.Ended"]
-    assert made.files["1-writer/changes.diff"] == artifacts.read(ended["changes"]["diff"])
-    assert made.files["1-writer/brief.md"] == (
-        b"Step 1, writer: succeeded.\nFiles it changed: src/a.txt.\nWhat it said last: done\n"
-    )
-    log = made.files["1-writer/log.md"].decode("utf-8")
-    assert "init" in log
-    assert "result" in log
 
 
 def test_a_steps_audit_judges_only_its_own_changes(repo: Repo) -> None:
@@ -485,14 +465,6 @@ def test_a_middle_step_whose_changes_cant_be_captured_ends_the_flow_failed(repo:
     assert end["outcome"] == "failed"
 
 
-def test_a_later_step_counts_nothing_left_out_for_the_history_troupe_wrote(repo: Repo) -> None:
-    made = Harness(repo)
-    three_steps(made)
-    last = run_flow(made, "review")
-    for run_id in runs_of(made, last.performance_id):
-        assert dict(events(made, run_id))["Run.Ended"]["changes"]["leftOut"] == 0
-
-
 def test_a_step_that_changes_a_non_ascii_file_is_named_in_the_next_steps_brief(
     repo: Repo,
 ) -> None:
@@ -505,7 +477,9 @@ def test_a_step_that_changes_a_non_ascii_file_is_named_in_the_next_steps_brief(
     assert "Files it changed: src/café.txt." in direction_of(made, second)
 
 
-@pytest.mark.parametrize("third_writes", [False, True], ids=["third changes nothing", "third adds"])
+# The third adding only: one that changes nothing reaches no gate, which is gate.reaches_gate's
+# (unit/test_step_builders_unit.py); the revert's capture is the same either way.
+@pytest.mark.parametrize("third_writes", [True], ids=["third adds"])
 def test_a_step_that_undoes_the_work_so_far_hands_on_nothing_to_undo(
     repo: Repo, third_writes: bool
 ) -> None:
@@ -535,6 +509,9 @@ def test_a_step_that_undoes_the_work_so_far_hands_on_nothing_to_undo(
     else:
         assert last.changes.state == "none"
         assert not (repo.path / "src" / "c.txt").exists()
+    # The model the store-layer tests build states with captures what this perform recorded.
+    kinds = ("work", "undo", "work" if third_writes else "nothing")
+    assert not capture_disagrees(_recorded(made, last.performance_id), kinds)
 
 
 def test_a_last_step_that_undoes_the_flow_lands_nothing_and_reads_back(repo: Repo) -> None:
@@ -555,6 +532,7 @@ def test_a_last_step_that_undoes_the_flow_lands_nothing_and_reads_back(repo: Rep
     store = made.backends().event_store(made.session())
     summary = queries.summarise_performance(store, last.performance_id, repo.path)
     assert (summary.state, summary.outcome) == ("ended", "completed")
+    assert not capture_disagrees(_recorded(made, last.performance_id), ("work", "undo"))
     asyncio.run(
         queries.status(
             m.StatusRequest.from_data({"run": last.performance_id}),
@@ -565,9 +543,9 @@ def test_a_last_step_that_undoes_the_flow_lands_nothing_and_reads_back(repo: Rep
     )
 
 
-@pytest.mark.parametrize(
-    "last_changes", [False, True], ids=["last changed nothing", "last changed"]
-)
+# The last step changing too: with no own diff, the cue's counts are the work so far's, which is
+# gate.cue_changes's (unit/test_step_builders_unit.py); the conflict is the same git path.
+@pytest.mark.parametrize("last_changes", [True], ids=["last changed"])
 def test_a_conflict_at_the_last_gate_asks_director_about_the_whole_flow(
     repo: Repo, last_changes: bool
 ) -> None:

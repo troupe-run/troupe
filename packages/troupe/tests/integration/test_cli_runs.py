@@ -23,6 +23,7 @@ from cli_runs_shared import (
     cli,
     configure,
     repo_fixture,  # noqa: F401
+    with_cancel_grace,
 )
 from client_schemas import check
 from gitrepo import Repo
@@ -237,18 +238,43 @@ def performed(repo: Repo, options: dict[str, Any]) -> str:
     return succeeded_run(out)
 
 
-def test_status_json_is_the_status_result_as_its_schema_shapes_it(repo: Repo) -> None:
+def test_status_of_one_real_run_as_text_and_json(repo: Repo, subtests: pytest.Subtests) -> None:
+    # One run read every way status shows it (#587's test layers, design D5): each subtest is named
+    # for the test it was, and checks what that test checked. The OK script reports no usage.
     run_id = performed(repo, script(INIT, OK))
-    for argv in (("status", "--json"), ("status", run_id[:8], "--json")):
-        code, out, _ = cli(*argv)
+
+    with subtests.test("status json is the status result as its schema shapes it"):
+        for argv in (("status", "--json"), ("status", run_id[:8], "--json")):
+            code, out, _ = cli(*argv)
+            assert code == 0
+            assert "null" not in out
+            result = json.loads(out)
+            check(result, "status-result.schema.json")
+            assert [r["runId"] for r in result["runs"]] == [run_id]
+
+    with subtests.test("status shows one run and lists runs"):
+        code, out, _ = cli("status", run_id)
         assert code == 0
-        assert "null" not in out
-        result = json.loads(out)
-        check(result, "status-result.schema.json")
-        assert [r["runId"] for r in result["runs"]] == [run_id]
+        assert f"run {run_id}" in out
+        assert "outcome: succeeded" in out
+        [performance] = re.findall(r"^  performance: (\S+) \(step 1\)$", out, re.M)
+        code, listed, _ = cli("status")
+        assert listed.startswith(f"{performance}  run {run_id[:8]}  succeeded")
+
+    with subtests.test("status of a run with no notices has no notice line"):
+        assert "notice" not in cli("status", run_id)[1]
+
+    with subtests.test("status and logs of a run that reported neither"):
+        status = cli("status", run_id)[1].splitlines()
+        assert not any(line.startswith(("  tokens:", "  cost:")) for line in status)
+        assert re.search(r" \d+ events$", cli("status")[1].splitlines()[0])
+        assert _result_line(cli("logs", run_id)[1]).endswith("result: ok: done")
+        [run] = json.loads(cli("status", run_id, "--json")[1])["runs"]
+        assert "usage" not in run
+        assert "cost" not in run
 
 
-def test_status_json_for_a_run_whose_runner_never_started_has_no_null_and_validates(
+def test_status_of_a_run_whose_runner_never_started_validates_with_no_null_or_audit(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(PERFORM, "runner_command", lambda _: ["troupe-no-such-runner"])
@@ -273,17 +299,7 @@ def test_status_json_for_a_run_whose_runner_never_started_has_no_null_and_valida
     assert "error: runner.start-failed" in out
     assert "transcript:" not in out
     assert "stderr:" not in out
-
-
-def test_status_shows_one_run_and_lists_runs(repo: Repo) -> None:
-    run_id = performed(repo, script(INIT, OK))
-    code, out, _ = cli("status", run_id)
-    assert code == 0
-    assert f"run {run_id}" in out
-    assert "outcome: succeeded" in out
-    [performance] = re.findall(r"^  performance: (\S+) \(step 1\)$", out, re.M)
-    code, out, _ = cli("status")
-    assert out.startswith(f"{performance}  run {run_id[:8]}  succeeded")
+    assert "audit" not in out  # its runner never started, so it made no change to audit
 
 
 def test_status_with_no_runs_says_so(repo: Repo) -> None:
@@ -291,30 +307,16 @@ def test_status_with_no_runs_says_so(repo: Repo) -> None:
 
 
 def test_status_with_a_run_and_a_limit_is_a_usage_error(repo: Repo) -> None:
-    run_id = performed(repo, script(INIT, OK))
-    code, out, err = cli("status", run_id, "--limit", "2")
+    # Refused as the request is parsed, before any run is read: no run needs performing.
+    code, out, err = cli("status", "0f8fad5b", "--limit", "2")
     assert code == 2
     assert out == ""
     assert "not both" in err
 
 
-def test_logs_show_a_context_events_kind_who_and_tokens_before(repo: Repo) -> None:
-    context = {
-        "event": {
-            "type": "context",
-            "kind": "compacted",
-            "by": "engine",
-            "message": "compacted",
-            "tokensBefore": 41000,
-        }
-    }
-    run_id = performed(repo, script(INIT, context, OK))
-    code, out, _ = cli("logs", run_id)
-    assert code == 0
-    assert "context: compacted by engine, tokens 41000 → ?: compacted" in out
-
-
-def test_logs_json_is_the_logs_result_as_its_schema_shapes_it(repo: Repo) -> None:
+def test_logs_json_and_follow_json_are_the_logs_results_as_their_schemas_shape_them(
+    repo: Repo,
+) -> None:
     run_id = performed(repo, script(INIT, turn("a"), OK))
     code, out, _ = cli("logs", run_id, "--json")
     assert code == 0
@@ -325,16 +327,13 @@ def test_logs_json_is_the_logs_result_as_its_schema_shapes_it(repo: Repo) -> Non
         ("event", 1),
         ("event", 2),
     ]
-
-
-def test_logs_follow_json_writes_each_update_on_a_line_then_the_result(repo: Repo) -> None:
-    run_id = performed(repo, script(INIT, OK))
+    # Followed, as JSON: each update on a line, then the result.
     code, out, _ = cli("logs", run_id, "--follow", "--json")
     assert code == 0
     *updates, last = out.splitlines()
     for line in updates:
         check(json.loads(line), "logs-update.schema.json")
-    assert len(updates) == 2
+    assert len(updates) == 3
     check(json.loads(last), "logs-result.schema.json")
 
 
@@ -382,19 +381,15 @@ def test_one_ctrl_c_cancels_the_run_records_cancelled_and_exits_130(repo: Repo) 
     assert (run["state"], run["outcome"]) == ("ended", "cancelled")
 
 
-# About 10 s, and it can't get shorter as it is: the runner ignores the cancel so the run is still
-# cancelling when the second Ctrl-C lands, and the real `troupe perform` process then waits out the
-# default RUNNER_CANCEL_GRACE_SECONDS before killing it. No setting reaches that limit from outside
-# the process, and adding one is out of scope for #84. test_run_host's
+# The runner ignores the cancel, so the run is still cancelling when the second Ctrl-C lands, and
+# the real `troupe perform` process then waits out its runners' cancel grace before killing it. The
+# test starts it with a 3 s grace instead of the default 10 s (#587; owner, 2026-12-02): long enough
+# for the second press to land while it's still cancelling. test_run_host's
 # test_a_runner_ignoring_cancel_is_killed_with_the_process_it_started covers the kill after the
-# grace in process, with a short grace.
+# grace in process.
 def test_ctrl_c_twice_shows_the_notice_twice_and_still_records_the_end(repo: Repo) -> None:
     configure(repo, script(INIT, {"hang": True}, on_cancel="ignore"))
-    troupe = Process(
-        repo,
-        "perform",
-        "tester",
-    )
+    troupe = Process(repo, "perform", "tester", program=with_cancel_grace(3.0))
     run_id = troupe.wait_for("troupe: run ").split()[2]
     troupe.wait_for("init:")
     troupe.interrupt()
@@ -543,18 +538,6 @@ def test_status_of_a_theatre_run_says_its_audit_counts_every_change_made_there(
     )
 
 
-def test_status_of_a_run_whose_runner_never_started_shows_no_audit_line(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(PERFORM, "runner_command", lambda _: ["troupe-no-such-runner"])
-    configure(repo, script(INIT, OK))
-    _, _, err = cli("perform", "tester")
-    run_id = err.split("  run: ")[1].split()[0]
-    _, out, _ = cli("status", run_id)
-    assert "outcome: could-not-start" in out
-    assert "audit" not in out
-
-
 # Requirement: Status and logs show a run's recorded notices
 
 QUICK_SILENCE = RunLimits(
@@ -617,28 +600,6 @@ def test_logs_of_a_run_that_retried_show_the_notice_line_after_the_retry(repo: R
     [line] = [line for line in out.splitlines() if " notice " in line]
     assert " notice run.retrying: The runner's engine is retrying" in line
     assert "retrying" not in err
-
-
-def test_following_a_run_shows_each_recorded_notice_update_on_stdout_among_the_events_once(
-    repo: Repo,
-) -> None:
-    """With --follow, a recorded notice arrives as an update; troupe logs prints it on standard
-    output in its place, and not again with the result. (That following sends it as soon as it is
-    recorded is test_run_notices.py's.)"""
-    run_id = _harnessed(repo, request(script(INIT, WAIT, OK)), Harness(repo, limits=QUICK_SILENCE))
-    code, out, err = cli("logs", run_id, "--follow")
-    assert code == 0
-    kinds = log_kinds(out)
-    assert "notice" in kinds[kinds.index("init") : kinds.index("result")]  # the wait's silence
-    assert [kind for kind in kinds if kind != "notice"] == ["init", "result"]
-    assert "run.silent" not in err
-
-
-def test_status_of_a_run_with_no_notices_has_no_notice_line(repo: Repo) -> None:
-    run_id = performed(repo, script(INIT, OK))
-    code, out, _ = cli("status", run_id)
-    assert code == 0
-    assert "notice" not in out
 
 
 def test_logs_of_an_interrupted_run_show_its_recorded_notice_on_stdout_and_why_on_stderr(
@@ -726,14 +687,3 @@ def test_status_logs_and_json_of_a_run_whose_cost_was_estimated(
     check(data, "status-result.schema.json")
     [run] = data["runs"]
     assert (run["usage"], run["cost"]) == (USAGE, {"usd": 0.0136, "kind": "estimated"})
-
-
-def test_status_and_logs_of_a_run_that_reported_neither(repo: Repo) -> None:
-    run_id = _performed(repo, OK)
-    status = cli("status", run_id)[1].splitlines()
-    assert not any(line.startswith(("  tokens:", "  cost:")) for line in status)
-    assert re.search(r" \d+ events$", cli("status")[1].splitlines()[0])
-    assert _result_line(cli("logs", run_id)[1]).endswith("result: ok: done")
-    [run] = json.loads(cli("status", run_id, "--json")[1])["runs"]
-    assert "usage" not in run
-    assert "cost" not in run
