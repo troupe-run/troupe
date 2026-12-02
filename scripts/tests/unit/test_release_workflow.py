@@ -6,7 +6,7 @@ import json
 from typing import Any
 
 import yaml
-from conftest import REPO
+from conftest import LOWEST, REPO
 
 import guard
 import pin_bundle
@@ -118,7 +118,7 @@ def test_the_tag_check_pipes_every_tag_ref_into_the_script() -> None:
     command = " ".join(check["run"].split())
     assert (
         'gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags" --jq '
-        "'.[].ref' | uv run --no-config --no-project --python 3.14 scripts/release_tags.py"
+        f"'.[].ref' | uv run --no-config --no-project --python {LOWEST} scripts/release_tags.py"
     ) in command
     assert "set -o pipefail" in check["run"]
 
@@ -156,6 +156,6 @@ def test_the_notes_check_pipes_every_release_into_the_script() -> None:
     assert (
         'gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '
         "'.[] | [.tag_name, .body, .draft] | @json' | uv run --no-config --no-project "
-        "--python 3.14 scripts/release_notes.py"
+        f"--python {LOWEST} scripts/release_notes.py"
     ) in command
     assert "set -o pipefail" in check["run"]
