@@ -1,6 +1,6 @@
 """Decide which revisions CI's `changes` job diffs (spec: quality-check; ci-check-scope D1).
 
-Usage: python3 scripts/check_range.py ACTION BEFORE BASE HEAD CHECK_RUNS
+Usage: uv run scripts/check_range.py ACTION BEFORE BASE HEAD CHECK_RUNS
 
 ACTION is the pull_request event's action, BEFORE the previous head's sha (empty when the event
 has none), BASE and HEAD the pull request's shas, and CHECK_RUNS the path of the check-runs API's
@@ -17,7 +17,7 @@ draft's is skipped: it must never be what lets a push be narrowed.
 
 A malformed input is refused, naming it, and exits 1, so the legs run the full check.
 
-Standard library only: it runs with the runner's python3, before anything is installed.
+Standard library only: CI runs it with `uv run --no-config --no-project`, which installs nothing.
 """
 
 import json

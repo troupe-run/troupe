@@ -1,6 +1,6 @@
 """Judge CI's check legs for the one required `check` (spec: quality-check; ci-check-scope D3).
 
-Usage: python3 scripts/check_result.py LEGS CHANGES SCOPE
+Usage: uv run scripts/check_result.py LEGS CHANGES SCOPE
 
 LEGS is the matrix job's result, CHANGES the `changes` job's result, and SCOPE its `scope` answer
 (empty when it gave none). GitHub reports a skipped matrix job under its unexpanded name, so the
@@ -8,7 +8,7 @@ legs can't be required themselves: this passes when every leg passed, or when th
 because `changes` answered that nothing needs checking (only skipped paths changed, or on a push to
 main, the merge queue passed the commit: ci-once-per-commit design D1), and fails on anything else.
 
-Standard library only: it runs with the runner's python3, before anything is installed.
+Standard library only: CI runs it with `uv run --no-config --no-project`, which installs nothing.
 """
 
 import sys

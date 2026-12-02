@@ -5,7 +5,7 @@
 release-missing-components design D1, D2).
 
 Usage: gh api --paginate repos/<owner>/<repo>/git/matching-refs/tags --jq '.[].ref' \\
-           | python3 scripts/release_tags.py [--root DIR]
+           | uv run scripts/release_tags.py [--root DIR]
 
 The release workflow runs this after release-please on every push to main. The manifest moves only
 through a merged release pull request, so each version in it, other than an unreleased 0.0.0, should

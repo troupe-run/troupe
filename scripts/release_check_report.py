@@ -1,6 +1,6 @@
 """The Bug a failed release install check opens (spec: installation; install-from-tag design D6).
 
-Usage: python3 scripts/release_check_report.py JOBS TAG RUN_URL RELEASE_URL
+Usage: uv run scripts/release_check_report.py JOBS TAG RUN_URL RELEASE_URL
 
 JOBS is `gh run view <run> --json jobs` for the release install check's run. When any of its
 install legs failed, this prints the issue to open as JSON (title, body and type), for
@@ -8,8 +8,8 @@ install legs failed, this prints the issue to open as JSON (title, body and type
 opened. A tag is never moved or deleted, so the issue is where a broken release is tracked, and the
 fix is the next patch release.
 
-Standard library only, like check_result.py: the workflow's report job runs it with `python3`,
-before anything is installed.
+Standard library only, like check_result.py: the workflow's report job runs it with
+`uv run --no-config --no-project`, which installs nothing.
 """
 
 import json
@@ -88,7 +88,7 @@ def issue(failed: Sequence[Failed], tag: str, run_url: str, release_url: str) ->
 def main(argv: Sequence[str]) -> int:
     if len(argv) != 4:
         print(
-            "usage: python3 scripts/release_check_report.py JOBS TAG RUN_URL RELEASE_URL",
+            "usage: uv run scripts/release_check_report.py JOBS TAG RUN_URL RELEASE_URL",
             file=sys.stderr,
         )
         return 2
