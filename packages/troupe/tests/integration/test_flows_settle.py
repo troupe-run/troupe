@@ -333,11 +333,9 @@ def test_a_step_that_cant_be_built_leaves_the_work_so_far_to_settle_whole(
 
 # accept only: a discard of a flow gone on is the matrix's (its end-to-end "gone on" state), and
 # the outcome each command ends it with is the decider's (#587).
-@pytest.mark.parametrize("command", ["accept"])
-def test_a_carried_on_flow_that_fails_before_its_next_step_starts_is_settled_whole(
-    repo: Repo, command: str, monkeypatch: pytest.MonkeyPatch
+def test_a_carried_on_flow_that_fails_before_its_next_step_starts_is_accepted_whole(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    before = (repo.path / "src" / "a.txt").read_bytes()
     made = Harness(repo)
     waiting = _waiting_at_writer(made)
     perform_module = importlib.import_module("troupe.core.runs.perform")
@@ -353,20 +351,14 @@ def test_a_carried_on_flow_that_fails_before_its_next_step_starts_is_settled_who
     monkeypatch.undo()
     assert [t for t, _ in events(made, waiting.run_id)][-1] == "Run.ChangesApproved"
     assert runs_of(made, waiting.performance_id) == [waiting.run_id]
-    if command == "accept":
-        result = _settle(
-            made, changes.accept, m.AcceptRequest.from_data({"run": waiting.performance_id})
-        )
-        assert result.files == ["src/a.txt"]
-        assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "from the writer\n"
-        outcome = "completed"
-    else:
-        _settle(made, changes.discard, m.DiscardRequest.from_data({"run": waiting.performance_id}))
-        assert (repo.path / "src" / "a.txt").read_bytes() == before
-        outcome = "rejected"
+    result = _settle(
+        made, changes.accept, m.AcceptRequest.from_data({"run": waiting.performance_id})
+    )
+    assert result.files == ["src/a.txt"]
+    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "from the writer\n"
     assert not worktree_path(repo.path, waiting.run_id).exists()
     *_, (ended, end) = events(made, waiting.performance_id)
-    assert (ended, end["outcome"]) == ("Performance.Ended", outcome)
+    assert (ended, end["outcome"]) == ("Performance.Ended", "completed")
 
 
 @pytest.mark.parametrize("command", ["accept", "discard"])
