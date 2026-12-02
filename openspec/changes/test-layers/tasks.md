@@ -28,38 +28,39 @@ PR body. A full check runs only when the orchestrator agrees.
   discard, interrupted discard ending the performance rejected), fold diff/lineage/status into the accept anchor and
   the could-not-start discard into run_workspaces' shared-state test, and drop the eight the Theatre already holds,
   adding any assertion a keeper lacks; verify both files pass.
-- [ ] 2.4 Add `flowmodel.py` (D2) from the one-line property's model, with builders for the flows states (waiting,
+- [x] 2.4 Add `flowmodel.py` (D2) from the one-line property's model, with builders for the flows states (waiting,
   failed, stopped, gone on, pending after the last step, settled, not home, driven, went-on, split by merge); move the
   property test onto it and verify it passes unchanged in behaviour.
-- [ ] 2.5 Move flows_settle's refusals and reads to P or S as the audit lists (settled-whole naming a run, both
+- [x] 2.5 Move flows_settle's refusals and reads to P or S as the audit lists (settled-whole naming a run, both
   commands and runs; not ended; no-change middle; settled landed; walk over a settled run; pulled mid flow; approval
-  pulled; failed-to-record then pulled; found elsewhere inside the claim; corrupted went-on; late second approve;
-  approve cancelled after a reject; Ctrl-C in approve before and after the approval; answering a stopped flow), fold
-  the config-at-start claim into approve's anchor and the batch claim into the kept discard, drop the duplicates
-  naming keepers; verify `test_flows_settle.py` and the unit files pass.
-- [ ] 2.6 Move flows_home's outside-home refusals (all five commands), settle field, settled split refusals, open
+  pulled; found elsewhere inside the claim; corrupted went-on; answering a stopped flow), fold the config-at-start
+  claim into approve's anchor and the batch claim into the kept discard, drop the duplicates naming keepers; verify
+  `test_flows_settle.py` and the unit files pass. The five that run approve (failed-to-record then pulled, late
+  second approve, approve cancelled after a reject, Ctrl-C in approve before and after the approval) stay end to
+  end: approve reads the config recorded at the flow's start, which the model doesn't record (measurements.md).
+- [x] 2.6 Move flows_home's outside-home refusals (all five commands), settle field, settled split refusals, open
   split, waiting outside home, the split discard's lines and the later gate on one branch to S; fold "never stops
   anything else" into the kept real split; rename the overclaiming "pending after its last step" test to what it
   builds; verify the file passes.
-- [ ] 2.7 Move flows_races' held-lease refusals (ended performance with a held lease, a settle that raced approve's
-  start, a lease locked by an ended holder, a second approve with a held lease, approve while driven pinning one
-  code) to S, drop `[discard]` between steps, fold the finished perform's pid check into a kept full flow, and patch
-  `CLAIM_WAIT_SECONDS` where the wait isn't the claim (D6); verify the file passes.
-- [ ] 2.8 Move flows_reading's status and logs reads (one parametrized status test over waiting, failed, completed;
-  status of a performance and of one step; logs in step order; status limit counts performances; the stranded diff)
-  to S, drop the no-cue approve as covered; verify the file passes.
-- [ ] 2.9 Planted wrong decisions (D1) for the Theatre and the flows S tests: a settled check skipped, a home check
+- [x] 2.7 Move flows_races' held-lease refusals (ended performance with a held lease, a settle that raced approve's
+  start, a lease locked by an ended holder) to S, drop `[discard]` between steps, fold the finished perform's pid check into a kept full flow, and patch
+  `CLAIM_WAIT_SECONDS` where the wait isn't the claim (D6); verify the file passes. The second approve with a held
+  lease (its wait is the claim) and approve while driven run approve, so stay end to end as in 2.5.
+- [x] 2.8 Move flows_reading's status reads (one parametrized status test over waiting, failed, completed; status
+  of a performance and of one step; status limit counts performances; the stranded diff) to S, drop the no-cue
+  approve as covered; verify the file passes. Logs in step order stays end to end: the model records no log reports.
+- [x] 2.9 Planted wrong decisions (D1) for the Theatre and the flows S tests: a settled check skipped, a home check
   skipped, a held lease ignored, status limit counting runs; each makes the moved check fail; verify they pass.
 
 ## 3. The flows matrix at the store layer
 
-- [ ] 3.1 `unit/test_flows_matrix_unit.py`: every matrix state built with `flowmodel`, each checked for phase,
+- [x] 3.1 `unit/test_flows_matrix_unit.py`: every matrix state built with `flowmodel`, each checked for phase,
   follow-every-suggestion, settle field vs the decider, cues approvable, and open outside its home (D4); verify all
   states pass.
-- [ ] 3.2 Keep about 8 states end to end in `test_flows_matrix.py` for the handlers' rehearsals, the fingerprint and
+- [x] 3.2 Keep about 8 states end to end (10 kept) in `test_flows_matrix.py` for the handlers' rehearsals, the fingerprint and
   the one real follow-up; move the single matrix tests the audit lists to S; verify the file passes and lists which
   states keep the git-side refusals.
-- [ ] 3.3 Planted wrong decisions: `flow.decide` allowing a refused command, the summary's settle field disagreeing
+- [x] 3.3 Planted wrong decisions: `flow.decide` allowing a refused command, the summary's settle field disagreeing
   with the decider, a cue the decider refuses; each makes the unit matrix fail; verify they pass.
 
 ## 4. Shared performs
@@ -108,6 +109,19 @@ PR body. A full check runs only when the orchestrator agrees.
 - [ ] 8.1 With the orchestrator's agreement, run the full check once; verify it passes and record its time and each
   moved file's worker-seconds against the audit's costs in `measurements.md`.
 
+## 9. Measure against #587's targets, then lower the timeouts
+
+Moved here from #587's tasks 4 and 5 (orchestrator, 2026-12-02): #605 lands as "Part of #587", and this change
+closes it.
+
+- [ ] 9.1 With the orchestrator's agreement, run the full check on the owner's Mac at normal load and record its time
+  against the target (under 450 s); read the Windows CI legs' check-step times on the PR against theirs (comfortably
+  under 30 min). If either misses after all the moves, send the numbers to the orchestrator before lowering anything.
+- [ ] 9.2 Bring ci.yml's check-legs timeout down to fit the measured times with headroom, with a comment citing
+  #587; verify the workflow still parses (`actionlint` or the guard's workflow check).
+- [ ] 9.3 Name the new `CHECK_TIMEOUT_SECONDS` value (delivered from troupe-run/infrastructure) for an
+  infrastructure follow-up, through the orchestrator.
+
 ## Workflow follow-up
 
-- Open the draft PR "Part of #587" with the measurements table; act on Claude's review; archive before merging.
+- Open the draft PR "Closes #587" with the measurements table; act on Claude's review; archive before merging.

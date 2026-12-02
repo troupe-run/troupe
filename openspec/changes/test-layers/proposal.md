@@ -48,8 +48,13 @@ Also agreed by the owner:
   (4–6 examples).
 - **Docs walkthroughs** keep running every line, for every runner.
 
+Last, as #587's own final part (moved here from #587's tasks 4 and 5, orchestrator 2026-12-02): measure the full
+check locally (under 450 s) and Windows CI (comfortably under 30 min) once the moves are in, then bring ci.yml's
+check-legs timeout down to fit, with a comment citing #587, and name the new `CHECK_TIMEOUT_SECONDS` for an
+infrastructure follow-up. If the targets aren't met, the numbers go to the owner before anything is lowered.
+
 Out of scope: the per-process plugin lookup (#607), git_state_cache's oracle trim and racy-window split, and the
-Windows worker count (#605). This change is part of #587; the #605 work closes it.
+Windows worker count (#605, part of #587). This change closes #587.
 
 ## Capabilities
 
@@ -64,6 +69,6 @@ None. Only tests change; no behaviour does (`skip_specs: true`).
 ## Impact
 
 Tests under `packages/troupe/tests/`, `packages/troupe-vcs-git/tests/` and `plugins/runner-anthropic/tests/`, and
-helpers beside them. No production code or setting changes. The audit estimates about 1,000 worker-seconds saved of
+helpers beside them, and `.github/workflows/ci.yml`'s check-legs timeout. No production code or setting changes. The audit estimates about 1,000 worker-seconds saved of
 the 15 costliest files' ~1,715; each move's saving is measured before and after (worker-seconds and git processes)
 and reported in the pull request.
