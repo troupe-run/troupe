@@ -103,7 +103,7 @@ PR body. A full check runs only when the orchestrator agrees.
 ## 7. git_state_cache's machines
 
 - [x] 7.1 Fold the four StatsOnly machines into one that draws its layout in `initialize`, 6 examples (D9); verify
-  it passes and every layout appears in its runs (a test asserting the drawn layouts are the four).
+  it passes, and that the layouts it draws from are the four (which ones a run draws is hypothesis's choice).
 
 ## 8. Integration
 

@@ -368,8 +368,9 @@ TestMovesStatsOnly = STATS_ONLY.TestCase
 TestMovesReftableReflogsOffAsShipped = _moves("AsShipped", (LAYOUTS[3],), time.time_ns, 4).TestCase
 
 
-def test_the_stats_only_machine_draws_from_every_layout() -> None:
-    # What the four machines it replaced each held one of (ref storage x reflogs).
+def test_the_stats_only_machine_can_draw_every_layout() -> None:
+    # The layouts its first rule samples from: the four machines it replaced each held one (ref
+    # storage x reflogs). Which ones a run draws is hypothesis's choice.
     assert STATS_ONLY.layouts == tuple(LAYOUTS)
     assert len(LAYOUTS) == 4
 
