@@ -14,7 +14,8 @@ context: |
   Build for the current stage in a way that is easy to change.
 
   Fixed constraints:
-  - Python: the current CPython release and the one before it (contributing/releasing.md), managed with uv. Linux, macOS and Windows, all supported from the first commit and required in CI.
+  - Python: the current CPython release and the one before it (contributing/releasing.md), managed with uv. Linux,
+    macOS and Windows, all supported from the first commit and required in CI.
     Keep OS-specific behaviour (paths, file locking, atomic replace, processes and signals, daemon IPC, file
     watching) behind one named seam, and choose mechanisms that work on all three rather than adapting later.
   - Pure event sourcing and CQRS, configuration included. Events come first; files are projections.
