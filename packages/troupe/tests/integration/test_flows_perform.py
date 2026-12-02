@@ -82,19 +82,15 @@ def test_a_step_that_changes_nothing_reaches_no_gate_and_the_next_goes_on(repo: 
 # troupe first only: with a person first, the empty middle step reaches no gate either, which is
 # the decider's (test_flow_decider_unit.py's
 # test_a_step_that_changed_nothing_reaches_no_gate_whoever_is_first); the git path is the same.
-@pytest.mark.parametrize("approvers", [None], ids=["troupe first"])
 def test_a_middle_step_that_changes_nothing_reaches_no_gate_and_the_last_step_runs(
-    repo: Repo, approvers: list[str] | None
+    repo: Repo,
 ) -> None:
     before = (repo.path / "src" / "a.txt").read_bytes()
     made = _Watching(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     actor(made, "looker", INIT, OK)
     actor(made, "tester", INIT, write("src/c.txt", "tested\n"), OK)
-    looker: dict[str, Any] = {"actor": "looker"}
-    if approvers is not None:
-        looker["approvers"] = approvers
-    flow(made, "look", [{"actor": "writer"}, looker, {"actor": "tester"}])
+    flow(made, "look", [{"actor": "writer"}, {"actor": "looker"}, {"actor": "tester"}])
     last = run_flow(made, "look")
     _, middle, third = runs_of(made, last.performance_id)
     assert last.run_id == third
@@ -479,16 +475,12 @@ def test_a_step_that_changes_a_non_ascii_file_is_named_in_the_next_steps_brief(
 
 # The third adding only: one that changes nothing reaches no gate, which is gate.reaches_gate's
 # (unit/test_step_builders_unit.py); the revert's capture is the same either way.
-@pytest.mark.parametrize("third_writes", [True], ids=["third adds"])
-def test_a_step_that_undoes_the_work_so_far_hands_on_nothing_to_undo(
-    repo: Repo, third_writes: bool
-) -> None:
+def test_a_step_that_undoes_the_work_so_far_hands_on_nothing_to_undo(repo: Repo) -> None:
     before = (repo.path / "src" / "a.txt").read_bytes()
     made = Harness(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     actor(made, "reverter", INIT, write("src/a.txt", before.decode("utf-8")), OK)
-    third = [write("src/c.txt", "third\n")] if third_writes else []
-    actor(made, "third", INIT, *third, OK)
+    actor(made, "third", INIT, write("src/c.txt", "third\n"), OK)
     flow(made, "undo", [{"actor": "writer"}, {"actor": "reverter"}, {"actor": "third"}])
     last = run_flow(made, "undo")
     _, middle, final = runs_of(made, last.performance_id)
@@ -503,14 +495,10 @@ def test_a_step_that_undoes_the_work_so_far_hands_on_nothing_to_undo(
     assert ended == "Performance.Ended"
     assert end["outcome"] == "completed"
     assert last.changes is not None
-    if third_writes:
-        assert last.changes.state == "accepted"
-        assert (repo.path / "src" / "c.txt").read_text(encoding="utf-8") == "third\n"
-    else:
-        assert last.changes.state == "none"
-        assert not (repo.path / "src" / "c.txt").exists()
+    assert last.changes.state == "accepted"
+    assert (repo.path / "src" / "c.txt").read_text(encoding="utf-8") == "third\n"
     # The model the store-layer tests build states with captures what this perform recorded.
-    kinds = ("work", "undo", "work" if third_writes else "nothing")
+    kinds = ("work", "undo", "work")
     assert not capture_disagrees(_recorded(made, last.performance_id), kinds)
 
 
@@ -545,16 +533,12 @@ def test_a_last_step_that_undoes_the_flow_lands_nothing_and_reads_back(repo: Rep
 
 # The last step changing too: with no own diff, the cue's counts are the work so far's, which is
 # gate.cue_changes's (unit/test_step_builders_unit.py); the conflict is the same git path.
-@pytest.mark.parametrize("last_changes", [True], ids=["last changed"])
-def test_a_conflict_at_the_last_gate_asks_director_about_the_whole_flow(
-    repo: Repo, last_changes: bool
-) -> None:
+def test_a_conflict_at_the_last_gate_asks_director_about_the_whole_flow(repo: Repo) -> None:
     # The person edits src/a.txt while the last step runs, so troupe's keep of the work so far
     # conflicts and passes to director (#553 deep review F1).
     made = Recording(repo)
     actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK)
-    own = [write("src/c.txt", "from the tester\n")] if last_changes else []
-    actor(made, "tester", INIT, *own, OK)
+    actor(made, "tester", INIT, write("src/c.txt", "from the tester\n"), OK)
     flow(made, "review", [{"actor": "writer"}, {"actor": "tester"}])
     count = {"n": 0}
 
@@ -574,6 +558,4 @@ def test_a_conflict_at_the_last_gate_asks_director_about_the_whole_flow(
     sofar = dict(events(made, last.run_id))["Run.Ended"]["changes"]["sofar"]
     assert brief["diff"] == sofar
     # Its counts are the whole flow's: the writer's modified file, and the tester's added one.
-    assert (brief["added"], brief["modified"], brief["deleted"]) == (
-        (1, 1, 0) if last_changes else (0, 1, 0)
-    )
+    assert (brief["added"], brief["modified"], brief["deleted"]) == (1, 1, 0)

@@ -139,8 +139,7 @@ worktree stays end to end.
   following a run's notices (`test_cli_queries_unit.py::test_followed_entries_are_shown_as_they_come_and_not_again`).
   The double Ctrl-C test starts troupe with a 3 s cancel grace (`cli_runs_shared.with_cancel_grace`), which refuses to
   start if the limits were read before the grace was set.
-- Not done here, left for a follow-up if the targets need them: run_workspaces' writing-run and shared-state folds,
-  and cli_runs' rendering-only moves to the unit render tests.
+- The writing-run fold and cli_runs' rendering-only moves came after, in section 4b.
 
 ## 5. The Anthropic runner in process
 
