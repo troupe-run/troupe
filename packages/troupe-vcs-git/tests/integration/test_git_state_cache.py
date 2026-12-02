@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from hypothesis import HealthCheck, settings
 from hypothesis import strategies as st
-from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
+from hypothesis.stateful import RuleBasedStateMachine, initialize, invariant, rule
 
 import gitrepo
 from gitrepo import AUTHOR, Repo, past_the_racy_window
@@ -246,20 +246,25 @@ def test_every_move_of_the_branch_or_head_changes_the_token_and_the_answers_foll
 
 
 class Moves(RuleBasedStateMachine):
-    """Random moves of the branch and HEAD, checked against a fresh adapter after each one."""
+    """Random moves of the branch and HEAD, checked against a fresh adapter after each one, in a
+    repository of one of ``layouts``, drawn for each example."""
 
-    layout = LAYOUTS[0]
+    layouts: tuple[Layout, ...] = tuple(LAYOUTS)
     now: Callable[[], int] = staticmethod(time.time_ns)
 
     def __init__(self) -> None:
         super().__init__()
         self.root = Path(tempfile.mkdtemp())
-        self.repo = make_layout_repo(self.root, self.layout)
         self.branches = ["main", "other", "feature"]
         self.linked = self.root / "linked"
+        self.renames = 0
+
+    @initialize(data=st.data())
+    def make_the_repository(self, data: st.DataObject) -> None:
+        self.layout = data.draw(st.sampled_from(type(self).layouts), label="layout")
+        self.repo = make_layout_repo(self.root, self.layout)
         self.repo.git("worktree", "add", "-q", "--detach", str(self.linked))
         self.cached = GitAdapter(self.repo.path, source=self.repo.env, now=type(self).now)
-        self.renames = 0
 
     def teardown(self) -> None:
         shutil.rmtree(self.root, ignore_errors=True)
@@ -338,12 +343,14 @@ class Moves(RuleBasedStateMachine):
         assert (self.cached.branch(), self.cached.head()) == gits_answers(self.repo)
 
 
-def _moves(layout: Layout, now: Callable[[], int]) -> type[Moves]:
+def _moves(
+    name: str, layouts: tuple[Layout, ...], now: Callable[[], int], examples: int
+) -> type[Moves]:
     machine: type[Moves] = type(
-        f"Moves_{layout.id}", (Moves,), {"layout": layout, "now": staticmethod(now)}
+        f"Moves_{name}", (Moves,), {"layouts": layouts, "now": staticmethod(now)}
     )
     machine.TestCase.settings = settings(
-        max_examples=4,
+        max_examples=examples,
         stateful_step_count=10,
         deadline=None,
         suppress_health_check=[HealthCheck.too_slow],
@@ -351,14 +358,20 @@ def _moves(layout: Layout, now: Callable[[], int]) -> type[Moves]:
     return machine
 
 
-# Past the racy window, the stats alone must catch every move, in every layout. Once more with the
-# real clock and the default windows, the configuration troupe ships, in the layout git's files
+# Past the racy window, the stats alone must catch every move, in every layout: one machine that
+# draws its layout per example (owner, 2026-12-02: fold the four into one; fewer examples per
+# layout in a run, every layout reachable, and runs share the example database). Once more with
+# the real clock and the default windows, the configuration troupe ships, in the layout git's files
 # reveal least about (reftable, no reflogs).
-TestMovesFilesReflogsOnStatsOnly = _moves(LAYOUTS[0], past_the_racy_window).TestCase
-TestMovesFilesReflogsOffStatsOnly = _moves(LAYOUTS[1], past_the_racy_window).TestCase
-TestMovesReftableReflogsOnStatsOnly = _moves(LAYOUTS[2], past_the_racy_window).TestCase
-TestMovesReftableReflogsOffStatsOnly = _moves(LAYOUTS[3], past_the_racy_window).TestCase
-TestMovesReftableReflogsOffAsShipped = _moves(LAYOUTS[3], time.time_ns).TestCase
+STATS_ONLY = _moves("StatsOnly", tuple(LAYOUTS), past_the_racy_window, 6)
+TestMovesStatsOnly = STATS_ONLY.TestCase
+TestMovesReftableReflogsOffAsShipped = _moves("AsShipped", (LAYOUTS[3],), time.time_ns, 4).TestCase
+
+
+def test_the_stats_only_machine_draws_from_every_layout() -> None:
+    # What the four machines it replaced each held one of (ref storage x reflogs).
+    assert STATS_ONLY.layouts == tuple(LAYOUTS)
+    assert len(LAYOUTS) == 4
 
 
 # The racy window (design D4). The clock is set relative to the newest file in the git directory,
