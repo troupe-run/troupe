@@ -132,3 +132,23 @@ def test_file_states_at_a_commit_are_refused_with_no_history(tmp_path: Path) -> 
     with pytest.raises(TroupeError) as caught:
         load_vcs("files", tmp_path).file_states(tmp_path, at="abc")
     assert caught.value.code == "vcs.worktrees-unsupported"
+
+
+def test_a_file_states_reader_reads_what_file_states_reads_each_time_its_called(
+    tmp_path: Path,
+) -> None:
+    # git-once-per-command design D4: the reader a run's audit reads its start and end from.
+    vcs = load_vcs("files", tmp_path)
+    _write(tmp_path, "a.txt", b"one\n")
+    read = vcs.file_states_in(tmp_path)
+    start = read()
+    assert start == vcs.file_states(tmp_path)
+    _write(tmp_path, "a.txt", b"two\n")
+    _write(tmp_path, "b.txt", b"bee\n")
+    end = read()
+    assert end == vcs.file_states(tmp_path)
+    assert end["a.txt"] != start["a.txt"]
+    assert sorted(end) == ["a.txt", "b.txt"]
+    with pytest.raises(TroupeError) as caught:
+        read("abc")
+    assert caught.value.code == "vcs.worktrees-unsupported"
