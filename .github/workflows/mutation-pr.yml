@@ -151,7 +151,7 @@ jobs:
             # The memory peaks, from the uploaded file: an OOM kill of the run took a summary the run
             # printed itself down with it (#371; dry run 44673717060).
             if [[ -n "${PEAKS:-}" && -s "$PEAKS" ]]; then
-              python3 "$MUTATION_SCRIPTS/mutation_run.py" peaks "$PEAKS" || true
+              uv run --no-config --no-project --python 3.14 "$MUTATION_SCRIPTS/mutation_run.py" peaks "$PEAKS" || true
             fi
           }
           sample_resources &
@@ -196,7 +196,7 @@ jobs:
           }
           # containment: end
           if [[ -f package-lock.json ]]; then
-            run_contained python3 scripts/mutation_pr.py run "$BASE" "$HEAD" out/pr-report.json
+            run_contained uv run --no-config --no-project --python 3.14 scripts/mutation_pr.py run "$BASE" "$HEAD" out/pr-report.json
           else
             run_contained uv run --no-sync python scripts/mutation_pr.py run "$BASE" "$HEAD" out/pr-report.json
           fi
@@ -232,6 +232,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
+      # uv, to run the report's script on the supported Python (spec: python-pin).
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pr-report
@@ -242,7 +244,7 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          python3 scripts/mutation_pr.py comment out/pr-report.json > "$RUNNER_TEMP/comment.md"
+          uv run --no-config --no-project --python 3.14 scripts/mutation_pr.py comment out/pr-report.json > "$RUNNER_TEMP/comment.md"
           marker=$(head -n1 "$RUNNER_TEMP/comment.md")
           existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n1)
