@@ -85,10 +85,11 @@ Users don't need either version installed: `uv tool install` downloads a support
 one, because a fresh x.0 has early bugs, and current − 1 is the fallback. The owner decided this on 2026-12-01
 ([troupe#593](https://github.com/troupe-run/troupe/issues/593)).
 
-Two kinds of Python file in `scripts/` aren't troupe, and stay 3.12-compatible: the files delivered from
-troupe-run/infrastructure (`.github/guard-delivery.json`), and the scripts CI runs with the runner's own `python3`
-before uv is set up (Ubuntu's 3.12), with what they import. Ruff targets 3.12 for them (`per-file-target-version` in
-`pyproject.toml`), and the check fails when that list isn't exactly those files.
+Workflow steps run their scripts with `uv run --no-config --no-project --python 3.X`, never the runner's own `python3`,
+and the check names a `--python` pin, in a workflow or a file delivered from troupe-run/infrastructure, that isn't a
+supported version. Infrastructure moves its pin first each October, so either supported version passes. The Python
+files it delivers (`.github/guard-delivery.json`) aren't troupe's to lint: `pyproject.toml` excludes them from ruff,
+infrastructure lints and formats them, and the check fails when that list isn't exactly those files.
 
 ### The protocol version troupe ships
 
