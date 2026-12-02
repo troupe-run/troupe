@@ -44,8 +44,12 @@ live (HOME, and USERPROFILE and APPDATA on Windows), PATH, the SSH agent, and th
 settings (GIT_SSH_COMMAND, GIT_ASKPASS, GIT_CONFIG_GLOBAL), but never the repository-location
 variables. Nothing else: no tokens, keys or locale."""
 
-GIT_TIMEOUT_SECONDS = 10.0
-"""How long one git command may run before it, and everything it started, is stopped."""
+GIT_TIMEOUT_SECONDS = 60.0
+"""How long one git command may run before it, and everything it started, is stopped. A guard
+against a hang (a hook or fsmonitor holding git's pipes), not a bound on speed: a git read takes
+milliseconds, and one that takes longer is announced after GIT_ANNOUNCE_AFTER_SECONDS. 10 s failed a
+command when a loaded machine stalled one read past it (#613); 60 s is twice the other guards (the
+lock, a runner's start), so a slow git is never the first to give way (owner, 2026-12-02)."""
 
 GIT_ANNOUNCE_AFTER_SECONDS = 1.0
 """How long a git command runs before troupe says what it is waiting for."""

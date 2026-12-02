@@ -3,9 +3,11 @@
 import contextlib
 import json
 import os
+import queue
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -13,13 +15,19 @@ from typing import Any
 from gitrepo import Repo
 from runtesting import PERFORMANCE, ensure_performance, request
 from storetesting import (
+    WITHIN,
     wait_until,
 )
 from troupe.core.events import EventStore
 from troupe.core.runs.aggregate import Run
 from troupe.platform.processes import is_running
+from troupe_vcs_git.defaults import GIT_TIMEOUT_SECONDS
 
 CHILD = Path(__file__).with_name("perform_child.py")
+START_WITHIN = GIT_TIMEOUT_SECONDS + WITHIN
+"""Seconds a perform child has to print STARTED before it dumps its stack and ends: past the limit
+on one git call, which a slow runner can come close to before the run's first event (#613), plus
+WITHIN for everything else (git-timeout-flake design D2)."""
 STAGE = {
     "name": "local",
     "effects": "unenforced",
@@ -39,6 +47,7 @@ class Child:
         shown: Path | None = None,
         stop: str | None = None,
         silence: float | None = None,
+        start_within: float = START_WITHIN,
         **fields: Any,  # noqa: ANN401
     ) -> None:
         """``appends``: a file outside the theatre where the child notes when each segment
@@ -47,7 +56,7 @@ class Child:
         recording the next (windows-follow-flake design D5). ``stop``: where the child announces the
         run instead of at its first event, and ``fields``: more of the request, such as its
         workspace (perform_child.py). ``silence``: the seconds after which its run announces a
-        silence."""
+        silence. ``start_within``: the seconds it has to start (START_WITHIN)."""
         self.process = subprocess.Popen(
             [
                 sys.executable,
@@ -64,10 +73,10 @@ class Child:
                 **({"TROUPE_TEST_STOP": stop} if stop is not None else {}),
                 **({"TROUPE_TEST_SHOWN": str(shown)} if shown is not None else {}),
                 **({"TROUPE_TEST_SILENCE_SECONDS": str(silence)} if silence is not None else {}),
+                "TROUPE_TEST_START_WITHIN": str(start_within),
             },
         )
-        assert self.process.stdout is not None
-        line = self.process.stdout.readline().split()
+        line = self._first_line(start_within).split()
         assert line[:1] == ["STARTED"], line
         assert len(line) == 3, line
         self.run_id = line[1]
@@ -76,6 +85,33 @@ class Child:
         venv's python.exe: a launcher, whose child is the interpreter (#405)."""
         self.killed_in: float | None = None
         """Seconds from the kill until perform's own process had ended, once killed."""
+
+    def _first_line(self, start_within: float) -> str:
+        """The child's first line, or a failure saying why it never printed one. Its stderr isn't
+        redirected, so what it wrote, such as the error it ended with or the stack it dumped when
+        ``start_within`` passed, is in the test's captured output."""
+        stdout = self.process.stdout
+        assert stdout is not None
+        lines: queue.Queue[str] = queue.Queue()
+        threading.Thread(target=lambda: lines.put(stdout.readline()), daemon=True).start()
+        try:
+            line = lines.get(timeout=start_within + WITHIN)
+        except queue.Empty:
+            # Its own dump didn't end it: stop it here, so nothing is left running.
+            self.process.kill()
+            self.process.wait(timeout=30)
+            raise AssertionError(
+                f"perform's child was still running {start_within + WITHIN:g} s after it started, "
+                "before it printed STARTED, and was killed; its stderr is in the captured output"
+            ) from None
+        if not line:
+            status = self.process.wait(timeout=30)
+            raise AssertionError(
+                f"perform's child ended with exit status {status} before it printed STARTED (one "
+                f"not started after {start_within:g} s dumps its stack and exits): its stderr, in "
+                "the captured output, says why"
+            )
+        return line
 
     def kill(self) -> None:
         """Kill perform, and return once its own process has ended. Waiting on the process this

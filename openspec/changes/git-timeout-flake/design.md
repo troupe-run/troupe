@@ -46,7 +46,10 @@ production limit, not a test's wait, is what turns a stall into a red test.
 
 ## Decisions
 
-### D1. The git read limit is a hang guard of 60 s (owner decision pending)
+### D1. The git read limit is a hang guard of 60 s
+
+**Owner decision (2026-12-02): "A: raise it to 60 s".** Production `GIT_TIMEOUT_SECONDS` becomes 60 s: it's a
+hang guard, and a real hang still fails at 60 s, naming the command.
 
 Raise `GIT_TIMEOUT_SECONDS` to 60 s in production. The limit exists to stop a hang (a hook or fsmonitor holding
 git's pipes, in the event-store design's words), not to demand speed. A git read normally takes milliseconds, and troupe
@@ -54,7 +57,7 @@ announces any call after 1 s, so a user is never left waiting silently. A user's
 (swap, an antivirus scan, a cold cache on a large repository) fails the same way CI did. That's the production half
 of this bug, not only a test problem.
 
-Alternatives, put to the owner:
+The alternatives put to the owner, not taken:
 
 - **B. A setting, `TROUPE_SETTING_GIT_TIMEOUT_SECONDS`**, read through the settings seam, default 10 s, with the test
   suite setting 60 s in its environment. This makes the design's "can be overridden" true. But the setting has to be
@@ -68,27 +71,30 @@ under the 300 s stall dump. A hang is still found, 50 s later than before.
 ### D2. `Child` waits for its start within a bound tied to the git limit
 
 `START_WITHIN = GIT_TIMEOUT_SECONDS + WITHIN`, imported from the adapter's defaults so the two can't drift apart. The
-first line is read on a thread and joined with that bound. The child's stderr goes to an unnamed temporary file
-rather than a pipe, so a child that writes a lot can't block on it, and the test can read it back.
+first line is read on a thread, waited for up to `START_WITHIN + WITHIN`. The child's stderr stays inherited: pytest
+captures it, which is how #613's traceback was seen, and redirecting it would hide it from every later failure of a
+test that uses `Child`.
 
-- If the child exits before `STARTED`, the test fails with its exit status and stderr. In #613 that would have
-  shown the `command.timeout` straight away.
-- If the child is still running at the bound, the test fails with its stderr, kills it (through `kill()`, which
-  handles the Windows launcher), and fails.
+- If the child ends before `STARTED`, the test fails naming its exit status, and says its stderr is in the captured
+  output. In #613 that would have shown at once instead of `[]`.
+- If the child is still running at the outer bound (its own dump, D3, didn't end it), the test kills it and fails
+  saying so.
 
 ### D3. A child that hasn't started dumps its own stack
 
 The process's state for a hang means where it's stuck. No cross-platform way exists to read another process's stack,
-so `perform_child.py` calls `faulthandler.dump_traceback_later(START_WITHIN)` when it starts and cancels the call at
-`announce`. The test waits `START_WITHIN` plus a grace of `WITHIN` before reading stderr, so the dump is there. The
-bound is passed to the child in `TROUPE_TEST_START_WITHIN`, so a test of the bound itself can make it short.
+so `perform_child.py` calls `faulthandler.dump_traceback_later(START_WITHIN, exit=True)` when it starts and cancels the
+call in `announce`. A child that hasn't started then writes every thread's stack to its stderr and ends with status 1,
+so the test sees the end at once, with no grace period to guess. The bound is passed to the child in
+`TROUPE_TEST_START_WITHIN`, so a test of the bound itself can make it short.
 
 ### D4. The differential tests use real failures and a real block
 
-- **Never starts:** a new `TROUPE_TEST_STOP` value, `never`, blocks in the adapter's first `shared_state` read,
-  before the run's first event. With a short start bound, the test checks that `Child` fails within the bound plus
-  the grace, that the failure includes the child's stack (naming `perform_child.py`), and that the child is gone.
-  Without D2 the same test blocks, so it's run against the old `Child` first, under a small outer bound.
+- **Never starts:** a new `TROUPE_TEST_STOP` value, `never`, blocks before perform is called. With a 1 s start bound,
+  the test checks that `Child` fails within the bound plus `WITHIN`, and that the captured stderr holds the child's
+  stack (naming `perform_child.py`). Run against the old `Child`, the same child was still blocking after 40 s.
+- **The limit itself:** a stand-in git that stalls 12 s and then runs the real git, under the adapter's default
+  limit. It returns git's answer at 60 s, and fails with `command.timeout` when the default is put back to 10 s.
 - **Exits before starting:** a theatre that isn't a git repository fails `perform` before its first event. The test
   checks that the failure names the exit status and includes the child's `vcs.not-a-repository` error.
 

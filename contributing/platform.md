@@ -148,7 +148,7 @@ local commands, so git never starts a credential helper or `ssh`.
 
 | Setting | Default |
 |---|---|
-| `GIT_TIMEOUT_SECONDS` | 10 |
+| `GIT_TIMEOUT_SECONDS` | 60 |
 | `GIT_ANNOUNCE_AFTER_SECONDS` | 1 |
 | `GIT_MAX_OUTPUT_BYTES` | 16777216 |
 | `GIT_RACY_WINDOW_SECONDS` | 0.1 |

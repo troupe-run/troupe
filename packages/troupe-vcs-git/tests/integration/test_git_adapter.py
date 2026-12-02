@@ -2,6 +2,7 @@
 
 Its tests that stay in their own process are in unit/test_git_adapter_unit.py."""
 
+import shutil
 import subprocess
 import sys
 import time
@@ -175,6 +176,49 @@ def test_a_hung_git_times_out_and_its_whole_tree_is_stopped(repo: Repo, tmp_path
     while is_running(grandchild) and time.monotonic() < deadline:
         time.sleep(0.05)
     assert not is_running(grandchild)
+
+
+STALL_SECONDS = 12.0
+"""How long the stand-in git stalls: past the 10 s limit that failed a loaded runner's read (#613),
+so the test fails if the default falls back to it."""
+
+
+def _stalling_git(directory: Path, real_git: str) -> None:
+    """A stand-in git that stalls for STALL_SECONDS, then runs the real git and passes on its
+    output and exit status."""
+    script = directory / "stall.py"
+    script.write_text(
+        "import subprocess, sys, time\n"
+        f"time.sleep({STALL_SECONDS})\n"
+        f"done = subprocess.run([{real_git!r}, *sys.argv[1:]], capture_output=True)\n"
+        "sys.stdout.buffer.write(done.stdout)\n"
+        "sys.stderr.buffer.write(done.stderr)\n"
+        "sys.exit(done.returncode)\n",
+        encoding="utf-8",
+    )
+    if sys.platform == "win32":
+        (directory / "git.cmd").write_text(f'@"{sys.executable}" "{script}" %*\n', encoding="utf-8")
+    else:
+        stub = directory / "git"
+        stub.write_text(
+            f"#!{sys.executable}\nexec(open({str(script)!r}).read())\n", encoding="utf-8"
+        )
+        stub.chmod(0o755)
+
+
+def test_a_git_call_that_stalls_past_ten_seconds_is_waited_for_by_default(
+    repo: Repo, tmp_path: Path
+) -> None:
+    # spec: vcs, "A slow git call is waited for". The adapter is built with its default limit.
+    repo.git("config", "user.email", "ada@example.com")
+    real_git = shutil.which("git")
+    assert real_git is not None
+    bin_dir = tmp_path / "stall-bin"
+    bin_dir.mkdir()
+    _stalling_git(bin_dir, real_git)
+    began = time.monotonic()
+    assert adapter(repo, PATH=str(bin_dir)).configured_identities() == ("ada@example.com",)
+    assert time.monotonic() - began >= STALL_SECONDS
 
 
 # The environment git receives (spec: vcs, "Each adapter declares its environment policy").
