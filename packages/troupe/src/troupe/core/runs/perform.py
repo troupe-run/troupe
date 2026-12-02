@@ -136,11 +136,15 @@ def audit_for(
         write=tuple(declared.write), delete=tuple(declared.delete), move=tuple(declared.move)
     )
 
+    # One reader for the start and the end: the workspace is located in its repository once
+    # (git-once-per-command design D4).
+    states = vcs.file_states_in(workspace)
+
     def now() -> Mapping[str, str]:
-        return vcs.file_states(workspace)
+        return states()
 
     def start() -> Mapping[str, str]:
-        return vcs.file_states(workspace, at=baseline) if baseline is not None else now()
+        return states(baseline) if baseline is not None else now()
 
     return DeclaredEffects(what.actor, effects, start, now, in_theatre=baseline is None)
 

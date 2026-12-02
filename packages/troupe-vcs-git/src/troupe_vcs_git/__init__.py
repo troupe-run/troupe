@@ -33,6 +33,7 @@ from troupe.core.vcs import (
     Applicability,
     Captured,
     Clone,
+    FileStates,
     Filled,
     Marked,
     MergeSides,
@@ -471,8 +472,8 @@ class GitAdapter:
             names.update(_nul_separated(in_head.stdout))
         return frozenset(names)
 
-    def merge_sides_under(self, directory: str) -> Mapping[str, MergeSides]:
-        return self._merges.under(directory)
+    def merge_sides_under(self, *directories: str) -> Mapping[str, MergeSides]:
+        return self._merges.under(directories)
 
     def mark_resolved(self, paths: Mapping[str, Resolve]) -> Marked:
         return self._merges.mark(paths)
@@ -519,8 +520,8 @@ class GitAdapter:
     def already_applied(self, diff: Path) -> bool:
         return self._worktrees.already_applied(diff)
 
-    def apply(self, diff: Path) -> tuple[str, ...]:
-        return self._worktrees.apply(diff)
+    def apply(self, diff: Path, checked: Applicability) -> tuple[str, ...]:
+        return self._worktrees.apply(diff, checked)
 
     def apply_in_worktree(self, path: Path, diff: Path) -> str:
         return self._worktrees.apply_in_worktree(path, diff)
@@ -533,6 +534,9 @@ class GitAdapter:
 
     def file_states(self, directory: Path, at: str | None = None) -> Mapping[str, str]:
         return self._states.file_states(directory, at)
+
+    def file_states_in(self, directory: Path) -> FileStates:
+        return self._states.reader(directory)
 
 
 def _ref_named_by(head_file: Path, common: Path) -> Path | None:

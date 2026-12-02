@@ -12,6 +12,7 @@ aggregates, whose own guards stay the last line.
 import base64
 import contextlib
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -62,16 +63,47 @@ Announce = Callable[[Notice], None]
 # Reading
 
 
+@dataclass(frozen=True)
+class Resolved:
+    """What a command's reference names, and its performance's runs as read to resolve it: the
+    runs its first read of state uses, so the command reads them once before its locks
+    (git-once-per-command design D2)."""
+
+    ref: Ref
+    runs: list[RunView]
+    """The performance's runs, in step order."""
+
+
+def resolve_command(store: EventStore, ref: str) -> Resolved:
+    """What ``ref`` names, a performance or one of its runs, with the performance's runs."""
+    every = read_runs(store)
+    kind, named = resolve_ref(ref, every)
+    if kind == "performance":
+        resolved = Ref("performance", named)
+    else:
+        performance = every[named].performance
+        if performance is None:
+            raise TypeError(f"run {named} names no performance")
+        resolved = Ref("run", performance, named)
+    mine = [every[run_id] for run_id in performance_runs(resolved.performance, every)]
+    return Resolved(resolved, mine)
+
+
 def resolve_command_ref(store: EventStore, ref: str) -> Ref:
     """What ``ref`` names: a performance, or one of its runs."""
-    runs = read_runs(store)
-    kind, named = resolve_ref(ref, runs)
-    if kind == "performance":
-        return Ref("performance", named)
-    performance = runs[named].performance
-    if performance is None:
-        raise TypeError(f"run {named} names no performance")
-    return Ref("run", performance, named)
+    return resolve_command(store, ref).ref
+
+
+def first_then_fresh[T](first: T, fresh: Callable[[], T]) -> Callable[[], T]:
+    """A read that gives ``first``, already read, the first time and reads with ``fresh`` every
+    later time: a ``Handler``'s read outside its locks uses what the command read to resolve its
+    reference, and its read inside them reads again, so a race gives a refusal (design D2)."""
+    given = [first]
+
+    def read() -> T:
+        return given.pop() if given else fresh()
+
+    return read
 
 
 def read_state(
@@ -443,7 +475,7 @@ class Effects:
                 )
             if rehearse:
                 return applicability.files
-            return vcs.apply(patch)
+            return vcs.apply(patch, applicability)
         finally:
             with contextlib.suppress(FileNotFoundError):
                 patch.unlink()
@@ -520,7 +552,8 @@ def settle(
     theatre = session.theatre
     store = backends.event_store(session)
     store.identify()  # who is settling: refused before anything changes when no one answers
-    ref = resolve_command_ref(store, request.run)
+    resolved = resolve_command(store, request.run)
+    ref = resolved.ref
     command_name = "accept" if accept else "discard"
     decide_with = flow.Accept(ref) if accept else flow.Discard(ref)
     rehearse = bool(request.rehearse)
@@ -565,7 +598,10 @@ def settle(
         return _discarded(result, there, [], rehearsed=True)
 
     handler: Handler[FlowState, Local, m.AcceptResult | m.DiscardResult] = Handler(
-        read=lambda: read_state(store, theatre, ref.performance),
+        read=first_then_fresh(
+            read_state(store, theatre, ref.performance, runs=resolved.runs),
+            lambda: read_state(store, theatre, ref.performance),
+        ),
         decide=lambda state: flow.decide(state, decide_with),
         execute=execute,
         checks=checks_for(ref, command_name),
@@ -583,12 +619,20 @@ def answer(
     *,
     approve: bool,
     holder: Callable[[EventStore, str], Any],
+    read: tuple[Resolved, tuple[FlowState, Local]] | None = None,
 ) -> m.AcceptResult | m.DiscardResult:
     """approve at a run's last gate (keeping its work), or reject at any gate: a person's answer
-    to an open cue. approve at a flow's step before its last carries the flow on (carry_on)."""
+    to an open cue. approve at a flow's step before its last carries the flow on (carry_on).
+    ``read``: the reference and the state its caller already read, outside any lock, used for
+    the first read (git-once-per-command design D2)."""
     theatre = session.theatre
     store = backends.event_store(session)
-    ref = resolve_command_ref(store, request.run)
+    if read is None:
+        resolved = resolve_command(store, request.run)
+        first = read_state(store, theatre, resolved.ref.performance, runs=resolved.runs)
+    else:
+        resolved, first = read
+    ref = resolved.ref
     decide_with = flow.Approve(ref) if approve else flow.Reject(ref)
     rehearse = bool(request.rehearse)
     answering: dict[str, Any] = {}
@@ -637,7 +681,7 @@ def answer(
         )
 
     handler: Handler[FlowState, Local, m.AcceptResult | m.DiscardResult] = Handler(
-        read=lambda: read_state(store, theatre, ref.performance),
+        read=first_then_fresh(first, lambda: read_state(store, theatre, ref.performance)),
         decide=lambda state: flow.decide(state, decide_with),
         execute=execute,
         checks=checks_for(ref, "approve" if approve else "reject"),
@@ -666,8 +710,9 @@ def diff(request: m.DiffRequest, session: Session, backends: Backends) -> m.Diff
     """A run's own diff, or a performance's work so far, as accept would keep it."""
     theatre = session.theatre
     store = backends.event_store(session)
-    ref = resolve_command_ref(store, request.run)
-    state, local = read_state(store, theatre, ref.performance)
+    resolved = resolve_command(store, request.run)
+    ref = resolved.ref
+    state, local = read_state(store, theatre, ref.performance, runs=resolved.runs)
     for check in checks_for(ref, "diff"):
         refused = check(state, local, held=False)
         if refused is not None:

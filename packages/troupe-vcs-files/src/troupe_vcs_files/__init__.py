@@ -11,6 +11,7 @@ index it marks nothing resolved (mark-config-resolved design D4). Every director
 a repository, so troupe init can make a theatre anywhere (init-and-audition design D7).
 """
 
+import functools
 import hashlib
 import os
 from collections.abc import Hashable, Mapping
@@ -21,6 +22,7 @@ from troupe.core.vcs import (
     Applicability,
     Captured,
     Clone,
+    FileStates,
     Filled,
     Marked,
     MergeSides,
@@ -62,8 +64,8 @@ class FilesAdapter:
             path.relative_to(self.theatre).as_posix() for path in base.rglob("*") if path.is_file()
         )
 
-    def merge_sides_under(self, directory: str) -> Mapping[str, MergeSides]:
-        del directory
+    def merge_sides_under(self, *directories: str) -> Mapping[str, MergeSides]:
+        del directories
         return {}
 
     def mark_resolved(self, paths: Mapping[str, Resolve]) -> Marked:
@@ -96,7 +98,7 @@ class FilesAdapter:
     def already_applied(self, diff: Path) -> bool:
         self._unsupported()
 
-    def apply(self, diff: Path) -> tuple[str, ...]:
+    def apply(self, diff: Path, checked: Applicability) -> tuple[str, ...]:
         self._unsupported()
 
     def apply_in_worktree(self, path: Path, diff: Path) -> str:
@@ -107,6 +109,10 @@ class FilesAdapter:
 
     def shared_state(self) -> SharedState:
         return SharedState()
+
+    def file_states_in(self, directory: Path) -> FileStates:
+        """``file_states`` for ``directory``: with no repository, nothing to locate."""
+        return functools.partial(self.file_states, directory)
 
     def file_states(self, directory: Path, at: str | None = None) -> Mapping[str, str]:
         """Every file under ``directory``, by a SHA-256 of its bytes (a link's, of its target's

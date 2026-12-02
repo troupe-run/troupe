@@ -347,7 +347,7 @@ class MergeReader(Protocol):
     """The part of the VCS port config files need: what a merge combined (design D2), and marking a
     merged path resolved (mark-config-resolved design D4)."""
 
-    def merge_sides_under(self, directory: str) -> Mapping[str, MergeSides]: ...
+    def merge_sides_under(self, *directories: str) -> Mapping[str, MergeSides]: ...
 
     def mark_resolved(self, paths: Mapping[str, Resolve]) -> Marked: ...
 
@@ -364,11 +364,12 @@ def _markable(path: str, merge: MergeSides | None, vouched: Mapping[str, frozens
 
 def merges(vcs: MergeReader) -> dict[str, MergeSides]:
     """Each config file a merge combined, by its path relative to .troupe/ (design D7)."""
-    found: dict[str, MergeSides] = {}
-    for directory in CONFIG_DIRECTORIES:
-        for path, sides in vcs.merge_sides_under(f"{THEATRE_DIR}/{directory}").items():
-            found[path.removeprefix(f"{THEATRE_DIR}/")] = sides
-    return found
+    # Every config directory in one call: the merge is looked up once (git-once-per-command D1).
+    directories = (f"{THEATRE_DIR}/{directory}" for directory in CONFIG_DIRECTORIES)
+    return {
+        path.removeprefix(f"{THEATRE_DIR}/"): sides
+        for path, sides in vcs.merge_sides_under(*directories).items()
+    }
 
 
 def plan(

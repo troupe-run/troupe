@@ -58,6 +58,13 @@ class Captured:
         return not (self.added or self.modified or self.deleted)
 
 
+class FileStates(Protocol):
+    """A reader of one directory's file states, located in its repository once and read as often
+    as asked: the working tree's, or with ``at``, a tree's (git-once-per-command design D4)."""
+
+    def __call__(self, at: str | None = None) -> Mapping[str, str]: ...
+
+
 @dataclass(frozen=True)
 class Applicability:
     """Whether a diff applies to the theatre's working tree: the files it changes, and those of them
@@ -237,11 +244,13 @@ class Vcs(Protocol):
         """
         ...
 
-    def merge_sides_under(self, directory: str) -> Mapping[str, MergeSides]:
-        """Each path under ``directory`` that a merge combined, by theatre-relative path: unmerged
-        in the index, or merged cleanly in the merge in progress or HEAD's merge commit, when git
-        reproduces that clean merge exactly. A path in no merge is left out; an adapter with no
-        merges gives none (config-projection-conflicts design D2, D3)."""
+    def merge_sides_under(self, *directories: str) -> Mapping[str, MergeSides]:
+        """Each path under any of ``directories`` that a merge combined, by theatre-relative path:
+        unmerged in the index, or merged cleanly in the merge in progress or HEAD's merge commit,
+        when git reproduces that clean merge exactly. A path in no merge is left out; an adapter
+        with no merges gives none (config-projection-conflicts design D2, D3). The merge is looked
+        up once for every directory asked for together, so a caller asks for them all in one call
+        (git-once-per-command design D1)."""
         ...
 
     def mark_resolved(self, paths: Mapping[str, Resolve]) -> Marked:
@@ -296,9 +305,11 @@ class Vcs(Protocol):
         twice (#553 decider, R5 [51])."""
         ...
 
-    def apply(self, diff: Path) -> tuple[str, ...]:
+    def apply(self, diff: Path, checked: Applicability) -> tuple[str, ...]:
         """Apply the diff at ``diff`` to the working tree, unstaged, all or nothing; the files it
-        changed. Refused, changing nothing, when any part doesn't apply."""
+        changed. ``checked`` is what ``check_apply`` said of it just now: the adapter doesn't
+        check again (git-once-per-command design D3). Refused, changing nothing, when ``checked``
+        doesn't apply, or when the working tree has changed since so that any part doesn't."""
         ...
 
     def apply_in_worktree(self, path: Path, diff: Path) -> str:
@@ -324,6 +335,12 @@ class Vcs(Protocol):
         ``at``, a tree or commit, the files it holds instead of the working tree's. Leaves out
         ``.git`` and everything under ``.troupe/`` (spec: effects, "The audit sees changes as git
         sees them"; declared-effects design D4). Ids are comparable only within one adapter."""
+        ...
+
+    def file_states_in(self, directory: Path) -> FileStates:
+        """A reader of ``file_states(directory, at)`` that works out where ``directory`` is in its
+        repository on its first read, and not again: a run's audit reads its start and end from
+        one (git-once-per-command design D4). It reads nothing until it's called."""
         ...
 
 
