@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from anthropic_harness import CANARY, TEST_LIMITS, Session
+from anthropic_harness import CANARY, TEST_LIMITS, InProcessSession, Session
 from fake_messages import (
     FakeEndpoint,
     Gate,
@@ -71,6 +71,20 @@ def _session(
     return session
 
 
+def _in_process(
+    sessions: list[Session],
+    workspace: Path,
+    credential: str | None = CANARY,
+    env: dict[str, str] | None = None,
+    capabilities: list[str] | None = None,
+) -> Session:
+    """The runner on a thread of this process, with the same messages (#587's test layers): for
+    claims that need no process exit, no process environment and no fresh interpreter."""
+    session = InProcessSession(workspace, credential, env, capabilities)
+    sessions.append(session)
+    return session
+
+
 def _events(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [m["params"] for m in messages if m.get("method") == "run/event"]
 
@@ -106,7 +120,7 @@ def test_init_comes_first_naming_the_messages_engine_the_model_the_tools_and_che
     sessions: list[Session], workspace: Path
 ) -> None:
     with FakeEndpoint([text_reply("Done.")]) as fake:
-        session = _session(sessions, workspace)
+        session = _in_process(sessions, workspace)
         assert "result" in session.start(fake.endpoint, model="small-model")
         events = _events(session.until_result())
         assert [r.json()["model"] for r in fake.requests] == ["small-model"]
@@ -318,12 +332,19 @@ def test_each_ending_is_checked_to_reach_the_path_it_is_named_for() -> None:
     assert set(ENDS) == set(SCRIPTS)
 
 
+PROCESS_ENDINGS = {"success"}
+"""The ending run as a process: the library reads ANTHROPIC_LOG from the process's environment."""
+
+
 @pytest.mark.parametrize("name", SCRIPTS)
 def test_the_credential_is_only_in_authorization_and_nowhere_the_runner_writes_however_it_ends(
     sessions: list[Session], workspace: Path, name: str
 ) -> None:
     with FakeEndpoint(SCRIPTS[name]) as fake:
-        session = _session(sessions, workspace, env={"ANTHROPIC_LOG": "debug"})
+        # One ending as a process, with the library's debug logging on in its environment; the
+        # rest in this process, where the runner's masking of what it writes is the same code.
+        make = _session if name in PROCESS_ENDINGS else _in_process
+        session = make(sessions, workspace, env={"ANTHROPIC_LOG": "debug"})
         session.start(fake.endpoint)
         messages = session.until_result()
         assert session.shutdown() == 0
@@ -344,7 +365,7 @@ def test_without_a_credential_requests_carry_neither_authorization_nor_x_api_key
     sessions: list[Session], workspace: Path
 ) -> None:
     with FakeEndpoint([text_reply("Done.")]) as fake:
-        session = _session(sessions, workspace, credential=None)
+        session = _in_process(sessions, workspace, credential=None)
         session.start(fake.endpoint)
         session.until_result()
         (request,) = fake.requests
@@ -357,7 +378,7 @@ def test_a_401_that_quotes_part_of_the_key_is_masked_in_the_result_and_the_trans
 ) -> None:
     reply = error_reply(401, f"invalid x-api-key: {MASKED_ECHO}", "authentication_error")
     with FakeEndpoint([reply]) as fake:
-        session = _session(sessions, workspace)
+        session = _in_process(sessions, workspace)
         session.start(fake.endpoint)
         messages = session.until_result()
         assert len(fake.requests) == 1
@@ -377,7 +398,7 @@ def test_an_error_body_that_isnt_utf_8_is_recorded_as_the_library_decoded_it_and
     # replaced (design D11: error bodies as the library gives them), so nothing needs base64.
     body = b"\xff refused " + CANARY.encode() + b" \xfe"
     with FakeEndpoint([Reply(400, body=body)]) as fake:
-        session = _session(sessions, workspace)
+        session = _in_process(sessions, workspace)
         session.start(fake.endpoint)
         messages = session.until_result()
         assert len(fake.requests) == 1
@@ -396,8 +417,9 @@ ENV_TOKEN = "env-auth-token-canary-987"  # noqa: S105 - a canary, not a secret
 
 
 def test_the_librarys_variables_in_the_runners_environment_change_nothing(
-    sessions: list[Session], workspace: Path
+    sessions: list[Session], workspace: Path, tmp_path: Path
 ) -> None:
+    # An active profile under ANTHROPIC_CONFIG_DIR among them: its token is sent nowhere.
     with FakeEndpoint([text_reply("elsewhere")]) as elsewhere:
         env = {
             "ANTHROPIC_API_KEY": ENV_KEY,
@@ -405,6 +427,7 @@ def test_the_librarys_variables_in_the_runners_environment_change_nothing(
             "ANTHROPIC_BASE_URL": elsewhere.endpoint,
             "ANTHROPIC_CUSTOM_HEADERS": "X-Leak: from-the-environment",
             "ANTHROPIC_LOG": "debug",
+            "ANTHROPIC_CONFIG_DIR": str(_active_profile(tmp_path)),
         }
         script = [tool_reply([("t1", "Glob", {"pattern": "*"})]), text_reply("Done.")]
         with FakeEndpoint(script) as fake:
@@ -425,12 +448,13 @@ def test_the_librarys_variables_in_the_runners_environment_change_nothing(
     stderr = session.stderr()
     for leaked in (b"authorization", b"Authorization", b"x-api-key", b"X-Leak", ENV_KEY.encode()):
         assert leaked not in stderr
+    for request in requests:
+        assert ENV_TOKEN not in json.dumps(request.headers)
     session.validate_all()
 
 
-def test_an_active_profile_under_anthropic_config_dir_sends_no_token(
-    sessions: list[Session], workspace: Path, tmp_path: Path
-) -> None:
+def _active_profile(tmp_path: Path) -> Path:
+    """An ANTHROPIC_CONFIG_DIR whose active profile holds a token."""
     config = tmp_path / "anthropic"
     (config / "configs").mkdir(parents=True)
     (config / "credentials").mkdir()
@@ -441,15 +465,7 @@ def test_an_active_profile_under_anthropic_config_dir_sends_no_token(
     secret = config / "credentials" / "work.json"
     secret.write_text(json.dumps({"access_token": ENV_TOKEN, "expires_at": None}), "utf-8")
     secret.chmod(0o600)
-    with FakeEndpoint([text_reply("Done.")]) as fake:
-        session = _session(
-            sessions, workspace, credential=None, env={"ANTHROPIC_CONFIG_DIR": str(config)}
-        )
-        session.start(fake.endpoint)
-        session.until_result()
-        (request,) = fake.requests
-    assert "authorization" not in request.headers
-    assert ENV_TOKEN not in json.dumps(request.headers)
+    return config
 
 
 # Requirement: The transcript is what the library exposes
@@ -459,7 +475,7 @@ def test_the_transcript_is_the_params_sent_a_status_note_then_each_event_with_no
     sessions: list[Session], workspace: Path
 ) -> None:
     with FakeEndpoint([text_reply("Done.")]) as fake:
-        session = _session(sessions, workspace)
+        session = _in_process(sessions, workspace)
         session.start(fake.endpoint)
         records = _records(session.until_result())
         sent = fake.requests[0].json()
@@ -482,7 +498,7 @@ def test_offered_no_capability_it_answers_none_and_sends_the_same_records_withou
     runs = []
     for capabilities in (["transcript-kinds"], []):
         with FakeEndpoint([text_reply("Done.")]) as fake:
-            session = _session(sessions, workspace, capabilities=capabilities)
+            session = _in_process(sessions, workspace, capabilities=capabilities)
             session.start(fake.endpoint)
             runs.append((_handshake(session), _records(session.until_result())))
             session.shutdown()
@@ -568,7 +584,7 @@ def test_a_cancel_while_a_replys_calls_are_carried_out_carries_out_none_after_it
     reply = tool_reply(calls)
     gated = Reply(lines=[Gate(opened), *(reply.lines or [])])
     with FakeEndpoint([gated, text_reply("never asked for")]) as fake:
-        session = _session(sessions, workspace)
+        session = _in_process(sessions, workspace)
         session.start(fake.endpoint, effects={"write": ["*.txt"]})
         assert fake.wait_for_requests(1, REQUEST_WITHIN), "the runner never sent its request"
         opened.set()
@@ -595,7 +611,7 @@ def test_shutdown_after_the_result_exits_zero_without_another_request(
     with FakeEndpoint(
         [stream_error_reply("overloaded_error", "Overloaded"), text_reply("ok")]
     ) as fake:
-        session = _session(sessions, workspace)
+        session = _in_process(sessions, workspace)
         session.start(fake.endpoint)
         events = _events(session.until_result())
         assert session.shutdown() == 0
@@ -635,7 +651,7 @@ def test_a_second_initialize_mid_run_is_refused_and_every_record_keeps_its_kind(
     sessions: list[Session], workspace: Path
 ) -> None:
     with FakeEndpoint([text_reply("Done.")]) as fake:
-        session = _session(sessions, workspace)
+        session = _in_process(sessions, workspace)
         session.start(fake.endpoint)
         second = session.request("initialize", SECOND_INITIALIZE)
         messages = session.until_result()
@@ -668,7 +684,7 @@ def test_a_lone_surrogate_in_streamed_text_is_recorded_in_a_context_event(
     sessions: list[Session], workspace: Path
 ) -> None:
     with FakeEndpoint([text_reply("x\ud800y")]) as fake:
-        session = _session(sessions, workspace)
+        session = _in_process(sessions, workspace)
         session.start(fake.endpoint)
         messages = session.until_result()
     context = _replacement_recorded(_events(messages))
@@ -684,7 +700,7 @@ def test_an_error_body_holding_a_lone_surrogate_ends_with_its_own_reason_and_is_
     # Review of #437: the error's message is read as Unicode text, so the run ends for the
     # service's reason, not as a runner failure.
     with FakeEndpoint([error_reply(401, "bad key x\ud800y", "authentication_error")]) as fake:
-        session = _session(sessions, workspace)
+        session = _in_process(sessions, workspace)
         session.start(fake.endpoint)
         events = _events(session.until_result())
     assert (events[-1]["status"], events[-1]["reason"]) == ("error", "authentication")
@@ -698,10 +714,42 @@ def test_a_lone_surrogate_in_a_streamed_tool_input_is_recorded_and_the_next_requ
     # Review of #437: the escape is only a surrogate once the input's JSON text is parsed.
     replies = [tool_reply([("t1", "Glob", {"pattern": "x\ud800*"})]), text_reply("Done.")]
     with FakeEndpoint(replies) as fake:
-        session = _session(sessions, workspace)
+        session = _in_process(sessions, workspace)
         session.start(fake.endpoint)
         events = _events(session.until_result())
         requests = len(fake.requests)
     assert (events[-1]["status"], requests) == ("ok", 2)
     context = _replacement_recorded(events)
     assert "lone surrogate in the Messages API's answer was replaced" in context["message"]
+
+
+class _NoMask:
+    """A mask that masks nothing: a planted wrong decision (#587 design D1)."""
+
+    def __init__(self, credential: str | None) -> None:
+        del credential
+
+    def __call__(self, text: str) -> str:
+        return text
+
+    def json(self, value: object) -> object:
+        return value
+
+
+def test_an_in_process_credential_ending_fails_when_the_runner_masks_nothing(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # In this process, the runner's own masking is what keeps the echo out of what it writes; with
+    # it switched off, the in-process check must catch the leak.
+    from troupe_runner_anthropic import runner
+
+    monkeypatch.setattr(runner, "Mask", _NoMask)
+    started: list[Session] = []
+    try:
+        with pytest.raises(AssertionError):
+            test_the_credential_is_only_in_authorization_and_nowhere_the_runner_writes_however_it_ends(
+                started, workspace, "rejected"
+            )
+    finally:
+        for session in started:
+            session.kill()

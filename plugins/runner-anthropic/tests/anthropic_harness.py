@@ -132,14 +132,7 @@ class Session:
             environment["TROUPE_RUNTIME_CREDENTIAL"] = credential
         if sys.platform == "win32" and "SYSTEMROOT" in os.environ:
             environment.setdefault("SYSTEMROOT", os.environ["SYSTEMROOT"])
-        self.process = subprocess.Popen(
-            [sys.executable, "-m", "troupe_runner_anthropic"],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            cwd=workspace,
-            env=environment,
-        )
+        self.process = self._start(environment)
         self.sent: list[dict[str, Any]] = []
         self.refused: set[int] = set()
         """Ids of requests the test sent invalid on purpose: the schema must refuse them too."""
@@ -156,6 +149,17 @@ class Session:
         threading.Thread(target=self._read, daemon=True).start()
         self._stderr_reader = threading.Thread(target=self._read_stderr, daemon=True)
         self._stderr_reader.start()
+
+    def _start(self, environment: dict[str, str]) -> subprocess.Popen[bytes] | _InProcess:
+        """The runner, as a process of its own."""
+        return subprocess.Popen(
+            [sys.executable, "-m", "troupe_runner_anthropic"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            cwd=self.workspace,
+            env=environment,
+        )
 
     def _read(self) -> None:
         assert self.process.stdout is not None
@@ -322,3 +326,57 @@ class Session:
         if self.process.poll() is None:
             self.process.kill()
             self.process.wait(timeout=TIMEOUT)
+
+
+class _InProcess:
+    """The runner served on a thread of this process, over pipes, standing in for its process:
+    what Session reads and writes (stdin, stdout, stderr) and how it waits (#587's test layers).
+    It can't stand in for what only a process has: its exit (os._exit with a request in flight),
+    the environment the library reads at import, or a fresh interpreter's modules."""
+
+    def __init__(self, environ: dict[str, str]) -> None:
+        from troupe_runner_anthropic.runner import Runner
+
+        in_read, in_write = os.pipe()
+        out_read, out_write = os.pipe()
+        err_read, err_write = os.pipe()
+        self.stdin = os.fdopen(in_write, "wb")
+        self.stdout = os.fdopen(out_read, "rb")
+        self.stderr = os.fdopen(err_read, "rb")
+        streams = (os.fdopen(in_read, "rb"), os.fdopen(out_write, "wb"), os.fdopen(err_write, "wb"))
+        self.returncode: int | None = None
+
+        def serve() -> None:
+            runner_in, runner_out, runner_err = streams
+            try:
+                self.returncode = Runner(runner_in, runner_out, runner_err, environ=environ).run()
+            finally:
+                # Its output ends with it, as a process's does: the readers see the end.
+                runner_out.close()
+                runner_err.close()
+
+        self._thread = threading.Thread(target=serve, daemon=True)
+        self._thread.start()
+
+    def poll(self) -> int | None:
+        return None if self._thread.is_alive() else self.returncode
+
+    def wait(self, timeout: float | None = None) -> int:
+        self._thread.join(timeout)
+        if self._thread.is_alive():
+            raise subprocess.TimeoutExpired("in-process runner", timeout or 0)
+        assert self.returncode is not None
+        return self.returncode
+
+    def kill(self) -> None:
+        """Ends its input, as troupe closing standard input would: the runner stops."""
+        if not self.stdin.closed:
+            self.stdin.close()
+
+
+class InProcessSession(Session):
+    """A Session whose runner runs in this process (``_InProcess``), with the same messages:
+    the library is imported once per test process, not once per test (#587's test layers)."""
+
+    def _start(self, environment: dict[str, str]) -> subprocess.Popen[bytes] | _InProcess:
+        return _InProcess(environment)

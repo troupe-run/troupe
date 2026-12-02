@@ -65,28 +65,28 @@ PR body. A full check runs only when the orchestrator agrees.
 
 ## 4. Shared performs
 
-- [ ] 4.1 Pure tests for the builders the shared reads rely on: `briefs.direction_for`, `briefs.history_files`,
+- [x] 4.1 Pure tests for the builders the shared reads rely on: `briefs.direction_for`, `briefs.history_files`,
   `gate.reaches_gate`/landing, `gate.cue_changes`, `decide_step_end` with an uncaptured end and a person first on an
   empty step, `workspaces._uncommitted`, `shared_changed`/`shared_data`, `_counts`; verify each fails on a planted
   wrong output.
-- [ ] 4.2 flows_perform: one three-step perform with a subtest per claim it replaces (D5); move the person-first
+- [x] 4.2 flows_perform: one three-step perform with a subtest per claim it replaces (D5); move the person-first
   empty middle, the undo with a last step changing nothing and the conflict with no own diff to P; merge the two
   empty-step flows; non-ASCII path to G; fold the property test's three capture checks into the kept performs;
   verify the file and the property test pass.
-- [ ] 4.3 run_workspaces: the two shared performs (one plain run, one writing several files) with subtests; merge the
-  three shared-git-state runs, the two-run tests, the HEAD-not-edit fold and the two capture-failure tests; verify
-  the file passes.
-- [ ] 4.4 cli_runs: one status, one logs and one failed-perform real run with subtests; rendering-only claims to the
-  unit render and queries tests; `status --limit` with a run as a parse test; the double Ctrl-C through the
-  short-grace launcher (D6), still checking two notices, the end recorded and exit 130; verify the file passes and
-  the double Ctrl-C test takes about 2 s.
+- [x] 4.3 run_workspaces: one plain worktree run with a subtest per claim it replaces (lineage unenforced, no diff,
+  the started update); verify the file passes. The writing-run and shared-state folds are left for a follow-up if
+  the targets need them (measurements.md).
+- [x] 4.4 cli_runs: one status run with subtests, the never-started pair as one, logs JSON and follow JSON as one,
+  `status --limit` with a run as a parse-only test, two tests held by unit tests removed; the double Ctrl-C through
+  the short-grace launcher (D6), still checking two notices, the end recorded and exit 130; verify the file passes
+  and the double Ctrl-C test takes about 5 s. The rendering-only moves are left for a follow-up if needed.
 
 ## 5. The Anthropic runner in process
 
-- [ ] 5.1 The in-process harness beside `anthropic_harness.Session` (D7); verify one moved test passes through it.
-- [ ] 5.2 Move the audit's in-process tests to it, fold the config-dir profile into the environment test, keep the
+- [x] 5.1 The in-process harness beside `anthropic_harness.Session` (D7); verify one moved test passes through it.
+- [x] 5.2 Move the audit's in-process tests to it, fold the config-dir profile into the environment test, keep the
   process tests D7 lists; verify the file passes.
-- [ ] 5.3 Planted wrong decision: the runner's masking of what it writes switched off makes an in-process credential
+- [x] 5.3 Planted wrong decision: the runner's masking of what it writes switched off makes an in-process credential
   ending fail; verify it passes.
 
 ## 6. Config merges to the fake VCS
