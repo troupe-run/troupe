@@ -270,7 +270,7 @@ The tag is permanent, so check the target commit and the notes before running it
 component reaches 1.0, as above. A release made by hand doesn't run `pin-bundle`. The next release run pins it,
 or the pinning pull request may already name it, since the script reads the manifest.
 
-For the `--notes-file` in the command above, `python3 scripts/release_notes.py --section <component>-v<version>`
+For the `--notes-file` in the command above, `uv run scripts/release_notes.py --section <component>-v<version>`
 prints that version's changelog section.
 
 ## Repairing a release's notes
@@ -295,7 +295,7 @@ the copy to trust.
 only, never the tag:
 
 ```sh
-python3 scripts/release_notes.py --section <tag> > notes.md
+uv run scripts/release_notes.py --section <tag> > notes.md
 gh release edit <tag> -R troupe-run/troupe --notes-file notes.md
 ```
 
