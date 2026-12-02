@@ -194,3 +194,20 @@ flush ignoring marking off, the marking-off keepers fail (2 of them).
 
 The four StatsOnly machines are one, `TestMovesStatsOnly`, whose first rule draws a layout (ref storage x reflogs)
 per example, with 6 examples (16 before, 4 per layout). The shipped-configuration machine keeps its one layout.
+
+## 4b. The two cheap follow-on moves (orchestrator, 2026-12-02)
+
+- run_workspaces: one writing worktree run (`test_a_writing_worktree_run_performed_once`) read for its files, its
+  diff by reference and counts, the `.troupe` write left out and counted, the ignored file kept, and no shared change:
+  66.0 → 54.8 worker-s.
+- cli_runs: the render-only claims to the unit render tests. Removed, each held by: the turn limit's problem and fix
+  → `unit/test_run_outcome.py::test_a_turn_limit_says_why_and_how_to_raise_it` (new) and the result line →
+  `test_cli_render.py::test_a_result_line_without_not_retried_names_only_its_reason`; a timed-out run's added file and
+  a failed run's all-declared line → `unit/test_cli_render_summary.py::test_one_change_outside_the_declaration_is_named`
+  (now `added` and `modified`) and its all-declared summary; the theatre note →
+  `test_changes_outside_the_declaration_in_the_theatre_say_anyone_may_have_made_them`; a cancelled run's logs footer
+  → `test_cli_queries_unit.py::test_logs_names_a_renamed_actor_and_the_audit`. Recording those audits is
+  `test_perform_failed_audit.py`'s. The notice tests (fell silent, the list's counts, the retry's order) and the
+  estimated cost stay: they need the store layer, listed in the follow-up issue.
+
+The rest of the audit's moves are in the follow-up task "Finish the test-layer moves from #587's audit".

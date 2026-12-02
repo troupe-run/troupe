@@ -141,6 +141,13 @@ def test_a_spent_budget_says_to_raise_the_budget_or_give_a_smaller_task() -> Non
     assert "smaller task" in error.fix
 
 
+def test_a_turn_limit_says_why_and_how_to_raise_it() -> None:
+    # What perform shows for a run at its turn limit (was integration/test_cli_runs.py's, #587).
+    error = _failed("turn-limit", "stopped after 2 turns")
+    assert error.problem.startswith("The run reached its turn limit: stopped after 2 turns")
+    assert "Raise the turn limit in the actor's runner options" in error.fix
+
+
 @pytest.mark.parametrize("reason", FAILURE_REASONS)
 def test_every_reason_gives_a_valid_error_with_a_fix_written_for_it(reason: FailureReason) -> None:
     error = _failed(reason)
