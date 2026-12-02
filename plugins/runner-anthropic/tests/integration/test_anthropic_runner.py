@@ -283,11 +283,39 @@ SCRIPTS: dict[str, list[Reply]] = {
             )
         )
     ],
-    # An event that isn't JSON: the result quotes the parser's words, the transcript the event.
-    "not json": [Reply(lines=[*sse([start()]), f"data: not json {CANARY}", ""])],
+    # An event that isn't JSON: the result quotes the parser's words, the transcript the event. The
+    # event line comes first: the library drops a bare `data:` line, and the run would then retry as
+    # a network error until the fake has no reply left, ending `server` (#587's audit).
+    "not json": [
+        Reply(lines=[*sse([start()]), "event: message_delta", f"data: not json {CANARY}", ""])
+    ],
     # A 200 that isn't a stream: the transcript records its body.
     "not a stream": [Reply(200, body=json.dumps({"error": f"for {MASKED_ECHO}"}).encode())],
 }
+ENDS: dict[str, tuple[str, str | None]] = {
+    "success": ("ok", None),
+    "rejected": ("error", "authentication"),
+    "server errors": ("error", "server"),
+    "billing": ("error", "quota"),
+    "redirect": ("error", "configuration"),
+    "tool echo": ("ok", None),
+    "stream error": ("error", "other"),
+    "not json": ("error", "engine"),
+    "not a stream": ("error", "configuration"),
+}
+"""How each script ends the run: so each ending is shown to reach the path it's named for."""
+
+
+def _ended_as_named(name: str, result: dict[str, Any]) -> None:
+    assert (result["status"], result.get("reason")) == ENDS[name], (name, result)
+
+
+def test_each_ending_is_checked_to_reach_the_path_it_is_named_for() -> None:
+    # What the "not json" script ended as while it was a bare `data:` line (#587's audit): retried
+    # as a network error, then given up on as the fake's HTTP 500s. The check refuses it.
+    with pytest.raises(AssertionError):
+        _ended_as_named("not json", {"status": "error", "reason": "server"})
+    assert set(ENDS) == set(SCRIPTS)
 
 
 @pytest.mark.parametrize("name", SCRIPTS)
@@ -297,10 +325,11 @@ def test_the_credential_is_only_in_authorization_and_nowhere_the_runner_writes_h
     with FakeEndpoint(SCRIPTS[name]) as fake:
         session = _session(sessions, workspace, env={"ANTHROPIC_LOG": "debug"})
         session.start(fake.endpoint)
-        session.until_result()
+        messages = session.until_result()
         assert session.shutdown() == 0
         requests = fake.requests
     assert requests
+    _ended_as_named(name, _events(messages)[-1])
     for request in requests:
         assert request.headers["authorization"] == f"Bearer {CANARY}"
         others = {k: v for k, v in request.headers.items() if k != "authorization"}
