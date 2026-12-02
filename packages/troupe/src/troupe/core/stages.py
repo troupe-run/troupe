@@ -13,6 +13,7 @@ import importlib.metadata
 from pathlib import Path
 from typing import Protocol
 
+from troupe.core import plugins
 from troupe.core.errors import TroupeError
 from troupe.core.events.lineage import StageLineage
 from troupe.core.policy import Policy
@@ -40,7 +41,7 @@ class Stage(Protocol):
 
 def installed_stages() -> dict[str, importlib.metadata.EntryPoint]:
     """The stages installed, by name."""
-    return {entry.name: entry for entry in importlib.metadata.entry_points(group=ENTRY_POINT_GROUP)}
+    return plugins.entry_points(group=ENTRY_POINT_GROUP)
 
 
 def load_stage(name: str) -> Stage:

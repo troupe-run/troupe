@@ -264,6 +264,36 @@ def test_an_unreadable_group_is_an_error_naming_the_file_and_line(tree: Tree) ->
         tree.reach(SUITE)
 
 
+SCAN = "import importlib.metadata\n\ndef scan():\n    return importlib.metadata.entry_points()\n"
+
+
+def test_cores_plugin_lookup_may_scan_every_group_and_reaches_none_by_it(tree: Tree) -> None:
+    tree.write(check_paths_reach.PLUGIN_LOOKUP, SCAN)
+    tree.package("alpha", entry_points=REGISTERS.format(module="alpha"))
+    tree.test(SUITE, "test_lookup", "from troupe.core.plugins import scan\n")
+    assert tree.reach(SUITE) == frozenset()
+
+
+def test_a_loader_asking_cores_plugin_lookup_reaches_its_group(tree: Tree) -> None:
+    tree.write(check_paths_reach.PLUGIN_LOOKUP, SCAN)
+    tree.write(
+        "packages/troupe/src/troupe/things.py",
+        'from troupe.core import plugins\nENTRY_POINT_GROUP = "troupe.things"\n'
+        "def installed():\n    return plugins.entry_points(group=ENTRY_POINT_GROUP)\n",
+    )
+    tree.package("alpha", entry_points=REGISTERS.format(module="alpha"))
+    tree.test(SUITE, "test_things", "from troupe.things import installed\n")
+    assert tree.reach(SUITE) == {"alpha"}
+
+
+def test_a_group_less_scan_anywhere_else_is_an_error(tree: Tree) -> None:
+    tree.write("packages/troupe/src/troupe/core/elsewhere.py", SCAN)
+    tree.package("alpha", entry_points=REGISTERS.format(module="alpha"))
+    tree.test(SUITE, "test_elsewhere", "from troupe.core.elsewhere import scan\n")
+    with pytest.raises(ReachError, match=r"troupe/core/elsewhere\.py:4 .*group="):
+        tree.reach(SUITE)
+
+
 @reads_every_package
 def test_the_real_trees_loaders_are_the_five_core_groups() -> None:
     analysis = check_paths_reach._Analysis(check_paths_reach.load_workspace(REPO))

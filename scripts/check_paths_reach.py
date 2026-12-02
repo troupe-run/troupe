@@ -16,7 +16,8 @@ already imported, nor subprocesses. So the reach is computed here, statically, w
 3. A module that calls `entry_points(group=...)` reaches every package registered in that group.
    The group is read from a string, a module-level string constant (here or imported), or, failing
    those, the group names written in the same module. A call with none of those is an error, so a
-   new loader can't go unseen.
+   new loader can't go unseen. The one exception is core's plugin lookup (PLUGIN_LOOKUP), whose
+   group-less scan loads nothing: the loaders that ask it are each read at their own call.
 4. Test-side code (anything outside a package's `src/`) also reaches a package it names: a string
    equal to the package's module or console-script name (a subprocess's `-m` module or command;
    a console script counts for the package whose module it runs, not one that redeclares it),
@@ -65,6 +66,10 @@ SCRIPTS = "scripts"
 FULL_CHECK_SCRIPTS = frozenset({"check", "guard", "guard_pytest"})
 """Modules under scripts/ that every check runs, so a change to them runs the full check and
 importing them reaches no scope. (check-paths.toml is the fourth such file; it isn't a module.)"""
+PLUGIN_LOOKUP = "packages/troupe/src/troupe/core/plugins.py"
+"""The one module whose entry_points() call may name no group: core's once-per-process scan, which
+lists every group and loads none. Each loader that asks it names its group at its own call
+(`plugins.entry_points(group=...)`), which rule 3 reads (entry-points-once design D3)."""
 _REQUIREMENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _GLOB = re.compile(r"[*?\[]")
 
@@ -395,6 +400,8 @@ class _Analysis:
         module = self.parsed(file)
         found: set[str] = set()
         for line, argument in module.groups:
+            if argument is None and file == PLUGIN_LOOKUP:
+                continue
             group = None
             if isinstance(argument, ast.Constant) and isinstance(argument.value, str):
                 group = argument.value

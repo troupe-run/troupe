@@ -16,6 +16,7 @@ from uuid import UUID
 
 from eventsourcing.persistence import StoredEvent, Tracking
 
+from troupe.core import plugins
 from troupe.core.errors import TroupeError
 from troupe.core.notices import Notice
 from troupe.core.vcs import Vcs
@@ -149,7 +150,7 @@ class EventRecorder(Protocol):
 
 
 def installed_stores() -> dict[str, importlib.metadata.EntryPoint]:
-    return {ep.name: ep for ep in importlib.metadata.entry_points(group=ENTRY_POINT_GROUP)}
+    return plugins.entry_points(group=ENTRY_POINT_GROUP)
 
 
 def load_store(name: str, theatre: str | os.PathLike[str], vcs: Vcs) -> EventRecorder:
