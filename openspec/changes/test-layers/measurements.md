@@ -155,3 +155,42 @@ and the three lone-surrogate tests. Still processes: the handshake, one whole ru
 ending under `ANTHROPIC_LOG=debug`, the library's environment (the `ANTHROPIC_CONFIG_DIR` profile folded in), cancel
 and end of input with a request in flight, and the import check. A planted check: with the runner's masking switched
 off, an in-process credential ending fails.
+
+## 6. Config merges: the decisions at the fake VCS, the wiring on git
+
+| file | before (audit) | after |
+|---|---|---|
+| integration/test_cli_config_merges.py | 67.2 (23 tests) | 38.4 (12 tests) |
+
+Removed, each held by a test with the same claim at the fake-VCS or the git layer:
+
+- a resolution started by hand kept under the notice's hash → `unit/test_config_files.py`'s
+  `test_a_conflicted_file_from_troupes_versions_is_written_from_the_merged_config_and_kept[half-resolved-by-hand]` and
+  `test_flushing_a_merged_file_reports_config_merge_rewritten_with_its_kept_hash`;
+- a clean merge edited after git made it → `test_a_clean_merge_edited_after_git_made_it_is_refused_as_a_hand_edit`;
+- a clean merge older than HEAD → troupe-vcs-git's
+  `test_a_single_parent_head_with_no_merge_in_progress_reports_none` and the sweep's hand-edit tests;
+- a rehearsed sync of a merged file → `test_a_rehearsed_flush_of_a_merged_file_names_it_and_its_reason_and_writes_nothing`;
+- markers without git → `integration/test_config_files_integration.py`'s
+  `test_conflict_markers_typed_by_hand_outside_any_merge_are_refused_and_left_alone`;
+- marking off (the default) for two conflicted files, a committed clean merge and a forced sync →
+  `test_with_marking_off_nothing_is_marked_and_the_notice_says_why[setting]`, `test_a_clean_merge_is_never_marked`,
+  `test_a_file_forced_past_a_side_troupe_didnt_write_is_never_marked`; the default's wiring stays in the canonical
+  `test_sync_writes_a_conflicted_file_from_the_merged_config_keeps_it_and_leaves_git_unmerged`;
+- marking on, forced past a person's side → `test_a_file_forced_past_a_side_troupe_didnt_write_is_never_marked`;
+- an unmerged file already what config writes → `test_an_unmerged_file_already_what_config_writes_is_left_unmarked`;
+- a rehearsed sync with marking on → `test_a_rehearsal_marks_nothing_and_says_it_would_mark`.
+
+Kept on git: the canonical sync, the marking sync and its commit, config set over a clean merge and over a conflict
+(the found bug), perform refusing, the no-merge index, only the config file staged, the policy's wiring, a config set
+that doesn't write the file, the modify/delete written and removed, and the malformed setting. Mutation check: with
+flush ignoring marking off, the marking-off keepers fail (2 of them).
+
+## 7. git_state_cache: one StatsOnly machine
+
+| file | before (audit) | after |
+|---|---|---|
+| packages/troupe-vcs-git/tests/integration/test_git_state_cache.py | 157.0 | 127.2 |
+
+The four StatsOnly machines are one, `TestMovesStatsOnly`, whose first rule draws a layout (ref storage x reflogs)
+per example, with 6 examples (16 before, 4 per layout). The shipped-configuration machine keeps its one layout.

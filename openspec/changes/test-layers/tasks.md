@@ -91,17 +91,17 @@ PR body. A full check runs only when the orchestrator agrees.
 
 ## 6. Config merges to the fake VCS
 
-- [ ] 6.1 Move the audit's S tests to `unit/test_config_files.py` (absent side written, hand edit after a clean merge,
-  rehearsed sync's exit, markers without git, a config set not writing the file records nothing, marking off marks
-  nothing for conflicted and clean merges and a forced sync, unset removes a modify/delete file, rehearsed sync with
-  marking, policy forbidding marking, malformed setting writes nothing); drop the duplicates naming keepers; keep the
-  seven git tests; verify both files pass.
-- [ ] 6.2 Planted wrong decision: `flush` marking a file with marking off makes the moved test fail; verify it
+- [x] 6.1 Remove the config-merge tests a fake-VCS (`unit/test_config_files.py`) or git-layer test already holds
+  with the same claim, naming each keeper (measurements.md); keep the CLI wiring and the index facts on git (12
+  tests); verify both files pass. The audit's new S cases (an absent side still troupe's, a config set that doesn't
+  write recording nothing, unset removing a modify/delete file, the malformed setting writing nothing) stay on git,
+  their claims unchanged.
+- [x] 6.2 Planted wrong decision: `flush` marking a file with marking off makes the keepers fail (checked by mutation); verify it
   passes.
 
 ## 7. git_state_cache's machines
 
-- [ ] 7.1 Fold the four StatsOnly machines into one that draws its layout in `initialize`, 6 examples (D9); verify
+- [x] 7.1 Fold the four StatsOnly machines into one that draws its layout in `initialize`, 6 examples (D9); verify
   it passes and every layout appears in its runs (a test asserting the drawn layouts are the four).
 
 ## 8. Integration
