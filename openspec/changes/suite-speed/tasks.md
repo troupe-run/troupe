@@ -2,10 +2,10 @@
 
 ## 1. The flows matrix asks each question once per state (D1)
 
-- [ ] 1.1 Before changing it, make the matrix test fail on a planted wrong suggestion (a message naming a command the
+- [x] 1.1 Before changing it, make the matrix test fail on a planted wrong suggestion (a message naming a command the
   decider refuses), and record which messages its failure names. Verify: the failure lists the follow-up and the
   message on main.
-- [ ] 1.2 Group the follow-ups by command, ref and whether the first refusal said to wait. Judge, rehearse and
+- [x] 1.2 Group the follow-ups by command, ref and whether the first refusal said to wait. Judge, rehearse and
   re-judge each group once, and name every message in a failing group. Verify: the planted case from 1.1 fails again,
   naming every message that suggested it; all 48 cases pass; the git, `read_state` and fsync counts and the time of
   `test_flows_matrix.py`, before and after, are recorded in the PR.
@@ -48,8 +48,9 @@
 
 ## 6. Follow-ups
 
-- [ ] 6.1 Raise a troupe issue for D5's two repeats inside one command, with their measured counts, saying to compute
-  once and pass down, with no cache. Verify: the issue exists and is on the board.
+- [x] 6.1 Raise a troupe issue for D5's two repeats inside one command, with their measured counts, saying to compute
+  once and pass down, with no cache. Verify: the issue exists and is on the board. (troupe-run/troupe#604, filed by
+  the orchestrator at the owner's word.)
 
 ## Workflow follow-up
 

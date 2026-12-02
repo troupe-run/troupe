@@ -61,8 +61,8 @@ from the local full check. Each value carries a comment citing #587.
 
 **D5. Repeats inside one command are a separate issue.** The merge-in-progress check (`rev-parse --git-path MERGE_HEAD`
 and `HEAD^@`) runs once per config directory, which is 6 times in a perform. `resolve_command_ref` and `read_state`
-each read the runs. Fixing either changes troupe's code, so each gets an issue that says to compute once per command
-and pass it down, not to cache.
+each read the runs. Fixing either changes troupe's code, so it's troupe-run/troupe#604: compute once per command and pass
+it down, not cache.
 
 ## Risks / Trade-offs
 
