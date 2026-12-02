@@ -512,8 +512,9 @@ aggregate, which refuses a `seq` that isn't the next one, while the store alone 
 - [Followers re-run after an order rebuild] → Delivery is at-least-once anyway. Projections are rebuilt from 0. A
   follower with outside effects (later) has to be idempotent, which is already a requirement of at-least-once.
 - [A git hook, or the user's fsmonitor setup, leaves a child holding git's pipes, so a local git call times out]
-  → The timeout error names the git command and the limit, so it's loud, not a hang. `GIT_TIMEOUT_SECONDS` can be
-  overridden.
+  → The timeout error names the git command and the limit, so it's loud, not a hang. (This said
+  `GIT_TIMEOUT_SECONDS` could be overridden, but nothing outside a test could: git-timeout-flake, #613, made it a
+  60 s hang guard instead.)
 - [git can't see what it needs because the policy is too tight, and identity falls through to the OS login] → The
   identity tests resolve `user.email` from a global config under a temporary `HOME` and `XDG_CONFIG_HOME` through the
   real policy, on all three platforms (D11).

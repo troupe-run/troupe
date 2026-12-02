@@ -24,8 +24,14 @@ test, never as a timed-out run.
 
 With TROUPE_TEST_SILENCE_SECONDS set, its run announces a silence after that many seconds, so a test
 can follow a run that records a run.silent notice without waiting the usual threshold.
+
+With TROUPE_TEST_START_WITHIN set, if it hasn't printed ``STARTED`` after that many seconds it dumps
+its stack to stderr and exits with status 1, so a test sees where it was stuck rather than waiting
+on it (git-timeout-flake design D3). ``TROUPE_TEST_STOP=never`` blocks before perform starts, for
+the test of that bound.
 """
 
+import faulthandler
 import json
 import os
 import re
@@ -47,11 +53,13 @@ from troupe_plugin_sdk.messages import Message
 STOP = os.environ.get("TROUPE_TEST_STOP")
 SHOWN = os.environ.get("TROUPE_TEST_SHOWN")
 SILENCE = os.environ.get("TROUPE_TEST_SILENCE_SECONDS")
+START_WITHIN = os.environ.get("TROUPE_TEST_START_WITHIN")
 BLOCK_SECONDS = 600  # far longer than any test waits: the test kills it first
 
 
 def announce(run_id: str) -> None:
     """Tell the test the run has started, and which process is running its perform."""
+    faulthandler.cancel_dump_traceback_later()
     print(f"STARTED {run_id} {os.getpid()}", flush=True)
 
 
@@ -161,6 +169,12 @@ def time_appends(side: Path) -> None:
 
 def main() -> None:
     path, env, request = sys.argv[1], json.loads(sys.argv[2]), json.loads(sys.argv[3])
+    if START_WITHIN is not None:
+        # Not started by then: dump this process's stack, the state a hang is diagnosed from, and
+        # end, so the test fails at once with it (git-timeout-flake design D3).
+        faulthandler.dump_traceback_later(float(START_WITHIN), exit=True)
+    if STOP == "never":
+        time.sleep(BLOCK_SECONDS)  # perform never starts (git-timeout-flake design D4)
     if len(sys.argv) > 4:
         time_appends(Path(sys.argv[4]))
     limits = LIMITS

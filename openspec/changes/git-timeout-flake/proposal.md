@@ -18,8 +18,8 @@ the assertion shows only `[]`, and its stderr is left in the captured output.
 
 ## What Changes
 
-- **The git per-call limit becomes a hang guard, not a speed bound** (owner decision pending, see design D1): the
-  recommended option raises `GIT_TIMEOUT_SECONDS` from 10 s to 60 s in production. A real hang still fails, naming
+- **The git per-call limit becomes a hang guard, not a speed bound** (owner decision 2026-12-02, design D1): the
+  change raises `GIT_TIMEOUT_SECONDS` from 10 s to 60 s in production. A real hang still fails, naming
   the call and the limit. troupe already says what it's waiting on after `GIT_ANNOUNCE_AFTER_SECONDS` (1 s).
 - **A test's wait for a `perform` child to start is bounded, and a miss shows the child's state.** The bound is
   longer than the git limit. If the child exits first, the test fails with its exit status and stderr. If it's still
