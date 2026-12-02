@@ -10,6 +10,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+import yaml
 from conftest import BOUND, HIGHEST, LOWEST, REPO, SUPPORTED, listed, minor_after
 from hypothesis import assume, given
 from hypothesis import strategies as st
@@ -55,6 +56,12 @@ def matrix(versions: list[str]) -> str:
 FORM = re.compile(r" *>= *3\.(0|[1-9][0-9]*) *, *< *3\.(0|[1-9][0-9]*) *")
 
 
+def delivered(root: Path) -> list[str]:
+    """The delivery manifest's files, read here rather than through the check."""
+    manifest = json.loads((root / DELIVERY).read_text(encoding="utf-8"))
+    return [str(name) for name in manifest["files"]]
+
+
 @pytest.fixture
 def copy(tmp_path: Path) -> Path:
     """The files the check reads, copied from the repository."""
@@ -62,7 +69,7 @@ def copy(tmp_path: Path) -> Path:
     (tmp_path / SCRIPTS).mkdir()
     for script in (REPO / SCRIPTS).glob("*.py"):
         shutil.copy(script, tmp_path / SCRIPTS / script.name)
-    for name in (PYPROJECT, PIN, DOCKERFILE, DELIVERY, *DOCS):
+    for name in (PYPROJECT, PIN, DOCKERFILE, DELIVERY, *DOCS, *delivered(REPO)):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(REPO / name, tmp_path / name)
     for path in release_config.members(REPO):
@@ -237,6 +244,11 @@ def move_window(root: Path) -> list[str]:
     replace(root, PYPROJECT, f'python_version = "{LOWEST}"', f'python_version = "{moved[0]}"')
     replace(root, DOCKERFILE, f"ARG PY={LOWEST}", f"ARG PY={moved[0]}")
     replace(root, GENERATOR, f'"{LOWEST}",', f'"{moved[0]}",')
+    for yml in sorted((root / WORKFLOWS).glob("*.yml")):
+        text = yml.read_text(encoding="utf-8")
+        yml.write_text(
+            text.replace(f"--python {LOWEST} ", f"--python {moved[0]} "), encoding="utf-8"
+        )
     for page in DOCS:
         text = (
             (root / page).read_text(encoding="utf-8").replace(NEEDS, f"Python {moved[0]} to {NEXT}")
@@ -335,12 +347,6 @@ OWN_SCRIPT = f"{SCRIPTS}/on.py"
 """A Python file of troupe's own."""
 
 
-def delivered(root: Path) -> list[str]:
-    return [
-        str(name) for name in json.loads((root / DELIVERY).read_text(encoding="utf-8"))["files"]
-    ]
-
-
 def test_every_delivered_python_file_is_excluded_from_ruff() -> None:
     ruff = tomllib.loads((REPO / PYPROJECT).read_text(encoding="utf-8"))["tool"]["ruff"]
     python = [name for name in delivered(REPO) if name.endswith(".py")]
@@ -398,6 +404,112 @@ def test_a_per_file_target_is_named(copy: Path) -> None:
         f"[tool.ruff.per-file-target-version]: every Python file troupe lints targets "
         f"{PY_LOWEST}, the lowest supported version. Remove it."
     ]
+
+
+HOOK = ".githooks/pre-commit"
+"""A delivered file that runs a script with a --python pin (infrastructure#455)."""
+DELIVERED_WORKFLOW = f"{WORKFLOWS}/claude-review.yml"
+"""A delivered workflow with steps whose shell is python3."""
+
+
+def append(root: Path, name: str, line: str) -> int:
+    """Append a line to a copied file, returning its line number."""
+    path = root / name
+    text = path.read_text(encoding="utf-8")
+    path.write_text(f"{text}{line}\n", encoding="utf-8")
+    return text.count("\n") + 1
+
+
+def pin_hook(root: Path, version: str) -> None:
+    """Rewrite the delivered hook to infrastructure#455's form, pinned to a version."""
+    replace(root, HOOK, "--no-project python", f"--no-project --python {version} python")
+
+
+@pytest.mark.parametrize("version", SUPPORTED)
+def test_a_delivered_hook_pinned_to_a_supported_version_passes(copy: Path, version: str) -> None:
+    pin_hook(copy, version)
+    assert python_versions.problems(copy) == []
+
+
+def test_a_delivered_hook_pinned_to_a_dropped_version_is_named(copy: Path) -> None:
+    pin_hook(copy, OLDER)
+    assert python_versions.problems(copy) == [
+        f"{HOOK} pins Python {OLDER}, which isn't supported: name one of {listed(SUPPORTED)}."
+    ]
+
+
+@pytest.mark.parametrize("form", ["--python {}", "--python={}", '--python "{}"'])
+def test_a_workflow_pin_on_a_dropped_version_is_named(copy: Path, form: str) -> None:
+    append(copy, REPORT, f"        run: uv run --no-project {form.format(OLDER)} scripts/fresh.py")
+    assert python_versions.problems(copy) == [
+        f"{REPORT} pins Python {OLDER}, which isn't supported: name one of {listed(SUPPORTED)}."
+    ]
+
+
+def test_a_dropped_pin_repeated_in_a_file_is_named_once(copy: Path) -> None:
+    for _ in range(3):
+        append(copy, REPORT, f"        run: uv run --no-project --python {OLDER} scripts/fresh.py")
+    assert python_versions.problems(copy) == [
+        f"{REPORT} pins Python {OLDER}, which isn't supported: name one of {listed(SUPPORTED)}."
+    ]
+
+
+@pytest.mark.parametrize("value", ["3.x", "3", "latest", "python3.14"])
+def test_a_malformed_python_pin_is_named(copy: Path, value: str) -> None:
+    append(copy, REPORT, f"        run: uv run --no-project --python {value} scripts/fresh.py")
+    assert python_versions.problems(copy) == [
+        f"{REPORT} pins --python {value}: give a minor version, like {HIGHEST}, or an expression "
+        'such as ${{ matrix.python }} or "$PYTHON".'
+    ]
+
+
+@pytest.mark.parametrize("value", ["${{ matrix.python }}", '"$PYTHON"', "$PYTHON"])
+def test_an_expression_isnt_a_pin(copy: Path, value: str) -> None:
+    append(copy, REPORT, f"        run: uv run --no-project --python {value} scripts/fresh.py")
+    assert python_versions.problems(copy) == []
+
+
+@pytest.mark.parametrize(
+    "line", ["        run: python3 scripts/fresh.py", "        shell: python3 {0}"]
+)
+def test_python3_in_a_troupe_workflow_is_named_with_its_line(copy: Path, line: str) -> None:
+    number = append(copy, REPORT, line)
+    assert python_versions.problems(copy) == [
+        f"{REPORT}:{number} runs the runner's own python3: run it with uv on a supported Python, "
+        f"as uv run --no-config --no-project --python {LOWEST} scripts/<name>.py."
+    ]
+
+
+def test_python3_in_a_delivered_workflow_isnt_named(copy: Path) -> None:
+    append(copy, DELIVERED_WORKFLOW, "        run: python3 scripts/fresh.py")
+    assert python_versions.problems(copy) == []
+
+
+def test_troupes_workflows_run_no_script_on_python3() -> None:
+    own = [
+        path
+        for path in sorted((REPO / WORKFLOWS).glob("*.yml"))
+        if path.relative_to(REPO).as_posix() not in delivered(REPO)
+    ]
+    assert own
+    for path in own:
+        assert not re.search(r"\bpython3\b", path.read_text(encoding="utf-8")), path.name
+
+
+def test_every_troupe_job_that_runs_uv_sets_it_up_first() -> None:
+    """A release or report job runs only on main or after a release, so a missing setup-uv would
+    first fail there; this finds it on the pull request instead."""
+    shipped = delivered(REPO)
+    for path in sorted((REPO / WORKFLOWS).glob("*.yml")):
+        if path.relative_to(REPO).as_posix() in shipped:
+            continue
+        for job_name, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
+            set_up = False
+            for step in job.get("steps", []):
+                if str(step.get("uses", "")).startswith("astral-sh/setup-uv@"):
+                    set_up = True
+                if re.search(r"\buv run\b", str(step.get("run", ""))):
+                    assert set_up, f"{path.name}'s {job_name} runs uv before setting it up"
 
 
 PLACES = {

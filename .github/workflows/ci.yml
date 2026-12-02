@@ -75,6 +75,8 @@ jobs:
           printf 'scope=none\ncheck-args=\ndraft=true\n' >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'push'
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        if: github.event_name == 'push'
       # It always exits 0: a failed read answers "everything", with a warning (design D1).
       - name: Did the merge queue pass this commit?
         id: main
@@ -83,7 +85,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
         run: |
-          python3 scripts/queue_passed.py --repository "$GITHUB_REPOSITORY" --sha "$SHA" >> "$GITHUB_OUTPUT"
+          uv run --no-config --no-project --python 3.14 scripts/queue_passed.py --repository "$GITHUB_REPOSITORY" --sha "$SHA" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request' && !github.event.pull_request.draft
@@ -118,11 +120,11 @@ jobs:
             jq -r '.check_runs[] | "a check on the previous head: \(.conclusion // .status), started \(.started_at)"' \
               "$CHECK_RUNS"
           fi
-          REVISIONS=$(python3 scripts/check_range.py "$ACTION" "$BEFORE" "$BASE" "$HEAD" "$CHECK_RUNS")
+          REVISIONS=$(uv run --no-config --no-project --python 3.14 scripts/check_range.py "$ACTION" "$BEFORE" "$BASE" "$HEAD" "$CHECK_RUNS")
           echo "diffing $REVISIONS"
           # Unquoted: one revision range, or two shas.
           git diff --name-only --no-renames $REVISIONS > "$RUNNER_TEMP/paths"
-          uv run --no-project scripts/guard.py check-scope < "$RUNNER_TEMP/paths" >> "$GITHUB_OUTPUT"
+          uv run --no-config --no-project --python 3.14 scripts/guard.py check-scope < "$RUNNER_TEMP/paths" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
   check-legs:
@@ -225,9 +227,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - name: The legs' result
         env:
           LEGS: ${{ needs.check-legs.result }}
           CHANGES: ${{ needs.changes.result }}
           SCOPE: ${{ needs.changes.outputs.scope }}
-        run: python3 scripts/check_result.py "$LEGS" "$CHANGES" "$SCOPE"
+        run: uv run --no-config --no-project --python 3.14 scripts/check_result.py "$LEGS" "$CHANGES" "$SCOPE"

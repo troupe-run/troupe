@@ -118,7 +118,7 @@ def test_the_tag_check_pipes_every_tag_ref_into_the_script() -> None:
     command = " ".join(check["run"].split())
     assert (
         'gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags" --jq '
-        "'.[].ref' | python3 scripts/release_tags.py"
+        "'.[].ref' | uv run --no-config --no-project --python 3.14 scripts/release_tags.py"
     ) in command
     assert "set -o pipefail" in check["run"]
 
@@ -155,6 +155,7 @@ def test_the_notes_check_pipes_every_release_into_the_script() -> None:
     command = " ".join(check["run"].split())
     assert (
         'gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '
-        "'.[] | [.tag_name, .body, .draft] | @json' | python3 scripts/release_notes.py"
+        "'.[] | [.tag_name, .body, .draft] | @json' | uv run --no-config --no-project "
+        "--python 3.14 scripts/release_notes.py"
     ) in command
     assert "set -o pipefail" in check["run"]
