@@ -210,3 +210,9 @@ per example, with 6 examples (16 before, 4 per layout). The shipped-configuratio
   estimated cost stay: they need the store layer, listed in the follow-up issue.
 
 The rest of the audit's moves are in the follow-up task "Finish the test-layer moves from #587's audit".
+
+## 9. Against #587's targets
+
+**Local (task 9.1):** the full check (`uv run scripts/check.py`) on 504e0ea1, main with #608 (plugins looked up once
+per process) and every move above, 6 workers, 9192 tests: **tests step 441.3 s**, all gates passed. Load 12.5 at the
+start, 20-22 during it (other sessions on the machine). Target: under 450 s. When #587 started, ~760 s.

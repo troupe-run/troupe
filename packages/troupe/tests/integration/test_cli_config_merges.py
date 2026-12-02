@@ -209,21 +209,6 @@ def _index(repo: Repo) -> str:
     return repo.git("ls-files", "-s")
 
 
-def _hand_edited_side(repo: Repo) -> None:
-    """tester.yaml conflicted, with feature's side edited by hand and committed."""
-    ok("config", "set", *BASE)
-    repo.commit_all("base")
-    repo.git("switch", "-q", "-c", "feature")
-    yaml = repo.path / YAML
-    yaml.write_bytes(yaml.read_bytes().replace(b"exit: 0", b"exit: 7"))
-    repo.commit_all("feature, by hand")
-    repo.git("switch", "-q", "main")
-    ok("config", "set", 'actors.tester.expect=["out/other.txt"]')
-    repo.commit_all("main")
-    assert _merge(repo) != 0
-    assert _unmerged(repo) == [YAML]
-
-
 def test_sync_with_no_merge_leaves_the_index_byte_identical(repo: Repo) -> None:
     ok("config", "set", *BASE)
     repo.commit_all("base")
