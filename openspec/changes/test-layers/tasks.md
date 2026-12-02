@@ -6,23 +6,24 @@ PR body. A full check runs only when the orchestrator agrees.
 
 ## 1. The overclaiming Anthropic test
 
-- [ ] 1.1 Rescript `test_anthropic_runner.py`'s credential test `[not json]` so the runner reads an unreadable event
+- [x] 1.1 Rescript `test_anthropic_runner.py`'s credential test `[not json]` so the runner reads an unreadable event
   (an `event:` line before the bad `data:`, as `test_anthropic_service.py::test_an_event_whose_data_isnt_json_is_unreadable`
   builds it), and assert the result's reason is `engine` and its message quotes the parser; verify the case runs in
   ~2 s, not 17 s, and that the credential checks still pass.
-- [ ] 1.2 Planted wrong decision (D1): with the runner's unreadable-event handling patched to report `server`, the
-  case fails; verify by running it once with the plant (a test, not a manual run).
+- [x] 1.2 Planted wrong decision (D1): every ending asserts its own status and reason, and a test feeds the check
+  the result the old script produced (`server`) and expects it refused; verify it passes.
 
 ## 2. Settling refusals to the no-git Theatre
 
-- [ ] 2.1 `Theatre.call` takes an `env`, and approve and reject run through the same `Backends` (D3); verify with
+- [x] 2.1 `Theatre.call` takes an `env`, and approve and reject run through the same `Backends` (D3); verify with
   the moved run_gates tests below.
-- [ ] 2.2 Move run_gates' refusal, rehearsal and identity tests to `test_run_settling_unit.py` (approve while still
+- [x] 2.2 Move run_gates' refusal, rehearsal and identity tests to a new `unit/test_gate_answers_unit.py` on the
+  Theatre, now in `settletesting.py` beside both kinds (approve while still
   conflicting, rehearsed approve, rehearsed reject, accept of a waiting run rehearsed, approve with no cue, approve
   after troupe kept, accept after reject, another person approves, an agent identity refused, status lists every open
   cue whatever the limit); fold run_gates' anchors and drops as the audit lists, each removal naming its keeper (D10);
   verify `test_run_gates.py` and the unit file pass.
-- [ ] 2.3 Move run_changes' refusals to the Theatre (elsewhere for diff, a performance's start missing, status beside
+- [x] 2.3 Move run_changes' refusals to the Theatre (elsewhere for diff, a performance's start missing, status beside
   an orphaned cue, conflict with details, rehearsed conflict, uncaptured with an error, artifact missing, accept after
   discard, interrupted discard ending the performance rejected), fold diff/lineage/status into the accept anchor and
   the could-not-start discard into run_workspaces' shared-state test, and drop the eight the Theatre already holds,

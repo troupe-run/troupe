@@ -3,205 +3,36 @@ with no version control, the diff in an in-memory artifact store, and a stand-in
 (checking and applying a diff, removing a worktree) that records what it's asked (spec:
 run-workspaces; worktree-stage design D6, D7).
 
-The same commands against a git theatre are in integration/test_run_changes.py, and the schema
+The theatre is settletesting.py's. The same commands against a git theatre are in
+integration/test_run_changes.py, approve and reject in test_gate_answers_unit.py, and the schema
 checks of a run's changes in test_run_changes_unit.py."""
 
-import asyncio
 import base64
-from collections.abc import Callable
+import json
 from pathlib import Path
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 
-from runtesting import STAGE, outcome
-from storetesting import ADA
-from troupe.core.artifacts import MemoryArtifactStore
+from runtesting import outcome
+from settletesting import BASE, BRIEF, PATCH, Theatre
+from settletesting import ref as _ref
+from settletesting import refusal as _refusal
+from settletesting import worktree as _worktree
 from troupe.core.client import messages as m
-from troupe.core.client.session import Session
 from troupe.core.errors import TroupeError
-from troupe.core.events import EventStore
 from troupe.core.events.decider import Emit
 from troupe.core.identity import Identity
-from troupe.core.runs import changes, handling
-from troupe.core.runs.aggregate import Run
-from troupe.core.runs.backends import Backends, lease_dir
-from troupe.core.runs.performance import Performance
-from troupe.core.vcs import Applicability
+from troupe.core.runs import changes, flow, handling
+from troupe.core.runs.backends import lease_dir
+from troupe.core.runs.queries import status
 from troupe.core.workspaces import worktree_path
-from troupe_plugin_sdk.messages import Message
-from troupe_store_text.store import TextStore
-from troupe_vcs_files import FilesAdapter
-
-BASE = "c0ffee" + "0" * 34
-PATCH = b"--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n"
-WORKTREE = ".troupe/local/worktrees/"
-BRIEF = {
-    "actor": "tester",
-    "outcome": "succeeded",
-    "diff": "sha256:" + "d" * 64,
-    "added": 1,
-    "modified": 0,
-    "deleted": 0,
-}
-
-
-class Git(FilesAdapter):
-    """The files adapter, with git's diff and worktree work stood in for: each call is recorded,
-    and what it answers is set by the test."""
-
-    def __init__(self, theatre: Path) -> None:
-        super().__init__(theatre)
-        self.calls: list[tuple[str, Any]] = []
-        self.failing: tuple[str, ...] = ()
-        self.applied: tuple[str, ...] = ("a.txt",)
-        self.remove_error: TroupeError | None = None
-        self.already = False
-        """The diff is already in the working tree (git apply --reverse --check passes)."""
-        self.consume = False
-        """Remove the diff file while applying it, as nothing troupe runs does, but might."""
-
-    def check_apply(self, diff: Path) -> Applicability:
-        self.calls.append(("check_apply", diff.read_bytes()))
-        return Applicability(files=("a.txt", "b.txt"), failing=self.failing)
-
-    def already_applied(self, diff: Path) -> bool:
-        self.calls.append(("already_applied", diff.read_bytes()))
-        return self.already
-
-    def apply(self, diff: Path, checked: Applicability) -> tuple[str, ...]:
-        assert checked.applies  # handling never applies a diff its check refused
-        self.calls.append(("apply", diff.read_bytes()))
-        if self.consume:
-            diff.unlink()
-        return self.applied
-
-    def remove_worktree(self, path: Path) -> None:
-        self.calls.append(("remove_worktree", path))
-        if self.remove_error is not None:
-            raise self.remove_error
-
-
-class Theatre:
-    """A theatre with recorded runs, its artifact store and the updates a command sent."""
-
-    def __init__(self, path: Path) -> None:
-        self.path = path
-        self.git = Git(path)
-        self.store = EventStore(
-            path,
-            vcs=self.git,
-            recorder=TextStore(path, self.git),
-            env=ADA,
-        )
-        self.artifacts = MemoryArtifactStore()
-        self.sent: list[Any] = []
-        self.performances: dict[str, str] = {}
-        """Each run's performance, recorded with its start as perform records it."""
-        self.backends = Backends(event_store=self._event_store, artifact_store=self._artifact_store)
-
-    def _event_store(self, session: Session) -> EventStore:
-        assert session.theatre == self.path
-        return self.store
-
-    def _artifact_store(self, session: Session) -> MemoryArtifactStore:
-        assert session.theatre == self.path
-        return self.artifacts
-
-    def run(
-        self,
-        captured: dict[str, Any] | None = None,
-        *,
-        kind: str = "worktree",
-        ended: bool = True,
-        patch: bytes = PATCH,
-        here: bool = True,
-    ) -> Run:
-        """A run as perform records it. ``here``: performed in this clone, which wrote its pid
-        into the run's lease before the start, as perform does; otherwise pulled from another."""
-        workspace: dict[str, Any] = {"kind": kind}
-        run_id = str(uuid4())
-        if here:
-            lease = lease_dir(self.path, run_id)
-            lease.mkdir(parents=True)
-            (lease / "perform.pid").write_bytes(b"1\nended\n")
-        if kind == "worktree":
-            workspace |= {"path": WORKTREE + run_id, "base": BASE, "dirty": False}
-            worktree_path(self.path, run_id).mkdir(parents=True)  # as perform made it
-        made = Run(
-            run_id=run_id,
-            actor="tester",
-            runner_requested="scripted",
-            stage=STAGE,
-            effect_check={"kind": "none"},
-            direction="sha256:" + "a" * 64,
-            config=["sha256:" + "b" * 64],
-            workspace=workspace,
-            on_context_full={"value": "fail", "source": "default"},
-            step=1,
-            approvers=(
-                {"value": ["troupe", "director"], "source": "default"}
-                if kind == "worktree"
-                else None
-            ),
-        )
-        if ended:
-            if captured is None and kind == "worktree":
-                captured = {
-                    "diff": self.artifacts.put(patch),
-                    "added": 1,
-                    "modified": 1,
-                    "deleted": 0,
-                    "leftOut": 0,
-                }
-            made.end(outcome("succeeded"), None, captured)
-        self.record(made)
-        return made
-
-    def record(self, run: Run) -> None:
-        events = list(run.collect_events())
-        performance = self.performances.get(run.run_id)
-        if performance is None:
-            performance = self.performances[run.run_id] = str(uuid4())
-            started = Performance(
-                performance_id=performance,
-                performed={"kind": "actor", "name": "tester"},
-                steps=[{"actor": "tester"}],
-                direction="sha256:" + "a" * 64,
-                config=["sha256:" + "b" * 64],
-            )
-            events = [*started.collect_events(), *events]
-        self.store.command(via="cli", performance=performance).record(events)
-
-    def call(self, command: Callable[..., Any], request: Message) -> Any:  # noqa: ANN401
-        session = Session(theatre=self.path, env=dict(ADA))
-        return asyncio.run(command(request, session, self.sent.append, backends=self.backends))
-
-    def topics(self, run: Run) -> list[str]:
-        return [e.topic.split(":")[1] for e in self.store.history(UUID(run.run_id))]
-
-    def last(self, run: Run) -> Any:  # noqa: ANN401
-        return self.store.history(UUID(run.run_id))[-1]
 
 
 @pytest.fixture
 def theatre(tmp_path: Path) -> Theatre:
     return Theatre(tmp_path)
-
-
-def _refusal(theatre: Theatre, command: Callable[..., Any], request: Message) -> TroupeError:
-    with pytest.raises(TroupeError) as caught:
-        theatre.call(command, request)
-    return caught.value
-
-
-def _ref(run: Run) -> str:
-    return run.run_id[:8]
-
-
-def _worktree(run: Run) -> str:
-    return WORKTREE + run.run_id
 
 
 # diff
@@ -308,6 +139,57 @@ def test_diff_of_uncaptured_changes_is_refused_naming_the_worktree(theatre: Thea
     assert error.details == {"run": run.run_id, "worktree": _worktree(run), "error": error_data}
 
 
+def _elsewhere_refused(theatre: Theatre) -> None:
+    run = theatre.run(ended=False, here=False)
+    error = _refusal(theatre, changes.diff, m.DiffRequest(_ref(run)))
+    assert error.code == "performance.elsewhere"
+
+
+def test_diff_of_a_run_with_no_end_pulled_from_another_clone_is_refused_as_elsewhere(
+    theatre: Theatre,
+) -> None:
+    # Its lease isn't here: it was performed in another clone, which alone answers or settles it
+    # (#553, owner decision 7, strict).
+    _elsewhere_refused(theatre)
+
+
+def test_the_elsewhere_check_fails_when_the_home_check_is_skipped(
+    theatre: Theatre, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A planted wrong decision (#587 design D1): no check that this clone is the run's home.
+    monkeypatch.setattr(handling, "home_check", lambda command: lambda *_, **__: None)
+    with pytest.raises((AssertionError, pytest.fail.Exception)):
+        _elsewhere_refused(theatre)
+
+
+def test_a_run_whose_performances_start_is_missing_is_refused_not_guessed(
+    theatre: Theatre,
+) -> None:
+    # Its performance's start isn't in the store (an event file not pulled): what it performed,
+    # and how many steps it has, can't be known, so it's refused rather than read as one step
+    # (owner: a missing input is an error, never a fall-through).
+    run = theatre.run(orphaned=True)
+    error = _refusal(theatre, changes.diff, m.DiffRequest(_ref(run)))
+    assert error.code == "performance.out-of-sequence"
+    assert error.details == {"performance": theatre.performances[run.run_id]}
+
+
+def test_status_lists_everything_else_beside_a_cued_run_whose_performances_start_is_missing(
+    theatre: Theatre,
+) -> None:
+    # GitHub's review of 2c2d2bf1: a run waiting at its gate whose performance's start isn't here
+    # has a cue no one can answer here; status lists the rest.
+    other = theatre.run()
+    other.raise_cue("director", BRIEF)
+    theatre.record(other)
+    orphan = theatre.run(orphaned=True, cue=True)
+    result = theatre.call(status, m.StatusRequest())
+    performances = [p.performance_id for p in result.performances or []]
+    assert theatre.performances[other.run_id] in performances
+    assert theatre.performances[orphan.run_id] not in performances
+    assert [cue.run for cue in result.cues or []] == [other.run_id]
+
+
 # accept
 
 
@@ -347,10 +229,13 @@ def test_a_rehearsed_accept_checks_the_diff_and_changes_nothing(theatre: Theatre
     assert not list(worktree_path(theatre.path, run.run_id).parent.glob("*.accept.diff"))
 
 
-def test_a_diff_that_doesnt_apply_is_refused_changing_nothing(theatre: Theatre) -> None:
+@pytest.mark.parametrize("rehearse", [False, True], ids=["for real", "rehearsed"])
+def test_a_diff_that_doesnt_apply_is_refused_changing_nothing(
+    theatre: Theatre, rehearse: bool
+) -> None:
     run = theatre.run()
     theatre.git.failing = ("a.txt", "b.txt")
-    error = _refusal(theatre, changes.accept, m.AcceptRequest(_ref(run)))
+    error = _refusal(theatre, changes.accept, m.AcceptRequest(_ref(run), rehearse=rehearse or None))
     assert error.code == "run.changes-conflict"
     assert error.problem == (
         f"Run {run.run_id}'s diff doesn't apply cleanly to your working tree: a.txt, b.txt changed "
@@ -425,14 +310,19 @@ def test_accepting_twice_is_refused_naming_the_first(theatre: Theatre) -> None:
     assert at.topic.endswith("Run.ChangesAccepted")
 
 
-def test_accept_of_a_run_waiting_at_its_gate_is_refused(theatre: Theatre) -> None:
+@pytest.mark.parametrize("rehearse", [False, True], ids=["for real", "rehearsed"])
+def test_accept_of_a_run_waiting_at_its_gate_is_refused_naming_director_and_approve(
+    theatre: Theatre, rehearse: bool
+) -> None:
     run = theatre.run()
     run.raise_cue("director", BRIEF)
     theatre.record(run)
-    error = _refusal(theatre, changes.accept, m.AcceptRequest(_ref(run)))
+    error = _refusal(theatre, changes.accept, m.AcceptRequest(_ref(run), rehearse=rehearse or None))
     assert error.code == "run.waiting-at-gate"
+    assert error.details["role"] == "director"
     assert error.details["command"] == f"troupe approve {_ref(run)}"
     assert theatre.git.calls == []
+    assert theatre.topics(run) == ["Run.Started", "Run.Ended", "Run.CueRaised"]
 
 
 def test_accept_of_a_run_that_changed_nothing_is_refused(theatre: Theatre) -> None:
@@ -453,6 +343,61 @@ def test_accept_of_uncaptured_changes_with_no_error_names_none(theatre: Theatre)
     error = _refusal(theatre, changes.accept, m.AcceptRequest(_ref(run)))
     assert error.code == "run.changes-uncaptured"
     assert error.details == {"run": run.run_id, "worktree": _worktree(run)}
+
+
+def test_accept_of_uncaptured_changes_names_the_worktree_and_the_captures_error(
+    theatre: Theatre,
+) -> None:
+    error_data = {
+        "code": "vcs.failed",
+        "problem": "p",
+        "fix": "f",
+        "details": {"command": "git diff", "exitStatus": 128},
+    }
+    run = theatre.run({"error": error_data})
+    error = _refusal(theatre, changes.accept, m.AcceptRequest(_ref(run)))
+    assert error.code == "run.changes-uncaptured"
+    assert error.details == {"run": run.run_id, "worktree": _worktree(run), "error": error_data}
+    assert theatre.git.calls == []
+
+
+def test_accepting_a_run_in_another_clone_whose_diff_isnt_here_is_refused(
+    theatre: Theatre,
+) -> None:
+    missing = "sha256:" + "9" * 64
+    counts = {"added": 1, "modified": 0, "deleted": 0, "leftOut": 0}
+    run = theatre.run({"diff": missing, **counts})
+    error = _refusal(theatre, changes.accept, m.AcceptRequest(_ref(run)))
+    assert error.code == "artifact.missing"
+    assert "apply" not in [call for call, _ in theatre.git.calls]
+    assert theatre.topics(run) == ["Run.Started", "Run.Ended"]
+
+
+def test_accepting_after_a_discard_is_refused_naming_the_discard(theatre: Theatre) -> None:
+    _accept_after_discard_refused(theatre)
+
+
+def test_the_settled_check_fails_when_the_decider_names_the_wrong_refusal(
+    theatre: Theatre, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A planted wrong decision (#587 design D1): a settled run refused as changing nothing.
+    def wrong(view: Any, changes: Any, fix: str | None = None) -> Any:  # noqa: ANN401
+        return flow.no_changes_refusal(view, changes)
+
+    monkeypatch.setattr(flow, "settled_refusal", wrong)
+    with pytest.raises((AssertionError, pytest.fail.Exception)):
+        _accept_after_discard_refused(theatre)
+
+
+def _accept_after_discard_refused(theatre: Theatre) -> None:
+    run = theatre.run()
+    theatre.call(changes.discard, m.DiscardRequest(_ref(run)))
+    theatre.git.calls.clear()
+    error = _refusal(theatre, changes.accept, m.AcceptRequest(_ref(run)))
+    assert error.code == "run.changes-settled"
+    assert error.details["settled"] == "discarded"
+    assert "at" in error.details
+    assert theatre.git.calls == []
 
 
 # discard
@@ -480,12 +425,19 @@ def test_a_rehearsed_discard_changes_nothing(theatre: Theatre) -> None:
     assert theatre.topics(run) == ["Run.Started", "Run.Ended"]
 
 
-def test_an_interrupted_run_can_be_discarded(theatre: Theatre) -> None:
+def test_an_interrupted_run_can_be_discarded_ending_the_performance_its_perform_left_open(
+    theatre: Theatre,
+) -> None:
     run = theatre.run(ended=False)
     lease_dir(theatre.path, run.run_id).mkdir(parents=True, exist_ok=True)
     result = theatre.call(changes.discard, m.DiscardRequest(_ref(run)))
     assert result.worktree == _worktree(run)
     assert theatre.topics(run) == ["Run.Started", "Run.ChangesDiscarded"]
+    # Nothing more will happen in its performance: the discard ends it (spec: performances,
+    # "Settling a run ends a performance its perform left open").
+    [*_, ended] = theatre.store.history(UUID(theatre.performances[run.run_id]))
+    assert ended.topic.endswith("Performance.Ended")
+    assert json.loads(ended.state)["outcome"] == "rejected"
 
 
 def test_discard_of_a_run_unfinished_elsewhere_is_refused(theatre: Theatre) -> None:

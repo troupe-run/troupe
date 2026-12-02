@@ -10,6 +10,7 @@ from uuid import UUID
 import pytest
 
 from gitrepo import Repo
+from run_changes_shared import call_discard
 from run_workspaces_shared import (
     Recording,
     _replacing,
@@ -322,7 +323,7 @@ def test_a_worktree_made_that_cant_be_recorded_ends_the_run_could_not_start_with
     assert (repo.path / started["worktree"]).is_dir()
 
 
-def test_a_shared_state_that_cant_be_read_ends_the_run_and_keeps_its_worktree(
+def test_a_shared_state_that_cant_be_read_ends_the_run_keeping_its_worktree_for_discard(
     repo: Repo,
 ) -> None:
     made = harness(repo, store_wrapper=_replacing("shared_state", _vcs_failed))
@@ -338,6 +339,11 @@ def test_a_shared_state_that_cant_be_read_ends_the_run_and_keeps_its_worktree(
     [run] = made.status(run=run_id).runs
     changes = run.to_data()["changes"]
     assert (changes["state"], changes["worktree"]) == ("uncaptured", started["worktree"])
+    # Discarding it then removes the worktree it left, and its registration in git.
+    call_discard(made, run_id)
+    assert not worktree_path(repo.path, run_id).exists()
+    assert f"worktrees/{run_id}" not in repo.git("worktree", "list", "--porcelain")
+    assert topics_besides_notices(made, run_id)[-1] == "Run.ChangesDiscarded"
 
 
 def test_a_worktree_failure_whose_end_cant_be_recorded_names_both_and_reads_interrupted(
@@ -372,7 +378,6 @@ def test_a_worktree_failure_whose_end_cant_be_recorded_names_both_and_reads_inte
 def test_a_perform_killed_before_init_leaves_a_run_that_names_its_worktree_and_discards(
     repo: Repo, stop: str, steps: list[dict[str, Any]], made: bool
 ) -> None:
-    from run_changes_shared import call_discard
     from run_queries_shared import Child
 
     configured(harness(repo), *steps)
@@ -445,11 +450,16 @@ def test_a_runs_end_records_its_diff_by_reference_with_the_counts(repo: Repo) ->
     assert run.changes.state == "pending"
 
 
-def test_a_failed_runs_changes_are_still_captured(repo: Repo) -> None:
+def test_a_failed_runs_changes_are_still_captured_pending_and_past_no_gate(repo: Repo) -> None:
     made = harness(repo)
     run = made.perform(configured(made, INIT, write("out/partial.txt", "x\n"), FAIL)).run
     assert run.outcome == "failed"
     assert history(made, run.run_id)[-1]["changes"]["added"] == 1
+    # A failed run reaches no gate: its changes are pending, and nothing reached the theatre.
+    assert run.changes is not None
+    assert run.changes.state == "pending"
+    assert run.gate is None
+    assert not (repo.path / "out" / "partial.txt").exists()
 
 
 def test_a_run_that_changes_nothing_records_no_diff_and_state_none(repo: Repo) -> None:
@@ -585,7 +595,9 @@ def test_the_started_update_names_the_worktree(repo: Repo) -> None:
     assert started["worktree"] == f".troupe/local/worktrees/{run.run_id}"
 
 
-def test_rehearsing_a_worktree_perform_names_the_base_and_makes_no_worktree(repo: Repo) -> None:
+def test_rehearsing_a_worktree_perform_names_the_base_and_approvers_and_makes_no_worktree(
+    repo: Repo,
+) -> None:
     made = harness(repo)
     asked = configured(made, INIT, OK, rehearse=True)
     result = made.perform_result(asked)
@@ -593,9 +605,17 @@ def test_rehearsing_a_worktree_perform_names_the_base_and_makes_no_worktree(repo
     assert result.rehearsal.workspace.kind == "worktree"
     assert result.rehearsal.workspace.base == repo.git("rev-parse", "HEAD").strip()
     assert not (repo.path / ".troupe" / "local" / "worktrees").exists()
+    # The approvers it would use: the actor sets none, so troupe then director.
+    assert result.rehearsal.approvers is not None
+    assert result.rehearsal.approvers.to_data() == {
+        "value": ["troupe", "director"],
+        "source": "default",
+    }
 
 
-def test_a_run_in_the_theatre_records_workspace_theatre_and_no_changes(repo: Repo) -> None:
+def test_a_run_in_the_theatre_records_workspace_theatre_and_no_changes_or_approvers(
+    repo: Repo,
+) -> None:
     made = harness(repo, env={**ADA, **ALLOW})
     asked = request(script(INIT, write("out/hello.txt", "hello\n"), OK))
     run = made.perform(asked).run
@@ -603,6 +623,8 @@ def test_a_run_in_the_theatre_records_workspace_theatre_and_no_changes(repo: Rep
     assert events[0]["workspace"] == {"kind": "theatre"}
     assert "changes" not in events[-1]
     assert run.changes is None
+    assert "approvers" not in events[0]
+    assert run.approvers is None
     assert (repo.path / "out" / "hello.txt").is_file()
 
 
