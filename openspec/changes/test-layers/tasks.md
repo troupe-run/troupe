@@ -107,7 +107,7 @@ PR body. A full check runs only when the orchestrator agrees.
 
 ## 8. Integration
 
-- [ ] 8.1 With the orchestrator's agreement, run the full check once; verify it passes and record its time and each
+- [x] 8.1 With the orchestrator's agreement, run the full check once; verify it passes and record its time and each
   moved file's worker-seconds against the audit's costs in `measurements.md`.
 
 ## 9. Measure against #587's targets, then lower the timeouts

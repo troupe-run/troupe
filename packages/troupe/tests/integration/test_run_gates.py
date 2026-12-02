@@ -23,7 +23,6 @@ from troupe.core.workspaces import worktree_path
 
 TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "tests")
 CHILD = TESTS_ROOT / "settle_child.py"
-FAIL = {"event": {"type": "result", "status": "error", "reason": "other", "message": "no"}}
 EVERYWHERE = {"write": ["**"]}
 
 
