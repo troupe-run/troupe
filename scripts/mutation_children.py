@@ -122,7 +122,7 @@ def record_peaks(peaks: Path, name: str, status: Path) -> None:
         return
     try:
         peak, resident = (int(fields[key].split()[0]) for key in ("VmPeak", "VmHWM"))
-    except (KeyError, IndexError, ValueError):
+    except KeyError, IndexError, ValueError:
         return
     fd = os.open(peaks, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
     try:
