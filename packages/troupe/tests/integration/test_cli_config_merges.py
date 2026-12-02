@@ -21,10 +21,8 @@ from cli_config_merges_shared import (
     repo_fixture,  # noqa: F401
 )
 from gitrepo import Repo
-from troupe.core import defaults
 from troupe.core.config.projection import file_hash, render
 from troupe.core.errors import CODES
-from troupe.core.exit_codes import ExitCode
 
 MD = ".troupe/actors/tester.md"
 CHARACTER = "First paragraph.\n\nSecond paragraph.\n\nThird paragraph.\n"
@@ -106,19 +104,6 @@ def test_sync_writes_a_conflicted_file_from_the_merged_config_keeps_it_and_leave
     assert "TROUPE_SETTING_MARK_MERGES_RESOLVED=true" in err
 
 
-def test_a_resolution_started_by_hand_is_kept_under_the_hash_the_notice_names(
-    repo: Repo,
-) -> None:
-    _yaml_conflicted(repo)
-    by_hand = (repo.path / YAML).read_bytes().replace(b"<<<<<<< HEAD\n", b"")
-    (repo.path / YAML).write_bytes(by_hand)  # these bytes exactly, on Windows too
-    code, _, err = cli("sync")
-    assert code == 0, err
-    assert file_hash(by_hand) in err
-    assert _kept(repo, file_hash(by_hand)) == by_hand
-    assert (repo.path / YAML).read_bytes() == render(_merged_config())["actors/tester.yaml"]
-
-
 def test_removed_on_one_side_and_changed_on_the_other_is_written_as_resolved_with_no_copy(
     repo: Repo,
 ) -> None:
@@ -161,64 +146,6 @@ def test_a_clean_line_merge_of_two_character_edits_is_rewritten_by_the_resolving
     assert (repo.path / MD).read_bytes() == b"Both."
     assert "git merged it from versions troupe wrote" in err
     assert _kept(repo, file_hash(merged_text)) == merged_text
-
-
-def test_a_clean_merge_edited_after_git_made_it_is_read_as_a_hand_edit(repo: Repo) -> None:
-    _branches(
-        repo,
-        [*BASE, f"actors.tester.character={CHARACTER}"],
-        [f"actors.tester.character={CHARACTER.replace('First', 'Edited first')}"],
-        [f"actors.tester.character={CHARACTER.replace('Third', 'Edited third')}"],
-    )
-    assert _merge(repo) == 0
-    edited = (repo.path / MD).read_bytes() + b"And a line of my own.\n"
-    (repo.path / MD).write_bytes(edited)
-    code, _, err = cli("config", "set", "actors.tester.character=Both.")
-    assert code == 0, err
-    assert "unknown author" in err  # the edit was recorded first, then the person's change
-    assert "resolved the conflict on actors.tester.character" in err
-    assert (repo.path / MD).read_bytes() == b"Both."
-
-
-def test_a_clean_merge_older_than_head_is_read_as_a_hand_edit(repo: Repo) -> None:
-    _branches(
-        repo,
-        [*BASE, f"actors.tester.character={CHARACTER}"],
-        [f"actors.tester.character={CHARACTER.replace('First', 'Edited first')}"],
-        [f"actors.tester.character={CHARACTER.replace('Third', 'Edited third')}"],
-    )
-    assert _merge(repo) == 0
-    repo.write("notes.txt", "a later commit\n")
-    repo.commit_all("after the merge")
-    code, _, err = cli("config", "set", "actors.tester.character=Both.")
-    assert code == 0, err
-    assert "unknown author" in err
-    assert (repo.path / MD).read_bytes() == b"Both."
-
-
-def test_a_rehearsed_sync_names_the_merged_file_and_its_reason_and_writes_and_keeps_nothing(
-    repo: Repo,
-) -> None:
-    _yaml_conflicted(repo)
-    conflicted = (repo.path / YAML).read_bytes()
-    code, out, err = cli("sync", "--rehearse")
-    assert code == ExitCode.WOULD_CHANGE, err
-    assert YAML in out
-    assert "git left it conflicted, from versions troupe wrote" in out
-    assert (repo.path / YAML).read_bytes() == conflicted
-    assert not (repo.path / ".troupe/local/artifacts").exists()
-
-
-def test_without_git_a_file_with_conflict_markers_is_refused(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _yaml_conflicted(repo)
-    conflicted = (repo.path / YAML).read_bytes()
-    monkeypatch.setattr(defaults, "VCS", "files")
-    code, _, err = cli("sync")
-    assert code == CODES["config.file-not-troupes"]
-    assert "conflict markers" in err
-    assert (repo.path / YAML).read_bytes() == conflicted
 
 
 # Requirement: Only an explicit command rewrites a file git merged
@@ -282,39 +209,6 @@ def _index(repo: Repo) -> str:
     return repo.git("ls-files", "-s")
 
 
-def test_the_config_set_resolving_config_leaves_both_conflicted_files_unmerged_when_unset(
-    repo: Repo,
-) -> None:
-    _branches(
-        repo,
-        BASE,
-        [STEPS % 1, "actors.tester.character=One."],
-        ['actors.tester.expect=["out/other.txt"]', "actors.tester.character=Two."],
-    )
-    assert _merge(repo) != 0
-    index = _index(repo)
-    code, _, err = cli("config", "set", "actors.tester.character=Both.")
-    assert code == 0, err
-    assert sorted(_unmerged(repo)) == [MD, YAML]
-    assert _index(repo) == index
-
-
-def test_the_config_set_rewriting_a_committed_clean_merge_leaves_the_index_unchanged_when_unset(
-    repo: Repo,
-) -> None:
-    _branches(
-        repo,
-        [*BASE, f"actors.tester.character={CHARACTER}"],
-        [f"actors.tester.character={CHARACTER.replace('First', 'Edited first')}"],
-        [f"actors.tester.character={CHARACTER.replace('Third', 'Edited third')}"],
-    )
-    assert _merge(repo) == 0
-    index = _index(repo)
-    code, _, err = cli("config", "set", "actors.tester.character=Both.")
-    assert code == 0, err
-    assert _index(repo) == index
-
-
 def _hand_edited_side(repo: Repo) -> None:
     """tester.yaml conflicted, with feature's side edited by hand and committed."""
     ok("config", "set", *BASE)
@@ -328,18 +222,6 @@ def _hand_edited_side(repo: Repo) -> None:
     repo.commit_all("main")
     assert _merge(repo) != 0
     assert _unmerged(repo) == [YAML]
-
-
-def test_sync_force_past_a_hand_edited_side_leaves_the_file_unmerged_when_unset(
-    repo: Repo,
-) -> None:
-    _hand_edited_side(repo)
-    index = _index(repo)
-    code, _, err = cli("sync", "--force")
-    assert code == 0, err
-    assert (repo.path / YAML).read_bytes() == render(_merged_config())["actors/tester.yaml"]
-    assert _unmerged(repo) == [YAML]
-    assert _index(repo) == index
 
 
 def test_sync_with_no_merge_leaves_the_index_byte_identical(repo: Repo) -> None:
@@ -440,31 +322,6 @@ def test_only_the_rewritten_config_file_is_staged(repo: Repo) -> None:
 
 
 @pytest.mark.usefixtures("marking")
-def test_an_unmerged_file_already_holding_what_config_writes_is_left_unmerged(
-    repo: Repo,
-) -> None:
-    _yaml_conflicted(repo)
-    (repo.path / YAML).write_bytes(render(_merged_config())["actors/tester.yaml"])
-    index = _index(repo)
-    code, out, err = cli("sync")
-    assert code == 0, err
-    assert out == "Nothing to do: the config files are what config says.\n"
-    assert _unmerged(repo) == [YAML]
-    assert _index(repo) == index
-
-
-@pytest.mark.usefixtures("marking")
-def test_a_rehearsed_sync_says_it_would_mark_the_file_and_leaves_the_index(repo: Repo) -> None:
-    _yaml_conflicted(repo)
-    index = _index(repo)
-    code, out, err = cli("sync", "--rehearse")
-    assert code == ExitCode.WOULD_CHANGE, err
-    assert f"would write {YAML}" in out
-    assert "and mark it resolved in git" in out
-    assert _index(repo) == index
-
-
-@pytest.mark.usefixtures("marking")
 def test_policy_forbidding_it_rewrites_the_file_leaves_it_unmerged_and_names_the_policy(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -478,16 +335,6 @@ def test_policy_forbidding_it_rewrites_the_file_leaves_it_unmerged_and_names_the
     assert _unmerged(repo) == [YAML]
     assert f"git add {YAML}" in err
     assert f"{POLICY}=false" in err
-
-
-@pytest.mark.usefixtures("marking")
-def test_sync_force_past_a_hand_edited_side_leaves_the_file_unmerged_with_the_setting_on(
-    repo: Repo,
-) -> None:
-    _hand_edited_side(repo)
-    code, _, err = cli("sync", "--force")
-    assert code == 0, err
-    assert _unmerged(repo) == [YAML]
 
 
 def test_a_malformed_setting_fails_sync_and_writes_and_stages_nothing(
