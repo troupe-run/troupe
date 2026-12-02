@@ -15,5 +15,5 @@ that reads or writes refs, config or the index SHALL be a guard against a hang, 
 - **THEN** the command fails with an error naming the call and the timeout
 
 #### Scenario: A slow git call is waited for
-- **WHEN** a git call that reads the branch takes 15 s, as one did on a loaded CI runner (#613)
+- **WHEN** a git call takes 12 s, past the 10 s limit that failed a read on a loaded CI runner (#613)
 - **THEN** the command waits for it, says what it is waiting on, and goes on with git's answer
