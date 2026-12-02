@@ -19,7 +19,8 @@ What a trial of mutmut 3.8.1 taught (design D3):
   (the unit's also_copy), and the repository's own pytest addopts, which load plugins that look
   for files from the repository's root, are cleared.
 
-Standard library only, Python 3.12+: delivered with the pull request report (design D9).
+Standard library only, on the supported Python (spec: python-pin):
+delivered with the pull request report (design D9).
 """
 
 import argparse
