@@ -7,15 +7,17 @@ The root pyproject.toml's requires-python is the one place the supported version
 one before it (python-current-minus-one design D1). Every workspace member must declare the same
 bound, CI's matrices must test exactly the versions it allows, .python-version, ruff's target,
 mypy's version and the config models' generator must name the lowest of them, every
-single-version pin in a workflow or the flake hunt's Dockerfile must name one of them, and the
-README and the install page must say them (design D2, D3). Files that aren't troupe keep ruff's
-3.12 target, from a list derived here (design D4). It runs as a test, inside scripts/check.py; each
-problem names the file to fix. scripts/on.py reads the supported versions from here too.
+single-version pin in a workflow or the flake hunt's Dockerfile, and every --python pin in a
+workflow or a delivered file, must name one of them, and the README and the install page must say
+them (design D2, D3; delivered-py314 design D2). troupe's own workflows run nothing on the
+runner's python3. The Python files troupe-run/infrastructure delivers are excluded from ruff,
+which lints and formats them at their source, and the exclusions must match the delivery manifest
+(delivered-py314 design D1, D2). It runs as a test, inside scripts/check.py; each problem names
+the file to fix. scripts/on.py reads the supported versions from here too.
 
 Standard library only, like check.py.
 """
 
-import ast
 import json
 import re
 import tomllib
@@ -43,11 +45,8 @@ RULE = "contributing/releasing.md"
 WINDOW = 2
 """How many minor versions the bound allows: the current CPython release and the one before it."""
 DELIVERY = ".github/guard-delivery.json"
-"""The files troupe-run/infrastructure delivers: its Python targets 3.12, whatever troupe
-supports."""
+"""The files troupe-run/infrastructure delivers, which it lints and formats itself."""
 SCRIPTS = "scripts"
-OLD_TARGET = "py312"
-"""The target ruff keeps for Python that isn't troupe (design D4)."""
 
 _MINOR = r"3\.(0|[1-9][0-9]*)"
 _BOUND = re.compile(rf"\s*>=\s*{_MINOR}\s*,\s*<\s*{_MINOR}\s*")
@@ -56,8 +55,6 @@ _MATRIX = re.compile(r"^\s*python:\s*\[(.*)\]\s*$", re.MULTILINE)
 _ENTRY = re.compile(rf"([\"']){_MINOR}\1")
 _SINGLE = re.compile(r"^\s*-?\s*python(?:-version)?:\s*([^\s\[#][^#]*?)\s*(?:#.*)?$", re.MULTILINE)
 """A step's python-version, or a matrix include's python: one version, not the matrix's list."""
-_RUNNER_PYTHON = re.compile(r"python3 \S*?([A-Za-z_][A-Za-z0-9_]*)\.py\b")
-"""A workflow running a script with the runner's own python3, before uv is set up."""
 _GENERATOR_TARGET = re.compile(r'"--target-python-version",\s*"([^"]*)"')
 _DOCKER_ARG = re.compile(r"^ARG PY=(.*)$", re.MULTILINE)
 _FORM = 'it must be ">=3.X,<3.Y" with X below Y, allowing 3.X up to but not including 3.Y.'
@@ -120,7 +117,7 @@ def problems(root: Path) -> list[str]:
     found.extend(_pin_problems(root, lowest))
     found.extend(_tool_problems(_toml(root / PYPROJECT), lowest))
     found.extend(_generator_problems(root, lowest))
-    found.extend(_old_target_problems(root))
+    found.extend(_ruff_problems(root, lowest))
     return found
 
 
@@ -262,51 +259,40 @@ def _doc_problems(root: Path, declared: str, versions: list[str]) -> list[str]:
     return found
 
 
-def old_target_files(root: Path) -> list[str]:
-    """The Python files that stay 3.12-compatible (design D4): every delivered .py file, every
-    script a workflow runs with python3, and the scripts' own modules they import, transitively."""
-    delivered = json.loads((root / DELIVERY).read_text(encoding="utf-8"))["files"]
-    pending = [name for name in delivered if name.endswith(".py")]
-    for workflow in sorted((root / WORKFLOWS).glob("*.yml")):
-        text = workflow.read_text(encoding="utf-8")
-        pending.extend(f"{SCRIPTS}/{name}.py" for name in _RUNNER_PYTHON.findall(text))
-    seen: set[str] = set()
-    while pending:
-        name = pending.pop()
-        if name in seen or not (root / name).is_file():
-            continue
-        seen.add(name)
-        pending.extend(_imported_scripts(root, name))
-    return sorted(seen)
+def delivered(root: Path) -> list[str]:
+    """Every file troupe-run/infrastructure delivers, as the manifest lists them."""
+    files = json.loads((root / DELIVERY).read_text(encoding="utf-8"))["files"]
+    return [str(name) for name in files]
 
 
-def _imported_scripts(root: Path, name: str) -> list[str]:
-    tree = ast.parse((root / name).read_text(encoding="utf-8"))
-    modules: list[str] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            modules.extend(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            modules.append(node.module)
-    return [f"{SCRIPTS}/{module.split('.')[0]}.py" for module in modules]
-
-
-def _old_target_problems(root: Path) -> list[str]:
-    configured = _toml(root / PYPROJECT).get("tool", {}).get("ruff", {})
-    targets = configured.get("per-file-target-version", {})
-    needed = old_target_files(root)
+def _ruff_problems(root: Path, lowest: str) -> list[str]:
+    """Delivered Python is excluded from ruff, and nothing else is; nothing troupe lints has a
+    target of its own (delivered-py314 design D2)."""
+    ruff = _toml(root / PYPROJECT).get("tool", {}).get("ruff", {})
+    excluded = [str(entry) for entry in ruff.get("extend-exclude", [])]
+    python = [name for name in delivered(root) if name.endswith(".py")]
     found = [
-        f'{PYPROJECT} doesn\'t give {name} = "{OLD_TARGET}" under [tool.ruff.per-file-target-'
-        "version]: it's delivered from troupe-run/infrastructure or run by CI's own python3, so "
-        "it stays 3.12-compatible. Add it."
-        for name in needed
-        if targets.get(name) != OLD_TARGET
+        f"{PYPROJECT} doesn't list {name} in [tool.ruff] extend-exclude: it's delivered from "
+        f"troupe-run/infrastructure ({DELIVERY}), which lints and formats it. Add it."
+        for name in python
+        if name not in excluded
     ]
     found.extend(
-        f"{PYPROJECT} gives {name} its own ruff target, but it's neither delivered nor run by "
-        "CI's own python3: remove it."
-        for name in sorted(targets)
-        if name not in needed
+        f"{PYPROJECT} lists {name} in [tool.ruff] extend-exclude, but it isn't delivered "
+        f"({DELIVERY}): remove it, so troupe's lint and format check it."
+        for name in excluded
+        if name.endswith(".py") and name not in python
+    )
+    if ruff.get("force-exclude") is not True:
+        found.append(
+            f"{PYPROJECT} doesn't set force-exclude = true under [tool.ruff]: without it, ruff run "
+            "on a delivered file by name lints and formats it anyway. Set it."
+        )
+    target = "py" + lowest.replace(".", "")
+    found.extend(
+        f"{PYPROJECT} gives {name} its own ruff target under [tool.ruff.per-file-target-version]: "
+        f"every Python file troupe lints targets {target}, the lowest supported version. Remove it."
+        for name in sorted(ruff.get("per-file-target-version", {}))
     )
     return found
 
