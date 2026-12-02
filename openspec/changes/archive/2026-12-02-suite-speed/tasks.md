@@ -30,7 +30,7 @@ moves replace it, in their own change, `test-layers`, under #587.
 ## 4. Measure against the targets, and 5. Lower the timeouts (D4)
 
 Moved to the `test-layers` change, as its last commits (owner, 2026-12-02): the timeouts can only be sized from the
-times after the test-layer moves, so that change's PR closes #587. What moved: measuring the local full check against
+times after the test-layer moves, so that change's PR finishes #587. What moved: measuring the local full check against
 450 s and the Windows legs against 30 minutes; lowering ci.yml's check-legs `timeout-minutes` and the stall-limit
 comment in `pyproject.toml` per D4; and the guard's `CHECK_TIMEOUT_SECONDS` as an infrastructure issue.
 

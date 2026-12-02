@@ -26,13 +26,13 @@ would do.
 - **CI's legs can run more workers than CPUs where the tests mostly wait.** `scripts/check.py` already honours
   `PYTEST_XDIST_AUTO_NUM_WORKERS`. The spec now says so. The Windows legs were measured above their CPUs, and with
   Defender's settings logged. Neither helped (design D3), so the legs keep one worker per CPU.
-- **The timeouts come down** (moved to the `test-layers` change, whose PR closes #587). Once CI shows the new times,
-  ci.yml's check-legs timeout is lowered to fit with headroom, with a comment citing #587, and so is the stall-limit
-  comment in pyproject.toml. The guard's `CHECK_TIMEOUT_SECONDS` lives in troupe-run/infrastructure, so this change
-  lists its new value for an infrastructure follow-up. - **No production caching** (owner, 2026-12-02). Two repeats
-  within one command were found: the merge-in-progress check runs once per config directory, and a settling command
-  reads the runs twice. They're noted for a separate issue, where the fix would compute once per command and pass it
-  down. They're out of scope here.
+- **The timeouts come down** (moved to the `test-layers` change, whose PR finishes #587). Once CI shows the new
+  times, ci.yml's check-legs timeout is lowered to fit with headroom, with a comment citing #587, and so is the
+  stall-limit comment in pyproject.toml. The guard's `CHECK_TIMEOUT_SECONDS` lives in troupe-run/infrastructure, so
+  that change lists its new value for an infrastructure follow-up.
+- **No production caching** (owner, 2026-12-02). Two repeats within one command were found: the merge-in-progress
+  check runs once per config directory, and a settling command reads the runs twice. They're #604, where the fix
+  computes once per command and passes it down. They're out of scope here.
 
 ## Capabilities
 
@@ -48,12 +48,9 @@ None.
 
 ## Impact
 
-- Tests: `packages/troupe/tests/integration/test_flows_matrix.py`, the `test_flows_*.py` files,
-  `packages/troupe-vcs-git/tests/integration/test_git_state_cache.py` and
-  `packages/troupe/tests/integration/test_config_merge_files.py`, plus shared helpers (`gitrepo.py`, `runtesting.py`,
-  `flowtesting.py`).
-- CI: `.github/workflows/ci.yml` (the Windows worker count, a Defender report step, and the check-legs timeout), and
-  the stall-limit comment in `pyproject.toml`.
-- Infrastructure follow-up: the guard's `CHECK_TIMEOUT_SECONDS` (troupe-run/infrastructure), lowered from its 900 s
-  stopgap.
+- Tests: `packages/troupe/tests/integration/test_flows_matrix.py` (each follow-up once per state),
+  `packages/troupe/tests/integration/test_flows_worktrees.py` (the #402 load flake), and
+  `scripts/tests/integration/test_check_parallel.py` (a worker count above the CPUs).
+- `scripts/check.py`: its docstring cites the spec for `PYTEST_XDIST_AUTO_NUM_WORKERS`.
+- CI: `.github/workflows/ci.yml` was changed to measure the Windows legs and changed back. It's as it was.
 - No change to troupe's own code or behaviour.
