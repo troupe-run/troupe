@@ -454,9 +454,24 @@ def test_a_failed_step_ends_the_flow_failed_in_its_ends_batch() -> None:
     assert [(e.method, e.arguments.get("outcome")) for e in decided.emits][-1] == ("end", "failed")
 
 
-def test_a_middle_step_that_changed_nothing_goes_on_with_no_gate() -> None:
-    decided = flow.decide_step_end(ended(1, last=False, approvers=("troupe",), diff=False))
-    assert [e.method for e in decided.emits] == ["end"]
+@pytest.mark.parametrize(
+    ("last", "approvers"),
+    [
+        (False, ("troupe",)),
+        (False, ("director",)),
+        (True, ("director",)),
+        (True, ("troupe", "director")),
+    ],
+    ids=["middle, troupe first", "middle, a person first", "a run, a person first", "a run"],
+)
+def test_a_step_that_changed_nothing_reaches_no_gate_whoever_is_first(
+    last: bool, approvers: tuple[str, ...]
+) -> None:
+    # A run that changed nothing reaches no gate, even with a person first: its end, at the last
+    # step the performance's too, and nothing else (spec: gates; was test_run_gates.py's
+    # test_a_run_that_changed_nothing_reaches_no_gate, #587).
+    decided = flow.decide_step_end(ended(1, last=last, approvers=approvers, diff=False))
+    assert [e.method for e in decided.emits] == (["end", "end"] if last else ["end"])
 
 
 def test_troupes_turn_keeps_pending_work_and_skips_work_settled_meanwhile() -> None:

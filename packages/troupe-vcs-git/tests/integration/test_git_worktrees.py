@@ -286,6 +286,18 @@ def test_a_binary_file_round_trips_through_the_diff(repo: Repo, tmp_path: Path) 
     assert (repo.path / "blob.bin").read_bytes() == data
 
 
+def test_a_text_file_that_isnt_utf_8_keeps_its_bytes_in_the_diff(
+    repo: Repo, tmp_path: Path
+) -> None:
+    # What troupe diff then shows as base64 (troupe's test_run_settling_unit.py): the capture
+    # keeps the raw bytes, never decoded (was troupe's test_run_changes.py, #587).
+    git, path, base = worktree(repo, tmp_path)
+    (path / "menu.txt").write_bytes(b"caf\xe9\n")
+    out = tmp_path / "run.diff"
+    git.capture(path, base, (".troupe",), out)
+    assert b"+caf\xe9" in out.read_bytes()
+
+
 def test_a_commit_the_actor_made_in_the_worktree_is_in_the_diff_from_the_base(
     repo: Repo, tmp_path: Path
 ) -> None:
