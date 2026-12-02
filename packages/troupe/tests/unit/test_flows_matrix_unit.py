@@ -14,9 +14,11 @@ on a few states built end to end."""
 import re
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from flowmodel import capture_disagrees
 from flowstates import (
     COMMANDS,
     Built,
@@ -410,3 +412,20 @@ def test_a_judged_refusal_is_what_the_handler_raises(tmp_path: Path, name: str) 
             state.run(verb, state.performance, rehearse=False)
         assert (raised.value.code, raised.value.fix) == (judged.code, judged.fix), verb
     assert refused
+
+
+def test_the_models_capture_check_catches_a_capture_that_drifted() -> None:
+    # The states above are only as true as the model's capture; test_flows_perform.py ties it to
+    # real performs with capture_disagrees. A planted drift (#587 design D1): a middle step that
+    # changed nothing recorded with work so far, which the model says it never has.
+    counts = {"added": 0, "modified": 0, "deleted": 0, "leftOut": 0}
+    real: list[dict[str, Any] | None] = [
+        {"diff": "d", **counts},
+        {"sofar": "s", **counts},
+        {"diff": "d", "sofar": "s"},
+    ]
+    assert capture_disagrees(real, ("work", "nothing", "work")) == [
+        "step 2 (nothing): ['added', 'deleted', 'leftOut', 'modified', 'sofar']"
+    ]
+    real[1] = dict(counts)
+    assert capture_disagrees(real, ("work", "nothing", "work")) == []

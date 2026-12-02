@@ -139,9 +139,30 @@ def test_a_clean_theatre_with_troupes_own_uncommitted_events_isnt_dirty(repo: Re
 # Requirement: Files that match HEAD are cloned copy-on-write
 
 
-def test_the_start_names_the_worktree_and_worktree_made_records_its_clones(repo: Repo) -> None:
+def test_a_plain_worktree_run_performed_once(repo: Repo, subtests: pytest.Subtests) -> None:
+    # One worktree run that changes nothing, read for each claim below (#587's test layers,
+    # design D5): each subtest is named for the test it was, and checks what that test checked.
     made = harness(repo)
-    check_the_start_and_worktree_made(made, repo)
+    run_id = check_the_start_and_worktree_made(made, repo)
+    [run] = made.status(run=run_id).runs
+
+    with subtests.test("a worktree run's lineage still says its effects were unenforced"):
+        for event in made.stores[-1].history(UUID(run_id)):
+            stage = json.loads(event.state)["lineage"]["stage"]
+            assert stage == {
+                "name": "local",
+                "effects": "unenforced",
+                "allowedBy": {"setting": "allow_unenforced_local_stage", "source": "env"},
+            }
+
+    with subtests.test("a run that changes nothing records no diff and state none"):
+        assert "diff" not in history(made, run_id)[-1]["changes"]
+        assert run.changes is not None
+        assert run.changes.state == "none"
+
+    with subtests.test("the started update names the worktree"):
+        [started] = [u for u in made.updates if u.get("kind") == "started"]
+        assert started["worktree"] == f".troupe/local/worktrees/{run_id}"
 
 
 def test_worktree_made_is_found_with_a_waiting_notice_recorded_before_it(
@@ -401,18 +422,6 @@ def test_a_perform_killed_before_init_leaves_a_run_that_names_its_worktree_and_d
 # Requirement: The local stage's workspace is the theatre (a worktree is still unenforced)
 
 
-def test_a_worktree_runs_lineage_still_says_its_effects_were_unenforced(repo: Repo) -> None:
-    made = harness(repo)
-    run = made.perform(configured(made, INIT, OK)).run
-    for event in made.stores[-1].history(UUID(run.run_id)):
-        stage = json.loads(event.state)["lineage"]["stage"]
-        assert stage == {
-            "name": "local",
-            "effects": "unenforced",
-            "allowedBy": {"setting": "allow_unenforced_local_stage", "source": "env"},
-        }
-
-
 # Requirement: The effect check reads the run's workspace
 
 
@@ -460,14 +469,6 @@ def test_a_failed_runs_changes_are_still_captured_pending_and_past_no_gate(repo:
     assert run.changes.state == "pending"
     assert run.gate is None
     assert not (repo.path / "out" / "partial.txt").exists()
-
-
-def test_a_run_that_changes_nothing_records_no_diff_and_state_none(repo: Repo) -> None:
-    made = harness(repo)
-    run = made.perform(configured(made, INIT, OK)).run
-    assert "diff" not in history(made, run.run_id)[-1]["changes"]
-    assert run.changes is not None
-    assert run.changes.state == "none"
 
 
 def test_a_worktree_run_whose_runner_never_started_still_records_its_changes(
@@ -586,13 +587,6 @@ def test_a_run_that_changes_nothing_shared_records_no_shared_and_sends_no_notice
 
 
 # Requirement: Perform says where a worktree run works; rehearsal
-
-
-def test_the_started_update_names_the_worktree(repo: Repo) -> None:
-    made = harness(repo)
-    run = made.perform(configured(made, INIT, OK)).run
-    [started] = [u for u in made.updates if u.get("kind") == "started"]
-    assert started["worktree"] == f".troupe/local/worktrees/{run.run_id}"
 
 
 def test_rehearsing_a_worktree_perform_names_the_base_and_approvers_and_makes_no_worktree(

@@ -410,3 +410,25 @@ class Scripted:
     def draw(self, strategy: object, label: object = None) -> Any:  # noqa: ANN401
         del strategy, label
         return self.values.pop(0)
+
+
+CAPTURE_KEYS = {"diff", "sofar", "error"}
+"""What tells the projection a run's changes apart: the counts are always there with a diff."""
+
+
+def capture_disagrees(recorded: list[dict[str, Any] | None], kinds: tuple[str, ...]) -> list[str]:
+    """Where the model's capture (``captured``, then ``own`` for a middle step) and what real
+    performs recorded (``recorded``: each step's changes, in step order) disagree on the keys
+    that tell changes apart, for steps that changed ``kinds``. Empty when they agree."""
+    wrong = []
+    work = False
+    for position, (real, kind) in enumerate(zip(recorded, kinds, strict=True)):
+        built_on, last = position > 0, position == len(kinds) - 1
+        model = captured(kind, built=built_on, work_before=work)
+        assert model is not None
+        if not last:
+            model = own(model)
+        if (real or {}).keys() & CAPTURE_KEYS != model.keys() & CAPTURE_KEYS:
+            wrong.append(f"step {position + 1} ({kind}): {sorted((real or {}).keys())}")
+        work = kind == "work" or (kind == "nothing" and work)
+    return wrong
