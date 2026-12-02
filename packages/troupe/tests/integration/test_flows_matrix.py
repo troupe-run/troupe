@@ -584,12 +584,13 @@ def repo(tmp_path: Path) -> Repo:
     return committed(tmp_path)
 
 
-def _follow(made: Harness, why: str, code: str, following: str, short: str) -> str | None:
-    """None when following succeeds, or waits as the first refusal said; else what went wrong."""
+def _follow(made: Harness, whys: list[str], waits: bool, following: str, short: str) -> str | None:
+    """None when following succeeds, or waits as the first refusal said (``waits``); else what
+    went wrong, naming every message in ``whys`` that suggested it."""
     then = judge(made, following, short)
-    label = f"{why} suggests {following} {short}"
+    label = f"{' and '.join(whys)} suggest{'s' if len(whys) == 1 else ''} {following} {short}"
     if isinstance(then, Refusal):
-        if code in WAIT and then.code in WAIT:
+        if waits and then.code in WAIT:
             return None
         return f"{label}, refused {then.code}: {then.problem}"
     try:
@@ -633,8 +634,14 @@ def test_every_suggestion_a_message_makes_would_succeed(
         for message in [*built.messages, _settle_line(built), *notices]:
             for following, short in suggestions(message):
                 followed.append((f"the message {message!r}", "", following, short))
+        # A follow-up's outcome depends only on the command, the ref and whether the first refusal
+        # said to wait, and judging and rehearsing change nothing (the fingerprint below), so each
+        # is followed once, naming every message that suggested it (#587, suite-speed design D1).
+        groups: dict[tuple[str, str, bool], list[str]] = {}
         for why, code, following, short in followed:
-            wrong = _follow(made, why, code, following, short)
+            groups.setdefault((following, short, code in WAIT), []).append(why)
+        for (following, short, waits), whys in groups.items():
+            wrong = _follow(made, whys, waits, following, short)
             if wrong is not None:
                 unpredicted.append(wrong)
             elif not isinstance(judge(made, following, short), Refusal):
