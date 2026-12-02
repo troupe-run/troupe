@@ -22,7 +22,7 @@
 
 ## 3. The Windows legs' workers and Defender (D3)
 
-- [ ] 3.1 Add the `PYTEST_XDIST_AUTO_NUM_WORKERS` scenario to `scripts/tests` for `check.py` (the count it names is the
+- [x] 3.1 Add the `PYTEST_XDIST_AUTO_NUM_WORKERS` scenario to `scripts/tests` for `check.py` (the count it names is the
   count of workers), and update check.py's docstring to cite the spec. Verify: the test passes, and fails if check.py
   stops passing `-n auto`.
 - [ ] 3.2 In ci.yml, have the Windows legs print Defender's settings before the check, and set their worker count.

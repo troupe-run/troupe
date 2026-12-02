@@ -8,6 +8,7 @@ pytester writes, with the worker count pinned to 2 through xdist's own variable.
 
 Its tests that stay in their own process are in unit/test_check_parallel_unit.py."""
 
+import os
 import sys
 
 import pytest
@@ -77,6 +78,19 @@ def test_a_parallel_tests_gate_with_a_failing_test_stops_the_check_naming_the_ga
     assert code == pytest.ExitCode.TESTS_FAILED
     assert "check: tests failed (exit 1)" in output
     assert "==> after" not in output
+
+
+def test_a_worker_count_the_environment_names_is_used_even_above_the_cpus(
+    suite: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A CI leg whose tests mostly wait sets more workers than its runner has CPUs (spec:
+    # quality-check, "A worker count the environment names"; #587).
+    count = (os.process_cpu_count() or 1) + 1
+    monkeypatch.setenv("PYTEST_XDIST_AUTO_NUM_WORKERS", str(count))
+    result = suite.run(*gate_command())
+
+    result.stdout.fnmatch_lines([f"created: {count}/{count} workers"])
+    result.assert_outcomes(passed=2, failed=1)
 
 
 def test_a_parallel_run_that_passes_prints_the_slowest_durations_across_the_workers(

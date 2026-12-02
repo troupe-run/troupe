@@ -6,8 +6,9 @@ With --scope, every gate still runs, but the tests narrow to those marked with a
 declared in scripts/check-paths.toml. The guard passes scopes when a commit stages only paths
 they cover (spec: quality-check; troupe-run/infrastructure commit-check-paths design D8).
 
-The tests run in parallel, one pytest-xdist worker per CPU this process may use; set
-PYTEST_XDIST_AUTO_NUM_WORKERS to change the count. Running pytest directly stays one process.
+The tests run in parallel, one pytest-xdist worker per CPU this process may use, unless
+PYTEST_XDIST_AUTO_NUM_WORKERS names a count, which a CI leg may set above its CPUs when its tests
+mostly wait (spec: quality-check; #587). Running pytest directly stays one process.
 
 Every run measures the complexity of the functions the work adds or edits, and the size of the
 files it adds or changes, since --base, or since where it left origin/main. Coverage and the
