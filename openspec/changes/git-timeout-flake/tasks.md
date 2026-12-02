@@ -21,5 +21,5 @@
 
 ## 3. Check
 
-- [ ] 3.1 Full `uv run scripts/check.py` in a slot agreed with the orchestrator. Save the log to a scratch file.
-- [ ] 3.2 Run the affected run-query tests under `scripts/flake_hunt.py --load 2` and record the result in the PR.
+- [x] 3.1 Full `uv run scripts/check.py` in a slot agreed with the orchestrator. Save the log to a scratch file.
+- [x] 3.2 Run the affected run-query tests under `scripts/flake_hunt.py --load 2` and record the result in the PR.
