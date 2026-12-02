@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --quiet --no-project python \"${CLAUDE_PROJECT_DIR}/scripts/guard.py\" claude-session-start",
+            "command": "uv run --quiet --no-project --python 3.14 python \"${CLAUDE_PROJECT_DIR}/scripts/guard.py\" claude-session-start",
             "timeout": 30
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --quiet --no-project python \"${CLAUDE_PROJECT_DIR}/scripts/guard.py\" claude-pre-tool-use",
+            "command": "uv run --quiet --no-project --python 3.14 python \"${CLAUDE_PROJECT_DIR}/scripts/guard.py\" claude-pre-tool-use",
             "timeout": 30,
             "onFailure": "block"
           }
@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --quiet --no-project python \"${CLAUDE_PROJECT_DIR}/scripts/guard.py\" claude-pre-tool-use",
+            "command": "uv run --quiet --no-project --python 3.14 python \"${CLAUDE_PROJECT_DIR}/scripts/guard.py\" claude-pre-tool-use",
             "timeout": 30,
             "onFailure": "block"
           }
