@@ -3,8 +3,10 @@
 Each property is broken in a copy of the real files, one at a time, to show the check catches it
 and names the file. The last test runs the check on the real files."""
 
+import json
 import re
 import shutil
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -327,50 +329,74 @@ def test_a_readme_giving_another_bound_is_named(copy: Path) -> None:
     ]
 
 
-RUNNER_SCRIPT = f"{SCRIPTS}/check_result.py"
-"""A script ci.yml runs with the runner's own python3."""
+DELIVERED_SCRIPT = f"{SCRIPTS}/guard.py"
+"""A Python file troupe-run/infrastructure delivers."""
+OWN_SCRIPT = f"{SCRIPTS}/on.py"
+"""A Python file of troupe's own."""
 
 
-def test_the_files_that_stay_on_3_12_are_derived_not_listed() -> None:
-    files = python_versions.old_target_files(REPO)
-    assert RUNNER_SCRIPT in files  # run by ci.yml's python3
-    assert f"{SCRIPTS}/guard.py" in files  # delivered from infrastructure
-    assert f"{SCRIPTS}/release_config.py" in files  # imported by release_tags.py, run by python3
-    assert f"{SCRIPTS}/python_versions.py" not in files  # troupe's own, run by uv
+def delivered(root: Path) -> list[str]:
+    return [
+        str(name) for name in json.loads((root / DELIVERY).read_text(encoding="utf-8"))["files"]
+    ]
 
 
-def test_a_script_ci_runs_with_python3_without_the_old_target_is_named(copy: Path) -> None:
-    replace(copy, PYPROJECT, f'"{RUNNER_SCRIPT}" = "py312"\n', "")
+def test_every_delivered_python_file_is_excluded_from_ruff() -> None:
+    ruff = tomllib.loads((REPO / PYPROJECT).read_text(encoding="utf-8"))["tool"]["ruff"]
+    python = [name for name in delivered(REPO) if name.endswith(".py")]
+    assert DELIVERED_SCRIPT in python
+    assert set(python) <= set(ruff["extend-exclude"])
+    assert ruff["force-exclude"] is True
+    assert "per-file-target-version" not in ruff
+
+
+def test_a_delivered_file_missing_from_the_exclusions_is_named(copy: Path) -> None:
+    replace(copy, PYPROJECT, f'    "{DELIVERED_SCRIPT}",\n', "")
     assert python_versions.problems(copy) == [
-        f'{PYPROJECT} doesn\'t give {RUNNER_SCRIPT} = "py312" under [tool.ruff.per-file-target-'
-        "version]: it's delivered from troupe-run/infrastructure or run by CI's own python3, so it "
-        "stays 3.12-compatible. Add it."
+        f"{PYPROJECT} doesn't list {DELIVERED_SCRIPT} in [tool.ruff] extend-exclude: it's "
+        f"delivered from troupe-run/infrastructure ({DELIVERY}), which lints and formats it. "
+        "Add it."
     ]
 
 
-def test_a_newly_run_script_without_the_old_target_is_named(copy: Path) -> None:
-    (copy / SCRIPTS / "fresh.py").write_text("import helper\n", encoding="utf-8")
-    (copy / SCRIPTS / "helper.py").write_text("import json\n", encoding="utf-8")
-    with (copy / CI).open("a", encoding="utf-8") as file:
-        file.write("        run: python3 scripts/fresh.py\n")
-    named = sorted(problem.split(" = ")[0] for problem in python_versions.problems(copy))
-    # The script and the module it imports, which python3 runs too.
-    assert named == [
-        f"{PYPROJECT} doesn't give {SCRIPTS}/fresh.py",
-        f"{PYPROJECT} doesn't give {SCRIPTS}/helper.py",
+def test_a_newly_delivered_file_missing_from_the_exclusions_is_named(copy: Path) -> None:
+    manifest = json.loads((copy / DELIVERY).read_text(encoding="utf-8"))
+    manifest["files"].append(f"{SCRIPTS}/fresh.py")
+    (copy / DELIVERY).write_text(json.dumps(manifest), encoding="utf-8")
+    assert python_versions.problems(copy) == [
+        f"{PYPROJECT} doesn't list {SCRIPTS}/fresh.py in [tool.ruff] extend-exclude: it's "
+        f"delivered from troupe-run/infrastructure ({DELIVERY}), which lints and formats it. "
+        "Add it."
     ]
 
 
-def test_an_old_target_for_troupes_own_script_is_named(copy: Path) -> None:
+def test_troupes_own_script_in_the_exclusions_is_named(copy: Path) -> None:
+    replace(copy, PYPROJECT, "extend-exclude = [\n", f'extend-exclude = [\n    "{OWN_SCRIPT}",\n')
+    assert python_versions.problems(copy) == [
+        f"{PYPROJECT} lists {OWN_SCRIPT} in [tool.ruff] extend-exclude, but it isn't delivered "
+        f"({DELIVERY}): remove it, so troupe's lint and format check it."
+    ]
+
+
+def test_exclusions_without_force_exclude_are_named(copy: Path) -> None:
+    replace(copy, PYPROJECT, "force-exclude = true\n", "")
+    assert python_versions.problems(copy) == [
+        f"{PYPROJECT} doesn't set force-exclude = true under [tool.ruff]: without it, ruff run on "
+        "a delivered file by name lints and formats it anyway. Set it."
+    ]
+
+
+def test_a_per_file_target_is_named(copy: Path) -> None:
     replace(
         copy,
         PYPROJECT,
-        "[tool.ruff.per-file-target-version]\n",
-        '[tool.ruff.per-file-target-version]\n"scripts/on.py" = "py312"\n',
+        "[tool.ruff.lint]\n",
+        f'[tool.ruff.per-file-target-version]\n"{OWN_SCRIPT}" = "py312"\n\n[tool.ruff.lint]\n',
     )
     assert python_versions.problems(copy) == [
-        f"{PYPROJECT} gives {SCRIPTS}/on.py its own ruff target, but it's neither delivered nor "
-        "run by CI's own python3: remove it."
+        f"{PYPROJECT} gives {OWN_SCRIPT} its own ruff target under "
+        f"[tool.ruff.per-file-target-version]: every Python file troupe lints targets "
+        f"{PY_LOWEST}, the lowest supported version. Remove it."
     ]
 
 

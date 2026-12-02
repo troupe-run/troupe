@@ -2,17 +2,17 @@
 
 ## 1. Delivered Python is excluded, the 3.12 carve-out goes (Part 1)
 
-- [ ] 1.1 Tests first in `scripts/tests/workspace/unit/test_python_versions.py`: a delivered `.py` file missing from
+- [x] 1.1 Tests first in `scripts/tests/workspace/unit/test_python_versions.py`: a delivered `.py` file missing from
       `extend-exclude` is named; a non-delivered `.py` file in it is named; any `per-file-target-version` entry is
       named; remove the old-target tests. Run them and see the new ones fail.
-- [ ] 1.2 `pyproject.toml`: add the delivered `.py` files to `[tool.ruff] extend-exclude`, set `force-exclude = true`,
+- [x] 1.2 `pyproject.toml`: add the delivered `.py` files to `[tool.ruff] extend-exclude`, set `force-exclude = true`,
       and remove `[tool.ruff.per-file-target-version]`.
-- [ ] 1.3 `scripts/python_versions.py`: remove `OLD_TARGET`, `_RUNNER_PYTHON`, `old_target_files()`,
+- [x] 1.3 `scripts/python_versions.py`: remove `OLD_TARGET`, `_RUNNER_PYTHON`, `old_target_files()`,
       `_imported_scripts()` and `_old_target_problems()`; add the exclusion and per-file-target checks (design D2);
       update the module docstring. The tests from 1.1 pass.
-- [ ] 1.4 `ruff format` and `ruff check --fix` troupe's own scripts that lose the `py312` target (`queue_passed`,
+- [x] 1.4 `ruff format` and `ruff check --fix` troupe's own scripts that lose the `py312` target (`queue_passed`,
       `check_range`, `check_result`, `release_*`); confirm with `git diff` that only those change.
-- [ ] 1.5 Show a delivered file in PEP 758 syntax passes: put `except A, B:` in a scratch copy of a delivered file,
+- [x] 1.5 Show a delivered file in PEP 758 syntax passes: put `except A, B:` in a scratch copy of a delivered file,
       run `ruff check` and `ruff format --check` on the repository and on that path, and see both skip it.
 
 ## 2. troupe's script steps run on a supported Python (Part 2)
