@@ -31,6 +31,6 @@
 
 ## 4. Check
 
-- [ ] 4.1 Run the scoped suites touched (core unit and integration for these files, the scripts reach tests), then ask
+- [x] 4.1 Run the scoped suites touched (core unit and integration for these files, the scripts reach tests), then ask
   the orchestrator before the full `uv run scripts/check.py`. Verify: it passes.
 - [x] 4.2 `openspec validate entry-points-once --strict` passes.
