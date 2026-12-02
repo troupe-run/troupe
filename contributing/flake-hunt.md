@@ -47,8 +47,8 @@ containers.
 - The campaign exits 0 only when every hunt was clean, 1 when one failed or didn't run, 2 when it refused to start,
   and 130 when it was stopped.
 
-Options: `--workers`, `--rounds`, `--loads 0,2` and `--pythons <version>,<version>` change the plan. Change it only to try
-something out. The agreed campaign is the default.
+Options: `--workers`, `--rounds`, `--loads 0,2` and `--pythons <version>,<version>` change the plan. Change it only to
+try something out. The agreed campaign is the default.
 
 ## Options
 
