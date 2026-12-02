@@ -137,9 +137,11 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.scope != 'none' }}
     runs-on: ${{ matrix.os }}
-    # 45 minutes: with flows (troupe#124) a Windows leg's tests take about 29 minutes, which ran
-    # into the 30 the legs had. troupe#587 is for bringing the check back down.
-    timeout-minutes: 45
+    # 30 minutes (owner, 2026-12-03): after troupe#587 moved tests to the cheapest layer that checks
+    # their claim, the slowest leg (Windows, Python 3.14) takes 26.5 minutes, its tests 24.8; it
+    # had reached 42-44 against a raised 45. A leg that passes but is cancelled here is re-run,
+    # not raised.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
