@@ -11,7 +11,8 @@ request's code, with a read-only token; `comment` reads only the report it hande
 
 It never blocks: it reports. Only its own failure to run exits non-zero.
 
-Standard library only, Python 3.12+: delivered with the guard's files (design D9).
+Standard library only, on the supported Python (spec: python-pin):
+delivered with the guard's files (design D9).
 """
 
 import argparse
