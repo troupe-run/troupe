@@ -77,4 +77,4 @@ jobs:
           # capability-label reads troupe-run/infrastructure's declared labels, a public file, with it,
           # and blocked-by reads issues' blockers and a queued pull request's description.
           GITHUB_TOKEN: ${{ github.token }}
-        run: uv run --no-project python scripts/guard.py ci
+        run: uv run --no-config --no-project --python 3.14 python scripts/guard.py ci
