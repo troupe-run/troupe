@@ -15,7 +15,8 @@ as data, against a closed schema: an unknown or missing field is an error naming
 A module's score counts untested code against it: caught (killed, timed out or crashed) over
 caught, survived and not covered by any test. Skipped mutants don't count.
 
-Standard library only, Python 3.12+: it's delivered with the pull request report (design D9).
+Standard library only, on the supported Python (spec: python-pin):
+it's delivered with the pull request report (design D9).
 """
 
 import ast
