@@ -199,7 +199,7 @@ jobs:
         env:
           # Measuring the Windows legs' worker count (#587, suite-speed design D3): their tests mostly
           # wait on git and the disk, so more workers than the runner's 4 CPUs may be faster.
-          PYTEST_XDIST_AUTO_NUM_WORKERS: ${{ matrix.python == '3.14' && '6' || '8' }}
+          PYTEST_XDIST_AUTO_NUM_WORKERS: ${{ matrix.python == '3.14' && '8' || '4' }}
           CHECK_ARGS: ${{ needs.changes.outputs['check-args'] }}
           EVENT: ${{ github.event_name }}
           MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
