@@ -78,11 +78,11 @@ def _two_steps(made: Harness) -> None:
     flow(made, "review", [{"actor": "writer"}, {"actor": "tester"}])
 
 
-# accept only: what discard does under a held lease is the matrix's "driven here" state, at the
-# store layer (#587's test layers). The claim's wait is shortened: its length isn't the claim.
-@pytest.mark.parametrize("command", ["accept"])
-def test_between_steps_the_flow_reads_as_running_and_cant_be_settled(
-    repo: Repo, command: str, monkeypatch: pytest.MonkeyPatch
+# accept only: discard under a held lease is checked at the store layer, below
+# (test_a_performance_whose_lease_is_held_is_refused_whatever_its_runs_say). The claim's wait is
+# shortened: its length isn't the claim.
+def test_between_steps_the_flow_reads_as_running_and_accept_is_refused(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(queries, "CLAIM_WAIT_SECONDS", 0.2)
     made = Recording(repo)
@@ -95,20 +95,12 @@ def test_between_steps_the_flow_reads_as_running_and_cant_be_settled(
         store = other.backends().event_store(other.session())
         seen["state"] = queries.summarise_performance(store, performance, repo.path).state
         try:
-            if command == "accept":
-                changes._accept(
-                    m.AcceptRequest.from_data({"run": performance}),
-                    other.session(),
-                    other.backends(),
-                    lambda _: None,
-                )
-            else:
-                changes._discard(
-                    m.DiscardRequest.from_data({"run": performance}),
-                    other.session(),
-                    other.backends(),
-                    lambda _: None,
-                )
+            changes._accept(
+                m.AcceptRequest.from_data({"run": performance}),
+                other.session(),
+                other.backends(),
+                lambda _: None,
+            )
         except TroupeError as error:
             seen["refused"] = error.code
 
@@ -339,14 +331,15 @@ def _refused(state: Built, verb: str) -> TroupeError:
 
 
 @pytest.mark.usefixtures("short_claim")
+@pytest.mark.parametrize("command", ["accept", "discard"])
 def test_a_performance_whose_lease_is_held_is_refused_whatever_its_runs_say(
-    tmp_path: Path,
+    tmp_path: Path, command: str
 ) -> None:
     state = built(tmp_path, "ended-unsettled", *FAILED_AT_TWO)
     lease = performance_lease_dir(tmp_path, state.performance)
     lease.mkdir(parents=True, exist_ok=True)
     with directory_lock(lease):
-        assert _refused(state, "accept").code == "performance.running"
+        assert _refused(state, command).code == "performance.running"
         # An ended performance reads as ended, held or not.
         assert state.summary().state == "ended"
     assert state.git is not None
