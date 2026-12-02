@@ -130,12 +130,13 @@ jobs:
           # The manifest as release-please left it, this run's release included.
           ref: main
           persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - name: Check every recorded version has its tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
-          gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags" --jq '.[].ref' | python3 scripts/release_tags.py
+          gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags" --jq '.[].ref' | uv run --no-config --no-project --python 3.14 scripts/release_tags.py
 
   release-notes:
     name: check the release notes
@@ -157,12 +158,13 @@ jobs:
           # The manifest and changelogs as release-please left them, this run's release included.
           ref: main
           persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - name: Check every recorded version's notes match its changelog
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | [.tag_name, .body, .draft] | @json' | python3 scripts/release_notes.py
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | [.tag_name, .body, .draft] | @json' | uv run --no-config --no-project --python 3.14 scripts/release_notes.py
 
   notify-website:
     name: notify troupe.run

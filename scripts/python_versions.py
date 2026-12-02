@@ -55,6 +55,11 @@ _MATRIX = re.compile(r"^\s*python:\s*\[(.*)\]\s*$", re.MULTILINE)
 _ENTRY = re.compile(rf"([\"']){_MINOR}\1")
 _SINGLE = re.compile(r"^\s*-?\s*python(?:-version)?:\s*([^\s\[#][^#]*?)\s*(?:#.*)?$", re.MULTILINE)
 """A step's python-version, or a matrix include's python: one version, not the matrix's list."""
+_PYTHON_PIN = re.compile(r"--python(?:=|[ \t]+)(\S+)")
+"""A command's --python value: uv's, or a script's that passes it on (delivered-py314 design D2)."""
+_PIN_VERSION = re.compile(rf"{_MINOR}")
+_RUNNER_PYTHON = re.compile(r"(?<![\w.\-/])python3(?![\w.])")
+"""The runner's own python3, as a command or a step's shell."""
 _GENERATOR_TARGET = re.compile(r'"--target-python-version",\s*"([^"]*)"')
 _DOCKER_ARG = re.compile(r"^ARG PY=(.*)$", re.MULTILINE)
 _FORM = 'it must be ">=3.X,<3.Y" with X below Y, allowing 3.X up to but not including 3.Y.'
@@ -113,6 +118,8 @@ def problems(root: Path) -> list[str]:
     for workflow, job in MATRICES.items():
         found.extend(_ci_problems(root, workflow, job, declared, versions))
     found.extend(_single_problems(root, versions))
+    found.extend(_python_pin_problems(root, versions))
+    found.extend(_runner_python_problems(root, lowest))
     found.extend(_doc_problems(root, declared, versions))
     found.extend(_pin_problems(root, lowest))
     found.extend(_tool_problems(_toml(root / PYPROJECT), lowest))
@@ -237,6 +244,53 @@ def _single_problems(root: Path, versions: list[str]) -> list[str]:
                 f"{name} pins Python {version}, which isn't supported: name one of "
                 f"{_listed(versions)}."
             )
+    return found
+
+
+def _python_pin_problems(root: Path, versions: list[str]) -> list[str]:
+    """Every literal --python in a workflow or a delivered file names a supported version, not
+    necessarily the lowest: infrastructure moves its pin first each October (delivered-py314
+    design D2, D3). An expression isn't a pin; delivered Python only builds commands in strings."""
+    names = [path.relative_to(root).as_posix() for path in sorted((root / WORKFLOWS).glob("*.yml"))]
+    names.extend(name for name in delivered(root) if not name.endswith(".py") and name not in names)
+    found: list[str] = []
+    for name in names:
+        path = root / name
+        if not path.is_file():
+            continue
+        values = (raw.strip("\"'") for raw in _PYTHON_PIN.findall(path.read_text(encoding="utf-8")))
+        for value in dict.fromkeys(values):  # each value once per file, in order
+            if value.startswith("$"):
+                continue
+            if _PIN_VERSION.fullmatch(value) is None:
+                found.append(
+                    f"{name} pins --python {value}: give a minor version, like {versions[-1]}, or "
+                    'an expression such as ${{ matrix.python }} or "$PYTHON".'
+                )
+            elif value not in versions:
+                found.append(
+                    f"{name} pins Python {value}, which isn't supported: name one of "
+                    f"{_listed(versions)}."
+                )
+    return found
+
+
+def _runner_python_problems(root: Path, lowest: str) -> list[str]:
+    """troupe's own workflows run nothing on the runner's python3; delivered ones are checked at
+    their source (delivered-py314 design D2)."""
+    shipped = set(delivered(root))
+    found: list[str] = []
+    for path in sorted((root / WORKFLOWS).glob("*.yml")):
+        name = path.relative_to(root).as_posix()
+        if name in shipped:
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if _RUNNER_PYTHON.search(line):
+                found.append(
+                    f"{name}:{number} runs the runner's own python3: run it with uv on a "
+                    f"supported Python, as uv run --no-config --no-project --python {lowest} "
+                    "scripts/<name>.py."
+                )
     return found
 
 

@@ -17,29 +17,29 @@
 
 ## 2. troupe's script steps run on a supported Python (Part 2)
 
-- [ ] 2.1 Tests first: a `--python` pin on a dropped version in a workflow, and in a delivered hook, is named; a
+- [x] 2.1 Tests first: a `--python` pin on a dropped version in a workflow, and in a delivered hook, is named; a
       malformed pin is named; an expression pin (`${{ matrix.python }}`, `"$PYTHON"`) isn't; `python3` in a troupe
       workflow is named with its line; `shell: python3 {0}` in a delivered workflow isn't. Run them and see them fail.
-- [ ] 2.2 `scripts/python_versions.py`: add the `--python` pin and the `python3` checks (design D2). The tests from
+- [x] 2.2 `scripts/python_versions.py`: add the `--python` pin and the `python3` checks (design D2). The tests from
       2.1 pass.
-- [ ] 2.3 `ci.yml`: setup-uv on the `changes` job's push path and in `check`; `queue_passed`, `check_range` and
-      `check_result` run with `uv run --no-project --python 3.14`.
-- [ ] 2.4 `release.yml`: setup-uv in `release-tags` and `release-notes`, and both scripts run with
-      `uv run --no-project --python 3.14`.
-- [ ] 2.5 `release-install-check.yml`: setup-uv in `report`; `release_check_report.py` runs with
-      `uv run --no-project --python 3.14`; the `python3 -c` becomes `jq -r .body`.
-- [ ] 2.6 Update the workflow tests that quote the old commands (`test_ci_workflow.py`, `test_release_workflow.py`).
-- [ ] 2.7 Run each changed command locally the way the workflow does (`uv run --no-project --python 3.14
+- [x] 2.3 `ci.yml`: setup-uv on the `changes` job's push path and in `check`; `queue_passed`, `check_range` and
+      `check_result` run with `uv run --no-config --no-project --python 3.14`.
+- [x] 2.4 `release.yml`: setup-uv in `release-tags` and `release-notes`, and both scripts run with
+      `uv run --no-config --no-project --python 3.14`.
+- [x] 2.5 `release-install-check.yml`: setup-uv in `report`; `release_check_report.py` runs with
+      `uv run --no-config --no-project --python 3.14`; the `python3 -c` becomes `jq -r .body`.
+- [x] 2.6 Update the workflow tests that quote the old commands (`test_ci_workflow.py`, `test_release_workflow.py`).
+- [x] 2.7 Run each changed command locally the way the workflow does (`uv run --no-config --no-project --python 3.14
       scripts/<name>.py` with sample input, and `jq -r .body` against a sample `issue.json` compared with the old
       `python3 -c` output), and run `actionlint` if it's available.
 
 ## 3. Verify
 
-- [ ] 3.1 Simulate the delivery: in a scratch copy, rewrite the hooks, `.claude/settings.json` and a delivered
-      workflow to infrastructure#455's form (`--python 3.14`, `shell: uv run --no-project --python 3.14 python {0}`)
-      and a delivered `.py` to `except A, B:`; `python_versions.problems()` reports nothing, and with `--python 3.13`
-      it names the file.
-- [ ] 3.2 `uv run scripts/check.py` passes.
+- [x] 3.1 Simulate the delivery: in a scratch copy, rewrite the hooks, `.claude/settings.json` and a delivered
+      workflow to infrastructure#455's form (`--python 3.14`,
+      `shell: uv run --no-config --no-project --python 3.14 python {0}`) and a delivered `.py` to `except A, B:`;
+      `python_versions.problems()` reports nothing, and with `--python 3.13` it names the file.
+- [x] 3.2 `uv run scripts/check.py` passes.
 
 ## Workflow follow-up
 

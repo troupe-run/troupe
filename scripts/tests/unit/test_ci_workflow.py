@@ -297,8 +297,8 @@ LEGS_CONDITION = "    if: ${{ !cancelled() && needs.changes.outputs.scope != 'no
             id="draft step without its draft answer",
         ),
         pytest.param(
-            f"python3 {QUEUE_PASSED}",
-            "true",
+            f"{QUEUE_PASSED} ",
+            "true ",
             push_step_problems,
             f"running {QUEUE_PASSED}",
             id="push step without the merge-queue lookup",

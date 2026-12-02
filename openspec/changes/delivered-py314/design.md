@@ -10,8 +10,9 @@ scripts are on that list only because a workflow runs them with the runner's `py
 (release-install-check.yml), plus `release_config`, which two of them import.
 
 infrastructure#455 delivers its files formatted at `py314`, calling them with a literal pin:
-`uv run [--quiet] --no-project --python 3.14 …` in the git hooks, `.claude/settings.json` and workflows, and
-`shell: uv run --no-project --python 3.14 python {0}` for claude-review's inline steps. Its pin is its own
+`uv run --quiet --no-project --python 3.14 python …` in the git hooks and `.claude/settings.json`,
+`uv run --no-config --no-project --python 3.14 …` in workflows, and
+`shell: uv run --no-config --no-project --python 3.14 python {0}` for claude-review's inline steps. Its pin is its own
 `requires-python` lower bound.
 
 ## Goals / Non-Goals
@@ -53,19 +54,24 @@ place, `python_versions.problems()` adds:
   files that aren't `.py` (hooks, `.claude/settings.json`, workflows) is a pin, unless its value starts with `$` or
   `"$` (`${{ matrix.python }}`, `"$PYTHON"`). Quotes around a literal are dropped. A pin that isn't `3.X` is named as
   malformed; one that isn't supported is named with the supported versions, in the same words as the
-  `python-version:` pins. Delivered `.py` files aren't scanned: they build commands in strings, and what they run is
-  the delivered callers' business.
+  `python-version:` pins. Each value is named once per file: a delivered workflow repeats its pin in every step.
+  Delivered `.py` files aren't scanned: they build commands in strings, and what they run is the delivered callers'
+  business.
 - **No `python3` in troupe's workflows.** In each `.github/workflows/*.yml` not in the manifest, a line with
   `python3` as a word (a `run:` command or `shell: python3 {0}`) is named with its line number and the form to use:
-  `uv run --no-project --python <lowest> scripts/<name>.py`.
+  `uv run --no-config --no-project --python <lowest> scripts/<name>.py`.
 
 ### D3. troupe's steps pin the lowest supported version, literally
 
-`uv run --no-project --python 3.14 scripts/….py`, the same literal form infrastructure delivers, so one reading of a
-workflow says which Python runs. `--no-project` keeps uv from syncing the workspace: these scripts are standard library
-only (`release_tags` and `release_notes` declare empty inline dependencies, which uv honours). uv downloads 3.14 to the
-runner when it isn't there. The lowest version, because it's the one every supported range keeps longest; the pin
-check accepts either supported version, so the October move can land in either order.
+`uv run --no-config --no-project --python 3.14 scripts/….py`, the same literal form infrastructure delivers, so one
+reading of a workflow says which Python runs. `--no-config` keeps a `uv.toml` in a pull request's checkout from
+changing how uv runs (a Python download mirror, say), which #455's review found as a must-fix for the same form; the
+`changes` job runs on the pull request's head. `ci.yml`'s `guard.py check-scope` step, which already ran under uv
+on the checkout's default Python, takes the same form. `--no-project` keeps uv from syncing the workspace: these
+scripts are standard library only (`release_tags` and `release_notes` declare empty inline dependencies, which uv
+honours). uv downloads 3.14 to the runner when it isn't there. The lowest version, because it's the one every
+supported range keeps longest; the pin check accepts either supported version, so the October move can land in either
+order.
 
 ### D4. Where setup-uv goes
 
@@ -73,6 +79,8 @@ check accepts either supported version, so the October move can land in either o
   pull-request path keeps its existing one. Two steps with opposite `if:`s keep each path's order intact.
 - `ci.yml`, `check`; `release.yml`, `release-tags` and `release-notes`; `release-install-check.yml`, `report`: one
   `setup-uv` after the checkout, at the same pinned SHA as every other use.
+- A test fails when a job in a troupe workflow runs `uv run` before a `setup-uv` step: the release and report jobs
+  run only on main or after a release, so a missing setup would otherwise first fail there.
 - The report job's `python3 -c '…["body"]'` becomes `jq -r .body "$RUNNER_TEMP/issue.json"`: jq is on the runner, and
   it prints the same text with the same trailing newline.
 

@@ -22,7 +22,8 @@ be on main before #455's apply.
   targets the lowest supported version, like the rest of troupe. This replaces python-current-minus-one design D4.
 - **troupe's own script steps run on a supported Python.** `ci.yml` (`queue_passed.py`, `check_range.py`,
   `check_result.py`), `release.yml` (`release_tags.py`, `release_notes.py`) and `release-install-check.yml`
-  (`release_check_report.py`) set up uv and run `uv run --no-project --python 3.14 scripts/….py`. The report job's
+  (`release_check_report.py`) set up uv and run `uv run --no-config --no-project --python 3.14 scripts/….py`, the
+  form infrastructure#455 delivers; `ci.yml`'s `guard.py check-scope` step takes it too. The report job's
   `python3 -c` that prints the issue body becomes `jq -r .body`.
 - **The version check covers `--python` pins.** Every literal `--python 3.X` in a workflow or a delivered file (the
   delivered git hooks, `.claude/settings.json` and workflows, once #455 pins them) must name a supported version. An
