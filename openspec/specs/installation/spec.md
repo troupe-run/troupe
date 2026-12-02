@@ -84,7 +84,7 @@ URL. A copy that differs SHALL fail the docs check, naming the page, the line an
 
 #### Scenario: The Python versions
 - **WHEN** someone reads the install page
-- **THEN** it says troupe needs Python 3.12 to 3.15, the bound every `pyproject.toml` declares, and that uv provides it
+- **THEN** it says troupe needs Python 3.14 to 3.15, the bound every `pyproject.toml` declares, and that uv provides it
 
 #### Scenario: The extras form
 - **WHEN** the manifest gives `packages/troupe-run` 0.1.0 and the install page gives `uv tool install --no-sources
