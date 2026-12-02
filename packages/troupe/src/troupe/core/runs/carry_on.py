@@ -8,6 +8,7 @@ started. At the last step, or for a single run, approve keeps the work as it alw
 """
 
 import asyncio
+import functools
 from uuid import UUID
 
 from troupe.core.client import messages as m
@@ -29,7 +30,7 @@ from troupe.core.runs.handling import (
     pinned_ref,
     read_state,
     recordable,
-    resolve_command_ref,
+    resolve_command,
 )
 from troupe.core.runs.perform import (
     _BuiltOn,
@@ -55,12 +56,18 @@ async def approve(
     refused before anything is prepared (#553 decider, R5 [31])."""
     backends = backends or Backends()
     store = await asyncio.to_thread(backends.event_store, session)
-    ref = await asyncio.to_thread(resolve_command_ref, store, request.run)
-    state, local = await asyncio.to_thread(read_state, store, session.theatre, ref.performance)
+    resolved = await asyncio.to_thread(resolve_command, store, request.run)
+    ref = resolved.ref
+    state, local = await asyncio.to_thread(
+        functools.partial(read_state, store, session.theatre, ref.performance, runs=resolved.runs)
+    )
     run_checks(checks_for(ref, "approve"), state, local, held=False)
     decided = refuse_unless_allowed(flow.decide(state, flow.Approve(ref)))
     if decided.then is None:
-        kept = await gate.approve(request, session, send, backends=backends)
+        # The answer reads again inside its locks; outside them, it uses this read (design D2).
+        kept = await gate.approve(
+            request, session, send, backends=backends, read=(resolved, (state, local))
+        )
         return m.ApproveResult.from_data(kept.to_data())
     return await _carry_on(request, session, send, backends, ref, state, decided)
 

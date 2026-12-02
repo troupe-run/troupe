@@ -17,7 +17,7 @@ person's own commands, refused for an agent identity until roles config says who
 import asyncio
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from troupe.core import gates
@@ -37,6 +37,13 @@ from troupe.core.runs.changes import (
     settle_lock,
 )
 from troupe.core.runs.projections import fold_runs
+
+if TYPE_CHECKING:
+    from troupe.core.runs.flow import FlowState, Local
+    from troupe.core.runs.handling import Resolved
+
+    type Read = tuple[Resolved, tuple[FlowState, Local]]
+    """A reference and the state already read for it, outside any lock."""
 
 
 def reaches_gate(
@@ -162,10 +169,11 @@ def _approve(
     session: Session,
     backends: Backends,
     announce: Callable[[Notice], None],
+    read: Read | None = None,
 ) -> m.AcceptResult:
     from troupe.core.runs.handling import answer
 
-    result = answer(request, session, backends, announce, approve=True, holder=_holder)
+    result = answer(request, session, backends, announce, approve=True, holder=_holder, read=read)
     if not isinstance(result, m.AcceptResult):
         raise TypeError("approve answered with a reject's result")
     return result
@@ -186,11 +194,17 @@ def _reject(
 
 
 async def approve(
-    request: m.ApproveRequest, session: Session, send: Send, *, backends: Backends | None = None
+    request: m.ApproveRequest,
+    session: Session,
+    send: Send,
+    *,
+    backends: Backends | None = None,
+    read: Read | None = None,
 ) -> m.AcceptResult:
-    """Answer a run's open cue by keeping its changes, with the person's approval."""
+    """Answer a run's open cue by keeping its changes, with the person's approval. ``read``: the
+    reference and state the caller already read, outside any lock (git-once-per-command D2)."""
     return await asyncio.to_thread(
-        _approve, request, session, backends or Backends(), _sender(send)
+        _approve, request, session, backends or Backends(), _sender(send), read
     )
 
 

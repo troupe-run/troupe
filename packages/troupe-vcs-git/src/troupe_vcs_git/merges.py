@@ -24,7 +24,7 @@ mode-0 entry that drops every stage of a removed one. ``--index-info`` reads its
 repository's top whatever directory git runs in, so they are given with the theatre's prefix.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -87,14 +87,19 @@ class Merges:
     def __init__(self, adapter: GitAdapter) -> None:
         self.adapter = adapter
 
-    def under(self, directory: str) -> dict[str, MergeSides]:
-        found = self._conflicted(directory)
-        for path, sides in self._clean(directory).items():
+    def under(self, directories: Sequence[str]) -> dict[str, MergeSides]:
+        """Every path under any of ``directories``: one read of the index and one lookup of the
+        merge for them all, each git command given every directory as a pathspec
+        (git-once-per-command design D1)."""
+        if not directories:
+            return {}
+        found = self._conflicted(directories)
+        for path, sides in self._clean(directories).items():
             found.setdefault(path, sides)
         return found
 
-    def _conflicted(self, directory: str) -> dict[str, MergeSides]:
-        stages = _unmerged(self.adapter.git("ls-files", "-u", "-z", "--", directory).stdout)
+    def _conflicted(self, directories: Sequence[str]) -> dict[str, MergeSides]:
+        stages = _unmerged(self.adapter.git("ls-files", "-u", "-z", "--", *directories).stdout)
         blobs = self._read(
             blob for by_stage in stages.values() for s, (_, blob) in by_stage.items() if s != "1"
         )
@@ -174,9 +179,11 @@ class Merges:
         )
         return written.stdout.decode("ascii").strip()
 
-    def _merge(self, directory: str) -> tuple[tuple[str, str], Mapping[str, str]] | None:
+    def _merge(
+        self, directories: Sequence[str]
+    ) -> tuple[tuple[str, str], Mapping[str, str]] | None:
         """The merge to look at: its two parents, and the blob it gave each path under
-        ``directory``. The merge in progress, else HEAD's merge commit, else None."""
+        ``directories``. The merge in progress, else HEAD's merge commit, else None."""
         if self.adapter.head() is None:
             return None
         named = self.adapter.git("rev-parse", "--git-path", "MERGE_HEAD").stdout.decode().strip()
@@ -185,21 +192,21 @@ class Merges:
             theirs = merge_head.read_text(encoding="ascii").split()
             if len(theirs) != 1:
                 return None  # an octopus merge in progress
-            staged = _index(self.adapter.git("ls-files", "-s", "-z", "--", directory).stdout)
+            staged = _index(self.adapter.git("ls-files", "-s", "-z", "--", *directories).stdout)
             return ("HEAD", theirs[0]), {p: blob for p, stage, blob in staged if stage == _MERGED}
         parents = self.adapter.git("rev-parse", "HEAD^@").stdout.decode("ascii").split()
         if len(parents) != 2:
             return None
-        merged = _tree(self.adapter.git("ls-tree", "-r", "-z", "HEAD", "--", directory).stdout)
+        merged = _tree(self.adapter.git("ls-tree", "-r", "-z", "HEAD", "--", *directories).stdout)
         return (parents[0], parents[1]), merged
 
-    def _clean(self, directory: str) -> dict[str, MergeSides]:
-        merge = self._merge(directory)
+    def _clean(self, directories: Sequence[str]) -> dict[str, MergeSides]:
+        merge = self._merge(directories)
         if merge is None:
             return {}
         parents, merged = merge
         sides = [
-            _tree(self.adapter.git("ls-tree", "-r", "-z", parent, "--", directory).stdout)
+            _tree(self.adapter.git("ls-tree", "-r", "-z", parent, "--", *directories).stdout)
             for parent in parents
         ]
         candidates = {
@@ -219,7 +226,7 @@ class Merges:
             path = record.partition("\t")[2]
             if path.startswith(prefix):
                 conflicted.add(path[len(prefix) :])
-        again = _tree(self.adapter.git("ls-tree", "-r", "-z", tree, "--", directory).stdout)
+        again = _tree(self.adapter.git("ls-tree", "-r", "-z", tree, "--", *directories).stdout)
         reproduced = {
             path: blob
             for path, blob in candidates.items()

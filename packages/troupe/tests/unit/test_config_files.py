@@ -518,9 +518,9 @@ class _Reports:
         self.merged = merged
         self.marked: list[dict[str, Resolve]] = []
 
-    def merge_sides_under(self, directory: str) -> dict[str, MergeSides]:
-        prefix = directory.removeprefix(".troupe/") + "/"
-        return {f".troupe/{p}": s for p, s in self.merged.items() if p.startswith(prefix)}
+    def merge_sides_under(self, *directories: str) -> dict[str, MergeSides]:
+        prefixes = tuple(directory.removeprefix(".troupe/") + "/" for directory in directories)
+        return {f".troupe/{p}": s for p, s in self.merged.items() if p.startswith(prefixes)}
 
     def mark_resolved(self, paths: Mapping[str, Resolve]) -> Marked:
         self.marked.append(dict(paths))

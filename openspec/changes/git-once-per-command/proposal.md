@@ -41,9 +41,11 @@ out once per command and pass it down, with no cache that outlives a command.
 ## Impact
 
 - `troupe.core.vcs.Vcs`: `merge_sides_under` takes one or more directories; `apply` takes the `Applicability` its
-  caller read; `file_states` returns a reader located once. Both adapters (`troupe-vcs-git`, `troupe-vcs-files`) and
-  the test doubles that implement these change with it.
-- `troupe.core.config.projection.merges`, `troupe.core.runs.handling` (`resolve_command_ref`, `settle`, `answer`,
-  `diff`, `Effects.apply`), `troupe.core.runs.perform` (the declared-effects audit).
-- A new integration test in `packages/troupe/tests/integration/`. #587's tests (`test_flows_matrix`, `test_flows_*`)
+  caller read; `file_states_in` gives a file-states reader located once. Both adapters (`troupe-vcs-git`,
+  `troupe-vcs-files`) and the test doubles that implement these change with it.
+- `troupe.core.config.projection.merges`, `troupe.core.runs.handling` (`resolve_command`, `settle`, `answer`,
+  `diff`, `Effects.apply`), `gate.approve` and `carry_on.approve`, and `troupe.core.runs.perform` (the
+  declared-effects audit).
+- New tests: the git-call count and the runs-read count in `packages/troupe/tests/integration/`, and merge sides
+  asked together in `packages/troupe-vcs-git/tests/integration/`. #587's tests (`test_flows_matrix`, `test_flows_*`)
   are left alone.

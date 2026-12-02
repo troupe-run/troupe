@@ -10,7 +10,9 @@ through the in-process CLI): `config set` ran 13 git commands, `perform` 49 and 
   `ls-files -s` or `ls-tree HEAD`, the parents' `ls-tree`s and `merge-tree`). That's 9 commands a sync with no merge.
   `perform` syncs twice (a rehearsal, then the real one), so 18.
 - `handling.resolve_command_ref` calls `read_runs`, then the `Handler`'s first `read` calls `read_state`, which calls
-  `read_runs` again. The `Handler` reads a third time inside its locks.
+  `read_runs` again. The `Handler` reads a third time inside its locks. `approve` from the CLI goes through
+  `carry_on.approve`, which resolves and reads the state itself before handing a last-gate answer to `gate.approve`,
+  so it read the runs four times before its locks.
 - `handling.Effects.apply` calls `Vcs.check_apply` (`apply --numstat`, `apply --check`), then `Vcs.apply`, whose git
   implementation calls `check_apply` again before `git apply`.
 - `perform`'s declared-effects audit calls `Vcs.file_states(workspace, at=baseline)` at the run's start and
@@ -53,15 +55,18 @@ passing a "merge" value from the caller to each per-directory call (leaks git's 
 
 ### D2. The runs read to resolve a reference are the first read's
 
-`resolve_command_ref` becomes `resolve_command(store, ref) -> tuple[Ref, list[RunView]]`: the reference, and the
-performance's runs it read, in step order. `settle`, `answer` and `diff` pass those runs to their first `read_state`
-(its `runs=` parameter already exists for status). The `Handler`'s read inside its locks reads fresh, as now: a helper
-`first_then_fresh(runs, read)` gives the `Handler` a `read` that uses the given runs the first time and reads them
-again every later time. Alternative: change `Handler` to take a "first state". Rejected: `Handler` is shared by every
-command and knows nothing of runs.
+`resolve_command(store, ref) -> Resolved` gives the reference and the performance's runs it read, in step order.
+`resolve_command_ref` stays, returning only the reference (#587's `test_flows_*` call it). `settle`, `answer` and
+`diff` pass those runs to their first `read_state` (its `runs=` parameter already exists for status). The `Handler`'s
+read inside its locks reads fresh, as now: `first_then_fresh(first, read)` gives the `Handler` a `read` that returns
+the state already read the first time and reads again every later time. `carry_on.approve` passes the reference and
+the state it read to `gate.approve`, and so to `answer`, which uses them for its first read instead of resolving
+again. Alternative: change `Handler` to take a "first state". Rejected: `Handler` is shared by every command and
+knows nothing of runs.
 
-Behaviour is the same because nothing is recorded between the two reads: both were before any lock, and the first
-read of state was always a moment after the resolve's read anyway.
+Behaviour is the same because nothing is recorded between the reads: all were before any lock, the checks and the
+decision `carry_on.approve` made on its read are the ones `answer` made again on the same state, and the read inside
+the locks, which decides what is recorded, still reads fresh.
 
 ### D3. `apply` takes its caller's check
 
@@ -75,12 +80,14 @@ second check would have named the files instead. Both refuse with `vcs.failed`, 
 `checked` is required, so no caller can skip the check. Alternative: an optional `checked` that falls back to
 checking. Rejected: an optional argument lets a new caller ask twice without noticing.
 
-### D4. `file_states` returns a reader located once
+### D4. A file-states reader located once
 
-`Vcs.file_states(directory) -> FileStates`, where `FileStates` is a callable `(at: str | None = None) -> Mapping[str,
-str]`. The git adapter's reader runs `rev-parse --show-toplevel --show-prefix` on its first call and keeps the answer
-for its later calls; the files adapter's reader walks the directory as now. `perform` makes one reader per run's
-audit and passes it to `start` and `now`. The reader lives as long as the run's audit, inside one command.
+`Vcs.file_states_in(directory) -> FileStates`, where `FileStates` is a callable `(at: str | None = None) ->
+Mapping[str, str]`. The git adapter's reader runs `rev-parse --show-toplevel --show-prefix` on its first call and
+keeps the answer for its later calls; the files adapter's reader walks the directory as `file_states` does.
+`file_states(directory, at)` stays as the one-shot form (a fresh reader, read once), so its many tests keep their
+meaning. `perform` makes one reader per run's audit and gives it to `start` and `now`. The reader lives as long as
+the run's audit, inside one command.
 
 The location is read on first use, not when the reader is made, because the audit is set up before the worktree
 exists. Alternative: a `layout` argument to `file_states` (leaks git's layout into the port).
@@ -91,7 +98,8 @@ exists. Alternative: a `layout` argument to `file_states` (leaks git's layout in
 the in-process CLI with `GIT_TRACE` pointed at a file, and reads each command's git commands from it (`trace:
 built-in: git ...` lines; git runs no external commands for these). `GIT_TRACE` shows no directory, so a repeat is
 a repeated argument list; the few commands run in more than one directory (the theatre and a worktree) are told apart
-by the test spying on `subprocess.Popen`'s `cwd` too. The test then fails on any argument list in the same directory
+by the test spying on `subprocess.Popen`'s `cwd` too. The test checks the spy saw every command git traced (leaving
+out any a git command started itself), so nothing reaches git unseen. The test then fails on any argument list in the same directory
 seen twice, unless an allowlist entry matches it, each with its reason:
 
 - the branch-and-HEAD read (`rev-parse HEAD --symbolic-full-name ...`, `rev-parse --git-common-dir --git-path HEAD
@@ -102,10 +110,12 @@ seen twice, unless an allowlist entry matches it, each with its reason:
   twice: before and after the run, compared to see what the run changed in shared state;
 - `add -A` and `write-tree` in the worktree, twice: filling the worktree, then capturing the run's work.
 
-It also pins each scenario of the spec's new requirement: one merge lookup in `config set`, two in `perform`, one
+A further test checks each bounded allowlist entry still repeats in `perform`, so a reason that stopped being true
+can't hide the next repeat. It also pins each scenario of the spec's new requirement: one merge lookup in `config set`, two in `perform`, one
 `apply --numstat` and one `apply --check` in `approve`, and one `rev-parse --show-toplevel --show-prefix` in the
-worktree. A unit test counts `read_runs` calls before the lock in `settle`, `answer` and `diff` (store reads aren't
-git commands while the token is unchanged, so `GIT_TRACE` can't see them).
+worktree. `test_runs_read_once.py` counts `read_runs` calls outside and inside the settle lock for approve, reject,
+accept, discard and diff (store reads aren't git commands while the token is unchanged, so `GIT_TRACE` can't see
+them).
 
 ### D6. Differential tests against main
 

@@ -70,7 +70,8 @@ class Git(FilesAdapter):
         self.calls.append(("already_applied", diff.read_bytes()))
         return self.already
 
-    def apply(self, diff: Path) -> tuple[str, ...]:
+    def apply(self, diff: Path, checked: Applicability) -> tuple[str, ...]:
+        assert checked.applies  # handling never applies a diff its check refused
         self.calls.append(("apply", diff.read_bytes()))
         if self.consume:
             diff.unlink()

@@ -244,8 +244,11 @@ class Worktrees:
             self._git(top, "apply", "--reverse", "--check", str(diff), allow=(0, 1)).returncode == 0
         )
 
-    def apply(self, diff: Path) -> tuple[str, ...]:
-        applicability = self.check_apply(diff)
+    def apply(self, diff: Path, checked: Applicability) -> tuple[str, ...]:
+        """Apply ``diff``, given the check its caller just made of it (git-once-per-command design
+        D3). git's apply is itself all or nothing, so a theatre changed since the check is refused
+        whole, as vcs.failed with git's message."""
+        applicability = checked
         if not applicability.applies:
             raise TroupeError(
                 "vcs.failed",

@@ -129,7 +129,7 @@ def test_a_diff_already_in_the_working_tree_reads_as_already_applied(
     diff = tmp_path / "work.diff"
     diff.write_bytes(git_in(repo, path, "diff", "--binary", baseline).encode("utf-8"))
     assert not git.already_applied(diff)
-    git.apply(diff)
+    git.apply(diff, git.check_apply(diff))
     assert git.already_applied(diff)
     assert not git.check_apply(diff).applies
 
@@ -282,7 +282,7 @@ def test_a_binary_file_round_trips_through_the_diff(repo: Repo, tmp_path: Path) 
     (path / "blob.bin").write_bytes(data)
     out = tmp_path / "run.diff"
     git.capture(path, base, (".troupe",), out)
-    git.apply(out)
+    git.apply(out, git.check_apply(out))
     assert (repo.path / "blob.bin").read_bytes() == data
 
 
@@ -359,7 +359,7 @@ def test_a_crlf_file_comes_back_crlf_with_the_worktrees_content(repo: Repo, tmp_
     out = tmp_path / "run.diff"
     git.capture(path, base, (".troupe",), out)
     assert b"\r" not in out.read_bytes()  # git's normalised form
-    git.apply(out)
+    git.apply(out, git.check_apply(out))
     assert (repo.path / "src" / "a.txt").read_bytes() == b"one\r\ntwo\r\n"
 
 
@@ -379,7 +379,26 @@ def test_a_diff_with_one_conflicting_file_changes_neither_and_names_it(
     assert applicability.files == ("src/a.txt", "src/b.txt")
     assert applicability.failing == ("src/b.txt",)
     with pytest.raises(TroupeError):
-        git.apply(out)
+        git.apply(out, applicability)
+    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "one\n"
+    assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") == "the person's own edit\n"
+
+
+def test_a_diff_that_stops_applying_after_its_check_changes_no_file(
+    repo: Repo, tmp_path: Path
+) -> None:
+    git, path, base = worktree(repo, tmp_path)
+    (path / "src" / "a.txt").write_text("two\n", encoding="utf-8")
+    (path / "src" / "b.txt").write_text("bee two\n", encoding="utf-8")
+    out = tmp_path / "run.diff"
+    git.capture(path, base, (".troupe",), out)
+    checked = git.check_apply(out)
+    assert checked.applies
+    put(repo, "src/b.txt", "the person's own edit\n")  # after the check
+    with pytest.raises(TroupeError) as refused:
+        git.apply(out, checked)
+    assert refused.value.code == "vcs.failed"
+    assert "src/b.txt" in refused.value.problem
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "one\n"
     assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") == "the person's own edit\n"
 
@@ -391,7 +410,7 @@ def test_applying_leaves_the_index_and_head_unchanged(repo: Repo, tmp_path: Path
     (path / "new.txt").write_text("new\n", encoding="utf-8")
     out = tmp_path / "run.diff"
     git.capture(path, base, (".troupe",), out)
-    assert git.apply(out) == ("new.txt", "src/a.txt")
+    assert git.apply(out, git.check_apply(out)) == ("new.txt", "src/a.txt")
     assert repo.git("rev-parse", "HEAD").strip() == head
     assert repo.git("diff", "--cached", "--name-only") == ""
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "two\n"
@@ -413,7 +432,7 @@ def test_an_empty_diff_applies_and_changes_nothing(repo: Repo, tmp_path: Path) -
     git, path, base = worktree(repo, tmp_path)
     out = tmp_path / "run.diff"
     git.capture(path, base, (".troupe",), out)
-    assert git.apply(out) == ()
+    assert git.apply(out, git.check_apply(out)) == ()
 
 
 # A theatre in a subdirectory of its repository

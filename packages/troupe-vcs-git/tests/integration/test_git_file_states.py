@@ -105,3 +105,31 @@ def test_a_worktree_counts_what_the_actor_committed_against_its_baseline(
     assert after["src/a.txt"] != before["src/a.txt"]
     assert after["src/b.txt"] != before["src/b.txt"]
     assert after[".gitignore"] == before[".gitignore"]
+
+
+# Requirement: A command asks git each question once (git-once-per-command design D4)
+
+
+def test_a_reader_reads_what_file_states_reads_and_locates_its_directory_once(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    git, path, baseline = worktree(repo, tmp_path)
+    asked: list[tuple[str, ...]] = []
+    git_in_dir = type(git).git_in
+
+    def counted(self: object, cwd: Path, *args: str, **options: object) -> object:
+        asked.append(args)
+        return git_in_dir(self, cwd, *args, **options)  # type: ignore[arg-type]
+
+    read = git.file_states_in(path)
+    assert asked == []  # nothing is read until the reader is called
+    monkeypatch.setattr(type(git), "git_in", counted)
+    start = read(baseline)
+    (path / "src" / "a.txt").write_bytes(b"changed\n")
+    (path / "new.txt").write_bytes(b"new\n")
+    end = read()
+    monkeypatch.undo()
+    assert start == git.file_states(path, at=baseline)
+    assert end == git.file_states(path)
+    assert end["src/a.txt"] != start["src/a.txt"]
+    assert asked.count(("rev-parse", "--show-toplevel", "--show-prefix")) == 1

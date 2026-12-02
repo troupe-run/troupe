@@ -14,6 +14,7 @@ from perform_failed_audit_shared import RemovesThenCancels
 from runtesting import INIT, OK, Harness, request, script, theatre
 from troupe.core.errors import TroupeError
 from troupe.core.runners.limits import RunLimits
+from troupe.core.vcs import FileStates
 from troupe_vcs_git import GitAdapter
 
 ERROR = {
@@ -102,21 +103,26 @@ def test_a_run_that_succeeds_records_an_empty_audit(tmp_path: Path) -> None:
 
 def _unreadable_after_the_start(monkeypatch: pytest.MonkeyPatch) -> None:
     """git reads the workspace for the audit's start, then fails for its end."""
-    real = GitAdapter.file_states
+    real = GitAdapter.file_states_in
     calls = {"n": 0}
 
-    def file_states(self: GitAdapter, directory: Path, at: str | None = None) -> Mapping[str, str]:
-        calls["n"] += 1
-        if calls["n"] > 1:
-            raise TroupeError(
-                "vcs.failed",
-                problem="git ls-files failed.",
-                fix="Check the repository with git status.",
-                details={"command": "git ls-files", "exitStatus": 128},
-            )
-        return real(self, directory, at)
+    def file_states_in(self: GitAdapter, directory: Path) -> FileStates:
+        read = real(self, directory)
 
-    monkeypatch.setattr(GitAdapter, "file_states", file_states)
+        def failing(at: str | None = None) -> Mapping[str, str]:
+            calls["n"] += 1
+            if calls["n"] > 1:
+                raise TroupeError(
+                    "vcs.failed",
+                    problem="git ls-files failed.",
+                    fix="Check the repository with git status.",
+                    details={"command": "git ls-files", "exitStatus": 128},
+                )
+            return read(at)
+
+        return failing
+
+    monkeypatch.setattr(GitAdapter, "file_states_in", file_states_in)
 
 
 def test_an_ok_run_whose_workspace_cant_be_read_fails_and_its_end_is_still_recorded(

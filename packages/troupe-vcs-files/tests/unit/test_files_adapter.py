@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from troupe.core.errors import TroupeError
-from troupe.core.vcs import Marked, MergeSides, Resolve, is_committed, load_vcs
+from troupe.core.vcs import Applicability, Marked, MergeSides, Resolve, is_committed, load_vcs
 
 
 def test_it_reports_no_branch_no_head_and_no_identity(tmp_path: Path) -> None:
@@ -71,7 +71,7 @@ WORKTREE_CALLS: dict[str, tuple[object, ...]] = {
     "capture": (Path("wt"), "HEAD", (".troupe",), Path("out.diff")),
     "check_apply": (Path("out.diff"),),
     "already_applied": (Path("out.diff"),),
-    "apply": (Path("out.diff"),),
+    "apply": (Path("out.diff"), Applicability(("a.txt",), ())),
     "apply_in_worktree": (Path("wt"), Path("out.diff")),
     "remove_worktree": (Path("wt"),),
 }
