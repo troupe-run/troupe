@@ -517,7 +517,7 @@ def delivered_paths(read: Callable[[str], str | None]) -> frozenset[str]:
         return frozenset()
     try:
         files = json.loads(text).get("files", [])
-    except (ValueError, AttributeError):
+    except ValueError, AttributeError:
         # A list that can't be read still protects itself.
         return frozenset({DELIVERY_LIST})
     return frozenset(str(path) for path in files if isinstance(path, str)) | {DELIVERY_LIST}
@@ -1755,7 +1755,7 @@ class _PowerShellReader:
             if option in ("-encodedcommand", "-ec", "-e", "-enc"):
                 try:
                     decoded = base64.b64decode(args[i + 1], validate=True).decode("utf-16-le")
-                except (IndexError, ValueError):
+                except IndexError, ValueError:
                     self.reading.unreadable.append(f"{name} -EncodedCommand that doesn't decode")
                     return
                 self.read(decoded, depth + 1)
@@ -3228,7 +3228,7 @@ def _local_default_branch(directory: Path) -> str:
 def _branch_of(directory: Path) -> str | None:
     try:
         return current_branch(directory)
-    except (RuntimeError, OSError):
+    except RuntimeError, OSError:
         return None
 
 
@@ -3549,7 +3549,7 @@ def guard_is_reviewed(root: Path, running: Path = Path(__file__)) -> bool:
     try:
         here = git(root, "hash-object", "--", str(running))
         reviewed = git(root, "rev-parse", "--verify", "--quiet", "origin/main:scripts/guard.py")
-    except (RuntimeError, OSError):
+    except RuntimeError, OSError:
         return False
     return bool(here) and here == reviewed
 
