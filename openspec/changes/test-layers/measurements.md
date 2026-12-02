@@ -216,3 +216,24 @@ The rest of the audit's moves are in the follow-up task "Finish the test-layer m
 **Local (task 9.1):** the full check (`uv run scripts/check.py`) on 504e0ea1, main with #608 (plugins looked up once
 per process) and every move above, 6 workers, 9192 tests: **tests step 441.3 s**, all gates passed. Load 12.5 at the
 start, 20-22 during it (other sessions on the machine). Target: under 450 s. When #587 started, ~760 s.
+
+The guard's full check on be2534c4 (the commit after): tests 420.4 s.
+
+**CI (task 9.1):** run 46893767299 on be2534c4, the pull request marked ready. Tests step (`tests passed in`), and
+the whole job:
+
+| leg | tests | job |
+|---|---|---|
+| windows-latest, 3.14 | 1486 s (24.8 min) | 26.5 min |
+| windows-latest, 3.15 | 1279 s (21.3 min) | 23.2 min |
+| ubuntu-latest, 3.14 | 322 s | 6.1 min |
+| ubuntu-latest, 3.15 | 451 s | 8.4 min |
+| macos-latest, 3.15 | 886 s | 16.0 min |
+
+Before #587 the Windows jobs took 42-44 min. Target: comfortably under 30 min. macos-latest 3.14 was never given a
+runner (GitHub's capacity message), and was re-run.
+
+**Timeouts (tasks 9.2, 9.3; owner, 2026-12-03):** ci.yml's check-legs `timeout-minutes` 45 → 30, with the numbers in
+its comment. The guard's `CHECK_TIMEOUT_SECONDS` (900 s since troupe-run/infrastructure#445) → 600 s, an
+infrastructure follow-up the orchestrator files.
+

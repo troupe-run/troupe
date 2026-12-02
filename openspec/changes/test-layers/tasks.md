@@ -115,12 +115,12 @@ PR body. A full check runs only when the orchestrator agrees.
 Moved here from #587's tasks 4 and 5 (orchestrator, 2026-12-02): #605 lands as "Part of #587", and this change
 closes it.
 
-- [ ] 9.1 With the orchestrator's agreement, run the full check on the owner's Mac at normal load and record its time
+- [x] 9.1 With the orchestrator's agreement, run the full check on the owner's Mac at normal load and record its time
   against the target (under 450 s); read the Windows CI legs' check-step times on the PR against theirs (comfortably
   under 30 min). If either misses after all the moves, send the numbers to the orchestrator before lowering anything.
-- [ ] 9.2 Bring ci.yml's check-legs timeout down to fit the measured times with headroom, with a comment citing
+- [x] 9.2 Bring ci.yml's check-legs timeout down to fit the measured times with headroom, with a comment citing
   #587; verify the workflow still parses (`actionlint` or the guard's workflow check).
-- [ ] 9.3 Name the new `CHECK_TIMEOUT_SECONDS` value (delivered from troupe-run/infrastructure) for an
+- [x] 9.3 Name the new `CHECK_TIMEOUT_SECONDS` value (delivered from troupe-run/infrastructure) for an
   infrastructure follow-up, through the orchestrator.
 
 ## Workflow follow-up
