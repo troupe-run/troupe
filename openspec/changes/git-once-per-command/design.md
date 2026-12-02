@@ -3,7 +3,9 @@
 ## Context
 
 See proposal.md for why. What a profile of main showed on 2026-12-02 (`GIT_TRACE`, a worktree actor with approvers,
-through the in-process CLI): `config set` ran 13 git commands, `perform` 49 and `approve` 13.
+through the in-process CLI): `config set` ran 11 git commands, `perform` 44 to 49 and `approve` 13. perform's count
+varies between runs because the adapter's branch-and-HEAD reads repeat only after a racy read. The PR's table uses
+one measurement of each, before and after: 11 → 5, 44 → 36 and 13 → 11.
 
 - `projection.merges` calls `Vcs.merge_sides_under` once per config folder (actors, runtimes, flows). Each call runs
   `ls-files -u`, then `Merges._merge` runs `rev-parse --git-path MERGE_HEAD` and `rev-parse HEAD^@` (and, in a merge,
