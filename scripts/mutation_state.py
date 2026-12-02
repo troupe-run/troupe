@@ -109,7 +109,7 @@ def readable(path: Path) -> bool:
         if path.name == STATS:
             return isinstance(json.loads(path.read_text(encoding="utf-8")), dict)
         results(path)
-    except (OSError, ValueError, KeyError, TypeError):
+    except OSError, ValueError, KeyError, TypeError:
         return False
     return True
 
@@ -129,7 +129,7 @@ def kept_files(directory: Path) -> list[Path]:
 def read_manifest(state: Path) -> dict[str, Any] | None:
     try:
         manifest = json.loads((state / MANIFEST).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     return manifest if isinstance(manifest, dict) else None
 
@@ -304,7 +304,7 @@ def non_python_changes(checkout: Path, stats: Path) -> list[str]:
     the files mutmut warns about and keeps cached results despite ("warn", owner 2026-11-22)."""
     try:
         commit = json.loads(stats.read_text(encoding="utf-8")).get("git_commit")
-    except (OSError, ValueError, AttributeError):
+    except OSError, ValueError, AttributeError:
         return []
     if not commit:
         return []
@@ -375,7 +375,7 @@ def imported(relative: str, text: str) -> set[str]:
     A file that doesn't parse imports nothing we can see."""
     try:
         tree = ast.parse(text)
-    except (SyntaxError, ValueError):
+    except SyntaxError, ValueError:
         return set()
     package = relative.split("/")[:-1]
     names: set[str] = set()
@@ -437,7 +437,7 @@ def function_of(key: str) -> str:
 def read_stats(mutants: Path) -> dict[str, Any] | None:
     try:
         data = json.loads((mutants / STATS).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     if not isinstance(data, dict) or not isinstance(
         data.get("tests_by_mangled_function_name"), dict
@@ -464,7 +464,7 @@ def current_results(mutants: Path) -> dict[str, int | None]:
     for path in meta_files(mutants):
         try:
             codes = json.loads(path.read_text(encoding="utf-8"))["exit_code_by_key"]
-        except (OSError, ValueError, KeyError, TypeError):
+        except OSError, ValueError, KeyError, TypeError:
             continue
         if isinstance(codes, dict):
             found.update(codes)
@@ -479,7 +479,7 @@ def clear_results(mutants: Path, record: UnitState, clear: Callable[[str], bool]
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             codes = data["exit_code_by_key"]
-        except (OSError, ValueError, KeyError, TypeError):
+        except OSError, ValueError, KeyError, TypeError:
             continue
         if not isinstance(codes, dict):
             continue
