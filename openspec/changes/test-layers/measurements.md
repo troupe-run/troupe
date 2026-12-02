@@ -115,3 +115,43 @@ start; pending after the last step; settled, rejected; driven here; outside its 
 gone on then accepted); one step in the theatre. The judge-equals-handler test moved to the store layer and widened
 to every command on five states; R5-1 to R5-4 moved to the store layer, and git removing the gone-on holder's
 worktree stays end to end.
+
+## 4. Shared performs, and the builders they read
+
+| file | before (audit) | after |
+|---|---|---|
+| integration/test_flows_perform.py | 135.5 (27 tests) | 57.1 (17 tests, one with 10 subtests) |
+| integration/test_flow_one_line_property.py | 130.7 | 80.7 (its 3 capture checks folded into flows_perform) |
+| integration/test_run_workspaces.py | 78.1 | 66.0 |
+| integration/test_cli_runs.py | 66.1 | 47.3 (the double Ctrl-C 12 s → ~5 s) |
+| unit/test_step_builders_unit.py (new) | - | 18 tests, ~0.4 s |
+
+- flows_perform: one three-step perform (`test_a_three_step_flow_performed_once`) with a subtest per test it replaces
+  (10). The person-first empty middle, the undo whose third step changes nothing and the conflict whose last step
+  has no own diff are each the same git path as a kept case; their difference is a decision, now pure
+  (`test_a_step_that_changed_nothing_reaches_no_gate_whoever_is_first`, `gate.reaches_gate` and `gate.cue_changes`
+  in `unit/test_step_builders_unit.py`). The property test's model-versus-real capture check runs inside four kept
+  performs (`flowmodel.capture_disagrees`), with a planted drift it catches.
+- run_workspaces: one plain worktree run read for its start, lineage, no-diff state and started update.
+- cli_runs: one run read for status as text and JSON (4 subtests); the never-started run's two tests as one; logs
+  JSON and follow JSON as one; `status <run> --limit` refused before any run is read. Removed as held by unit tests
+  with the same claim: logs of a context event (`test_cli_render.py::test_a_context_line_names_kind_and_by_with_each_count_it_carries`),
+  following a run's notices (`test_cli_queries_unit.py::test_followed_entries_are_shown_as_they_come_and_not_again`).
+  The double Ctrl-C test starts troupe with a 3 s cancel grace (`cli_runs_shared.with_cancel_grace`), which refuses to
+  start if the limits were read before the grace was set.
+- Not done here, left for a follow-up if the targets need them: run_workspaces' writing-run and shared-state folds,
+  and cli_runs' rendering-only moves to the unit render tests.
+
+## 5. The Anthropic runner in process
+
+| file | before (audit) | after |
+|---|---|---|
+| integration/test_anthropic_runner.py | 85.1 (39 tests) | 23.4 (39 tests) |
+
+`InProcessSession` (beside `Session` in `anthropic_harness.py`) runs `Runner` on a thread over pipes, with the same
+messages. In process now: init first, 8 of the 9 credential endings, no credential, the 401 and non-UTF-8 bodies, the
+transcript with and without the capability, cancel between calls, shutdown after the result, a second initialize,
+and the three lone-surrogate tests. Still processes: the handshake, one whole run, the refusals, the `success`
+ending under `ANTHROPIC_LOG=debug`, the library's environment (the `ANTHROPIC_CONFIG_DIR` profile folded in), cancel
+and end of input with a request in flight, and the import check. A planted check: with the runner's masking switched
+off, an in-process credential ending fails.
