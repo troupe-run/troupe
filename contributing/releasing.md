@@ -77,9 +77,9 @@ exist. The rule may get firmer as 1.0 nears.
 everywhere at once: the bound in every `pyproject.toml`, CI's and the release install check's matrices,
 `.python-version`, ruff's and mypy's targets, the config models' generator (`scripts/generate_models.py`), every
 workflow step pinned to one version, the flake hunt's Dockerfile, the README and the install page. Other docs name no
-versions, so they don't go stale. `scripts/python_versions.py`, run by `scripts/check.py`, fails if any of them disagrees with the root's
-bound, or if the bound allows anything but two versions. Before 1.0, dropping a version is a plain breaking change
-(`feat!:`), so every component releases a new minor version.
+versions, so they don't go stale. `scripts/python_versions.py`, run by `scripts/check.py`, fails if any of them
+disagrees with the root's bound, or if the bound allows anything but two versions. Before 1.0, dropping a version is a
+plain breaking change (`feat!:`), so every component releases a new minor version.
 
 Users don't need either version installed: `uv tool install` downloads a supported Python. Two versions rather than
 one, because a fresh x.0 has early bugs, and current − 1 is the fallback. The owner decided this on 2026-12-01
