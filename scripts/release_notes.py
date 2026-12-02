@@ -6,8 +6,8 @@ release-notes-non-ascii design D1 to D6).
 
 Usage: gh api --paginate repos/<owner>/<repo>/releases \\
            --jq '.[] | [.tag_name, .body, .draft] | @json' \\
-           | python3 scripts/release_notes.py [--root DIR]
-       python3 scripts/release_notes.py --section <tag> [--root DIR]
+           | uv run scripts/release_notes.py [--root DIR]
+       uv run scripts/release_notes.py --section <tag> [--root DIR]
 
 The release workflow runs this after release-please on every push to main. When a release pull
 request's body overflows, release-please 17.6.0 saves it with Node's latin1 encoding, which keeps

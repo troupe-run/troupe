@@ -1,7 +1,7 @@
 """Answer, for a push to main, whether the merge queue already passed this exact commit.
 
 Usage (in .github/workflows/ci.yml's `changes` job, on a push to main):
-    python3 scripts/queue_passed.py --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" \
+    uv run scripts/queue_passed.py --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" \
         >> "$GITHUB_OUTPUT"
 
 Prints the `changes` job's answers (spec: quality-check, "A push to main skips a commit the merge
@@ -20,7 +20,8 @@ It always exits 0. A read that fails, output it can't read, or a status it doesn
 Adapted from troupe-run/infrastructure's scripts/queue_passed.py (its ci-once-per-commit design
 D1-D4), which also answers whether the guard's tests run. A fix to one likely belongs in both.
 
-Standard library and gh only: the job runs it with the runner's python3, before anything is set up.
+Standard library and gh only: the job runs it with `uv run --no-config --no-project`, which
+installs nothing.
 """
 
 import argparse
