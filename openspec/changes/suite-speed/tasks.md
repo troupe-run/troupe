@@ -12,22 +12,20 @@
 
 ## 2. Configured theatres from templates (D2)
 
-- [ ] 2.1 Build the theatres that `flowtesting.actor`/`three_steps`/`flow` configure through `gitrepo.from_template`,
-  keyed by the definitions, keeping a fresh build for tests whose claim is about defining config. Verify: the
-  `test_flows_*.py` files and every user of the helpers pass; `TROUPE_TEST_THEATRE_COUNTS` shows copies replacing
-  builds; the time per file, before and after, is in the PR.
-- [ ] 2.2 Apply the same templates to the other heaviest builders the profile names (`test_run_gates.py`,
-  `test_run_workspaces.py`, `test_run_changes.py`, `test_perform.py`), where their setup is configuration and not the
-  claim. Verify: as 2.1.
+Withdrawn by the owner's decision of 2026-12-02 ("Redirect #587 to a test-layer audit"): the test-layer audit's
+moves replace it, in their own change, `test-layers`, under #587.
 
 ## 3. The Windows legs' workers and Defender (D3)
 
 - [x] 3.1 Add the `PYTEST_XDIST_AUTO_NUM_WORKERS` scenario to `scripts/tests` for `check.py` (the count it names is the
   count of workers), and update check.py's docstring to cite the spec. Verify: the test passes, and fails if check.py
   stops passing `-n auto`.
-- [ ] 3.2 In ci.yml, have the Windows legs print Defender's settings before the check, and set their worker count.
+- [x] 3.2 In ci.yml, have the Windows legs print Defender's settings before the check, and set their worker count.
   Verify: CI runs at 4, 6 and 8 workers, recording each Windows leg's test time and any flake in the PR. Keep the
-  fastest that adds no flake.
+  fastest that adds no flake. Result (PR #605, runs 46832789802 and 46847448169): Defender's real-time scanning is
+  off and C:\ and D:\ are excluded, so it isn't a factor. Tests took 2,321 s at 6 workers (3.14), 2,184 s at 8 (3.15,
+  with one #402 load flake, since fixed), 2,264 s at 8 (3.14) and 1,417 s at 4 (3.15). More workers than the 4 CPUs
+  don't help, so the legs keep one per CPU, and the experiment and the Defender step are taken out again.
 
 ## 4. Measure against the targets
 
