@@ -223,11 +223,12 @@ def _audit(outside: list[dict[str, Any]], workspace: str = "worktree") -> list[s
     return render_audit(_run(**fields))
 
 
-def test_one_change_outside_the_declaration_is_named() -> None:
-    outside = [{"path": "src/a.py", "change": "modified", "needs": "write"}]
+@pytest.mark.parametrize("change", ["added", "modified"])
+def test_one_change_outside_the_declaration_is_named(change: str) -> None:
+    outside = [{"path": "src/a.py", "change": change, "needs": "write"}]
     assert _audit(outside) == [
         "  audit: 1 change outside the declaration",
-        "    src/a.py modified (needs write)",
+        f"    src/a.py {change} (needs write)",
     ]
 
 

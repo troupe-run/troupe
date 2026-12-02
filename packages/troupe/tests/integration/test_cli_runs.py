@@ -27,7 +27,6 @@ from cli_runs_shared import (
 )
 from client_schemas import check
 from gitrepo import Repo
-from perform_failed_audit_shared import RemovesThenCancels
 from run_notices_shared import interrupted_with_a_notice
 from run_queries_shared import Child
 from runtesting import INIT, OK, Harness, request, script, succeeded_run, turn
@@ -149,28 +148,6 @@ def test_a_failed_run_leaves_stdout_empty_and_shows_the_error_with_the_run_id(re
 
 
 # Requirement: A failed result's reason is shown on every surface
-
-
-def test_a_run_at_its_turn_limit_shows_why_and_how_to_raise_it_in_perform_and_logs(
-    repo: Repo,
-) -> None:
-    error = {
-        "event": {
-            "type": "result",
-            "status": "error",
-            "reason": "turn-limit",
-            "message": "stopped after 2 turns",
-        }
-    }
-    configure(repo, script(INIT, error))
-    code, out, err = cli("perform", "tester")
-    assert code == 1
-    assert "The run reached its turn limit: stopped after 2 turns" in err
-    assert "Raise the turn limit in the actor's runner options" in err
-    run_id = err.split("  run: ")[1].split()[0]
-    code, out, err = cli("logs", run_id)
-    assert code == 0, err
-    assert "result: error (turn-limit): stopped after 2 turns" in out
 
 
 # Requirement: A failure that wasn't retried reaches the outcome
@@ -482,60 +459,6 @@ def _harnessed(repo: Repo, asked: dict[str, Any], harness: Harness | None = None
     result = (harness or Harness(repo)).perform_result(asked)
     assert result.run is not None
     return result.run.run_id
-
-
-def test_status_of_a_timed_out_run_shows_the_file_it_added_outside_its_declaration(
-    repo: Repo,
-) -> None:
-    harness = Harness(repo, limits=RunLimits(start_timeout=10.0, cancel_grace=2.0, run_timeout=1.0))
-    write = {"writeFile": {"path": "notes.md", "content": "x\n"}}
-    run_id = _harnessed(repo, request(script(INIT, write, {"hang": True})), harness)
-    code, out, _ = cli("status", run_id)
-    assert code == 0
-    lines = out.splitlines()
-    assert "  outcome: timed-out" in lines
-    assert "  audit: 1 change outside the declaration" in lines
-    assert "    notes.md added (needs write)" in lines
-
-
-def test_logs_of_a_cancelled_run_show_the_file_it_removed_after_its_outcome(repo: Repo) -> None:
-    (repo.path / "README.md").write_bytes(b"read me\n")
-    repo.commit_all("a readme")
-    harness = RemovesThenCancels(repo)
-    run_id = _harnessed(
-        repo, request(script(INIT, {"hang": True}), effects={"write": ["**"]}), harness
-    )
-    code, out, _ = cli("logs", run_id)
-    assert code == 0
-    lines = out.splitlines()
-    end = lines.index(f"run {run_id}: cancelled")
-    assert lines[end + 1 :][:2] == [
-        "  audit: 1 change outside the declaration",
-        "    README.md removed (needs delete)",
-    ]
-
-
-def test_status_of_a_failed_run_whose_changes_were_all_declared_says_so(repo: Repo) -> None:
-    write = {"writeFile": {"path": "out/a.txt", "content": "x\n"}}
-    error = {"event": {"type": "result", "status": "error", "reason": "other", "message": "no"}}
-    run_id = _harnessed(repo, request(script(INIT, write, error), effects={"write": ["out/**"]}))
-    code, out, _ = cli("status", run_id)
-    assert code == 0
-    assert "  outcome: failed" in out.splitlines()
-    assert "  audit: every change the run made was declared" in out.splitlines()
-
-
-def test_status_of_a_theatre_run_says_its_audit_counts_every_change_made_there(
-    repo: Repo,
-) -> None:
-    write = {"writeFile": {"path": "notes.md", "content": "x\n"}}
-    error = {"event": {"type": "result", "status": "error", "reason": "other", "message": "no"}}
-    run_id = _harnessed(repo, request(script(INIT, write, error)))
-    _, out, _ = cli("status", run_id)
-    assert (
-        "    A run in the theatre counts every change made there while it ran, by anyone."
-        in out.splitlines()
-    )
 
 
 # Requirement: Status and logs show a run's recorded notices

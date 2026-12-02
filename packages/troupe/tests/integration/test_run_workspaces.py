@@ -77,17 +77,51 @@ def repo(tmp_path: Path) -> Repo:
 # Requirement: A worktree run works in its own worktree at HEAD
 
 
-def test_a_runs_files_land_in_its_worktree_and_the_theatre_is_untouched(repo: Repo) -> None:
+def test_a_writing_worktree_run_performed_once(repo: Repo, subtests: pytest.Subtests) -> None:
+    # One worktree run that writes a new file, changes one, writes under .troupe and writes an
+    # ignored file, read for each claim below (#587's test layers, design D5): each subtest is
+    # named for the test it was, and checks what that test checked.
     made = harness(repo)
     asked = configured(
-        made, INIT, write("out/hello.txt", "hello\n"), write("src/a.txt", "two\n"), OK
+        made,
+        INIT,
+        write("out/hello.txt", "hello\n"),
+        write("src/a.txt", "two\n"),
+        write(".troupe/events/forged.jsonl", "{}\n"),
+        write("build/out.bin", "built\n"),
+        OK,
     )
     run = made.perform(asked).run
     path = worktree_path(repo.path, run.run_id)
-    assert (path / "out" / "hello.txt").read_text(encoding="utf-8") == "hello\n"
-    assert (path / "src" / "a.txt").read_text(encoding="utf-8") == "two\n"
-    assert not (repo.path / "out" / "hello.txt").exists()
-    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "one\n"
+    changes = history(made, run.run_id)[-1]["changes"]
+    diff = made.backends().artifact_store(made.session()).read(changes["diff"])
+
+    with subtests.test("a run's files land in its worktree and the theatre is untouched"):
+        assert (path / "out" / "hello.txt").read_text(encoding="utf-8") == "hello\n"
+        assert (path / "src" / "a.txt").read_text(encoding="utf-8") == "two\n"
+        assert not (repo.path / "out" / "hello.txt").exists()
+        assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "one\n"
+
+    with subtests.test("a run's end records its diff by reference with the counts"):
+        assert (changes["added"], changes["modified"], changes["deleted"]) == (1, 1, 0)
+        assert b"+hello" in diff
+        assert b"+two" in diff
+        assert run.changes is not None
+        assert run.changes.state == "pending"
+
+    with subtests.test("an actor writing under .troupe is left out of the diff and counted"):
+        assert changes["leftOut"] == 1
+        assert b".troupe" not in diff
+
+    with subtests.test("an ignored file the run wrote is still in its worktree"):
+        assert (path / "build" / "out.bin").is_file()
+        assert b"build/out.bin" not in diff
+        assert run.changes is not None
+        assert run.changes.worktree == f".troupe/local/worktrees/{run.run_id}"
+
+    with subtests.test("a run that changes nothing shared records no shared and sends no notice"):
+        assert "shared" not in changes
+        assert notices(made, "workspace.shared-git-changed") == []
 
 
 def test_two_runs_get_two_worktrees_and_neither_sees_the_others_files(repo: Repo) -> None:
@@ -444,21 +478,6 @@ def test_an_expected_file_in_the_worktree_passes_the_effect_check(repo: Repo) ->
 # Requirement: A run's changes are captured when it ends
 
 
-def test_a_runs_end_records_its_diff_by_reference_with_the_counts(repo: Repo) -> None:
-    made = harness(repo)
-    asked = configured(
-        made, INIT, write("out/hello.txt", "hello\n"), write("src/a.txt", "two\n"), OK
-    )
-    run = made.perform(asked).run
-    changes = history(made, run.run_id)[-1]["changes"]
-    assert (changes["added"], changes["modified"], changes["deleted"]) == (1, 1, 0)
-    diff = made.backends().artifact_store(made.session()).read(changes["diff"])
-    assert b"+hello" in diff
-    assert b"+two" in diff
-    assert run.changes is not None
-    assert run.changes.state == "pending"
-
-
 def test_a_failed_runs_changes_are_still_captured_pending_and_past_no_gate(repo: Repo) -> None:
     made = harness(repo)
     run = made.perform(configured(made, INIT, write("out/partial.txt", "x\n"), FAIL)).run
@@ -483,18 +502,6 @@ def test_a_worktree_run_whose_runner_never_started_still_records_its_changes(
 
 
 # Requirement: Changes under .troupe/ are left out of the diff
-
-
-def test_an_actor_writing_under_troupe_is_left_out_of_the_diff_and_counted(repo: Repo) -> None:
-    made = harness(repo)
-    asked = configured(
-        made, INIT, write(".troupe/events/forged.jsonl", "{}\n"), write("a.txt", "a\n"), OK
-    )
-    run = made.perform(asked).run
-    changes = history(made, run.run_id)[-1]["changes"]
-    assert (changes["added"], changes["leftOut"]) == (1, 1)
-    diff = made.backends().artifact_store(made.session()).read(changes["diff"])
-    assert b".troupe" not in diff
 
 
 # Requirement: A capture that fails keeps the worktree and is recorded
@@ -527,14 +534,6 @@ def test_a_run_whose_capture_fails_ends_its_performance_failed(repo: Repo) -> No
 
 
 # Requirement: The worktree is kept until the changes are accepted or discarded
-
-
-def test_an_ignored_file_the_run_wrote_is_still_in_its_worktree(repo: Repo) -> None:
-    made = harness(repo)
-    run = made.perform(configured(made, INIT, write("build/out.bin", "built\n"), OK)).run
-    assert (worktree_path(repo.path, run.run_id) / "build" / "out.bin").is_file()
-    assert run.changes is not None
-    assert run.changes.worktree == f".troupe/local/worktrees/{run.run_id}"
 
 
 # Requirement: Changes to the shared repository during a run are reported
@@ -575,15 +574,6 @@ def test_a_config_change_during_the_run_is_recorded(repo: Repo) -> None:
     assert history(made, run.run_id)[-1]["changes"]["shared"]["config"] == [
         {"name": "config", "change": "changed"}
     ]
-
-
-def test_a_run_that_changes_nothing_shared_records_no_shared_and_sends_no_notice(
-    repo: Repo,
-) -> None:
-    made = harness(repo)
-    run = made.perform(configured(made, INIT, write("a.txt", "a\n"), OK)).run
-    assert "shared" not in history(made, run.run_id)[-1]["changes"]
-    assert notices(made, "workspace.shared-git-changed") == []
 
 
 # Requirement: Perform says where a worktree run works; rehearsal

@@ -74,12 +74,13 @@ PR body. A full check runs only when the orchestrator agrees.
   empty-step flows; non-ASCII path to G; fold the property test's three capture checks into the kept performs;
   verify the file and the property test pass.
 - [x] 4.3 run_workspaces: one plain worktree run with a subtest per claim it replaces (lineage unenforced, no diff,
-  the started update); verify the file passes. The writing-run and shared-state folds are left for a follow-up if
-  the targets need them (measurements.md).
+  the started update), and one writing run likewise (files, counts, `.troupe` left out, ignored file, nothing
+  shared); verify the file passes. The shared-state fold is in the follow-up task.
 - [x] 4.4 cli_runs: one status run with subtests, the never-started pair as one, logs JSON and follow JSON as one,
   `status --limit` with a run as a parse-only test, two tests held by unit tests removed; the double Ctrl-C through
   the short-grace launcher (D6), still checking two notices, the end recorded and exit 130; verify the file passes
-  and the double Ctrl-C test takes about 5 s. The rendering-only moves are left for a follow-up if needed.
+  and the double Ctrl-C test takes about 5 s. The rendering-only claims (turn limit, audit lines) move to the unit
+  render and outcome tests; the notice and cost tests are in the follow-up task.
 
 ## 5. The Anthropic runner in process
 
