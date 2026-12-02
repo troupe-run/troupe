@@ -47,3 +47,71 @@ Where each removed test's claim went:
   git registration.
 - run_changes → troupe-vcs-git `test_git_worktrees.py`: a non-UTF-8 text file keeps its bytes in the captured diff
   (the base64 rendering is the Theatre's `test_diff_shows_a_patch_that_isnt_utf8_as_base64`).
+
+## 2b. The flows refusals and reads at the store layer
+
+`flowmodel.py` is the one-line property's model, shared now; `flowstates.py` builds the flows states with it (this
+clone's leases, worktrees and went-on written as perform and approve write them; splits by merging branches' event
+files and local leases) and runs commands through the real handlers with git's work stood in for. Summed worker-s,
+`-n 4`, load 15-30.
+
+| file | tests before | before (audit) | tests after | after |
+|---|---|---|---|---|
+| integration/test_flows_settle.py | 46 | 190.1 | 21 | 105.5 |
+| unit/test_flows_settle_unit.py (new) | - | - | 21 | 5.1 |
+| integration/test_flows_home.py | 18 | 120.9 | 2 | 21.2 |
+| unit/test_flows_home_unit.py (new) | - | - | 15 | 6.9 |
+| integration/test_flows_races.py | 12 | 73.9 | 11 (6 end to end, 5 store layer) | 38.7 |
+| integration/test_flows_reading.py | 12 | 66.3 | 3 | 17.9 |
+| unit/test_flows_reading_unit.py (new) | - | - | 9 | 3.5 |
+
+Where each moved claim went (each removed test's keeper):
+
+- flows_settle → `unit/test_flows_settle_unit.py`: naming a run of a stopped flow (both commands, both runs), a flow
+  stopped at its first step naming its run, a later step still running, a no-change middle step (accept, discard,
+  diff, from the decider's emits), settling a flow waiting at a no-change last step, accepting a rejected flow,
+  settling a landed flow again, a forced walk over a settled run, a flow pulled mid flow, an approval pulled from
+  another clone, a corrupted went-on, a flow found elsewhere once the claim is held.
+- flows_settle, kept by the decider's tests: an undo step isn't walked past
+  (`test_an_undo_step_is_never_walked_past`, `test_accepting_a_flow_with_nothing_to_keep_names_only_discard[undid]`);
+  answering a flow stopped between steps (`test_answering_a_stopped_flow_with_work_points_to_accept_or_discard`, now
+  also asserting "final" isn't in the fix).
+- flows_settle, folded into its anchors: config as at the start into the approve anchor (approving by performance,
+  after the reviewer is changed to fail); the one-batch discard into the died-making-step-two discard. Narrowed to
+  one case per failing method and command: can't-be-built (`accept`+`add_worktree`, `discard`+`apply_in_worktree`),
+  carried on then failing (`accept`), died making step two (`discard`).
+- flows_settle, kept end to end because approve reads the config recorded at the flow's start, which the model
+  doesn't record: Ctrl-C in approve before and after the approval, an approval that failed to record then one
+  pulled, a late second approve, an approve cancelled after a reject. A follow-up can record config in the model.
+- flows_home → `unit/test_flows_home_unit.py`: outside its home every command refused (5), the settle field
+  outside its home, a waiting flow outside its home with no cue, the settled split refusing every settling command
+  (4), a later gate waiting beside a reject, an open split answered by neither, a split discard of work let go on.
+  "never stops anything else" folded into the real-git split test. The overclaiming "pending after its last step"
+  test is renamed to what it builds (`test_a_flow_waiting_at_its_last_step_outside_its_home_is_unfinished_elsewhere`);
+  the matrix's "pending after the last step, outside its home" builds the pending case.
+- flows_races → the store layer, in the same file: a held lease refusing whatever the runs say, a settle that raced
+  approve's start (both commands), a lease locked by an ended holder (one subprocess for an ended pid). `[discard]`
+  between steps dropped (the matrix's "driven here"); the finished perform's pid check folded into the between-steps
+  test. The claim's wait is injected at 0.2 s where its length isn't the claim; the second approve's test keeps the
+  production wait, since it is.
+- flows_reading → `unit/test_flows_reading_unit.py`: status of a waiting, failed and completed flow (one
+  parametrized test), of a performance and of one step, the status limit, the stranded flow's diff. The no-cue
+  approve is the decider's `test_answering_a_failed_step_holding_pending_work_names_the_performance_not_the_run`.
+  Logs of each step stays end to end: the model records no log reports.
+
+## 3. The flows matrix at the store layer
+
+| file | tests before | before | tests after | after |
+|---|---|---|---|---|
+| integration/test_flows_matrix.py | 49 | ~340 (533 on main before D1) | 13 (10 states) | 143.8 |
+| unit/test_flows_matrix_unit.py (new) | - | - | 48 (40 states) | 28.9 |
+
+Every state but "one step, in the theatre" (the model draws only worktree runs) is built at the store layer and
+checked for its phase, every suggestion followed, the cues answerable, open outside its home, and the settle line
+against the decider; three planted wrong decisions (a fix's command refused, the settle line disagreeing, a cue
+nobody here can answer) make it fail. End to end, 10 states keep the handlers' rehearsals, the fingerprint, perform's
+error exits and one real follow-up: gone on; waiting at a middle step; failed holding work; a step that couldn't
+start; pending after the last step; settled, rejected; driven here; outside its home; one real-git split (pending and
+gone on then accepted); one step in the theatre. The judge-equals-handler test moved to the store layer and widened
+to every command on five states; R5-1 to R5-4 moved to the store layer, and git removing the gone-on holder's
+worktree stays end to end.

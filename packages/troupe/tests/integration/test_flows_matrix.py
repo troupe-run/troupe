@@ -30,7 +30,7 @@ from troupe.core.errors import TroupeError
 from troupe.core.events.decider import Allowed, Refusal
 from troupe.core.runs import carry_on, changes, gate, handling, queries
 from troupe.core.runs import flow as decider
-from troupe.core.runs.backends import PERFORM_PID_FILE, lease_dir
+from troupe.core.runs.backends import lease_dir
 from troupe.core.runs.queries import claim_performance
 
 COMMANDS = ("approve", "reject", "accept", "discard", "diff")
@@ -134,10 +134,6 @@ def _nth(call: int, then: Callable[[], Any]) -> Callable[..., Any]:
     return behave
 
 
-def _kill() -> None:
-    raise _Killed()
-
-
 def _vcs_fails() -> None:
     raise TroupeError(
         "vcs.failed",
@@ -172,14 +168,6 @@ def _gone_on(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Built:
         run_flow(made, "f")
     monkeypatch.undo()
     return Built(made, _performance_of(made), "gone-on")
-
-
-def _killed_in(repo: Repo, method: str, call: int) -> Built:
-    made = _vcs_wrapped(repo, method, _nth(call, _kill))
-    _flow(made, {"actor": "writer"}, {"actor": "reviewer"}, {"actor": "tester"})
-    with pytest.raises(_Killed):
-        run_flow(made, "f")
-    return Built(made, _performance_of(made), "in-step")
 
 
 def _waiting(repo: Repo, *steps: dict[str, Any]) -> Built:
@@ -234,13 +222,6 @@ def _pending_last(
     return Built(made, _performance_of(made), "pending-last")
 
 
-def _then(built: Built, command: str, phase: str) -> Built:
-    """``built``, then ``command`` naming its performance, for real, in its home."""
-    run(built.made, command, built.performance[:8], rehearse=False)
-    built.phase = phase
-    return built
-
-
 def _not_home(built: Built) -> Built:
     first = runs_of(built.made, built.performance)[0]
     shutil.rmtree(lease_dir(built.made.repo.path, first))
@@ -255,20 +236,6 @@ def _driven(built: Built) -> Built:
             yield
 
     built.hold = holding
-    return built
-
-
-def _fault(built: Built) -> Built:
-    latest = runs_of(built.made, built.performance)[-1]
-    (lease_dir(built.made.repo.path, latest) / PERFORM_PID_FILE).unlink()
-    return built
-
-
-def _fault_unfinished_elsewhere(repo: Repo) -> Built:
-    """Its step 2 started elsewhere and has no end: no lease for it here at all."""
-    built = _killed_in(repo, "capture", 2)
-    latest = runs_of(built.made, built.performance)[-1]
-    shutil.rmtree(lease_dir(repo.path, latest))
     return built
 
 
@@ -293,29 +260,6 @@ def _one_step(repo: Repo, phase: str, *script: dict[str, Any], **fields: Any) ->
         built.messages.append(error.fix)
     built.performance = _performance_of(made)
     return built
-
-
-def _one_step_pending(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Built:
-    made = Harness(repo)
-    actor(made, "solo", INIT, write("src/a.txt", "written\n"), OK)
-    real = handling.record
-
-    def fails(store: Any, emits: Any, results: Any, commands: Any, **kw: Any) -> None:  # noqa: ANN401
-        if any(e.method == "accept_changes" and e.lineage == "troupe" for e in emits):
-            raise TroupeError(
-                "vcs.failed",
-                problem="disk full",
-                fix="f",
-                details={"command": "x", "exitStatus": 1},
-            )
-        real(store, emits, results, commands, **kw)
-
-    monkeypatch.setattr(handling, "record", fails)
-    with pytest.raises(TroupeError):
-        run_flow(made, "solo")
-    monkeypatch.undo()
-    repo.git("checkout", "--", ".")
-    return Built(made, _performance_of(made), "pending-last")
 
 
 Branch = str | Callable[[Harness, str], object]
@@ -385,48 +329,20 @@ def _gone_on_then(command: str, monkeypatch: pytest.MonkeyPatch) -> Branch:
     return branch
 
 
-def _unfinished_elsewhere(made: Harness, perf: str) -> None:
-    """approve starts step 2, whose perform dies in it, and its lease is gone: its run has no
-    end and reads unfinished elsewhere, on this branch."""
-    killer = _vcs_wrapped(made.repo, "capture", _nth(1, _kill))
-    with pytest.raises(_Killed):
-        settle(killer, carry_on.approve, m.ApproveRequest.from_data({"run": perf[:8]}))
-    store = made.backends().event_store(made.session())
-    state, _ = handling.read_state(store, made.repo.path, perf)
-    shutil.rmtree(lease_dir(made.repo.path, state.latest.run_id))
-
-
-def _one_step_interrupted(repo: Repo) -> Built:
-    made = _vcs_wrapped(repo, "capture", _nth(1, _kill))
-    actor(made, "solo", INIT, write("src/a.txt", "written\n"), OK)
-    with pytest.raises(_Killed):
-        run_flow(made, "solo")
-    return Built(made, _performance_of(made), "in-step")
-
-
-ONE_WAITING = (INIT, write("src/a.txt", "written\n"), OK)
 DIRECTOR = {"approvers": ["director"]}
 FIRST_WAITS = ({"actor": "writer", "approvers": ["director"]}, {"actor": "reviewer"})
 
 Builder = Callable[[Repo, pytest.MonkeyPatch], Built]
+# Every state, built at the store layer, is in unit/test_flows_matrix_unit.py (#587's test
+# layers). These are built end to end, one for each distinct handler or git path: what only real
+# performs show is each handler's rehearsal of every allowed follow-up (the refusals that come
+# from git: a patch that no longer applies, a worktree that's gone), that judging and rehearsing
+# change nothing (the fingerprint), one follow-up run for real, and perform's own error exits.
 STATES: dict[str, Builder] = {
     "gone on, stopped here between steps": _gone_on,
-    "stopped in step 2 before its worktree": lambda r, _: _killed_in(r, "add_worktree", 2),
-    "stopped in its first step": lambda r, _: _killed_in(r, "capture", 1),
     "waiting at a middle step": lambda r, _: _waiting(r, *FIRST_WAITS, {"actor": "tester"}),
-    "waiting at the last step": lambda r, _: _waiting(
-        r, {"actor": "writer"}, {"actor": "reviewer", **DIRECTOR}
-    ),
     "failed, holding work": lambda r, _: _ended(
         r, "ended-unsettled", {"actor": "writer"}, {"actor": "breaker"}, {"actor": "tester"}
-    ),
-    "an undo then a step that couldn't start": lambda r, _: _ended(
-        r,
-        "ended-unsettled",
-        {"actor": "writer"},
-        {"actor": "undoer"},
-        {"actor": "tester"},
-        wrap=("add_worktree", _nth(3, _vcs_fails)),
     ),
     "a step that couldn't start, holding work": lambda r, _: _ended(
         r,
@@ -435,114 +351,19 @@ STATES: dict[str, Builder] = {
         {"actor": "reviewer"},
         wrap=("add_worktree", _nth(2, _vcs_fails)),
     ),
-    "failed, holding nothing changed": lambda r, _: _ended(
-        r, "ended-unsettled", {"actor": "idle"}, {"actor": "breaker"}
-    ),
-    "uncaptured": lambda r, _: _ended(
-        r,
-        "ended-unsettled",
-        {"actor": "writer"},
-        {"actor": "reviewer"},
-        wrap=("capture", _nth(2, _vcs_fails)),
-    ),
-    "completed with nothing kept": lambda r, _: _ended(
-        r, "nothing-kept", {"actor": "writer"}, {"actor": "undoer"}
-    ),
     "pending after the last step": _pending_last,
-    "pending after the last step, outside its home": lambda r, m: _not_home(_pending_last(r, m)),
-    "settled, completed": lambda r, _: _ended(
-        r, "settled", {"actor": "writer"}, {"actor": "reviewer"}
-    ),
     "settled, rejected": lambda r, _: _settled_rejected(r),
     "driven here": lambda r, _: _driven(
         _ended(r, "ended-unsettled", {"actor": "writer"}, {"actor": "breaker"})
     ),
-    "progress recorded elsewhere": lambda r, _: _fault(
-        _waiting(r, {"actor": "writer"}, {"actor": "reviewer", **DIRECTOR})
-    ),
     "outside its home": lambda r, _: _not_home(_waiting(r, *FIRST_WAITS)),
-    "failed, outside its home": lambda r, _: _not_home(
-        _ended(r, "ended-unsettled", {"actor": "writer"}, {"actor": "breaker"})
-    ),
-    "progress elsewhere, its step unfinished there": lambda r, _: _fault_unfinished_elsewhere(r),
-    # A step that changed nothing, walked past unsettled, below a reject or a discard: one line,
-    # never split (#553 review r6, R6-1).
-    "a step changed nothing, then a gate rejected": lambda r, _: _then(
-        _waiting(r, {"actor": "idle"}, {"actor": "writer", **DIRECTOR}), "reject", "settled"
-    ),
-    "a middle step changed nothing, then the last gate rejected": lambda r, _: _then(
-        _waiting(r, {"actor": "writer"}, {"actor": "idle"}, {"actor": "reviewer", **DIRECTOR}),
-        "reject",
-        "settled",
-    ),
-    "a step changed nothing, then pending work discarded": lambda r, m: _then(
-        _pending_last(r, m, actors=("idle", "writer")), "discard", "settled"
-    ),
-    "split, rejected and completed": lambda r, _: _split(
-        _waiting(r, {"actor": "writer", **DIRECTOR}, {"actor": "reviewer"}), "reject", "approve"
-    ),
-    "split, rejected and a later gate waiting": lambda r, _: _split(
-        _waiting(r, {"actor": "writer", **DIRECTOR}, {"actor": "reviewer", **DIRECTOR}),
-        "reject",
-        "approve",
-    ),
-    "split, failed with its work pending and rejected": lambda r, _: _split(
-        _waiting(r, {"actor": "writer", **DIRECTOR}, {"actor": "breaker"}), "approve", "reject"
-    ),
-    "split, two steps failed with their work pending": lambda r, _: _split(
-        _waiting(r, {"actor": "writer", **DIRECTOR}, {"actor": "breaker"}), "approve", "approve"
-    ),
-    "split three ways, two pending and rejected": lambda r, _: _split(
-        _waiting(r, {"actor": "writer", **DIRECTOR}, {"actor": "breaker"}),
-        "approve",
-        "approve",
-        "reject",
-    ),
-    "split and open, two later gates waiting": lambda r, _: _split(
-        _waiting(
-            r,
-            {"actor": "writer", **DIRECTOR},
-            {"actor": "reviewer", **DIRECTOR},
-            {"actor": "tester"},
-        ),
-        "approve",
-        "approve",
-    ),
-    "split, pending after the last step and rejected": lambda r, m: _split(
-        _waiting(r, {"actor": "writer", **DIRECTOR}, {"actor": "reviewer"}),
-        _left_pending(m),
-        "reject",
-    ),
-    "split, pending after the last step and gone on then discarded": lambda r, m: _split(
-        _waiting(r, {"actor": "writer", **DIRECTOR}, {"actor": "reviewer"}),
-        _left_pending(m),
-        _gone_on_then("discard", m),
-    ),
     "split, pending after the last step and gone on then accepted": lambda r, m: _split(
         _waiting(r, {"actor": "writer", **DIRECTOR}, {"actor": "reviewer"}),
         _left_pending(m),
         _gone_on_then("accept", m),
     ),
-    "split, its step 2 unfinished elsewhere and rejected": lambda r, _: _split(
-        _waiting(r, {"actor": "writer", **DIRECTOR}, {"actor": "reviewer"}),
-        _unfinished_elsewhere,
-        "reject",
-    ),
-    "split, one step accepted and discarded": lambda r, m: _split(
-        _one_step_pending(r, m), "accept", "discard"
-    ),
-    "one step, waiting": lambda r, _: _one_step(r, "waiting", *ONE_WAITING, **DIRECTOR),
-    "one step, failed": lambda r, _: _one_step(
-        r, "ended-unsettled", INIT, write("src/b.txt", "broken\n"), FAIL
-    ),
-    "one step, pending": _one_step_pending,
-    "one step, interrupted": lambda r, _: _one_step_interrupted(r),
-    "one step, nothing changed": lambda r, _: _one_step(r, "nothing-kept", INIT, OK),
     "one step, in the theatre": lambda r, _: _one_step(
         r, "settled", INIT, write("src/c.txt", "here\n"), OK, workspace="theatre"
-    ),
-    "one step, outside its home": lambda r, _: _not_home(
-        _one_step(r, "waiting", *ONE_WAITING, **DIRECTOR)
     ),
 }
 
@@ -671,17 +492,6 @@ def test_every_suggestion_a_message_makes_would_succeed(
         run(made, allowed[0], perf[:8], rehearse=False)
 
 
-def test_a_judged_refusal_is_what_the_handler_raises(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    built = STATES["failed, holding work"](repo, monkeypatch)
-    judged = judge(built.made, "approve", built.performance)
-    assert isinstance(judged, Refusal)
-    with pytest.raises(TroupeError) as refused:
-        run(built.made, "approve", built.performance, rehearse=False)
-    assert (refused.value.code, refused.value.fix) == (judged.code, judged.fix)
-
-
 def test_a_cancelled_flows_closing_line_names_what_its_summary_says() -> None:
     stderr = io.StringIO()
     perf = "9" * 8 + "-0000-4000-8000-000000000000"
@@ -694,85 +504,19 @@ def test_a_cancelled_flows_closing_line_names_what_its_summary_says() -> None:
     assert [s[0] for s in suggestions(stderr.getvalue())] == ["discard"]
 
 
-# Review r5's findings, each on the state the matrix builds for it
+# Review r5's findings: the rest are at the store layer, in unit/test_flows_matrix_unit.py
 
 
-def _summary(built: Built) -> m.PerformanceSummary:
-    store = built.made.backends().event_store(built.made.session())
-    return queries.summarise_performance(store, built.performance, built.made.repo.path)
-
-
-def test_pending_work_beside_a_reject_on_another_branch_is_split_and_discarded(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # R5-1: it read settled, and accept and discard broke the schema with settled "pending".
-    built = STATES["split, pending after the last step and rejected"](repo, monkeypatch)
-    summary = _summary(built)
-    assert (summary.state, summary.outcome) == ("split", "rejected")
-    assert [(part.step, part.state) for part in summary.open or []] == [(2, "pending")]
-    for command in ("accept", "approve"):
-        with pytest.raises(TroupeError) as refused:
-            run(built.made, command, built.performance[:8], rehearse=False)
-        assert refused.value.code == "performance.split"
-    run(built.made, "discard", built.performance[:8], rehearse=False)
-    # Every run settled, nothing open; still split, as its chain forked (owner, 2026-11-30,
-    # "B: exact chain"): a history that wasn't one line never becomes one.
-    after = _summary(built)
-    assert (after.state, after.outcome, after.open) == ("split", "rejected", [])
-
-
-def test_a_rehearsed_discard_changes_nothing_this_clone_reads(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # R5-2: the settle lock was made in the run's lease directory, so a rehearsal turned a run
-    # unfinished elsewhere into an interrupted one.
-    built = STATES["progress elsewhere, its step unfinished there"](repo, monkeypatch)
-    store = built.made.backends().event_store(built.made.session())
-    before = handling.read_state(store, repo.path, built.performance)[1]
-    rehearsed = run(built.made, "discard", built.performance[:8], rehearse=True)
-    assert handling.read_state(store, repo.path, built.performance)[1] == before
-    discarded = run(built.made, "discard", built.performance[:8], rehearse=False)
-    assert rehearsed.worktree == discarded.worktree
-    assert discarded.worktree != "None"
-
-
-def test_discarding_a_flow_gone_on_names_the_worktree_it_removed(
+def test_discarding_a_flow_gone_on_removes_the_worktree_it_names(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # R5-2: its holder's changes, settled as approved, carry no worktree, so the result said
-    # "removed None"; it names what was removed, and nothing once nothing is left.
+    # "removed None". Naming it is checked at the store layer; this is git removing it.
     built = STATES["gone on, stopped here between steps"](repo, monkeypatch)
     holder = runs_of(built.made, built.performance)[0]
     discarded = run(built.made, "discard", built.performance[:8], rehearse=False)
     assert discarded.worktree == f".troupe/local/worktrees/{holder}"
     assert not (repo.path / discarded.worktree).exists()
-
-
-def test_a_split_performances_run_unfinished_elsewhere_is_named_and_discarded(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # R5-3: discard refused it, while the refusal and the notice named discard or nothing.
-    built = STATES["split, its step 2 unfinished elsewhere and rejected"](repo, monkeypatch)
-    summary = _summary(built)
-    assert [part.state for part in summary.open or []] == ["unfinished-elsewhere"]
-    assert summary.settle == ["discard"]
-    run(built.made, "discard", built.performance[:8], rehearse=False)
-    # Every run settled, nothing open; still split, as its chain forked (owner, 2026-11-30,
-    # "B: exact chain"): a history that wasn't one line never becomes one.
-    after = _summary(built)
-    assert (after.state, after.outcome, after.open) == ("split", "rejected", [])
-
-
-def test_an_open_split_performance_outside_its_home_names_discard_there(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # R5-4: it said to answer it in the clone that ran it, where only discard works.
-    built = _not_home(STATES["split and open, two later gates waiting"](repo, monkeypatch))
-    with pytest.raises(TroupeError) as refused:
-        run(built.made, "approve", built.performance[:8], rehearse=False)
-    assert refused.value.code == "performance.elsewhere"
-    assert f"troupe discard {built.performance[:8]} there" in refused.value.fix
-    assert "Answer it" not in refused.value.fix
 
 
 def test_a_merge_landing_while_performed_keeps_nothing_and_names_only_discard(
