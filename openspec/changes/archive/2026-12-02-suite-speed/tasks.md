@@ -27,22 +27,12 @@ moves replace it, in their own change, `test-layers`, under #587.
   with one #402 load flake, since fixed), 2,264 s at 8 (3.14) and 1,417 s at 4 (3.15). More workers than the 4 CPUs
   don't help, so the legs keep one per CPU, and the experiment and the Defender step are taken out again.
 
-## 4. Measure against the targets
+## 4. Measure against the targets, and 5. Lower the timeouts (D4)
 
-- [ ] 4.1 Run the full check locally at normal load (1-minute load under 20, the owner's worker count) and record its
-  time. Verify: under 450 s, or the shortfall and the remaining measured levers are reported to the owner through
-  the orchestrator before going on.
-- [ ] 4.2 Record the Windows legs' times from the last two CI runs. Verify: each is comfortably under 30 minutes.
-
-## 5. Lower the timeouts (D4)
-
-- [ ] 5.1 Lower ci.yml's check-legs `timeout-minutes` to the slowest leg's tests time, plus the 5-minute stall limit,
-  plus about 25%, rounded up to 5 minutes, with a comment citing #587. Update the stall-limit comment in
-  `pyproject.toml`. Verify: `scripts/tests/unit/test_ci_workflow.py` passes, and the stall limit (300 s) is below the
-  new timeout by more than the slowest leg's tests take.
-- [ ] 5.2 Write the guard's new `CHECK_TIMEOUT_SECONDS`, sized the same way from 4.1's local time, into the PR body as
-  an infrastructure follow-up, and raise it as an issue in troupe-run/infrastructure on the roadmap board. Verify: the
-  issue exists and is on the board.
+Moved to the `test-layers` change, as its last commits (owner, 2026-12-02): the timeouts can only be sized from the
+times after the test-layer moves, so that change's PR closes #587. What moved: measuring the local full check against
+450 s and the Windows legs against 30 minutes; lowering ci.yml's check-legs `timeout-minutes` and the stall-limit
+comment in `pyproject.toml` per D4; and the guard's `CHECK_TIMEOUT_SECONDS` as an infrastructure issue.
 
 ## 6. Follow-ups
 
@@ -53,4 +43,4 @@ moves replace it, in their own change, `test-layers`, under #587.
 ## Workflow follow-up
 
 - Archive the change on the branch before merging; after the merge, comment on #587 with the PR and the archived
-  change.
+  change. #587 stays open: `test-layers` closes it.

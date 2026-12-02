@@ -26,13 +26,13 @@ would do.
 - **CI's legs can run more workers than CPUs where the tests mostly wait.** `scripts/check.py` already honours
   `PYTEST_XDIST_AUTO_NUM_WORKERS`. The spec now says so. The Windows legs were measured above their CPUs, and with
   Defender's settings logged. Neither helped (design D3), so the legs keep one worker per CPU.
-- **The timeouts come down.** Once CI shows the new times, ci.yml's check-legs timeout is lowered to fit with
-  headroom, with a comment citing #587, and so is the stall-limit comment in pyproject.toml. The guard's
-  `CHECK_TIMEOUT_SECONDS` lives in troupe-run/infrastructure, so this change lists its new value for an infrastructure
-  follow-up.
-- **No production caching** (owner, 2026-12-02). Two repeats within one command were found: the merge-in-progress
-  check runs once per config directory, and a settling command reads the runs twice. They're noted for a separate
-  issue, where the fix would compute once per command and pass it down. They're out of scope here.
+- **The timeouts come down** (moved to the `test-layers` change, whose PR closes #587). Once CI shows the new times,
+  ci.yml's check-legs timeout is lowered to fit with headroom, with a comment citing #587, and so is the stall-limit
+  comment in pyproject.toml. The guard's `CHECK_TIMEOUT_SECONDS` lives in troupe-run/infrastructure, so this change
+  lists its new value for an infrastructure follow-up. - **No production caching** (owner, 2026-12-02). Two repeats
+  within one command were found: the merge-in-progress check runs once per config directory, and a settling command
+  reads the runs twice. They're noted for a separate issue, where the fix would compute once per command and pass it
+  down. They're out of scope here.
 
 ## Capabilities
 

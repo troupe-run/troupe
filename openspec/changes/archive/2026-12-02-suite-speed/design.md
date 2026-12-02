@@ -38,13 +38,13 @@ it. The claim stays the same: every suggestion any message makes would succeed. 
 the test. Rejected: it hides which calls repeat, and with a `hold` the state does change between phases.
 
 **D2. Configured theatres come from templates (withdrawn).** The owner redirected this on 2026-12-02 to a test-layer
-audit, whose moves are their own change, `test-layers`, under #587. The design as it was: `actor()`, `three_steps()` and `flow()` define actors and flows by
-recording config changes, flushing, and committing in each test. The result is the same for every test that asks for
-the same definitions. They are built through `gitrepo.from_template`, keyed by the definitions (a canonical JSON of the
-actors and the flow), so each test process builds each shape once and copies it, as `committed()` already does
-(theatre-template-and-guard-xdist design D1–D3). A test whose claim is about defining config, or about its lineage,
-keeps building its own. Alternative: shared session fixtures holding a theatre. Rejected: tests change their theatre,
-and a copy is what keeps them apart.
+audit, whose moves are their own change, `test-layers`, under #587. The design as it was: `actor()`, `three_steps()` and
+`flow()` define actors and flows by recording config changes, flushing, and committing in each test. The result is the
+same for every test that asks for the same definitions. They are built through `gitrepo.from_template`, keyed by the
+definitions (a canonical JSON of the actors and the flow), so each test process builds each shape once and copies it, as
+`committed()` already does (theatre-template-and-guard-xdist design D1–D3). A test whose claim is about defining config,
+or about its lineage, keeps building its own. Alternative: shared session fixtures holding a theatre. Rejected: tests
+change their theatre, and a copy is what keeps them apart.
 
 **D3. The Windows legs' worker count is measured, not guessed.** `scripts/check.py` already passes `-n auto`, which
 pytest-xdist reads from `PYTEST_XDIST_AUTO_NUM_WORKERS`. The spec now says so. The Windows legs were measured on this
@@ -54,17 +54,17 @@ the 4 CPUs didn't help: 2,321 s at 6, 2,184 s and 2,264 s at 8, against 1,417 s 
 varies more between runners than between counts. So the legs keep one worker per CPU, and the experiment and the
 Defender step are removed.
 
-**D4. The timeouts come down last, from measured times.** Once D1–D3 have landed, the slowest leg's tests time on the
-last two runs sets ci.yml's check-legs `timeout-minutes`. It's that time, plus the 5-minute stall limit
-(`faulthandler_timeout = 300`), plus about 25% headroom, rounded up to 5 minutes. That keeps the quality-check
-requirement that the stall limit sits below the job's timeout by more than the suite takes. The guard's
-`CHECK_TIMEOUT_SECONDS` (900 s stopgap, troupe-run/infrastructure#445) is listed for infrastructure, sized the same way
-from the local full check. Each value carries a comment citing #587.
+**D4. The timeouts come down last, from measured times (moved to `test-layers`, owner, 2026-12-02).** Once D1–D3 have
+landed, the slowest leg's tests time on the last two runs sets ci.yml's check-legs `timeout-minutes`. It's that time,
+plus the 5-minute stall limit (`faulthandler_timeout = 300`), plus about 25% headroom, rounded up to 5 minutes. That
+keeps the quality-check requirement that the stall limit sits below the job's timeout by more than the suite takes. The
+guard's `CHECK_TIMEOUT_SECONDS` (900 s stopgap, troupe-run/infrastructure#445) is listed for infrastructure, sized the
+same way from the local full check. Each value carries a comment citing #587.
 
 **D5. Repeats inside one command are a separate issue.** The merge-in-progress check (`rev-parse --git-path MERGE_HEAD`
-and `HEAD^@`) runs once per config directory, which is 6 times in a perform. `resolve_command_ref` and `read_state`
-each read the runs. Fixing either changes troupe's code, so it's troupe-run/troupe#604: compute once per command and pass
-it down, not cache.
+and `HEAD^@`) runs once per config directory, which is 6 times in a perform. `resolve_command_ref` and `read_state` each
+read the runs. Fixing either changes troupe's code, so it's troupe-run/troupe#604: compute once per command and pass it
+down, not cache.
 
 ## Risks / Trade-offs
 
