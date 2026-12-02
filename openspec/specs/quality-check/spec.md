@@ -116,13 +116,20 @@ file, and the tag to add or the skip entry it contradicts.
 - **THEN** that test fails, naming itself, `contributing/runs.md` and the `docs` tag, and the other selected tests pass
 
 ### Requirement: The check runs the tests in parallel
-`scripts/check.py` SHALL run the tests across several worker processes, one for each CPU it may use, on Linux, macOS
-and Windows. A scoped check SHALL run its tests the same way. The tests gate SHALL pass or fail on the same results
-as a run in one process, with the same summary of failures.
+`scripts/check.py` SHALL run the tests across several worker processes on Linux, macOS and Windows: one for each CPU
+it may use, unless `PYTEST_XDIST_AUTO_NUM_WORKERS` names a count, which it then uses. A CI leg MAY set that count
+above the runner's CPUs, where its tests mostly wait on processes and files. A scoped check SHALL run its tests the
+same way. The tests gate SHALL pass or fail on the same results as a run in one process, with the same summary of
+failures.
 
 #### Scenario: The full check on a machine with several CPUs
-- **WHEN** a developer runs `uv run scripts/check.py` on a machine that lets it use 4 CPUs
+- **WHEN** a developer runs `uv run scripts/check.py` on a machine that lets it use 4 CPUs, with
+  `PYTEST_XDIST_AUTO_NUM_WORKERS` unset
 - **THEN** the tests run in 4 worker processes, and the check passes only if every test passes
+
+#### Scenario: A worker count the environment names
+- **WHEN** the check runs with `PYTEST_XDIST_AUTO_NUM_WORKERS=8` on a runner with 4 CPUs
+- **THEN** the tests run in 8 worker processes, and the check passes only if every test passes
 
 #### Scenario: A scoped check
 - **WHEN** a developer runs `uv run scripts/check.py --scope docs`
