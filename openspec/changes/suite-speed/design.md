@@ -37,7 +37,8 @@ ref and whether the first refusal said to wait. Each group runs once, and a fail
 it. The claim stays the same: every suggestion any message makes would succeed. Alternative: memoising `judge` inside
 the test. Rejected: it hides which calls repeat, and with a `hold` the state does change between phases.
 
-**D2. Configured theatres come from templates.** `actor()`, `three_steps()` and `flow()` define actors and flows by
+**D2. Configured theatres come from templates (withdrawn).** The owner redirected this on 2026-12-02 to a test-layer
+audit, whose moves are their own change, `test-layers`, under #587. The design as it was: `actor()`, `three_steps()` and `flow()` define actors and flows by
 recording config changes, flushing, and committing in each test. The result is the same for every test that asks for
 the same definitions. They are built through `gitrepo.from_template`, keyed by the definitions (a canonical JSON of the
 actors and the flow), so each test process builds each shape once and copies it, as `committed()` already does
@@ -46,11 +47,12 @@ keeps building its own. Alternative: shared session fixtures holding a theatre. 
 and a copy is what keeps them apart.
 
 **D3. The Windows legs' worker count is measured, not guessed.** `scripts/check.py` already passes `-n auto`, which
-pytest-xdist reads from `PYTEST_XDIST_AUTO_NUM_WORKERS`. The spec now says so. The Windows legs set the count in
-ci.yml. The value is chosen from CI runs of this change at 4 (today), 6 and 8, and the faster one is kept unless it
-adds flakes. A step before the check prints Defender's real-time and exclusion settings (`Get-MpPreference`,
-`Get-MpComputerStatus`), so the log shows whether scanning is in the way. Turning scanning off isn't part of this
-change. If the log shows it's on, a follow-up asks the owner.
+pytest-xdist reads from `PYTEST_XDIST_AUTO_NUM_WORKERS`. The spec now says so. The Windows legs were measured on this
+change's CI runs at 6 and 8 workers against 4, with a step logging Defender's real-time and exclusion settings.
+Outcome: Defender's real-time scanning is off, with C:\ and D:\ excluded, so it isn't a factor. More workers than
+the 4 CPUs didn't help: 2,321 s at 6, 2,184 s and 2,264 s at 8, against 1,417 s at 4 in the same run. The time
+varies more between runners than between counts. So the legs keep one worker per CPU, and the experiment and the
+Defender step are removed.
 
 **D4. The timeouts come down last, from measured times.** Once D1–D3 have landed, the slowest leg's tests time on the
 last two runs sets ci.yml's check-legs `timeout-minutes`. It's that time, plus the 5-minute stall limit

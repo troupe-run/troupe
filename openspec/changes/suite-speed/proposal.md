@@ -17,15 +17,15 @@ would do.
 
 ## What Changes
 
-- **The tests do less of the same work, and keep every claim.** The flows matrix judges and rehearses each distinct
-  follow-up once per state, not once per message that suggests it, and reports every message that suggested a failing
-  one. The other git-heavy files share builds where a test's claim doesn't need its own: the flows files, the git
-  state cache tests and the config merge property. No test loses a case. If one would have to, the owner is asked
-  first.
+- **The flows matrix does less of the same work, and keeps every claim.** It judges and rehearses each distinct
+  follow-up once per state, not once per message that suggests it, and reports every message that suggested a
+  failing one. Moving tests to cheaper layers is the test-layer audit's own change, `test-layers` (owner,
+  2026-12-02).
+- **A load flake is fixed.** Three worktree tests counted every notice perform sends, so a `workspace.waiting` sent
+  on a loaded machine (#402) failed them. They now leave it out.
 - **CI's legs can run more workers than CPUs where the tests mostly wait.** `scripts/check.py` already honours
-  `PYTEST_XDIST_AUTO_NUM_WORKERS`. The spec now says so, and the Windows legs set a count measured on CI. The Windows
-  legs also report whether Defender's real-time scanning is on, so its cost can be judged from a log rather than
-  guessed.
+  `PYTEST_XDIST_AUTO_NUM_WORKERS`. The spec now says so. The Windows legs were measured above their CPUs, and with
+  Defender's settings logged. Neither helped (design D3), so the legs keep one worker per CPU.
 - **The timeouts come down.** Once CI shows the new times, ci.yml's check-legs timeout is lowered to fit with
   headroom, with a comment citing #587, and so is the stall-limit comment in pyproject.toml. The guard's
   `CHECK_TIMEOUT_SECONDS` lives in troupe-run/infrastructure, so this change lists its new value for an infrastructure
