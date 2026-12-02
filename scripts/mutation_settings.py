@@ -7,7 +7,8 @@ score may not fall below. Both are read as closed schemas: an unknown key, a mis
 out of range is an error naming it, never a default (a malformed input is an error, not a
 fall-through).
 
-Standard library only, Python 3.12+: it's delivered with the pull request report (design D9).
+Standard library only, on the supported Python (spec: python-pin):
+it's delivered with the pull request report (design D9).
 """
 
 import json
