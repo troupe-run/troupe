@@ -229,9 +229,23 @@ def test_a_mypy_version_that_isnt_the_lowest_supported_version_is_named(copy: Pa
     ]
 
 
+DELIVERED_PIN = re.compile(r"--python 3\.\d+ ")
+"""A delivered file's pin, as troupe-run/infrastructure writes it (infrastructure#456)."""
+
+
+def pin_delivered(root: Path, version: str) -> None:
+    """Infrastructure's half of the move: it pins every delivered file to a version both windows
+    support, before troupe moves its own."""
+    for name in delivered(root):
+        path = root / name
+        text = path.read_text(encoding="utf-8")
+        path.write_text(DELIVERED_PIN.sub(f"--python {version} ", text), encoding="utf-8")
+
+
 def move_window(root: Path) -> list[str]:
     """What next October's change does: add the next version and drop the lowest, in every place
-    that names them. Single-version pins on the highest stay supported."""
+    troupe owns that names them. Delivered files are infrastructure's, so they're left alone.
+    Single-version pins on the highest stay supported."""
     moved = [*SUPPORTED[1:], NEXT]
     bound = f">={moved[0]},<{minor_after(NEXT)}"
     for path in ["", *(f"{member}/" for member in release_config.members(root))]:
@@ -245,6 +259,8 @@ def move_window(root: Path) -> list[str]:
     replace(root, DOCKERFILE, f"ARG PY={LOWEST}", f"ARG PY={moved[0]}")
     replace(root, GENERATOR, f'"{LOWEST}",', f'"{moved[0]}",')
     for yml in sorted((root / WORKFLOWS).glob("*.yml")):
+        if yml.relative_to(root).as_posix() in delivered(root):
+            continue
         text = yml.read_text(encoding="utf-8")
         yml.write_text(
             text.replace(f"--python {LOWEST} ", f"--python {moved[0]} "), encoding="utf-8"
@@ -258,7 +274,10 @@ def move_window(root: Path) -> list[str]:
 
 
 def test_moving_the_window_in_every_place_together_has_no_problems(copy: Path) -> None:
-    """The way the next version is added: it comes in, the oldest goes, in one change."""
+    """The way the next version is added: infrastructure moves its delivered pins first, to a
+    version both windows support; then troupe's version comes in, the oldest goes, in one change."""
+    pin_delivered(copy, HIGHEST)
+    assert python_versions.problems(copy) == []
     moved = move_window(copy)
     assert python_versions.problems(copy) == []
     assert python_versions.supported(copy) == moved
@@ -407,7 +426,7 @@ def test_a_per_file_target_is_named(copy: Path) -> None:
 
 
 HOOK = ".githooks/pre-commit"
-"""A delivered file that runs a script with a --python pin (infrastructure#455)."""
+"""A delivered file that runs a script with a --python pin (infrastructure#456)."""
 DELIVERED_WORKFLOW = f"{WORKFLOWS}/claude-review.yml"
 """A delivered workflow with steps whose shell is python3."""
 
@@ -421,8 +440,11 @@ def append(root: Path, name: str, line: str) -> int:
 
 
 def pin_hook(root: Path, version: str) -> None:
-    """Rewrite the delivered hook to infrastructure#455's form, pinned to a version."""
-    replace(root, HOOK, "--no-project python", f"--no-project --python {version} python")
+    """Pin the delivered hook (infrastructure#456's form) to a version."""
+    path = root / HOOK
+    text, count = DELIVERED_PIN.subn(f"--python {version} ", path.read_text(encoding="utf-8"))
+    assert count == 1, f"{HOOK} has {count} --python pins"
+    path.write_text(text, encoding="utf-8")
 
 
 @pytest.mark.parametrize("version", SUPPORTED)
