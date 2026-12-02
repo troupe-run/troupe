@@ -228,6 +228,7 @@ def test_answering_a_stopped_flow_with_work_points_to_accept_or_discard(answer: 
         assert decision.code == "run.changes-settled"  # its holder's work was let go on
         assert f"troupe accept {SHORT}" in decision.fix
         assert f"troupe discard {SHORT}" in decision.fix
+        assert "final" not in decision.fix  # not settled for good (#553 deep review pass 9)
 
 
 def test_answering_a_failed_step_holding_pending_work_names_the_performance_not_the_run() -> None:
