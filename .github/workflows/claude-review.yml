@@ -71,6 +71,9 @@ jobs:
     outputs:
       review: ${{ steps.gate.outputs.review }}
     steps:
+      # uv, for the inline steps' Python: they run on the supported Python, never the runner's own
+      # python3 (spec: python-pin).
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       # The review App's token, read-only: it only reads the conversations.
       - id: app-token
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
@@ -86,7 +89,7 @@ jobs:
       # A read that fails, or an answer that isn't one, fails the gate, and no review starts.
       - id: gate
         name: Decide whether this event needs a review
-        shell: python3 {0}
+        shell: uv run --no-config --no-project --python 3.14 python {0}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
@@ -238,6 +241,10 @@ jobs:
       parts: ${{ steps.plan.outputs.parts }}
       model: ${{ steps.model.outputs.model }}
     steps:
+      # uv first, before anything is checked out, so its setup reads nothing from the pull
+      # request; the inline steps' Python runs on it, on the supported Python, never the runner's
+      # own python3 (spec: python-pin).
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # GitHub's merge commit and its parents: the first is the base's tip, which the plan
@@ -251,7 +258,7 @@ jobs:
       # design D6). Checked here, once, and passed to each session as the plan's output.
       - id: model
         name: Check the review's model
-        shell: python3 {0}
+        shell: uv run --no-config --no-project --python 3.14 python {0}
         env:
           MODEL: ${{ vars.CLAUDE_REVIEW_MODEL }}
         run: |
@@ -284,7 +291,7 @@ jobs:
       # step made (review-covers-the-diff design D2, D5; review-splits-large-prs design D1 to D3).
       - id: plan
         name: Plan what each session reads
-        shell: python3 {0}
+        shell: uv run --no-config --no-project --python 3.14 python {0}
         run: |
           import fnmatch
           import hashlib
@@ -575,6 +582,10 @@ jobs:
     permissions:
       contents: read
     steps: &session-steps
+      # uv first, before anything is checked out, so its setup reads nothing from the pull
+      # request; the inline steps' Python runs on it, on the supported Python, never the runner's
+      # own python3 (spec: python-pin).
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The run's token isn't left in .git/config, where Read could reach it.
@@ -604,7 +615,7 @@ jobs:
           path: .review-diff
       - id: session
         name: Choose this session's files
-        shell: python3 {0}
+        shell: uv run --no-config --no-project --python 3.14 python {0}
         env:
           ROUND: ${{ matrix.round }}
           PART: ${{ matrix.part }}
@@ -691,7 +702,7 @@ jobs:
       # findings-by-severity design D3). Read with the review App's token; a read that fails stops
       # the run, since without it the review would repeat every open finding.
       - name: Read the pull request's review conversations
-        shell: python3 {0}
+        shell: uv run --no-config --no-project --python 3.14 python {0}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
@@ -924,7 +935,7 @@ jobs:
       - name: Name the tool calls Claude was refused
         if: ${{ !cancelled() }}
         continue-on-error: true
-        shell: python3 {0}
+        shell: uv run --no-config --no-project --python 3.14 python {0}
         env:
           EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
         run: |
@@ -984,7 +995,7 @@ jobs:
       - name: Measure what the session read
         if: ${{ !cancelled() }}
         continue-on-error: true
-        shell: python3 {0}
+        shell: uv run --no-config --no-project --python 3.14 python {0}
         env:
           EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
           # Whether the session itself finished: the action step can't fail the job (D10), so its
@@ -1104,7 +1115,7 @@ jobs:
       # from the measurement, which never reads it (review-splits-large-prs design D6).
       - name: Keep what Claude named
         if: ${{ !cancelled() }}
-        shell: python3 {0}
+        shell: uv run --no-config --no-project --python 3.14 python {0}
         env:
           STRUCTURED_OUTPUT: ${{ steps.review.outputs.structured_output }}
           ROUND: ${{ matrix.round }}
@@ -1162,6 +1173,9 @@ jobs:
     outputs:
       parts: ${{ steps.gather.outputs.parts }}
     steps: &follow-steps
+      # uv, for the inline steps' Python: they run on the supported Python, never the runner's own
+      # python3 (spec: python-pin).
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: review-plan
@@ -1178,7 +1192,7 @@ jobs:
           path: ${{ runner.temp }}/review/records
       - id: gather
         name: Gather what the sessions read
-        shell: python3 {0}
+        shell: uv run --no-config --no-project --python 3.14 python {0}
         run: |
           import hashlib
           import json
@@ -1446,10 +1460,10 @@ jobs:
   # After every session: what they read together, the conversations they named, and the review's
   # one summary. Resolving a conversation needs contents write (review-findings-by-severity Probe
   # results), so it runs here, in a job of its own, never beside Claude: nothing is checked out
-  # and no action runs but the token minter and the artifact downloads. The review App's token
-  # here can write contents; the sessions' can't (design D4a). It reads the conversations again,
-  # with the same step as the sessions, and acts only on what passes the checks against them
-  # (review-splits-large-prs design D6, D7).
+  # and no action runs but the token minter, uv's setup and the artifact downloads. The review
+  # App's token here can write contents; the sessions' can't (design D4a). It reads the
+  # conversations again, with the same step as the sessions, and acts only on what passes the
+  # checks against them (review-splits-large-prs design D6, D7).
   resolve:
     name: resolve and report
     needs: [plan, review, follow-1, review-2, follow-2, review-3]
@@ -1474,6 +1488,9 @@ jobs:
       unread: ${{ steps.gather.outputs.unread }}
       unmeasured: ${{ steps.gather.outputs.unmeasured }}
     steps:
+      # uv, for the inline steps' Python: they run on the supported Python, never the runner's own
+      # python3 (spec: python-pin).
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - id: app-token
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
@@ -1486,7 +1503,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - name: Read the pull request's review conversations
-        shell: python3 {0}
+        shell: uv run --no-config --no-project --python 3.14 python {0}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
@@ -1575,7 +1592,7 @@ jobs:
       # round to plan.
       - id: gather
         name: Gather what the sessions read
-        shell: python3 {0}
+        shell: uv run --no-config --no-project --python 3.14 python {0}
         run: |
           import hashlib
           import json
@@ -1793,7 +1810,7 @@ jobs:
       # design D2), and posts a re-tier as a reply from the review App, whose label line it writes
       # itself.
       - name: Resolve and re-tier what Claude named
-        shell: python3 {0}
+        shell: uv run --no-config --no-project --python 3.14 python {0}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
@@ -1954,7 +1971,7 @@ jobs:
       # The review's one top-level comment: each session's summary, and what they read together
       # (review-splits-large-prs design D6).
       - name: Post the review's summary
-        shell: python3 {0}
+        shell: uv run --no-config --no-project --python 3.14 python {0}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
@@ -2066,11 +2083,14 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
+      # uv, for the inline steps' Python: they run on the supported Python, never the runner's own
+      # python3 (spec: python-pin).
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       # What auto-merge reads to tell complete coverage from the floor (spec: pr-review, "The review's
       # result for the head is recorded for auto-merge"; auto-merge design D6). Written before the
       # check decides, and uploaded whatever it decides; it changes nothing the check does.
       - name: Record the review's result for the head
-        shell: python3 {0}
+        shell: uv run --no-config --no-project --python 3.14 python {0}
         env:
           HEAD: ${{ github.event.pull_request.head.sha }}
           COVERAGE: ${{ needs.resolve.outputs.coverage }}
@@ -2101,7 +2121,7 @@ jobs:
           overwrite: true
           retention-days: 30
       - name: Did the review of this head complete?
-        shell: python3 {0}
+        shell: uv run --no-config --no-project --python 3.14 python {0}
         env:
           REPOSITORY: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
