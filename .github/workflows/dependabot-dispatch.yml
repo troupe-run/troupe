@@ -24,6 +24,10 @@ name: dependabot-dispatch
 # starts only its own workflow, and the only expressions that read the event are the jobs' `if:`s,
 # which choose between them. pull_request_target runs main's copy of this file, as workflow_run
 # does, so a pull request's own files never reach the environment.
+#
+# They tell Dependabot's runs by the run's workflow file, workflow_run.path. Its name is the run's
+# title, which for Dependabot is per update ("uv in / for pyyaml - Update #1751415584"), never
+# "Dependabot Updates": a condition on the name skipped every dispatch from 2026-11-19 (#466).
 on:
   workflow_run:
     workflows: ["Dependabot Updates", "CI", "guard", "claude review"]
@@ -38,7 +42,7 @@ jobs:
     name: start dependabot-issues
     if: >-
       github.repository != 'troupe-run/infrastructure' && github.event_name == 'workflow_run' &&
-      github.event.workflow_run.name == 'Dependabot Updates'
+      github.event.workflow_run.path == 'dynamic/dependabot/dependabot-updates'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # Limited to main, and holds only the troupe-run-dispatch App's key (tofu/dependabot_dispatch.tf).
@@ -65,7 +69,7 @@ jobs:
     name: start auto-merge
     if: >-
       github.repository != 'troupe-run/infrastructure' && (github.event_name == 'pull_request_target' ||
-      github.event.workflow_run.name != 'Dependabot Updates')
+      github.event.workflow_run.path != 'dynamic/dependabot/dependabot-updates')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # The same environment and App as dispatch: its token can start infrastructure's workflows and
