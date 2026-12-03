@@ -96,12 +96,17 @@ reset = threading.Event()
 
 
 class Reading(BaseHTTPRequestHandler):
-    def do_POST(self):
+    def handle(self):
+        # Wherever the reset lands: in the body's read, or, on Windows, where a reset discards
+        # what the server hadn't read yet, in the request line's.
         try:
-            self.rfile.read(100)
+            super().handle()
         except ConnectionResetError:
             reset.set()
             raise
+
+    def do_POST(self):
+        self.rfile.read(100)
 
     def log_message(self, format, *args):
         pass
