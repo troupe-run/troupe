@@ -2081,7 +2081,12 @@ jobs:
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: {}
+    # Read-only, to name a job of this run that never got a runner (spec: runner-capacity; owner,
+    # 2026-12-02, #454). Nothing here can write, and nothing from the pull request runs.
+    permissions:
+      actions: read
+      checks: read
+      contents: read
     steps:
       # uv, for the inline steps' Python: they run on the supported Python, never the runner's own
       # python3 (spec: python-pin).
@@ -2120,6 +2125,29 @@ jobs:
           # A re-run of this run records its own result in place of the attempt before.
           overwrite: true
           retention-days: 30
+      # A job of this run GitHub couldn't get a runner for is named as runner capacity, not a
+      # failure, and rerun-capacity.yml reads that to re-run the run (rerun-never-started-jobs
+      # design D6, D8). The script comes from the pull request's base, never its own code, and both
+      # steps continue on error, so neither can change what the step after them decides.
+      - name: Check out the capacity script from the base
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/runner_capacity.py
+          sparse-checkout-cone-mode: false
+      - name: Which jobs never got a runner
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+        run: >-
+          uv run --no-config --no-project --python 3.14 scripts/runner_capacity.py legs
+          --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID"
+          --attempt "$GITHUB_RUN_ATTEMPT" --event pull_request --head-branch "$HEAD_BRANCH"
       - name: Did the review of this head complete?
         shell: uv run --no-config --no-project --python 3.14 python {0}
         env:
