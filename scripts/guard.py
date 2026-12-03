@@ -191,7 +191,7 @@ CAPABILITY_STANDARD_CHANGE = (
 """The standard change that adds a capability label, which an undeclared label's fix links (#152;
 design D5)."""
 GUARD_DIR = "troupe-guard"
-CHECK_TIMEOUT_SECONDS = 900.0
+CHECK_TIMEOUT_SECONDS = 600.0
 """How long the pre-commit check may run before the commit is refused. The default lives here
 only; pass a different value to commit_checks to override it."""
 COMMIT_TYPES = (
