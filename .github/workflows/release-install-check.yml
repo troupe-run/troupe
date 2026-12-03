@@ -38,7 +38,7 @@ jobs:
         with:
           # The check reads the version core declares at the ref, so it checks out the same one.
           ref: ${{ github.event.release.tag_name || inputs.ref }}
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: ${{ matrix.python }}
           enable-cache: true
@@ -62,7 +62,7 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       # A re-run for a tag whose Bug is still open adds to that Bug rather than opening another.
       - name: Open a Bug naming each failed leg, or add to the tag's open one
         env:

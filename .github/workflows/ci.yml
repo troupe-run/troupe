@@ -75,7 +75,7 @@ jobs:
           printf 'scope=none\ncheck-args=\ndraft=true\n' >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'push'
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         if: github.event_name == 'push'
       # It always exits 0: a failed read answers "everything", with a warning (design D1).
       - name: Did the merge queue pass this commit?
@@ -93,7 +93,7 @@ jobs:
           # The whole history, so the diff from the merge base can be worked out.
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         if: github.event_name == 'pull_request' && !github.event.pull_request.draft
       - name: What this push changed
         id: paths
@@ -158,7 +158,7 @@ jobs:
         with:
           # The base, for the complexity gate's diff on every leg, and the audit's on the coverage leg.
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: ${{ matrix.python }}
           enable-cache: true
@@ -234,7 +234,7 @@ jobs:
       checks: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       # A leg GitHub couldn't get a runner for is named as capacity, not a test failure, and
       # rerun-capacity.yml reads that name to re-run the run (capacity-legs design D1; the script is
       # delivered from troupe-run/infrastructure). It always exits 0: the step after it decides.
