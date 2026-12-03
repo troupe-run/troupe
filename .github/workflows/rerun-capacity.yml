@@ -1,0 +1,64 @@
+# Source: troupe-run/infrastructure. Change it there; copies in other repositories are delivered.
+name: rerun-capacity
+
+# A job GitHub couldn't get a runner for is cancelled after 15 minutes or more, and turns its run red
+# as if a test had failed. When any other workflow's run completes without passing, this judges it
+# with scripts/runner_capacity.py (spec: runner-capacity; rerun-never-started-jobs design D3-D5):
+#
+#   judge   re-runs the run's failed jobs when every failure is a job that never got a runner,
+#           or a check that said so, up to attempt 3, while it's the newest run of its workflow
+#           on its branch. A merge-queue run isn't re-run: the queue dropped its entry already,
+#           and the pull request gets a comment saying how to re-queue it. The job's summary
+#           says what it decided, and why.
+#
+# A workflow_run runs the default branch's copy of this file, so a pull request can't change what
+# it does. It checks out the default branch, for the script, and reads only the run's id and attempt
+# from the event, through env. "*" matches every workflow; a run of this one is skipped. So is a
+# run Dependabot started, or re-ran: GitHub gives this workflow a read-only token for one, so the
+# re-run would be refused, and that run is re-run by hand. Both actors are tested, since a person's
+# re-run changes only the triggering one (design, Risks).
+#
+# Delivered to troupe and website with the guard's files (tofu/guard_delivery.tf), and run here as
+# the source. scripts/tests/test_rerun_capacity_workflow.py pins the rest.
+on:
+  workflow_run:
+    workflows: ["*"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  judge:
+    name: judge a run that didn't pass
+    if: >-
+      github.event.workflow_run.name != github.workflow &&
+      github.event.workflow_run.actor.login != 'dependabot[bot]' &&
+      github.event.workflow_run.triggering_actor.login != 'dependabot[bot]' &&
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Re-run the failed jobs, and read the run's jobs.
+      actions: write
+      # Read the jobs' annotations, which say whether a job never got a runner.
+      checks: read
+      contents: read
+      # Comment on a pull request the merge queue dropped for runner capacity.
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/runner_capacity.py
+          sparse-checkout-cone-mode: false
+      # The script runs on the supported Python, never the runner's own python3 (spec: python-pin).
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - name: Judge the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: >-
+          uv run --no-config --no-project --python 3.14 scripts/runner_capacity.py rerun
+          --repository "$GITHUB_REPOSITORY" --run-id "$RUN_ID" --attempt "$ATTEMPT"
