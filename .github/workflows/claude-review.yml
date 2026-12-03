@@ -73,10 +73,10 @@ jobs:
     steps:
       # uv, for the inline steps' Python: they run on the supported Python, never the runner's own
       # python3 (spec: python-pin).
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       # The review App's token, read-only: it only reads the conversations.
       - id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           # Not a secret: it names the App, and minting a token also needs the key (design D3). The
           # App ID is 5476894, recorded on #154.
@@ -244,7 +244,7 @@ jobs:
       # uv first, before anything is checked out, so its setup reads nothing from the pull
       # request; the inline steps' Python runs on it, on the supported Python, never the runner's
       # own python3 (spec: python-pin).
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # GitHub's merge commit and its parents: the first is the base's tip, which the plan
@@ -585,7 +585,7 @@ jobs:
       # uv first, before anything is checked out, so its setup reads nothing from the pull
       # request; the inline steps' Python runs on it, on the supported Python, never the runner's
       # own python3 (spec: python-pin).
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The run's token isn't left in .git/config, where Read could reach it.
@@ -687,7 +687,7 @@ jobs:
       # The review App's token, for this repository only: read the code, write on pull requests.
       # The App itself has nothing more, so no token minted for it can push (oob/README.md).
       - id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           # Not a secret: it names the App, and minting a token also needs the key (design D3). The
           # App ID is 5476894, recorded on #154.
@@ -1175,7 +1175,7 @@ jobs:
     steps: &follow-steps
       # uv, for the inline steps' Python: they run on the supported Python, never the runner's own
       # python3 (spec: python-pin).
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: review-plan
@@ -1490,9 +1490,9 @@ jobs:
     steps:
       # uv, for the inline steps' Python: they run on the supported Python, never the runner's own
       # python3 (spec: python-pin).
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           # Not a secret: it names the App, and minting a token also needs the key (design D3). The
           # App ID is 5476894, recorded on #154.
@@ -2090,7 +2090,7 @@ jobs:
     steps:
       # uv, for the inline steps' Python: they run on the supported Python, never the runner's own
       # python3 (spec: python-pin).
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       # What auto-merge reads to tell complete coverage from the floor (spec: pr-review, "The review's
       # result for the head is recorded for auto-merge"; auto-merge design D6). Written before the
       # check decides, and uploaded whatever it decides; it changes nothing the check does.
