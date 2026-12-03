@@ -88,8 +88,9 @@ one, because a fresh x.0 has early bugs, and current − 1 is the fallback. The 
 Workflow steps run their scripts with `uv run --no-config --no-project --python 3.X`, never the runner's own `python3`,
 and the check names a `--python` pin, in a workflow or a file delivered from troupe-run/infrastructure, that isn't a
 supported version. Infrastructure moves its pin first each October, so either supported version passes. The Python
-files it delivers (`.github/guard-delivery.json`) aren't troupe's to lint: `pyproject.toml` excludes them from ruff,
-infrastructure lints and formats them, and the check fails when that list isn't exactly those files.
+files it delivers aren't troupe's to lint: infrastructure lints and formats them, and `scripts/check.py` excludes each
+one `.github/guard-delivery.json` lists, read on every run, so a newly delivered file needs no edit here.
+`pyproject.toml`'s ruff exclusions list no Python file, and the check names one that does.
 
 ### The protocol version troupe ships
 

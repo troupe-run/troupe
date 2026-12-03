@@ -10,10 +10,11 @@ mypy's version and the config models' generator must name the lowest of them, ev
 single-version pin in a workflow or the flake hunt's Dockerfile, and every --python pin in a
 workflow or a delivered file, must name one of them, and the README and the install page must say
 them (design D2, D3; delivered-py314 design D2). troupe's own workflows run nothing on the
-runner's python3. The Python files troupe-run/infrastructure delivers are excluded from ruff,
-which lints and formats them at their source, and the exclusions must match the delivery manifest
-(delivered-py314 design D1, D2). It runs as a test, inside scripts/check.py; each problem names
-the file to fix. scripts/on.py reads the supported versions from here too.
+runner's python3. The Python files troupe-run/infrastructure delivers are linted and formatted at
+their source: scripts/check.py excludes them from ruff, read from the delivery manifest, and
+ruff's configuration lists none (delivered-py314 design D1; delivered-file-lists design D1, D2).
+It runs as a test, inside scripts/check.py; each problem names the file to fix. scripts/on.py
+reads the supported versions from here too.
 
 Standard library only, like check.py.
 """
@@ -320,23 +321,22 @@ def delivered(root: Path) -> list[str]:
 
 
 def _ruff_problems(root: Path, lowest: str) -> list[str]:
-    """Delivered Python is excluded from ruff, and nothing else is; nothing troupe lints has a
-    target of its own (delivered-py314 design D2)."""
+    """ruff's configuration lists no Python file among its exclusions: scripts/check.py excludes
+    the delivered ones, read from the manifest on every run, so no hand-kept list can fall behind
+    a delivery (delivered-file-lists design D1, D2). Nothing troupe lints has a target of its own
+    (delivered-py314 design D2)."""
     ruff = _toml(root / PYPROJECT).get("tool", {}).get("ruff", {})
     excluded = [str(entry) for entry in ruff.get("extend-exclude", [])]
-    python = [name for name in delivered(root) if name.endswith(".py")]
+    shipped = set(delivered(root))
     found = [
-        f"{PYPROJECT} doesn't list {name} in [tool.ruff] extend-exclude: it's delivered from "
-        f"troupe-run/infrastructure ({DELIVERY}), which lints and formats it. Add it."
-        for name in python
-        if name not in excluded
-    ]
-    found.extend(
-        f"{PYPROJECT} lists {name} in [tool.ruff] extend-exclude, but it isn't delivered "
+        f"{PYPROJECT} lists {name} in [tool.ruff] extend-exclude, but scripts/check.py excludes "
+        f"each delivered file from {DELIVERY} on every run: remove it."
+        if name in shipped
+        else f"{PYPROJECT} lists {name} in [tool.ruff] extend-exclude, but it isn't delivered "
         f"({DELIVERY}): remove it, so troupe's lint and format check it."
         for name in excluded
-        if name.endswith(".py") and name not in python
-    )
+        if name.endswith(".py")
+    ]
     if ruff.get("force-exclude") is not True:
         found.append(
             f"{PYPROJECT} doesn't set force-exclude = true under [tool.ruff]: without it, ruff run "

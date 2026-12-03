@@ -213,6 +213,22 @@ page once it has.
 `[mutation.baselines."<module>"]`. troupe has none yet. The run never writes one: its summary, and each module's
 issue, give the entries to raise, and you raise them in an ordinary pull request.
 
+## A delivery from infrastructure
+
+Before infrastructure applies a change to the files it delivers, it checks out troupe's `main`, writes the new
+delivered files over it without committing, and runs troupe's checks for a delivery
+([troupe-run/infrastructure#460](https://github.com/troupe-run/infrastructure/issues/460)):
+
+```bash
+uv run scripts/check.py --delivery
+```
+
+It runs ruff's lint and format (leaving out the delivered Python that `.github/guard-delivery.json` lists, as every
+check does), `mypy scripts`, and every test of the `scripts` scope in `scripts/check-paths.toml`, which is every test
+under `scripts/tests/`. It stops at the first failure, saying `check: <gate> failed`. It reads no git history: the
+complexity, size, coverage and audit gates aren't part of it, and it doesn't turn the hooks on. A new test under
+`scripts/tests/` is in it with no list to update. `--delivery` with `--scope` or `--base` is refused.
+
 ## Adding a package or a runner
 
 A new package or runner needs its `[coverage.packages.<name>]` entry in `quality-gates.toml` in the same pull request,

@@ -36,3 +36,22 @@ saying it's written by infrastructure's delivery. It SHALL never treat a broken 
 #### Scenario: A manifest whose files isn't a list of paths
 - **WHEN** `.github/guard-delivery.json`'s `files` is a string
 - **THEN** `scripts/check.py` stops before linting, naming `.github/guard-delivery.json`
+
+### Requirement: troupe's checks for a delivery have one entry point
+`scripts/check.py --delivery` SHALL run the checks troupe-run/infrastructure runs on troupe's main with a delivery
+written over it: lint and format with the delivered exclusions, type checks on `scripts/`, and every test of the
+`scripts` scope. It SHALL use no git history, run no gate that measures against a base, and change nothing in the
+checkout. It SHALL exit 0 only when every check passes, and otherwise name the check that failed.
+
+#### Scenario: A delivery that breaks a scripts test
+- **WHEN** a delivered `scripts/guard.py` breaks a test under `scripts/tests/`, and `scripts/check.py --delivery` runs
+  on main with it written over the checkout
+- **THEN** it exits non-zero, saying the tests failed
+
+#### Scenario: A new test of the scripts
+- **WHEN** a contributor adds a test under `scripts/tests/integration/`
+- **THEN** `scripts/check.py --delivery` runs it, with no list to update
+
+#### Scenario: Combined with a scope
+- **WHEN** `scripts/check.py --delivery --scope docs` runs
+- **THEN** it's refused, naming `--delivery` and `--scope`

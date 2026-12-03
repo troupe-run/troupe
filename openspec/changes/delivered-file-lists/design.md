@@ -89,3 +89,33 @@ it.
 - [A delivered file troupe's ruff disagrees with shows up in editors] → check.py, the hook and CI still pass; the
   file is fixed at its source.
 - [Someone adds a delivered file to `extend-exclude` by habit] → the check names it (D2).
+
+### D5: `scripts/check.py --delivery`, the checks infrastructure runs with a delivery overlaid
+
+Owner decision (2026-12-03, for troupe-run/infrastructure#460): each target owns the checks infrastructure runs on
+its main with a delivery written over it, through one entry point. troupe's is `uv run scripts/check.py --delivery`,
+run from the repository's root on a checkout of main with the delivered files overwritten and nothing committed.
+
+It runs, in order, stopping at the first failure with `check: <gate> failed`:
+
+1. `ruff check` and `ruff format --check`, with D1's exclusions from the overlaid manifest.
+2. `mypy scripts`: the delivered scripts and everything of troupe's that imports them (5 s).
+3. pytest on the tests of check-paths.toml's `scripts` scope (`-m scripts`), in parallel: every test under
+   `scripts/tests/`, unit and integration (1,019 tests, about 3 minutes locally).
+
+Why the `scripts` scope, and not a list of the tests that read delivered files: #460 found four such integration
+tests by searching for delivered paths. That's a list a new test can fall out of, and the search misses tests that
+reach delivered code indirectly (`test_guard_pytest_workers.py` runs the delivered pytest plugin without naming it;
+every `check` test reaches `guard.py` through an import). Every delivered `.py` file is repository tooling under
+`scripts/`, and the scope already says which tests a change there needs. A new test under `scripts/tests/` is in it
+without anyone listing it. The scope's name is checked against check-paths.toml when `--delivery` runs, so renaming
+it stops the run rather than selecting nothing, and a run that selects no tests fails.
+
+It leaves out what would be wrong on an uncommitted overlay or doesn't concern delivered files: the complexity and
+size gates (they measure a change against a base; owner, 2026-12-03), the import contracts, coverage and the audit,
+and turning the git hooks on (it changes nothing in the checkout). It reads no `GITHUB_*` variable. `--delivery`
+with `--scope` or `--base` is refused, naming both flags.
+
+Alternative: a `delivery` pytest marker on each test that reads delivered files, with a test that fails when a
+file naming a manifest path isn't marked. It catches only direct mentions, so it would still miss the indirect
+cases above.

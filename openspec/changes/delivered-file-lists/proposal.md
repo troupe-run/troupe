@@ -19,6 +19,8 @@ target before the apply.
   lists one, so the hand-kept list can't come back.
 - The Python-version tests take their delivered examples from the manifest: the delivered file with a `--python`
   pin, a delivered Python file and a delivered workflow. They no longer assume how many pins a delivered file has.
+- `scripts/check.py --delivery`, the one entry point troupe-run/infrastructure#460 runs on troupe's main with a
+  delivery written over it (owner, 2026-12-03): lint and format, mypy on `scripts/`, and the `scripts` scope's tests.
 - A survey of every other list of delivered files in troupe, recorded in the design, each one either derived from
   the manifest already or named here.
 
@@ -31,7 +33,8 @@ None.
 ### Modified Capabilities
 
 - `python-support`: "Delivered Python is linted at its source" now takes the exclusions from the delivery manifest
-  when the check runs, and pyproject's ruff exclusions may list no Python file.
+  when the check runs, and pyproject's ruff exclusions may list no Python file. A new requirement gives troupe's
+  checks for a delivery one entry point.
 
 ## Impact
 
