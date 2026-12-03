@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -360,43 +361,47 @@ def test_a_readme_giving_another_bound_is_named(copy: Path) -> None:
     ]
 
 
-DELIVERED_SCRIPT = f"{SCRIPTS}/guard.py"
+def first_delivered(kind: str, matches: Callable[[str], bool]) -> str:
+    """The first file in the real manifest that's an example of a kind, so a delivery that adds,
+    renames or drops files needs no edit here (delivered-file-lists design D3)."""
+    found = [name for name in delivered(REPO) if matches(name)]
+    assert found, f"{DELIVERY} lists no {kind}, so the tests that need one check nothing"
+    return found[0]
+
+
+DELIVERED_SCRIPT = first_delivered("Python file", lambda name: name.endswith(".py"))
 """A Python file troupe-run/infrastructure delivers."""
 OWN_SCRIPT = f"{SCRIPTS}/on.py"
 """A Python file of troupe's own."""
+EXCLUSIONS = 'extend-exclude = ["openspec"]\n'
+"""ruff's configured exclusions: a directory no gate reads, and no Python file."""
 
 
-def test_every_delivered_python_file_is_excluded_from_ruff() -> None:
+def test_ruffs_configuration_lists_no_python_file() -> None:
     ruff = tomllib.loads((REPO / PYPROJECT).read_text(encoding="utf-8"))["tool"]["ruff"]
-    python = [name for name in delivered(REPO) if name.endswith(".py")]
-    assert DELIVERED_SCRIPT in python
-    assert set(python) <= set(ruff["extend-exclude"])
+    assert not [entry for entry in ruff["extend-exclude"] if entry.endswith(".py")]
     assert ruff["force-exclude"] is True
     assert "per-file-target-version" not in ruff
 
 
-def test_a_delivered_file_missing_from_the_exclusions_is_named(copy: Path) -> None:
-    replace(copy, PYPROJECT, f'    "{DELIVERED_SCRIPT}",\n', "")
+def test_a_delivered_file_in_the_exclusions_is_named(copy: Path) -> None:
+    replace(copy, PYPROJECT, EXCLUSIONS, f'extend-exclude = ["openspec", "{DELIVERED_SCRIPT}"]\n')
     assert python_versions.problems(copy) == [
-        f"{PYPROJECT} doesn't list {DELIVERED_SCRIPT} in [tool.ruff] extend-exclude: it's "
-        f"delivered from troupe-run/infrastructure ({DELIVERY}), which lints and formats it. "
-        "Add it."
+        f"{PYPROJECT} lists {DELIVERED_SCRIPT} in [tool.ruff] extend-exclude, but "
+        f"scripts/check.py excludes each delivered file from {DELIVERY} on every run: remove it."
     ]
 
 
-def test_a_newly_delivered_file_missing_from_the_exclusions_is_named(copy: Path) -> None:
+def test_a_newly_delivered_file_needs_no_edit_here(copy: Path) -> None:
     manifest = json.loads((copy / DELIVERY).read_text(encoding="utf-8"))
     manifest["files"].append(f"{SCRIPTS}/fresh.py")
     (copy / DELIVERY).write_text(json.dumps(manifest), encoding="utf-8")
-    assert python_versions.problems(copy) == [
-        f"{PYPROJECT} doesn't list {SCRIPTS}/fresh.py in [tool.ruff] extend-exclude: it's "
-        f"delivered from troupe-run/infrastructure ({DELIVERY}), which lints and formats it. "
-        "Add it."
-    ]
+    (copy / SCRIPTS / "fresh.py").write_text("x = 1\n", encoding="utf-8")
+    assert python_versions.problems(copy) == []
 
 
 def test_troupes_own_script_in_the_exclusions_is_named(copy: Path) -> None:
-    replace(copy, PYPROJECT, "extend-exclude = [\n", f'extend-exclude = [\n    "{OWN_SCRIPT}",\n')
+    replace(copy, PYPROJECT, EXCLUSIONS, f'extend-exclude = ["openspec", "{OWN_SCRIPT}"]\n')
     assert python_versions.problems(copy) == [
         f"{PYPROJECT} lists {OWN_SCRIPT} in [tool.ruff] extend-exclude, but it isn't delivered "
         f"({DELIVERY}): remove it, so troupe's lint and format check it."
@@ -425,10 +430,18 @@ def test_a_per_file_target_is_named(copy: Path) -> None:
     ]
 
 
-HOOK = ".githooks/pre-commit"
-"""A delivered file that runs a script with a --python pin (infrastructure#456)."""
-DELIVERED_WORKFLOW = f"{WORKFLOWS}/claude-review.yml"
-"""A delivered workflow with steps whose shell is python3."""
+def has_delivered_pin(name: str) -> bool:
+    return not name.endswith(".py") and bool(
+        DELIVERED_PIN.search((REPO / name).read_text(encoding="utf-8"))
+    )
+
+
+HOOK = first_delivered("file with a --python 3.X pin", has_delivered_pin)
+"""A delivered file that runs a script with a --python pin (infrastructure#456), such as a hook."""
+DELIVERED_WORKFLOW = first_delivered(
+    "workflow", lambda name: name.startswith(f"{WORKFLOWS}/") and name.endswith(".yml")
+)
+"""A workflow troupe-run/infrastructure delivers."""
 
 
 def append(root: Path, name: str, line: str) -> int:
@@ -440,10 +453,11 @@ def append(root: Path, name: str, line: str) -> int:
 
 
 def pin_hook(root: Path, version: str) -> None:
-    """Pin the delivered hook (infrastructure#456's form) to a version."""
+    """Pin every --python pin in the delivered file (infrastructure#456's form) to a version,
+    however many it has."""
     path = root / HOOK
     text, count = DELIVERED_PIN.subn(f"--python {version} ", path.read_text(encoding="utf-8"))
-    assert count == 1, f"{HOOK} has {count} --python pins"
+    assert count, f"{HOOK} has no --python pins"
     path.write_text(text, encoding="utf-8")
 
 

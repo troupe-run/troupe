@@ -1,6 +1,7 @@
 """Run every quality gate, in order, stopping at the first failure.
 
 Usage: uv run scripts/check.py [--scope NAME ...] [--base REV]
+       uv run scripts/check.py --delivery
 
 With --scope, every gate still runs, but the tests narrow to those marked with any of the scopes
 declared in scripts/check-paths.toml. The guard passes scopes when a commit stages only paths
@@ -16,11 +17,17 @@ dependency audit run only on CI's coverage leg, which sets QUALITY_GATES_LEG=tru
 (troupe-run/infrastructure spec: quality-gates; owner, 2026-11-18). The measures are
 scripts/quality_gates.py, delivered from troupe-run/infrastructure.
 
+With --delivery, it runs the checks troupe-run/infrastructure runs on troupe's main with a
+delivery written over it, uncommitted: lint and format, mypy on scripts/, and the tests of the
+`scripts` scope. It uses no git history and changes nothing (spec: python-support;
+delivered-file-lists design D5).
+
 The same script runs locally and in CI on Linux, macOS and Windows, so the two can't
 diverge. It is Python rather than shell for that reason.
 """
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -97,8 +104,47 @@ def coverage_report() -> Path:
     return Path(folder) / "quality-gates-coverage.json"
 
 
+DELIVERY = ".github/guard-delivery.json"
+"""The files troupe-run/infrastructure delivers, written by its delivery with them."""
+
+
+def delivered_python(root: Path) -> list[str]:
+    """The delivered Python files, which ruff leaves to their source (spec: python-support;
+    delivered-file-lists design D1). They're read on every run, never listed by hand, so a new
+    one needs no edit here. No manifest means nothing is delivered; one that can't be read stops
+    the check rather than counting as "nothing"."""
+    path = root / DELIVERY
+    fix = "It's written by infrastructure's delivery: fix it there, never by hand."
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return []
+    except (OSError, UnicodeDecodeError) as error:
+        sys.exit(f"check: couldn't read {DELIVERY}: {error}. {fix}")
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
+        sys.exit(f"check: {DELIVERY} isn't valid JSON: {error}. {fix}")
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, list) or not all(isinstance(name, str) for name in files):
+        sys.exit(f"check: {DELIVERY} must be an object whose `files` is a list of paths. {fix}")
+    return [name for name in files if name.endswith(".py")]
+
+
+def ruff_gates(root: Path) -> list[tuple[str, list[str]]]:
+    """Lint and format, leaving out the delivered Python the manifest lists (design D1)."""
+    delivered = [arg for name in delivered_python(root) for arg in ("--extend-exclude", name)]
+    return [
+        ("ruff lint", [tool("ruff"), "check", *delivered, "."]),
+        ("ruff format", [tool("ruff"), "format", "--check", *delivered, "."]),
+    ]
+
+
 def gates(
-    scopes: tuple[str, ...] = (), base: str | None = None, leg: bool = False
+    scopes: tuple[str, ...] = (),
+    base: str | None = None,
+    leg: bool = False,
+    root: Path = ROOT,
 ) -> list[tuple[str, list[str]]]:
     pytest = [tool("pytest"), *PARALLEL, *DURATIONS]
     if scopes:
@@ -108,8 +154,7 @@ def gates(
         pytest += ["--cov", "--cov-report=", f"--cov-report=json:{coverage_report()}"]
     on_base = ["--base", base] if base else []
     steps = [
-        ("ruff lint", [tool("ruff"), "check", "."]),
-        ("ruff format", [tool("ruff"), "format", "--check", "."]),
+        *ruff_gates(root),
         ("mypy --strict", [tool("mypy")]),
         ("import contracts", [tool("lint-imports")]),
         ("complexity", [sys.executable, QUALITY_GATES, "complexity", *on_base]),
@@ -127,6 +172,22 @@ def gates(
     if leg:
         steps.append(("audit", [sys.executable, QUALITY_GATES, "audit", *on_base]))
     return steps
+
+
+DELIVERY_SCOPE = "scripts"
+"""The scope whose tests a delivery needs: every delivered Python file is repository tooling under
+scripts/, and the scope already holds every test of it, so no list of tests can fall behind
+(delivered-file-lists design D5)."""
+
+
+def delivery_gates(root: Path = ROOT) -> list[tuple[str, list[str]]]:
+    """The checks for a delivery written over main (delivered-file-lists design D5)."""
+    marker = guard.marker_expression((DELIVERY_SCOPE,))
+    return [
+        *ruff_gates(root),
+        ("mypy --strict scripts", [tool("mypy"), "scripts"]),
+        ("tests", [tool("pytest"), *PARALLEL, *DURATIONS, "-m", marker]),
+    ]
 
 
 def activate_git_hooks(root: Path) -> str | None:
@@ -166,24 +227,42 @@ def run_gates(steps: list[tuple[str, list[str]]], cwd: Path, scopes: tuple[str, 
     return 0
 
 
+def declaration(root: Path) -> guard.CheckPaths | None:
+    """check-paths.toml as the working tree has it; exits if it can't be read."""
+    text = guard.read_working_tree(root)(guard.CHECK_PATHS)
+    try:
+        return None if text is None else guard.check_paths(text)
+    except guard.CheckPathsError as error:
+        sys.exit(f"check: {error.decision().text()}")
+
+
 def main(argv: Sequence[str] | None = None, root: Path = ROOT) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("--scope", action="append", default=[], help="a declared scope")
     parser.add_argument("--base", help="the commit the complexity and audit gates compare with")
+    parser.add_argument(
+        "--delivery",
+        action="store_true",
+        help="the checks for a delivery from troupe-run/infrastructure, written over main",
+    )
     args = parser.parse_args(argv)
     names = args.scope
+    if args.delivery:
+        if names or args.base:
+            given = "--scope" if names else "--base"
+            sys.exit(
+                f"check: --delivery runs its own gates on the working tree, so it takes no "
+                f"{given}. Fix: run `uv run scripts/check.py --delivery` alone."
+            )
+        requested_scopes([DELIVERY_SCOPE], declaration(root))
+        return run_gates(delivery_gates(root), root)
     scopes: tuple[str, ...] = ()
     if names:
-        text = guard.read_working_tree(root)(guard.CHECK_PATHS)
-        try:
-            declaration = None if text is None else guard.check_paths(text)
-        except guard.CheckPathsError as error:
-            sys.exit(f"check: {error.decision().text()}")
-        scopes = requested_scopes(names, declaration)
+        scopes = requested_scopes(names, declaration(root))
     activated = activate_git_hooks(root)
     if activated is not None:
         print(f"check: {activated}", flush=True)
-    return run_gates(gates(scopes, args.base, on_leg(os.environ)), root, scopes)
+    return run_gates(gates(scopes, args.base, on_leg(os.environ), root), root, scopes)
 
 
 if __name__ == "__main__":

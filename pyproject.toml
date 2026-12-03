@@ -70,23 +70,10 @@ line-length = 100
 target-version = "py314"
 # ruff format checks the Python blocks in Markdown, and no gate may read openspec/: CI skips the check for a change
 # to it alone (scripts/check-paths.toml; ci-check-scope design D4). The Python files troupe-run/infrastructure delivers
-# (.github/guard-delivery.json) are linted and formatted there, so troupe leaves them as delivered, even when ruff is
-# run on one by name (delivered-py314 design D1; scripts/python_versions.py keeps the list in step).
-extend-exclude = [
-    "openspec",
-    "scripts/guard.py",
-    "scripts/guard_pytest.py",
-    "scripts/mutation_children.py",
-    "scripts/mutation_pr.py",
-    "scripts/mutation_report.py",
-    "scripts/mutation_run.py",
-    "scripts/mutation_settings.py",
-    "scripts/mutation_show.py",
-    "scripts/mutation_state.py",
-    "scripts/quality_audit.py",
-    "scripts/quality_gates.py",
-    "scripts/runner_capacity.py",
-]
+# are linted and formatted there, so scripts/check.py excludes each one .github/guard-delivery.json lists, read on
+# every run: they aren't listed here, and a new one needs no edit (delivered-file-lists design D1, D2).
+# force-exclude keeps them out even when ruff is run on one by name.
+extend-exclude = ["openspec"]
 force-exclude = true
 src = [
     "packages/troupe/src",
