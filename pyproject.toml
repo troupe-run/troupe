@@ -85,6 +85,7 @@ extend-exclude = [
     "scripts/mutation_state.py",
     "scripts/quality_audit.py",
     "scripts/quality_gates.py",
+    "scripts/runner_capacity.py",
 ]
 force-exclude = true
 src = [

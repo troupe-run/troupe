@@ -19,6 +19,8 @@ settings that run the guard with `uv run --quiet --no-project --python 3.14 pyth
 - `move_window` moves troupe's own files only: it leaves every file in the delivery manifest alone.
 - The window-move test does infrastructure's move first (every delivered pin set to the highest supported version,
   checked clean on troupe's current window), then troupe's, and checks there are no problems.
+- `scripts/runner_capacity.py`, delivered to main while this was queued, joins `[tool.ruff] extend-exclude`, as
+  the python-support spec requires of every delivered `.py` file.
 - `python_versions.py` and the python-support spec are unchanged: a delivered pin must still name one of troupe's
   supported versions.
 
@@ -28,4 +30,4 @@ None changed: the tests now match the python-support spec's existing delivered-p
 
 ## Impact
 
-`scripts/tests/workspace/unit/test_python_versions.py` only.
+`scripts/tests/workspace/unit/test_python_versions.py`, and one line of `pyproject.toml`.
