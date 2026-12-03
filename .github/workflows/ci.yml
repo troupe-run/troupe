@@ -227,9 +227,28 @@ jobs:
     if: ${{ always() && needs.changes.outputs.draft != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # The run's jobs and their annotations, to name a leg that never got a runner.
+      actions: read
+      checks: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      # A leg GitHub couldn't get a runner for is named as capacity, not a test failure, and
+      # rerun-capacity.yml reads that name to re-run the run (capacity-legs design D1; the script is
+      # delivered from troupe-run/infrastructure). It always exits 0: the step after it decides.
+      - name: Which legs never got a runner
+        id: capacity
+        if: needs.check-legs.result != 'success' && needs.check-legs.result != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: >-
+          uv run --no-config --no-project --python 3.14 scripts/runner_capacity.py legs
+          --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID"
+          --attempt "$GITHUB_RUN_ATTEMPT" --event "$EVENT" --head-branch "$HEAD_BRANCH"
       - name: The legs' result
         env:
           LEGS: ${{ needs.check-legs.result }}
