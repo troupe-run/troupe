@@ -256,6 +256,10 @@ addopts = [
     # Every test is unit or integration by its directory, and a unit test stays in its process (test-split design D4).
     "-p",
     "kinds_pytest",
+    # A stand-in server says nothing when a client resets its connection, and any other error in its handler fails
+    # the test (quiet-fake-servers design D1).
+    "-p",
+    "quiet_servers_pytest",
     "-p",
     "hypothesis_profiles",
     # Each test process builds a git theatre's shape once and copies it per test

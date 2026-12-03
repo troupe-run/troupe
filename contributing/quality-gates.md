@@ -174,6 +174,21 @@ telemetry exporter that leaves the process some other way than a socket, say), a
 it to `EXAMPLES` in `scripts/tests/integration/test_kinds_pytest_runs.py`; that test fails for a kind without one.
 Every unit test that uses the new kind then fails on the next run, naming it.
 
+### Stand-in servers
+
+A stand-in HTTP server built on `http.server` or `socketserver` needs nothing of its own for its errors.
+`scripts/quiet_servers_pytest.py`, also loaded on every pytest run, handles them for every such server whose class
+doesn't define `handle_error`:
+
+- **A client resetting, aborting or breaking the connection** (`ConnectionResetError`, `ConnectionAbortedError`,
+  `BrokenPipeError`) prints nothing. socketserver's default printed "Exception occurred during processing of
+  request" and a traceback, which made a passing run's log look like a failure (#632).
+- **Any other error in a handler fails a test**, at teardown (`quiet_servers: ... failed handling a request from
+  ...`). It's the test that was running when the error was raised, or the next one to finish if it came later, and
+  the message names both. An error after the last test fails the run.
+
+A server class with its own `handle_error` keeps it, as the fake Ollama's does.
+
 ## Mutation testing
 
 Mutation testing changes the code in small ways (a `+` to a `-`, a `<` to a `<=`) and runs the tests. A change no
