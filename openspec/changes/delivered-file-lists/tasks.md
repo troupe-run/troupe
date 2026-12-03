@@ -34,7 +34,7 @@
 
 ## 4. Whole check
 
-- [ ] 4.1 Show a fake manifest entry is named or excluded: run the D4 tests, and record the output in the PR. Verify:
+- [x] 4.1 Show a fake manifest entry is named or excluded: run the D4 tests, and record the output in the PR. Verify:
   `uv run scripts/check.py` passes.
 
 ## Workflow follow-up
