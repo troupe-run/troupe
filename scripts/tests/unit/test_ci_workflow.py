@@ -180,6 +180,60 @@ def lookup_problems(workflow: dict[Any, Any]) -> list[str]:
     ]
 
 
+CAPACITY_CONDITION = "needs.check-legs.result != 'success' && needs.check-legs.result != 'skipped'"
+CAPACITY_COMMAND = (
+    "uv run --no-config --no-project --python 3.14 scripts/runner_capacity.py legs "
+    '--repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" '
+    '--attempt "$GITHUB_RUN_ATTEMPT" --event "$EVENT" --head-branch "$HEAD_BRANCH"'
+)
+# The merge-queue message names the pull request from the branch, so the branch is pinned too.
+CAPACITY_ENV = {
+    "GH_TOKEN": "${{ github.token }}",
+    "EVENT": "${{ github.event_name }}",
+    "HEAD_BRANCH": "${{ github.head_ref || github.ref_name }}",
+}
+CAPACITY_PERMISSIONS = {"contents": "read", "actions": "read", "checks": "read"}
+DECIDES = "The legs' result"
+
+
+def capacity_problems(workflow: dict[Any, Any]) -> list[str]:
+    """`check` names a leg that never got a runner before it decides, with the delivered script,
+    so rerun-capacity.yml can tell its failure follows the lost leg (spec: quality-check;
+    capacity-legs design D1, D2)."""
+    check = workflow["jobs"]["check"]
+    names = [str(step.get("name", "")) for step in check["steps"]]
+    capacity = next((step for step in check["steps"] if step.get("id") == "capacity"), None)
+    if capacity is None or names.index(str(capacity.get("name"))) >= names.index(DECIDES):
+        return [
+            f"{CI}'s `check` doesn't run `runner_capacity.py legs` (`id: capacity`) before "
+            f"{DECIDES!r}: a leg that never got a runner would fail `check` unnamed, and "
+            "rerun-capacity.yml wouldn't re-run the run."
+        ]
+    problems: list[str] = []
+    if capacity.get("if") != CAPACITY_CONDITION:
+        problems.append(
+            f"{CI}'s capacity step runs on `if: {capacity.get('if')}`: keep `if: "
+            f"{CAPACITY_CONDITION}`."
+        )
+    command = " ".join(str(capacity.get("run", "")).split())
+    if "${{" in command:
+        problems.append(
+            f"{CI}'s capacity step writes an expression into its command: pass it through env."
+        )
+    elif command != CAPACITY_COMMAND:
+        problems.append(f"{CI}'s capacity step runs {command!r}: keep {CAPACITY_COMMAND!r}.")
+    if capacity.get("env") != CAPACITY_ENV:
+        problems.append(
+            f"{CI}'s capacity step runs with {capacity.get('env')!r}: keep {CAPACITY_ENV!r}."
+        )
+    if check.get("permissions") != CAPACITY_PERMISSIONS:
+        problems.append(
+            f"{CI}'s `check` has permissions {check.get('permissions')!r}: keep "
+            f"{CAPACITY_PERMISSIONS!r}, to read the run's jobs and their annotations."
+        )
+    return problems
+
+
 @pytest.mark.parametrize(
     "check",
     [
@@ -188,6 +242,7 @@ def lookup_problems(workflow: dict[Any, Any]) -> list[str]:
         push_step_problems,
         check_condition_problems,
         lookup_problems,
+        capacity_problems,
     ],
 )
 def test_drafts_wait_for_ready_and_main_asks_the_merge_queue(check: Check) -> None:
@@ -353,6 +408,48 @@ LEGS_CONDITION = "    if: ${{ !cancelled() && needs.changes.outputs.scope != 'no
             "doesn't pass --ref ${{ github.sha }}",
             id="install check of HEAD rather than the commit under test",
         ),
+        pytest.param(
+            "        id: capacity\n",
+            "",
+            capacity_problems,
+            "doesn't run `runner_capacity.py legs`",
+            id="capacity step removed",
+        ),
+        pytest.param(
+            f"        if: {CAPACITY_CONDITION}\n",
+            "        if: always()\n",
+            capacity_problems,
+            "capacity step runs on `if: always()`",
+            id="capacity step on every run",
+        ),
+        pytest.param(
+            ' --head-branch "$HEAD_BRANCH"',
+            "",
+            capacity_problems,
+            "capacity step runs 'uv run",
+            id="capacity step without the branch",
+        ),
+        pytest.param(
+            '--event "$EVENT"',
+            "--event ${{ github.event_name }}",
+            capacity_problems,
+            "pass it through env",
+            id="expression in the capacity command",
+        ),
+        pytest.param(
+            "          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}\n",
+            "          HEAD_BRANCH: ${{ github.ref_name }}\n",
+            capacity_problems,
+            "capacity step runs with",
+            id="capacity branch without the pull request's head",
+        ),
+        pytest.param(
+            "      actions: read\n      checks: read\n",
+            "      actions: read\n",
+            capacity_problems,
+            "`check` has permissions",
+            id="check can't read annotations",
+        ),
     ],
 )
 def test_a_broken_copy_of_the_workflow_is_named(
@@ -364,6 +461,14 @@ def test_a_broken_copy_of_the_workflow_is_named(
     broken.write_text(text.replace(before, after), encoding="utf-8")
     [problem] = check(load(broken))
     assert expected in problem
+
+
+def test_a_capacity_step_after_the_decision_is_named() -> None:
+    workflow = load(REPO / CI)
+    steps = workflow["jobs"]["check"]["steps"]
+    steps.append(steps.pop(next(i for i, s in enumerate(steps) if s.get("id") == "capacity")))
+    [problem] = capacity_problems(workflow)
+    assert f"before {DECIDES!r}" in problem
 
 
 # The coverage leg (spec: quality-check, "One CI leg measures coverage and audits the lock file";
