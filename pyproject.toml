@@ -59,7 +59,7 @@ dev = [
     # scripts/tests/unit/test_ci_workflow.py reads CI's triggers and job conditions (ci-on-merge-queue design D2).
     "pyyaml>=6.0.3",
     "types-pyyaml>=6.0.12",
-    "coverage>=7.17.3",
+    "coverage>=7.17.5",
     "pytest-cov>=7.1.0",
     "lizard>=1.26.1",
     "pip-audit>=2.10.1",
