@@ -48,12 +48,34 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-      # The bundle mustn't release at pins that lag the components it ships (#638): #552 released
-      # troupe-run 0.5.0 in the same pull request as 14 components, pinning each at the release
-      # before. So the release pull request just built is judged against its parent, and rebuilt
-      # without the bundle when it's stale; the pinning pull request's merge releases it later,
-      # counting the deferred commits (bundle-stale-pins design D1, D2). release-please writes the
-      # pull request as one commit on main, on a branch only the release App can write.
+
+  bundle-gate:
+    name: hold the bundle back while its pins lag
+    # The bundle mustn't release at pins that lag the components it ships (#638): #552 released
+    # troupe-run 0.5.0 in the same pull request as 14 components, pinning each at the release
+    # before. So the release pull request release-please just built is judged against its parent,
+    # and rebuilt without the bundle when it's stale; the pinning pull request's merge releases it
+    # later, counting the deferred commits (bundle-stale-pins design D1, D2). release-please writes
+    # the pull request as one commit on main, on a branch only the release App can write.
+    # A job of its own, so a gate that can't judge fails here, visibly, without skipping pin-bundle
+    # on a run that released components (design D2).
+    needs: release-please
+    # Also after a failed release-please: it may have rewritten the pull request before failing.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    steps:
+      - name: Mint the release App's token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          # The same as release-please's: the deferring run rewrites its pull request and labels.
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
       - name: Find the release pull request
         id: release-pr
         env:
@@ -75,7 +97,7 @@ jobs:
         id: gate
         if: ${{ steps.release-pr.outputs.head != '' }}
         # 0: not stale. 1: stale, so defer the bundle. Anything else: the gate couldn't judge, which
-        # fails the run rather than letting the pull request through unjudged.
+        # fails this job rather than letting the pull request through unjudged.
         run: |
           set +e
           uv run --no-config --no-project --python 3.14 scripts/bundle_gate.py --base HEAD^1
@@ -92,8 +114,8 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
           # release-please-config.json with the bundle's commits excluded, and nothing else
-          # different (scripts/check.py). Pull requests only: the step above made this run's
-          # releases, and the deferring config never decides what's tagged (design D4).
+          # different (scripts/check.py). Pull requests only: release-please's job made this
+          # run's releases, and the deferring config never decides what's tagged (design D4).
           config-file: release-please-config.bundle-deferred.json
           manifest-file: .release-please-manifest.json
           skip-github-release: true

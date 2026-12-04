@@ -163,34 +163,57 @@ def test_the_notes_check_pipes_every_release_into_the_script() -> None:
     assert "set -o pipefail" in check["run"]
 
 
-def release_please_steps() -> list[dict[str, Any]]:
-    steps: list[dict[str, Any]] = jobs()["release-please"]["steps"]
+def gate_steps() -> list[dict[str, Any]]:
+    steps: list[dict[str, Any]] = jobs()["bundle-gate"]["steps"]
     return steps
 
 
 def index_of(name: str) -> int:
-    return next(i for i, s in enumerate(release_please_steps()) if s.get("name") == name)
+    return next(i for i, s in enumerate(gate_steps()) if s.get("name") == name)
 
 
 FIND = "Find the release pull request"
 GATE = "Would it release the bundle at pins that lag?"
 DEFER = "Rebuild the release pull request without the bundle"
 BUILD = "Open or update the release pull request, or release a merged one"
+MINT = "Mint the release App's token"
 
 
 def test_the_gate_judges_the_pull_request_release_please_just_built() -> None:
     """bundle-stale-pins design D1, D2: the main config first, then the gate, then the deferring
     run only when the gate says so."""
-    assert index_of(BUILD) < index_of(FIND) < index_of(GATE) < index_of(DEFER)
-    found = step("release-please", FIND)
+    job = jobs()["bundle-gate"]
+    assert job["needs"] == "release-please"
+    assert index_of(MINT) < index_of(FIND) < index_of(GATE) < index_of(DEFER)
+    found = step("bundle-gate", FIND)
     assert found["env"]["BRANCH"] == "release-please--branches--main"
     assert found["env"]["GH_TOKEN"].strip() == "${{ steps.app-token.outputs.token }}"
     assert "--state open --json headRefOid" in found["run"]
     assert '"head=$head" >> "$GITHUB_OUTPUT"' in found["run"]
 
 
+def test_a_gate_that_cant_judge_doesnt_stop_the_pins_moving() -> None:
+    """Review of #639: the gate runs on the push that merges a release pull request too. In
+    release-please's job, its failure skipped pin-bundle, so components released and were never
+    pinned. In a job of its own, pin-bundle keys off release-please alone, and the gate still runs
+    after a failed release-please, which may have rewritten the pull request first."""
+    found = jobs()
+    assert found["pin-bundle"]["needs"] == "release-please"
+    assert "bundle-gate" not in json.dumps(found["pin-bundle"])
+    assert found["bundle-gate"]["if"] == "${{ !cancelled() }}"
+    names = [s.get("name") for s in found["release-please"]["steps"]]
+    assert BUILD in names
+    assert not {FIND, GATE, DEFER} & set(names)
+
+
+def test_the_gate_job_mints_the_token_release_please_uses() -> None:
+    gate, build = jobs()["bundle-gate"], jobs()["release-please"]
+    assert gate["environment"] == build["environment"] == "release"
+    assert step("bundle-gate", MINT) == step("release-please", MINT)
+
+
 def test_the_gate_checks_out_the_pull_requests_commit_with_its_parent() -> None:
-    steps = release_please_steps()
+    steps = gate_steps()
     [checkout] = [s for s in steps if s.get("uses", "").startswith("actions/checkout")]
     assert index_of(FIND) < steps.index(checkout) < index_of(GATE)
     assert checkout["with"] == {
@@ -202,7 +225,7 @@ def test_the_gate_checks_out_the_pull_requests_commit_with_its_parent() -> None:
 
 
 def test_the_gate_judges_against_the_parent_and_defers_only_on_exit_1() -> None:
-    gate = step("release-please", GATE)
+    gate = step("bundle-gate", GATE)
     assert gate["id"] == "gate"
     assert gate["if"] == "${{ steps.release-pr.outputs.head != '' }}"
     assert (
@@ -214,7 +237,7 @@ def test_the_gate_judges_against_the_parent_and_defers_only_on_exit_1() -> None:
 
 
 def test_the_deferring_run_uses_the_deferring_config_and_makes_no_releases() -> None:
-    defer = step("release-please", DEFER)
+    defer = step("bundle-gate", DEFER)
     build = step("release-please", BUILD)
     assert defer["if"] == "${{ steps.gate.outputs.defer == 'true' }}"
     assert defer["uses"] == build["uses"]
@@ -230,7 +253,7 @@ def test_the_deferring_run_uses_the_deferring_config_and_makes_no_releases() -> 
 
 def test_pin_bundle_still_keys_off_the_first_release_please_run() -> None:
     job = jobs()["release-please"]
-    assert job["outputs"]["releases_created"] == (
-        "${{ steps.release-please.outputs.releases_created }}"
-    )
+    assert job["outputs"] == {
+        "releases_created": "${{ steps.release-please.outputs.releases_created }}"
+    }
     assert step("release-please", BUILD)["id"] == "release-please"
