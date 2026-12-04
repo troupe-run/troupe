@@ -8,8 +8,10 @@ from typing import Any
 import yaml
 from conftest import LOWEST, REPO
 
+import bundle_gate
 import guard
 import pin_bundle
+import release_config
 
 WORKFLOW = ".github/workflows/release.yml"
 
@@ -159,3 +161,76 @@ def test_the_notes_check_pipes_every_release_into_the_script() -> None:
         f"--python {LOWEST} scripts/release_notes.py"
     ) in command
     assert "set -o pipefail" in check["run"]
+
+
+def release_please_steps() -> list[dict[str, Any]]:
+    steps: list[dict[str, Any]] = jobs()["release-please"]["steps"]
+    return steps
+
+
+def index_of(name: str) -> int:
+    return next(i for i, s in enumerate(release_please_steps()) if s.get("name") == name)
+
+
+FIND = "Find the release pull request"
+GATE = "Would it release the bundle at pins that lag?"
+DEFER = "Rebuild the release pull request without the bundle"
+BUILD = "Open or update the release pull request, or release a merged one"
+
+
+def test_the_gate_judges_the_pull_request_release_please_just_built() -> None:
+    """bundle-stale-pins design D1, D2: the main config first, then the gate, then the deferring
+    run only when the gate says so."""
+    assert index_of(BUILD) < index_of(FIND) < index_of(GATE) < index_of(DEFER)
+    found = step("release-please", FIND)
+    assert found["env"]["BRANCH"] == "release-please--branches--main"
+    assert found["env"]["GH_TOKEN"].strip() == "${{ steps.app-token.outputs.token }}"
+    assert "--state open --json headRefOid" in found["run"]
+    assert '"head=$head" >> "$GITHUB_OUTPUT"' in found["run"]
+
+
+def test_the_gate_checks_out_the_pull_requests_commit_with_its_parent() -> None:
+    steps = release_please_steps()
+    [checkout] = [s for s in steps if s.get("uses", "").startswith("actions/checkout")]
+    assert index_of(FIND) < steps.index(checkout) < index_of(GATE)
+    assert checkout["with"] == {
+        "ref": "${{ steps.release-pr.outputs.head }}",
+        "fetch-depth": 2,
+        "persist-credentials": False,
+    }
+    assert checkout["if"] == "${{ steps.release-pr.outputs.head != '' }}"
+
+
+def test_the_gate_judges_against_the_parent_and_defers_only_on_exit_1() -> None:
+    gate = step("release-please", GATE)
+    assert gate["id"] == "gate"
+    assert gate["if"] == "${{ steps.release-pr.outputs.head != '' }}"
+    assert (
+        f"uv run --no-config --no-project --python {LOWEST} scripts/bundle_gate.py --base HEAD^1"
+    ) in gate["run"]
+    assert bundle_gate.STALE == 1
+    assert '1) echo "defer=true" >> "$GITHUB_OUTPUT" ;;' in gate["run"]
+    assert '*) exit "$code" ;;' in gate["run"]
+
+
+def test_the_deferring_run_uses_the_deferring_config_and_makes_no_releases() -> None:
+    defer = step("release-please", DEFER)
+    build = step("release-please", BUILD)
+    assert defer["if"] == "${{ steps.gate.outputs.defer == 'true' }}"
+    assert defer["uses"] == build["uses"]
+    assert defer["with"] == {
+        "token": "${{ steps.app-token.outputs.token }}",
+        "config-file": release_config.DEFERRED_CONFIG,
+        "manifest-file": build["with"]["manifest-file"],
+        "skip-github-release": True,
+    }
+    assert build["with"]["config-file"] == release_config.CONFIG
+    assert "id" not in defer
+
+
+def test_pin_bundle_still_keys_off_the_first_release_please_run() -> None:
+    job = jobs()["release-please"]
+    assert job["outputs"]["releases_created"] == (
+        "${{ steps.release-please.outputs.releases_created }}"
+    )
+    assert step("release-please", BUILD)["id"] == "release-please"

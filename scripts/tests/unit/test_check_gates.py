@@ -74,3 +74,14 @@ def test_a_malformed_leg_value_stops_the_check() -> None:
     with pytest.raises(SystemExit) as refused:
         check.on_leg({check.LEG: "yes", "GITHUB_ACTIONS": "true"})
     assert "QUALITY_GATES_LEG='yes' isn't valid" in str(refused.value.code)
+
+
+def test_the_bundle_gate_runs_after_size_before_the_tests_with_the_base() -> None:
+    """The safety net behind the release workflow's gate (bundle-stale-pins design D2): every run,
+    scoped or not, judged against the same base as the diff gates."""
+    for scopes in ((), ("scripts",)):
+        steps = check.gates(scopes, base="abc123")
+        order = labels(steps)
+        assert order.index("size") + 1 == order.index("bundle pins") < order.index("tests")
+        assert dict(steps)["bundle pins"][1:] == [check.BUNDLE_GATE, "--base", "abc123"]
+    assert dict(check.gates())["bundle pins"][1:] == [check.BUNDLE_GATE]

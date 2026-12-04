@@ -12,6 +12,7 @@ inside scripts/check.py; each problem names the member and the file to fix.
 Standard library only, like check.py.
 """
 
+import copy
 import json
 import re
 import tomllib
@@ -19,6 +20,10 @@ from pathlib import Path
 from typing import Any
 
 CONFIG = "release-please-config.json"
+DEFERRED_CONFIG = "release-please-config.bundle-deferred.json"
+"""The config the release workflow rebuilds a release pull request with when it would release the
+bundle at pins that lag its components: CONFIG with the bundle's commits excluded, and nothing else
+different (bundle-stale-pins design D1, D3)."""
 MANIFEST = ".release-please-manifest.json"
 LOCK = "uv.lock"
 REPOSITORY = "https://github.com/troupe-run/troupe"
@@ -250,7 +255,53 @@ def problems(root: Path) -> list[str]:
         found.extend(_exclusion_problems(bundle, packages.get(bundle), bare(root, bundle)))
     found.extend(_prerelease_problems(config, packages))
     found.extend(_history_problems(config, packages))
+    found.extend(_deferred_problems(root, config))
     return found
+
+
+def _deferred_problems(root: Path, config: dict[str, Any]) -> list[str]:
+    """The deferring config is CONFIG with the bundle's entry excluding exactly its own directory,
+    and nothing else different, whether or not CONFIG excludes it already (bundle-stale-pins design
+    D3). Compared as JSON, like the history settings. Without a bundle entry there's nothing to
+    defer, and the member checks name the missing entry."""
+    packages: dict[str, dict[str, Any]] = config.get("packages", {})
+    bundles = [path for path, entry in packages.items() if entry.get("package-name") == BUNDLE]
+    if len(bundles) != 1:
+        return []
+    [bundle] = bundles
+    fix = (
+        f'copy {CONFIG} to it and add "exclude-paths": ["{bundle}"] to {bundle}\'s entry, the one '
+        "difference the release workflow relies on when it defers the bundle"
+    )
+    try:
+        deferred = json.loads((root / DEFERRED_CONFIG).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return [f"{DEFERRED_CONFIG} is missing: {fix}."]
+    except ValueError as error:
+        return [f"{DEFERRED_CONFIG} isn't JSON ({error}): {fix}."]
+    if not isinstance(deferred, dict):
+        return [f"{DEFERRED_CONFIG} isn't a JSON object: {fix}."]
+    expected = copy.deepcopy(config)
+    expected["packages"][bundle]["exclude-paths"] = [bundle]
+    differing = [
+        f"'{key}'"
+        for key in sorted((set(expected) | set(deferred)) - {"packages"})
+        if _as_json(expected.get(key)) != _as_json(deferred.get(key))
+    ]
+    held = deferred.get("packages")
+    held = held if isinstance(held, dict) else {}
+    differing += [
+        f"{path}'s entry"
+        for path in sorted(set(packages) | set(held))
+        if _as_json(expected["packages"].get(path)) != _as_json(held.get(path))
+    ]
+    if not differing:
+        return []
+    return [f"{DEFERRED_CONFIG} differs from {CONFIG} in {listed(differing)}: {fix}."]
+
+
+def _as_json(value: object) -> str:
+    return json.dumps(value, sort_keys=True)
 
 
 def _missing_version(path: str, component: str) -> str:

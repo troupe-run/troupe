@@ -127,6 +127,7 @@ def test_the_unscoped_gates_are_the_full_check_with_no_marker_expression() -> No
         "import contracts",
         "complexity",
         "size",
+        "bundle pins",
         "tests",
     ]
     assert "-m" not in dict(check.gates())["tests"]

@@ -144,6 +144,30 @@ say, and moving a pin doesn't change `uv.lock`.
    `troupe-run` at that size, and its tag is what the install command names, unless a component is still bare
    (below).
 
+**The bundle doesn't release at pins that lag its components** (#638). A releasable commit that changes
+`packages/troupe-run/` would otherwise release the bundle whatever its pins say. #552 did that: the Python
+3.12/3.13 drop touched every package, so one release pull request released 14 components and `troupe-run` 0.5.0,
+which still pinned each component at the release before. So after release-please builds the release pull request,
+the `release` workflow judges it with [`scripts/bundle_gate.py`](../scripts/bundle_gate.py) against the `main` it
+was built on:
+
+- The pull request **releases the bundle** when the bundle's `CHANGELOG.md` gains a release section.
+- A pin **lags** when the pull request's manifest gives its component a higher version, or the bundle names the
+  component bare.
+
+If it does both, the workflow runs release-please again with
+[`release-please-config.bundle-deferred.json`](../release-please-config.bundle-deferred.json). That's the same config
+with `"exclude-paths": ["packages/troupe-run"]` on the bundle's entry, so the rebuilt pull request releases the
+components and not the bundle. The bundle's commits are deferred, not lost. The pinning pull request follows the
+release as usual, and once it merges, the next release pull request releases `troupe-run` counting them, at the size
+of the largest change since its last release. The same happens to a bundle commit that lands after a component
+release and before its pinning pull request merges.
+
+Change the two configs together. `scripts/check.py` fails unless the deferring one is `release-please-config.json`
+with that one exclusion added, and names each key or entry that differs. `scripts/check.py` also runs the gate
+against its base, as a safety net. On a release pull request it fails only if the workflow's gate didn't defer the
+bundle. Any push to `main` runs the workflow again, which rebuilds the pull request.
+
 Nothing moves after a release of only the protocol or the bundle, and the job opens nothing. If the job fails (for
 example, a changelog without the released version's section), it says which file. Fix the cause, and the next
 release's run moves every pin that's still behind.
@@ -186,7 +210,7 @@ Record its baseline once the leg has measured it ([quality-gates.md](quality-gat
 
 To release a specific version instead of the computed one, add a commit whose body has a `Release-As: <version>`
 footer, for example `chore: release 0.4.0` with `Release-As: 0.4.0`. To pin one component in the config instead, set
-`release-as` on its entry, and remove it after that release.
+`release-as` on its entry, in both release configs, and remove it after that release.
 
 ## Checking each release's install
 

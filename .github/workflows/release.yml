@@ -2,8 +2,10 @@ name: release
 
 # Opens or updates the release pull request from the Conventional Commits on main, and tags and
 # releases what a merged release pull request released (contributing/releasing.md; release-automation
-# design D5). After a release, opens or updates the pull request that pins the bundle at each
-# component's latest release (release-each-package design D4 to D6). After every run, checks that
+# design D5). The release pull request is rebuilt without the bundle when it would release it at
+# pins that lag its components (bundle-stale-pins design D1). After a release, opens or updates the
+# pull request that pins the bundle at each component's latest release (release-each-package
+# design D4 to D6). After every run, checks that
 # each version the manifest records has its tag (release-missing-components design D3). Every
 # write uses the release App's token: a pull request opened with GITHUB_TOKEN starts no workflows,
 # so the required checks would never run on it (release-automation design D6).
@@ -46,6 +48,55 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      # The bundle mustn't release at pins that lag the components it ships (#638): #552 released
+      # troupe-run 0.5.0 in the same pull request as 14 components, pinning each at the release
+      # before. So the release pull request just built is judged against its parent, and rebuilt
+      # without the bundle when it's stale; the pinning pull request's merge releases it later,
+      # counting the deferred commits (bundle-stale-pins design D1, D2). release-please writes the
+      # pull request as one commit on main, on a branch only the release App can write.
+      - name: Find the release pull request
+        id: release-pr
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          BRANCH: release-please--branches--main
+        run: |
+          head=$(gh pr list -R "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json headRefOid --jq '.[0].headRefOid // empty')
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.release-pr.outputs.head != '' }}
+        with:
+          # The pull request's commit and its parent, the main it was built on.
+          ref: ${{ steps.release-pr.outputs.head }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        if: ${{ steps.release-pr.outputs.head != '' }}
+      - name: Would it release the bundle at pins that lag?
+        id: gate
+        if: ${{ steps.release-pr.outputs.head != '' }}
+        # 0: not stale. 1: stale, so defer the bundle. Anything else: the gate couldn't judge, which
+        # fails the run rather than letting the pull request through unjudged.
+        run: |
+          set +e
+          uv run --no-config --no-project --python 3.14 scripts/bundle_gate.py --base HEAD^1
+          code=$?
+          set -e
+          case "$code" in
+            0) ;;
+            1) echo "defer=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$code" ;;
+          esac
+      - name: Rebuild the release pull request without the bundle
+        if: ${{ steps.gate.outputs.defer == 'true' }}
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          # release-please-config.json with the bundle's commits excluded, and nothing else
+          # different (scripts/check.py). Pull requests only: the step above made this run's
+          # releases, and the deferring config never decides what's tagged (design D4).
+          config-file: release-please-config.bundle-deferred.json
+          manifest-file: .release-please-manifest.json
+          skip-github-release: true
 
   pin-bundle:
     name: pin the bundle
