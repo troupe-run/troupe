@@ -46,6 +46,6 @@
 
 - [x] 6.1 `contributing/releasing.md`: how the bundle is deferred, the deferred config, and the 0.5.0 repair as a
   one-off with its follow-up.
-- [ ] 6.2 Check every commit's paths against `release-please-config.json`'s package paths: only 5.2's touches one,
+- [x] 6.2 Check every commit's paths against `release-please-config.json`'s package paths: only 5.2's touches one,
   and it's `chore`.
-- [ ] 6.3 `uv run scripts/check.py` passes.
+- [x] 6.3 `uv run scripts/check.py` passes.
