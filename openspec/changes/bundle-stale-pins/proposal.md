@@ -23,7 +23,8 @@ The same happens when such a commit lands after a component release and before i
   there, the job rebuilds the pull request with the bundle's commits excluded, so it releases the components and not the
   bundle. The commits aren't lost: once the pinning pull request merges, the next release pull request releases
   `troupe-run` counting them, at the size of the largest change it ships. The owner chose the mechanism (design D1):
-  a second, committed release config that differs from `release-please-config.json` only in that exclusion, which the check keeps in step.
+  a second, committed release config that differs from `release-please-config.json` only in that exclusion, which
+  the check keeps in step.
 - **A pinning pull request still releases the bundle at its size.** When the pins match the manifest, nothing changes.
 - **Repair of 0.5.0 (owner, 2026-12-04).** The owner deleted the `troupe-run-v0.5.0` release and tag. This change sets
   `"release-as": "0.5.0"` on `troupe-run`'s entry in `release-please-config.json`, so the open release pull request
