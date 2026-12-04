@@ -18,13 +18,12 @@ The same happens when such a commit lands after a component release and before i
 ## What Changes
 
 - **The release workflow keeps the bundle out of a release pull request whose pins would lag.** After release-please
-  builds the release pull request, a new step compares the bundle's pins on `main` with the manifest that pull request
-  would merge. If the pull request releases `troupe-run` while any pin is below its component's version there, the step
-  rebuilds the pull request with the bundle's commits excluded, so it releases the components and not the bundle. The
-  commits aren't lost: once the pinning pull request merges, the next release pull request releases `troupe-run`
-  counting them, at the size of the largest change it ships. The exact mechanism is the owner's choice (design D1); the
-  recommended one uses a second, committed release config that differs from `release-please-config.json` only in that
-  exclusion, which the check keeps in step.
+  builds the release pull request, a new `bundle-gate` job compares the bundle's pins on `main` with the manifest that
+  pull request would merge. If the pull request releases `troupe-run` while any pin is below its component's version
+  there, the job rebuilds the pull request with the bundle's commits excluded, so it releases the components and not the
+  bundle. The commits aren't lost: once the pinning pull request merges, the next release pull request releases
+  `troupe-run` counting them, at the size of the largest change it ships. The owner chose the mechanism (design D1):
+  a second, committed release config that differs from `release-please-config.json` only in that exclusion, which the check keeps in step.
 - **A pinning pull request still releases the bundle at its size.** When the pins match the manifest, nothing changes.
 - **Repair of 0.5.0 (owner, 2026-12-04).** The owner deleted the `troupe-run-v0.5.0` release and tag. This change sets
   `"release-as": "0.5.0"` on `troupe-run`'s entry in `release-please-config.json`, so the open release pull request
@@ -51,7 +50,8 @@ None.
 
 ## Impact
 
-- `.github/workflows/release.yml`: the `release-please` job gains the gate and a second release-please run.
+- `.github/workflows/release.yml`: a new `bundle-gate` job runs the gate and a second release-please run; the
+  `release-please` and `pin-bundle` jobs are unchanged.
 - `scripts/`: a new gate script (decides from the pins and the release pull request's manifest), and
   `scripts/release_config.py` checks the second config.
 - `release-please-config.json`: `release-as` on `troupe-run` (temporary), and a second config file beside it.
