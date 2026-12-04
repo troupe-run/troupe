@@ -34,14 +34,17 @@
 
 ## 5. The 0.5.0 repair (owner-approved exceptions)
 
-- [ ] 5.1 `"release-as": "0.5.0"` on `troupe-run`'s entry and top-level `"bootstrap-sha"` at c0ccaf9f, in both
+- [x] 5.1 `"release-as": "0.5.0"` on `troupe-run`'s entry and top-level `"bootstrap-sha"` at c0ccaf9f, in both
   configs.
-- [ ] 5.2 Remove the stale 0.5.0 section from `packages/troupe-run/CHANGELOG.md` in a `chore` commit that touches
-  nothing else.
+- [x] 5.2 Remove the stale 0.5.0 section from `packages/troupe-run/CHANGELOG.md`, in the repair's one `chore` commit
+  with 5.1 and its docs. The configs and docs belong to no component, so the changelog is the only component path
+  it touches.
+- [x] 5.3 The real-changelog test in `test_release_notes.py` exempts only a version being released again (`release-as`
+  equal to the manifest's version), with a test that any other missing section still fails (owner, 2026-12-04).
 
 ## 6. Docs and finish
 
-- [ ] 6.1 `contributing/releasing.md`: how the bundle is deferred, the deferred config, and the 0.5.0 repair as a
+- [x] 6.1 `contributing/releasing.md`: how the bundle is deferred, the deferred config, and the 0.5.0 repair as a
   one-off with its follow-up.
 - [ ] 6.2 Check every commit's paths against `release-please-config.json`'s package paths: only 5.2's touches one,
   and it's `chore`.
