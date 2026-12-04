@@ -78,10 +78,13 @@ case being prevented. The reverse would rewrite it twice whenever the bundle is 
 
 It runs in two places:
 
-1. **The release workflow (the gate).** After the `release-please` step, the job finds the open release pull
-   request's head (`gh pr list --head release-please--branches--main`). It checks that commit out with its parent
-   (`fetch-depth: 2`), and runs the script with `--base HEAD^1`. Exit 1 runs the deferred release-please step. Exit 2
-   fails the job. No open pull request means nothing to judge.
+1. **The release workflow (the gate).** A `bundle-gate` job runs after the `release-please` job, even a failed one,
+   which may have rewritten the pull request before failing. It finds the open release pull request's head
+   (`gh pr list --head release-please--branches--main`), checks that commit out with its parent (`fetch-depth: 2`),
+   and runs the script with `--base HEAD^1`. Exit 1 runs the deferred release-please step. Exit 2 fails the job. No
+   open pull request means nothing to judge. It's a job of its own, not steps after release-please's, so a gate
+   that can't judge fails visibly without skipping `pin-bundle`, which keys off `release-please` alone. In the same
+   job, the push that merges a release pull request would release components and never pin them (review of #639).
 2. **`scripts/check.py` (the safety net).** It runs as a gate with check.py's `--base` (or `origin/main`'s merge
    base). On every pull request but a release pull request, the bundle's changelog doesn't gain a heading, so it
    passes. On a release pull request it fails only if the workflow's gate didn't defer, that is, if the gate broke.
@@ -98,9 +101,9 @@ the exclusion. A missing file is a problem too.
 
 ### D4. The deferring run builds pull requests only
 
-The second release-please step uses `skip-github-release: true`. Releases of a merged release pull request were made
-by the first step in the same run, and the deferred config must never decide what gets tagged. Its outputs aren't
-used, and `pin-bundle` still keys off the first step's `releases_created`.
+The deferring release-please step uses `skip-github-release: true`. Releases of a merged release pull request were
+made by the `release-please` job in the same run, and the deferred config must never decide what gets tagged. Its
+outputs aren't used, and `pin-bundle` still keys off the `release-please` job's `releases_created`.
 
 ### D5. The 0.5.0 repair (owner, 2026-12-04)
 

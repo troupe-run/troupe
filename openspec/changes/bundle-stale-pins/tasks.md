@@ -26,11 +26,12 @@
 
 ## 4. The release workflow
 
-- [x] 4.1 `release.yml`: after the release-please step, find the open release pull request's head, check it out with
-  its parent, run the gate, and run release-please again with the deferred config and `skip-github-release` when
-  it's stale. Fail on exit 2.
+- [x] 4.1 `release.yml`: in a `bundle-gate` job after release-please's, which `pin-bundle` doesn't depend on, find
+  the open release pull request's head, check it out with its parent, run the gate, and run release-please again
+  with the deferred config and `skip-github-release` when it's stale. Fail on exit 2.
 - [x] 4.2 `test_release_workflow.py`: pin the steps' order, the deferred step's config file and inputs, its
-  condition, the branch name, the checkout's depth and the base, and that `pin-bundle` keys off the first step.
+  condition, the branch name, the checkout's depth and the base, and that `pin-bundle`
+  keys off the `release-please` job alone.
 
 ## 5. The 0.5.0 repair (owner-approved exceptions)
 
