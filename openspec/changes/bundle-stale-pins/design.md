@@ -83,8 +83,9 @@ It runs in two places:
    (`gh pr list --head release-please--branches--main`), checks that commit out with its parent (`fetch-depth: 2`),
    and runs the script with `--base HEAD^1`. Exit 1 runs the deferred release-please step. Exit 2 fails the job. No
    open pull request means nothing to judge. It's a job of its own, not steps after release-please's, so a gate
-   that can't judge fails visibly without skipping `pin-bundle`, which keys off `release-please` alone. In the same
-   job, the push that merges a release pull request would release components and never pin them (review of #639).
+   that can't judge fails visibly without skipping `pin-bundle`, which keys off `release-please` alone. In
+   release-please's own job, a failed gate would skip `pin-bundle`, so the push that merges a release pull request
+   would release components and never pin them (review of #639).
 2. **`scripts/check.py` (the safety net).** It runs as a gate with check.py's `--base` (or `origin/main`'s merge
    base). On every pull request but a release pull request, the bundle's changelog doesn't gain a heading, so it
    passes. On a release pull request it fails only if the workflow's gate didn't defer, that is, if the gate broke.
