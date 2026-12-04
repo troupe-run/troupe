@@ -12,7 +12,9 @@ PYTEST_XDIST_AUTO_NUM_WORKERS names a count, which a CI leg may set above its CP
 mostly wait (spec: quality-check; #587). Running pytest directly stays one process.
 
 Every run measures the complexity of the functions the work adds or edits, and the size of the
-files it adds or changes, since --base, or since where it left origin/main. Coverage and the
+files it adds or changes, since --base, or since where it left origin/main, and refuses a
+release of the bundle at pins that lag its components against the same base (bundle-stale-pins
+design D2). Coverage and the
 dependency audit run only on CI's coverage leg, which sets QUALITY_GATES_LEG=true; never locally
 (troupe-run/infrastructure spec: quality-gates; owner, 2026-11-18). The measures are
 scripts/quality_gates.py, delivered from troupe-run/infrastructure.
@@ -78,6 +80,9 @@ LEG = "QUALITY_GATES_LEG"
 (quality-gates design D3)."""
 
 QUALITY_GATES = str(ROOT / "scripts" / "quality_gates.py")
+BUNDLE_GATE = str(ROOT / "scripts" / "bundle_gate.py")
+"""Refuses work that releases the bundle at pins that lag its components, against the same base
+(spec: releases; bundle-stale-pins design D2): the safety net behind the release workflow's gate."""
 
 
 def on_leg(env: Mapping[str, str]) -> bool:
@@ -159,6 +164,7 @@ def gates(
         ("import contracts", [tool("lint-imports")]),
         ("complexity", [sys.executable, QUALITY_GATES, "complexity", *on_base]),
         ("size", [sys.executable, QUALITY_GATES, "size", *on_base]),
+        ("bundle pins", [sys.executable, BUNDLE_GATE, *on_base]),
         ("tests", pytest),
     ]
     if measure:

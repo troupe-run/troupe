@@ -16,7 +16,7 @@ from conftest import REPO
 
 import bundle as bundle_check
 import release_config
-from release_config import CONFIG, LOCK, MANIFEST, PROTOCOL, PROTOCOL_RECORD
+from release_config import CONFIG, DEFERRED_CONFIG, LOCK, MANIFEST, PROTOCOL, PROTOCOL_RECORD
 
 
 def next_minor(version: str) -> str:
@@ -55,7 +55,7 @@ def copy(tmp_path: Path, request: pytest.FixtureRequest, bundle: str) -> Path:
     """The files the check reads, copied from the repository, with the bundle as it is before its
     first pin or after it, and then, for "released", as a release pull request leaves them, so no
     test can assume the versions on main (#188) or the bundle's pins (#229)."""
-    for name in ("pyproject.toml", CONFIG, MANIFEST, LOCK):
+    for name in ("pyproject.toml", CONFIG, DEFERRED_CONFIG, MANIFEST, LOCK):
         shutil.copy(REPO / name, tmp_path / name)
     for path in release_config.members(REPO):
         (tmp_path / path).mkdir(parents=True)
@@ -72,6 +72,23 @@ def copy(tmp_path: Path, request: pytest.FixtureRequest, bundle: str) -> Path:
 
 
 def edit_json(root: Path, name: str, change: Callable[[dict[str, Any]], None]) -> None:
+    """Change a JSON file. A change to the release config goes into the deferring config too, as a
+    commit must make it (bundle-stale-pins design D3), so each test names only its own problem. The
+    deferring config keeps its own exclusion of the bundle, whatever the change does to the main
+    config's."""
+    edit_one_json(root, name, change)
+    if name == CONFIG and (root / DEFERRED_CONFIG).exists():
+        bundle = bundle_member(root)
+
+        def mirrored(data: dict[str, Any]) -> None:
+            change(data)
+            data["packages"][bundle]["exclude-paths"] = [bundle]
+
+        edit_one_json(root, DEFERRED_CONFIG, mirrored)
+
+
+def edit_one_json(root: Path, name: str, change: Callable[[dict[str, Any]], None]) -> None:
+    """Change one JSON file, and only that one."""
     path = root / name
     data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     change(data)
@@ -339,7 +356,7 @@ def missing(root: Path, names: list[str]) -> str:
 def everything_pinned(tmp_path: Path) -> Path:
     """The real files with every member released at 0.1.0 or later, the bundle pinning each and
     released at 0.1.0, and no exclusion, whatever state the repository is in (#229)."""
-    for name in ("pyproject.toml", CONFIG, MANIFEST, LOCK):
+    for name in ("pyproject.toml", CONFIG, DEFERRED_CONFIG, MANIFEST, LOCK):
         shutil.copy(REPO / name, tmp_path / name)
     for path in release_config.members(REPO):
         (tmp_path / path).mkdir(parents=True)
@@ -757,3 +774,53 @@ def test_a_member_bare_in_an_extra_with_the_exclusion_has_no_problems(
     bundle_state.exclude(everything_pinned)
     assert release_config.problems(everything_pinned) == []
     assert bundle_check.problems(everything_pinned) == []
+
+
+def test_a_missing_deferring_config_is_named_with_the_fix(copy: Path) -> None:
+    (copy / DEFERRED_CONFIG).unlink()
+    bundle = bundle_member(copy)
+    assert release_config.problems(copy) == [
+        f'{DEFERRED_CONFIG} is missing: copy {CONFIG} to it and add "exclude-paths": ["{bundle}"] '
+        f"to {bundle}'s entry, the one difference the release workflow relies on when it defers "
+        "the bundle."
+    ]
+
+
+def test_a_key_set_in_one_config_only_is_named(copy: Path) -> None:
+    edit_one_json(copy, CONFIG, lambda c: c.update({"release-search-depth": 400}))
+    [problem] = release_config.problems(copy)
+    assert problem.startswith(
+        f"{DEFERRED_CONFIG} differs from {CONFIG} in 'release-search-depth': "
+    )
+
+
+def test_an_entry_changed_in_the_deferring_config_only_is_named(copy: Path) -> None:
+    edit_json(copy, DEFERRED_CONFIG, lambda c: c["packages"][PROTOCOL].update({"draft": True}))
+    edit_json(copy, DEFERRED_CONFIG, lambda c: c.update({"bootstrap-sha": "0" * 40}))
+    [problem] = release_config.problems(copy)
+    assert f"in 'bootstrap-sha' and {PROTOCOL}'s entry: " in problem
+
+
+def test_the_bundles_entry_without_its_exclusion_in_the_deferring_config_is_named(
+    copy: Path,
+) -> None:
+    bundle = bundle_member(copy)
+    edit_json(copy, DEFERRED_CONFIG, lambda c: c["packages"][bundle].pop("exclude-paths"))
+    [problem] = release_config.problems(copy)
+    assert f"in {bundle}'s entry: " in problem
+
+
+def test_a_deferring_config_that_isnt_an_object_is_named(copy: Path) -> None:
+    (copy / DEFERRED_CONFIG).write_text("[]", encoding="utf-8")
+    [problem] = release_config.problems(copy)
+    assert problem.startswith(f"{DEFERRED_CONFIG} isn't a JSON object: ")
+
+
+def test_the_deferring_config_matches_while_the_main_config_excludes_the_bundle_too(
+    everything_pinned: Path,
+) -> None:
+    """A bare member puts the exclusion in the main config; the deferring config, already
+    excluding, needs no change (bundle-stale-pins design D3)."""
+    bundle_state.add_runner(everything_pinned, "example", library=LIBRARY, extra="example")
+    bundle_state.exclude(everything_pinned)
+    assert release_config.problems(everything_pinned) == []

@@ -14,7 +14,7 @@ from conftest import REPO
 
 import pin_bundle
 import release_config
-from release_config import CONFIG, MANIFEST
+from release_config import CONFIG, DEFERRED_CONFIG, MANIFEST
 
 FIRST = """# Changelog
 
@@ -56,7 +56,7 @@ def copy(tmp_path: Path) -> Path:
     """The files the step reads and writes, copied from the repository, with every member at
     0.1.0 and a first-release changelog each, and the bundle unpinned, as merging the first
     release pull request leaves them, whatever state the repository is in (#229)."""
-    for name in ("pyproject.toml", CONFIG, MANIFEST):
+    for name in ("pyproject.toml", CONFIG, DEFERRED_CONFIG, MANIFEST):
         shutil.copy(REPO / name, tmp_path / name)
     for path, name in release_config.members(REPO).items():
         (tmp_path / path).mkdir(parents=True)

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pin_bundle
 import release_config
-from release_config import BUNDLE, CONFIG, LOCK, MANIFEST
+from release_config import BUNDLE, CONFIG, DEFERRED_CONFIG, LOCK, MANIFEST
 
 _DEPENDENCY = re.compile(r'^(?P<indent>\s*)"(?P<requirement>[^"]+)"(?P<rest>,?\s*)$')
 
@@ -121,7 +121,8 @@ def exclude(root: Path) -> None:
 def add_member(root: Path, name: str) -> str:
     """Add a new workspace member, packages/<name>, as a commit adding one would: its
     pyproject.toml, its release config entry, the manifest at 0.0.0 (no tag yet), its uv.lock
-    package, and a bare dependency in the bundle (spec: releases). The bundle's exclusion is left
+    package, and a bare dependency in the bundle (spec: releases). The entry goes in the deferring
+    config too, when the copy has one. The bundle's exclusion is left
     as it was: each test decides. Returns the member's path. Text is inserted, not re-serialised,
     so every other byte stays as it was."""
     path = f"packages/{name}"
@@ -137,7 +138,12 @@ def add_member(root: Path, name: str) -> str:
             {"type": "toml", "path": f"/{LOCK}", "jsonpath": release_config.lock_jsonpath(name)}
         ],
     }
-    _insert_after(root / CONFIG, '"packages": {', f"{json.dumps(path)}: {json.dumps(entry)},")
+    for config in (CONFIG, DEFERRED_CONFIG):
+        # Both configs, as a commit adding one must (bundle-stale-pins design D3).
+        if (root / config).exists():
+            _insert_after(
+                root / config, '"packages": {', f"{json.dumps(path)}: {json.dumps(entry)},"
+            )
     manifest = root / MANIFEST
     versions = json.loads(manifest.read_bytes())
     versions[path] = "0.0.0"
@@ -288,8 +294,12 @@ def _member_files(root: Path, path: str, name: str, dependencies: list[str]) -> 
             {"type": "toml", "path": f"/{LOCK}", "jsonpath": release_config.lock_jsonpath(name)}
         ],
     }
-    if (root / CONFIG).exists():
-        _insert_after(root / CONFIG, '"packages": {', f"{json.dumps(path)}: {json.dumps(entry)},")
+    for config in (CONFIG, DEFERRED_CONFIG):
+        # Both configs, as a commit adding one must (bundle-stale-pins design D3).
+        if (root / config).exists():
+            _insert_after(
+                root / config, '"packages": {', f"{json.dumps(path)}: {json.dumps(entry)},"
+            )
     manifest = root / MANIFEST
     if manifest.exists():
         versions = json.loads(manifest.read_bytes())
