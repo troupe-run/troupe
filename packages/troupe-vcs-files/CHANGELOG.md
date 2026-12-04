@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.3.0](https://github.com/troupe-run/troupe/compare/troupe-vcs-files-v0.2.0...troupe-vcs-files-v0.3.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* Python 3.12 and 3.13 are no longer supported. Installing or syncing troupe on them is refused, naming the bound. uv tool install downloads a supported Python.
+* **runs:** approve and reject while a flow is driven, or going on in another clone, are refused with performance.running, and a refusal on a flow names its performance.
+
+### Features
+
+* **runs:** decide a performance's commands with the flow decider ([5d1d133](https://github.com/troupe-run/troupe/commit/5d1d133d5c0b70a6ec406902f1ef0a0cb64cd724)), closes [#124](https://github.com/troupe-run/troupe/issues/124)
+* support Python 3.14 and 3.15, the current release and one before ([ee03749](https://github.com/troupe-run/troupe/commit/ee037496e0d4a45f6ecb4489f2f42c7aa2edcb22)), closes [#593](https://github.com/troupe-run/troupe/issues/593)
+* **workspaces:** build a worktree on earlier steps' work ([84978a0](https://github.com/troupe-run/troupe/commit/84978a06617cd377c65535e419eecaf11a536f56)), closes [#124](https://github.com/troupe-run/troupe/issues/124)
+
+
+### Performance Improvements
+
+* ask git each question once per command ([#604](https://github.com/troupe-run/troupe/issues/604)) ([a0a44ef](https://github.com/troupe-run/troupe/commit/a0a44efbed7eaf6d085edacf250ba9c3e4af3a25))
+
 ## [0.2.0](https://github.com/troupe-run/troupe/compare/troupe-vcs-files-v0.1.0...troupe-vcs-files-v0.2.0) (2026-11-19)
 
 

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0](https://github.com/troupe-run/troupe/compare/troupe-runner-anthropic-v0.2.0...troupe-runner-anthropic-v0.3.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* Python 3.12 and 3.13 are no longer supported. Installing or syncing troupe on them is refused, naming the bound. uv tool install downloads a supported Python.
+
+### Features
+
+* support Python 3.14 and 3.15, the current release and one before ([ee03749](https://github.com/troupe-run/troupe/commit/ee037496e0d4a45f6ecb4489f2f42c7aa2edcb22)), closes [#593](https://github.com/troupe-run/troupe/issues/593)
+
+
+### Bug Fixes
+
+* **protocol:** split the error catalogue into one file per family ([4d67c40](https://github.com/troupe-run/troupe/commit/4d67c40895ac258624f8b28ca5f2a18786dde04a))
+
 ## [0.2.0](https://github.com/troupe-run/troupe/compare/troupe-runner-anthropic-v0.1.0...troupe-runner-anthropic-v0.2.0) (2026-11-24)
 
 
