@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.5.0](https://github.com/troupe-run/troupe/compare/protocol-v0.4.0...protocol-v0.5.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **init:** audition a review flow, and perform it on the first run
+* **events:** event segments are record format 2; format 1 segments are refused, with no migration. run.recorded-before-performances is gone from the catalogue.
+* **runs:** a performance's outcome may be split, with ends, and its state split, with open (run.schema.json's openRun); the error and notice performance.split are new; discard's result may leave out worktree when no worktree was left, and may list every run it settled (discarded), with the worktree removed with each.
+* **runs:** approve, reject, accept, discard and diff of a performance are refused outside its home with performance.elsewhere; status's performance summaries gain settle.
+* **runs:** status's result requires performances; perform's started update requires steps; logs updates may be a step's start; performance.several-runs is gone from the catalogue; and perform exits 1, not 0, when a run succeeded but its performance failed.
+* **runs:** perform's performance-started update requires steps, its started update requires actor, Performance.Started's performed kind may be flow with any number of steps, and a run's changes may be in the new state approved, which the error catalogue's run.changes-settled and gate.no-cue details name; a pending or waiting run's changes may hold sofar, the flow's work so far, instead of diff.
+* **runs:** the protocol's lineage gains `performance`, required on run and performance events and refused on config events. Run.Started gains a required `step`. Two new event topics are added: Performance.Started and Performance.Ended. The client's run summary and perform's `started` update gain `performanceId` and `step`, and perform sends a new `performance-started` update. Runs recorded before this change aren't read, and aren't migrated.
+
+### Features
+
+* **config:** add flows, a config kind of steps that name actors ([bbcc94a](https://github.com/troupe-run/troupe/commit/bbcc94ae80e84fa017238283c702356b36046cec)), closes [#124](https://github.com/troupe-run/troupe/issues/124)
+* **events:** chain each performance's events, check records first ([3876e20](https://github.com/troupe-run/troupe/commit/3876e20dc858ccb5f01cd0a3bd6cc2ba83f69def)), closes [#124](https://github.com/troupe-run/troupe/issues/124)
+* **init:** audition a review flow, and perform it on the first run ([bf0535a](https://github.com/troupe-run/troupe/commit/bf0535ac0641990b9766bba88aab91ccba7f9464))
+* **runs:** answer and settle a performance only in its home ([8227dbd](https://github.com/troupe-run/troupe/commit/8227dbd74a0d269b0772e12a6fe7a1e1c71807d5)), closes [#124](https://github.com/troupe-run/troupe/issues/124)
+* **runs:** carry a flow on, settle it whole, and read it back ([1f7e582](https://github.com/troupe-run/troupe/commit/1f7e582ff2452e03a992c3e9ba7d514285920da5)), closes [#124](https://github.com/troupe-run/troupe/issues/124)
+* **runs:** every perform records a performance, named in lineage ([82cb5f6](https://github.com/troupe-run/troupe/commit/82cb5f648d296ef2b9c2def22660d90db5a54023))
+* **runs:** perform a flow's steps in order as one performance ([ba942f8](https://github.com/troupe-run/troupe/commit/ba942f8665b734ef84a9f78c0784a50edae1ec9f)), closes [#124](https://github.com/troupe-run/troupe/issues/124)
+* **runs:** read a performance whose history isn't one line as split ([1829403](https://github.com/troupe-run/troupe/commit/182940351f20d676dd95431a511321f67236a244)), closes [#124](https://github.com/troupe-run/troupe/issues/124)
+* **workspaces:** build a worktree on earlier steps' work ([84978a0](https://github.com/troupe-run/troupe/commit/84978a06617cd377c65535e419eecaf11a536f56)), closes [#124](https://github.com/troupe-run/troupe/issues/124)
+
+
+### Bug Fixes
+
+* **protocol:** split the error catalogue into one file per family ([4d67c40](https://github.com/troupe-run/troupe/commit/4d67c40895ac258624f8b28ca5f2a18786dde04a))
+* **runs:** end a performance left open when its run is settled ([7e10fb7](https://github.com/troupe-run/troupe/commit/7e10fb7e853348a5b931e69c8129faf3ccb01cf0))
+* **runs:** fail a performance whose run's changes weren't captured ([dce9faa](https://github.com/troupe-run/troupe/commit/dce9faaf65738a6f999de58d1ee5f84895be950b))
+
 ## [0.4.0](https://github.com/troupe-run/troupe/compare/protocol-v0.3.0...protocol-v0.4.0) (2026-11-27)
 
 

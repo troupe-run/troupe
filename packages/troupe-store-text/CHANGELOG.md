@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/troupe-run/troupe/compare/troupe-store-text-v0.2.0...troupe-store-text-v0.3.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* Python 3.12 and 3.13 are no longer supported. Installing or syncing troupe on them is refused, naming the bound. uv tool install downloads a supported Python.
+* **events:** event segments are record format 2; format 1 segments are refused, with no migration. run.recorded-before-performances is gone from the catalogue.
+
+### Features
+
+* **events:** chain each performance's events, check records first ([3876e20](https://github.com/troupe-run/troupe/commit/3876e20dc858ccb5f01cd0a3bd6cc2ba83f69def)), closes [#124](https://github.com/troupe-run/troupe/issues/124)
+* support Python 3.14 and 3.15, the current release and one before ([ee03749](https://github.com/troupe-run/troupe/commit/ee037496e0d4a45f6ecb4489f2f42c7aa2edcb22)), closes [#593](https://github.com/troupe-run/troupe/issues/593)
+
 ## [0.2.0](https://github.com/troupe-run/troupe/compare/troupe-store-text-v0.1.1...troupe-store-text-v0.2.0) (2026-11-24)
 
 
