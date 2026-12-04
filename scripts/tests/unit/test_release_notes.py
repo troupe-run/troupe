@@ -12,6 +12,7 @@ integration/test_release_notes_integration.py."""
 
 import hashlib
 import html
+import json
 import re
 from pathlib import Path
 
@@ -20,7 +21,8 @@ from conftest import REPO
 from release_notes_shared import OLDER, SECTION, WARNING, good, line, redated, write_root
 
 import release_notes
-from release_tags import UnreadableError
+from release_config import CONFIG, MANIFEST
+from release_tags import UnreadableError, expected
 
 TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "tests")
 """This suite's tests directory, found by name so the file can sit at any depth under it."""
@@ -45,8 +47,59 @@ def test_notes_equal_to_their_sections_apart_from_the_date_pass(tmp_path: Path) 
     assert release_notes.check(root, good(root)) == ([], [])
 
 
+def rereleasing(root: Path) -> list[str]:
+    """The tags of components whose config entry sets release-as to the version the manifest
+    already gives them: a version being released again, whose changelog section the release pull
+    request hasn't written yet. Only troupe-run 0.5.0, while #638's one-off repair holds (owner,
+    2026-12-04): its stale section was removed by hand, and release-as lapses this exemption when
+    the follow-up removes it (bundle-stale-pins design D5)."""
+    config = json.loads((root / CONFIG).read_text(encoding="utf-8"))
+    manifest = json.loads((root / MANIFEST).read_text(encoding="utf-8"))
+    return [
+        f"{entry['component']}-v{manifest[path]}"
+        for path, entry in config["packages"].items()
+        if "release-as" in entry and entry["release-as"] == manifest.get(path)
+    ]
+
+
+def published_but_rereleasing(root: Path) -> list[str]:
+    """good(root), with no release for the tags being released again, whose sections aren't read."""
+    skipped = rereleasing(root)
+    kept = [tag for tag in expected(root) if tag not in skipped]
+    return [line(tag, redated(release_notes.section(root, tag))) for tag in kept]
+
+
 def test_releases_built_from_this_repositorys_changelogs_pass() -> None:
-    assert release_notes.check(REPO, good(REPO)) == ([], [])
+    """Every section compares, apart from a version being released again, which is reported as
+    having no release and nothing else."""
+    assert release_notes.check(REPO, published_but_rereleasing(REPO)) == (rereleasing(REPO), [])
+
+
+def test_a_version_set_by_release_as_is_the_only_missing_section_let_through(
+    tmp_path: Path,
+) -> None:
+    root = write_root(tmp_path, changelogs={"example": f"# Changelog\n\n{OLDER}"})
+    config = json.loads((root / CONFIG).read_text(encoding="utf-8"))
+    config["packages"]["pkgs/example"]["release-as"] = "0.2.0"
+    (root / CONFIG).write_text(json.dumps(config), encoding="utf-8")
+    assert rereleasing(root) == ["example-v0.2.0"]
+    assert release_notes.check(root, published_but_rereleasing(root)) == (["example-v0.2.0"], [])
+
+
+@pytest.mark.parametrize("release_as", [None, "0.3.0"])
+def test_a_missing_section_without_a_matching_release_as_still_fails(
+    tmp_path: Path, release_as: str | None
+) -> None:
+    """The exemption hides nothing else: no release-as, or one for a later version, and the
+    missing 0.2.0 section is still unreadable."""
+    root = write_root(tmp_path, changelogs={"example": f"# Changelog\n\n{OLDER}"})
+    if release_as is not None:
+        config = json.loads((root / CONFIG).read_text(encoding="utf-8"))
+        config["packages"]["pkgs/example"]["release-as"] = release_as
+        (root / CONFIG).write_text(json.dumps(config), encoding="utf-8")
+    assert rereleasing(root) == []
+    with pytest.raises(UnreadableError, match=re.escape("has no section for 0.2.0")):
+        published_but_rereleasing(root)
 
 
 def test_notes_that_lost_their_warning_sign_name_the_release_line_and_replacements(

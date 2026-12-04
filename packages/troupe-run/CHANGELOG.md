@@ -1,16 +1,5 @@
 # Changelog
 
-## [0.5.0](https://github.com/troupe-run/troupe/compare/troupe-run-v0.4.0...troupe-run-v0.5.0) (2026-12-04)
-
-
-### ⚠ BREAKING CHANGES
-
-* Python 3.12 and 3.13 are no longer supported. Installing or syncing troupe on them is refused, naming the bound. uv tool install downloads a supported Python.
-
-### Features
-
-* support Python 3.14 and 3.15, the current release and one before ([ee03749](https://github.com/troupe-run/troupe/commit/ee037496e0d4a45f6ecb4489f2f42c7aa2edcb22)), closes [#593](https://github.com/troupe-run/troupe/issues/593)
-
 ## [0.4.0](https://github.com/troupe-run/troupe/compare/troupe-run-v0.3.0...troupe-run-v0.4.0) (2026-11-27)
 
 

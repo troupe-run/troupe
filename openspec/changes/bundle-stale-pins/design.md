@@ -122,6 +122,13 @@ case only:
   compare link, because release-please has no previous release to compare with. `bootstrap-sha` is read only while a
   release is missing, so it does nothing once the tag exists again.
 
+- `scripts/tests/unit/test_release_notes.py` compares every manifest version with its changelog section, and found
+  none for `troupe-run` 0.5.0 once the stale one was removed. The owner chose, on 2026-12-04, a narrow exemption in
+  that test alone. It skips only a component whose config entry sets `release-as` to its manifest version (a version
+  being released again, whose section the release pull request hasn't written yet), and expects it to be reported as
+  having no release. `release_notes.py` is unchanged, and a test shows a missing section with no `release-as`, or
+  with one for another version, still fails. The exemption lapses when the follow-up removes `release-as`.
+
 **The follow-up, after `troupe-run-v0.5.0` is released again:** a commit that removes `release-as` from both configs,
 and `bootstrap-sha`, as "Forcing a version" says. It's `chore`, touches no component, and releases nothing. Until then, `release-as` would
 hold every later bundle release at 0.5.0. Since the tag would then exist, release-please would skip the release, and
