@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0](https://github.com/troupe-run/troupe/compare/troupe-run-v0.5.0...troupe-run-v0.5.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **bundle:** troupe 0.5.0 and troupe-artifacts-local 0.2.0 and troupe-identity-local 0.2.0 and troupe-plugin-sdk 0.3.0 and troupe-runner-anthropic 0.3.0 and troupe-runner-claude-code 0.3.0 and troupe-runner-mistralrs 0.2.0 and troupe-runner-ollama 0.2.0 and troupe-runner-openai 0.2.0 and troupe-runner-scripted 0.3.0 and troupe-stage-local 0.3.0 and troupe-store-text 0.3.0 and troupe-vcs-files 0.3.0 and troupe-vcs-git 0.3.0 have breaking changes: see packages/troupe/CHANGELOG.md and packages/troupe-artifacts-local/CHANGELOG.md and packages/troupe-identity-local/CHANGELOG.md and packages/troupe-plugin-sdk/CHANGELOG.md and plugins/runner-anthropic/CHANGELOG.md and plugins/runner-claude-code/CHANGELOG.md and plugins/runner-mistralrs/CHANGELOG.md and plugins/runner-ollama/CHANGELOG.md and plugins/runner-openai/CHANGELOG.md and plugins/runner-scripted/CHANGELOG.md and packages/troupe-stage-local/CHANGELOG.md and packages/troupe-store-text/CHANGELOG.md and packages/troupe-vcs-files/CHANGELOG.md and packages/troupe-vcs-git/CHANGELOG.md.
+* Python 3.12 and 3.13 are no longer supported. Installing or syncing troupe on them is refused, naming the bound. uv tool install downloads a supported Python.
+
+### Features
+
+* **bundle:** ship 14 component releases ([398c310](https://github.com/troupe-run/troupe/commit/398c310a707046fa705ac57f6cec4db89f82d0c0))
+* support Python 3.14 and 3.15, the current release and one before ([ee03749](https://github.com/troupe-run/troupe/commit/ee037496e0d4a45f6ecb4489f2f42c7aa2edcb22)), closes [#593](https://github.com/troupe-run/troupe/issues/593)
+
 ## [0.4.0](https://github.com/troupe-run/troupe/compare/troupe-run-v0.3.0...troupe-run-v0.4.0) (2026-11-27)
 
 
