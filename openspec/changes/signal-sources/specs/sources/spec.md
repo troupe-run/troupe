@@ -30,11 +30,33 @@ troupe SHALL define one built-in source, `github`, with endpoint `https://api.gi
 
 ### Requirement: Theatre config overrides the built-in field by field
 A source in the theatre's config SHALL override only the fields it sets, `endpoint`, `credential.env` and
-`credential.login` each on its own, and each resolved value SHALL say whether it came from `default` or `theatre`.
+`credential.login` each on its own, and each resolved value SHALL say whether it came from `default`, `theatre` or
+`env`.
 
 #### Scenario: GitHub Enterprise's endpoint
 - **WHEN** config sets only `sources.github.endpoint=https://ghe.example.com/api/v3`
 - **THEN** the source `github` has that endpoint from `theatre`, and `GITHUB_TOKEN` and `gh` from `default`
+
+### Requirement: The person's environment overrides a source's values
+`TROUPE_SOURCE_<NAME>_ENDPOINT`, `TROUPE_SOURCE_<NAME>_CREDENTIAL_ENV` and `TROUPE_SOURCE_<NAME>_CREDENTIAL_LOGIN`,
+where `<NAME>` is the source's name in capitals with `-` as `_`, SHALL override that field of the theatre's config and
+the built-in, with source `env`. An unset or empty variable SHALL count as absent.
+
+#### Scenario: The endpoint from the environment
+- **WHEN** config sets `sources.github.endpoint` and `TROUPE_SOURCE_GITHUB_ENDPOINT` is `https://ghe.example/api/v3`
+- **THEN** the source `github` has that endpoint, with source `env`
+
+#### Scenario: Empty counts as unset
+- **WHEN** `TROUPE_SOURCE_GITHUB_ENDPOINT` is the empty string
+- **THEN** the source `github`'s endpoint is the built-in one, with source `default`
+
+### Requirement: A malformed source variable is an error
+A source variable that is set but isn't a value its field accepts SHALL be refused with `source.invalid-value`,
+naming the variable and what the field accepts, and never the value. It SHALL NOT fall through.
+
+#### Scenario: An endpoint that isn't a URL
+- **WHEN** `TROUPE_SOURCE_GITHUB_ENDPOINT` is `ghe.example.com` and troupe resolves the source `github`
+- **THEN** it is refused with `source.invalid-value`, naming the variable, and the error holds no part of the value
 
 ### Requirement: A source troupe doesn't know is refused
 Config SHALL refuse a source whose name isn't one troupe knows, naming the sources there are, and resolving one SHALL
