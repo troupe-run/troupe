@@ -283,25 +283,27 @@ class TextStore:
             order.repair()
             self._rebuilt.append(_repaired(order.path, repeats))
 
-    def _pending(self) -> tuple[list[str], list[str]]:
+    def _pending(self) -> tuple[OrderLog, list[str], list[str]]:
         order = self._load_local()
         gone = [event for event in order.ids if event not in self._events]
         waiting = [event for event in self._events if event not in order.positions]
-        return gone, waiting
+        return order, gone, waiting
 
     def ensure_ordered(self) -> OrderLog:
         """Give every visible event a notification id; rebuild the order if an ordered event has
-        gone. Takes the write lock only when there is something to write."""
-        gone, waiting = self._pending()
+        gone. Takes the write lock only when there is something to write. Returns the order as
+        checked, or as read under the lock: never read again after, when it can name events
+        another store recorded since (troupe-run/troupe#589)."""
+        order, gone, waiting = self._pending()
         if gone or waiting:
             with self._write_lock():
                 self.refresh()
                 self._order_locked()
-        return self._load_local()
+                return self._load_local()
+        return order
 
     def _order_locked(self) -> None:
-        order = self._load_local()
-        gone, waiting = self._pending()
+        order, gone, waiting = self._pending()
         if gone:
             order.rebuild(self._replay_order(list(self._events)))
             self._rebuilt.append(_rebuilt(order.path, len(gone)))
