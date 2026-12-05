@@ -36,6 +36,10 @@ It holds:
   after letting a running coverage.py save what it measured. Use it wherever a runner would call `os._exit`
   ([Cancel, end of input and shutdown](../../contributing/runners.md#cancel-end-of-input-and-shutdown)).
 
+- **Typed values** (`troupe_plugin_sdk.values`): the eight types flow inputs, tools' inputs and outputs, agents'
+  outputs and questions' answers take, read from a declaration, parsed from what's given, checked and recorded
+  ([Typed values](#typed-values)).
+
 [#58](https://github.com/troupe-run/troupe/issues/58) grows it into the full plugin SDK, with JSON-RPC framing and a
 server loop.
 
@@ -211,6 +215,47 @@ character, the direction and the model's own messages are the runner's to keep: 
 | `BYTES_PER_TOKEN` | 3 | The bytes taken to make a token, until the engine reports a count to calibrate from |
 | `COMPACT_AT_SHARE` | 0.85 | The share of a known window above which the runner compacts before its next request |
 | `COMPACT_TO_SHARE` | 0.5 | The share a compaction brings the conversation down to |
+
+## Typed values
+
+`troupe_plugin_sdk.values` is the one implementation of [`protocol/schemas/value.schema.json`](../../protocol/schemas/value.schema.json),
+so core and every plugin accept and refuse the same values. Standard library only.
+
+```python
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from troupe_plugin_sdk.values import Recording, parse, read_declaration
+
+sydney = ZoneInfo("Australia/Sydney")
+recording = Recording(now=datetime(2026, 12, 5, 10, tzinfo=sydney), zone=sydney)
+declaration = read_declaration({"type": "duration", "max": "2h"}, field="inputs.wait")
+value = parse(declaration, "1h30m", field="inputs.wait", recording=recording)
+assert value.to_data() == {"type": "duration", "value": 5400}
+```
+
+| Type | Given as | Declaration's fields |
+|---|---|---|
+| `text` | any text that isn't blank | none |
+| `number` | `12`, `-3`, `12.5`, or a JSON number; never a unit (`12 files`) | `precision` (0 is a whole number), `min`, `max`, `unit` (a label only) |
+| `duration` | `90s`, `10m`, `1h30m`, `2d`; recorded in seconds | `min`, `max`, as durations |
+| `date` | `2026-12-24`, with no zone | `min`, `max`: a date, or `today`, `today+Nd`, `today-Nd` |
+| `time` | `12:00` or `12:00:00`, recorded with a zone | `zone` (else the recording machine's), `min`, `max`. A window can't run past midnight: write an overnight one as a `datetime` window |
+| `datetime` | `2026-12-24T09:00+11:00`; without an offset, the recording machine's zone | `min`, `max`: a datetime, or today-relative (compared by date) |
+| `yes-no` | `yes` or `no`, nothing else | `consequences` (`yes`, `no`) |
+| `choice` | an option's exact label; a list of labels with `several`; `Other(text)` with `other: allowed` | `options` (two or more, each a `label` and a `consequence`), `several`, `other` |
+
+- **`Recording(now, zone)`** is the recording machine's clock and IANA zone. It decides what `today` means, places a
+  datetime given without an offset, and gives a time its zone. The SDK never reads the machine's clock or zone. A
+  local datetime that a clock change skips moves forward by the gap, and one it repeats is the first occurrence, as
+  RFC 5545 does.
+- **`check(declaration, value, ...)`** checks a value already typed, such as a recommendation, at the time of the
+  check. **`read_value(data, ...)`** reads a recorded value back.
+- **Refusals** are `DeclarationRefused` (a malformed declaration, which is never partly ignored) or `ValueRefused`.
+  Both are a `Refused`, carrying `field`, `value`, `problem` and `valid`, for each surface to word and give its own
+  error code.
+- **Zones need a zone database.** Windows has none of its own, so a plugin that reads zones there needs the `tzdata`
+  package. Without one, a zone is refused as not checkable, naming `tzdata`, never as unknown.
 
 ## Limits
 
