@@ -19,7 +19,9 @@ context: |
     Keep OS-specific behaviour (paths, file locking, atomic replace, processes and signals, daemon IPC, file
     watching) behind one named seam, and choose mechanisms that work on all three rather than adapting later.
   - Pure event sourcing and CQRS, configuration included. Events come first; files are projections.
-  - troupe's own state is text that git can merge (append-only, line-per-record). No SQLite or binary stores.
+  - troupe's own state is text that git can merge (append-only, line-per-record). No SQLite or binary stores. Any
+    setting that steers where or how state is stored (an environment variable, a library default) is documented,
+    including what happens when it changes over time or differs between machines that share the repo by push and pull.
   - Every event carries lineage: actor (human, agent, or explicit unknown, never null), via, time, reason, change id
     (the correlation ID that one command's events share, and that events recorded in reaction to them inherit), cause
     (the command, or the event it was recorded in reaction to), approvals. Fail when there is no identity.
@@ -37,6 +39,9 @@ context: |
   - Version control, storage and identity sources are adapters: git is one VCS adapter, a plain filesystem another.
   - Every limit (timeouts, sizes, costs, endpoints) is a named setting with its default in one place. Policy is
     authoritative: a lower level can tighten it, never loosen it.
+  - A setting that can come from several places takes the explicit runtime value first (an actor's setting that
+    troupe sends with each run counts as one), then the environment, then the built-in default. When a runtime value
+    overrides the environment, the run records it; it's never silent.
   - Nothing may rule out a hosted, multi-tenant deployment: address theatres by id rather than host path, and take
     identity from a provider rather than the OS directly.
 
@@ -65,6 +70,12 @@ context: |
   - Don't invent requirements. Before asking, research what you can reach; then ask with findings, options and a
     recommendation.
   - Surface design decisions in the proposal or design before code depends on them.
+  - A design that weakens a safety rule or invariant (cache correctness, stat before read, lineage) asks the owner
+    before any code relies on it. First look for a way that keeps the rule exactly, then ask with the options and a
+    recommendation. Writing "raised with the owner" in the design isn't asking.
+  - Pre-1.0 there are no old records to read. A field that should be required is required everywhere: what a
+    runner sends, what troupe records and what it reads back. No "absent: recorded before…" forms and no nullable
+    fields kept for older events.
   - Keep specs, code and tests in agreement; change all three together.
   - Every spec names the capability labels it belongs to, one or more, in the first line of its Purpose:
     ``Capability: `cap:stages`, `cap:vcs` ``. A new spec's delta puts the line at the top of its `## Purpose`, which
@@ -72,8 +83,10 @@ context: |
     troupe-run/infrastructure#152 first.
   - Every spec's Purpose, without its `Capability:` line, is recorded in troupe-run/infrastructure's
     `oob/troupe-spec-purposes.json`, and the descriptions of the labels it names are checked against it. A change
-    that adds or removes a spec, or edits a Purpose, updates the record in an infrastructure pull request merged
-    alongside it; otherwise infrastructure's drift job fails. Its `oob/README.md` says how.
+    that adds or removes a spec, or edits a Purpose, updates the record in an infrastructure pull request. The troupe
+    pull request merges first, then infrastructure's, which re-reads the Purposes from troupe's `main`; the drift job
+    is red in between, and that's accepted. Don't make the troupe pull request wait for the infrastructure one. Its
+    `oob/README.md` says how.
   - When a change fixes a tracked issue, comment on the issue with the change and close it.
   - Commit in small steps with messages that say why.
   - Before archiving, wait for Claude's review of the last push to complete (the required `claude review completed`

@@ -335,6 +335,58 @@ gh release edit <tag> -R troupe-run/troupe --notes-file notes.md
 The heading then carries the changelog's date, which the check allows. Re-run the failed `release-notes` job, or
 let the next push run it.
 
+## After the release pull requests merge
+
+- **Hold other merges until the bundle has released.** From the moment the components' release pull request merges
+  until the bundle's release pull request merges, every push to `main` rebuilds the open release or pinning pull
+  request and starts its checks again. Keep other troupe pull requests out of the queue meanwhile (the `hold` label
+  keeps auto-merge from queuing one), and don't approve an infrastructure apply that delivers into troupe's `main`.
+- **Sweep the board afterwards.** A release pull request's body copies each commit's `closes #n` (troupe#637 closes
+  #593), so the board moves those already closed issues' cards back to In Progress. Set them back to Done.
+- **A cancelled macOS leg is a re-run.** A leg cancelled with "not acquired by Runner of type hosted" ran no test. If
+  `main` hasn't moved, `gh run rerun <id> --failed` (infrastructure's development-workflow.md, "A job that never got
+  a runner").
+- **Check the pins before the bundle's release pull request merges.** Each pin must equal its component's version in
+  the manifest. The bundle gate enforces it (#638); look anyway.
+
+## Changing release tooling
+
+- **A release pull request must pass every check unedited.** Only the release App commits to `release-please--*`,
+  and the release pull request runs the full check because it changes `CHANGELOG.md` and `pyproject.toml` files. A
+  check over files release-please writes ("fail until someone updates X") deadlocks it when X can only be fixed on
+  `main` after the release. Design such a check to pass in the release pull request's state, with a follow-up issue
+  for the edit afterwards (#366, #368). The merge queue's `merge_group` run has no head ref, so an exemption by
+  branch name doesn't work there either.
+- **Test in the next repository state.** The workspace tests copy the real files, so a test can pass today and break
+  once the repository moves on. When changing `scripts/release_config.py`, `scripts/pin_bundle.py` or
+  `scripts/bundle.py`, also run `uv run pytest scripts/tests/workspace/ scripts/tests/unit/test_release_workflow.py`
+  with the real files edited into the state after the next release or pin (a member at 0.1.0, its bundle dependency
+  pinned, its exclusion removed), then restore them. Copy them aside first; never `git stash`. Name the simulated
+  state in the pull request's verification section (#271).
+- **A dry run needs the owner's token.** `release-please --dry-run` needs `gh auth token`, which the guard refuses
+  (`owner-only`). Validate `release-please-config.json` against the `$schema` it names, and run release-please's
+  updater code locally on the file it rewrites. Then give the owner the dry run, which can test an unmerged config
+  from the pushed branch, and takes about 3 minutes:
+  `npx release-please@17.6.0 release-pr --dry-run --token "$(gh auth token)" --repo-url troupe-run/troupe --target-branch <branch> --config-file release-please-config.json --manifest-file .release-please-manifest.json`.
+  Its `json` extra-file updater writes compact JSON (`{"version":"0.1.0"}` and a newline), so start such a file in
+  that form.
+- **Checking release notes.** Install `release-please@17.6.0` in a scratch directory and run
+  `PullRequestBody.parse`, `toString`, then `parse` again (from `build/src/util/pull-request-body`) on the release
+  pull request's body. Compare each parsed note with the branch's new CHANGELOG section, and after the release with
+  `gh release view --json body`. Expect a component for each path with a `feat`, `fix`, `perf`, `revert` or `!`
+  commit since its manifest tag.
+- **Probing release-please in a throwaway repository** (`troupe-run/infra-probe-*`):
+  - Create it with `--private`, though development-workflow.md shows `--public`: Claude Code's auto mode has refused
+    a new public repository. Ask the owner, and delete it when done.
+  - The org stops `GITHUB_TOKEN` opening pull requests, so the probe's workflow pushes `release-please--branches--main`
+    and fails at "create a pull request". The owner opens each release pull request by running the CLI with their
+    token (the guard refuses it from an agent):
+    `npx -y release-please@17.6.0 release-pr --token "$(gh auth token)" --repo-url troupe-run/<probe> --config-file release-please-config.json --manifest-file .release-please-manifest.json`.
+  - Merges, tags and pushes in the probe are the agent's. Write the probe's name out (`-R troupe-run/infra-probe-x`):
+    with a variable, the guard judges it as a live repository.
+  - Mirror troupe's `uv.lock` extra-files in the probe's config, or each release leaves the lock stale and
+    `uv sync --locked` fails for an unrelated reason.
+
 ## When something goes wrong
 
 - **A wrong version or changelog in an open release pull request:** don't edit the pull request. release-please

@@ -80,6 +80,12 @@ size: FAIL openspec/specs/runs/spec.md is 47,411 bytes, within the limit of 49,1
 Adding an entry is a decision for the owner, with a split issue to go with it. To run the gate on its own:
 `uv run scripts/quality_gates.py size`.
 
+**Archiving can push a spec over the limit.** `openspec archive` applies a change's deltas to `openspec/specs/`, and
+the archive commit stages only `openspec/**`, which `scripts/check-paths.toml` skips, size gate included. The failure
+then shows at the next code commit or on CI. After archiving, run the gate on its own before committing. For a large
+delta, estimate the main spec's size when proposing, and raise a split into a new capability early, since a new spec
+needs its Purpose recorded in infrastructure's `oob/troupe-spec-purposes.json` (`openspec/config.yaml` says how).
+
 ## Coverage
 
 Coverage is never measured locally, not even on request. CI's coverage leg (Linux, Python 3.15) sets
@@ -211,6 +217,10 @@ edited on each push, listing the mutants that survive on changed lines and the r
 - **Answer a survivor** with a test that fails for it, or exempt the line with `# pragma: no mutate` and a reason.
 - **No comment** when the pull request changed nothing under the packages above and has no comment from an earlier
   push, or when it comes from a fork.
+- **A pull request that changes only tests gets no useful report**: the run mutates only the source the pull request
+  changes, so its comment says no file it mutation tests changed. Don't cite that comment as evidence. Put the scores
+  of a local run (below) in the pull request's description, with each surviving mutant's reason, as #522 did; the next
+  scheduled run on `main` confirms them after the merge.
 
 ### Weekly
 
@@ -227,6 +237,24 @@ page once it has.
 **Baselines only move up, by hand.** A module's baseline goes in `quality-gates.toml`, under
 `[mutation.baselines."<module>"]`. troupe has none yet. The run never writes one: its summary, and each module's
 issue, give the entries to raise, and you raise them in an ordinary pull request.
+
+### On your own machine
+
+A mutant can do anything the code it mutates can: one that sends `kill(-1)` ends every process of your login, and one
+that runs away with memory takes the machine with it. CI contains its runs for that reason. A local run is allowed
+(owner, 2026-12-05) only within these limits:
+
+- **Unit tests only** (`tests/unit/`, with the kinds check on), so no test starts a process. Never with the
+  integration tests, and never the full suite.
+- **One module at a time**, the one you're working on, with at most `max_children` children (`scripts/mutation.json`).
+- **Holding the full-check slot**, when several worktrees share the machine (CLAUDE.md, "Several worktrees at once").
+- **Code that sends signals or manages processes** (`os.kill`, `killpg`, `signal`, `subprocess`) runs in a container,
+  never on your machine.
+
+Run it in a throwaway clone, with any uncommitted tests copied in. On macOS, `mutant_memory_mb` in
+`scripts/mutation.json`, applied with `RLIMIT_AS`, raises `ValueError`, so every mutant's tests fail and count as
+caught, and the score means nothing. Set it to `null` in the clone's copy only, never in the repository, and watch
+memory while it runs, since nothing then caps a mutant. CI's report stays the judge.
 
 ## A delivery from infrastructure
 
