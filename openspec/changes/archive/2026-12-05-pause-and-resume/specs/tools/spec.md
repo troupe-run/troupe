@@ -135,3 +135,16 @@ and SHALL record nothing.
 #### Scenario: Rehearsing a flow with a wait
 - **WHEN** a person rehearses the flow writer, wait 10m, reviewer
 - **THEN** it shows step 2 as `wait` with `for` 10m, and nothing is recorded
+
+### Requirement: A run's start names an actor or a tool
+A run's start SHALL name exactly one of an actor, with its runner, stage, effect check, direction and workspace, or a
+tool, with its inputs as typed values. A start naming both, or neither, SHALL NOT validate.
+
+#### Scenario: A tool's run's start
+- **WHEN** a flow's wait step starts
+- **THEN** its run's start names the tool `wait` and its input `for` as a duration, its step and the config version,
+  and no actor, runner, stage or workspace
+
+#### Scenario: A start naming both
+- **WHEN** a run's start payload names an actor and a tool
+- **THEN** it doesn't validate against the run's start schema
