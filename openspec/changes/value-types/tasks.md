@@ -46,9 +46,10 @@
 
 ## 6. Integration
 
-- [ ] 6.1 `uv run scripts/check.py` passes in full, including mypy `--strict`, the import contracts and the SDK's
-  no-dependencies check. Run `mypy --platform win32` on the new module and its tests.
-- [ ] 6.2 `openspec validate value-types --strict` passes.
+- [x] 6.1 `uv run scripts/check.py` passes in full, including mypy `--strict`, the import contracts and the SDK's
+  no-dependencies check, and the package's schema copy (`scripts/package_schemas.py`). Run `mypy --platform win32` on
+  the new module and its tests.
+- [x] 6.2 `openspec validate value-types --strict` passes.
 
 ## Workflow follow-up
 
