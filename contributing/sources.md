@@ -5,7 +5,7 @@ reached this transition yet? troupe's first is the GitHub source ([`plugins/sour
 for pull requests. `wait-for` ([#657](https://github.com/troupe-run/troupe/issues/657)) is what will ask it, from a
 flow. This page is the contract a source speaks, how troupe runs one, and how to build one. The decisions behind it
 are [#641](https://github.com/troupe-run/troupe/issues/641)'s scoping questions 11 and 12, and the design is
-`openspec/changes/signal-sources/design.md` (in `openspec/changes/archive/` once it has merged).
+[signal-sources' design](../openspec/changes/archive/2026-12-05-signal-sources/design.md).
 
 ## The contract
 

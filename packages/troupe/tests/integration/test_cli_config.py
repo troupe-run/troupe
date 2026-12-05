@@ -869,8 +869,8 @@ def test_a_rehearsed_config_mv_records_nothing_and_exits_would_change(repo: Repo
     assert (repo.path / ".troupe" / "actors" / "tester.yaml").is_file()
 
 
-# Requirement: Config's kinds are actors and runtimes (spec: config, "A source's endpoint"); spec:
-# sources
+# Requirement: Theatre config overrides the built-in field by field (spec: sources, "Setting a
+# source's endpoint"); spec: config, "Config's kinds are actors and runtimes"
 
 
 def test_setting_a_sources_endpoint_records_one_change_and_writes_its_file(repo: Repo) -> None:
