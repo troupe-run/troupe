@@ -46,13 +46,14 @@ would still read one outcome, which is the bug.
 
 ### D2. Ends are read from the run's own heads
 
-For each head of the run's stream (`store.heads`), the records it descends from (following `parents` within the
-stream) are folded alone; that fold's changes state is the end's state, and the head record gives `at`, `branch`
-and `file`. The run's own stream is what forked, so its heads are the authority. The performance's chain lines
-(`chain_lines`) are not used: they are cut at the performance's first join, and a run's fork is the run's.
+For each head of the run's stream (a record in `store.history` that no other record of the stream names as a parent),
+the records it descends from (following `parents` within the stream) are folded alone; that fold's changes state is the
+end's state, and the head record gives `at`, `branch` and `file` (`queries.run_ends`). The run's own stream is what
+forked, so its heads are the authority. The performance's chain lines (`chain_lines`) are not used: they are cut at the
+performance's first join, and a run's fork is the run's.
 
-The projection itself stays a pure fold. `queries.read_runs` and logs' single-run read attach the ends for every
-stream `store.forks()` names, so status, logs and diff, and the flow decider's reads, all see one shape.
+The projection itself stays a pure fold. `queries.read_runs` and logs' single-run read attach the ends for every stream
+`store.forks()` names (`queries.with_forks`), so status, logs and diff, and the flow decider's reads, all see one shape.
 
 ### D3. Status gives `run.forked`
 
@@ -76,7 +77,7 @@ diff stays allowed: it shows the captured work, which is the same on every branc
 
 `store.load` of a forked stream raises `events.stream-forked` with the store's fix ("Settle the fork: record a
 settling event..."), which is no command a person has. Run streams are loaded in `handling.plan_for`, `handling.record`
-and the perform's end (`recording.Effects._end`). A helper beside `load_performance`, `load_run`, catches that
+and the perform's end (`recording._Recorder._end`). A helper beside `load_performance`, `load_run`, catches that
 error and raises the same code with a problem that names the run and says its own history forked across merged
 branches, and a fix that says nothing else is affected and troupe records nothing more on it. Those three sites load
 through it. Today the decider refuses first, so this is defence in depth, tested at the store layer.
