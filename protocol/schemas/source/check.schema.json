@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/source/check.schema.json",
+  "title": "source/check",
+  "description": "Asks whether a subject has reached a transition, such as whether pull request 12 in owner/name has merged. The answer is the event, or not yet, with the state the source saw either way.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["jsonrpc", "id", "method", "params"],
+  "properties": {
+    "jsonrpc": {"$ref": "jsonrpc.schema.json#/$defs/jsonrpc"},
+    "id": {"$ref": "jsonrpc.schema.json#/$defs/id"},
+    "method": {"const": "source/check"},
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subject", "transition"],
+      "properties": {
+        "subject": {"$ref": "shapes.schema.json#/$defs/subject"},
+        "transition": {"$ref": "shapes.schema.json#/$defs/transition"},
+        "last": {
+          "description": "The state the source reported in its previous answer about the same subject, so it can tell a transition that happened and was undone since. Absent: this is the first check.",
+          "$ref": "shapes.schema.json#/$defs/state"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "result": {
+      "title": "source/check result",
+      "description": "reached, with the event, or not-yet. Either way, the subject as the source resolved it and the state it saw.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["outcome", "subject", "state", "event"],
+          "properties": {
+            "outcome": {"const": "reached"},
+            "subject": {"$ref": "shapes.schema.json#/$defs/resolvedSubject"},
+            "state": {"$ref": "shapes.schema.json#/$defs/state"},
+            "event": {"$ref": "shapes.schema.json#/$defs/event"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["outcome", "subject", "state"],
+          "properties": {
+            "outcome": {"const": "not-yet"},
+            "subject": {"$ref": "shapes.schema.json#/$defs/resolvedSubject"},
+            "state": {"$ref": "shapes.schema.json#/$defs/state"}
+          }
+        }
+      ]
+    }
+  }
+}
