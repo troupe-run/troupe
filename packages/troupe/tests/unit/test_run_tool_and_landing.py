@@ -1,7 +1,7 @@
 """A tool's run, its pause and its resume, and a run approved to keep at the flow's end (spec:
-runs, "A run's start names an actor or a tool", "A paused run records its pause and its resume",
-"A run approved to keep at the end is settled at the landing"; pause-and-resume design D4, D6,
-D13). The aggregate is the backstop behind the decider."""
+tools, "A run's start names an actor or a tool"; pauses, "A paused run records its pause and its
+resume"; flows, "A run approved to keep at the end is settled at the landing"; pause-and-resume
+design D4, D6, D13). The aggregate is the backstop behind the decider."""
 
 from collections.abc import Callable
 from uuid import uuid4
