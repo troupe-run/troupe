@@ -44,9 +44,9 @@
 
 ## 5. Docs and checks
 
-- [ ] 5.1 contributing/event-store.md (how a forked run reads), contributing/runs.md (`run.forked`, the `forked`
+- [x] 5.1 contributing/event-store.md (how a forked run reads), contributing/runs.md (`run.forked`, the `forked`
   state), docs/the-company/flows.md (the state, for people). Verify: `uv run scripts/check.py` passes its docs checks.
-- [ ] 5.2 The split tests (`test_flows_home*.py`, `test_flows_matrix*.py`, `test_flow_one_line_property.py`,
+- [x] 5.2 The split tests (`test_flows_home*.py`, `test_flows_matrix*.py`, `test_flow_one_line_property.py`,
   `test_flow_decider_unit.py`) pass unchanged, and `uv run scripts/check.py` passes in full.
 
 ## Workflow follow-up
