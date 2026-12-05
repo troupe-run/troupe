@@ -67,12 +67,30 @@ tool, with its inputs as typed values. A start naming both, or neither, SHALL NO
 
 ### Requirement: A paused run records its pause and its resume
 A run SHALL record at most one pause, before its end, and a resume only after its pause, before its end. A tool's run
-that paused SHALL be ended only after its resume. Any other order SHALL be refused as out of sequence.
+that paused SHALL be ended only after its resume, or `cancelled` when its performance is discarded. Any other order
+SHALL be refused as out of sequence.
 
 #### Scenario: A resume with no pause
 - **WHEN** troupe would record a resume on a run that never paused
 - **THEN** it is refused with `run.out-of-sequence`, and nothing is recorded
 
 #### Scenario: Ending a run still paused
-- **WHEN** troupe would record the end of a tool's run that paused and wasn't resumed
+- **WHEN** troupe would record a `succeeded` end of a tool's run that paused and wasn't resumed
 - **THEN** it is refused with `run.out-of-sequence`, and nothing is recorded
+
+#### Scenario: Cancelling a paused run
+- **WHEN** a paused performance is discarded
+- **THEN** its paused run's end is recorded `cancelled`, with no resume
+
+### Requirement: A run approved to keep at the end is settled at the landing
+A run whose changes were approved to be kept at the flow's end SHALL NOT be settled by that approval: it SHALL then
+record its landing, an acceptance, or a pass and cue followed by an acceptance or a rejection, or a discard of the
+performance's work. A run approved to go on SHALL stay as settled as today.
+
+#### Scenario: A pass after an approval to keep at the end
+- **WHEN** writer's run was approved to keep at the end, and the work conflicts at the landing
+- **THEN** writer's run records the gate's pass to `director` and a cue, after its approval
+
+#### Scenario: A pass after an approval to go on
+- **WHEN** troupe would record a pass on a run approved to go on to the next step
+- **THEN** it is refused with `run.out-of-sequence`

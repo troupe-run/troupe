@@ -120,6 +120,42 @@ its commands.
 - **WHEN** a wait step of a three-step flow ends
 - **THEN** step 3 starts on the work so far, and no gate is recorded for the wait
 
+### Requirement: Before the last step, approving lets the work go on
+At every step before the last with changes, approving SHALL record `Run.ChangesApproved` on the step's run, carrying
+the approval, and the next step SHALL start. troupe SHALL approve such a gate when the step's changes apply to the
+performance's work so far. A step that changes nothing SHALL reach no gate, and the next step SHALL start. The last
+step here is the flow's last actor step: a tool step has no gate.
+
+#### Scenario: troupe lets a step through
+- **WHEN** step 1 of 2 succeeds with changes and its approvers are the default
+- **THEN** step 1's run records `Run.ChangesApproved` with troupe's approval in role `troupe`, and step 2 starts
+
+#### Scenario: A person first, mid-flow
+- **WHEN** step 1 of 2 succeeds with changes and its approvers are `[director]`
+- **THEN** a cue is raised for `director`, step 2 doesn't start, `perform` exits 4, and the performance has no end
+
+#### Scenario: A gate before a tool step
+- **WHEN** step 1 of writer, wait 10m, reviewer succeeds with changes and its approvers are `[director]`
+- **THEN** a cue is raised for `director` at writer's end, and the wait doesn't start until it's approved
+
+### Requirement: The last step's gate lands the whole flow
+The flow's last actor step's gate SHALL be passed whenever the performance has changes, even if that step had none.
+Keeping the work SHALL apply the performance's whole diff to the person's files, all or nothing, recorded as
+`Run.ChangesAccepted` on that step's run, and a conflict SHALL pass to `director` as a single run's gate does. When
+tool steps follow it, the work SHALL be kept when the flow ends.
+
+#### Scenario: A flow landing
+- **WHEN** writer and reviewer both change files and troupe keeps the work at reviewer's gate
+- **THEN** the theatre's files hold both steps' changes, and the performance ends `completed`
+
+#### Scenario: A last step with no changes
+- **WHEN** writer changes `src/a.txt` and the last step, tester, changes nothing
+- **THEN** tester's gate is passed with the performance's diff, and `src/a.txt` lands
+
+#### Scenario: A landing after a wait
+- **WHEN** writer changes `src/a.txt` in the flow writer, wait 1h, and the wait is resumed once due
+- **THEN** `src/a.txt` lands when the wait ends, recorded as `Run.ChangesAccepted` on writer's run
+
 ## ADDED Requirements
 
 ### Requirement: Only a flow's actor steps are checked as actors
@@ -130,11 +166,46 @@ step SHALL be checked against its tool's declaration instead (spec: tools).
 - **WHEN** a person sets a flow whose only step is `{tool: wait, with: {for: 1h}}`
 - **THEN** config holds the flow
 
-### Requirement: A flow with actor steps ends with one
-A flow's work lands at its last actor step's gate, so a flow that has an actor step SHALL end with one: a tool step
-after its last actor step SHALL be refused, naming the flow and the step. A flow of tool steps alone has no work and
-no gate.
+### Requirement: A tool step passes the work before it on
+A tool step SHALL change no files and SHALL reach no gate. The step after it SHALL be built on the performance's work
+so far, as it was before the tool step, and the work SHALL be held by the step that last had it.
 
-#### Scenario: A wait after the last actor
-- **WHEN** a person sets the flow writer, wait 10m
-- **THEN** it is refused, naming step 2 and that a tool step can't come after the flow's last actor step
+#### Scenario: Building on the work across a wait
+- **WHEN** writer changes `src/a.txt`, a wait ends, and reviewer starts
+- **THEN** reviewer's worktree holds writer's change to `src/a.txt`
+
+### Requirement: A step's gate is part of the step
+Every step's gate, its approvers and any cue they raise, SHALL happen at the step's end, before the next step starts,
+whether the next step is an actor's or a tool's.
+
+#### Scenario: Approving before a wait starts
+- **WHEN** writer's approvers are `[director]` in the flow writer, wait-until Monday 09:00, performed on Friday
+- **THEN** director's cue is raised on Friday at writer's end, and the wait starts only once it's approved
+
+### Requirement: Approving the last actor step before tool steps keeps its work at the end
+When tool steps follow the flow's last actor step, approving its gate SHALL record `Run.ChangesApproved` marked as
+kept at the end, carrying the approval, and the tool steps SHALL start. The person's files SHALL NOT change until the
+flow's last step ends; then troupe SHALL apply the work as the landing, without asking again.
+
+#### Scenario: troupe's check before a wait
+- **WHEN** writer, the last actor step before a wait, ends with changes that apply cleanly, with the default approvers
+- **THEN** writer's run records `Run.ChangesApproved` kept at the end, by troupe, the wait pauses, and the files are
+  unchanged
+
+#### Scenario: A person approves on Friday
+- **WHEN** director approves writer's cue on Friday before a wait until Monday, and the wait is resumed on Monday
+- **THEN** writer's work lands on Monday without a second cue, and the performance ends `completed`
+
+### Requirement: The landing checks the work again at the flow's end
+At the flow's end, troupe SHALL check the work still applies to the person's files. If it doesn't, the gate SHALL pass
+to `director`, recorded with its files on the landing step's run, with a cue there: approving keeps it as a conflict's
+pass does today, and rejecting ends the performance `rejected` with nothing landed.
+
+#### Scenario: Main moved over the weekend
+- **WHEN** writer's work was approved on Friday, the person's files changed `src/a.txt` since, and the wait ends on
+  Monday
+- **THEN** the gate passes to `director` naming `src/a.txt`, a cue is raised on writer's run, and resume exits 4
+
+#### Scenario: Waiting at the landing
+- **WHEN** a flow waits at its landing's cue and a person runs `troupe approve <performance>`
+- **THEN** the work is kept and the performance ends `completed`
