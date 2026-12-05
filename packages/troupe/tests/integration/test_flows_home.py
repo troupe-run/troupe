@@ -189,3 +189,69 @@ def test_discarding_a_split_performance_settles_every_run_its_branches_left(repo
     assert [_states(repo, perf)[run] for run in left] == ["discarded", "discarded"]
     assert not any(worktree_path(repo.path, run).exists() for run in left)
     assert _refused(repo, "discard", perf).code == "performance.split"
+
+
+def _forked_run(repo: Repo) -> tuple[str, str]:
+    """A one-step flow's run waiting at its gate, approved on one branch and rejected on another,
+    then merged: the run's own stream forks, not only its performance (#572)."""
+    made = Harness(repo)
+    actor(made, "solo", INIT, write("src/solo.txt", "solo\n"), OK)
+    flow(made, "one", [{"actor": "solo", "approvers": ["director"]}])
+    waiting = run_flow(made, "one")
+    assert waiting.changes is not None
+    assert waiting.changes.state == "waiting"
+    perf, run = waiting.performance_id, waiting.run_id
+    _on_two_branches(repo, perf, _approve(repo), _reject(repo))
+    assert UUID(run) in git_service(repo).forks()
+    return perf, run
+
+
+def _ends_said(changes: dict[str, Any]) -> list[tuple[str, str | None]]:
+    return sorted((end["state"], end.get("branch")) for end in changes.get("ends", []))
+
+
+def test_a_run_settled_differently_on_two_branches_reads_forked_with_every_end(
+    repo: Repo,
+) -> None:
+    perf, run = _forked_run(repo)
+    branch = repo.git("branch", "--show-current").strip()
+    status = Harness(repo).status()
+    [summary] = [r for r in status.runs if r.run_id == run]
+    read = summary.to_data()["changes"]
+    # Neither branch's settle is the run's: it holds both (troupe never picks a winner).
+    assert read["state"] == "forked"
+    assert _ends_said(read) == [("accepted", branch), ("rejected", "other")]
+    assert all(end["file"].startswith(".troupe/events/") for end in read["ends"])
+    assert "settledAt" not in read
+    [notice] = [n for n in status.notices if n.code == "run.forked"]
+    assert run in notice.problem
+    assert f"accepted on {branch}" in notice.problem
+    assert "rejected on other" in notice.problem
+    assert "settling event" not in notice.fix
+    assert notice.details is not None
+    assert notice.details["performance"] == perf
+    # Logs and diff read it alike.
+    logged = Harness(repo).logs(run=run[:8]).run.to_data()["changes"]
+    assert logged["state"] == "forked"
+    assert _ends_said(logged) == _ends_said(read)
+    shown = settle(Harness(repo), changes.diff, m.DiffRequest.from_data({"run": run}))
+    assert shown.changes.to_data()["state"] == "forked"
+    assert "src/solo.txt" in shown.patch
+
+
+@pytest.mark.parametrize("command", ["approve", "reject", "accept", "discard"])
+@pytest.mark.parametrize("names", ["run", "performance"])
+def test_every_settling_command_naming_a_forked_run_is_refused_and_records_nothing(
+    repo: Repo, command: str, names: str
+) -> None:
+    perf, run = _forked_run(repo)
+    before = len(git_service(repo).history(UUID(run)))
+    handler, request = HANDLERS[command]
+    data: dict[str, Any] = {"run": run if names == "run" else perf}
+    if command == "reject":
+        data["reason"] = "no"
+    with pytest.raises(TroupeError) as refused:
+        settle(Harness(repo), handler, request.from_data(data))
+    assert refused.value.code == "performance.split"
+    assert "settling event" not in f"{refused.value.problem} {refused.value.fix}"
+    assert len(git_service(repo).history(UUID(run))) == before

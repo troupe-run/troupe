@@ -29,6 +29,8 @@ CODES: dict[str, str] = {
     "run.scratch-not-removed": "A run's scratch directory couldn't be removed when it ended.",
     "performance.split": "A performance's history isn't one line: branches that each carried "
     "it on were merged, and troupe picks none of what they left.",
+    "run.forked": "A run's own history forked: branches that each settled it differently were "
+    "merged, and troupe picks none of its ends.",
     # Warming a runner's engine (in-process-runner design D4). contributing/runners.md lists them.
     "runner.warming-up": "A runner's engine is being prepared outside any run, which can take a "
     "while.",

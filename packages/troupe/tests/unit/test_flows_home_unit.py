@@ -12,7 +12,10 @@ from uuid import UUID
 import pytest
 
 from flowstates import COMMANDS, Built, F, S, T, built, not_home, split
+from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
+from troupe.core.events.decider import Emit
+from troupe.core.runs import handling, queries
 
 THREE_FIRST_WAITS: list[object] = [3, T, F, F, S, "work", F]
 """writer, a person first, waits at step 1; reviewer and tester after it."""
@@ -168,3 +171,87 @@ def test_a_split_discard_settles_work_one_branch_let_go_on_and_never_landed(
     assert sorted(each.run for each in discarded.discarded or []) == sorted(step_2)
     assert [run_states(state)[run] for run in step_2] == ["discarded", "discarded"]
     assert sorted(removed(state)) == sorted(step_2)
+
+
+def test_recording_on_a_forked_run_refuses_in_troupes_words_naming_the_run(
+    tmp_path: Path,
+) -> None:
+    # Defence in depth: no decision lets a record on a forked run through, but if one did, the
+    # store's fix (record a settling event) would reach a person (#572, design D5).
+    state = split(tmp_path, "split", THREE_FIRST_TWO_WAIT, REJECT, [*APPROVE, S, "work", F])
+    step_1 = state.runs()[0]
+    store = state.store()
+    assert UUID(step_1) in store.forks()
+    emit = Emit(UUID(step_1), "discard_changes", {"whole": False, "unanswered": False})
+    with pytest.raises(TroupeError) as caught:
+        handling.plan_for(store, [emit], lambda _: state.performance)
+    assert caught.value.code == "events.stream-forked"
+    assert step_1 in caught.value.problem
+    assert "settling event" not in f"{caught.value.problem} {caught.value.fix}"
+    with pytest.raises(TroupeError) as loaded:
+        queries.load_run(store, step_1)
+    assert loaded.value.fix == caught.value.fix
+
+
+def _forked_step_1(tmp_path: Path) -> Built:
+    """Rejected at step 1 on one branch; approved on the other, where step 2 waits: step 1's
+    own stream forked."""
+    return split(tmp_path, "split", THREE_FIRST_TWO_WAIT, REJECT, [*APPROVE, S, "work", F])
+
+
+def test_a_forked_runs_notice_names_every_end_and_gives_its_performances_fix(
+    tmp_path: Path,
+) -> None:
+    # Its notice says each end, and what the performance's notice says can still be done (#572,
+    # merge-fork-winner design D3).
+    state = _forked_step_1(tmp_path)
+    step_1 = state.runs()[0]
+    status = state.status()
+    [notice] = [n for n in status.notices if n.code == "run.forked"]
+    [split_notice] = [n for n in status.notices if n.code == "performance.split"]
+    assert state.summary().settle == ["discard"]
+    assert notice.fix == m.split_fix(state.performance[:8], False, ["discard"])
+    assert notice.fix == split_notice.fix
+    start = f"Run {step_1}'s own history forked across branches whose histories were merged: "
+    assert notice.problem.startswith(start)
+    said = notice.problem.removeprefix(start).removesuffix(". troupe picks none of them.")
+    assert sorted(said.split("; ")) == ["approved on one", "rejected on one"]
+    assert notice.details is not None
+    assert notice.details["performance"] == state.performance
+    ends = notice.details["ends"]
+    assert isinstance(ends, list)
+    assert sorted(end["state"] for end in ends) == ["approved", "rejected"]
+
+
+def test_a_forked_runs_notice_without_its_performance_says_nothing_more_can_be_done(
+    tmp_path: Path,
+) -> None:
+    state = _forked_step_1(tmp_path)
+    [run] = [r for r in state.status().runs if r.run_id == state.runs()[0]]
+    notice = queries.forked_notice(run, None)
+    assert (
+        notice.fix == "Nothing more can be done with it: your files hold whatever your merge kept."
+    )
+    m.NoticeData.of(notice)  # its details are the protocol's
+
+
+def test_recording_on_a_split_performances_stream_says_its_split_not_that_its_start_differs(
+    tmp_path: Path,
+) -> None:
+    # Its stream forked because branches ended it differently (review of #666).
+    state = split(
+        tmp_path,
+        "split",
+        THREE_FIRST_WAITS,
+        REJECT,
+        [*APPROVE, S, "work", F, F, S, "work", "keep", F],
+    )
+    store = state.store()
+    assert UUID(state.performance) in store.forks()
+    emit = Emit(UUID(state.performance), "end", {"outcome": "rejected"})
+    with pytest.raises(TroupeError) as caught:
+        handling.plan_for(store, [emit], lambda _: state.performance)
+    assert caught.value.code == "events.stream-forked"
+    assert caught.value.problem.startswith(f"Performance {state.performance} is split")
+    assert "its start" not in caught.value.problem
+    assert "settling event" not in f"{caught.value.problem} {caught.value.fix}"

@@ -200,6 +200,37 @@ def test_settled_changes_say_when_and_shared_changes_are_named_by_kind() -> None
     ]
 
 
+def test_forked_changes_list_every_end_with_its_branch_and_no_settle_time() -> None:
+    # A run whose own history forked across merged branches: none of its ends is picked (#572).
+    changes = {
+        "state": "forked",
+        "diff": DIFF,
+        "added": 1,
+        "modified": 0,
+        "deleted": 0,
+        "leftOut": 0,
+        "ends": [
+            {
+                "state": "accepted",
+                "at": "2026-11-21T10:00:00.000Z",
+                "branch": "main",
+                "file": ".troupe/events/a.jsonl",
+            },
+            {
+                "state": "rejected",
+                "at": "2026-11-21T10:05:00.000Z",
+                "file": ".troupe/events/b.jsonl",
+            },
+        ],
+    }
+    assert _changes_lines(changes) == [
+        "  changes: forked (1 added, 0 modified, 0 deleted)",
+        "    accepted on main at 2026-11-21T10:00:00.000Z (.troupe/events/a.jsonl)",
+        "    rejected on one branch at 2026-11-21T10:05:00.000Z (.troupe/events/b.jsonl)",
+        f"  diff: {DIFF}",
+    ]
+
+
 def test_changes_that_could_not_be_captured_name_the_error() -> None:
     changes = {
         "state": "uncaptured",

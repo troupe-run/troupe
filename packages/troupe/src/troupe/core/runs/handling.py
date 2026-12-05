@@ -45,6 +45,7 @@ from troupe.core.runs.projections import RunView
 from troupe.core.runs.queries import (
     _went_on_here,
     claim_performance,
+    load_stream,
     performance_driven,
     performance_running,
     performance_runs,
@@ -315,7 +316,7 @@ def plan_for(
     for emit in emits:
         key = (emit.stream, chain(emit))
         if key not in entries:
-            aggregate = store.load(emit.stream)
+            aggregate = load_stream(store, emit.stream)
             if aggregate is None:
                 raise TypeError(f"stream {emit.stream} holds nothing to record on")
             entries[key] = (emit.stream, aggregate.version + 1, key[1])
@@ -380,7 +381,7 @@ def record(
     events: list[Any] = []
     lineages = []
     for emit in emits:
-        aggregate = loaded.get(emit.stream) or store.load(emit.stream)
+        aggregate = loaded.get(emit.stream) or load_stream(store, emit.stream)
         if aggregate is None:
             raise TypeError(f"stream {emit.stream} holds nothing to record on")
         loaded[emit.stream] = aggregate

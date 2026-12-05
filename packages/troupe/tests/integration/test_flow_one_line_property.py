@@ -295,7 +295,7 @@ APPROVE_TWICE_THEN_DIE += ["approve", "performance", True]
             True,
         ),
         # Review r9, R9-1: step 1's run stream forks (approved on one, rejected on the other);
-        # the merge reads it by merge order (#572), so discard either refused or failed to record.
+        # the merge reads that run forked (#572).
         (
             "R9-gone-on",
             TWO_STEPS_FIRST_WAITS,
