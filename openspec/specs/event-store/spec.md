@@ -177,6 +177,12 @@ theatre at once.
 - **THEN** the rebuilt order gives them IDs after 3, with no gaps between them
 - **AND** no ID from 1 to 3 names an event any more
 
+#### Scenario: Reading while another store records
+- **WHEN** one store reads notifications, and another store on the theatre records an event and gives it the next
+  ID after the reader has checked the order and before it gives what it found
+- **THEN** the read succeeds, and gives only IDs whose events the reader can give
+- **AND** the reader's next read gives the new event, under its ID
+
 ### Requirement: The local order rebuilds itself when events disappear
 When an event named by the local order is no longer present (an event file removed by hand, or a reset), or the
 order is inconsistent (one ID names two events, an event has two IDs, or an ID is out of sequence), the store SHALL
