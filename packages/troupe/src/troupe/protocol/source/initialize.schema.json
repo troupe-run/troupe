@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/source/initialize.schema.json",
+  "title": "initialize",
+  "description": "troupe's first message to a source: the protocol versions it supports, and the connection the source talks to. The source answers with one of the offered versions and the transitions it can emit, or with an error naming the versions it supports.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["jsonrpc", "id", "method", "params"],
+  "properties": {
+    "jsonrpc": {"$ref": "jsonrpc.schema.json#/$defs/jsonrpc"},
+    "id": {"$ref": "jsonrpc.schema.json#/$defs/id"},
+    "method": {"const": "initialize"},
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocolVersions", "host", "connection"],
+      "properties": {
+        "protocolVersions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "integer", "minimum": 0}
+        },
+        "host": {"$ref": "jsonrpc.schema.json#/$defs/named"},
+        "connection": {"$ref": "#/$defs/connection"}
+      }
+    }
+  },
+  "$defs": {
+    "connection": {
+      "title": "Connection",
+      "description": "The outside system the source talks to, as troupe resolved it from the source's config. The credential's value is never here: when credential is true, it's in the source's environment as TROUPE_SOURCE_CREDENTIAL, and the source sends it only to the endpoint.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["endpoint", "credential"],
+      "properties": {
+        "endpoint": {"$ref": "../runtime.schema.json#/$defs/endpoint"},
+        "credential": {
+          "description": "Whether the source's environment holds a credential as TROUPE_SOURCE_CREDENTIAL.",
+          "type": "boolean"
+        }
+      }
+    },
+    "result": {
+      "title": "initialize result",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocolVersion", "source", "transitions"],
+      "properties": {
+        "protocolVersion": {"type": "integer", "minimum": 0},
+        "source": {"$ref": "jsonrpc.schema.json#/$defs/named"},
+        "transitions": {
+          "description": "The transitions the source can emit. A check for any other is refused with source.unsupported-transition.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "shapes.schema.json#/$defs/transition"}
+        }
+      }
+    }
+  }
+}

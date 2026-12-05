@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/source/jsonrpc.schema.json",
+  "title": "Source contract: shared definitions",
+  "description": "JSON-RPC 2.0 envelopes shared by every message of the source contract. Each message is one line of UTF-8 JSON on the source's standard input or standard output. The envelope's pieces are the runner contract's, so JSON-RPC has one definition.",
+  "$defs": {
+    "jsonrpc": {
+      "$ref": "../runner/jsonrpc.schema.json#/$defs/jsonrpc"
+    },
+    "id": {
+      "$ref": "../runner/jsonrpc.schema.json#/$defs/id"
+    },
+    "named": {
+      "$ref": "../runner/jsonrpc.schema.json#/$defs/named"
+    },
+    "emptyResult": {
+      "$ref": "../runner/jsonrpc.schema.json#/$defs/emptyResult"
+    },
+    "successResponse": {
+      "title": "Success response",
+      "description": "A response to a request. Its result is one of the methods' results; troupe also checks it against the result schema of the request's own method.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jsonrpc", "id", "result"],
+      "properties": {
+        "jsonrpc": {"$ref": "#/$defs/jsonrpc"},
+        "id": {"$ref": "#/$defs/id"},
+        "result": {
+          "oneOf": [
+            {"$ref": "initialize.schema.json#/$defs/result"},
+            {"$ref": "check.schema.json#/$defs/result"},
+            {"$ref": "#/$defs/emptyResult"}
+          ]
+        }
+      }
+    }
+  }
+}

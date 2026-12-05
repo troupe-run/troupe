@@ -2,21 +2,21 @@
 
 ## 1. The contract's schemas
 
-- [ ] 1.1 Write `protocol/schemas/source/` (D1): `jsonrpc`, `initialize`, `check`, `shutdown`, `error-response`,
+- [x] 1.1 Write `protocol/schemas/source/` (D1): `jsonrpc`, `initialize`, `check`, `shutdown`, `error-response`,
   `errors` (D6), `shapes` (D3) and `message`. Verify: `test_protocol_strict.py` and `scripts/package_schemas.py` pass
   with the new files packaged.
 - [ ] 1.2 Write `protocol/schemas/config/source.schema.json` (D7) and the error family
   `protocol/schemas/error/source.schema.json` (D8), referred to from `error.schema.json`. Verify: strict test.
-- [ ] 1.3 Rows in `protocol/README.md` and an entry in `protocol/CHANGELOG.md`'s unreleased notes, if it keeps any.
+- [x] 1.3 Rows in `protocol/README.md` (the changelog is written by release-please from the commits).
 
 ## 2. The SDK
 
-- [ ] 2.1 `troupe_plugin_sdk.source`: the contract's types (subject, state, event, actor, transitions, reasons,
+- [x] 2.1 `troupe_plugin_sdk.source`: the contract's types (subject, state, event, actor, transitions, reasons,
   initialize, check, results, errors), strict `from_data`/`to_data`. Verify: round-trip tests validate every written
   message against its schema.
-- [ ] 2.2 A drift test like `test_runner_types_drift.py` for the source types. Verify: it fails when a schema field is
+- [x] 2.2 A drift test like `test_runner_types_drift.py` for the source types. Verify: it fails when a schema field is
   added (checked by hand once, then reverted).
-- [ ] 2.3 `serve()` (D11): handshake, refusals, dispatch, shutdown, end of input. Verify: unit tests for each refusal
+- [x] 2.3 `serve()` (D11): handshake, refusals, dispatch, shutdown, end of input. Verify: unit tests for each refusal
   and each scenario of source-protocol's handshake and check requirements.
 
 ## 3. Config: the `sources` kind

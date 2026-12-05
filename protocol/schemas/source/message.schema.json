@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/source/message.schema.json",
+  "title": "Source contract message",
+  "description": "Any single line either side of the source contract may send. A success response's result is checked further against its method's result schema.",
+  "$defs": {
+    "fromHost": {
+      "title": "Message from troupe to a source",
+      "oneOf": [
+        {"$ref": "initialize.schema.json"},
+        {"$ref": "check.schema.json"},
+        {"$ref": "shutdown.schema.json"}
+      ]
+    },
+    "fromSource": {
+      "title": "Message from a source to troupe",
+      "oneOf": [
+        {"$ref": "jsonrpc.schema.json#/$defs/successResponse"},
+        {"$ref": "error-response.schema.json"}
+      ]
+    }
+  },
+  "oneOf": [{"$ref": "#/$defs/fromHost"}, {"$ref": "#/$defs/fromSource"}]
+}

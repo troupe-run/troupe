@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/source/shapes.schema.json",
+  "title": "Source contract: shared shapes",
+  "description": "What sources for different hosts share: the subject asked about, the transitions, a pull request's state, and the event that says what happened, when and who did it. A GitHub, GitLab or Jira source uses the same shapes where they overlap. Definitions only.",
+  "$defs": {
+    "transition": {
+      "title": "Transition",
+      "description": "What a pull request can reach: opened (it exists), ready (out of draft), blocked (the host says it can't merge now), merged, or closed (closed without merging).",
+      "enum": ["opened", "ready", "blocked", "merged", "closed"]
+    },
+    "reason": {
+      "title": "Blocked reason",
+      "description": "Why the host says a pull request can't merge now: conflict (its changes conflict with the base), failing-check (a required check failed) or missing-review (a required review is missing, or changes were requested).",
+      "enum": ["conflict", "failing-check", "missing-review"]
+    },
+    "reasons": {
+      "title": "Blocked reasons",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/reason"}
+    },
+    "instant": {
+      "title": "Instant",
+      "description": "A moment in UTC: RFC 3339 with Z and whole seconds, such as 2026-12-05T10:31:00Z.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$"
+    },
+    "number": {
+      "title": "Pull request number",
+      "type": "integer",
+      "minimum": 1
+    },
+    "repo": {
+      "title": "Repository",
+      "description": "The repository as the host names it, such as owner/name on GitHub. Each source checks its own host's form: GitLab's groups nest.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$"
+    },
+    "remote": {
+      "title": "Remote",
+      "description": "A git remote's URL, as the theatre's repository names it, with no user info. The source works out the repository from it.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$"
+    },
+    "subject": {
+      "title": "Subject",
+      "description": "What a check asks about: a pull request, by its number, in a repository named by repo or by the theatre's remote. Exactly one of the two.",
+      "type": "object",
+      "required": ["kind", "number"],
+      "properties": {
+        "kind": {"const": "pull-request"},
+        "number": {"$ref": "#/$defs/number"},
+        "repo": {
+          "description": "The repository. Absent: remote names it.",
+          "$ref": "#/$defs/repo"
+        },
+        "remote": {
+          "description": "The theatre's remote, for the source to work out the repository from. Absent: repo names it.",
+          "$ref": "#/$defs/remote"
+        }
+      },
+      "oneOf": [{"required": ["repo"]}, {"required": ["remote"]}],
+      "unevaluatedProperties": false
+    },
+    "resolvedSubject": {
+      "title": "Resolved subject",
+      "description": "The subject as the source resolved it: always by repository.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "number", "repo"],
+      "properties": {
+        "kind": {"const": "pull-request"},
+        "number": {"$ref": "#/$defs/number"},
+        "repo": {"$ref": "#/$defs/repo"}
+      }
+    },
+    "state": {
+      "title": "State",
+      "description": "A pull request as the source saw it, and when.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "observedAt"],
+      "properties": {
+        "status": {
+          "description": "draft, open (and out of draft), merged, or closed without merging.",
+          "enum": ["draft", "open", "merged", "closed"]
+        },
+        "blockedBy": {
+          "description": "Why the host says it can't merge now. Absent: it isn't blocked for any of the reasons, or it's merged or closed.",
+          "$ref": "#/$defs/reasons"
+        },
+        "observedAt": {
+          "description": "When the source looked.",
+          "$ref": "#/$defs/instant"
+        }
+      }
+    },
+    "actor": {
+      "title": "Actor",
+      "description": "The account that did something, as the host names it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$"}
+      }
+    },
+    "event": {
+      "title": "Event",
+      "description": "A transition the subject reached: what happened, when the host says it happened, and who did it. A blocked event has no time, since hosts don't say when a pull request became unmergeable, and lists its reasons.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["transition", "at"],
+          "properties": {
+            "transition": {"enum": ["opened", "ready", "merged", "closed"]},
+            "at": {
+              "description": "When it happened, as the host reports it.",
+              "$ref": "#/$defs/instant"
+            },
+            "by": {
+              "description": "Who did it. Absent: the host names nobody, such as for an account since deleted.",
+              "$ref": "#/$defs/actor"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["transition", "reasons"],
+          "properties": {
+            "transition": {"const": "blocked"},
+            "reasons": {"$ref": "#/$defs/reasons"},
+            "by": {
+              "description": "Who did it. Absent: the host names nobody, as for a conflict or a failed check.",
+              "$ref": "#/$defs/actor"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
