@@ -11,6 +11,7 @@ credential is masked in everything troupe keeps from the source, its answers inc
 
 import asyncio
 import contextlib
+import functools
 import json
 import shutil
 import tempfile
@@ -18,9 +19,9 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
-from troupe.core import defaults, interim
+from troupe.core import defaults, interim, schemas
 from troupe.core.errors import TroupeError
 from troupe.core.masking import Masker
 from troupe.core.schemas import INSTALL_PAGE
@@ -30,12 +31,27 @@ from troupe_plugin_sdk import source as s
 from troupe_plugin_sdk.messages import Message, ProtocolError
 from troupe_plugin_sdk.runner import ErrorData, Named, loads_strict
 
+if TYPE_CHECKING:
+    import jsonschema
+
 MessageCallback = Callable[[str, Mapping[str, Any]], None]
 """Receives ("sent" or "received", message) for every message, masked, for tracing and tests."""
 
 STDERR_TAIL_BYTES = 2048
 """How much of the end of a source's standard error a protocol violation quotes when the source
 ended its output early."""
+
+ERROR_SCHEMA = "https://troupe.run/protocol/source/errors.schema.json"
+"""The contract's errors, each code with the details it may carry."""
+
+
+@functools.cache
+def _error_schema() -> jsonschema.Draft202012Validator:
+    return schemas.validator(ERROR_SCHEMA)
+
+
+STDERR_DRAIN_SECONDS = 1.0
+"""How long troupe waits for the rest of a source's standard error once it has exited."""
 
 _FIX_SOURCE_BUG = (
     "This is a fault in the source. Report it to the source's author, with the problem above."
@@ -109,6 +125,8 @@ class _Session:
         self.on_message = on_message
         self.child: processes.ChildProcess | None = None
         self.stderr_tail = bytearray()
+        self.draining: asyncio.Task[None] | None = None
+        self.stderr_cut = False
         self.next_id = 1
 
     async def run(
@@ -141,6 +159,7 @@ class _Session:
             ) from error
         self.child = child
         draining = asyncio.get_running_loop().create_task(self._drain_stderr(child))
+        self.draining = draining
         try:
             result = await self._converse(endpoint, params, credential)
         except BaseException:
@@ -224,8 +243,8 @@ class _Session:
             )
         if line == b"":
             code = await child.wait()
-            tail = self.mask.text(bytes(self.stderr_tail).decode("utf-8", errors="replace"))
-            ended = f" Its standard error ended with: {tail.strip()}" if tail.strip() else ""
+            tail = (await self._stderr_end()).strip()
+            ended = f" Its standard error ended with: {tail}" if tail else ""
             self._violation(
                 f"it ended its output (exit code {code}) without answering {method}.{ended}"
             )
@@ -278,6 +297,15 @@ class _Session:
                 f"its error answer to {method} has the JSON-RPC code {json.dumps(error['code'])}, "
                 f"but {data.code} has {s.ERROR_CODES[data.code]}"
             )
+        problems = sorted(
+            _error_schema().iter_errors(data.to_data()), key=lambda found: list(found.path)
+        )
+        if problems:
+            where = "/".join(map(str, problems[0].absolute_path)) or "the error"
+            self._violation(
+                f"its {data.code} answer to {method} isn't one the contract allows, at {where}: "
+                f"{problems[0].message}"
+            )
         raise TroupeError(
             "source.refused",
             problem=f"The {self.name} source refused {method}: {data.problem}",
@@ -298,12 +326,29 @@ class _Session:
             masked = self.mask.data(dict(message))
             self.on_message(direction, masked if isinstance(masked, dict) else {})
 
+    async def _stderr_end(self) -> str:
+        """The end of the source's standard error, masked, once it has all been read (the drain
+        ends at end of file, soon after the source exits). The tail kept holds a credential's
+        length more than is quoted: a credential in it is masked whole, and what's left of one
+        the cut split is dropped."""
+        if self.draining is not None:
+            with contextlib.suppress(TimeoutError, asyncio.CancelledError):
+                await asyncio.wait_for(asyncio.shield(self.draining), STDERR_DRAIN_SECONDS)
+        masked = self.mask.text(bytes(self.stderr_tail).decode("utf-8", errors="replace"))
+        if self.stderr_cut:
+            # What the cut left of a credential it split is in the first credential's length.
+            masked = masked[self.mask.longest :]
+        return masked[-STDERR_TAIL_BYTES:]
+
     async def _drain_stderr(self, child: processes.ChildProcess) -> None:
         """Read the source's standard error as it comes, so it never fills its pipe, keeping only
         its end."""
         while chunk := await child.stderr.read(64 * 1024):
             self.stderr_tail.extend(chunk)
-            del self.stderr_tail[: max(0, len(self.stderr_tail) - STDERR_TAIL_BYTES)]
+            cut = len(self.stderr_tail) - (STDERR_TAIL_BYTES + self.mask.longest)
+            if cut > 0:
+                del self.stderr_tail[:cut]
+                self.stderr_cut = True
 
     async def _end(self, child: processes.ChildProcess) -> None:
         """Make sure the source has ended: close its input, give it the shutdown limit to exit,

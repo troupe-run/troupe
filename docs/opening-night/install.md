@@ -30,8 +30,8 @@ troupe --version
 
 If your shell can't find `troupe`, run `uv tool update-shell` and open a new terminal.
 
-The command installs `troupe-run`, troupe with the adapters and runners it comes with, from its release tag on
-GitHub, and puts `troupe` on your path. [Your first theatre](first-theatre.md) sets up a theatre to run it in.
+The command installs `troupe-run`, troupe with the adapters, runners and [GitHub source](../stagecraft/sources.md)
+it comes with, from its release tag on GitHub, and puts `troupe` on your path. [Your first theatre](first-theatre.md) sets up a theatre to run it in.
 
 ## Runners that come as extras
 

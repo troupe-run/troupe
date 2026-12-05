@@ -12,6 +12,10 @@ A credential is only ever a reference: the variable that holds it, then the logi
 knows how to ask (``gh``). Its value is read when a source is checked, never written anywhere, and
 masked in every error troupe makes while checking. A variable that is set but malformed is an
 error, never a fall-through to the next place; one that's unset or empty is absent.
+
+An endpoint from committed config can send the credential to any https host: whoever can commit
+the theatre's config can point a source at their own server. #278 accepted that for runtimes, and
+the acceptance covers sources too (owner, 2026-12-05); policy (#3) limits both later.
 """
 
 import re
