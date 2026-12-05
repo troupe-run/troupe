@@ -110,7 +110,9 @@ broken contract.
 Parsing goes through `Decimal`, so precision is counted on the digits as written (`2.50` has two places) and `0.1`
 is exact. A JSON number given by a caller is read through its shortest repr. The recorded value is an integer when
 `precision` is 0 or the number is whole, otherwise a JSON number. Too many places are refused, not rounded, since
-rounding would record a value nobody gave.
+rounding would record a value nobody gave. For the same reason a number a JSON number can't hold exactly (a whole
+number past 2^53 − 1, or a decimal its shortest repr doesn't give back) is refused wherever it appears, and a
+duration's or today-bound's parts are capped at 9 digits, so every duration's seconds stay exact too.
 
 ### D7: Text must not be blank (a choice made here)
 
