@@ -32,7 +32,8 @@ it.
   - A built-in `sources.github`: endpoint `https://api.github.com`, and a credential by reference, `GITHUB_TOKEN`,
     else the `gh` login's token for the endpoint's host. The credential's value is never written anywhere troupe
     keeps.
-  - The theatre's config overrides it field by field, such as GitHub Enterprise's endpoint.
+  - The theatre's config overrides it field by field, such as GitHub Enterprise's endpoint, and the person's
+    environment overrides both (`TROUPE_SOURCE_GITHUB_ENDPOINT` and the like), as for runtimes.
   - A source troupe doesn't know is refused, naming the sources there are.
 - **Core's side**: resolving a source and its credential, starting it, the handshake and a check, with every limit
   a named setting, and the theatre's `origin` remote read through the VCS port as the default repository.
@@ -77,5 +78,5 @@ Nothing calls a source in a performance yet: `wait-for` is #657.
 - New specs, so troupe-run/infrastructure's `oob/troupe-spec-purposes.json` gains three Purposes in a pull request
   merged after this one.
 - Out of scope: `wait-for` (#657), installing sources from elsewhere (#38), webhooks through the house (#63), CI
-  checks, new issues and triggers (a follow-up Feature), an environment layer for sources
-  (`TROUPE_SOURCE_<NAME>_...`), and `troupe config get --resolved` for sources (design D7).
+  checks, new issues and triggers (a follow-up Feature), and `troupe config get --resolved` for sources (design
+  D7).

@@ -29,7 +29,8 @@
 
 ## 4. Core's side
 
-- [ ] 4.1 `troupe.core.sources`: resolve (field by field, with sources), `source.unknown`, credential lookup (variable,
+- [ ] 4.1 `troupe.core.sources`: resolve (step override, then `TROUPE_SOURCE_<NAME>_*`, then theatre, then
+  built-in, each with its source; `source.invalid-value` for a malformed variable), `source.unknown`, credential lookup (variable,
   then `gh auth token --hostname`, malformed refused, none allowed), with named limits in `defaults`. Verify: unit
   tests for each `sources` spec scenario, `gh` faked.
 - [ ] 4.2 The VCS port's `remote_url` (git, files) and the default repository with user info removed;
