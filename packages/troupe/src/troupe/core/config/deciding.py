@@ -146,8 +146,8 @@ def _decide(state: ConfigState, command: ConfigCommand) -> Allowed:
         after_edits = apply(merged.config, swept.entries)
         for path, source in renames(operations):
             refuse_move(after_edits, path, source)
-        entries = change(after_edits, operations) if operations else []
-        after = apply(after_edits, entries) if entries else after_edits
+        entries = change(after_edits, operations)
+        after = apply(after_edits, entries)
     ordered = [*entries, *swept.entries] if swept.own_first else [*swept.entries, *entries]
     typed = {tuple(path) for path, _ in operations} or None
     if isinstance(command, Get):
@@ -199,9 +199,10 @@ def _get(state: ConfigState, swept: Swept, after: dict[str, Any]) -> Allowed:
         return Allowed(result=Outcome(merged.config))
     if merged.conflicts and not resolves(state, swept.entries):
         return Allowed(result=Outcome(merged.config, unrecorded=True))
-    refuse_unrecordable(state, swept.entries, None)
+    refuse_unrecordable(state, swept.entries)
     return Allowed(
-        emits=_emits(merged, swept, [], []),
+        # No own entries or files: None reads as empty there too.
+        emits=_emits(merged, swept, [], []),  # pragma: no mutate
         result=Outcome(after, recorded=True),
     )
 
@@ -259,7 +260,8 @@ def _work(
     before_files = targets(after_edits, swept.seen, readable, moved_files(swept.entries))
     files = targets(after, swept.seen, readable, moved)
     changed = {p for p in before_files.keys() | files.keys() if before_files.get(p) != files.get(p)}
-    return files, vouched, frozenset(changed) if entries else frozenset()
+    # With no entries of its own, ``after`` is ``after_edits`` and nothing differs.
+    return files, vouched, frozenset(changed)
 
 
 def refuse_unrecordable(
@@ -277,7 +279,9 @@ def refuse_unrecordable(
     touched = {
         str(entry["path"][1])
         for entry in entries
-        if len(entry["path"]) > 1 and entry["path"][0] == ACTORS
+        # A path of two is an unset of a whole actor, which leaves it out of config: "> 2" would
+        # touch the same actors.
+        if len(entry["path"]) > 1 and entry["path"][0] == ACTORS  # pragma: no mutate
     }
     # actors may not be a group at all, which check refuses with config.invalid: nothing to touch.
     actors = after.get(ACTORS)
@@ -288,7 +292,8 @@ def refuse_unrecordable(
         installed=state.installed,
     )
     if merged.conflicts:
-        proposed = MergeChange("proposed", "", {}, "", tuple(entries), ())
+        # Only its entries are merged: the id, actor, lineage and time are labels nothing reads.
+        proposed = MergeChange("proposed", "", {}, "", tuple(entries), ())  # pragma: no mutate
         refuse_conflicts(merge(state.history, extra=proposed))
 
 
@@ -297,7 +302,7 @@ def resolves(state: ConfigState, entries: Sequence[dict[str, Any]]) -> bool:
     if not entries:
         return False
     try:
-        refuse_unrecordable(state, entries, None)
+        refuse_unrecordable(state, entries)
     except TroupeError as error:
         if error.code == "config.conflict":
             return False
@@ -325,7 +330,6 @@ def record(
     version = state.merged.version + 1
     events: list[Any] = []
     lineages = []
-    settles = False
     for emit in emits:
         if emit.method == "settle":
             events.append(
@@ -337,7 +341,6 @@ def record(
                     state={"config": emit.arguments["config"]},
                 )
             )
-            settles = True
         elif emit.method == "change":
             events.append(
                 aggregate.changed(
@@ -353,6 +356,8 @@ def record(
     return store.record_with_lineages(
         events,
         lineages,
-        settling_parents=list(state.merged.heads) if settles else None,
+        settling_parents=list(state.merged.heads)
+        if any(emit.method == "settle" for emit in emits)
+        else None,
         checked=checked,
     )

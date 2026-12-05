@@ -5,7 +5,7 @@ sweeps given as data, with no theatre, no files and no git."""
 import hashlib
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -124,12 +124,13 @@ def test_a_change_on_a_clean_stream_records_one_change_by_the_command() -> None:
 
 def test_a_change_stages_its_files_before_checks_them_at_record_and_writes_after() -> None:
     decided = allowed(deciding.decide(clean(), deciding.Change(((CHARACTER, "Hi."),))))
-    phases = [(effect.kind, effect.phase) for effect in decided.effects]
+    phases = [(effect.kind, effect.phase, effect.name) for effect in decided.effects]
+    # The handler reads the write's and the mark's results by these names.
     assert phases == [
-        ("stage", "before"),
-        ("still", "at-record"),
-        ("write", "after"),
-        ("mark", "after"),
+        ("stage", "before", None),
+        ("still", "at-record", None),
+        ("write", "after", "write"),
+        ("mark", "after", "mark"),
     ]
     stage = decided.effects[0]
     assert stage.arguments["path"] == "actors/tester.md"
@@ -140,7 +141,7 @@ def test_a_change_on_a_forked_stream_settles_it_first_with_the_commands_lineage(
     state = forked()
     decided = allowed(deciding.decide(state, deciding.Change(((CHARACTER, "Hi."),))))
     settle, own = decided.emits
-    assert (settle.method, settle.lineage) == ("settle", "command")
+    assert (settle.method, settle.lineage, settle.stream) == ("settle", "command", aggregate.STREAM)
     assert settle.arguments["config"] == state.merged.config
     assert (own.method, own.lineage) == ("change", "command")
 
@@ -162,7 +163,7 @@ def test_hand_edits_go_before_the_commands_change_each_with_its_file_as_source()
         deciding.decide(state, deciding.Change(((workspace, "theatre"),), Swept(edits=(edit,))))
     )
     hand, own = decided.emits
-    assert hand.lineage == "file"
+    assert (hand.lineage, hand.stream) == ("file", aggregate.STREAM)
     assert hand.source is not None
     assert (hand.source.path, hand.source.before, hand.source.after) == (
         ".troupe/actors/tester.md",
@@ -225,7 +226,9 @@ def test_a_resolve_all_sync_may_rewrite_every_merged_file() -> None:
 
 
 def test_config_get_records_nothing_without_hand_edits() -> None:
-    decided = allowed(deciding.decide(conflicting(), deciding.Get()))
+    state = conflicting()
+    decided = allowed(deciding.decide(state, deciding.Get()))
+    assert outcome(decided).config == state.merged.config
     assert decided.emits == ()
     assert decided.effects == ()
     assert not outcome(decided).unrecorded
@@ -237,6 +240,7 @@ def test_config_get_records_no_hand_edit_that_leaves_a_conflict_and_says_so() ->
     decided = allowed(deciding.decide(state, deciding.Get(Swept(edits=(edit,)))))
     assert decided.emits == ()
     assert outcome(decided).unrecorded
+    assert outcome(decided).config == state.merged.config
 
 
 def test_config_get_records_hand_edits_that_resolve_every_conflict_and_writes_nothing() -> None:
@@ -290,3 +294,156 @@ def test_the_batch_plan_is_the_streams_next_version_on_no_chain() -> None:
 def test_decisions_are_the_same_for_the_same_events() -> None:
     command = deciding.Change(((CHARACTER, "Hi."),))
     assert deciding.decide(forked(), command) == deciding.decide(forked(), command)
+
+
+RUNNER = ("actors", "tester", "runner")
+
+
+def test_hand_edits_are_checked_before_the_commands_change_in_the_order_theyre_recorded() -> None:
+    # The hand edit names a runner that isn't installed; the command's change, after it, puts
+    # scripted back. Checked in another order, the batch would leave claude-code.
+    state = clean()
+    edit = edit_of(state, RUNNER, "claude-code", "actors/tester.yaml")
+    command = deciding.Change(((RUNNER, "scripted"),), Swept(edits=(edit,)))
+    assert [emit.lineage for emit in allowed(deciding.decide(state, command)).emits] == [
+        "file",
+        "command",
+    ]
+
+
+def test_own_first_checks_the_commands_change_before_the_hand_edits() -> None:
+    state = clean()
+    _, after = deciding.own_change(state, [(RUNNER, "claude-code")])
+    edit = Edit(
+        path="actors/tester.yaml",
+        entries=tuple(change(after, [(RUNNER, "scripted")])),
+        before="sha256:before",
+        after="sha256:after",
+        files=({"path": "actors/tester.yaml", "hash": "sha256:after"},),
+    )
+    command = deciding.Change(((RUNNER, "claude-code"),), Swept(edits=(edit,), own_first=True))
+    assert [emit.lineage for emit in allowed(deciding.decide(state, command)).emits] == [
+        "command",
+        "file",
+    ]
+
+
+def test_a_name_from_inside_a_value_the_person_typed_isnt_repeated() -> None:
+    command = deciding.Change(((("actors",), {"tester": TESTER, "Bad": TESTER}),))
+    decision = refused(deciding.decide(clean(), command))
+    assert decision.code == "config.invalid"
+    assert "whose name isn't one" in decision.problem
+    assert "Bad" not in decision.problem
+
+
+def test_an_actor_the_change_leaves_alone_isnt_refused_for_its_runner() -> None:
+    other = {"runner": "claude-code", "expect": []}
+    entries = change({}, [(("actors", "tester"), dict(TESTER)), (("actors", "other"), other)])
+    state = deciding.fold([_changed(1, [], entries)], INSTALLED)
+    allowed(deciding.decide(state, deciding.Change(((CHARACTER, "Hi."),))))
+    touched = refused(
+        deciding.decide(state, deciding.Change(((("actors", "other", "character"), "Hi."),)))
+    )
+    assert touched.code == "runner.not-installed"
+
+
+def test_unsetting_every_actor_touches_none() -> None:
+    allowed(deciding.decide(clean(), deciding.Change(((("actors",), UNSET),))))
+
+
+def test_no_entries_resolve_a_conflict() -> None:
+    assert not deciding.resolves(conflicting(), [])
+    assert deciding.resolves(conflicting(), change(conflicting().merged.config, [(CHARACTER, "B")]))
+
+
+YAML = "actors/tester.yaml"
+
+
+def _rendered(state: ConfigState, path: str) -> bytes:
+    from troupe.core.config.projection import render
+
+    return render(state.merged.config)[path]
+
+
+def test_a_file_the_sweep_read_may_hold_what_config_recorded_or_what_was_read() -> None:
+    from troupe.core.config.projection import file_hash
+
+    entries = change({}, [(("actors", "tester"), dict(TESTER))])
+    recorded = _changed(1, [], entries)
+    state_bytes = json.dumps({"changes": entries, "files": [{"path": YAML, "hash": "sha256:old"}]})
+    state = deciding.fold([replace(recorded, state=state_bytes.encode())], INSTALLED)
+    read = b"# read\n" + _rendered(state, YAML)
+    sweep = Swept(seen={YAML: read}, read=frozenset({YAML}))
+    decided = allowed(deciding.decide(state, deciding.Sync(sweep)))
+    assert outcome(decided).vouched[YAML] == {"sha256:old", file_hash(read)}
+
+
+def test_a_persons_file_is_written_back_from_what_was_read_and_only_changed_files_are_own() -> None:
+    state = clean()
+    mine = b"# mine\n" + _rendered(state, YAML)
+    sweep = Swept(seen={YAML: mine}, read=frozenset({YAML}))
+    decided = allowed(deciding.decide(state, deciding.Change(((CHARACTER, "Hi."),), sweep)))
+    assert outcome(decided).files[YAML] == mine
+    assert outcome(decided).own == {"actors/tester.md"}
+
+
+def test_a_renamed_file_is_written_back_from_the_old_files_bytes() -> None:
+    state = clean()
+    mine = b"# mine\n" + _rendered(state, YAML)
+    sweep = Swept(seen={YAML: mine, "actors/qa.yaml": None}, read=frozenset({YAML}))
+    rename = ((("actors", "qa"), Rename(("actors", "tester"))),)
+    decided = allowed(deciding.decide(state, deciding.Change(rename, sweep)))
+    assert outcome(decided).files["actors/qa.yaml"].startswith(b"# mine\n")
+    assert YAML not in outcome(decided).files
+
+
+@dataclass
+class FakeStore:
+    """Takes what ``record`` hands the store."""
+
+    calls: list[dict[str, Any]] = field(default_factory=list)
+
+    def record_with_lineages(
+        self,
+        events: list[Any],
+        lineages: list[Any],
+        **kwargs: Any,  # noqa: ANN401
+    ) -> list[Any]:
+        self.calls.append({"events": events, "lineages": lineages, **kwargs})
+        return events
+
+
+class FakeCommand:
+    def lineage(self, source: object = None) -> dict[str, Any]:
+        return {"source": source}
+
+
+def _record(state: ConfigState, decided: Allowed, checked: Any = None) -> dict[str, Any]:  # noqa: ANN401
+    store = FakeStore()
+    commands: dict[Any, Any] = {"command": FakeCommand(), "file": FakeCommand()}
+    deciding.record(store, state, decided.emits, commands, checked=checked)  # type: ignore[arg-type]
+    (call,) = store.calls
+    return call
+
+
+def test_a_batch_is_recorded_with_the_plan_checked_and_settles_with_every_head() -> None:
+    state = forked()
+    decided = allowed(deciding.decide(state, deciding.Change(((CHARACTER, "Hi."),))))
+    plan = deciding.plan_for(state)
+    call = _record(state, decided, plan)
+    assert call["checked"] is plan
+    assert call["settling_parents"] == list(state.merged.heads)
+    assert [event.originator_version for event in call["events"]] == [3, 4]
+
+
+def test_a_batch_with_no_settle_names_no_parents() -> None:
+    decided = allowed(deciding.decide(clean(), deciding.Change(((CHARACTER, "Hi."),))))
+    assert _record(clean(), decided)["settling_parents"] is None
+
+
+def test_config_records_no_other_method() -> None:
+    from troupe.core.events.decider import Emit
+
+    bogus = Emit(aggregate.STREAM, "bogus", {})
+    with pytest.raises(TypeError, match="config records no 'bogus'"):
+        deciding.record(FakeStore(), clean(), [bogus], {})  # type: ignore[arg-type]

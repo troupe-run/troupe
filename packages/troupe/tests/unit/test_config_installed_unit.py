@@ -8,6 +8,7 @@ import pytest
 from troupe.core import interim
 from troupe.core.config import kinds
 from troupe.core.errors import TroupeError
+from troupe.core.schemas import INSTALL_PAGE
 
 ACTOR = {
     "runner": "claude-code",
@@ -52,3 +53,28 @@ def test_the_error_names_the_extra_that_installs_the_runner() -> None:
     assert error.code == "runner.not-installed"
     assert error.details["runner"] == "claude-code"
     assert error.details["package"] == interim.RUNNERS["claude-code"].package
+
+
+def test_the_error_says_how_to_install_a_runner_in_an_extra_or_one_troupe_comes_with() -> None:
+    extra = interim.not_installed("ollama")
+    package = interim.RUNNERS["ollama"].package
+    assert extra.problem == (
+        f"The 'ollama' runner isn't installed here (its package, {package}, can't be found): it "
+        "comes with troupe-run[ollama]."
+    )
+    assert extra.fix == (
+        f"Install troupe-run[ollama] with the command at {INSTALL_PAGE}, in place of the "
+        "command you installed troupe with. If you run troupe from a checkout of troupe, run uv "
+        "sync there instead."
+    )
+    assert extra.details["extra"] == "ollama"
+    bundled = interim.not_installed("claude-code")
+    package = interim.RUNNERS["claude-code"].package
+    assert bundled.problem == (
+        f"The 'claude-code' runner isn't installed here (its package, {package}, can't be found)."
+    )
+    assert bundled.fix == (
+        f"Reinstall troupe with the install command at {INSTALL_PAGE}. If you run troupe "
+        "from a checkout of troupe, run uv sync there instead."
+    )
+    assert "extra" not in bundled.details
