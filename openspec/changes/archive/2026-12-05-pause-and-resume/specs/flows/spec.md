@@ -209,3 +209,16 @@ pass does today, and rejecting ends the performance `rejected` with nothing land
 #### Scenario: Waiting at the landing
 - **WHEN** a flow waits at its landing's cue and a person runs `troupe approve <performance>`
 - **THEN** the work is kept and the performance ends `completed`
+
+### Requirement: A run approved to keep at the end is settled at the landing
+A run whose changes were approved to be kept at the flow's end SHALL NOT be settled by that approval: it SHALL then
+record its landing, an acceptance, or a pass and cue followed by an acceptance or a rejection, or a discard of the
+performance's work. A run approved to go on SHALL stay as settled as today.
+
+#### Scenario: A pass after an approval to keep at the end
+- **WHEN** writer's run was approved to keep at the end, and the work conflicts at the landing
+- **THEN** writer's run records the gate's pass to `director` and a cue, after its approval
+
+#### Scenario: A pass after an approval to go on
+- **WHEN** troupe would record a pass on a run approved to go on to the next step
+- **THEN** it is refused with `run.out-of-sequence`

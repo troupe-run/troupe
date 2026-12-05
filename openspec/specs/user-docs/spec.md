@@ -178,8 +178,9 @@ the site publishes only `docs/`.
 
 ### Requirement: The glossary is the single source of troupe's vocabulary
 `docs/prompt-book/glossary.md` SHALL hold one table row per term, each term in plain text. It SHALL have rows for
-stage, rehearsal, audition, system, cue and approver, and cue's meaning SHALL mark it as provisional. The glossary and the
-house's page SHALL NOT call the house's name unconfirmed ("TBC", "isn't final").
+stage, rehearsal, audition, system, cue, waiting, tool and approver. Cue's meaning SHALL say it's what lets a waiting
+performance carry on. The glossary and the house's page SHALL NOT call the house's name unconfirmed ("TBC", "isn't
+final").
 
 #### Scenario: A term in code font
 - **WHEN** a glossary row's term is written `` `system` ``
@@ -205,6 +206,10 @@ house's page SHALL NOT call the house's name unconfirmed ("TBC", "isn't final").
 #### Scenario: No approver row
 - **WHEN** the glossary has no row for approver
 - **THEN** the docs check fails, naming approver
+
+#### Scenario: No waiting row
+- **WHEN** the glossary has no row for waiting
+- **THEN** the docs check fails, naming waiting
 
 ### Requirement: The user docs say theatre for a theatre
 Every line in `docs/` that says "project", "repo" or "repository" (or their plurals) SHALL be recorded, with the

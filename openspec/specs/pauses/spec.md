@@ -1,4 +1,4 @@
-# Spec Delta
+# pauses Specification
 
 ## Purpose
 
@@ -7,7 +7,7 @@ Capability: `cap:cues`, `cap:performance`, `cap:cli`
 Defines how a performance pauses on a cue and is carried on: what a pause records, `perform` exiting 4, `troupe
 resume` and its refusals, cutting a wait short, and how status and logs show a waiting performance.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: A pause is recorded with its cue
 A tool that pauses SHALL record a pause on its run, with its cue: for a time, the absolute instant it's due, with the
@@ -94,6 +94,11 @@ and `troupe discard`, and diff SHALL show the work so far.
 - **WHEN** a flow is paused at step 2 after step 1 changed `src/a.txt`, and a person runs `troupe diff <performance>`
 - **THEN** it shows step 1's change to `src/a.txt`
 
+#### Scenario: Diff while paused before any work
+- **WHEN** a flow's first step is a wait, it's paused there, and a person runs `troupe diff <performance>`
+- **THEN** it is refused with `run.not-a-worktree`, saying no step has changed files yet, and its fix names
+  `troupe resume <performance>` and `troupe discard <performance>`
+
 ### Requirement: Discarding a paused performance throws its work away
 `troupe discard <performance>` on a paused performance SHALL discard the work so far, removing its worktrees, end the
 paused run `cancelled` and end the performance `rejected`, in one batch. Naming one of a multi-step flow's runs SHALL
@@ -155,3 +160,20 @@ it was cut short and why, in the order they were recorded.
 #### Scenario: Logs of a wait cut short
 - **WHEN** a person runs `troupe logs` on a wait run resumed with `--now --reason "the build is green"`
 - **THEN** it shows the pause until its due time, then the early resume by that person with that reason, then the end
+
+### Requirement: A paused run records its pause and its resume
+A run SHALL record at most one pause, before its end, and a resume only after its pause, before its end. A tool's run
+that paused SHALL be ended only after its resume, or `cancelled` when its performance is discarded. Any other order
+SHALL be refused as out of sequence.
+
+#### Scenario: A resume with no pause
+- **WHEN** troupe would record a resume on a run that never paused
+- **THEN** it is refused with `run.out-of-sequence`, and nothing is recorded
+
+#### Scenario: Ending a run still paused
+- **WHEN** troupe would record a `succeeded` end of a tool's run that paused and wasn't resumed
+- **THEN** it is refused with `run.out-of-sequence`, and nothing is recorded
+
+#### Scenario: Cancelling a paused run
+- **WHEN** a paused performance is discarded
+- **THEN** its paused run's end is recorded `cancelled`, with no resume
