@@ -80,6 +80,9 @@
     },
     {
       "$ref": "error/runtime.schema.json#/$defs/codes"
+    },
+    {
+      "$ref": "error/source.schema.json#/$defs/codes"
     }
   ],
   "$defs": {

@@ -64,4 +64,14 @@ One runtime's config file, .troupe/runtimes/<name>.yaml: a service a runner talk
 | `credential` | object (Credential) | No | Where the runtime's credential comes from. Never the credential itself: config is committed, so it holds only a reference. |
 | `engine` | one of `"claude"`, `"lm-studio"`, `"ollama"`, `"llama.cpp"` | No | What serves the endpoint: claude, lm-studio, ollama or llama.cpp. A runner that needs the service's quirks reads it, such as the anthropic runner, which counts LM Studio's cached input differently from Claude's API and Ollama; others ignore it. The built-in anthropic runtime's is claude and ollama's is ollama. Leave it unset when none fits: a runner then assumes nothing about the service. |
 | `prices` | object (Prices) | No | What each model costs at this service, by the model's name exactly as a run names it, in US dollars per million tokens. A runner whose service reports no cost estimates one from the run's model's price, marked as an estimate; a model with no price gets none. Set a rate for every kind of token the service's runs use, cacheRead and cacheWrite included (0 for a kind it doesn't charge for), or runs that use it get no estimate. In a config set path, a model's name that holds a dot goes in brackets: runtimes.openai.prices[gpt-4.1]. |
+
+### Source
+
+One signal source's config file, .troupe/sources/<name>.yaml: the outside system a source plugin watches, such as GitHub. The file's name is the source's name, which must be one troupe knows (github). It holds only what the theatre's config sets: the built-in source's other fields are troupe's defaults, and the person's environment overrides any of them (TROUPE_SOURCE_<NAME>_ENDPOINT, _CREDENTIAL_ENV, _CREDENTIAL_LOGIN). troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `$schema` | string | No | Where this file's schema is, so editors can check it. troupe writes it. |
+| `endpoint` | string | No | The base URL of the system's API: http or https, a host and an optional port and path, with no user info, query or fragment. The built-in github source's is https://api.github.com; GitHub Enterprise's is https://<host>/api/v3. |
+| `credential` | object (Credential) | No | Where the source's credential comes from. Never the credential itself: config is committed, so it holds only references. troupe reads it when it checks the source, and never writes its value anywhere. |
 <!-- end generated: config -->
