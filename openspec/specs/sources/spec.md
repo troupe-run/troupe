@@ -103,8 +103,8 @@ place when one is malformed.
 - **THEN** troupe refuses with `source.credential-invalid`, naming `GITHUB_TOKEN`, and doesn't ask `gh`
 
 ### Requirement: A source's credential never crosses the network unencrypted
-A source with a credential whose endpoint is plain `http` to a host that isn't a literal loopback address SHALL be
-refused with `source.insecure-endpoint` before the source is started, as a runtime's is.
+A source with a credential whose endpoint is plain `http` to a host other than `localhost` or a literal loopback address
+SHALL be refused with `source.insecure-endpoint` before the source is started, as a runtime's is.
 
 #### Scenario: Plain http to another machine
 - **WHEN** `TROUPE_SOURCE_GITHUB_ENDPOINT` is `http://ghe.example.com/api/v3` and `GITHUB_TOKEN` is set
