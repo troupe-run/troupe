@@ -273,3 +273,87 @@ def test_effects_never_run_when_the_record_couldnt_go_through() -> None:
             ready=ready,
         )
     assert done == []
+
+
+def test_a_guarded_command_is_read_and_decided_once_inside_its_guard() -> None:
+    # Config's files can only be read under their lock: the guard is taken before the first read,
+    # and with no claim or lock the decision made inside it is the one acted on (design D3).
+    box = Box()
+    ran: list[str] = []
+
+    @contextlib.contextmanager
+    def guard() -> Iterator[None]:
+        box.log.append("guard taken")
+        yield
+        box.log.append("guard let go")
+
+    handler: Handler[str, str, str] = Handler(
+        read=box.read,
+        decide=decide,
+        execute=lambda s, d: logged(ran, "ran", "done"),
+        guard=guard,
+    )
+    assert handler.handle() == "done"
+    assert box.log == ["guard taken", "read open", "guard let go"]
+    assert ran == ["ran"]
+
+
+def test_a_guarded_rehearsal_is_decided_inside_the_guard_and_runs_nothing() -> None:
+    box = Box()
+    ran: list[str] = []
+
+    @contextlib.contextmanager
+    def guard() -> Iterator[None]:
+        box.log.append("guard taken")
+        yield
+
+    handler: Handler[str, str, str] = Handler(
+        read=box.read, decide=decide, execute=lambda s, d: logged(ran, "ran", "done"), guard=guard
+    )
+    assert handler.handle(rehearse=lambda s, d: "rehearsed") == "rehearsed"
+    assert box.log == ["guard taken", "read open"]
+    assert ran == []
+
+
+def test_a_guarded_command_refused_inside_its_guard_runs_nothing() -> None:
+    box = Box(state="settled")
+    ran: list[str] = []
+    handler: Handler[str, str, str] = Handler(
+        read=box.read,
+        decide=decide,
+        execute=lambda s, d: logged(ran, "ran", "done"),
+        guard=contextlib.nullcontext,
+    )
+    with pytest.raises(TroupeError) as refused:
+        handler.handle()
+    assert refused.value.code == "run.changes-settled"
+    assert ran == []
+
+
+def test_a_guarded_command_with_a_lock_is_still_decided_again_inside_it() -> None:
+    box = Box()
+
+    @contextlib.contextmanager
+    def lock(state: str, decided: Allowed) -> Iterator[None]:
+        box.state = "settled"
+        yield
+
+    handler: Handler[str, str, str] = Handler(
+        read=box.read,
+        decide=decide,
+        execute=lambda s, d: "done",
+        lock=lock,
+        guard=contextlib.nullcontext,
+    )
+    with pytest.raises(TroupeError):
+        handler.handle()
+    assert box.log == ["read open", "read settled"]
+
+
+def test_an_unguarded_command_is_read_twice() -> None:
+    box = Box()
+    handler: Handler[str, str, str] = Handler(
+        read=box.read, decide=decide, execute=lambda s, d: "done"
+    )
+    assert handler.handle() == "done"
+    assert box.log == ["read open", "read open"]

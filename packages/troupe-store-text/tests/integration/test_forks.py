@@ -2,6 +2,7 @@
 fork"; design D6; config-model design D5)."""
 
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -68,7 +69,7 @@ def test_settling_a_fork_leaves_one_head_and_loads_the_settled_state_plus_later_
     service = git_service(repo)
     settled = Counter(value=12)
     settled._id = stream
-    recorded = service.command(via="cli", reason="5 and 7 settle at 12").settle(settled)
+    recorded = _settle(service, service.command(via="cli", reason="5 and 7 settle at 12"), settled)
     assert service.forks() == []
     loaded = service.load(stream)
     assert isinstance(loaded, Counter)
@@ -104,10 +105,23 @@ def test_a_settled_streams_history_keeps_both_branches_and_the_settling_event(
     service = git_service(repo)
     settled = Counter(value=12)
     settled._id = stream
-    service.command(via="cli").settle(settled)
+    _settle(service, service.command(via="cli"), settled)
     versions = [record.version for record in service.history(stream)]
     assert versions == [1, 2, 2, 3]
     assert len(service.history(stream)[-1].parents) == 2
+
+
+def _settle(service: Any, command: Any, settled: Counter) -> Any:  # noqa: ANN401
+    """End the fork with ``settled`` as the state: a settling event naming every head, as an
+    aggregate that merges its own forks records it (config-model design D5)."""
+    heads = service.recorder.heads(settled.id)
+    version = max(head.version for head in heads) + 1
+    [recorded] = service.record_with_lineage(
+        [_settled(settled, version)],
+        command.lineage(),
+        settling_parents=[head.id for head in heads],
+    )
+    return recorded
 
 
 def _settled(aggregate: Counter, version: int) -> Settled:

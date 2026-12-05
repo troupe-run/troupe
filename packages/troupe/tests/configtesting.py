@@ -8,13 +8,13 @@ from typing import Any
 
 import pytest
 
+from configrecording import record_change
 from gitrepo import Repo
 from runtesting import INIT, OK, script
 from storetesting import git_service
 from troupe.core import interim
-from troupe.core.config.changes import change
 from troupe.core.config.merge import Merged
-from troupe.core.config.stream import read, record
+from troupe.core.config.stream import read
 
 TESTER: dict[str, Any] = {
     "runner": "scripted",
@@ -33,10 +33,7 @@ def config_of(repo: Repo) -> Merged:
 
 def set_config(repo: Repo, operations: Operations, *, commit: str | None = None) -> None:
     """Record one command's change on the repository's current branch, and commit it."""
-    service = git_service(repo)
-    merged = read(service)
-    entries = change(merged.config, operations)
-    record(service.command(via="cli"), merged, entries, [])
+    record_change(git_service(repo), operations)
     repo.commit_all(commit or f"config: {[list(path) for path, _ in operations]}")
 
 

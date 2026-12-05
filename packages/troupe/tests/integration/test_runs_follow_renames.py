@@ -118,15 +118,11 @@ def test_performing_the_old_name_is_refused_naming_the_new_one(repo: Repo) -> No
 def test_performing_a_flows_old_name_is_refused_naming_the_new_one(repo: Repo) -> None:
     # #553, GitHub's review of 3d111b60: an unknown name lists flows too, and a renamed flow is
     # pointed to its new name, as a renamed actor is.
+    from configrecording import record_change
     from storetesting import git_service
-    from troupe.core.config.changes import change
-    from troupe.core.config.stream import read
-    from troupe.core.config.stream import record as record_config
 
     store = git_service(repo, env={**ADA, **repo.env})
-    merged = read(store)
-    entries = change(merged.config, [(["flows", "review"], {"steps": [{"actor": "lead"}]})])
-    record_config(store.command(via="cli"), merged, entries, [])
+    record_change(store, [(["flows", "review"], {"steps": [{"actor": "lead"}]})])
     code, _, err = cli("config", "mv", "flows.review", "flows.check")
     assert code == ExitCode.OK, err
     code, _, err = cli("perform", "review", "--direction", "Write the file.")

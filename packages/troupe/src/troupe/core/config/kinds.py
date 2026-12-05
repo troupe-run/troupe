@@ -18,7 +18,7 @@ and the rule, and records nothing.
 import json
 import re
 import shlex
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -98,12 +98,17 @@ def _in_value(path: tuple[str, ...], typed: Typed) -> bool:
 
 
 def problems(
-    config: Mapping[str, Any], touched: Collection[str] = (), typed: Typed = None
+    config: Mapping[str, Any],
+    touched: Collection[str] = (),
+    typed: Typed = None,
+    installed: Collection[str] | None = None,
 ) -> list[Problem]:
     """Every way ``config`` breaks a rule, in path order. ``touched`` names the actors the change
     being checked sets or unsets anything under: one of them on a runner that isn't installed is
     refused with runner.not-installed, and any other has its options left unchecked (spec: config;
-    runner-extras design D7). ``typed`` are the paths the change's person typed (see ``Typed``)."""
+    runner-extras design D7). ``typed`` are the paths the change's person typed (see ``Typed``).
+    ``installed``: the runners installed here, as the caller read them (config-decider design D6);
+    None asks ``interim``."""
     found: list[Problem] = []
     for key, node in sorted(config.items()):
         if key not in KINDS:
@@ -123,7 +128,9 @@ def problems(
     if isinstance(actors, Mapping):
         known = runtime_shapes(config)
         for name, actor in sorted(actors.items()):
-            found += actor_problems(name, actor, known, touched=name in touched, typed=typed)
+            found += actor_problems(
+                name, actor, known, touched=name in touched, typed=typed, installed=installed
+            )
     flows = config.get(FLOWS)
     if isinstance(flows, Mapping):
         named = actors if isinstance(actors, Mapping) else {}
@@ -297,13 +304,15 @@ def actor_problems(
     *,
     touched: bool = True,
     typed: Typed = None,
+    installed: Collection[str] | None = None,
 ) -> list[Problem]:
     """Every way the actor ``name`` breaks a rule. ``shapes`` are the runtimes it can name, as
     ``runtime_shapes`` gives them: troupe's built-in ones when it's None. On a runner troupe knows
     but isn't installed, its options can't be checked: when ``touched`` (the change sets or unsets
     something under it, or it's about to be performed) that's refused with runner.not-installed;
     otherwise they're left for when it's next changed or performed where its runner is installed
-    (runner-extras D7). Its runtime's fit is checked either way: it needs only the runner table."""
+    (runner-extras D7). Its runtime's fit is checked either way: it needs only the runner table.
+    ``installed``: the runners installed here, as the caller read them; None asks ``interim``."""
     base = (ACTORS, name)
     if not ACTOR_NAME.match(name) and _in_value(base, typed):
         return [_bad_name("actor", base)]
@@ -334,23 +343,45 @@ def actor_problems(
     if not schema_problems:
         found += _expect_problems(base, actor)
         found += _approvers_problems(base, actor)
+    here = interim.installed if installed is None else installed.__contains__
+    moved, runner_found = _runner_problems(
+        base, actor, sorted(known), touched=touched, typed=typed, here=here
+    )
+    found += runner_found
+    if not schema_problems and not moved:
+        # A moved option's fix names the runtime too, so the actor gets one rule with one fix.
+        found += _runtime_problems(base, actor, known)
+    return sorted(found, key=lambda problem: problem.path)
+
+
+def _runner_problems(
+    base: tuple[str, ...],
+    actor: Mapping[str, Any],
+    known: Sequence[str],
+    *,
+    touched: bool,
+    typed: Typed,
+    here: Callable[[str], bool],
+) -> tuple[list[Problem], list[Problem]]:
+    """The actor's runner's problems, as ``actor_problems`` describes them: the moved options, and
+    every problem found (the moved ones included). Refuses runner.not-installed for a ``touched``
+    actor whose known runner isn't installed (``here``)."""
     runner = actor.get("runner")
     moved: list[Problem] = []
-    if isinstance(runner, str) and runner in interim.RUNNERS and not interim.installed(runner):
+    found: list[Problem] = []
+    if isinstance(runner, str) and runner in interim.RUNNERS and not here(runner):
         if touched:
-            try:
-                interim.installed_runner(runner)
-            except TroupeError as error:
-                at = (*base, "runner")
-                raise TroupeError(
-                    error.code,
-                    problem=f"{shown(at)}: {error.problem}",
-                    fix=error.fix,
-                    details={**error.details, "path": list(at)},
-                ) from None
+            error = interim.not_installed(runner)
+            at = (*base, "runner")
+            raise TroupeError(
+                error.code,
+                problem=f"{shown(at)}: {error.problem}",
+                fix=error.fix,
+                details={**error.details, "path": list(at)},
+            )
     elif isinstance(runner, str) and runner in interim.RUNNERS:
         options = actor.get("options", {})
-        moved = _moved_problems(base, actor, runner, sorted(known))
+        moved = _moved_problems(base, actor, runner, known)
         moved_paths = {problem.path for problem in moved}
         found += moved
         found += [
@@ -374,10 +405,7 @@ def actor_problems(
                 f"Set it to one of: {runners}.",
             )
         )
-    if not schema_problems and not moved:
-        # A moved option's fix names the runtime too, so the actor gets one rule with one fix.
-        found += _runtime_problems(base, actor, known)
-    return sorted(found, key=lambda problem: problem.path)
+    return moved, found
 
 
 def _moved_problems(
@@ -926,11 +954,17 @@ def _article(json_type: str) -> str:
     )
 
 
-def check(config: Mapping[str, Any], touched: Collection[str] = (), typed: Typed = None) -> None:
+def check(
+    config: Mapping[str, Any],
+    touched: Collection[str] = (),
+    typed: Typed = None,
+    installed: Collection[str] | None = None,
+) -> None:
     """Refuse ``config`` with ``config.invalid`` when it breaks any rule, naming the first, and with
     runner.not-installed when a ``touched`` actor's runner isn't installed (see ``problems``).
-    ``typed`` are the paths the change's person typed: a key from inside a value isn't repeated."""
-    _refuse(problems(config, touched, typed))
+    ``typed`` are the paths the change's person typed: a key from inside a value isn't repeated.
+    ``installed``: the runners installed here, as the caller read them; None asks ``interim``."""
+    _refuse(problems(config, touched, typed, installed))
 
 
 def check_actor(name: str, config: Mapping[str, Any]) -> None:

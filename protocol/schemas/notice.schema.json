@@ -907,6 +907,40 @@
       ],
       "properties": {
         "code": {
+          "const": "config.write-unfinished"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cause"
+          ],
+          "properties": {
+            "cause": {
+              "description": "The code of the error that stopped the write.",
+              "type": "string",
+              "minLength": 1
+            },
+            "file": {
+              "description": "The file it stopped at, when the error names one.",
+              "type": "string",
+              "minLength": 1
+            },
+            "change": {
+              "description": "The command's change id, when it recorded one.",
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "required": [
+        "details"
+      ],
+      "properties": {
+        "code": {
           "const": "config.edit-abandoned"
         },
         "details": {

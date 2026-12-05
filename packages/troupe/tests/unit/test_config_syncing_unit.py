@@ -183,7 +183,7 @@ def test_the_actor_given_is_the_changes_actor(theatre: Path) -> None:
     assert event.lineage["actor"]["source"] == "flag"
 
 
-def test_a_sync_holds_the_config_lock_and_a_rehearsal_doesnt(
+def test_a_sync_and_its_rehearsal_both_hold_the_config_lock(
     theatre: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from contextlib import contextmanager
@@ -201,17 +201,21 @@ def test_a_sync_holds_the_config_lock_and_a_rehearsal_doesnt(
         del command, seconds
 
     monkeypatch.setattr(syncing, "locked", locked)
+    # A rehearsal runs the same checks, holding the same lock (config-decider design D3, D7).
     _sync(theatre, (TESTER_PATH, TESTER), rehearse=True, on_wait=on_wait)
-    assert held == []
-    _sync(theatre, (TESTER_PATH, TESTER), on_wait=on_wait)
     assert held == [(theatre / ".troupe", on_wait)]
+    _sync(theatre, (TESTER_PATH, TESTER), on_wait=on_wait)
+    assert held == [(theatre / ".troupe", on_wait)] * 2
 
 
 def test_a_rehearsed_change_writes_and_records_nothing(theatre: Path) -> None:
     synced = _sync(theatre, (TESTER_PATH, TESTER), rehearse=True)
     assert _events(theatre) == []
     assert not _file(theatre).exists()
-    assert not (theatre / ".troupe" / "local").exists()
+    # Only the config files' lock, which a rehearsal holds too (config-decider design D3): nothing
+    # it stages, writes or remembers.
+    local = theatre / ".troupe" / "local"
+    assert {p.relative_to(local).parts[0] for p in local.rglob("*")} == {"config"}
     assert synced.change is None
     assert synced.own == frozenset({YAML, MD})
     assert {a.path for a in synced.actions} == {YAML, MD}
@@ -601,12 +605,12 @@ def test_a_round_trip_closed_by_performs_sync_cant_be_dropped(theatre: Path) -> 
 def test_a_failed_recording_leaves_no_staged_file(
     theatre: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from troupe.core.config import syncing
+    from troupe.core.config import deciding
 
     def fail(*_: object, **__: object) -> None:
         raise OSError("the disk is full")
 
-    monkeypatch.setattr(syncing, "record_with_edits", fail)
+    monkeypatch.setattr(deciding, "record", fail)
     with pytest.raises(OSError, match="the disk is full"):
         _tester(theatre)
     assert _events(theatre) == []

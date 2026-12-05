@@ -20,7 +20,8 @@ Rehearsals skip the files lock and the store check.
   what it found to the decider, and checks the files plan (a check that can only refuse).
 - Effects with phases: staging the command's files is a `before` effect. Checking that each file is still what the
   sweep read is an `at-record` effect. Moving files into place and marking them resolved in git are `after` effects.
-  An `after` failure becomes a notice, with the code and message it has now, since the change is already recorded.
+  An `after` failure becomes a `config.write-unfinished` notice naming its cause, since the change is already
+  recorded. A new notice code in the protocol's notice schema.
 - The batch's plan is checked by the store's `check_record` before anything is staged. A rehearsal holds the lock and
   runs the same checks, the store's included.
 - Which runners are installed becomes a clone-local fact passed in, so the decider reads no package metadata.
@@ -51,9 +52,10 @@ None.
 
 - Code: `core/config/syncing.py` (rewritten as the handler), a new `core/config/deciding.py` (state, commands and
   `decide`), `core/config/stream.py`, `core/config/commands.py`, `core/config/kinds.py` and `core/interim.py`
-  (installed runners passed in), `core/config/projection.py` (the fix's wording), `core/events/decider.py` (`guard`,
-  lineage role `file`, an emit's `source`), `core/events/service.py`.
+  (installed runners passed in), `core/config/projection.py` (the fix's wording, `still`), `core/notices.py`,
+  `core/events/decider.py` (`guard`, lineage role `file`, an emit's `source`), `core/events/service.py`.
 - Tests: config syncing and command unit tests that patched `record_with_edits`, test helpers that recorded config
   through `stream.record`, the store-text fork tests that used `Command.settle`, and a new config matrix.
 - Docs: `contributing/commands.md` (config converted; `guard`).
-- No protocol, schema or error-catalogue change.
+- Protocol: `notice.schema.json` gains `config.write-unfinished` (details `cause`, `file`, `change`), and
+  `contributing/config.md` lists it. No error code changes.

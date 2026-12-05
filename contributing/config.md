@@ -63,10 +63,13 @@ value resolves it (`troupe.core.config.stream`). Reads record nothing.
 
 ## The sweep
 
-Every command that uses config syncs first (`troupe.core.config.syncing`): it sweeps the config files
-(`troupe.core.config.sweep`), records each meaningful hand edit, works out the command's own change, then writes the
-files, all under the config files' lock (a rehearsal takes no lock and writes nothing). The sweep classifies each
-config path in this order (hand-edit-sweep design D3):
+Every command that uses config syncs first (`troupe.core.config.syncing`, the handler): holding the config files'
+lock for the whole command, a rehearsal's included, it sweeps the config files (`troupe.core.config.sweep`), and the
+config decider (`troupe.core.config.deciding`) decides the one batch: `Settled` when the stream has forked, each
+meaningful hand edit by the unknown author, then the command's own change, or a refusal. Then the handler writes the
+files ([commands.md](commands.md) has the shape; config-decider design D1 to D7). A rehearsal runs every check,
+the store's included, and writes nothing. The sweep classifies each config path in this order (hand-edit-sweep
+design D3):
 
 | On disk | Then |
 |---|---|
@@ -132,9 +135,12 @@ file is troupe's:
 | A file git merged (conflicted, or cleanly in the merge in progress or HEAD's merge commit) from versions troupe recorded | written again from the merged config by `troupe sync`, or by the `config set` whose change writes it or resolves config's conflicts, its bytes kept first, with `config.merge-rewritten`; refused by any other command, naming `troupe sync`. With `mark_merges_resolved` on, a conflicted one is also marked resolved in git's index |
 | Anything else | refused with `config.file-not-troupes`, unless `--force`, which keeps its bytes in the artifact store |
 
-A change stages each new file beside its target (`.<name>.troupe~`), records the event with the files' hashes, then
-moves them into place with an atomic replace, all under the lock in `.troupe/local/config/`. A staged file an event
-vouches for is a write a crash cut short, and the next sync finishes it; one no event vouches for is removed.
+A change stages each new file beside its target (`.<name>.troupe~`), checks every file it will replace is still what
+the sweep read, records the event with the files' hashes, then moves them into place with an atomic replace, all
+under the lock in `.troupe/local/config/`. The store checks the batch before anything is staged. A file that changed
+before the record refuses the command (`config.file-changing`); one that changed after it is left as it is, and
+`config.write-unfinished` says so. A staged file an event vouches for is a write a crash cut short, and the next sync
+finishes it; one no event vouches for is removed.
 
 ### Files git merged
 
@@ -269,6 +275,7 @@ The sweep's limits, in `troupe.core.defaults` (hand-edit-sweep design D4):
 | `schemas.plugin-missing` | A plugin's package is installed but ships no schemas, or a plugin outside troupe's runner table isn't installed |
 | `config.file-rewritten` | (notice) A config file troupe wrote was missing or older, and was written again |
 | `config.merge-rewritten` | (notice) A config file git merged from versions troupe wrote was written again from the merged config, its bytes kept first. Says whether troupe marked it resolved in git, and if not, why not and to `git add` it |
+| `config.write-unfinished` | (notice) A change was recorded, but writing its files stopped part way: a file changed after the record (`config.file-changing`), or troupe couldn't replace it. Names the `cause` and, where known, the `file`; the file is left as it is, and `troupe sync` finishes the write (config-decider design D5) |
 | `config.hand-edit-recorded` | (notice) The sweep recorded a person's edit to a config file, by the unknown author. Names the file, the number of values and the change id; in a rehearsal, says it would |
 | `config.conflict-resolved` | (notice) A hand edit resolved a config conflict. Names the path, the file, the value taken (or that it was unset) and the conflicting changes, so nothing is resolved unseen |
 | `config.hand-edit-unrecorded` | (notice) `config get` found hand edits that leave config's conflicts unresolved, so it recorded nothing. Names the files and the paths left |
