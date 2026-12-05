@@ -25,7 +25,13 @@ from troupe.core.runners.outcome import RunOutcome
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.effects import Effects
 
-FAST = RunLimits(cancel_grace=2.0, start_timeout=30.0)
+FAST = RunLimits(cancel_grace=30.0, start_timeout=30.0)
+"""The limits a test's run gets unless it says otherwise. The scripted runner plays the steps
+that don't wait back to back, and reads troupe's messages only where a step waits, so it reads
+run/cancel or shutdown after the steps before its hang. It honours them at once, so the grace
+costs a passing test nothing. What a long grace stops is a loaded machine's stall turning into
+the kill that cuts those steps short (troupe-run/troupe#662). A test of that kill sets its own
+short ``cancel_grace``."""
 STORED_RECORD = "https://troupe.run/protocol/transcript-record.schema.json"
 
 
