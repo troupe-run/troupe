@@ -387,13 +387,13 @@ use the local Ollama and work in a worktree.
 - **THEN** the perform step's note says Ollama must be running, and names `ollama pull` with the actor's model
 
 ### Requirement: Config's kinds are actors and runtimes
-Config SHALL have two kinds, `actors` and `runtimes` (spec: runtimes). Any other top-level key SHALL be refused,
-naming the key and both kinds. A change SHALL be checked against every rule that spans the kinds, such as an actor
-naming a runtime that exists.
+Config SHALL have four kinds, `actors`, `runtimes`, `flows` and `sources`, each with a spec of its name. Any other
+top-level key SHALL be refused, naming it and every kind. A change SHALL be checked against every rule spanning
+kinds, such as an actor naming a runtime that exists.
 
 #### Scenario: A kind that doesn't exist
 - **WHEN** a person sets `services.openai.endpoint`
-- **THEN** it is refused, naming `services` and the kinds `actors` and `runtimes`
+- **THEN** it is refused, naming `services` and the four kinds
 
 #### Scenario: Removing a runtime an actor uses
 - **WHEN** config defines `runtimes.myhost`, `actors.tester.runtime` is `myhost`, and a person unsets

@@ -37,6 +37,10 @@ A source in the theatre's config SHALL override only the fields it sets, `endpoi
 - **WHEN** config sets only `sources.github.endpoint=https://ghe.example.com/api/v3`
 - **THEN** the source `github` has that endpoint from `theatre`, and `GITHUB_TOKEN` and `gh` from `default`
 
+#### Scenario: Setting a source's endpoint
+- **WHEN** a person sets `sources.github.endpoint=https://ghe.example.com/api/v3`
+- **THEN** one change is recorded, and the value is typed by the source schema
+
 ### Requirement: The person's environment overrides a source's values
 `TROUPE_SOURCE_<NAME>_ENDPOINT`, `TROUPE_SOURCE_<NAME>_CREDENTIAL_ENV` and `TROUPE_SOURCE_<NAME>_CREDENTIAL_LOGIN`,
 where `<NAME>` is the source's name in capitals with `-` as `_`, SHALL override that field of the theatre's config and
