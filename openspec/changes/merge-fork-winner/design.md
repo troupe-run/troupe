@@ -81,6 +81,11 @@ error and raises the same code with a problem that names the run and says its ow
 branches, and a fix that says nothing else is affected and troupe records nothing more on it. Those three sites load
 through it. Today the decider refuses first, so this is defence in depth, tested at the store layer.
 
+`plan_for` and `record` also load performance streams, so they go through `load_stream`, which says which kind of
+stream forked. A performance's stream forks when branches ended it differently, so its wording says the performance
+is split, never `load_performance`'s "its start, not its ends, differs", which `read_performance` uses only for a
+fork its ends don't explain (review of #666).
+
 ### D6. The gate's history is kept
 
 `gate` lists every answer recorded, from both branches, each with its time. It's history, and with `changes`
