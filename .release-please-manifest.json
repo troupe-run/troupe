@@ -14,5 +14,6 @@
   "plugins/runner-ollama": "0.2.0",
   "plugins/runner-openai": "0.2.0",
   "plugins/runner-scripted": "0.3.0",
+  "plugins/source-github": "0.0.0",
   "protocol": "0.5.0"
 }

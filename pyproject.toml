@@ -21,6 +21,7 @@ troupe-runner-mistralrs = { workspace = true }
 troupe-runner-ollama = { workspace = true }
 troupe-runner-openai = { workspace = true }
 troupe-runner-scripted = { workspace = true }
+troupe-source-github = { workspace = true }
 troupe-run = { workspace = true }
 troupe-stage-local = { workspace = true }
 troupe-identity-local = { workspace = true }
@@ -39,6 +40,7 @@ dev = [
     "troupe-runner-ollama",
     "troupe-runner-openai",
     "troupe-runner-scripted",
+    "troupe-source-github",
     "troupe-run",
     "troupe-stage-local",
     "troupe-identity-local",
@@ -108,6 +110,8 @@ src = [
     "plugins/runner-openai/tests",
     "plugins/runner-scripted/src",
     "plugins/runner-scripted/tests",
+    "plugins/source-github/src",
+    "plugins/source-github/tests",
     "scripts",
 ]
 
@@ -167,6 +171,8 @@ files = [
     "plugins/runner-openai/tests",
     "plugins/runner-scripted/src",
     "plugins/runner-scripted/tests",
+    "plugins/source-github/src",
+    "plugins/source-github/tests",
     "scripts",
 ]
 explicit_package_bases = true
@@ -195,6 +201,8 @@ mypy_path = [
     "plugins/runner-openai/tests",
     "plugins/runner-scripted/src",
     "plugins/runner-scripted/tests",
+    "plugins/source-github/src",
+    "plugins/source-github/tests",
     "scripts",
     "scripts/tests",
     "packages/troupe-identity-local/tests",
@@ -219,6 +227,7 @@ testpaths = [
     "plugins/runner-ollama/tests",
     "plugins/runner-openai/tests",
     "plugins/runner-scripted/tests",
+    "plugins/source-github/tests",
     "scripts/tests",
     # The scripts' tests that name packages' paths (the flake campaign's selection, the release configuration, the
     # members' Python bounds, the bundle and the install check), apart so only they run with those packages' scopes
@@ -243,6 +252,7 @@ pythonpath = [
     "plugins/runner-ollama/tests",
     "plugins/runner-openai/tests",
     "plugins/runner-scripted/tests",
+    "plugins/source-github/tests",
     "scripts/tests",
     "scripts/tests/workspace",
     "scripts",
@@ -295,6 +305,7 @@ root_packages = [
     "troupe_runner_ollama",
     "troupe_runner_openai",
     "troupe_runner_scripted",
+    "troupe_source_github",
 ]
 include_external_packages = true
 
@@ -327,6 +338,8 @@ source_modules = [
     # Nor does the mistralrs runner: moving fd 1 and exiting use os alone, the same on every platform, and its only
     # seam is the one module that uses mistralrs (in-process-runner design D2, D3).
     "troupe_runner_mistralrs",
+    # Nor does the GitHub source: it talks to GitHub with urllib, the same on every platform (signal-sources D10).
+    "troupe_source_github",
 ]
 forbidden_modules = ["fcntl", "msvcrt", "termios", "signal", "winreg", "pwd", "grp", "ctypes"]
 ignore_imports = ["troupe.platform.** -> *"]
@@ -344,14 +357,14 @@ forbidden_modules = ["troupe_artifacts_local"]
 # fails the check when a plugin is missing from this contract or the next.
 name = "plugins import nothing from troupe"
 type = "forbidden"
-source_modules = ["troupe_runner_anthropic", "troupe_runner_claude_code", "troupe_runner_mistralrs", "troupe_runner_ollama", "troupe_runner_openai", "troupe_runner_scripted"]
+source_modules = ["troupe_runner_anthropic", "troupe_runner_claude_code", "troupe_runner_mistralrs", "troupe_runner_ollama", "troupe_runner_openai", "troupe_runner_scripted", "troupe_source_github"]
 forbidden_modules = ["troupe", "troupe_run", "troupe_artifacts_local", "troupe_identity_local", "troupe_stage_local", "troupe_store_text", "troupe_vcs_files", "troupe_vcs_git"]
 
 [[tool.importlinter.contracts]]
 # Each plugin is self-contained, so it can move to its own repository (plugins/README.md; spec: plugin-sdk).
 name = "plugins are independent of each other"
 type = "independence"
-modules = ["troupe_runner_anthropic", "troupe_runner_claude_code", "troupe_runner_mistralrs", "troupe_runner_ollama", "troupe_runner_openai", "troupe_runner_scripted"]
+modules = ["troupe_runner_anthropic", "troupe_runner_claude_code", "troupe_runner_mistralrs", "troupe_runner_ollama", "troupe_runner_openai", "troupe_runner_scripted", "troupe_source_github"]
 
 [[tool.importlinter.contracts]]
 # Core and the plugins depend on the plugin SDK, never the other way round, so it imports nothing of troupe's: not
@@ -359,7 +372,7 @@ modules = ["troupe_runner_anthropic", "troupe_runner_claude_code", "troupe_runne
 name = "the plugin SDK imports nothing of troupe's"
 type = "forbidden"
 source_modules = ["troupe_plugin_sdk"]
-forbidden_modules = ["troupe", "troupe_artifacts_local", "troupe_identity_local", "troupe_stage_local", "troupe_store_text", "troupe_vcs_files", "troupe_vcs_git", "troupe_runner_anthropic", "troupe_runner_claude_code", "troupe_runner_mistralrs", "troupe_runner_ollama", "troupe_runner_openai", "troupe_runner_scripted"]
+forbidden_modules = ["troupe", "troupe_artifacts_local", "troupe_identity_local", "troupe_stage_local", "troupe_store_text", "troupe_vcs_files", "troupe_vcs_git", "troupe_runner_anthropic", "troupe_runner_claude_code", "troupe_runner_mistralrs", "troupe_runner_ollama", "troupe_runner_openai", "troupe_runner_scripted", "troupe_source_github"]
 
 [[tool.importlinter.contracts]]
 # The Claude Code runner can't use troupe.platform, so it keeps its own OS-specific behaviour (signals, Windows
@@ -413,6 +426,16 @@ type = "forbidden"
 source_modules = ["troupe_runner_mistralrs"]
 forbidden_modules = ["mistralrs", "urllib", "http", "socket", "ssl"]
 ignore_imports = ["troupe_runner_mistralrs.engine -> *"]
+
+[[tool.importlinter.contracts]]
+# The GitHub source talks to GitHub from one module, so how it does (the GraphQL URL only, no redirects, the
+# credential in one header, a timeout) is decided in one place (signal-sources design D10). repository.py parses the
+# endpoint and the remote with urllib.parse, which does no I/O.
+name = "only the GitHub source's api module does network I/O"
+type = "forbidden"
+source_modules = ["troupe_source_github"]
+forbidden_modules = ["urllib", "http", "socket", "ssl"]
+ignore_imports = ["troupe_source_github.api -> *", "troupe_source_github.repository -> urllib"]
 
 [[tool.importlinter.contracts]]
 # Event-store adapters are found by name through the troupe.store, troupe.vcs and troupe.identity entry point

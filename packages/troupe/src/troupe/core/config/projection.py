@@ -48,6 +48,7 @@ from troupe.core.config.kinds import (
     FLOWS,
     OPERATING_SYSTEM_FILES,
     RUNTIMES,
+    SOURCES,
     actor_files,
     actor_schema_url,
     file_kind,
@@ -55,6 +56,8 @@ from troupe.core.config.kinds import (
     flow_schema_url,
     runtime_file,
     runtime_schema_url,
+    source_file,
+    source_schema_url,
     staged_name,
     staged_target,
 )
@@ -84,6 +87,9 @@ file. A test checks it against the schema, so a field added there can't be left 
 RUNTIME_FIELD_ORDER = ("$schema", "endpoint", "model", "credential", "engine", "prices")
 """The runtime file's keys, in its schema's order. A test checks it against the schema, so a field
 added there can't be left out of the file."""
+SOURCE_FIELD_ORDER = ("$schema", "endpoint", "credential")
+"""The source file's keys, in its schema's order (spec: config-files, "Each source in config is
+projected to its own file"). A test checks it against the schema."""
 FLOW_FIELD_ORDER = ("$schema", "steps")
 """The flow file's keys, in its schema's order (spec: config-files, "Each flow is projected to its
 own file")."""
@@ -176,11 +182,21 @@ def render_actor(actor: Mapping[str, Any]) -> dict[str, bytes]:
 def render_runtime(runtime: Mapping[str, Any]) -> bytes:
     """A runtime's file: only the fields config sets (spec: config-files, "Each runtime in config
     is projected to its own file")."""
-    url = runtime_schema_url()
+    return _render_fields(runtime_schema_url(), RUNTIME_FIELD_ORDER, runtime)
+
+
+def render_source(source: Mapping[str, Any]) -> bytes:
+    """A source's file: only the fields config sets (spec: config-files, "Each source in config is
+    projected to its own file")."""
+    return _render_fields(source_schema_url(), SOURCE_FIELD_ORDER, source)
+
+
+def _render_fields(url: str, order: Sequence[str], group: Mapping[str, Any]) -> bytes:
+    """A file of ``group``'s fields that config sets, in ``order``, after its schema's lines."""
     fields: dict[str, Any] = {"$schema": url}
-    for key in RUNTIME_FIELD_ORDER[1:]:
-        if key in runtime:
-            fields[key] = _sorted(runtime[key])
+    for key in order[1:]:
+        if key in group:
+            fields[key] = _sorted(group[key])
     text = io.StringIO()
     text.write(f"# yaml-language-server: $schema={url}\n")
     _yaml().dump(fields, text)
@@ -212,6 +228,10 @@ def render(config: Mapping[str, Any]) -> dict[str, bytes]:
     for name, flow in sorted(flows.items() if isinstance(flows, Mapping) else []):
         if isinstance(flow, Mapping):
             files[flow_file(name)] = render_flow(flow)
+    sources = config.get(SOURCES, {})
+    for name, source in sorted(sources.items() if isinstance(sources, Mapping) else []):
+        if isinstance(source, Mapping):
+            files[source_file(name)] = render_source(source)
     actors = config.get(ACTORS, {})
     for name, actor in sorted(actors.items() if isinstance(actors, Mapping) else []):
         if not isinstance(actor, Mapping):
@@ -492,7 +512,8 @@ def refuse(plan_: Plan) -> None:
             "know what it is.",
             fix="Move it out of .troupe/, or delete it. Config files are written by troupe "
             "config set; an actor is actors/<name>.yaml, with actors/<name>.md for its "
-            "character, a runtime runtimes/<name>.yaml, and a flow flows/<name>.yaml.",
+            "character, a runtime runtimes/<name>.yaml, a flow flows/<name>.yaml, and a source "
+            "sources/<name>.yaml.",
             path=f"{THEATRE_DIR}/{plan_.unknown[0]}",
             details={"paths": [f"{THEATRE_DIR}/{p}" for p in plan_.unknown]},
         )

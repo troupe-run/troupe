@@ -1,14 +1,15 @@
 """The kinds of config, and what each must hold (spec: config; config-model design D6, D7;
 runtimes design D1, D4).
 
-The kinds are the actor, the runtime and the flow. An actor is ``actors.<name>``, written to
-``actors/<name>.yaml`` and, for its character, ``actors/<name>.md``. A runtime is
+The kinds are the actor, the runtime, the flow and the source. An actor is ``actors.<name>``,
+written to ``actors/<name>.yaml`` and, for its character, ``actors/<name>.md``. A runtime is
 ``runtimes.<name>``, written to ``runtimes/<name>.yaml``: a service a runner talks to, which an
 actor names (spec: runtimes). A flow is ``flows.<name>``, written to ``flows/<name>.yaml``: actors
-in order, performed one after another (spec: flows). Rules that span the kinds, such as an actor
-naming a runtime that exists, or a flow's step naming an actor, are checked with the rest, so
-unsetting a runtime an actor uses is refused, and a merge that does it is a conflict. Its fields,
-other than the character, are what the actor file's schema
+in order, performed one after another (spec: flows). A source is ``sources.<name>``, written to
+``sources/<name>.yaml``: overrides of a signal source troupe knows (spec: sources). Rules that span
+the kinds, such as an actor naming a runtime that exists, or a flow's step naming an actor, are
+checked with the rest, so unsetting a runtime an actor uses is refused, and a merge that does it is
+a conflict. Its fields, other than the character, are what the actor file's schema
 (``protocol/schemas/config/actor.schema.json``) describes, and its options are what its runner's
 published options schema describes. Config is checked whole, before a change is recorded and when
 branches' changes are merged, so a change that would make config invalid is refused, naming the path
@@ -33,7 +34,8 @@ if TYPE_CHECKING:  # loaded where a schema is checked: it's slow to load (cli-st
 ACTORS = "actors"
 RUNTIMES = "runtimes"
 FLOWS = "flows"
-KINDS = (ACTORS, RUNTIMES, FLOWS)
+SOURCES = "sources"
+KINDS = (ACTORS, RUNTIMES, FLOWS, SOURCES)
 """Every kind of config, by its key at the top of config."""
 
 ACTOR_SCHEMA = "https://troupe.run/protocol/config/actor.schema.json"
@@ -42,6 +44,8 @@ RUNTIME_SCHEMA = "https://troupe.run/protocol/config/runtime.schema.json"
 """The runtime schema's ``$id``."""
 FLOW_SCHEMA = "https://troupe.run/protocol/config/flow.schema.json"
 """The flow schema's ``$id`` (spec: flows)."""
+SOURCE_SCHEMA = "https://troupe.run/protocol/config/source.schema.json"
+"""The source schema's ``$id`` (spec: sources)."""
 
 
 def schema_url(kind: str) -> str:
@@ -64,6 +68,11 @@ def flow_schema_url() -> str:
 def runtime_schema_url() -> str:
     """Where config files name the runtime schema."""
     return schema_url("runtime")
+
+
+def source_schema_url() -> str:
+    """Where config files name the source schema."""
+    return schema_url("source")
 
 
 ACTOR_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
@@ -119,6 +128,9 @@ def problems(
         elif key == RUNTIMES:
             for name, runtime in sorted(node.items()):
                 found += runtime_problems(name, runtime, typed)
+        elif key == SOURCES:
+            for name, source in sorted(node.items()):
+                found += source_problems(name, source, typed)
     actors = config.get(ACTORS)
     if isinstance(actors, Mapping):
         known = runtime_shapes(config)
@@ -952,6 +964,43 @@ def _refuse(found: list[Problem]) -> None:
         )
 
 
+def source_problems(name: str, source: object, typed: Typed = None) -> list[Problem]:
+    """Every way the source ``name`` breaks a rule (spec: sources). A source is a plugin, so its
+    name must be one troupe knows; its values are only references, checked by the schema."""
+    base = (SOURCES, name)
+    if name not in interim.SOURCES:
+        known = ", ".join(sorted(interim.SOURCES))
+        if _in_value(base, typed):
+            return [
+                Problem(
+                    base[:1],
+                    f"it holds a source troupe doesn't know (the sources are: {known})",
+                    f"Set {shown(base[:1])} with only these sources.",
+                )
+            ]
+        return [
+            Problem(
+                base,
+                f"there's no source named {name!r} (the sources are: {known})",
+                f"Unset {shown(base)}. Until plugins are named in config (#38), troupe's own "
+                "sources are the only ones.",
+            )
+        ]
+    if not isinstance(source, Mapping):
+        return [Problem(base, "a source is a group of values, not a value", "Unset it.")]
+    found: list[Problem] = []
+    for key in WRITTEN_BY_TROUPE:
+        if key in source:
+            found.append(
+                Problem((*base, key), f"{key} is written by troupe, never set", "Unset it.")
+            )
+    fields = {k: v for k, v in source.items() if k not in WRITTEN_BY_TROUPE}
+    found += _schema_problems(
+        base, fields, schemas.validator(SOURCE_SCHEMA), against="source", typed=typed
+    )
+    return sorted(found, key=lambda problem: problem.path)
+
+
 # The registry of file kinds (config-model design D7): which files under .troupe/ are config, and
 # which aren't. Paths are relative to .troupe/, with / separators.
 
@@ -959,7 +1008,7 @@ RESERVED = ("events", "local", ".gitignore", ".gitattributes", "troupe.yaml")
 """Never config: the event store's, troupe's own git files, and troupe.yaml, held for #6's root
 file."""
 
-CONFIG_DIRECTORIES = ("actors", "runtimes", "flows")
+CONFIG_DIRECTORIES = ("actors", "runtimes", "flows", "sources")
 """The directories that hold config files, one per kind."""
 
 OPERATING_SYSTEM_FILES = (".DS_Store", "Thumbs.db", "desktop.ini")
@@ -986,6 +1035,7 @@ FILE_KINDS = (
     FileKind(re.compile(r"\Aactors/(?P<name>[^/]+)\.md\Z"), ACTORS, "character", None),
     FileKind(re.compile(r"\Aruntimes/(?P<name>[^/]+)\.yaml\Z"), RUNTIMES, "fields", RUNTIME_SCHEMA),
     FileKind(re.compile(r"\Aflows/(?P<name>[^/]+)\.yaml\Z"), FLOWS, "fields", FLOW_SCHEMA),
+    FileKind(re.compile(r"\Asources/(?P<name>[^/]+)\.yaml\Z"), SOURCES, "fields", SOURCE_SCHEMA),
 )
 """Each kind of config file, matched by path. Shaped as a guest's registration will need (a
 pattern, a kind and a schema), though guests can't add to it yet."""
@@ -1004,6 +1054,11 @@ def flow_file(name: str) -> str:
 def runtime_file(name: str) -> str:
     """The path, relative to .troupe/, of the runtime ``name``'s file."""
     return f"runtimes/{name}.yaml"
+
+
+def source_file(name: str) -> str:
+    """The path, relative to .troupe/, of the source ``name``'s file."""
+    return f"sources/{name}.yaml"
 
 
 def staged_name(path: str) -> str:

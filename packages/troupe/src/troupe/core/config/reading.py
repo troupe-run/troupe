@@ -1,9 +1,9 @@
 """Reading a config file's values (spec: config-hand-edits; hand-edit-sweep design D2, D4).
 
-Each kind of config file owns part of config: an actor's ``.yaml`` every field of
-``actors.<name>`` but its character, its ``.md`` the character (the whole text), a runtime's
-``.yaml`` every field of ``runtimes.<name>``, and a flow's ``.yaml`` every field of
-``flows.<name>``. Reading gives those values, or refuses the file with
+Each kind of config file owns part of config: an actor's ``.yaml`` every field of ``actors.<name>``
+but its character, its ``.md`` the character (the whole text), a runtime's ``.yaml`` every field of
+``runtimes.<name>``, a flow's ``.yaml`` every field of ``flows.<name>``, and a source's ``.yaml``
+every field of ``sources.<name>``. Reading gives those values, or refuses the file with
 ``config.file-invalid``: a file that doesn't parse, that YAML could read in more than one way
 (anchors, aliases, tags, merge keys), that holds something config never holds (a null, a date, a
 number JSON can't write), or that is present and holds no values. A present file with no values is
@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from troupe.core import defaults
-from troupe.core.config.kinds import ACTORS, CHARACTER, FLOWS, RUNTIMES, file_kind
+from troupe.core.config.kinds import ACTORS, CHARACTER, FLOWS, RUNTIMES, SOURCES, file_kind
 from troupe.core.config_paths import shown as shown_path
 from troupe.core.errors import TroupeError
 from troupe.core.files import read_file
@@ -112,7 +112,7 @@ def _read(path: str, data: bytes) -> FileValues:
     return FileValues(path, group, holds, values)
 
 
-_KIND_WORD = {ACTORS: "actor", RUNTIMES: "runtime", FLOWS: "flow"}
+_KIND_WORD = {ACTORS: "actor", RUNTIMES: "runtime", FLOWS: "flow", SOURCES: "source"}
 """Each kind of config file by the word for one of its entities, as a refusal names it."""
 
 
@@ -163,6 +163,7 @@ _SCHEMA_PATTERN = {
     ACTORS: re.compile(r"(^|/)config/actor\.schema\.json$"),
     RUNTIMES: re.compile(r"(^|/)config/runtime\.schema\.json$"),
     FLOWS: re.compile(r"(^|/)config/flow\.schema\.json$"),
+    SOURCES: re.compile(r"(^|/)config/source\.schema\.json$"),
 }
 
 

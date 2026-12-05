@@ -38,8 +38,8 @@ changes. `troupe --version` names the protocol version that troupe carries.
 
 ## Plugins
 
-The runners are released on their own, like the other parts, and `troupe-run` ships each release: the Claude Code
-and scripted runners in every install, and the others as its
+The runners and the GitHub source are released on their own, like the other parts, and `troupe-run` ships each
+release: the Claude Code and scripted runners and the GitHub source in every install, and the other runners as its
 [extras](../opening-night/install.md#runners-that-come-as-extras).
 
 - `troupe-runner-anthropic`
@@ -48,9 +48,10 @@ and scripted runners in every install, and the others as its
 - `troupe-runner-ollama`
 - `troupe-runner-openai`
 - [troupe-runner-scripted](https://github.com/troupe-run/troupe/blob/main/plugins/runner-scripted/CHANGELOG.md)
+- `troupe-source-github`
 
 The Anthropic, mistralrs, Ollama and OpenAI runners' changelogs start with their first releases, and are linked here
-once they exist.
+once they exist, and so does the GitHub source's.
 
 The plugin SDK, the library the runners and the core share for the runner contract, is released on its own too. Its
 changelog starts with its first release, and is linked here once it exists.

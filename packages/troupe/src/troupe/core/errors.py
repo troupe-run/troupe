@@ -93,6 +93,16 @@ CODES: dict[str, ExitCode] = {
     "theatre.exists": ExitCode.FAILURE,
     "runner.unknown": ExitCode.FAILURE,
     "runner.not-installed": ExitCode.FAILURE,
+    # Signal sources (signal-sources design D8). contributing/config.md lists them.
+    "source.unknown": ExitCode.FAILURE,
+    "source.not-installed": ExitCode.FAILURE,
+    "source.invalid-value": ExitCode.FAILURE,
+    "source.credential-invalid": ExitCode.FAILURE,
+    "source.insecure-endpoint": ExitCode.FAILURE,
+    "source.no-remote": ExitCode.FAILURE,
+    "source.timeout": ExitCode.FAILURE,
+    "source.protocol-violation": ExitCode.FAILURE,
+    "source.refused": ExitCode.FAILURE,
     # Runtimes (runtimes design D10). contributing/config.md lists them.
     "runtime.invalid-value": ExitCode.FAILURE,
     "runtime.no-model": ExitCode.FAILURE,

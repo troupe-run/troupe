@@ -1,0 +1,23 @@
+[project]
+name = "troupe-source-github"
+version = "0.0.0"
+description = "A signal source for troupe that reports GitHub pull request transitions (opened, ready, blocked, merged, closed) over the source contract."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.14,<3.16"
+# The plugin SDK only, for the source contract's types and its serving loop (spec: plugin-sdk, github-source). It
+# talks to GitHub with the standard library's urllib, and imports nothing else of troupe's (signal-sources D10,
+# D13). Bare, like an adapter's dependency on troupe: the bundle pins it.
+dependencies = ["troupe-plugin-sdk"]
+
+[project.urls]
+Homepage = "https://troupe.run"
+Repository = "https://github.com/troupe-run/troupe"
+
+[project.scripts]
+troupe-source-github = "troupe_source_github.source:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14"]
+build-backend = "uv_build"
