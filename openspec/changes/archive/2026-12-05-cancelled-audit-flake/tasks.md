@@ -18,7 +18,7 @@
 ## 3. Check
 
 - [x] 3.1 Full `uv run scripts/check.py` in a slot agreed with the orchestrator, with the log saved to a scratch file.
-- [ ] 3.2 Run the affected tests under `scripts/flake_hunt.py` (load agreed with the orchestrator), and record the
+- [x] 3.2 Run the affected tests under `scripts/flake_hunt.py` (load agreed with the orchestrator), and record the
   result in the PR.
 
 ## Workflow follow-up
