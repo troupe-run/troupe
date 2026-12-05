@@ -143,8 +143,8 @@ def merged_cleanly(repo: Repo) -> None:
     _branches(
         repo, [STEPS % 1], ["actors.tester.runner=scripted", "actors.tester.workspace=theatre"]
     )
-    if _merge(repo) != 0:
-        pytest.skip("git couldn't merge these lines cleanly here")
+    # Lines far enough apart for git's merge: a change in that fails here rather than skipping.
+    assert _merge(repo) == 0
 
 
 def merge_conflicted(repo: Repo) -> None:

@@ -37,14 +37,15 @@ too, because a change made while config has conflicts is checked by merging it a
 
 The handler reads what only this clone can see: the sweep (`sweep.sweep`), git's merges (`projection.merges`) and the
 installed runners. The sweep's hand edits are a command by another actor (the file's unknown author), so they go in
-the command, not in `local`. A command carries a `Sweep`: the edits, the bytes the sweep read for each path, which
+the command, not in `local`. A command carries the sweep's `Swept`: the edits, the bytes the sweep read for each path, which
 files it read and which it set aside under `--force`, and whether the command's own change goes first. The person's
 files are written back surgically from those bytes, and the command's change records the hashes of the files it
 writes. Both depend on what was read, so the decider needs the bytes as input. It reads no file itself.
 
 Commands:
-- `Change(operations, sweep, typed, force)`: config set, unset and mv, and init's change.
-- `Sync(sweep, force, resolve_all)`: troupe sync (`resolve_all`), and the sync perform runs first.
+- `Change(operations, sweep)`: config set, unset and mv, and init's change. Which paths the person typed is worked
+  out from the operations inside `decide`.
+- `Sync(sweep, resolve_all, force)`: troupe sync (`resolve_all`), and the sync perform runs first.
 - `Get(sweep)`: config get's record.
 
 *Alternative:* decide the sweep first as a command of its own, then the person's. Rejected. They're one batch, all
