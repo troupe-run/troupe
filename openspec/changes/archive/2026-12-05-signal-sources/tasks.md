@@ -63,5 +63,8 @@
 ## 7. Finish
 
 - [x] 7.1 Full `scripts/check.py` (ask the orchestrator for the slot first). Verify: it passes.
-- [ ] 7.2 Draft pull request closing #656; act on the review; the infrastructure pull request for the three new
-  spec Purposes, opened once this one has merged.
+- [x] 7.2 Draft pull request closing #656 (#677); act on the review. Verify: the review of the last push leaves no
+  must-fix or decision open.
+
+After the merge, outside these tasks: the infrastructure pull request for the three new spec Purposes
+(source-protocol, sources, github-source) in `oob/troupe-spec-purposes.json`.
