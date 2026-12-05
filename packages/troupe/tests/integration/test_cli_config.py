@@ -876,6 +876,7 @@ def test_a_rehearsed_config_mv_records_nothing_and_exits_would_change(repo: Repo
 def test_setting_a_sources_endpoint_records_one_change_and_writes_its_file(repo: Repo) -> None:
     code, _, err = cli("config", "set", "sources.github.endpoint=https://ghe.example.com/api/v3")
     assert code == 0, err
+    assert len(git_service(repo).history(aggregate.STREAM)) == 1
     code, out, _ = cli("config", "get", "--json", "sources")
     assert json.loads(out)["value"] == {"github": {"endpoint": "https://ghe.example.com/api/v3"}}
     written = yaml.YAML(typ="safe", pure=True).load(
