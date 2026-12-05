@@ -50,9 +50,9 @@ def test_notes_equal_to_their_sections_apart_from_the_date_pass(tmp_path: Path) 
 def rereleasing(root: Path) -> list[str]:
     """The tags of components whose config entry sets release-as to the version the manifest
     already gives them: a version being released again, whose changelog section the release pull
-    request hasn't written yet. Only troupe-run 0.5.0, while #638's one-off repair holds (owner,
-    2026-12-04): its stale section was removed by hand, and release-as lapses this exemption when
-    the follow-up removes it (bundle-stale-pins design D5)."""
+    request hasn't written yet. None now: troupe-run 0.5.0 was the only one, while #638's one-off
+    repair held (owner, 2026-12-04), and the exemption lapsed when #642 removed its release-as
+    (bundle-stale-pins design D5)."""
     config = json.loads((root / CONFIG).read_text(encoding="utf-8"))
     manifest = json.loads((root / MANIFEST).read_text(encoding="utf-8"))
     return [

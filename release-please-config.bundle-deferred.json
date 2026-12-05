@@ -4,7 +4,6 @@
   "prerelease": true,
   "commit-batch-size": 100,
   "commit-search-depth": 1000,
-  "bootstrap-sha": "c0ccaf9fa12a9591e336de58088002df9b71ed38",
   "changelog-sections": [
     { "type": "feat", "section": "Features" },
     { "type": "fix", "section": "Bug Fixes" },
@@ -75,7 +74,6 @@
       "release-type": "python",
       "package-name": "troupe-run",
       "component": "troupe-run",
-      "release-as": "0.5.0",
       "exclude-paths": ["packages/troupe-run"],
       "extra-files": [
         {
