@@ -80,7 +80,7 @@ the declaration to read the record.
   output) against a declaration.
 - `read_value(data, *, field) -> Value` and `Value.to_data()`: the recorded form (D2). `Value` is a union of eight
   frozen dataclasses holding Python values (`Decimal`, `int` seconds, `date`, `time` plus zone name, aware
-  `datetime`, `bool` for yes-no, a tuple of labels or other text).
+  `datetime` at a fixed offset, `"yes"` or `"no"`, a tuple of labels or other text).
 
 `field` is the caller's name for the place (`inputs.pr`, `answer`). The SDK appends the part inside a declaration
 (`inputs.when.max`, `options[1].label`).
@@ -137,19 +137,25 @@ package. The SDK can't depend on it (spec: plugin-sdk), so:
 - The first slice that records zones in core adds `tzdata` to `troupe`'s own dependencies.
 
 A zone name must also match the IANA form (letters, digits, `_`, `-`, `+` and `/`, no leading `/` and no `..`), so
-a path can never reach `zoneinfo`.
+a path can never reach `zoneinfo`. A name must also be one the database lists, exactly: on a case-insensitive filesystem (macOS, Windows) `zoneinfo` loads `europe/london`, which Linux refuses, so the SDK checks the name against `available_timezones()` and refuses the wrong case everywhere.
 
-### D10: A local datetime that's skipped or repeated is refused (a choice made here)
+### D10: A local datetime in a clock change is resolved as RFC 5545 does (owner, 2026-12-05)
 
 Without an offset, `2026-10-04T02:30` doesn't exist in Sydney (clocks jump 02:00 → 03:00), and `2026-04-05T02:30`
-happens twice. Python would silently pick one (`fold=0`). Picking either records an instant the person may not have
-meant, so the SDK refuses, naming the value and asking for an offset. It's found by comparing the zone's offsets for
-`fold=0` and `fold=1`, and checking that the local time survives a round trip through UTC.
+happens twice. As proposed, both were refused, asking for an offset. The owner changed it, so nobody has to type a
+zone: as in RFC 5545 (iCalendar), a skipped time moves forward by the gap (`03:30+11:00`), and a repeated time is its
+first occurrence (`02:30+11:00`). The resolved offset is recorded, so whatever reports the value shows it. Both
+come from reading the local time with `fold=0` and converting it through UTC back into the zone. A historical offset
+that isn't whole minutes (local mean time before 1900) can't be written in the recorded form, so it's refused,
+asking for an offset.
+
+*Rejected:* refusing (as proposed), and Python's bare `fold=0`, which keeps a skipped time's wall clock at an offset
+the zone never had then.
 
 ### D11: A time window can't wrap past midnight (a choice made here)
 
 `min: 22:00, max: 06:00` could mean overnight, or be a mistake. Bounds are compared as plain local times, so it's
-refused as `min` above `max`. An overnight window can come later as an explicit form if a flow needs one.
+refused as `min` above `max`. The owner confirmed it (2026-12-05): an overnight window is written as a `datetime` window (`min: 2026-12-05T22:00`, `max: 2026-12-06T06:00`), and the refusal's fix and the SDK's README say so.
 
 ### D12: Choice labels are matched exactly and must differ ignoring case
 

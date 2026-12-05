@@ -1,0 +1,539 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/value.schema.json",
+  "title": "Typed values",
+  "description": "The eight types a flow input, a tool's input or output, an agent's output or a question's answer can take: a type declaration, which says what's accepted, and a typed value, which is what's recorded once a value is accepted. Definitions only. The plugin SDK (troupe_plugin_sdk.values) parses and checks values against these, so core and plugins share one implementation.",
+  "$defs": {
+    "declaration": {
+      "title": "Type declaration",
+      "description": "What a place takes: one of the eight types, with that type's own fields. A field the type doesn't take, a bound that isn't a value of the type, or min above max is refused, never ignored.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/declarationText"
+        },
+        {
+          "$ref": "#/$defs/declarationNumber"
+        },
+        {
+          "$ref": "#/$defs/declarationDuration"
+        },
+        {
+          "$ref": "#/$defs/declarationDate"
+        },
+        {
+          "$ref": "#/$defs/declarationTime"
+        },
+        {
+          "$ref": "#/$defs/declarationDatetime"
+        },
+        {
+          "$ref": "#/$defs/declarationYesNo"
+        },
+        {
+          "$ref": "#/$defs/declarationChoice"
+        }
+      ]
+    },
+    "value": {
+      "title": "Typed value",
+      "description": "A value once accepted, tagged with its type and in its canonical form, so equal values are recorded the same way (a datetime keeps its offset and compares as an instant).",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/valueText"
+        },
+        {
+          "$ref": "#/$defs/valueNumber"
+        },
+        {
+          "$ref": "#/$defs/valueDuration"
+        },
+        {
+          "$ref": "#/$defs/valueDate"
+        },
+        {
+          "$ref": "#/$defs/valueTime"
+        },
+        {
+          "$ref": "#/$defs/valueDatetime"
+        },
+        {
+          "$ref": "#/$defs/valueYesNo"
+        },
+        {
+          "$ref": "#/$defs/valueChoice"
+        }
+      ]
+    },
+    "duration": {
+      "title": "Duration",
+      "description": "One or more parts, each a whole number of up to 9 digits and a unit, from d (days), h, m and s, each unit at most once and in that order: 90s, 10m, 1h30m, 2d. Up to 9 digits keeps every duration's seconds exact in any JSON reader.",
+      "type": "string",
+      "pattern": "^(?=[0-9])(?:[0-9]{1,9}d)?(?:[0-9]{1,9}h)?(?:[0-9]{1,9}m)?(?:[0-9]{1,9}s)?$"
+    },
+    "date": {
+      "title": "Date",
+      "description": "A calendar date, YYYY-MM-DD, with no zone. It must exist: 2026-02-30 is refused.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$"
+    },
+    "today": {
+      "title": "Today-relative bound",
+      "description": "today, today+Nd or today-Nd, with N up to 9 digits: a date worked out from the recording machine's clock and zone when the value is given or checked, never when the declaration is read.",
+      "type": "string",
+      "pattern": "^today(?:[+-][0-9]{1,9}d)?$"
+    },
+    "time": {
+      "title": "Time of day",
+      "description": "HH:MM or HH:MM:SS on a 24-hour clock, with no date and no zone.",
+      "type": "string",
+      "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$"
+    },
+    "datetime": {
+      "title": "Datetime",
+      "description": "YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or ±HH:MM). Without an offset it takes the recording machine's zone, and a local time that zone skips or repeats is refused.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?$"
+    },
+    "zone": {
+      "title": "Zone",
+      "description": "An IANA zone name, such as Europe/London or UTC.",
+      "type": "string",
+      "maxLength": 255,
+      "pattern": "^(?![\\s\\S]*\\.\\.)[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*$"
+    },
+    "label": {
+      "title": "Label",
+      "description": "An option's label, as it's shown and typed: one line, not empty, with no control character and no surrounding whitespace.",
+      "type": "string",
+      "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$"
+    },
+    "consequence": {
+      "title": "Consequence",
+      "description": "What an answer does, such as \"merges the PR\": one line, not empty, with no control character and no surrounding whitespace.",
+      "type": "string",
+      "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$"
+    },
+    "option": {
+      "title": "Option",
+      "description": "One of a choice's options.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label"
+      ],
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "consequence": {
+          "$ref": "#/$defs/consequence",
+          "description": "Absent: the option says nothing about what choosing it does."
+        }
+      }
+    },
+    "declarationText": {
+      "title": "Text declaration",
+      "description": "Any text that isn't blank.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "text"
+        }
+      }
+    },
+    "declarationNumber": {
+      "title": "Number declaration",
+      "description": "A bare decimal number, never rounded.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "number"
+        },
+        "precision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Decimal places a value may have: 0 means a whole number. Absent: any number of places."
+        },
+        "min": {
+          "type": "number",
+          "description": "The smallest value accepted, which must fit precision. Absent: no lower bound."
+        },
+        "max": {
+          "type": "number",
+          "description": "The largest value accepted, at least min, which must fit precision. Absent: no upper bound."
+        },
+        "unit": {
+          "type": "string",
+          "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$",
+          "description": "A label for display only, such as files or %. A value with a unit attached is refused. Absent: no unit is shown."
+        }
+      }
+    },
+    "declarationDuration": {
+      "title": "Duration declaration",
+      "description": "A length of time in the duration form.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "duration"
+        },
+        "min": {
+          "$ref": "#/$defs/duration",
+          "description": "The shortest duration accepted. Absent: no lower bound."
+        },
+        "max": {
+          "$ref": "#/$defs/duration",
+          "description": "The longest duration accepted, at least min. Absent: no upper bound."
+        }
+      }
+    },
+    "declarationDate": {
+      "title": "Date declaration",
+      "description": "A calendar date with no zone.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "date"
+        },
+        "min": {
+          "description": "The earliest date accepted: a date, or today-relative. Absent: no lower bound.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/date"
+            },
+            {
+              "$ref": "#/$defs/today"
+            }
+          ]
+        },
+        "max": {
+          "description": "The latest date accepted: a date, or today-relative. Absent: no upper bound.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/date"
+            },
+            {
+              "$ref": "#/$defs/today"
+            }
+          ]
+        }
+      }
+    },
+    "declarationTime": {
+      "title": "Time declaration",
+      "description": "A time of day, recorded with a zone: this declaration's, or the recording machine's.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "time"
+        },
+        "zone": {
+          "$ref": "#/$defs/zone",
+          "description": "The zone a value is in. Absent: the recording machine's zone."
+        },
+        "min": {
+          "$ref": "#/$defs/time",
+          "description": "The earliest time of day accepted, compared as a local time. Absent: no lower bound."
+        },
+        "max": {
+          "$ref": "#/$defs/time",
+          "description": "The latest time of day accepted, at least min: a window can't wrap past midnight. Absent: no upper bound."
+        }
+      }
+    },
+    "declarationDatetime": {
+      "title": "Datetime declaration",
+      "description": "An instant.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "datetime"
+        },
+        "min": {
+          "description": "The earliest accepted: a datetime (compared as an instant), or today-relative (compared with the value's date in the recording zone). Absent: no lower bound.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/datetime"
+            },
+            {
+              "$ref": "#/$defs/today"
+            }
+          ]
+        },
+        "max": {
+          "description": "The latest accepted: a datetime (compared as an instant), or today-relative (compared with the value's date in the recording zone, so the whole day is included). Absent: no upper bound.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/datetime"
+            },
+            {
+              "$ref": "#/$defs/today"
+            }
+          ]
+        }
+      }
+    },
+    "declarationYesNo": {
+      "title": "Yes-no declaration",
+      "description": "yes or no only, with no aliases and no free text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "yes-no"
+        },
+        "consequences": {
+          "description": "What each answer does. Absent: neither answer says.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "yes": {
+              "$ref": "#/$defs/consequence",
+              "description": "Absent: yes says nothing about what it does."
+            },
+            "no": {
+              "$ref": "#/$defs/consequence",
+              "description": "Absent: no says nothing about what it does."
+            }
+          }
+        }
+      }
+    },
+    "declarationChoice": {
+      "title": "Choice declaration",
+      "description": "One of two or more options, by label, or several of them, or free text when other is allowed. Labels differ even ignoring case.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "options"
+      ],
+      "properties": {
+        "type": {
+          "const": "choice"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/option"
+          }
+        },
+        "several": {
+          "type": "boolean",
+          "description": "true: one or more options may be chosen. Absent or false: exactly one."
+        },
+        "other": {
+          "const": "allowed",
+          "description": "allowed: free text may be given instead of an option. Absent: only the options are accepted."
+        }
+      }
+    },
+    "valueText": {
+      "title": "Text value",
+      "description": "The text, as given.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "value"
+      ],
+      "properties": {
+        "type": {
+          "const": "text"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    },
+    "valueNumber": {
+      "title": "Number value",
+      "description": "The number, an integer when it's whole. It must be one a JSON number holds exactly: a whole number within ±9007199254740991, or a decimal its shortest form gives back (about 15 significant digits); anything else is refused, never rounded.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "value"
+      ],
+      "properties": {
+        "type": {
+          "const": "number"
+        },
+        "value": {
+          "type": "number"
+        }
+      }
+    },
+    "valueDuration": {
+      "title": "Duration value",
+      "description": "The length in whole seconds, so 90m and 1h30m are both 5400.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "value"
+      ],
+      "properties": {
+        "type": {
+          "const": "duration"
+        },
+        "value": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "valueDate": {
+      "title": "Date value",
+      "description": "The date, with no zone.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "value"
+      ],
+      "properties": {
+        "type": {
+          "const": "date"
+        },
+        "value": {
+          "$ref": "#/$defs/date"
+        }
+      }
+    },
+    "valueTime": {
+      "title": "Time value",
+      "description": "The local time, with seconds, and the zone it's in.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "value",
+        "zone"
+      ],
+      "properties": {
+        "type": {
+          "const": "time"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+        },
+        "zone": {
+          "$ref": "#/$defs/zone"
+        }
+      }
+    },
+    "valueDatetime": {
+      "title": "Datetime value",
+      "description": "The instant, with seconds and the offset it was recorded with.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "value"
+      ],
+      "properties": {
+        "type": {
+          "const": "datetime"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9][+-](?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+        }
+      }
+    },
+    "valueYesNo": {
+      "title": "Yes-no value",
+      "description": "The answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "value"
+      ],
+      "properties": {
+        "type": {
+          "const": "yes-no"
+        },
+        "value": {
+          "enum": [
+            "yes",
+            "no"
+          ]
+        }
+      }
+    },
+    "valueChoice": {
+      "title": "Choice value",
+      "description": "The chosen options' labels, in the order they're declared (one, without several), or free text given instead of an option.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "choice"
+        },
+        "value": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/label"
+          },
+          "description": "The chosen labels. Absent exactly when other is present."
+        },
+        "other": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Free text given instead of an option. Absent exactly when value is present."
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "other"
+          ]
+        }
+      ]
+    }
+  }
+}

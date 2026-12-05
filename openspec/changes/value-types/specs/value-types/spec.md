@@ -26,12 +26,17 @@ eight types.
 
 ### Requirement: The schema defines declarations and recorded values
 `protocol/schemas/value.schema.json` SHALL define a type declaration and a typed value, as JSON Schema draft 2020-12,
-strict like every other schema. Every declaration and value the SDK writes SHALL validate against it, and every one
-the SDK refuses to read SHALL fail it, so the two can't drift.
+strict like every other schema. Every declaration and value the SDK writes SHALL validate against it, and the SDK
+SHALL refuse everything the schema refuses. The SDK also refuses what a schema can't express, such as a date that
+doesn't exist or bounds the wrong way round.
 
 #### Scenario: What the SDK writes validates
 - **WHEN** the SDK writes a declaration or a typed value of any of the eight types
 - **THEN** it validates against the schema's definition
+
+#### Scenario: What only the SDK can refuse
+- **WHEN** the SDK reads the recorded date `2026-02-30`
+- **THEN** it's refused, though the schema's pattern accepts it
 
 #### Scenario: A field the schema doesn't define
 - **WHEN** the SDK reads `{"type": "text", "max": 5}`
@@ -184,13 +189,18 @@ and an unknown one SHALL be refused.
 - **WHEN** the SDK reads `{"type": "time", "zone": "Mars/Olympus"}`
 - **THEN** it's refused, naming `zone`, `Mars/Olympus` and that it must be an IANA zone name
 
+#### Scenario: A zone name in the wrong case
+- **WHEN** the SDK reads `{"type": "time", "zone": "europe/london"}`, on any platform
+- **THEN** it's refused, naming the zone as unknown and names as case-sensitive
+
 #### Scenario: Not a time of day
 - **WHEN** the SDK parses `25:00` or `9am` against `{"type": "time"}`
 - **THEN** it's refused, naming the form `HH:MM` or `HH:MM:SS`
 
 ### Requirement: A time's bounds are times in its zone
 A `time` declaration SHALL take optional `min` and `max`, each a time of day, compared as local times in the value's
-zone. `min` above `max` SHALL be refused, so a window can't wrap past midnight.
+zone. `min` above `max` SHALL be refused, so a window can't run past midnight. The refusal SHALL say to write an
+overnight window as a `datetime` window.
 
 #### Scenario: Outside working hours
 - **WHEN** the SDK parses `18:30` against `{"type": "time", "min": "09:00", "max": "17:00"}`
@@ -198,7 +208,7 @@ zone. `min` above `max` SHALL be refused, so a window can't wrap past midnight.
 
 #### Scenario: A window past midnight
 - **WHEN** the SDK reads `{"type": "time", "min": "22:00", "max": "06:00"}`
-- **THEN** it's refused, naming `min` above `max`
+- **THEN** it's refused, naming `min` above `max`, and that an overnight window is written as a `datetime` window
 
 ### Requirement: A datetime is an instant
 A datetime value SHALL be written `YYYY-MM-DDTHH:MM`, with optional `:SS`, and an optional offset (`Z` or `±HH:MM`).
@@ -213,18 +223,18 @@ so equal instants are equal values.
 - **WHEN** the SDK parses `2026-12-24T09:00` on a machine in Australia/Sydney
 - **THEN** the value is `2026-12-24T09:00:00+11:00`
 
-### Requirement: A local datetime that's missing or repeated is refused
-A datetime without an offset that doesn't exist in the recording machine's zone (skipped by a clock change), or that
-happens twice there (repeated by one), SHALL be refused, naming the value and asking for an offset. troupe SHALL NOT
-choose one.
+### Requirement: A local datetime in a clock change is resolved as RFC 5545 does
+A datetime without an offset that the recording machine's zone skips (a clock going forward) SHALL move forward by
+the gap, and one the zone repeats (a clock going back) SHALL be its first occurrence, as RFC 5545 resolves them. The
+resolved offset SHALL be recorded, so what's reported shows it.
 
 #### Scenario: A time the clocks skipped
 - **WHEN** the SDK parses `2026-10-04T02:30` on a machine in Australia/Sydney
-- **THEN** it's refused, naming the value as not existing there, and the offset form as the fix
+- **THEN** the value is `2026-10-04T03:30:00+11:00`
 
 #### Scenario: A time that happens twice
 - **WHEN** the SDK parses `2026-04-05T02:30` on a machine in Australia/Sydney
-- **THEN** it's refused, naming the value as ambiguous there, and the offset form as the fix
+- **THEN** the value is `2026-04-05T02:30:00+11:00`, the first occurrence
 
 ### Requirement: A datetime's bounds
 A `datetime` declaration SHALL take optional `min` and `max`, each a datetime or a today-relative bound. A datetime

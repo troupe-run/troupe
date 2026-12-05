@@ -7,7 +7,7 @@ import re
 from dataclasses import fields
 from pathlib import Path
 
-from troupe_plugin_sdk import defaults
+from troupe_plugin_sdk import defaults, values
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.defaults import ToolLimits
 from troupe_plugin_sdk.tools import Tools
@@ -86,3 +86,15 @@ def test_the_lost_content_example_runs_as_written_and_sends_a_valid_context_even
             "tokensBefore": 41000,
         }
     ]
+
+
+def test_the_typed_values_table_lists_each_of_the_eight_types_once_in_the_schemas_order() -> None:
+    documented = [_names(row[0])[0] for row in _table("Typed values")]
+    assert documented == list(values.TYPES)
+
+
+def test_the_typed_values_example_runs_as_written() -> None:
+    text = README.read_text(encoding="utf-8")
+    section = text.split("## Typed values\n", 1)[1].split("\n## ", 1)[0]
+    code = section.split("```python\n", 1)[1].split("```", 1)[0]
+    exec(code, {})  # noqa: S102 - the README's own example
