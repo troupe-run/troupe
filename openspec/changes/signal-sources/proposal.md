@@ -22,7 +22,8 @@ it.
     the source's environment). The source answers with a version and **the transitions it can emit**.
   - `source/check`: "has pull request 12 in owner/repo reached `merged`?", with the last state the source reported.
     The answer is the event, or "not yet", with the state the source saw either way.
-  - `shutdown`, the error response, the contract's error codes and an extension point for a source's own codes.
+  - `shutdown`, the error response, and the contract's error codes, a closed list (no codes of a source's own in
+    version 0).
   - **The shared shapes**: a subject (a pull request, by `repo` or by the theatre's remote, and its number), the
     five transitions `opened`, `ready` (out of draft), `blocked` (with the reasons), `merged` and `closed` (closed
     without merging), a pull request's state, and an event that says what happened, when, and who did it.

@@ -192,8 +192,8 @@ generated models, moves).
 
 ### D8: Core's side, `troupe.core.sources`
 
-- `resolve(theatre_config, name) -> ResolvedSource`: endpoint, credential reference, each with its source.
-- `credential(resolved, environ, run_gh) -> str | None`: the named variable when it's set and not empty; else, when
+- `resolve(name, config, env) -> Resolved`: endpoint, credential reference, each with its source.
+- `credential(resolved, env, gh) -> str | None`: the named variable when it's set and not empty; else, when
   `login` is `gh`, `gh auth token --hostname <host>`, where the host is the endpoint's, except that
   `api.github.com` is `github.com`. A variable that's set but malformed (`troupe_plugin_sdk.credential.well_formed`)
   is `source.credential-invalid`, never a fall-through to `gh`. `gh` that isn't installed, or isn't logged in to
@@ -208,7 +208,7 @@ generated models, moves).
   credential never goes to a proxy over plain HTTP); handshakes; sends one `source/check`; sends `shutdown`;
   returns the SDK's result type. Every message is parsed with the SDK's strict types.
 - **Limits**, named in `troupe.core.defaults`: `SOURCE_START_TIMEOUT_SECONDS` (30), `SOURCE_CHECK_TIMEOUT_SECONDS`
-  (60), `SOURCE_MAX_MESSAGE_BYTES` (1 MiB), `SOURCE_GH_TIMEOUT_SECONDS` (10).
+  (60), `SOURCE_SHUTDOWN_TIMEOUT_SECONDS` (10), `SOURCE_MAX_MESSAGE_BYTES` (1 MiB), `SOURCE_GH_TIMEOUT_SECONDS` (10).
 - **Errors**, in a new family `protocol/schemas/error/source.schema.json`: `source.unknown`, `source.not-installed`,
   `source.invalid-value`, `source.credential-invalid`, `source.insecure-endpoint` (a credential bound for a
   plain-HTTP endpoint that isn't a loopback address, refused as a runtime's is), `source.no-remote`, `source.timeout`, `source.protocol-violation` and
@@ -240,7 +240,7 @@ A remote on another host is `source.repo-unknown`. The VCS port gains `remote_ur
 
 ### D11: The SDK's serving loop
 
-`troupe_plugin_sdk.source.serve(name, version, transitions, check, stdin, stdout)` runs the contract: reads lines,
+`troupe_plugin_sdk.source.serve(named, transitions, check, *, stdin, stdout, environ)` runs the contract: reads lines,
 answers `initialize` (refusing versions it doesn't speak, a second one, and requests before it), parses `source/check`
 with the strict types, refuses a transition the source didn't name, calls `check(params, connection, credential)`,
 writes its result or its `SourceError` as an error response, answers `shutdown` and returns, and returns at end of
