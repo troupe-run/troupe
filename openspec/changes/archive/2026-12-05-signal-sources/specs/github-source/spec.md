@@ -71,6 +71,19 @@ be refused with `source.repo-unknown`, and a `repo` not in `owner/name` form wit
 - **WHEN** the subject's remote is `https://gitlab.com/troupe-run/troupe.git` and the endpoint is GitHub's
 - **THEN** it answers `source.repo-unknown`
 
+### Requirement: Every check on the last commit is read, up to a limit
+The GitHub source SHALL read all of the last commit's checks, a page at a time, up to a named limit of pages. A commit
+with more checks than that, or whose last commit changes while they're read, SHALL be `source.unavailable` for every
+transition, never a state read from part of its checks.
+
+#### Scenario: A failing required check on the second page
+- **WHEN** the last commit has more than one page of checks, and a required check on the second page failed
+- **THEN** a check for `blocked` is reached with the reason `failing-check`
+
+#### Scenario: More checks than the limit reads
+- **WHEN** the last commit has more checks than the limit's pages hold
+- **THEN** a check for `merged` answers `source.unavailable`, naming how many checks the source reads
+
 ### Requirement: The source talks to the endpoint's GraphQL API and nowhere else
 The GitHub source SHALL send its queries to the endpoint's GraphQL URL, the endpoint with `/graphql` added, or for an
 endpoint ending in `/api/v3`, `/api/graphql` in its place. It SHALL send the credential only there, in the
