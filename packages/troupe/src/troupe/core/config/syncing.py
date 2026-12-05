@@ -151,11 +151,11 @@ class _Run:
         self.outcome: Outcome | None = None
         self.staged: list[str] = []
         self.after: list[Notice] = []
+        """Notices of ``after`` effects that failed: the change stands."""
         self.change: str | None = None
         """The command's own change id, once its commands are made."""
         self.recorded = 0
         """How many events the batch recorded."""
-        """Notices of ``after`` effects that failed: the change stands."""
 
     # Reading and deciding
 
