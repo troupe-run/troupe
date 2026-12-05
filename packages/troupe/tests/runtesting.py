@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+from configrecording import record_change
 from gitrepo import Repo, from_template, make_repo
 from storetesting import git_service
 from troupe.core.artifacts import load_store
@@ -16,7 +17,6 @@ from troupe.core.client import messages as m
 from troupe.core.client.session import CancelSignal, Session
 from troupe.core.config.changes import change
 from troupe.core.config.stream import read as read_config
-from troupe.core.config.stream import record as record_config
 from troupe.core.errors import TroupeError
 from troupe.core.events import Approval, Command, EventStore
 from troupe.core.events.lineage import timestamp
@@ -146,7 +146,7 @@ class Harness:
         ]
         entries = change(merged.config, [*operations, (["actors", request["actor"]], actor)])
         if entries:
-            record_config(store.command(via="cli"), merged, entries, [])
+            record_change(store, [*operations, (["actors", request["actor"]], actor)])
             # And its files, as config set writes them: config recorded without its files would
             # read as a person putting back older files (hand-edit-sweep: the file wins).
             from troupe.core.config.projection import flush

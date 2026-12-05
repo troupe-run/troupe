@@ -6,15 +6,14 @@ import json
 from typing import Any
 from uuid import UUID
 
+from configrecording import record_change
 from run_workspaces_shared import write
 from runtesting import INIT, OK, Harness, script
 from storetesting import git_service
 from troupe.core.artifacts import load_store
 from troupe.core.client import messages as m
-from troupe.core.config.changes import change
 from troupe.core.config.projection import flush
 from troupe.core.config.stream import read as read_config
-from troupe.core.config.stream import record as record_config
 from troupe.core.runs.perform import perform
 
 EVERYWHERE = {"write": ["**"]}
@@ -45,9 +44,7 @@ def actor(
 def flow(made: Harness, name: str, steps: list[dict[str, Any]]) -> None:
     """Define the flow ``name`` and commit config, so the theatre's HEAD holds it."""
     store = git_service(made.repo, env={**ADA, **made.env})
-    merged = read_config(store)
-    entries = change(merged.config, [(["flows", name], {"steps": steps})])
-    record_config(store.command(via="cli"), merged, entries, [])
+    record_change(store, [(["flows", name], {"steps": steps})])
     flush(made.repo.path, read_config(store).config, {})
     made.repo.commit_all("config")
 

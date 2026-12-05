@@ -250,29 +250,42 @@ def installed_runner(name: str) -> Runner:
     without importing it (runner-extras design D6)."""
     entry = runner(name)
     if not installed(name):
-        extra = name if entry.in_extra else None
-        if extra is not None:
-            fix = (
-                f"Install troupe-run[{extra}] with the command at {INSTALL_PAGE}, in place of the "
-                "command you installed troupe with. If you run troupe from a checkout of troupe, "
-                "run uv sync there instead."
-            )
-        else:
-            fix = (
-                f"Reinstall troupe with the install command at {INSTALL_PAGE}. If you run troupe "
-                "from a checkout of troupe, run uv sync there instead."
-            )
-        raise TroupeError(
-            "runner.not-installed",
-            problem=(
-                f"The {name!r} runner isn't installed here (its package, {entry.package}, can't be "
-                "found)" + (f": it comes with troupe-run[{extra}]." if extra is not None else ".")
-            ),
-            fix=fix,
-            details={"runner": name, "package": entry.package}
-            | ({"extra": extra} if extra is not None else {}),
-        )
+        raise not_installed(name)
     return entry
+
+
+def installed_here() -> frozenset[str]:
+    """The runners troupe knows whose packages are installed here: what a config decision is
+    given, so it reads no package metadata itself (config-decider design D6)."""
+    return frozenset(name for name in RUNNERS if installed(name))
+
+
+def not_installed(name: str) -> TroupeError:
+    """runner.not-installed for the runner ``name``, which troupe knows, naming the extra that
+    installs it."""
+    entry = runner(name)
+    extra = name if entry.in_extra else None
+    if extra is not None:
+        fix = (
+            f"Install troupe-run[{extra}] with the command at {INSTALL_PAGE}, in place of the "
+            "command you installed troupe with. If you run troupe from a checkout of troupe, "
+            "run uv sync there instead."
+        )
+    else:
+        fix = (
+            f"Reinstall troupe with the install command at {INSTALL_PAGE}. If you run troupe "
+            "from a checkout of troupe, run uv sync there instead."
+        )
+    return TroupeError(
+        "runner.not-installed",
+        problem=(
+            f"The {name!r} runner isn't installed here (its package, {entry.package}, can't be "
+            "found)" + (f": it comes with troupe-run[{extra}]." if extra is not None else ".")
+        ),
+        fix=fix,
+        details={"runner": name, "package": entry.package}
+        | ({"extra": extra} if extra is not None else {}),
+    )
 
 
 def runner_command(name: str) -> Sequence[str]:

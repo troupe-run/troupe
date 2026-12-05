@@ -12,13 +12,12 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
+from configrecording import record_change
 from configtesting import TESTER
 from runtesting import PERFORMANCE, STAGE, outcome
 from storetesting import files_service
 from troupe.core.client import messages as m
-from troupe.core.config.changes import change
 from troupe.core.config.stream import read as read_config
-from troupe.core.config.stream import record as record_config
 from troupe.core.identity import Identity
 from troupe.core.notices import Notice
 from troupe.core.runs.aggregate import (
@@ -45,7 +44,7 @@ def new_recorder(store: Any, run_id: str, send: Any) -> Any:  # noqa: ANN401
     # (abandoned-edits design D4).
     merged = read_config(store)
     if not merged.heads:
-        record_config(person, merged, change(merged.config, [(("actors", "tester"), TESTER)]), [])
+        record_change(store, [(("actors", "tester"), TESTER)], command=person)
         merged = read_config(store)
     what = perform_module._What(
         actor="tester",

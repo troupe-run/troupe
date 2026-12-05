@@ -110,8 +110,11 @@ decider's own, with the same code, problem and fix. Then `decide` runs on the wh
   checks each file again just before replacing it), and the files present remembered.
 - `mark` (`after`): files rewritten from git's unmerged versions marked resolved, as the setting says.
 
-An `after` failure becomes a notice, as the primitive does, with the same code, problem and fix. The change is
-recorded, and the next sync finishes moving the staged files into place. If anything fails before the record, or the
+An `after` failure becomes a notice, as the primitive does. It can't carry the refusal's own text, which says nothing
+was recorded. So it's a new notice, `config.write-unfinished`, naming the change, the error's code as its `cause`, and
+the file where known. Its fix is the error's own, except for a file changed after the record, where it says to finish
+saving and run troupe sync, which reads the edit back. The change is recorded, and the next sync finishes moving the
+staged files into place. If anything fails before the record, or the
 record itself fails, the handler removes the files it staged, as it does now.
 
 ### D6. Installed runners are a clone-local fact
@@ -175,8 +178,10 @@ the decider (`deciding.record` of a `Change` with no sweep). The store-text fork
 - [The rewrite touches every command that uses config] → The existing config unit and integration suites (syncing,
   sweep, merges, hand moves, abandoned edits, init) run unchanged except where they patched the removed functions,
   and the matrix covers the states together.
-- [An `after` failure no longer fails the command] → It's reported as a notice with the same code and message. The
+- [An `after` failure no longer fails the command] → It's reported as `config.write-unfinished`, naming its cause. The
   check that matters, that nothing changed since the sweep, now refuses before the record.
+- [A new notice code is a protocol change] → It's additive: a client that doesn't know it shows its problem and fix,
+  as for any notice.
 - [The decider takes file bytes as input] → They're the sweep's reading, given as data. The decider still touches no
   file.
 - [`guard` widens the primitive] → It's a context manager. Commands without one behave exactly as before.

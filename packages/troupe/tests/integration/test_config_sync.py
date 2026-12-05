@@ -173,25 +173,53 @@ def test_the_record_of_present_files_lists_the_config_files_after_a_sync(repo: R
 # Requirement: A file is replaced only while it's what the sweep read (config-files; design D10)
 
 
-def test_a_config_set_whose_file_changes_after_the_sweep_is_refused_and_leaves_the_file(
+def test_a_config_set_whose_file_changes_before_the_record_is_refused_and_records_nothing(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from troupe.core.config import syncing
+    from troupe.core.config import projection
 
     _set(repo, TESTER_PATH, TESTER)
     saved = b"# saved by the person meanwhile\n" + _yaml(repo).read_bytes()
-    from troupe.core.config.stream import record_with_edits as real
+    events = len(_events(repo))
+    real = projection.stage
 
-    def record_then_save(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
-        recorded = real(*args, **kwargs)
+    def stage_then_save(*args: Any, **kwargs: Any) -> None:  # noqa: ANN401
+        real(*args, **kwargs)
         _yaml(repo).write_bytes(saved)  # the person saves after the sweep read the file
-        return recorded
 
-    monkeypatch.setattr(syncing, "record_with_edits", record_then_save)
+    monkeypatch.setattr("troupe.core.config.syncing.stage", stage_then_save)
     with pytest.raises(TroupeError) as caught:
         _set(repo, ["actors", "tester", "workspace"], "theatre")
     assert caught.value.code == "config.file-changing"
+    assert len(_events(repo)) == events
     assert _yaml(repo).read_bytes() == saved
+    assert sorted(p.name for p in (repo.path / ".troupe").rglob("*.troupe~")) == []
+
+
+def test_a_config_set_whose_file_changes_after_the_record_keeps_the_change_and_says_so(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from troupe.core.config import deciding
+
+    _set(repo, TESTER_PATH, TESTER)
+    saved = b"# saved by the person meanwhile\n" + _yaml(repo).read_bytes()
+    events = len(_events(repo))
+    real = deciding.record
+
+    def record_then_save(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
+        recorded = real(*args, **kwargs)
+        _yaml(repo).write_bytes(saved)  # the person saves after the change was recorded
+        return recorded
+
+    monkeypatch.setattr(deciding, "record", record_then_save)
+    result = _set(repo, ["actors", "tester", "workspace"], "theatre")
+    assert len(_events(repo)) == events + 1
+    assert _yaml(repo).read_bytes() == saved
+    (unfinished,) = [n for n in result["notices"] if n["code"] == "config.write-unfinished"]
+    assert unfinished["details"]["cause"] == "config.file-changing"
+    assert unfinished["details"]["file"] == ".troupe/actors/tester.yaml"
+    assert unfinished["details"]["change"] == result["change"]
+    assert "troupe sync" in unfinished["fix"]
 
 
 # Requirement: A write-back that wouldn't read as config says is refused (config-files; design D6)

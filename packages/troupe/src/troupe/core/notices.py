@@ -44,6 +44,8 @@ CODES: dict[str, str] = {
     "again from the merged config, its bytes kept first; unless troupe marked it resolved, it "
     "needs a git add.",
     "config.waiting": "Another troupe command is writing config files, and this one is waiting.",
+    "config.write-unfinished": "A config change was recorded, but writing its files stopped part "
+    "way; the next sync finishes it.",
     # Reading hand edits back (hand-edit-sweep design D8, D11). contributing/config.md lists them.
     "config.hand-edit-recorded": "The sweep recorded a person's edit to a config file, by the "
     "unknown author.",

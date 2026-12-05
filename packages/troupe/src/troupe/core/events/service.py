@@ -46,7 +46,6 @@ from troupe.core.events.lineage import (
     timestamp,
 )
 from troupe.core.events.port import BatchPlan, EventRecorder, RecordedEvent, load_store
-from troupe.core.events.settling import Settled
 from troupe.core.identity import IdentityContext, IdentitySource, resolve_identity
 from troupe.core.notices import Notice
 from troupe.core.ulid import new_ulid
@@ -426,27 +425,6 @@ class Command:
         return self.store.record_with_lineage(
             events, self.lineage(source, approvals), settling_parents=settles, requires=requires
         )
-
-    def settle(self, aggregate: Aggregate) -> Recorded:
-        """End the fork in ``aggregate``'s stream with ``aggregate`` as the settled state: a
-        settling event whose parents are every head (design D6)."""
-        heads = self.store.recorder.heads(aggregate.id)
-        state = {
-            k: v
-            for k, v in vars(aggregate).items()
-            if k not in ("_id", "_version", "_pending_events")
-        }
-        settled = Settled(
-            originator_id=aggregate.id,
-            originator_version=max((h.version for h in heads), default=0) + 1,
-            timestamp=Settled.create_timestamp(),
-            topic=get_topic(type(aggregate)),
-            state=state,
-        )
-        [recorded] = self.store.record_with_lineage(
-            [settled], self.lineage(), settling_parents=[h.id for h in heads]
-        )
-        return recorded
 
 
 def _cause_unknown(event: str) -> TroupeError:
