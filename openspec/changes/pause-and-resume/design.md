@@ -21,7 +21,6 @@ command, and `decide_step_end` / `decide_advance` the engine's own moves), and t
 **Non-Goals:**
 
 - Agents calling tools mid-step (#640 Q2): the runner contract doesn't change here.
-- Abandoning a paused performance without resuming it (see Open Questions).
 - Resuming outside the performance's home: it follows approve's rule (D9).
 
 ## Decisions
@@ -58,9 +57,10 @@ no gate" read as rules rather than as a schema's `oneOf` failure, then validates
 - actor steps as today;
 - tool steps: the name (D2), then each `with` field against the declaration: unknown fields, missing required ones,
   and `values.parse(declaration, given, field="with.<name>", recording=...)` for each value. A `values.Refused`
-  becomes a config problem naming the step, the field, the value and the SDK's `valid`. The recording is now in the
+  becomes a config problem naming the step, the field and the SDK's `valid`, never the value (config's "A refused
+  config value is repeated nowhere"). The SDK's recording needs a zone, so `tzdata` joins troupe's dependencies, as
+  value-types D9 said the first slice to need a zone in core would do. The recording is now in the
   machine's zone; a duration doesn't depend on it, and `wait-until` will use it.
-- a tool step after the flow's last actor step is refused (D5).
 
 The check runs in `flow_problems`, which config set, config's merge and the sweep all use, so "when the flow is set
 or swept" holds without a second path.
@@ -79,19 +79,13 @@ input to its typed value (`to_data()`). For a tool, `actor`, `runner_requested`,
 `RunView.changes()` is `None` for a tool's run, as for a run in the theatre, so the gate code never sees it.
 `RunView.summary()` gives the tool form (D10).
 
-### D5. A tool step reaches no gate, and the flow's work lands at its last actor step
+### D5. A tool step reaches no gate, and passes the work on
 
 A tool step's end is decided by `decide_step_end` with no approvers and no changes, so it records its end alone (and
-the performance's end, if it was the last step). `decide_advance` treats "no changes" from a tool step as going on.
-
-The last gate lands the performance's work on the last step's run (`Run.ChangesAccepted`). A tool's run has no
-changes to accept, so a flow that has an actor step must end with one; a trailing tool step is refused when the flow
-is set. A flow of tool steps alone has no work, no gate, and ends `completed`.
-
-- *Alternative:* land at the last actor step and run trailing tools afterwards. Rejected: the person's files would
-  change before the flow ended, and a later `ask` after landing could no longer stop it.
-- *Alternative:* let the last actor step go on and land after the trailing tools. Rejected: the person approving the
-  last actor step would be letting work go on, not keeping it, and troupe would then keep it without them.
+the performance's end, if it was the last step and no landing is pending). `decide_advance` treats "no changes" from a
+tool step as going on. The next step is built on the work so far as it was before the tool step (`_BuiltOn` carries
+over unchanged), and the run holding the work is still the step that last had it: `_holding` already walks past runs
+that hold nothing. Where the work lands is D13.
 
 ### D6. Pausing is `Run.Paused`; resuming is `Run.Resumed`; then `Run.Ended` with the output
 
@@ -104,7 +98,7 @@ is set. A flow of tool steps alone has no work, no gate, and ends `completed`.
   `events/run-ended.schema.json` becomes a `oneOf` of the runner's end and the tool's end.
 
 The aggregate allows one pause, after the start and before the end; a resume only after a pause; and refuses a tool's
-end while paused. The tool run's end is recorded in the resume's batch, so a resumed run is never left resumed with
+end while paused, but for a `cancelled` end when its performance is discarded (D8). The tool run's end is recorded in the resume's batch, so a resumed run is never left resumed with
 no end.
 
 - *Alternative:* end the tool run at the pause, and record the resume on the performance. Rejected: Q2's mid-step
@@ -130,9 +124,11 @@ holds no work), so `diff <performance>` shows the work so far. `decide` gains `R
 - any other phase: `performance.not-paused`, whose fix comes from the same helpers the other refusals use (approve or
   reject at a gate, accept or discard once stopped, follow it while it runs).
 
-While `paused`, approve and reject are refused with `gate.no-cue`, and accept and discard with
-`performance.waiting`, each fix naming `troupe resume <performance>`. The clock comes in as data (`at`), so `decide`
-stays pure.
+While `paused`, approve and reject are refused with `gate.no-cue`, and accept with `performance.waiting`, each fix
+naming `troupe resume <performance>` and `troupe discard <performance>`. Discard is allowed (owner, 2026-12-05): one
+batch discards the work so far (the holder whole, and the runs after it, as `_discard` does), ends the paused run
+`cancelled` (`Run.Ended {outcome: {outcome: cancelled}}`, no resume), and ends the performance `rejected`. The clock
+comes in as data (`at`), so `decide` stays pure.
 
 ### D9. Resume reuses approve's carry-on
 
@@ -176,6 +172,41 @@ start, as they render a gate after a run's events.
 <reason>` when early. History is `.troupe/performance/2-wait/` with `brief.md`, `output.json` (the recorded output)
 and `log.md`.
 
+### D13. The landing is on the last actor step's run, at the flow's end; a step's gate is at its end
+
+Owner decisions (2026-12-05, through the orchestrator): tool steps pass the work through unchanged, so a flow may end
+with tool steps; and a step's own gate (its approvers, any cue) happens at its end, before the next step starts,
+whatever the next step is.
+
+- The **landing step** is the flow's last actor step. Every actor step before it keeps today's "go on" gate.
+- When the landing step is the flow's last step, nothing changes.
+- When tool steps follow it, its gate still runs at its end. troupe first: troupe checks the work applies cleanly to
+  the person's files now (as `troupes_step` does) and, if it does, records `Run.ChangesApproved {role: troupe, atEnd:
+  true}`; on a conflict it passes to `director` and raises a cue there, as today. A person first: the cue is raised at
+  its end, and approving records `Run.ChangesApproved {atEnd: true}` in their role. Rejecting ends the performance
+  `rejected`, and the tool steps never run.
+- `atEnd` approvals don't settle the run: its changes read `approved` with `atEnd`, and the aggregate lets it then
+  record the landing (an acceptance, or a pass and cue, then an acceptance or rejection) or a whole discard. A plain
+  "go on" approval stays final, as today.
+- **At the flow's end** (the last step, a tool, ends, by perform or resume), troupe's turn lands the work on the
+  landing step's run: re-check, apply, `Run.ChangesAccepted {approved_as: troupe}` (lineage troupe; the person's
+  approval is in the earlier `ChangesApproved`'s lineage), performance `completed`. On a conflict (the person's files
+  moved meanwhile): `Run.GatePassed` to `director` and `Run.CueRaised` on the landing step's run, and the command
+  exits 4. approve and reject answer that cue as they answer today's conflict pass.
+- The flow decider gains a phase for "waiting at the landing's cue": the latest run (the tool) has ended, and the
+  landing step's run has an open cue. `_phase` reads it from the holder, not only the latest run.
+
+This partly reverses troupe#124: question 4's decision and its follow-up (the last step's gate lands the flow, with
+the last step's approvers) become "the last actor step's gate, whose work lands at the flow's end"; and question 5's
+item 4 (the landing is recorded on the last run's stream) becomes "on the landing step's run", which isn't the last
+run when tool steps follow it. Still one gate per step with changes, with that step's approvers, and the rejected
+"separate landing gate with the flow's own approvers" stays rejected. The reversal is recorded on #124.
+
+- *Alternative:* refuse a tool step after the last actor step (proposed first). Rejected by the owner: a flow that
+  creates content and then waits until Monday is a real flow.
+- *Alternative:* raise the landing step's cue only at the flow's end. Rejected by the owner's principle: a step's
+  gate is part of the step.
+
 ## Risks / Trade-offs
 
 - [Run summaries and status rendering assume every run has an actor and a workspace] → the summary's tool form is
@@ -191,9 +222,3 @@ and `log.md`.
 ## Migration Plan
 
 None: pre-1.0, nothing recorded changes meaning, and a flow file without tool steps validates as before.
-
-## Open Questions
-
-- Abandoning a paused performance without resuming it (discard while paused) is refused for now, with a fix naming
-  resume. Whether discard should end a paused performance directly is raised with the owner; either answer adds a row
-  to the decider without changing anything else here.

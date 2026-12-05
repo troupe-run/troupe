@@ -31,12 +31,19 @@ simplest cue, so it proves both before `wait-until`, `ask` and `wait-for` build 
   `Run.Started` (naming the tool and its inputs, not an actor) to `Run.Ended` (with its typed output). It changes no
   files, so it reaches no gate. Its output is its brief for the next step, and is saved as JSON beside the brief
   under `.troupe/performance/<n>-<tool>/`.
+- **A tool step passes the work through** (owner, 2026-12-05), so a flow may end with tool steps. A step's gate
+  happens at its end, before the next step starts. The work lands at the flow's end on its **last actor step's
+  run**: approving that step before tool steps means "keep it when the flow ends", and troupe applies it once the
+  flow's last step ends, checking again and passing a conflict to `director`. This partly reverses troupe#124's
+  question 4 decision (and its follow-up) and question 5's item 4.
 - **Pausing.** A tool that pauses records `Run.Paused` with its cue: for `wait`, the absolute instant it's due.
   `perform` then exits 4 (`WAITING`) straight away. Nothing wakes a paused performance by itself until the house.
 - **`troupe resume <perf>`** carries a paused performance on in the foreground, printing and exiting as `perform`
   does. Before it's due it's refused, naming the time and `--now`. `--now --reason "…"` cuts the wait short. Both
   record `Run.Resumed`, with who resumed it, then the tool run's end, and the rest of the flow runs with config as it
-  was at the performance's start. `--rehearse` checks and runs nothing.
+  was at the performance's start. `--rehearse` checks and runs nothing. It works only in the performance's home.
+- **Discarding a paused performance** throws its work away, ends the paused run `cancelled` and the performance
+  `rejected`.
 - **`wait`** takes `for`, a duration (`90s`, `10m`, `1h30m`, `2d`), with no upper limit.
 - **Status and logs.** A waiting performance shows its cue: `step 2/3 wait: waiting until 14:32`, or
   `due since 14:32` once it's due. A tool run is listed by its tool where an actor run shows its actor. Logs show
@@ -60,9 +67,11 @@ simplest cue, so it proves both before `wait-until`, `ask` and `wait-for` build 
 
 ### Modified Capabilities
 
-- `flows`: a step names an actor or a tool; a tool step reaches no gate and the flow goes on past it; the flow
+- `flows`: a step names an actor or a tool; a tool step reaches no gate and passes the work on; a step's gate is part
+  of the step; the landing is the last actor step's gate, kept at the flow's end and checked again there; the flow
   decider's phases and commands gain the paused phase and resume.
-- `runs`: a run's start records an actor or a tool; a run's state gains `waiting`.
+- `runs`: a run's start records an actor or a tool; a run's state gains `waiting`; a run approved to keep at the end
+  is settled only at the landing.
 - `client-protocol`: a run summary carries a tool run's form and its pause.
 - `user-docs`: the glossary's cue and waiting entries.
 
@@ -72,7 +81,7 @@ simplest cue, so it proves both before `wait-until`, `ask` and `wait-for` build 
   `events/run-started`, `events/run-ended`; `client/run`, `client/status-result`, `client/perform-update`,
   `client/perform-result`, `client/resume-request` and `client/resume-result` (new); `config/flow`; error codes.
   The protocol's next release is a minor bump.
-- `packages/troupe`: a tools module (registry, the `wait` declaration, running a tool step); the run aggregate and
+- `packages/troupe`: `tzdata` joins its dependencies (value-types design D9); a tools module (registry, the `wait` declaration, running a tool step); the run aggregate and
   projections; the flow decider (`core/runs/flow.py`); perform's driver; a resume handler beside approve's carry-on;
   config's flow checks; status, logs and the CLI's `resume` command.
 - New specs, so troupe-run/infrastructure's `oob/troupe-spec-purposes.json` gains `tools`' and `pauses`' Purposes in

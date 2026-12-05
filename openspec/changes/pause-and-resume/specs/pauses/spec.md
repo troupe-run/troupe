@@ -65,7 +65,7 @@ it's due, and a fix naming `troupe resume <performance> --now --reason "…"`. N
 ### Requirement: Resume --now cuts a wait short
 `troupe resume <performance> --now --reason "…"` SHALL carry a paused performance on before it's due, recording the
 resume as early, with who did it and the reason. `--now` without `--reason` SHALL be refused as a usage error. `--now`
-on a cue already due SHALL resume it as on time.
+on a cue already due SHALL resume it as on time. Without `--now`, `--reason` is optional and recorded when given.
 
 #### Scenario: Cutting a wait short
 - **WHEN** a person runs `troupe resume <performance> --now --reason "the build is green"` five minutes into a wait
@@ -78,8 +78,8 @@ on a cue already due SHALL resume it as on time.
 ### Requirement: Resume is decided by the flow's decider
 Resume SHALL be decided from the performance's recorded events, as the flow's other commands are. Resuming a
 performance that isn't paused SHALL be refused with `performance.not-paused`, whose fix names only commands its state
-allows. While a performance is paused, approve, reject, accept and discard SHALL be refused, their fix naming
-`troupe resume`, and diff SHALL show the work so far.
+allows. While a performance is paused, approve, reject and accept SHALL be refused, their fix naming `troupe resume`
+and `troupe discard`, and diff SHALL show the work so far.
 
 #### Scenario: Resuming a flow waiting at a gate
 - **WHEN** a flow waits at step 1's gate for director, and a person runs `troupe resume <performance>`
@@ -88,11 +88,25 @@ allows. While a performance is paused, approve, reject, accept and discard SHALL
 
 #### Scenario: Approving a paused flow
 - **WHEN** a flow is paused at step 2, and a person runs `troupe approve <performance>`
-- **THEN** it is refused, and its fix names `troupe resume <performance>`
+- **THEN** it is refused, and its fix names `troupe resume <performance>` and `troupe discard <performance>`
 
 #### Scenario: Diff while paused
 - **WHEN** a flow is paused at step 2 after step 1 changed `src/a.txt`, and a person runs `troupe diff <performance>`
 - **THEN** it shows step 1's change to `src/a.txt`
+
+### Requirement: Discarding a paused performance throws its work away
+`troupe discard <performance>` on a paused performance SHALL discard the work so far, removing its worktrees, end the
+paused run `cancelled` and end the performance `rejected`, in one batch. Naming one of a multi-step flow's runs SHALL
+be refused as for any flow, naming the performance.
+
+#### Scenario: Discarding while a wait is paused
+- **WHEN** writer changed `src/a.txt`, step 2's wait is paused, and a person runs `troupe discard <performance>`
+- **THEN** writer's changes are discarded and its worktree removed, the wait's run ends `cancelled`, the performance
+  ends `rejected`, and the theatre's files are unchanged
+
+#### Scenario: Discarding a paused flow of tools alone
+- **WHEN** a flow's only step, a wait, is paused, and a person runs `troupe discard <performance>`
+- **THEN** the wait's run ends `cancelled`, and the performance ends `rejected`
 
 ### Requirement: A paused performance is resumed only in its home
 Resume SHALL be refused outside the performance's home, and while something drives the performance, as approve is.
