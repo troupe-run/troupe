@@ -38,7 +38,7 @@ What it builds on:
 - A source's own error codes (an extension point like `runnerErrors`). Version 0's codes are a closed list that
   covers the GitHub source (D6). An extension point is added when a source needs a code the list can't name.
 - Capabilities in the handshake. Version 0 is a draft that changes in place, as the runner contract's did.
-- An environment layer (`TROUPE_SOURCE_<NAME>_ENDPOINT`), and `troupe config get --resolved` for sources (D7).
+- `troupe config get --resolved` for sources (D7).
 
 ## Decisions
 
@@ -172,15 +172,20 @@ source says, which core wraps (D8).
   config still can't carry a program to run.
 - **The built-in**, in `troupe.core.defaults.SOURCES`:
   `{"github": {"endpoint": "https://api.github.com", "credential": {"env": "GITHUB_TOKEN", "login": "gh"}}}`.
-- **Field by field**: `endpoint`, `credential.env` and `credential.login` are each taken from the theatre's config
-  when it sets them, else the built-in's. Each resolved value carries its source (`default` or `theatre`), as a
-  runtime's does, for messages and for #657's status.
+- **Field by field, then the environment** (owner, 2026-12-05, through the orchestrator: "source config follows
+  troupe's usual precedence ... match how runtimes handle it"): `endpoint`, `credential.env` and `credential.login`
+  each come from the person's environment when `TROUPE_SOURCE_<NAME>_ENDPOINT`, `_CREDENTIAL_ENV` or
+  `_CREDENTIAL_LOGIN` is set and not empty, else the theatre's config, else the built-in. `<NAME>` is the source's
+  name in capitals with `-` as `_`, as for runtimes. Each resolved value carries its source (`default`, `theatre` or
+  `env`), for messages and for #657's status. A variable that's set but isn't a value its field accepts is
+  `source.invalid-value`, naming the variable and what it accepts, never the value, and never a fall-through. The
+  layer above the environment, a step's own value, is `wait-for`'s (#657): it passes it in, and this slice's
+  resolution takes it as an optional override with source `step`.
 - **Names**: a source is a plugin, so its name must be one troupe knows (`troupe.core.interim.SOURCES`). Config
   refuses `sources.<other>` with `config.invalid` naming the sources there are, and resolving one is refused with
   `source.unknown`. A theatre can't define a new source until plugins are named in config (#38).
-- **Not now**: an environment layer like `TROUPE_RUNTIME_<NAME>_...` (the decision names theatre overrides only;
-  a credential's variable already comes from the environment), and `config get --resolved` for sources (a client
-  message change with no consumer until #657's status). Both are additions later, not changes.
+- **Not now**: `config get --resolved` for sources, a client message change with no consumer until #657's status.
+  The owner's decision lets it wait. It's an addition later, not a change.
 
 The kind is wired where runtimes are (kinds registry, projection, reading, write-back, the CLI's typed values,
 generated models, moves).
@@ -201,7 +206,7 @@ generated models, moves).
 - **Limits**, named in `troupe.core.defaults`: `SOURCE_START_TIMEOUT_SECONDS` (30), `SOURCE_CHECK_TIMEOUT_SECONDS`
   (60), `SOURCE_MAX_MESSAGE_BYTES` (1 MiB), `SOURCE_GH_TIMEOUT_SECONDS` (10).
 - **Errors**, in a new family `protocol/schemas/error/source.schema.json`: `source.unknown`, `source.not-installed`,
-  `source.credential-invalid`, `source.no-remote`, `source.timeout`, `source.protocol-violation` and
+  `source.invalid-value`, `source.credential-invalid`, `source.no-remote`, `source.timeout`, `source.protocol-violation` and
   `source.refused` (the source answered with one of D6's errors, which it carries in `details.error`). The
   credential is masked in every problem and detail with `troupe.core.masking`.
 
