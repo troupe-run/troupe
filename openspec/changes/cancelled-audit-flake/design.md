@@ -41,10 +41,13 @@ timeout can't be triggered from outside, and the transcript and `EXITED` tests w
 
 **D2. The regression test stalls the real runner, unresponsively, before each write.** The test parametrizes the
 cancelled-run and timed-out-run audit tests over the plain scripted runner and a "stalled" one. The stalled runner
-starts `troupe_runner_scripted` through `runpy`, with `pathlib.Path.write_bytes` wrapped to sleep 2.5 s first. A
+starts `troupe_runner_scripted` through `runpy`, with `pathlib.Path.write_bytes` wrapped to sleep 3.5 s first. A
 `wait` step wouldn't reproduce the race, because a wait reads messages and the runner would honour the cancel at
-once. Sleeping inside the write is the forced interleaving of a loaded machine. 2.5 s is past the old grace of 2.0 s,
-so with D1 reverted both stalled cases fail with an empty audit, as on CI. The stall costs about 2.5 s for each case.
+once. Sleeping inside the write is the forced interleaving of a loaded machine. The stall has to pass the latest
+kill under the old limits: 2.0 s after the cancel, and 2.5 s after `run/start` for the timed-out test (its 0.5 s
+limit plus the grace). A 2.5 s stall failed the cancelled case but only tied the timed-out one, which passed. At
+3.5 s, with D1 reverted, both stalled cases fail with an empty audit, as on CI. The stall costs about 3.5 s for
+each case. The timed-out test takes `FAST`'s grace, with its own `run_timeout`, not a grace of its own.
 
 ## Risks / Trade-offs
 

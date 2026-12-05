@@ -30,7 +30,7 @@ before the runner reads the cancel) and the cancelled-by-caller test (it asserts
   stops a stall on a loaded runner from becoming a kill that cuts earlier steps short. Tests that check the kill
   after the grace already set their own `cancel_grace`, and keep it.
 - **A regression test with a stalled runner** (design D2): the cancelled-run and timed-out-run audit tests also run
-  against the scripted runner with a 2.5 s stall before each file write. With the old 2.0 s grace, both find an
+  against the scripted runner with a 3.5 s stall before each file write. With the old 2.0 s grace, both find an
   empty audit. With the fix, both name the change.
 
 ## Capabilities

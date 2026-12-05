@@ -851,21 +851,48 @@ def test_an_error_result_keeps_its_error_and_its_audit_names_the_change(tmp_path
     }
 
 
-def test_a_timed_out_run_keeps_its_error_and_its_audit_names_the_change(tmp_path: Path) -> None:
+STALLED = [
+    sys.executable,
+    "-c",
+    "import pathlib, runpy, time\n"
+    "write = pathlib.Path.write_bytes\n"
+    "def stalled(self, data):\n"
+    "    time.sleep(3.5)\n"
+    "    return write(self, data)\n"
+    "pathlib.Path.write_bytes = stalled\n"
+    "runpy.run_module('troupe_runner_scripted', run_name='__main__', alter_sys=True)\n",
+]
+"""The scripted runner, stalled 3.5 s before each file it writes, as a loaded machine can stall
+it. It reads nothing while it stalls, so a cancel sent then waits, and only the kill after the
+grace could stop the write. 3.5 s is past the 2.0 s grace the harness used to give, even after a
+0.5 s time limit (troupe-run/troupe#662)."""
+
+RUNNERS = pytest.mark.parametrize("argv", [None, STALLED], ids=["runner", "stalled-runner"])
+
+
+@RUNNERS
+def test_a_timed_out_run_keeps_its_error_and_its_audit_names_the_change(
+    tmp_path: Path, argv: list[str] | None
+) -> None:
     ran = _run(
         tmp_path,
         {"steps": [{"event": INIT}, WRITE_STRAY, {"hang": True}]},
+        argv=argv,
         audit=_audit(tmp_path),
-        limits=RunLimits(run_timeout=0.5, cancel_grace=2.0),
+        limits=dataclasses.replace(FAST, run_timeout=0.5),
     )
     assert (ran.outcome.outcome, _code(ran)) == (Outcome.TIMED_OUT, "run.timeout")
     assert _outside(ran) == STRAY
 
 
-def test_a_cancelled_run_keeps_no_error_and_its_audit_names_the_change(tmp_path: Path) -> None:
+@RUNNERS
+def test_a_cancelled_run_keeps_no_error_and_its_audit_names_the_change(
+    tmp_path: Path, argv: list[str] | None
+) -> None:
     ran = _run(
         tmp_path,
         {"steps": [{"event": INIT}, WRITE_STRAY, {"hang": True}]},
+        argv=argv,
         audit=_audit(tmp_path),
         cancel_after=0.5,
     )
