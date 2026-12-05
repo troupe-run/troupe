@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from troupe.core import defaults
-from troupe.core.config.kinds import ACTORS, CHARACTER, FLOWS, RUNTIMES, file_kind
+from troupe.core.config.kinds import ACTORS, CHARACTER, FLOWS, RUNTIMES, SOURCES, file_kind
 from troupe.core.config_paths import shown as shown_path
 from troupe.core.errors import TroupeError
 from troupe.core.files import read_file
@@ -112,7 +112,7 @@ def _read(path: str, data: bytes) -> FileValues:
     return FileValues(path, group, holds, values)
 
 
-_KIND_WORD = {ACTORS: "actor", RUNTIMES: "runtime", FLOWS: "flow"}
+_KIND_WORD = {ACTORS: "actor", RUNTIMES: "runtime", FLOWS: "flow", SOURCES: "source"}
 """Each kind of config file by the word for one of its entities, as a refusal names it."""
 
 
@@ -163,6 +163,7 @@ _SCHEMA_PATTERN = {
     ACTORS: re.compile(r"(^|/)config/actor\.schema\.json$"),
     RUNTIMES: re.compile(r"(^|/)config/runtime\.schema\.json$"),
     FLOWS: re.compile(r"(^|/)config/flow\.schema\.json$"),
+    SOURCES: re.compile(r"(^|/)config/source\.schema\.json$"),
 }
 
 

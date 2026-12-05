@@ -244,6 +244,23 @@ Its limit, in `troupe.core.defaults`:
 |---|---|---|
 | `CREDENTIAL_MIN_BYTES` | 8 | The shortest credential a run may send: a shorter one would match ordinary text, so it can't be masked safely |
 
+`troupe.core.sources`: troupe's built-in signal sources (`SOURCES` in `troupe.core.defaults`: `github`), each
+overridden field by field by the theatre's `sources` config and then by the person's environment
+(`TROUPE_SOURCE_<NAME>_ENDPOINT`, `_CREDENTIAL_ENV` and `_CREDENTIAL_LOGIN`), each value with its source (spec:
+sources). A source's credential is read when it's checked: the named variable, else `gh auth token --hostname` for
+the endpoint's host, else none. The host (`troupe.core.sources.host`) gives it to the source only as
+`TROUPE_SOURCE_CREDENTIAL` and masks it in everything it keeps.
+
+The source host's limits, in `troupe.core.defaults` (signal-sources design D8):
+
+| Setting | Default | What it is |
+|---|---|---|
+| `SOURCE_START_TIMEOUT_SECONDS` | 30 | How long a source has to answer `initialize` once it's started |
+| `SOURCE_CHECK_TIMEOUT_SECONDS` | 60 | How long a source has to answer one `source/check` |
+| `SOURCE_SHUTDOWN_TIMEOUT_SECONDS` | 10 | How long a source has to answer `shutdown` and exit before troupe stops it |
+| `SOURCE_MAX_MESSAGE_BYTES` | 1048576 | The longest line troupe reads from a source |
+| `SOURCE_GH_TIMEOUT_SECONDS` | 10 | How long `gh auth token` has to print a source's credential |
+
 The sweep's limits, in `troupe.core.defaults` (hand-edit-sweep design D4):
 
 | Setting | Default | What it is |
@@ -283,6 +300,15 @@ The sweep's limits, in `troupe.core.defaults` (hand-edit-sweep design D4):
 | `runtime.credential-too-short` | A run's credential is shorter than `CREDENTIAL_MIN_BYTES`. Names the variable (or `namedBy`, as for `runtime.credential-unset`), never the value |
 | `runtime.insecure-endpoint` | A run would send its credential over plain HTTP to a host that isn't a loopback address |
 | `runtime.unfit` | The run's runtime, as it resolves with the person's environment, doesn't fit the actor's runner (`troupe.core.interim.RuntimeFit`). Names the reasons, where each value came from (never the value), and the runtimes that fit. Judged before the model and the credential |
+| `source.unknown` | A source troupe doesn't know was named. Names the sources it knows |
+| `source.not-installed` | A source's package or command can't be found. Names the source and its package |
+| `source.invalid-value` | A `TROUPE_SOURCE_` variable is set to something its field doesn't accept. Names the variable and what's accepted, never the value |
+| `source.credential-invalid` | A source's credential, from its variable or the `gh` login, can't be sent in a header. Names where it came from, never the value; never falls through to the next place |
+| `source.insecure-endpoint` | A source with a credential would talk plain HTTP to a host that isn't a loopback address |
+| `source.no-remote` | A check names no repository and the theatre has no `origin` remote |
+| `source.timeout` | `gh` or a source passed a step's limit and was stopped. Names the step and the limit |
+| `source.protocol-violation` | A source sent something the source contract doesn't allow. Names what was wrong |
+| `source.refused` | A source answered with one of the contract's errors, carried masked in `details.error` |
 | `config.not-resolvable` | `config get --resolved` was given a path that isn't `runtimes` or `runtimes.<name>` |
 | `config.version-unknown` | A command needed config as at a recorded version (a waiting flow's start) the config stream doesn't hold |
 | `config.waiting` | (notice) Another troupe command is writing config files, and this one is waiting |

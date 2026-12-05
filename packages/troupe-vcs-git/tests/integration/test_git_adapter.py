@@ -497,3 +497,15 @@ def test_a_bare_repository_is_not_a_repository(tmp_path: Path) -> None:
     with pytest.raises(TroupeError) as caught:
         GitAdapter(directory, source=env).check_repository()
     assert caught.value.code == "vcs.not-a-repository"
+
+
+# Requirement: The VCS port reads a remote's URL (spec: vcs; signal-sources design D9)
+
+
+def test_the_git_adapter_gives_origins_url(repo: Repo) -> None:
+    repo.git("remote", "add", "origin", "git@github.com:o/r.git")
+    assert adapter(repo).remote_url("origin") == "git@github.com:o/r.git"
+
+
+def test_a_remote_the_repository_doesnt_have_is_none(repo: Repo) -> None:
+    assert adapter(repo).remote_url("origin") is None

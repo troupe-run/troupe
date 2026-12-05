@@ -867,3 +867,31 @@ def test_a_rehearsed_config_mv_records_nothing_and_exits_would_change(repo: Repo
     assert out.splitlines()[0] == "would rename actors.tester to actors.qa"
     assert len(git_service(repo).history(aggregate.STREAM)) == before
     assert (repo.path / ".troupe" / "actors" / "tester.yaml").is_file()
+
+
+# Requirement: Config's kinds are actors and runtimes (spec: config, "A source's endpoint"); spec:
+# sources
+
+
+def test_setting_a_sources_endpoint_records_one_change_and_writes_its_file(repo: Repo) -> None:
+    code, _, err = cli("config", "set", "sources.github.endpoint=https://ghe.example.com/api/v3")
+    assert code == 0, err
+    code, out, _ = cli("config", "get", "--json", "sources")
+    assert json.loads(out)["value"] == {"github": {"endpoint": "https://ghe.example.com/api/v3"}}
+    written = yaml.YAML(typ="safe", pure=True).load(
+        (repo.path / ".troupe" / "sources" / "github.yaml").read_text(encoding="utf-8")
+    )
+    assert written["endpoint"] == "https://ghe.example.com/api/v3"
+
+
+def test_a_source_troupe_doesnt_know_is_refused_naming_github(repo: Repo) -> None:
+    code, _, err = cli("config", "set", "sources.gitlab.endpoint=https://gitlab.com/api/v4")
+    assert code != 0
+    assert "there's no source named 'gitlab' (the sources are: github)" in err
+    assert not (repo.path / ".troupe" / "sources").exists()
+
+
+def test_a_sources_login_tool_is_typed_by_the_schema(repo: Repo) -> None:
+    code, _, err = cli("config", "set", "sources.github.credential.login=glab")
+    assert code != 0
+    assert "sources.github.credential.login" in err

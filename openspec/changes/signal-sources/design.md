@@ -179,8 +179,8 @@ source says, which core wraps (D8).
   name in capitals with `-` as `_`, as for runtimes. Each resolved value carries its source (`default`, `theatre` or
   `env`), for messages and for #657's status. A variable that's set but isn't a value its field accepts is
   `source.invalid-value`, naming the variable and what it accepts, never the value, and never a fall-through. The
-  layer above the environment, a step's own value, is `wait-for`'s (#657): it passes it in, and this slice's
-  resolution takes it as an optional override with source `step`.
+  layer above the environment, a step's own value, is `wait-for`'s (#657), which adds it to this resolution with
+  the source `step`: this slice has no step to take one from.
 - **Names**: a source is a plugin, so its name must be one troupe knows (`troupe.core.interim.SOURCES`). Config
   refuses `sources.<other>` with `config.invalid` naming the sources there are, and resolving one is refused with
   `source.unknown`. A theatre can't define a new source until plugins are named in config (#38).
@@ -206,7 +206,8 @@ generated models, moves).
 - **Limits**, named in `troupe.core.defaults`: `SOURCE_START_TIMEOUT_SECONDS` (30), `SOURCE_CHECK_TIMEOUT_SECONDS`
   (60), `SOURCE_MAX_MESSAGE_BYTES` (1 MiB), `SOURCE_GH_TIMEOUT_SECONDS` (10).
 - **Errors**, in a new family `protocol/schemas/error/source.schema.json`: `source.unknown`, `source.not-installed`,
-  `source.invalid-value`, `source.credential-invalid`, `source.no-remote`, `source.timeout`, `source.protocol-violation` and
+  `source.invalid-value`, `source.credential-invalid`, `source.insecure-endpoint` (a credential bound for a
+  plain-HTTP endpoint that isn't a loopback address, refused as a runtime's is), `source.no-remote`, `source.timeout`, `source.protocol-violation` and
   `source.refused` (the source answered with one of D6's errors, which it carries in `details.error`). The
   credential is masked in every problem and detail with `troupe.core.masking`.
 

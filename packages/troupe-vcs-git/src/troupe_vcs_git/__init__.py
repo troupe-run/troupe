@@ -49,6 +49,8 @@ from troupe_vcs_git.worktrees import Worktrees
 
 # Exit status 1 means "no answer" for these, not failure: an unborn or detached HEAD, a missing key.
 _NO_ANSWER = 1
+_NO_SUCH_REMOTE = 2
+"""git remote get-url's exit status for a remote the repository doesn't have."""
 _NOT_A_REPOSITORY = 128
 """git's exit status when no repository holds the directory, among other fatal errors."""
 _NOT_A_REPOSITORY_MESSAGE = b"not a git repository"
@@ -496,6 +498,13 @@ class GitAdapter:
         winning = list(by_scope.values())[-1]
         values = [value for value in winning if value.strip()]
         return tuple(dict.fromkeys(values))
+
+    def remote_url(self, name: str) -> str | None:
+        # git exits 2 for a remote it doesn't have.
+        completed = self.git("remote", "get-url", name, allow=(0, _NO_SUCH_REMOTE))
+        if completed.returncode == _NO_SUCH_REMOTE:
+            return None
+        return completed.stdout.decode("utf-8").rstrip("\r\n") or None
 
     # The worktree operations (worktree-stage design D4), in troupe_vcs_git.worktrees.
 

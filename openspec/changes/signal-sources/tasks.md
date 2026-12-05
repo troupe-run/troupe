@@ -5,7 +5,7 @@
 - [x] 1.1 Write `protocol/schemas/source/` (D1): `jsonrpc`, `initialize`, `check`, `shutdown`, `error-response`,
   `errors` (D6), `shapes` (D3) and `message`. Verify: `test_protocol_strict.py` and `scripts/package_schemas.py` pass
   with the new files packaged.
-- [ ] 1.2 Write `protocol/schemas/config/source.schema.json` (D7) and the error family
+- [x] 1.2 Write `protocol/schemas/config/source.schema.json` (D7) and the error family
   `protocol/schemas/error/source.schema.json` (D8), referred to from `error.schema.json`. Verify: strict test.
 - [x] 1.3 Rows in `protocol/README.md` (the changelog is written by release-please from the commits).
 
@@ -21,24 +21,24 @@
 
 ## 3. Config: the `sources` kind
 
-- [ ] 3.1 `defaults.SOURCES`, the interim table of sources, and the kind's wiring: kinds registry and problems
+- [x] 3.1 `defaults.SOURCES`, the interim table of sources, and the kind's wiring: kinds registry and problems
   (unknown names refused, naming the known ones), projection and field order, reading's schema pattern, write-back,
   `cli/values.py`'s kinds, generated models, moves. Verify: config set/unset tests, projection tests (source file
   holds only set fields, no directory without sources, stray file refused), schema near-miss tests.
-- [ ] 3.2 Update the tests that list the kinds, and config's kinds requirement wording in messages.
+- [x] 3.2 Update the tests that list the kinds, and config's kinds requirement wording in messages.
 
 ## 4. Core's side
 
-- [ ] 4.1 `troupe.core.sources`: resolve (step override, then `TROUPE_SOURCE_<NAME>_*`, then theatre, then
-  built-in, each with its source; `source.invalid-value` for a malformed variable), `source.unknown`, credential lookup (variable,
+- [x] 4.1 `troupe.core.sources`: resolve (`TROUPE_SOURCE_<NAME>_*`, then theatre, then built-in; the step layer is
+  #657's), each with its source; `source.invalid-value` for a malformed variable), `source.unknown`, credential lookup (variable,
   then `gh auth token --hostname`, malformed refused, none allowed), with named limits in `defaults`. Verify: unit
   tests for each `sources` spec scenario, `gh` faked.
-- [ ] 4.2 The VCS port's `remote_url` (git, files) and the default repository with user info removed;
+- [x] 4.2 The VCS port's `remote_url` (git, files) and the default repository with user info removed;
   `source.no-remote`. Verify: git adapter tests with and without `origin`; files adapter test.
-- [ ] 4.3 `check()`: start from the interim table with only the credential variable, handshake, check, shutdown,
+- [x] 4.3 `check()`: start from the interim table with only the credential variable, handshake, check, shutdown,
   limits, `source.timeout`, `source.protocol-violation`, `source.refused`, masking. Verify: integration tests against
   stand-in sources that misbehave on purpose.
-- [ ] 4.4 The conformance suite (D12). Verify: it passes on a conforming stand-in and fails, naming the check, on a
+- [x] 4.4 The conformance suite (D12). Verify: it passes on a conforming stand-in and fails, naming the check, on a
   source that answers a second handshake and one that repeats a transition.
 
 ## 5. The GitHub source

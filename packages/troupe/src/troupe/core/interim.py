@@ -300,3 +300,72 @@ def options_validator(name: str) -> jsonschema.Draft202012Validator:
     runner_ = installed_runner(name)
     uri = schemas.plugin_schema(runner_.package, "options.schema.json")["$id"]
     return schemas.validator(uri, runner_.package)
+
+
+# Signal sources (spec: sources; signal-sources design D7, D8). Like runners, a source is a plugin
+# troupe knows by name, and this table is the only place its name becomes a command line.
+
+
+@dataclass(frozen=True)
+class SourcePlugin:
+    """A signal source troupe knows by name."""
+
+    command: tuple[str, ...]
+    """The command line that starts it."""
+
+    package: str
+    """The installed package that holds it, found without importing it."""
+
+    environment: tuple[str, ...] = ()
+    """The variables troupe copies from its own environment into the source's, each only when set
+    there. The credential reaches it only as TROUPE_SOURCE_CREDENTIAL."""
+
+
+SOURCES: dict[str, SourcePlugin] = {
+    "github": SourcePlugin(
+        command=(sys.executable, "-m", "troupe_source_github"),
+        package="troupe_source_github",
+        # A network behind a proxy, and certificates Python's own store doesn't have, as the
+        # OpenAI runner needs to reach its service.
+        environment=OPENAI_ENVIRONMENT,
+    ),
+}
+"""Each signal source troupe knows, by name."""
+
+
+def source(name: str) -> SourcePlugin:
+    """The source named ``name``. Refused with source.unknown, naming the sources troupe knows,
+    when there's none (spec: sources, "A source troupe doesn't know is refused")."""
+    if name not in SOURCES:
+        known = sorted(SOURCES)
+        raise TroupeError(
+            "source.unknown",
+            problem=f"troupe doesn't know a source named {name!r} (it knows: {', '.join(known)}).",
+            fix=f"Use one of: {', '.join(known)}. Until plugins are named in config (#38), these "
+            "are the only sources troupe can start.",
+            details={"source": name, "known": known},
+        )
+    return SOURCES[name]
+
+
+def installed_source(name: str) -> SourcePlugin:
+    """The source named ``name``, refused with source.unknown when troupe doesn't know it, and with
+    source.not-installed when its package can't be found."""
+    entry = source(name)
+    if importlib.util.find_spec(entry.package) is None:
+        raise TroupeError(
+            "source.not-installed",
+            problem=f"The {name!r} source isn't installed here (its package, {entry.package}, "
+            "can't be found).",
+            fix=f"Reinstall troupe with the install command at {INSTALL_PAGE}. If you run troupe "
+            "from a checkout of troupe, run uv sync there instead.",
+            details={"source": name, "package": entry.package},
+        )
+    return entry
+
+
+def source_environment(name: str, environ: Mapping[str, str]) -> dict[str, str]:
+    """The variables of ``environ`` that the source named ``name`` is given: those its table entry
+    names and ``environ`` sets, matched as the platform matches names."""
+    policy = EnvironmentPolicy(names=frozenset(source(name).environment))
+    return {key: value for key, value in environ.items() if policy.selects(key)}
