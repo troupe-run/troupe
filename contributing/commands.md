@@ -47,6 +47,9 @@ The primitive is `troupe.core.events.decider`. It knows nothing of runs or perfo
 - Name the boundary, and keep `local` to the least this clone must tell the fold.
 - Write `decide` as a table of state × command. Every refusal uses a catalogued error code, and its details match the
   code's schema (`protocol_guard` checks them).
+- A new error or notice code lands in the same commit as the code and tests that raise it. `protocol_guard` fails a
+  full test run when no test raises a catalogued code ("no test raised these codes"), with every test passing, so the
+  commit check refuses a schema-only commit that adds codes (#278).
 - A refusal's fix names only commands the same state allows. If there's nothing to keep, it names only discard.
 - Effects are data, with a phase. Nothing in `decide` touches a file, a lock or the clock.
 - A check that only this clone can make goes in the handler, never in `decide`.
