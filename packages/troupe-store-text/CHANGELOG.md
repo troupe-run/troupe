@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/troupe-run/troupe/compare/troupe-store-text-v0.3.0...troupe-store-text-v0.3.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **store:** never build on an append that failed part-way ([c94ee80](https://github.com/troupe-run/troupe/commit/c94ee809a5023f5fb49ada0e8ee92a6491a82ab7)), closes [#588](https://github.com/troupe-run/troupe/issues/588)
+* **store:** never hand a reader an order naming unread events ([5a08c03](https://github.com/troupe-run/troupe/commit/5a08c03efe953a0db76178e5c0d0b24dbbb53f03))
+
 ## [0.3.0](https://github.com/troupe-run/troupe/compare/troupe-store-text-v0.2.0...troupe-store-text-v0.3.0) (2026-12-04)
 
 

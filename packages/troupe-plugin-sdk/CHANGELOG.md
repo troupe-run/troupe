@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/troupe-run/troupe/compare/troupe-plugin-sdk-v0.3.0...troupe-plugin-sdk-v0.4.0) (2026-12-05)
+
+
+### Features
+
+* **sdk:** typed values, with their protocol schema ([#646](https://github.com/troupe-run/troupe/issues/646)) ([8e2eafd](https://github.com/troupe-run/troupe/commit/8e2eafd6b5b1f9f7a9f8eb06f31edd53a17e92a0))
+
 ## [0.3.0](https://github.com/troupe-run/troupe/compare/troupe-plugin-sdk-v0.2.0...troupe-plugin-sdk-v0.3.0) (2026-12-04)
 
 
