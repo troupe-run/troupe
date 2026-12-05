@@ -15,11 +15,12 @@ from troupe.core.config.kinds import (
     ACTORS,
     CHARACTER,
     FLOWS,
-    KINDS,
     RUNTIMES,
+    SOURCES,
     actor_files,
     flow_file,
     runtime_file,
+    source_file,
 )
 from troupe.core.config_paths import shown
 from troupe.core.errors import TroupeError
@@ -28,6 +29,10 @@ from troupe.core.theatre import THEATRE_DIR
 
 if TYPE_CHECKING:
     from troupe.core.config.reading import FileValues
+
+MOVABLE = (ACTORS, RUNTIMES, FLOWS)
+"""The kinds whose entities can be renamed. A source's name is the plugin's (spec: sources), so a
+source in config is only overrides of troupe's own, and is never renamed."""
 
 Operation = tuple[Sequence[str], object]
 
@@ -46,7 +51,7 @@ def refuse_move(config: Mapping[str, Any], path: Sequence[str], source: Sequence
     whole actor, runtime or flow to a free name of its kind, or that names a built-in runtime."""
     new, old = tuple(path), tuple(source)
     details = {"path": list(new), "from": list(old)}
-    if len(new) != 2 or len(old) != 2 or old[0] not in KINDS or new[0] not in KINDS:
+    if len(new) != 2 or len(old) != 2 or old[0] not in MOVABLE or new[0] not in MOVABLE:
         raise TroupeError(
             "config.move-not-entity",
             problem=f"troupe config mv renames a whole actor, runtime or flow, and {shown(old)} to "
@@ -101,6 +106,8 @@ def files_of(kind: str, name: str) -> tuple[str, ...]:
     """The config files an entity has, relative to .troupe/."""
     if kind == ACTORS:
         return actor_files(name)
+    if kind == SOURCES:
+        return (source_file(name),)
     return (flow_file(name),) if kind == FLOWS else (runtime_file(name),)
 
 
@@ -121,7 +128,7 @@ def already_moved(troupe_dir: Path, path: Sequence[str], source: Sequence[str]) 
     """Whether a person has already moved ``source``'s files to ``path``'s names by hand: none of
     the old files is there, and the new main file (an actor's .yaml, a runtime's or a flow's
     file) is."""
-    if len(path) != 2 or len(source) != 2 or path[0] not in KINDS or source[0] != path[0]:
+    if len(path) != 2 or len(source) != 2 or path[0] not in MOVABLE or source[0] != path[0]:
         return False
     old = files_of(source[0], source[1])
     new = files_of(path[0], path[1])
@@ -180,7 +187,9 @@ def pair_moves(
         if len(olds) > 1 or len(news) > 1:
             raise _ambiguous(olds, news, gone, arrived)
         old, new = olds[0], news[0]
-        if old[0] == RUNTIMES and (old[1] in defaults.RUNTIMES or new[1] in defaults.RUNTIMES):
+        if old[0] == SOURCES or (
+            old[0] == RUNTIMES and (old[1] in defaults.RUNTIMES or new[1] in defaults.RUNTIMES)
+        ):
             notices.append(_not_detected([old], [new], "built-in"))
             told.update((old, new))
             continue
@@ -188,7 +197,7 @@ def pair_moves(
         pairs.append(Pair(old[0], old[1], new[1], old_files, tuple(arrived[new])))
     paired_old = {(p.kind, p.old) for p in pairs} | told
     paired_new = {(p.kind, p.new) for p in pairs} | told
-    for kind in KINDS:
+    for kind in MOVABLE:
         left_old = sorted(k for k in gone if k[0] == kind and k not in paired_old)
         left_new = sorted(k for k in arrived if k[0] == kind and k not in paired_new)
         if left_old and left_new:

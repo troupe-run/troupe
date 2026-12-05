@@ -270,6 +270,12 @@ class Vcs(Protocol):
         """
         ...
 
+    def remote_url(self, name: str) -> str | None:
+        """The URL of the remote ``name``, as the VCS holds it, or None when there's no such
+        remote (spec: vcs, "The VCS port reads a remote's URL"; signal-sources design D9). It may
+        carry user info, which a caller strips before showing or sending it."""
+        ...
+
     # The worktree operations (worktree-stage design D4). Paths are repository-relative.
 
     def theatre_prefix(self) -> str:

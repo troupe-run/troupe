@@ -209,6 +209,35 @@ CREDENTIAL_MIN_BYTES = 8
 """The shortest credential a run may send. troupe masks the value in everything it keeps from a
 run, and a shorter one would match ordinary text."""
 
+# Signal sources (spec: sources, source-protocol; signal-sources design D7, D8).
+# contributing/config.md lists them.
+
+SOURCES: dict[str, dict[str, object]] = {
+    "github": {
+        "endpoint": "https://api.github.com",
+        "credential": {"env": "GITHUB_TOKEN", "login": "gh"},
+    },
+}
+"""troupe's built-in signal sources, each as a source file would hold it. The theatre's config
+overrides them field by field, and the person's environment overrides both
+(TROUPE_SOURCE_<NAME>_...)."""
+
+SOURCE_START_TIMEOUT_SECONDS = 30.0
+"""How long a source has to answer initialize once it's started."""
+
+SOURCE_CHECK_TIMEOUT_SECONDS = 60.0
+"""How long a source has to answer one source/check, which may make several requests to its
+host."""
+
+SOURCE_SHUTDOWN_TIMEOUT_SECONDS = 10.0
+"""How long a source has to answer shutdown and exit before troupe stops it."""
+
+SOURCE_MAX_MESSAGE_BYTES = 1024 * 1024
+"""The longest line troupe reads from a source. A check's answer is a few hundred bytes."""
+
+SOURCE_GH_TIMEOUT_SECONDS = 10.0
+"""How long gh auth token has to print a source's credential."""
+
 # Reading hand edits back (spec: config-hand-edits; hand-edit-sweep design D4).
 # contributing/config.md lists them.
 

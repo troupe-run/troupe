@@ -152,3 +152,7 @@ def test_a_file_states_reader_reads_what_file_states_reads_each_time_its_called(
     with pytest.raises(TroupeError) as caught:
         read("abc")
     assert caught.value.code == "vcs.worktrees-unsupported"
+
+
+def test_a_plain_directory_has_no_remotes(tmp_path: Path) -> None:
+    assert load_vcs("files", tmp_path).remote_url("origin") is None

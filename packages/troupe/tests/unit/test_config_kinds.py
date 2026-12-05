@@ -438,7 +438,8 @@ def test_expecting_nothing_needs_no_effect() -> None:
     check(_actor(expect=[], effects=...))
 
 
-# Requirement: Config's kinds are actors and runtimes (spec: config); and spec: runtimes
+# Requirement: Config's kinds are actors and runtimes (spec: config: actors, runtimes, flows and
+# sources); and spec: runtimes
 
 MYHOST = {"endpoint": "https://llm.example/v1", "model": "llama", "credential": {"env": "K"}}
 
@@ -447,10 +448,10 @@ def _with(runtimes: dict[str, Any], **changes: object) -> dict[str, Any]:
     return {**_actor(**changes), "runtimes": runtimes}
 
 
-def test_a_kind_that_doesnt_exist_is_refused_naming_both_kinds() -> None:
+def test_a_kind_that_doesnt_exist_is_refused_naming_every_kind() -> None:
     error = _refused({**_actor(), "services": {"openai": {"endpoint": "https://x.example"}}})
     assert error.details["path"] == ["services"]
-    assert "the kinds are: actors, runtimes" in error.problem
+    assert "(the kinds are: actors, runtimes, flows, sources)" in error.problem
 
 
 def test_an_actor_on_a_runtime_in_config_is_valid() -> None:

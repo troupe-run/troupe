@@ -96,6 +96,14 @@ place when one is malformed.
 - **WHEN** `GITHUB_TOKEN` holds a token followed by a newline
 - **THEN** troupe refuses with `source.credential-invalid`, naming `GITHUB_TOKEN`, and doesn't ask `gh`
 
+### Requirement: A source's credential never crosses the network unencrypted
+A source with a credential whose endpoint is plain `http` to a host that isn't a literal loopback address SHALL be
+refused with `source.insecure-endpoint` before the source is started, as a runtime's is.
+
+#### Scenario: Plain http to another machine
+- **WHEN** `TROUPE_SOURCE_GITHUB_ENDPOINT` is `http://ghe.example.com/api/v3` and `GITHUB_TOKEN` is set
+- **THEN** troupe refuses with `source.insecure-endpoint`, and starts no source
+
 ### Requirement: A source's credential appears nowhere troupe writes
 A source's credential value SHALL NOT be written to config, a message or anything troupe keeps, and SHALL be masked
 in every error and notice troupe makes while checking the source.

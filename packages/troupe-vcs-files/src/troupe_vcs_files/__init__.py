@@ -74,6 +74,10 @@ class FilesAdapter:
     def configured_identities(self) -> tuple[str, ...]:
         return ()
 
+    def remote_url(self, name: str) -> str | None:
+        # A plain directory has no remotes.
+        return None
+
     def _unsupported(self) -> NoReturn:
         raise worktrees_unsupported(NAME)
 
