@@ -18,6 +18,7 @@ from typing import Any, TextIO
 
 from troupe.cli.render import (
     actor_shown,
+    cue_said,
     render_audit,
     render_cue,
     render_error,
@@ -25,6 +26,7 @@ from troupe.cli.render import (
     render_gate,
     render_log_entry,
     render_notice,
+    render_pause,
     render_performance_line,
     render_run,
     render_run_line,
@@ -103,6 +105,14 @@ def _render_rehearsal(rehearsal: dict[str, Any], stdout: TextIO) -> None:
 
 
 def _rehearsal_lines(rehearsal: dict[str, Any]) -> list[str]:
+    if "tool" in rehearsal:
+        # A tool's step: its tool and inputs, as it would start (spec: tools, "Rehearsing a flow
+        # with a wait").
+        from troupe.core.value_text import value_text
+
+        tool = rehearsal["tool"]
+        given = ", ".join(f"{key} {value_text(value)}" for key, value in tool["inputs"].items())
+        return [f"would run the tool {tool['name']}" + (f" ({given})" if given else "")]
     check = rehearsal["effectCheck"]
     expect = ", ".join(check["paths"]) if check["kind"] == "files" else "no effect check"
     stage = rehearsal["stage"]
@@ -197,6 +207,57 @@ def _settle_hint(run: dict[str, Any], *, flow: bool = False) -> str | None:
     )
 
 
+def _tool_waits(
+    run: dict[str, Any],
+    performance: dict[str, Any],
+    stdout: TextIO,
+    stderr: TextIO,
+    landing: dict[str, Any] | None = None,
+) -> ExitCode | None:
+    """A flow left waiting by a tool's step: paused on its cue, or ended as the flow's last step
+    with the landing's work waiting at its gate. Exit 4 for either (pause-and-resume D11); None
+    when it isn't waiting."""
+    short = run["performanceId"][:8]
+    at = f"step {run['step']}/{performance.get('steps', run['step'])} {run['tool']['name']}"
+    if run["state"] == "waiting":
+        cue = run["pause"]["cue"]
+        print(
+            f"performance {run['performanceId']}: {at}: {cue_said(cue)}; "
+            f"`troupe resume {short}` carries it on",
+            file=stdout,
+        )
+        print(
+            f"troupe: exit 4 means the performance is paused, not failed. `troupe resume {short}` "
+            f"carries it on once it's due (`troupe resume {short} --now --reason TEXT` before "
+            f"then); `troupe discard {short}` ends it.",
+            file=stderr,
+        )
+        return ExitCode.WAITING
+    if run.get("outcome") == "succeeded" and performance.get("state") == "waiting":
+        step = performance["step"]
+        print(
+            f"performance {run['performanceId']}: {at} succeeded; the flow's work waits at step "
+            f"{step}'s gate",
+            file=stdout,
+        )
+        # The landing run says who the gate waits for, which files conflict, and where the work
+        # is (spec: cli, "Perform says where a worktree run works").
+        said = _settle_hint(landing, flow=True) if landing is not None else None
+        print(
+            "troupe: troupe checked the work again at the flow's end. "
+            + (
+                said.removeprefix("troupe: ")
+                if said is not None
+                else f"It conflicts with your files: exit 4 means waiting, not failure. See it "
+                f"with `troupe diff {short}`, then `troupe approve {short}` or "
+                f"`troupe reject {short}`."
+            ),
+            file=stderr,
+        )
+        return ExitCode.WAITING
+    return None
+
+
 def run_perform(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
     session = _session()
     params: dict[str, Any] = {"actor": arguments.actor}
@@ -230,7 +291,7 @@ def _perform_updates(stderr: TextIO, steps: dict[str, int]) -> Update:
             # as it starts"), approve's carrying a flow on too; a single run's line is as it was.
             steps["total"] = update["steps"]
             step = (
-                f"step {update['step']}/{update['steps']} {update['actor']}: "
+                f"step {update['step']}/{update['steps']} {update.get('actor') or update['tool']}: "
                 if update["steps"] > 1
                 else ""
             )
@@ -247,6 +308,14 @@ def _perform_updates(stderr: TextIO, steps: dict[str, int]) -> Update:
                     file=stderr,
                     flush=True,
                 )
+        elif update["kind"] == "paused":
+            # A tool step paused on its cue: the drive stops here (pause-and-resume D11).
+            print(
+                f"troupe: step {update['step']}/{update['steps']} {update['tool']}: "
+                f"{cue_said(update['cue'])}.",
+                file=stderr,
+                flush=True,
+            )
         elif update["kind"] == "event":
             print(render_event(update), file=stderr, flush=True)
         else:
@@ -328,6 +397,16 @@ def _performed(
         return ExitCode.WOULD_CHANGE
     run = result["run"]
     performance = result.get("performance") or {}
+    landing = result.get("landing")
+    if "tool" in run and performance.get("state") != "split":
+        paused = _tool_waits(run, performance, stdout, stderr, landing)
+        if paused is not None:
+            return paused
+    if landing is not None:
+        # The landing step's work, kept as the flow ended after a tool step (D13).
+        kept = _settle_hint(landing, flow=True)
+        if kept is not None:
+            print(kept, file=stderr)
     if performance.get("state") == "split":
         # Branches merged while it was performed: troupe kept nothing, and only discard settles
         # it (#553 review r6, R6-2).
@@ -409,11 +488,18 @@ def run_status(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
     return ExitCode.OK
 
 
+def _shown_as_a_flow(performance: dict[str, Any]) -> bool:
+    """Whether a performance gets a flow's line: a flow of more than one step, or one paused on a
+    tool's cue, whose line says what it waits for (spec: pauses, "Status shows what a waiting
+    performance waits for")."""
+    return performance["steps"] > 1 or "tool" in (performance.get("cue") or {})
+
+
 def _names_a_flow(ref: str, result: dict[str, Any]) -> bool:
     """Whether ``status <ref>`` named a flow's performance, not one of its runs: the flow's line
     is shown then, however many of its steps have run (#553 deep review, nit)."""
     performances = result["performances"]
-    if len(performances) != 1 or performances[0]["steps"] == 1:
+    if len(performances) != 1 or not _shown_as_a_flow(performances[0]):
         return False
     return not any(run["runId"].startswith(ref) for run in result["runs"])
 
@@ -424,7 +510,7 @@ def _status_lines(result: dict[str, Any]) -> list[str]:
     runs = {run["runId"]: run for run in result["runs"]}
     lines: list[str] = []
     listed: set[str] = set()
-    flows = {p["performanceId"]: p for p in result["performances"] if p["steps"] > 1}
+    flows = {p["performanceId"]: p for p in result["performances"] if _shown_as_a_flow(p)}
     for run in result["runs"]:
         performance = flows.get(run["performanceId"])
         if performance is None:
@@ -462,7 +548,7 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
             print(render_log_entry(update), file=stdout, flush=True)
             shown += 1
         elif update["kind"] == "started":
-            heading(update["runId"], update["step"], update["actor"])
+            heading(update["runId"], update["step"], update.get("actor") or update["tool"])
         else:
             print(render_notice(update["notice"]), file=stderr, flush=True)
 
@@ -476,7 +562,7 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
     for entry in result["log"][shown:]:
         if entry["runId"] in steps:
             step = steps[entry["runId"]]
-            heading(step["runId"], step["step"], step["actor"])
+            heading(step["runId"], step["step"], actor_shown(step))
         print(render_log_entry(entry), file=stdout)
     for run in result.get("steps", [result["run"]]):
         print(f"run {run['runId']}: {run.get('outcome', run['state'])}", file=stdout)
@@ -485,6 +571,9 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
         for line in render_audit(run):
             print(line, file=stdout)
         for line in render_gate(run):
+            print(line, file=stdout)
+        for line in render_pause(run):
+            # A tool's run: its pause and resume, after its start (pause-and-resume D11).
             print(line, file=stdout)
     return ExitCode.CANCELLED if session.cancel.requested else ExitCode.OK
 
@@ -595,6 +684,41 @@ def run_approve(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
         return ExitCode.WOULD_CHANGE
     print(f"run {result['run']} approved, its changes kept, unstaged:\n{files}", file=stdout)
     return ExitCode.OK
+
+
+def run_resume(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
+    """Carry a paused performance on, in the foreground, printing and exiting as perform does
+    (pause-and-resume D9, D11)."""
+    if arguments.now and arguments.reason is None:
+        raise TroupeError(
+            "usage.missing-argument",
+            problem="`troupe resume --now` needs --reason: cutting a wait short is a decision, "
+            "and its reason is recorded.",
+            fix="Say why: troupe resume <performance> --now --reason TEXT.",
+            details={"command": "resume", "argument": "--reason"},
+        )
+    params = _settle_params(arguments)
+    if arguments.now:
+        params["now"] = True
+    steps = {"total": 1}
+    result = _call(
+        "resume", params, _session(), _perform_updates(stderr, steps), _on_cancel(stderr)
+    )
+    carried = result["carriedOn"]
+    run = carried.get("run") or {}
+    if not result["rehearsed"] and run.get("runId") == result["run"] and run["state"] == "waiting":
+        print(
+            f"troupe: resume was cancelled before it was recorded: run {result['run']} is still "
+            "paused.",
+            file=stderr,
+        )
+        return ExitCode.CANCELLED
+    if result["rehearsed"]:
+        print(f"resuming run {result['run']} would carry its performance on:", file=stdout)
+        if "rehearsal" not in carried:
+            print("  it was the flow's last step: nothing more runs.", file=stdout)
+            return ExitCode.WOULD_CHANGE
+    return _performed(carried, stdout, stderr, flow=True)
 
 
 def run_reject(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:

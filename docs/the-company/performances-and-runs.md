@@ -101,7 +101,9 @@ A run is recorded as its own stream of [events](../prompt-book/events.md), all s
   gate, by your approval, or by your accept.
 - **`Run.ChangesDiscarded`:** you discarded the run's changes, and its worktree was removed.
 - **`Run.ChangesRejected`:** you rejected the run's changes at its gate, and its worktree was removed.
-- **`Run.ChangesApproved`:** a [flow](flows.md)'s step before its last was let through its gate, by troupe or by your approval, so its work went on to the next step.
+- **`Run.ChangesApproved`:** a [flow](flows.md)'s step before its last was let through its gate, by troupe or by your approval, so its work went on to the next step. When only tool steps follow it, it's approved to be kept when the flow ends, and lands then.
+- **`Run.Paused`:** a tool's run, such as a `wait`, paused on its cue: the instant it's due.
+- **`Run.Resumed`:** you carried the paused run on with `troupe resume`, on time or cut short with `--now`, and why.
 
 If an event or a notice can't be recorded, troupe stops the run, so the record never has a gap, and still records
 the end if it can, saying where recording stopped and why. The transcript is always kept.
@@ -235,6 +237,7 @@ A run's state isn't recorded: it's worked out from the events each time you read
 | State | When |
 |---|---|
 | `ended` | The run's end is recorded |
+| `waiting` | No end, and it's a tool's run paused on its cue, until you resume it |
 | `running` | No end yet, and the `troupe perform` running it is still going in this clone |
 | `interrupted` | No end, and the `troupe perform` that ran it in this clone stopped without recording one |
 | `unfinished-elsewhere` | No end, and it was started in another clone, which this one can't see |

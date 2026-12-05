@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/tool/declaration.schema.json",
+  "title": "Tool declaration",
+  "description": "What a tool is: a mechanical capability troupe runs itself, as a step in a flow. A tool declares its name, what it does, its typed inputs and outputs, and whether calling it pauses the run until its cue. troupe's built-in tools are declared in this shape, and a plugin's tools will be too. A tool's inputs are checked against it when a flow is set, and its output is recorded as typed values.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "description",
+    "pauses",
+    "inputs",
+    "outputs"
+  ],
+  "properties": {
+    "name": {
+      "description": "The tool's name, as a flow's step names it: lowercase letters, digits and -, starting with a letter, at most 64.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "description": {
+      "description": "What the tool does, in one or two sentences, for a person writing a flow.",
+      "type": "string",
+      "minLength": 1
+    },
+    "pauses": {
+      "description": "Whether calling the tool can pause the run until its cue: true for a tool that waits (a time, an answer, an outside event).",
+      "type": "boolean"
+    },
+    "inputs": {
+      "description": "What a step gives the tool in its with, by input name. Empty: it takes none.",
+      "$ref": "#/$defs/fields"
+    },
+    "outputs": {
+      "description": "What the tool's run records as its output when it ends, by output name. Empty: it records none.",
+      "$ref": "#/$defs/fields"
+    }
+  },
+  "$defs": {
+    "fields": {
+      "title": "Fields",
+      "description": "Named, typed places, by name.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/fieldName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/field"
+      }
+    },
+    "field": {
+      "title": "Field",
+      "description": "One input or output: what it is, whether it must be given, and its type.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "description",
+        "required",
+        "value"
+      ],
+      "properties": {
+        "description": {
+          "description": "What the field holds.",
+          "type": "string",
+          "minLength": 1
+        },
+        "required": {
+          "description": "Whether it must be given (an input) or is always recorded (an output).",
+          "type": "boolean"
+        },
+        "value": {
+          "description": "Its type, as a type declaration.",
+          "$ref": "../value.schema.json#/$defs/declaration"
+        }
+      }
+    },
+    "fieldName": {
+      "title": "Field name",
+      "description": "An input's or an output's name: lowercase letters, digits and -, starting with a letter, at most 64.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    }
+  }
+}

@@ -33,7 +33,9 @@ from troupe.core.runs.aggregate import (
     ENDED,
     GATE_PASSED,
     NOTICED,
+    PAUSED,
     REPORTED,
+    RESUMED,
     STARTED,
     WORKTREE_MADE,
 )
@@ -96,6 +98,11 @@ class RunView:
     """For a flow's step let go on (Run.ChangesApproved): the approval's role and the change id
     in its lineage, which tells the clone that approved it from any other (#553 deep review pass
     6, P6-1)."""
+    at_end: bool = False
+    """Its changes were approved to be kept at the flow's end (pause-and-resume D13)."""
+    pause: dict[str, Any] | None = None
+    """A tool's run's pause, as the summary's pause data: its cue, when, and its resume once
+    carried on (pause-and-resume D6, D10)."""
     performance: str | None = None
     """The performance the run is a step of, from its start's lineage (spec: performances). Never
     None for a run recorded now: the store refuses recording a run event without one, and refuses
@@ -139,7 +146,25 @@ class RunView:
                     "at": _at(recording),
                 }
             )
+        elif recording.topic == PAUSED:
+            self.pause = {"cue": state["cue"], "pausedAt": _at(recording)}
+        elif recording.topic == RESUMED:
+            lineage = recording.lineage or {}
+            if self.pause is not None:
+                self.pause["resumed"] = _present(
+                    {
+                        "by": lineage.get("actor"),
+                        "at": _at(recording),
+                        "early": state["early"],
+                        "reason": lineage.get("reason"),
+                    }
+                )
         elif recording.topic == CUE_RAISED:
+            if self.settled == "approved" and self.at_end:
+                # The landing's cue, after an approval to keep at the end: the changes wait
+                # again (pause-and-resume D13).
+                self.settled = None
+                self.settled_at = None
             self.cue = {"role": state["role"], "raisedAt": _at(recording)}
             self.gate.append({"step": "cue", "role": state["role"], "at": _at(recording)})
         elif recording.topic in (
@@ -156,6 +181,8 @@ class RunView:
             }[recording.topic]
             self.settled_at = _at(recording)
             self.kept_files = state.get("files")
+            if recording.topic == CHANGES_APPROVED:
+                self.at_end = bool(state.get("atEnd"))
             self._answered(recording, state)
 
     def _answered(self, recording: Recording, state: dict[str, Any]) -> None:
@@ -191,6 +218,8 @@ class RunView:
         it is made."""
         if self.started is None:
             raise ValueError(f"run {self.run_id} has no recorded start to read its workspace from")
+        if self.tool is not None:
+            raise ValueError(f"run {self.run_id} is a tool's, which has no workspace")
         recorded: dict[str, Any] = self.started["workspace"]
         if self.clones is not None:
             return {**recorded, "clones": self.clones}
@@ -202,8 +231,29 @@ class RunView:
         changes = (self.ended or {}).get("changes")
         return changes if isinstance(changes, dict) else None
 
+    @property
+    def tool(self) -> dict[str, Any] | None:
+        """A tool's run's tool and inputs; None for an actor's run (pause-and-resume D4)."""
+        tool = (self.started or {}).get("tool")
+        return tool if isinstance(tool, dict) else None
+
+    @property
+    def paused(self) -> bool:
+        """Whether the run is paused on its cue: a pause and no end."""
+        return self.pause is not None and self.ended is None
+
+    @property
+    def name(self) -> str:
+        """The run's actor, or its tool's name."""
+        if self.started is None:
+            raise ValueError(f"run {self.run_id} has no recorded start to name it from")
+        tool = self.tool
+        return str(tool["name"] if tool is not None else self.started["actor"])
+
     def changes(self) -> dict[str, Any] | None:
-        """A worktree run's changes and their state; None for a run in the theatre."""
+        """A worktree run's changes and their state; None for a run in the theatre or a tool's."""
+        if self.tool is not None:
+            return None
         workspace = self.workspace
         if workspace.get("kind") != "worktree":
             return None
@@ -225,6 +275,8 @@ class RunView:
         if self.settled is not None:
             data["state"] = self.settled
             data["settledAt"] = self.settled_at
+            if self.settled == "approved" and self.at_end:
+                data["atEnd"] = True
             if self.kept_files:
                 data["files"] = self.kept_files
             return data
@@ -255,6 +307,8 @@ class RunView:
             raise ValueError(f"run {self.run_id} has no recorded start to summarise")
         started = self.started
         outcome: dict[str, Any] = (self.ended or {}).get("outcome") or {}
+        if self.tool is not None:
+            return m.RunSummary.from_data(_present(self._tool_summary(state, outcome)))
         summary = {
             "runId": self.run_id,
             "performanceId": self.performance,
@@ -289,6 +343,23 @@ class RunView:
             "gate": list(self.gate) or None,
         }
         return m.RunSummary.from_data(_present(summary))
+
+    def _tool_summary(self, state: m.State, outcome: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "runId": self.run_id,
+            "performanceId": self.performance,
+            "step": (self.started or {}).get("step"),
+            "tool": self.tool,
+            "startedBy": self.started_by,
+            "state": state,
+            "outcome": outcome.get("outcome"),
+            "events": self.events,
+            "startedAt": self.started_at,
+            "endedAt": self.ended_at,
+            "notices": [notice.to_data() for notice in self.notices] or None,
+            "pause": self.pause,
+            "output": (self.ended or {}).get("output"),
+        }
 
     def open_cue(self) -> m.OpenCue | None:
         """The run's open cue, as status lists it; None when nothing waits at its gate."""

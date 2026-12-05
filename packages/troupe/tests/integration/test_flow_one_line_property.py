@@ -355,8 +355,11 @@ END_SITES = {
     "decide_troupes_turn": {"completed"},
     "decide_step_end": {"completed", "failed", "cancelled"},
     "decide_advance": {"cancelled"},
+    "_resume": {"completed"},
+    "_discard_paused": {"rejected"},
 }
-"""Each function in the flow decider that emits a performance's ``end``, and the outcomes it can
+"""Each function in the flow decider (``flow``, ``flow_paused`` and ``flow_turns``) that emits a
+performance's ``end``, and the outcomes it can
 end it with; each is a row of ``ONE_LINE_OPEN``, the single-line shape this module asserts."""
 
 
@@ -364,7 +367,10 @@ def test_every_way_of_ending_a_performance_has_a_row_in_one_lines_shape() -> Non
     import ast
     import inspect
 
-    tree = ast.parse(inspect.getsource(flow))
+    from troupe.core.runs import flow_paused, flow_turns
+
+    source = "\n".join(inspect.getsource(module) for module in (flow, flow_paused, flow_turns))
+    tree = ast.parse(source)
     found: set[str] = set()
     for function in ast.walk(tree):
         if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):

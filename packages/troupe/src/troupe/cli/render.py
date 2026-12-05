@@ -1,6 +1,7 @@
 """Turn structured results and errors into text for a terminal."""
 
 from collections.abc import Mapping
+from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -172,14 +173,80 @@ def _notices(run: Mapping[str, Any]) -> list[str]:
 
 def actor_shown(run: Mapping[str, Any]) -> str:
     """A run's actor as it ran, and its name now when it was renamed since: ``tester (now qa)``
-    (config-mv design D4)."""
+    (config-mv design D4); a tool's run, its tool (pause-and-resume D11)."""
+    if "tool" in run:
+        return str(run["tool"]["name"])
     now = run.get("actorNow")
     return f"{run['actor']} (now {now})" if now else str(run["actor"])
+
+
+def _reader_now(now: datetime | None) -> datetime:
+    """``now`` in the reader's zone: the machine's own when not given."""
+    return now if now is not None else datetime.now().astimezone()
+
+
+def when_text(instant: str, now: datetime | None = None) -> str:
+    """An instant as the reader reads it, in their zone (``now``'s): the time of day alone when
+    it's today there, else with its date (pause-and-resume D11)."""
+    reader = _reader_now(now)
+    at = datetime.fromisoformat(instant).astimezone(reader.tzinfo)
+    return at.strftime("%H:%M") if at.date() == reader.date() else at.strftime("%Y-%m-%d %H:%M")
+
+
+def cue_said(cue: Mapping[str, Any], now: datetime | None = None) -> str:
+    """What a paused run waits for: ``waiting until 14:32`` before it's due, ``due since 14:32``
+    once it is."""
+    until = str(cue["until"])
+    due = datetime.fromisoformat(until) <= _reader_now(now)
+    return f"{'due since' if due else 'waiting until'} {when_text(until, now)}"
+
+
+def _tool_run(run: Mapping[str, Any]) -> list[str]:
+    """A tool's run's summary: its tool and inputs, its pause and resume, and its output."""
+    from troupe.core.value_text import value_text
+
+    tool = run["tool"]
+    given = ", ".join(f"{key} {value_text(value)}" for key, value in tool["inputs"].items())
+    started_by = run["startedBy"]
+    lines = [
+        f"run {run['runId']}",
+        f"  performance: {run['performanceId']} (step {run['step']})",
+        f"  tool: {tool['name']}" + (f" ({given})" if given else ""),
+        f"  started by: {started_by.get('id', started_by['kind'])} at {run['startedAt']}",
+        f"  state: {run['state']}",
+        f"  outcome: {run.get('outcome', '-')}",
+    ]
+    lines.extend(render_pause(run))
+    if "output" in run:
+        said = ", ".join(f"{key} {value_text(value)}" for key, value in run["output"].items())
+        lines.append(f"  output: {said}")
+    if "endedAt" in run:
+        lines.append(f"  ended: {run['endedAt']}")
+    lines.extend(_notices(run))
+    return lines
+
+
+def render_pause(run: Mapping[str, Any]) -> list[str]:
+    """A tool's run's pause, with its cue, and its resume, with who and, when early, why, for its
+    summary and its logs (spec: pauses, "Logs show the pause and the resume")."""
+    pause = run.get("pause")
+    if pause is None:
+        return []
+    lines = [f"  paused at {pause['pausedAt']}, until {pause['cue']['until']}"]
+    resumed = pause.get("resumed")
+    if resumed is not None:
+        by = resumed["by"].get("id", resumed["by"]["kind"])
+        early = ", cut short" if resumed["early"] else ""
+        reason = f": {resumed['reason']}" if "reason" in resumed else ""
+        lines.append(f"  resumed by {by} at {resumed['at']}{early}{reason}")
+    return lines
 
 
 def render_run(run: Mapping[str, Any]) -> list[str]:
     """A run's summary (run.schema.json#/$defs/summary data), one fact per line. A field the
     summary leaves out has nothing to say, so its line is left out too (or shows -)."""
+    if "tool" in run:
+        return _tool_run(run)
     reported = run["runner"].get("reported")
     started_by = run["startedBy"]
     lines = [
@@ -313,12 +380,16 @@ def _changes(changes: Mapping[str, Any]) -> list[str]:
     return lines
 
 
-def render_performance_line(performance: Mapping[str, Any]) -> str:
+def render_performance_line(performance: Mapping[str, Any], now: datetime | None = None) -> str:
     """A flow's line in a list: its id, what it performed, and where it is (spec: performances,
-    "A run is listed and summarised with its performance")."""
+    "A run is listed and summarised with its performance"); a paused one says what it waits for,
+    with ``now`` (aware, in the reader's zone) telling today and due."""
     at = f"step {performance['step']}/{performance['steps']}"
     state = performance["state"]
-    if state == "ended":
+    cue = performance.get("cue")
+    if cue is not None:
+        where = f"{at} {cue['tool']}: {cue_said(cue, now)}"
+    elif state == "ended":
         outcome = performance["outcome"]
         where = "completed" if outcome == "completed" else f"{outcome} at {at}"
     elif state == "split":

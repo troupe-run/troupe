@@ -29,7 +29,7 @@ The payload of one config change (topic troupe.core.config.aggregate:Config.Chan
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names no performance: config isn't part of one. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `changes` | list of any or object (Rename entry) | Yes | Each value the change sets or unsets, at most once each. A change that would change nothing isn't recorded. |
+| `changes` | list of object (Change entry) or object (Rename entry) | Yes | Each value the change sets or unsets, at most once each. A change that would change nothing isn't recorded. |
 | `files` | list of object (File written) | Yes | Each config file the change wrote or removed, so troupe can tell its own files from a person's. |
 
 ### Config.Settled
@@ -81,13 +81,14 @@ The payload of a run's acceptance (topic troupe.core.runs.aggregate:Run.ChangesA
 
 ### Run.ChangesApproved
 
-The payload of an approval at a flow's step before its last (topic troupe.core.runs.aggregate:Run.ChangesApproved): the step's work goes on to the next step, built on it, and nothing reaches the theatre yet. Its lineage carries the approval, troupe's in role troupe or a person's in the cue's role. Final once the next step has started on the work: if the flow stops before that, accepting or discarding the flow whole settles this step's changes after it.
+The payload of an approval at a flow's step before its last (topic troupe.core.runs.aggregate:Run.ChangesApproved): the step's work goes on to the next step, built on it, and nothing reaches the theatre yet. Its lineage carries the approval, troupe's in role troupe or a person's in the cue's role. Final once the next step has started on the work: if the flow stops before that, accepting or discarding the flow whole settles this step's changes after it. Marked atEnd, it's the flow's last actor step, with tool steps after it, approved to be kept when the flow ends: then it isn't final, and the landing (a pass and a cue, an acceptance or a rejection) or a whole discard follows.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
 | `role` | one of `"troupe"`, `"director"` | Yes | The role that let the work go on: troupe, or the role the open cue was for. |
+| `atEnd` | `true` | No | The work is kept when the flow's last step ends, since tool steps follow this one. Absent: it goes on to the next step. |
 
 ### Run.ChangesDiscarded
 
@@ -121,15 +122,16 @@ The payload of a cue at a worktree run's gate (topic troupe.core.runs.aggregate:
 
 ### Run.Ended
 
-The payload of a run's last event (topic troupe.core.runs.aggregate:Run.Ended): the outcome the run host derived, with what the audit of the run's changes found, and whether recording failed part-way.
+The payload of a run's last event (topic troupe.core.runs.aggregate:Run.Ended): the outcome the run host derived, with what the audit of the run's changes found, and whether recording failed part-way. A tool's run ends with its output instead, or cancelled with none when its performance is discarded while it's paused.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `outcome` | object | Yes | How the run ended, as the run host derived it from what the runner reported, never from its exit code alone: the outcome, whether the runner exited, was killed or never started, the limits it ran under, and what the audit of its changes found. |
+| `outcome` | object | Yes | How the run ended, as the run host derived it from what the runner reported, never from its exit code alone: the outcome, whether the runner exited, was killed or never started, the limits it ran under, and what the audit of its changes found. A tool's run's outcome holds only the outcome, succeeded or cancelled: it has no ending. |
 | `recording` | object (A run event wasn't recorded) or object (A notice wasn't recorded) | No | What wasn't recorded first, and why: the first run event, by its seq, or a notice troupe raised for the run, by its code. Absent: recording didn't fail. |
 | `changes` | object | No | What a worktree run changed, captured when it ended. Present exactly when the run's workspace was a worktree. |
+| `output` | object | No | A tool's run's output: each output its tool declares, as a typed value. Present exactly when a tool's run succeeded. |
 
 ### Run.GatePassed
 
@@ -154,6 +156,16 @@ The payload of one notice troupe raised for a run (topic troupe.core.runs.aggreg
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
 | `notice` | object (Notice fields) | Yes | The notice as troupe raised it and sent it live, with the run's credential masked. |
 
+### Run.Paused
+
+The payload of a tool's run pausing (topic troupe.core.runs.aggregate:Run.Paused): the run stops with no end, and waits for its cue. At most one, after the start and before the end. Its lineage is troupe's.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
+| `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
+| `cue` | object (Time cue) | Yes | What the run waits for. |
+
 ### Run.Reported
 
 The payload of one run event (topic troupe.core.runs.aggregate:Run.Reported): the runner's seq, and the event as troupe received it, or the oversized event troupe wrote in its place.
@@ -165,9 +177,19 @@ The payload of one run event (topic troupe.core.runs.aggregate:Run.Reported): th
 | `seq` | integer | Yes | The runner's number for the event, counting from 0. Each run event is recorded in seq order, and one that isn't the next is refused. |
 | `event` | object (init) or object (turn) or object (tool_call) or object (tool_result) or object (retry) or object (context) or object (log) or object (served_model) or object (result) or object (oversized) | Yes | A run event, or the oversized event troupe writes in place of one larger than the maximum event size. |
 
+### Run.Resumed
+
+The payload of a paused run carried on (topic troupe.core.runs.aggregate:Run.Resumed), recorded in one batch with the run's end. Its lineage names the person who resumed it, with their reason when they gave one. At most one, only after a pause.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
+| `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
+| `early` | boolean | Yes | Whether it was cut short (troupe resume --now) before its cue was due. |
+
 ### Run.Started
 
-The payload of a run's first event (topic troupe.core.runs.aggregate:Run.Started): who and what the run is, recorded before its workspace is made and its runner starts, once every check that can refuse it has passed. Field names are as recorded.
+The payload of a run's first event (topic troupe.core.runs.aggregate:Run.Started): who and what the run is, an actor's or a tool's, recorded before its workspace is made and its runner starts, once every check that can refuse it has passed. Field names are as recorded.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
@@ -175,17 +197,18 @@ The payload of a run's first event (topic troupe.core.runs.aggregate:Run.Started
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
 | `originator_topic` | `"troupe.core.runs.aggregate:Run"` | Yes | The event-sourcing library's name for the aggregate the stream holds. |
 | `run_id` | string | Yes | Chosen by troupe for each run attempt: a UUID in canonical lowercase form. |
-| `actor` | string | Yes | The actor's name. It becomes the agent's id in lineage. |
-| `runner_requested` | string | Yes | A runner troupe knows by name. A request never carries a command line. |
-| `stage` | object | Yes | Where the actor whose run recorded this event ran, and whether troupe enforced its declared effects there. An unenforced stage names the policy setting, and the source of its value, that allowed the run; an enforced one has no allowedBy. |
-| `effect_check` | object | Yes | How troupe checks, after a run, that it did what it was for. There is no default: none must be said explicitly. |
-| `direction` | string | Yes | The artifact reference of the run's direction: what the actor was asked to do. |
+| `actor` | string | No | The actor the run is of. Absent: the run is a tool's. |
+| `runner_requested` | string | No | The runner the actor's config asked for. Absent: the run is a tool's. |
+| `stage` | object | No | The stage's admission of the run. Absent: the run is a tool's. |
+| `effect_check` | object | No | How the run's changes are audited against the actor's declared effects. Absent: the run is a tool's. |
+| `direction` | string | No | The artifact reference of the run's direction: what the actor was asked to do. Absent: the run is a tool's. |
 | `config` | list of string | Yes | The config version the run used: the ids of the config stream's heads, sorted. Working out config at that version gives the actor's runner, options, effect check and character. |
-| `workspace` | object (In the theatre) or object (In its own worktree) | Yes | Where the run works. |
-| `on_context_full` | object | Yes | What the run does when its engine's context fills, as troupe resolved it when the run started, and where that came from: actor when the actor's onContextFull set it, policy when the compaction policy (all or none) decided it, default otherwise. |
+| `workspace` | object (In the theatre) or object (In its own worktree) | No | Where the run works. Absent: the run is a tool's. |
+| `on_context_full` | object | No | What the run does when its engine's context fills, as troupe resolved it when the run started, and where that came from: actor when the actor's onContextFull set it, policy when the compaction policy (all or none) decided it, default otherwise. Absent: the run is a tool's. |
 | `step` | integer | Yes | The run's step in its performance, counting from 1: always 1 for an actor's performance, and the step's place in its flow for a flow's. |
 | `approvers` | object (Approvers) | No | A worktree run's approvers, as troupe resolved them when the run started: the order its gate tries them in, and where they came from. Present exactly when the run works in a worktree. |
 | `runtime` | object (Resolved runtime) | No | The runtime the run talked to, as troupe resolved it when the run started, each value with its source: the model is always resolved, and a credential is named by its variable, never its value. Absent: the actor named no runtime. |
+| `tool` | object (Tool) | No | A tool's run: the tool and its inputs, each a typed value. Absent: the run is an actor's. |
 
 ### Run.WorktreeMade
 

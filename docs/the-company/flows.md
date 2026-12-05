@@ -27,10 +27,11 @@ troupe: step 1/3 writer: run 5e1f… starting; …
   step's brief (how it ended, the files it changed, and what it said last), and one line for each earlier step. Each
   earlier step's brief, diff and log are in its worktree, under `.troupe/performance/`, never in a diff and with any
   credential masked.
-- **A [gate](gates-and-decisions.md#between-a-flows-steps) sits after every step.** Before the last step, troupe
-  lets the work go on by itself, unless the step's approvers put a person first: then the flow waits for them. A
-  step that changes nothing reaches no gate. The last step's gate keeps the whole flow's work at once, as a single
-  run's gate keeps its own.
+- **A [gate](gates-and-decisions.md#between-a-flows-steps) sits after every actor's step, at its end.** Before the
+  last actor's step, troupe lets the work go on by itself, unless the step's approvers put a person first: then the
+  flow waits for them. A step that changes nothing reaches no gate. The last actor's step is the landing: its gate
+  keeps the whole flow's work at once, as a single run's gate keeps its own. When [tool steps](#tool-steps) follow
+  it, its gate still runs at its end, and approving it keeps the work at the flow's end.
 - **Every check runs over every step before anything runs.** A step whose actor is missing, whose runtime has no
   credential, or that policy refuses, refuses the whole flow, and nothing is recorded. `troupe perform <flow>
   --rehearse` shows every step as its run would start.
@@ -44,6 +45,36 @@ flow's work so far. Then:
   `perform` would, with config as it was when the flow started: an edit made while it waited doesn't change what it
   runs. `--rehearse` checks the remaining steps and runs nothing.
 - **`troupe reject <performance>`** ends the flow `rejected` and removes its worktrees. Nothing reaches your files.
+
+## Tool steps
+
+A step can run a tool instead of an actor. troupe has one so far: `wait`, which waits for a duration. A tool's step
+is a run with no runner and no worktree: it changes no files, reaches no gate, and passes the work before it on to
+the next step unchanged. The next step is told what it did (`Step 2, wait for 10m: succeeded.`), and its output is
+in `.troupe/performance/2-wait/output.json`.
+
+A wait that isn't due pauses the performance. `troupe perform` stops there with exit 4, and says when it's due:
+
+```text
+troupe: step 2/3 wait: waiting until 14:32.
+```
+
+- **`troupe resume <performance>`** carries it on once it's due, running the rest of the flow in your terminal, as
+  approve does, with config as it was when the flow started. Before then it's refused with `performance.not-due`,
+  naming the time.
+- **`troupe resume <performance> --now --reason TEXT`** cuts the wait short. The reason is required, and recorded
+  with who resumed it.
+- **`troupe discard <performance>`** ends a paused flow: it removes the work so far, ends the wait `cancelled`, and
+  ends the performance `rejected`. `troupe approve`, `reject` and `accept` are refused while it's paused, naming
+  resume and discard.
+
+A flow can end with tool steps. The last actor's step is still the landing: troupe approves its work to be kept at
+the flow's end (or a person does, when its approvers put one first), and keeps it when the last tool step ends,
+without asking again. If your files changed meanwhile so that the work no longer applies, the gate passes to
+`director` with a cue on the landing step's run, and resume exits 4: `troupe approve <performance>` or
+`troupe reject <performance>` answers it.
+
+Resume, like every answer, works only in the flow's home, and is refused while something else drives it.
 
 ## When a flow stops
 
@@ -85,9 +116,11 @@ branches left, ending the flow `rejected` if nothing had ended it. Your files ho
 ## Reading a flow back
 
 - **`troupe status`** lists a flow as one line, saying where it is (`waiting at step 1/2`, `failed at step 2/3`,
-  `completed`), with its runs under it. `troupe status <performance>` shows every step.
-- **`troupe logs <performance>`** shows every step's log in order, each headed by its step. With `--follow`, it goes
-  on from step to step until the flow ends or waits.
+  `completed`, or, paused, `step 2/3 wait: waiting until 14:32` and then `due since 14:32`, with the date when it
+  isn't today), with its runs under it. `troupe status <performance>` shows every step.
+- **`troupe logs <performance>`** shows every step's log in order, each headed by its step, and a tool's step's
+  pause and resume: who resumed it, and why when it was cut short. With `--follow`, it goes on from step to step
+  until the flow ends or waits.
 - **`troupe diff <performance>`** shows the flow's work so far as one diff.
 
 ## Not decided yet

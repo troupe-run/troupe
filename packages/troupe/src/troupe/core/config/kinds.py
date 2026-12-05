@@ -259,6 +259,11 @@ def flow_problems(
                 Problem((*base, key), f"{key} is written by troupe, never set", "Unset it.")
             )
     fields = {k: v for k, v in flow.items() if k not in WRITTEN_BY_TROUPE}
+    from troupe.core.config.tool_steps import step_shape_problems, tool_step_problems
+
+    shape = step_shape_problems(base, fields.get("steps"))
+    if shape:
+        return sorted(found + shape, key=lambda problem: problem.path)
     schema = _schema_problems(
         base, fields, schemas.validator(FLOW_SCHEMA), against="flow", typed=typed
     )
@@ -266,6 +271,9 @@ def flow_problems(
         return sorted(found + schema, key=lambda problem: problem.path)
     at = (*base, "steps")
     for index, step in enumerate(fields["steps"], start=1):
+        if "tool" in step:
+            found += tool_step_problems(at, index, step)
+            continue
         actor = step["actor"]
         where = f"step {index} ({actor})"
         if actor not in actors:

@@ -14,6 +14,10 @@
       "description": "The performance the run is a step of, as status summarises it: perform's exit code follows its outcome. Absent: this was a rehearsal.",
       "$ref": "status-result.schema.json#/$defs/performance"
     },
+    "landing": {
+      "description": "The flow's landing step's run, when a tool step ended the flow after it: its work kept now, or waiting at its gate because it conflicts with your files (pause-and-resume D13). Absent: the last run is an actor's, or nothing landed.",
+      "$ref": "run.schema.json#/$defs/summary"
+    },
     "rehearsal": {
       "description": "What would run. Absent: the actor ran.",
       "$ref": "#/$defs/rehearsal"
@@ -53,37 +57,32 @@
     },
     "rehearsal": {
       "title": "Rehearsal",
-      "description": "What a perform would run, after every check it makes before starting the runner. For a flow, the fields are its first step's, and steps lists every step.",
+      "description": "What a perform would run, after every check it makes before starting the runner: an actor's run, or a tool's. For a flow, the fields are its first step's, and steps lists every step.",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "actor",
-        "runner",
-        "stage",
-        "effectCheck",
-        "effects",
-        "config",
-        "workspace"
-      ],
       "properties": {
         "actor": {
+          "description": "The actor that would run. Absent: the step runs a tool.",
           "$ref": "run.schema.json#/$defs/actorName"
         },
         "runner": {
+          "description": "Its runner. Absent: the step runs a tool.",
           "$ref": "run.schema.json#/$defs/runnerName"
         },
         "stage": {
+          "description": "The stage's admission. Absent: the step runs a tool.",
           "$ref": "../lineage.schema.json#/$defs/stage"
         },
         "effects": {
-          "description": "What the run would be allowed to change: the actor's declared effects, all three lists present.",
+          "description": "What the run would be allowed to change: the actor's declared effects, all three lists present. Absent: the step runs a tool.",
           "$ref": "../effects.schema.json#/$defs/declaration"
         },
         "effectCheck": {
+          "description": "How its changes would be audited. Absent: the step runs a tool.",
           "$ref": "run.schema.json#/$defs/effectCheck"
         },
         "config": {
-          "description": "The config version it would use: the config stream's heads, sorted.",
+          "description": "The config version it would use: the config stream's heads, sorted. Absent: the step runs a tool.",
           "type": "array",
           "minItems": 1,
           "items": {
@@ -99,7 +98,7 @@
           "$ref": "#/$defs/text"
         },
         "workspace": {
-          "description": "Where the run would work: its own worktree, made at base, or the theatre.",
+          "description": "Where the run would work: its own worktree, made at base, or the theatre. Absent: the step runs a tool.",
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -174,6 +173,10 @@
               }
             ]
           }
+        },
+        "tool": {
+          "description": "The tool the step would run, and its inputs as typed values. Absent: the step runs an actor.",
+          "$ref": "../events/run-started.schema.json#/$defs/tool"
         }
       },
       "dependentRequired": {
@@ -183,7 +186,48 @@
         "steps": [
           "flow"
         ]
-      }
+      },
+      "oneOf": [
+        {
+          "title": "An actor's run",
+          "required": [
+            "actor",
+            "runner",
+            "stage",
+            "effectCheck",
+            "effects",
+            "config",
+            "workspace"
+          ],
+          "properties": {
+            "tool": false
+          }
+        },
+        {
+          "title": "A tool's run",
+          "required": [
+            "tool"
+          ],
+          "properties": {
+            "actor": false,
+            "runner": false,
+            "stage": false,
+            "effectCheck": false,
+            "effects": false,
+            "config": false,
+            "workspace": false,
+            "character": false,
+            "direction": false,
+            "runtime": false,
+            "approvers": false
+          }
+        }
+      ]
     }
+  },
+  "dependentRequired": {
+    "landing": [
+      "run"
+    ]
   }
 }

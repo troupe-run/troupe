@@ -182,6 +182,29 @@ def _run_reject(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
     return commands.run_reject(arguments, stdout, stderr)
 
 
+def _configure_resume(parser: argparse.ArgumentParser) -> None:
+    _configure_settle(
+        parser, "check it may go on, and show the steps that would run, recording nothing"
+    )
+    parser.add_argument(
+        "--now",
+        action="store_true",
+        help="carry it on before its cue is due, cutting the wait short (needs --reason)",
+    )
+
+
+def _run_resume(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
+    from troupe.cli import commands  # loaded when the command runs (design D2)
+
+    return commands.run_resume(arguments, stdout, stderr)
+
+
+RESUME_HELP = (
+    "Carry on a performance paused at a tool step, once its cue is due, or now with a reason, "
+    "running its remaining steps."
+)
+
+
 RUN_COMMANDS: tuple[Command, ...] = (
     Command(
         "perform",
@@ -203,6 +226,7 @@ RUN_COMMANDS: tuple[Command, ...] = (
     Command("discard", DISCARD_HELP, _configure_discard, _run_discard),
     Command("approve", APPROVE_HELP, _configure_approve, _run_approve),
     Command("reject", REJECT_HELP, _configure_reject, _run_reject),
+    Command("resume", RESUME_HELP, _configure_resume, _run_resume),
 )
 
 # config set and config unset

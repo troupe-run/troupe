@@ -34,7 +34,8 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   performance's id and then the run's; on success,
   standard output gets `performance <id>: run <id> succeeded`, and when a run fails, standard error gets why, with
   its id. Wherever a command takes a run, its performance's id works too. It exits by its performance's outcome: 0
-  when the run succeeded and nothing waits, 4 when its work waits at a gate, 130 cancelled with Ctrl-C, and 1
+  when the run succeeded and nothing waits, 4 when its work waits at a gate or the flow paused at a tool step, 130
+  cancelled with Ctrl-C, and 1
   otherwise, including a performance that failed though its last run succeeded, which standard output explains.
 - **`troupe status`** lists the most recent performances, newest first, each line starting with the performance's
   id and then its run's first 8 characters, with its cost when it has one; a flow's line says where it is
@@ -268,6 +269,21 @@ troupe reject <run> [--reason <reason>] [--rehearse]
 | `--reason <reason>` | No | Why, recorded in the lineage |
 | `--rehearse` | No | Name the worktree that would be removed, removing nothing |
 
+### `troupe resume`
+
+Carry on a performance paused at a tool step, once its cue is due, or now with a reason, running its remaining steps.
+
+```text
+troupe resume <run> [--reason <reason>] [--rehearse] [--now]
+```
+
+| Argument | Required | What it is |
+|---|---|---|
+| `<run>` | Yes | A run's id, or its performance's, or at least the first 8 characters of either |
+| `--reason <reason>` | No | Why, recorded in the lineage |
+| `--rehearse` | No | Check it may go on, and show the steps that would run, recording nothing |
+| `--now` | No | Carry it on before its cue is due, cutting the wait short (needs --reason) |
+
 ### `troupe config set`
 
 Set config values, as one change.
@@ -431,6 +447,6 @@ went wrong and how to fix it.
 | 1 | `FAILURE` | The command could not complete. The error says why and what to do. |
 | 2 | `USAGE` | The command line was not understood: an unknown command or flag, or a malformed value. |
 | 3 | `WOULD_CHANGE` | A rehearsal (`--rehearse`) found that the command would succeed and change something: record a change, write a file, or start a run. A rehearsal with nothing to do exits 0, and one that would be refused exits with the refusal's own code, so CI can tell the three apart. |
-| 4 | `WAITING` | `troupe perform`'s run succeeded, and its work waits at its gate for a role's answer: see it with `troupe diff`, then `troupe approve` or `troupe reject` it. Its changes aren't in your files yet, so a script that goes on only once the work is kept can tell. |
+| 4 | `WAITING` | The performance waits: `troupe perform`'s run succeeded and its work waits at its gate for a role's answer (see it with `troupe diff`, then `troupe approve` or `troupe reject` it), or a flow paused at a tool step such as `wait` (carry it on with `troupe resume`). Its changes aren't in your files yet, so a script that goes on only once the work is kept can tell. |
 | 130 | `CANCELLED` | You cancelled the command with Ctrl-C, and it stopped cleanly: `troupe perform` records the run as `cancelled`. 130 is the shell's code for an interrupt (128 + SIGINT), and troupe uses it on every platform. |
 <!-- end generated: exit-codes -->

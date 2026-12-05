@@ -45,12 +45,12 @@ One actor's config file, .troupe/actors/<name>.yaml. The file's name is the acto
 
 ### Flow
 
-One flow's config file, .troupe/flows/<name>.yaml: actors performed one after another as one performance, each step building on the work before it. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
 | `$schema` | string | No | Where this file's schema is, so editors can check it. troupe writes it. |
-| `steps` | list of object (Step) | Yes | The flow's steps, in the order they run. Each names an actor config defines that works in its own worktree. The same actor may appear more than once. |
+| `steps` | list of object (Actor step) or object (Tool step) | Yes | The flow's steps, in the order they run. Each names an actor config defines that works in its own worktree, or a tool. The same actor or tool may appear more than once. |
 
 ### Runtime
 

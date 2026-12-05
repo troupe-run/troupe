@@ -147,7 +147,7 @@ def read_state(
     ends = tuple(end.to_data(theatre) for end in view.ends)
     lines = (
         tuple(
-            flow.fold(performance, steps, line_outcome, line_runs, local)
+            flow.fold(performance, steps, line_outcome, line_runs, local, landing=view.landing)
             for line_outcome, line_runs in read_lines(store, performance, mine)
         )
         if view.split
@@ -164,6 +164,7 @@ def read_state(
         split=view.split,
         lines=lines,
         forked=forked & {run.run_id for run in mine},
+        landing=view.landing,
     )
     return state, local
 
@@ -430,6 +431,11 @@ class Effects:
         match effect.kind:
             case "apply":
                 return list(self.apply(str(arguments["run"]), str(arguments["diff"])))
+            case "check":
+                # Whether the work applies now, changing nothing (pause-and-resume D13).
+                return list(
+                    self.apply(str(arguments["run"]), str(arguments["diff"]), rehearse=True)
+                )
             case "remove":
                 # What was removed, relative to the theatre; None when nothing was left (#553
                 # review r5, R5-2).

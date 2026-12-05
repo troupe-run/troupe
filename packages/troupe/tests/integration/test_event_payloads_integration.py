@@ -384,3 +384,117 @@ def test_a_worktree_made_with_a_field_its_topic_does_not_define_fails_naming_the
     run.made_worktree(["teleport"])
     with pytest.raises(ProtocolGuardError, match=r"Run\.WorktreeMade.*'teleport'"):
         store.command(via="cli", performance=PERFORMANCE).record(run.collect_events())
+
+
+# A tool's run, its pause and resume, and an approval to keep at the end (pause-and-resume D4,
+# D6, D13): recorded through the store, every line validates by its topic.
+
+DURATION = {"type": "duration", "value": 600}
+WAIT_OUTPUT = {
+    "for": DURATION,
+    "due": {"type": "datetime", "value": "2026-12-05T14:32:00+11:00"},
+    "resumed": {"type": "datetime", "value": "2026-12-05T14:35:10+11:00"},
+    "early": {"type": "yes-no", "value": "no"},
+}
+
+
+def _wait_run() -> Run:
+    return Run(
+        run_id="5e1c2a3b-0000-4000-8000-00000000000a",
+        config=[HASH],
+        step=2,
+        tool={"name": "wait", "inputs": {"for": DURATION}},
+    )
+
+
+def _recorded(tmp_path: Path, run: Run) -> list[dict[str, Any]]:
+    root = theatre(tmp_path)
+    store = git_service(root)
+    ensure_performance(store)
+    store.command(via="cli", performance=PERFORMANCE).record(run.collect_events())
+    return [
+        json.loads(line)
+        for path in segments(root.path)
+        for line in path.read_text(encoding="utf-8").splitlines()
+    ]
+
+
+def test_a_tool_run_paused_resumed_and_ended_validates_by_topic(tmp_path: Path) -> None:
+    run = _wait_run()
+    run.pause({"kind": "time", "until": "2026-12-05T14:32:00+11:00"})
+    run.resume(early=False)
+    run.end_tool({"outcome": "succeeded"}, WAIT_OUTPUT)
+    lines = _recorded(tmp_path, run)
+    topics = [line.get("topic") for line in lines]
+    assert [t for t in topics if t and "Run." in t] == [
+        STARTED,
+        "troupe.core.runs.aggregate:Run.Paused",
+        "troupe.core.runs.aggregate:Run.Resumed",
+        ENDED,
+    ]
+    assert _problems(lines) == []
+
+
+def test_a_paused_tool_run_cancelled_validates_with_no_output(tmp_path: Path) -> None:
+    run = _wait_run()
+    run.pause({"kind": "time", "until": "2026-12-05T14:32:00+11:00"})
+    run.end_tool({"outcome": "cancelled"}, None)
+    assert _problems(_recorded(tmp_path, run)) == []
+
+
+def test_an_approval_to_keep_at_the_end_validates(tmp_path: Path) -> None:
+    run = Run(
+        run_id="0f8fad5b-d9cb-469f-a165-70867728950e",
+        actor="tester",
+        runner_requested="scripted",
+        stage=STAGE,
+        effect_check={"kind": "none"},
+        direction=HASH,
+        config=[HASH],
+        workspace={**WORKTREE, "dirty": False},
+        on_context_full={"value": "fail", "source": "default"},
+        step=1,
+        approvers={"value": ["troupe", "director"], "source": "default"},
+    )
+    run.end(
+        {"outcome": "cancelled", "ending": "never-started", "limits": RunLimits().to_data()},
+        None,
+        {"added": 1, "modified": 0, "deleted": 0, "leftOut": 0, "diff": HASH},
+    )
+    run.approve_changes("troupe", at_end=True)
+    lines = _recorded(tmp_path, run)
+    approved = [line for line in lines if str(line.get("topic")).endswith("ChangesApproved")]
+    assert approved[0]["state"]["atEnd"] is True
+    assert _problems(lines) == []
+
+
+@pytest.mark.parametrize(
+    ("label", "state"),
+    [
+        ("a tool's end with a runner's fields", {"recording": {"failedAt": 0}}),
+        ("a succeeded tool with no output", {"output": None}),
+        ("a cancelled tool with an output", {"outcome": {"outcome": "cancelled"}}),
+    ],
+)
+def test_a_tool_end_breaking_its_form_does_not_validate(label: str, state: dict[str, Any]) -> None:
+    ended = validator_for(PROTOCOL_BASE + "events/run-ended.schema.json", SCRIPTED)
+    good = {
+        "lineage": {
+            "actor": {"kind": "unknown"},
+            "via": "cli",
+            "at": "2026-12-05T03:35:10.000Z",
+            "change": "01K7ZX3N8V4Q2M6R9T5W1Y0B3C",
+            "cause": {"kind": "command", "id": "01K7ZX3N8V4Q2M6R9T5W1Y0B3C"},
+            "approvals": [],
+            "vcs": {"adapter": "files"},
+            "performance": PERFORMANCE,
+        },
+        "timestamp": {"_type_": "datetime_iso", "_data_": "2026-12-05T03:35:10+00:00"},
+        "outcome": {"outcome": "succeeded"},
+        "output": WAIT_OUTPUT,
+    }
+    assert ended.is_valid(good)
+    bad = {**good, **state}
+    if bad.get("output") is None:
+        del bad["output"]
+    assert not ended.is_valid(bad), label

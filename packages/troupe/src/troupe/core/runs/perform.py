@@ -38,7 +38,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from uuid import UUID, uuid4
 
-from troupe.core import defaults, runtimes
+from troupe.core import defaults, gates, runtimes, tools
 from troupe.core.artifacts import ArtifactStore
 from troupe.core.client import messages as m
 from troupe.core.client.dispatch import Send
@@ -62,12 +62,14 @@ from troupe.core.runners.effects import (
 from troupe.core.runners.host import RunnerCommand, RunRequest, not_started, run_actor
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import RunOutcome
-from troupe.core.runs import flow, gate
+from troupe.core.runs import flow, flow_turns, gate
+from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import PERFORM_PID_FILE, performance_lease_dir, pid_file
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
 from troupe.core.runs.briefs import (
     Earlier,
+    ToolBrief,
     changed_files,
     direction_for,
     final_message,
@@ -85,10 +87,12 @@ from troupe.core.runs.plan import (
 from troupe.core.runs.plan import _from_config as _from_config
 from troupe.core.runs.plan import _rehearsed_approvers as _rehearsed_approvers
 from troupe.core.runs.plan import _StepPlan as _StepPlan
+from troupe.core.runs.plan import _ToolStepPlan as _ToolStepPlan
 from troupe.core.runs.plan import _What as _What
 from troupe.core.runs.plan import resolve_context_full as resolve_context_full
 from troupe.core.runs.projections import RunView, fold_runs
 from troupe.core.runs.queries import (
+    landing_summary,
     leased_pid,
     summarise_performance,
 )
@@ -97,6 +101,7 @@ from troupe.core.runs.recording import _Failure
 from troupe.core.runs.recording import _Recorder as _Recorder
 from troupe.core.runtimes import RunRuntime
 from troupe.core.stages import load_stage
+from troupe.core.tools import running
 from troupe.core.vcs import SharedState, Vcs
 from troupe.core.workspaces import (
     Planned,
@@ -220,6 +225,26 @@ class _Ready:
     runtime: RunRuntime | None
 
 
+Ready = _Ready | _ToolStepPlan
+"""A step ready to run: an actor's, with every check made, or a tool's."""
+
+
+def _readied(prepared: _Prepared, step: _StepPlan | _ToolStepPlan, merged: Merged) -> Ready:
+    return step if isinstance(step, _ToolStepPlan) else _ready(prepared, step, merged)
+
+
+def _actors(steps: list[Ready]) -> list[_Ready]:
+    return [ready for ready in steps if isinstance(ready, _Ready)]
+
+
+async def _base(prepared: _Prepared, steps: list[Ready]) -> tuple[str, str] | None:
+    """The commit and prefix the performance's worktrees are made at, when any step has one."""
+    actors = _actors(steps)
+    if not any(ready.step.what.workspace == "worktree" for ready in actors):
+        return None
+    return await asyncio.to_thread(worktree_base, prepared.store.vcs, actors[0].step.what.actor)
+
+
 async def perform(
     request: m.PerformRequest, session: Session, send: Send, *, backends: Backends | None = None
 ) -> m.PerformResult:
@@ -240,28 +265,29 @@ async def perform(
         functools.partial(sync_files, session, store, quiet, rehearse=True)
     )
     rehearsed, planned = plan_steps(synced.merged, request.actor)
-    steps = [_ready(prepared, step, synced.merged) for step in planned]
+    steps = [_readied(prepared, step, synced.merged) for step in planned]
     direction = request.direction or ""
-    base: tuple[str, str] | None = None
-    if any(ready.step.what.workspace == "worktree" for ready in steps):
-        base = await asyncio.to_thread(worktree_base, store.vcs, steps[0].step.what.actor)
+    base = await _base(prepared, steps)
     if request.rehearse:
         return m.PerformResult(rehearsal=_rehearsed(prepared, rehearsed, steps, direction, base))
     # Now for real, just before the run: hand edits recorded, files written. The run uses the
     # config this leaves, and records its version.
     synced = await asyncio.to_thread(functools.partial(sync_files, session, store, send))
     performed, planned = plan_steps(synced.merged, request.actor)
-    steps = [_ready(prepared, step, synced.merged) for step in planned]
+    steps = [_readied(prepared, step, synced.merged) for step in planned]
     performance_id = str(uuid4())
     start = PerformanceStart(
-        performance_id, performed, [ready.step.recorded() for ready in steps], direction
+        performance_id, performed, [step.recorded() for step in planned], direction
     )
     with stopped_says(prepared, performance_id), performance_lease(session.theatre, performance_id):
         summary = await _drive(prepared, steps, performance_id, direction, base, start=start)
     performance = await asyncio.to_thread(
         summarise_performance, store, performance_id, session.theatre
     )
-    return m.PerformResult(run=summary, performance=performance)
+    landed = await asyncio.to_thread(
+        landing_summary, store, performance_id, session.theatre, summary
+    )
+    return m.PerformResult(run=summary, performance=performance, landing=landed)
 
 
 @contextlib.contextmanager
@@ -326,7 +352,7 @@ class _BuiltOn:
 
 async def _drive(
     prepared: _Prepared,
-    steps: list[_Ready],
+    steps: list[Ready],
     performance_id: str,
     direction: str,
     base: tuple[str, str] | None,
@@ -350,6 +376,36 @@ async def _drive(
             # performance (#553 deep review, Ctrl-C between steps).
             await asyncio.to_thread(_cancel_between_steps, prepared, performance_id)
             return summary
+        if isinstance(ready, _ToolStepPlan):
+            first = ready.position.first
+            view = await _run_tool_step(
+                prepared, ready, performance_id, start=start if first else None
+            )
+            if view.paused:
+                # Paused on its cue: perform stops here, and resume carries it on (D7).
+                return view.summary("waiting")
+            if ready.position.last:
+                await asyncio.to_thread(land_at_end, prepared, performance_id)
+            summary = view.summary("ended")
+            move = flow_turns.decide_advance(
+                flow_turns.Advance(
+                    performance=performance_id,
+                    outcome=summary.outcome,
+                    state=None,
+                    last=ready.position.last,
+                    cancelled=False,
+                    ended=False,
+                    tool=True,
+                )
+            )
+            if (move.result or {}).get("move") != "start":
+                return summary
+            done.append(
+                await asyncio.to_thread(
+                    _earlier, store, artifacts, ready.position.index, ready.tool, view
+                )
+            )
+            continue  # the work so far, and what it's built on, pass through unchanged (D5)
         told = direction_for(direction, ready.step.own_direction, done)
         try:
             view = await _run_step(
@@ -370,8 +426,8 @@ async def _drive(
             return summary
         summary = view.summary("ended")
         changes = summary.changes.to_data() if summary.changes is not None else {}
-        move = flow.decide_advance(
-            flow.Advance(
+        move = flow_turns.decide_advance(
+            flow_turns.Advance(
                 performance=performance_id,
                 outcome=summary.outcome,
                 state=changes.get("state"),
@@ -403,14 +459,14 @@ class _NotStarted(Exception):  # noqa: N818 - control flow, never shown
 
 
 def _cancel_between_steps(prepared: _Prepared, performance_id: str) -> None:
-    """Ctrl-C between two steps, as the engine decides it (``flow.decide_advance``): the
+    """Ctrl-C between two steps, as the engine decides it (``flow_turns.decide_advance``): the
     performance ends cancelled, unless it has ended already."""
     store = prepared.store
     loaded = store.load(UUID(performance_id))
     if not isinstance(loaded, Performance):
         return
-    move = flow.decide_advance(
-        flow.Advance(
+    move = flow_turns.decide_advance(
+        flow_turns.Advance(
             performance=performance_id,
             outcome="succeeded",
             state="approved",
@@ -437,6 +493,21 @@ def _earlier(
 ) -> Earlier:
     """The step that just ran, as later steps are told about it and read its history."""
     [logged] = fold_runs(store.history(UUID(view.run_id)), keep_log=True).values()
+    if view.tool is not None:
+        return Earlier(
+            index,
+            actor,
+            str(((view.ended or {}).get("outcome") or {}).get("outcome", "ended")),
+            (),
+            None,
+            None,
+            tuple(logged.log),
+            tool=ToolBrief(
+                inputs=dict(view.tool.get("inputs") or {}),
+                output=dict((view.ended or {}).get("output") or {}),
+                pause=dict(view.pause) if view.pause is not None else None,
+            ),
+        )
     changes = view.changes() or {}
     diff = artifacts.read(changes["diff"]) if "diff" in changes else None
     outcome = ((view.ended or {}).get("outcome") or {}).get("outcome", "ended")
@@ -478,7 +549,7 @@ def _ready(prepared: _Prepared, step: _StepPlan, merged: Merged) -> _Ready:
 def _rehearsed(
     prepared: _Prepared,
     performed: Performed,
-    steps: list[_Ready],
+    steps: list[Ready],
     direction: str,
     base: tuple[str, str] | None,
 ) -> m.Rehearsal:
@@ -486,12 +557,25 @@ def _rehearsed(
     beside it, each told the flow's direction and its own (earlier steps' briefs are added only
     when it runs, from what they did)."""
     if performed.kind == "actor":
-        return _rehearsal(prepared, steps[0], direction, base)
+        first = steps[0]
+        if isinstance(first, _ToolStepPlan):
+            raise TypeError("an actor's performance has an actor's step")
+        return _rehearsal(prepared, first, direction, base)
     each = [
-        _rehearsal(prepared, ready, direction_for(direction, ready.step.own_direction, []), base)
+        _tool_rehearsal(ready)
+        if isinstance(ready, _ToolStepPlan)
+        else _rehearsal(
+            prepared, ready, direction_for(direction, ready.step.own_direction, []), base
+        )
         for ready in steps
     ]
     return replace(each[0], flow=performed.name, steps=each)
+
+
+def _tool_rehearsal(step: _ToolStepPlan) -> m.Rehearsal:
+    """A tool step as it would start: its tool and inputs (spec: tools, "Rehearsing a flow shows
+    its tool steps")."""
+    return m.Rehearsal(tool=m.ToolData(name=step.tool, inputs=dict(tools.inputs_data(step.inputs))))
 
 
 def _rehearsal(
@@ -691,12 +775,193 @@ async def _run_step(
                 run_id,
                 person,
                 announce,
+                built=built_on is not None,
             )
             recorded = await asyncio.to_thread(store.history, UUID(run_id))
         finally:
             recorder.stop()
     [view] = fold_runs(recorded).values()
     return view
+
+
+async def _run_tool_step(
+    prepared: _Prepared,
+    step: _ToolStepPlan,
+    performance_id: str,
+    *,
+    start: PerformanceStart | None = None,
+) -> RunView:
+    """Run a tool step as a run with no runner, stage or worktree (pause-and-resume D7): its
+    start (with the performance's, at step 1), then the tool: an end with its output, or a pause
+    on its cue, after which perform stops. Its lease is held while it runs and let go when it
+    returns, so a paused run's state comes from its pause; its pid file stays, as an actor's
+    run's does, so the home knows the step ran here."""
+    session, store, send = prepared.session, prepared.store, prepared.send
+    run_id = str(uuid4())
+    lease = lease_dir(session.theatre, run_id)
+    lease.mkdir(parents=True)
+    with directory_lock(lease):
+        await asyncio.to_thread(replace_file, lease / PERFORM_PID_FILE, _pid_file())
+        if start is not None:
+            artifacts = prepared.backends.artifact_store(session)
+            start.direction_ref = await asyncio.to_thread(
+                artifacts.put, start.direction.encode("utf-8")
+            )
+        person = store.command(via="cli", actor=prepared.person, performance=performance_id)
+        await asyncio.to_thread(_start_tool_run, store, person, step, run_id, start)
+        if start is not None:
+            send(
+                m.PerformanceStarted(
+                    performance_id=performance_id,
+                    performed=m.Performed(kind=start.performed.kind, name=start.performed.name),
+                    steps=step.position.total,
+                )
+            )
+        send(
+            m.Started(
+                run_id=run_id,
+                performance_id=performance_id,
+                step=step.position.index,
+                steps=step.position.total,
+                tool=step.tool,
+            )
+        )
+        done = running.start(step.tool, step.inputs, session.clock())
+        await asyncio.to_thread(
+            _tool_outcome, store, person, run_id, performance_id, done, step.position.last
+        )
+        if isinstance(done, running.Pause):
+            send(
+                m.Paused(
+                    run_id=run_id,
+                    performance_id=performance_id,
+                    step=step.position.index,
+                    steps=step.position.total,
+                    tool=step.tool,
+                    cue=m.TimeCueData.from_data(done.cue.to_data()),
+                )
+            )
+        recorded = await asyncio.to_thread(store.history, UUID(run_id))
+    [view] = fold_runs(recorded).values()
+    return view
+
+
+def _start_tool_run(
+    store: EventStore,
+    person: Command,
+    step: _ToolStepPlan,
+    run_id: str,
+    start: PerformanceStart | None,
+) -> None:
+    """Record a tool's run's start, with the performance's when it's the first step, in one
+    batch (performances design D2)."""
+    started: list[Any] = []
+    config = list(step.config)
+    if start is not None:
+        if start.direction_ref is None:
+            raise RuntimeError("a performance's direction is stored before its start")
+        performance = Performance(
+            performance_id=start.performance_id,
+            performed=start.performed.to_data(),
+            steps=start.steps,
+            direction=start.direction_ref,
+            config=config,
+        )
+        started = list(performance.collect_events())
+    run = Run(
+        run_id=run_id,
+        config=config,
+        step=step.position.index,
+        tool={"name": step.tool, "inputs": tools.inputs_data(step.inputs)},
+    )
+    person.record([*started, *run.collect_events()], requires=config)
+
+
+def _tool_outcome(
+    store: EventStore,
+    person: Command,
+    run_id: str,
+    performance_id: str,
+    done: running.Done | running.Pause,
+    last: bool,
+) -> None:
+    """Record what the tool did: its pause, or its end, as the flow decides it (D5, D6)."""
+    loaded = store.load(UUID(run_id))
+    if not isinstance(loaded, Run):
+        raise TypeError(f"run {run_id}'s stream doesn't hold a run")
+    troupe = gate.troupe_command(store, person)
+    if isinstance(done, running.Pause):
+        loaded.pause(done.cue.to_data())
+        troupe.in_performance(performance_id).record(loaded.collect_events())
+        return
+    loaded.end_tool({"outcome": "succeeded"}, running.output_data(done.output))
+    events = list(loaded.collect_events())
+    command = troupe.in_performance(performance_id)
+    over = _flow_over(store, performance_id) if last else None
+    command.record([*events, *(over or [])])
+
+
+def _flow_over(store: EventStore, performance_id: str) -> list[Any] | None:
+    """The performance's end, recorded with its last step's end when no landing waits: a
+    landing waits when its landing step's work was approved to be kept at the end (D13)."""
+    if _pending_landing(store, performance_id) is not None:
+        return None
+    loaded = store.load(UUID(performance_id))
+    if not isinstance(loaded, Performance) or loaded.outcome is not None:
+        return None
+    loaded.end("completed")
+    return list(loaded.collect_events())
+
+
+def _pending_landing(store: EventStore, performance_id: str) -> RunView | None:
+    """The run whose work waits to land at the flow's end: approved to be kept at the end, and
+    not yet landed (pause-and-resume D13)."""
+    for view in fold_runs(_performance_runs(store, performance_id)).values():
+        changes = view.changes() or {}
+        if changes.get("state") == "approved" and changes.get("atEnd") is True:
+            return view
+    return None
+
+
+def _performance_runs(store: EventStore, performance_id: str) -> list[Any]:
+    from troupe.core.runs.queries import read_runs
+
+    return [
+        recording
+        for view in read_runs(store).values()
+        if view.performance == performance_id
+        for recording in store.history(UUID(view.run_id))
+    ]
+
+
+def land_at_end(prepared: _Prepared, performance_id: str) -> None:
+    """The flow's last step, a tool's, has ended: land the work approved to be kept at the end,
+    as troupe's turn at the landing step's gate, checking again that it applies; a conflict
+    passes to director with a cue on that run (pause-and-resume D13)."""
+    store, session = prepared.store, prepared.session
+    holder = _pending_landing(store, performance_id)
+    if holder is None:
+        return
+    changes = holder.changes() or {}
+    work = landing(changes, built=flow.built_on_earlier(holder))
+    if work is None:
+        return
+    patch = prepared.backends.artifact_store(session).read(work)
+    approvers = tuple(((holder.started or {}).get("approvers") or {}).get("value") or ())
+    person = store.command(via="cli", actor=prepared.person, performance=performance_id)
+
+    def announce(notice: Notice) -> None:
+        prepared.send(m.NoticeUpdate(notice=m.NoticeData.of(notice)))
+
+    gate.troupes_step(
+        store,
+        session.theatre,
+        patch,
+        holder.run_id,
+        approvers or gates.DEFAULT_APPROVERS,
+        person,
+        announce,
+    )
 
 
 def _build(
@@ -759,26 +1024,40 @@ async def _troupes_turn(
     run_id: str,
     person: Command,
     announce: Callable[[Notice], None],
+    *,
+    built: bool,
 ) -> None:
     """troupe's turn at a run's gate, when its list starts with troupe: keep the changes, or pass
     and raise a cue (spec: gates; manual-gates design D3). A list that starts with a person had
-    its cue recorded with the end."""
+    its cue recorded with the end. ``built``: its worktree was built on earlier steps' work, which
+    a flow's first actor step's isn't, even after a tool step (D5)."""
     approvers = step.approvers
     if (
         approvers is None
         or changes is None
-        # Before a flow's last step, the gate was settled with the step's end, or not reached.
-        or not step.position.last
-        or not gate.reaches_gate(outcome, changes, built=not step.position.first)
+        # Before a flow's landing step, the gate was settled with the step's end, or not reached.
+        or not step.position.lands
+        or not gate.reaches_gate(outcome, changes, built=built)
         or gate.first_is_a_person(approvers.value)
     ):
         return
-    work = landing(changes, built=not step.position.first)
+    work = landing(changes, built=built)
     if work is None:
         return
     patch = await asyncio.to_thread(artifacts.read, work)
     await asyncio.to_thread(
-        gate.troupes_step, store, theatre, patch, run_id, approvers.value, person, announce
+        functools.partial(
+            gate.troupes_step,
+            store,
+            theatre,
+            patch,
+            run_id,
+            approvers.value,
+            person,
+            announce,
+            # Tool steps follow: kept when the flow ends, checked now (D13).
+            **({"keep_at_end": True} if not step.position.last else {}),
+        )
     )
 
 

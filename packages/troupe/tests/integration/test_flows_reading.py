@@ -102,3 +102,40 @@ def test_logs_follow_a_flow_from_another_process_step_by_step_to_its_end(
     assert [line.split(":")[0] for line in starts] == ["step 1 writer", "step 2 tester"]
     endings = [line for line in lines if line.startswith("run ") and line.endswith(": succeeded")]
     assert len(endings) == 2
+
+
+def test_logs_follow_a_flow_on_past_a_tool_step_to_its_end(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A tool step that succeeded passes the work on: following goes on to the step after it
+    # (pause-and-resume D3; #676 review).
+    for name, value in {**ADA, **ALLOW}.items():
+        monkeypatch.setenv(name, value)
+    made = Harness(repo)
+    actor(made, "writer", INIT, {"wait": {"ms": 1500}}, write("src/a.txt", "written\n"), OK)
+    actor(made, "tester", INIT, {"wait": {"ms": 1500}}, OK)
+    flow(
+        made,
+        "slow",
+        [{"actor": "writer"}, {"tool": "wait", "with": {"for": "0s"}}, {"actor": "tester"}],
+    )
+    troupe = Process(repo, "perform", "slow")
+    performance = troupe.wait_for("troupe: performance ").split()[2]
+    troupe.wait_for("troupe: step 1/3 writer: run ")
+    follow = subprocess.run(
+        [*TROUPE, "logs", performance[:8], "--follow"],
+        cwd=repo.path,
+        env=dict(os.environ),
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert troupe.finish()[0] == 0
+    assert follow.returncode == 0, follow.stderr
+    starts = [line for line in follow.stdout.splitlines() if line.startswith("step ")]
+    assert [line.split(":")[0] for line in starts] == [
+        "step 1 writer",
+        "step 2 wait",
+        "step 3 tester",
+    ]

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/config/flow.schema.json",
   "title": "Flow",
-  "description": "One flow's config file, .troupe/flows/<name>.yaml: actors performed one after another as one performance, each step building on the work before it. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.",
+  "description": "One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -17,7 +17,7 @@
     },
     "steps": {
       "title": "Steps",
-      "description": "The flow's steps, in the order they run. Each names an actor config defines that works in its own worktree. The same actor may appear more than once.",
+      "description": "The flow's steps, in the order they run. Each names an actor config defines that works in its own worktree, or a tool. The same actor or tool may appear more than once.",
       "type": "array",
       "minItems": 1,
       "items": {
@@ -28,7 +28,19 @@
   "$defs": {
     "step": {
       "title": "Step",
-      "description": "One step of a flow.",
+      "description": "One step of a flow: an actor's or a tool's, never both.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/actorStep"
+        },
+        {
+          "$ref": "#/$defs/toolStep"
+        }
+      ]
+    },
+    "actorStep": {
+      "title": "Actor step",
+      "description": "A step an actor performs, in its own worktree, built on the work before it.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -50,6 +62,37 @@
           "title": "Approvers",
           "description": "Who may let this step's work through, by the same rules as an actor's approvers. Absent: the actor's approvers, else troupe, then director.",
           "$ref": "actor.schema.json#/properties/approvers"
+        }
+      }
+    },
+    "toolStep": {
+      "title": "Tool step",
+      "description": "A step troupe runs itself, with no runner or worktree: it changes no files, reaches no gate, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool"
+      ],
+      "properties": {
+        "tool": {
+          "title": "Tool",
+          "description": "The tool this step runs: one of wait, wait-until, ask and wait-for, of which this troupe has wait.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "with": {
+          "title": "With",
+          "description": "The tool's inputs, by name, each as written: a string such as 10m, or a number. Checked against the tool's declaration when the flow is set. Absent: the tool is given no inputs.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number"
+            ]
+          }
         }
       }
     }

@@ -208,7 +208,13 @@ def _holder_has_ended(lease: Path) -> bool:
 
 
 def run_state(view: RunView, theatre: Path) -> m.State:
-    return "ended" if view.ended is not None else lease_state(theatre, view.run_id)
+    """Ended once its end is recorded; waiting while it's paused on its cue, whatever its lease
+    (pause-and-resume D8 risk); otherwise as its lease reads."""
+    if view.ended is not None:
+        return "ended"
+    if view.paused:
+        return "waiting"
+    return lease_state(theatre, view.run_id)
 
 
 def state_notice(run_id: str, state: m.State) -> Notice | None:
@@ -332,9 +338,19 @@ class PerformanceView:
     steps: int
     outcome: str | None = None
     ends: tuple[PerformanceEnd, ...] = ()
+    landing: int | None = None
+    """Its landing step: the last actor step, whose gate lands the work; None means the last step,
+    as in a flow of actors alone (pause-and-resume D13)."""
     split: bool = False
     """Its history isn't one line: its events' chain forked in the store (owner, 2026-11-30,
     "B: exact chain"; #553)."""
+
+
+def landing_step(steps: list[dict[str, Any]]) -> int | None:
+    """A performance's landing step, from the steps its start records: its last actor step; None
+    when it has none (pause-and-resume D13)."""
+    actors = [at for at, step in enumerate(steps, start=1) if "actor" in step]
+    return actors[-1] if actors else None
 
 
 def performance_ends(store: EventStore, performance: str) -> tuple[PerformanceEnd, ...]:
@@ -372,7 +388,12 @@ def read_performances(store: EventStore) -> dict[str, PerformanceView]:
             raise TypeError("a performance event's state is a JSON object")
         key = str(recording.stream)
         if recording.topic == performance_events.STARTED:
-            found[key] = PerformanceView(key, dict(state["performed"]), len(state["steps"]))
+            found[key] = PerformanceView(
+                key,
+                dict(state["performed"]),
+                len(state["steps"]),
+                landing=landing_step(state["steps"]),
+            )
         elif key in found:
             found[key] = dataclasses.replace(found[key], outcome=str(state["outcome"]))
     for stream in store.forks():
@@ -429,7 +450,12 @@ def read_performance(store: EventStore, performance: str) -> PerformanceView | N
         if not isinstance(loaded, performance_events.Performance):
             return None
         return PerformanceView(
-            performance, dict(loaded.performed), len(loaded.steps), loaded.outcome, split=split
+            performance,
+            dict(loaded.performed),
+            len(loaded.steps),
+            loaded.outcome,
+            split=split,
+            landing=landing_step(loaded.steps),
         )
     started = next(
         (r for r in store.history(UUID(performance)) if r.topic == performance_events.STARTED),
@@ -440,7 +466,13 @@ def read_performance(store: EventStore, performance: str) -> PerformanceView | N
     state = strict_json.loads(started.state)
     if not isinstance(state, dict):
         raise TypeError("a performance event's state is a JSON object")
-    view = PerformanceView(performance, dict(state["performed"]), len(state["steps"]), split=split)
+    view = PerformanceView(
+        performance,
+        dict(state["performed"]),
+        len(state["steps"]),
+        split=split,
+        landing=landing_step(state["steps"]),
+    )
     return with_ends(store, view)
 
 
@@ -507,6 +539,48 @@ def going_on_elsewhere(view: PerformanceView, latest: RunView, theatre: Path) ->
     return not _went_on_here(view.performance_id, latest, theatre)
 
 
+def _open_state(
+    view: PerformanceView, runs: list[RunView], theatre: Path
+) -> tuple[m.PerformanceState, int, dict[str, Any] | None]:
+    """Where an open performance that nothing drives here is: its state, the step status names,
+    and the cue a paused one waits on (pause-and-resume D10)."""
+    latest = runs[-1]
+    step = int((latest.started or {}).get("step", 1))
+    run = run_state(latest, theatre)
+    if run in ("running", "unfinished-elsewhere"):
+        return run, step, None
+    if not home_here(runs, theatre):
+        # Open, and answered only in its home, which isn't here: whether waiting at its gate or
+        # stopped, it's unfinished there (#553 review r3, R3-2).
+        return "unfinished-elsewhere", step, None
+    if run == "waiting":
+        # Paused on a tool step's cue (pause-and-resume D10).
+        cue = {"step": step, "tool": latest.name, **((latest.pause or {}).get("cue") or {})}
+        return "waiting", step, cue
+    if (latest.changes() or {}).get("state") == "waiting":
+        return "waiting", step, None
+    landing = _waiting_at_landing(runs)
+    if landing is not None:
+        # The flow's last step, a tool's, ended, and the landing step's work waits at its cue
+        # there (D13): status names that step.
+        return "waiting", int((landing.started or {}).get("step", 1)), None
+    if going_on_elsewhere(view, latest, theatre):
+        return "unfinished-elsewhere", step, None
+    return "interrupted", step, None
+
+
+def _waiting_at_landing(runs: list[RunView]) -> RunView | None:
+    """The landing step's run waiting at its cue after the flow's last step, a tool's, ended
+    (pause-and-resume D13); None otherwise."""
+    latest = runs[-1]
+    if latest.tool is None or latest.ended is None:
+        return None
+    for view in reversed(runs[:-1]):
+        if view.tool is None:
+            return view if (view.changes() or {}).get("state") == "waiting" else None
+    return None
+
+
 def home_here(runs: list[RunView], theatre: Path) -> bool:
     """Whether this clone is the home of the performance whose runs are ``runs``: its step 1 ran
     here, as the pid perform wrote into that run's lease proves (spec: performances)."""
@@ -523,6 +597,7 @@ def performance_summary(
     step = int((latest.started or {}).get("step", 1))
     from troupe.core.runs import flow
 
+    cue: dict[str, Any] | None = None
     state: m.PerformanceState
     split = view.split or view.outcome == flow.SPLIT
     if split:
@@ -534,19 +609,7 @@ def performance_summary(
         # Between two steps no run is going, but its perform still is (#553 deep review F2).
         state = "running"
     else:
-        run = run_state(latest, theatre)
-        if run in ("running", "unfinished-elsewhere"):
-            state = run
-        elif not home_here(runs, theatre):
-            # Open, and answered only in its home, which isn't here: whether waiting at its gate
-            # or stopped, it's unfinished there (#553 review r3, R3-2).
-            state = "unfinished-elsewhere"
-        elif (latest.changes() or {}).get("state") == "waiting":
-            state = "waiting"
-        elif going_on_elsewhere(view, latest, theatre):
-            state = "unfinished-elsewhere"
-        else:
-            state = "interrupted"
+        state, step, cue = _open_state(view, runs, theatre)
     data: dict[str, Any] = {
         "performanceId": view.performance_id,
         "performed": view.performed,
@@ -555,6 +618,8 @@ def performance_summary(
         "step": step,
         "runs": [run.run_id for run in runs],
     }
+    if cue is not None:
+        data["cue"] = cue
     if view.outcome is not None:
         data["outcome"] = view.outcome
     if view.ends:
@@ -636,7 +701,7 @@ def _with_name_now(summary: m.RunSummary, view: RunView, names: Names | None) ->
     meant at the run's config version, under the name it has now."""
     from troupe.core.config.kinds import ACTORS
 
-    if names is None or view.started is None:
+    if names is None or view.started is None or summary.actor is None:
         return summary
     heads = view.started.get("config") or []
     now = names.current(ACTORS, summary.actor, [str(head) for head in heads])
@@ -749,6 +814,26 @@ def _newest_performances(runs: dict[str, RunView], limit: int) -> list[RunView]:
     kept = list(dict.fromkeys(view.performance or view.run_id for view in newest))
     wanted = set(kept[:limit])
     return [view for view in newest if (view.performance or view.run_id) in wanted]
+
+
+def landing_summary(
+    store: EventStore, performance_id: str, theatre: Path, last: m.RunSummary | None
+) -> m.RunSummary | None:
+    """The landing step's run, when ``last``, a tool's, ended the flow after it: its work kept, or
+    waiting at its gate after the landing's check found a conflict (pause-and-resume D13); None
+    when ``last`` is an actor's, the flow goes on, or nothing landed."""
+    if last is None or last.tool is None or last.state != "ended":
+        return None
+    runs = read_runs(store)
+    for run_id in reversed(performance_runs(performance_id, runs)):
+        view = runs[run_id]
+        if view.tool is not None:
+            continue
+        # The last actor step is the landing step.
+        if (view.changes() or {}).get("state") in ("accepted", "waiting"):
+            return _summary(view, theatre, [], _names(store))
+        return None
+    return None
 
 
 def summarise_performance(
@@ -924,11 +1009,14 @@ async def _follow_run(
 
 def _goes_on(store: EventStore, performance: str, view: RunView) -> bool:
     """Whether a performance whose latest run is ``view`` may yet start another step: it has no
-    end, and that run ended with work going on to the next step."""
+    end, and that run ended with work going on to the next step, or is a tool's that succeeded,
+    which passes the work before it on (pause-and-resume D3)."""
     if read_performances(store)[performance].outcome is not None:
         return False
-    from troupe.core.runs.flow import WENT_ON
+    from troupe.core.runs.flow import WENT_ON, outcome_of_run
 
+    if view.tool is not None:
+        return outcome_of_run(view) == "succeeded"
     return (view.changes() or {}).get("state") in WENT_ON
 
 
@@ -979,7 +1067,11 @@ async def _performance_logs(
                         performance_id=performance,
                         step=int(started.get("step", index + 1)),
                         steps=recorded_steps,
-                        actor=str(started.get("actor")),
+                        **(
+                            {"tool": current.name}
+                            if current.tool is not None
+                            else {"actor": str(started.get("actor"))}
+                        ),
                     )
                 )
                 done = await _follow_run(store, theatre, current.run_id, send, wake, cancel, 0)

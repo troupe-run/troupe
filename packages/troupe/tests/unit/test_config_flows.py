@@ -143,3 +143,122 @@ def test_an_actors_rename_sets_every_flow_step_that_names_it() -> None:
     after = apply(whole, entries)
     assert after["flows"]["review"]["steps"] == renamed
     check(after)
+
+
+# spec: tools. Requirement: A step names an actor or a tool
+
+WAIT_10M: dict[str, Any] = {"tool": "wait", "with": {"for": "10m"}}
+
+
+def _rules(*steps: dict[str, Any]) -> list[str]:
+    found = problems(config(*steps))
+    assert all(p.path == ("flows", "review", "steps") for p in found)
+    return [p.rule for p in found]
+
+
+def test_a_flow_with_a_tool_step_between_two_actors_is_valid() -> None:
+    check(config({"actor": "writer"}, WAIT_10M, {"actor": "reviewer"}))
+
+
+def test_a_step_naming_both_an_actor_and_a_tool_is_refused_naming_the_step() -> None:
+    assert _rules({"actor": "writer", "tool": "wait"}) == [
+        "step 1 names both an actor and a tool: a step names exactly one of actor or tool"
+    ]
+
+
+def test_a_step_naming_neither_an_actor_nor_a_tool_is_refused_naming_the_step() -> None:
+    assert _rules({"actor": "writer"}, {"with": {"for": "1m"}}) == [
+        "step 2 names neither an actor nor a tool: a step names exactly one of actor or tool"
+    ]
+
+
+def test_approvers_on_a_tool_step_are_refused_as_a_tool_step_reaches_no_gate() -> None:
+    assert _rules({**WAIT_10M, "approvers": ["director"]}) == [
+        "step 1 (wait) is a tool step with approvers: a tool step changes no files, so it "
+        "reaches no gate"
+    ]
+
+
+@pytest.mark.parametrize("tool", ["API KEY sk-123", {"name": "wait"}])
+def test_a_tool_step_refusal_never_repeats_a_tool_value_that_isnt_a_name(tool: object) -> None:
+    # Checked before the schema's pattern: a value not shaped like a name may be anything, a
+    # secret included, so it's left out (config, "A refused config value is repeated nowhere").
+    found = problems(config({"tool": tool, "direction": "x"}))
+    rules = " ".join(p.rule for p in found)
+    assert "step 1 is a tool step with direction" in rules
+    assert "sk-123" not in rules
+    assert "{" not in rules
+
+
+def test_a_direction_on_a_tool_step_is_refused() -> None:
+    [rule] = _rules({**WAIT_10M, "direction": "wait a bit"})
+    assert rule.startswith("step 1 (wait) is a tool step with direction")
+
+
+# spec: tools. Requirement: There are four tool names
+
+
+def test_a_tool_that_doesnt_exist_is_refused_naming_the_four() -> None:
+    assert _rules({"tool": "run"}) == [
+        "step 1 (run): no tool named run; tools are wait, wait-until, ask, wait-for"
+    ]
+
+
+def test_a_tool_not_built_yet_is_refused_naming_wait() -> None:
+    assert _rules({"tool": "ask"}) == [
+        "step 1 (ask): ask isn't available yet: this troupe has wait"
+    ]
+
+
+# spec: tools. Requirement: A tool step's inputs are checked when the flow is set or swept
+
+
+def test_a_duration_in_words_is_refused_naming_the_field_and_form_without_the_value() -> None:
+    [rule] = _rules({"tool": "wait", "with": {"for": "soon"}})
+    assert rule.startswith("step 1 (wait)'s with.for isn't a duration: it takes a duration")
+    assert "10m" in rule
+    assert "1h30m" in rule
+    assert "soon" not in rule
+
+
+def test_a_missing_required_input_is_refused_naming_it() -> None:
+    [rule] = _rules({"tool": "wait"})
+    assert rule.startswith("step 1 (wait)'s with.for is required")
+
+
+def test_an_input_wait_doesnt_take_is_refused_naming_what_it_takes() -> None:
+    assert _rules({"tool": "wait", "with": {"for": "10m", "until": "09:00"}}) == [
+        "step 1 (wait)'s with.until: wait doesn't take until (it takes for)"
+    ]
+
+
+def test_refusing_a_tool_steps_input_records_nothing() -> None:
+    with pytest.raises(TroupeError) as caught:
+        check(config({"tool": "wait", "with": {"for": "10 minutes"}}))
+    assert caught.value.code == "config.invalid"
+    assert "10 minutes" not in caught.value.problem
+
+
+# spec: tools. Requirement: wait waits for a duration
+
+
+def test_a_thirty_day_wait_is_valid() -> None:
+    check(config({"tool": "wait", "with": {"for": "30d"}}))
+
+
+# spec: flows. Requirement: Only a flow's actor steps are checked as actors
+
+
+def test_a_flow_of_a_wait_alone_is_valid() -> None:
+    check(config({"tool": "wait", "with": {"for": "1h"}}))
+
+
+def test_a_tool_step_after_the_last_actor_step_is_valid() -> None:
+    check(config({"actor": "writer"}, {"tool": "wait", "with": {"for": "1m"}}))
+
+
+def test_a_flows_file_keeps_a_tool_steps_with() -> None:
+    whole = config({"actor": "writer"}, WAIT_10M)
+    text = render_flow(whole["flows"]["review"]).decode("utf-8")
+    assert "tool: wait" in text
+    assert "for: 10m" in text

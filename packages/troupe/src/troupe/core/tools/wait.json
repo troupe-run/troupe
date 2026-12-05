@@ -1,0 +1,34 @@
+{
+  "name": "wait",
+  "description": "Wait for a length of time, then carry on. The performance pauses until it's due, and troupe resume carries it on.",
+  "pauses": true,
+  "inputs": {
+    "for": {
+      "description": "How long to wait, such as 90s, 10m, 1h30m or 2d.",
+      "required": true,
+      "value": {"type": "duration"}
+    }
+  },
+  "outputs": {
+    "for": {
+      "description": "How long it was asked to wait.",
+      "required": true,
+      "value": {"type": "duration"}
+    },
+    "due": {
+      "description": "When it was due: the instant its run started plus for.",
+      "required": true,
+      "value": {"type": "datetime"}
+    },
+    "resumed": {
+      "description": "When it carried on.",
+      "required": true,
+      "value": {"type": "datetime"}
+    },
+    "early": {
+      "description": "yes when someone cut it short with troupe resume --now, no otherwise.",
+      "required": true,
+      "value": {"type": "yes-no"}
+    }
+  }
+}

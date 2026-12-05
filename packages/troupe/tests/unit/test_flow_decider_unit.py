@@ -8,7 +8,7 @@ from uuid import UUID
 import pytest
 
 from troupe.core.events.decider import Allowed, Continue, Refusal
-from troupe.core.runs import flow
+from troupe.core.runs import flow, flow_turns
 from troupe.core.runs.flow import Accept, Approve, Diff, Discard, FlowState, Local, Ref, Reject
 from troupe.core.runs.projections import RunView
 
@@ -410,13 +410,13 @@ def ended(
     approvers: tuple[str, ...] | None,
     outcome: str = "succeeded",
     diff: bool = True,
-) -> flow.StepEnded:
+) -> flow_turns.StepEnded:
     changes = (
         {"diff": "sha256:" + "d" * 64, "added": 1, "modified": 0, "deleted": 0}
         if diff
         else {"added": 0, "modified": 0, "deleted": 0}
     )
-    return flow.StepEnded(
+    return flow_turns.StepEnded(
         performance=PERF,
         run=f"{step:08x}-1111-4111-8111-111111111111",
         actor=f"actor{step}",
@@ -430,7 +430,7 @@ def ended(
 
 
 def test_a_middle_step_troupe_passes_is_let_go_on_in_its_ends_batch() -> None:
-    decided = flow.decide_step_end(ended(1, last=False, approvers=("troupe", "director")))
+    decided = flow_turns.decide_step_end(ended(1, last=False, approvers=("troupe", "director")))
     assert [(e.method, e.lineage, e.approved_as) for e in decided.emits] == [
         ("end", "agent", None),
         ("approve_changes", "troupe", "troupe"),
@@ -438,7 +438,7 @@ def test_a_middle_step_troupe_passes_is_let_go_on_in_its_ends_batch() -> None:
 
 
 def test_a_step_whose_approvers_put_a_person_first_raises_the_cue_with_its_end() -> None:
-    decided = flow.decide_step_end(ended(1, last=False, approvers=("director",)))
+    decided = flow_turns.decide_step_end(ended(1, last=False, approvers=("director",)))
     assert [(e.method, e.lineage) for e in decided.emits] == [
         ("end", "agent"),
         ("raise_cue", "troupe"),
@@ -446,12 +446,14 @@ def test_a_step_whose_approvers_put_a_person_first_raises_the_cue_with_its_end()
 
 
 def test_a_last_step_troupe_goes_first_at_is_ended_alone_for_troupes_turn() -> None:
-    decided = flow.decide_step_end(ended(1, last=True, approvers=("troupe", "director")))
+    decided = flow_turns.decide_step_end(ended(1, last=True, approvers=("troupe", "director")))
     assert [e.method for e in decided.emits] == ["end"]
 
 
 def test_a_failed_step_ends_the_flow_failed_in_its_ends_batch() -> None:
-    decided = flow.decide_step_end(ended(2, last=False, approvers=("troupe",), outcome="failed"))
+    decided = flow_turns.decide_step_end(
+        ended(2, last=False, approvers=("troupe",), outcome="failed")
+    )
     assert [(e.method, e.arguments.get("outcome")) for e in decided.emits][-1] == ("end", "failed")
 
 
@@ -471,24 +473,26 @@ def test_a_step_that_changed_nothing_reaches_no_gate_whoever_is_first(
     # A run that changed nothing reaches no gate, even with a person first: its end, at the last
     # step the performance's too, and nothing else (spec: gates; was test_run_gates.py's
     # test_a_run_that_changed_nothing_reaches_no_gate, #587).
-    decided = flow.decide_step_end(ended(1, last=last, approvers=approvers, diff=False))
+    decided = flow_turns.decide_step_end(ended(1, last=last, approvers=approvers, diff=False))
     assert [e.method for e in decided.emits] == (["end", "end"] if last else ["end"])
 
 
 def test_troupes_turn_keeps_pending_work_and_skips_work_settled_meanwhile() -> None:
     last = run(1)
-    decided = flow.decide_troupes_turn(last, performance_ended=False)
+    decided = flow_turns.decide_troupes_turn(last, performance_ended=False)
     assert decided is not None
     assert [(e.method, e.approved_as) for e in decided.emits] == [
         ("accept_changes", "troupe"),
         ("end", None),
     ]
-    assert flow.decide_troupes_turn(last, performance_ended=True) is None
-    assert flow.decide_troupes_turn(run(1, settled="accepted"), performance_ended=False) is None
+    assert flow_turns.decide_troupes_turn(last, performance_ended=True) is None
+    assert (
+        flow_turns.decide_troupes_turn(run(1, settled="accepted"), performance_ended=False) is None
+    )
 
 
 def test_troupes_pass_records_the_pass_and_the_cue() -> None:
-    passed = flow.decide_troupes_pass(run(1), ["src/a.txt"], "director", None)
+    passed = flow_turns.decide_troupes_pass(run(1), ["src/a.txt"], "director", None)
     assert [e.method for e in passed.emits] == ["pass_gate", "raise_cue"]
 
 
@@ -506,8 +510,8 @@ def test_troupes_pass_records_the_pass_and_the_cue() -> None:
 def test_the_flows_next_move(
     outcome: str, state: str, last: bool, cancelled: bool, move: str, ends: bool
 ) -> None:
-    decided = flow.decide_advance(
-        flow.Advance(PERF, outcome, state, last=last, cancelled=cancelled, ended=False)
+    decided = flow_turns.decide_advance(
+        flow_turns.Advance(PERF, outcome, state, last=last, cancelled=cancelled, ended=False)
     )
     assert decided.result == {"move": move}
     assert bool(decided.emits) is ends
@@ -530,7 +534,7 @@ def test_a_fault_whose_step_from_elsewhere_has_no_end_is_discarded_in_its_home()
 def test_troupes_turn_keeps_nothing_when_the_performance_reads_split() -> None:
     # A merge landed while it was performed: keeping this line's work would pick a winner
     # (#553 review r5).
-    assert flow.decide_troupes_turn(run(1), performance_ended=False, split=True) is None
+    assert flow_turns.decide_troupes_turn(run(1), performance_ended=False, split=True) is None
 
 
 def test_a_split_discard_refuses_a_run_whose_own_stream_forked_before_any_effect() -> None:
