@@ -62,6 +62,6 @@
 
 ## 7. Finish
 
-- [ ] 7.1 Full `scripts/check.py` (ask the orchestrator for the slot first). Verify: it passes.
+- [x] 7.1 Full `scripts/check.py` (ask the orchestrator for the slot first). Verify: it passes.
 - [ ] 7.2 Draft pull request closing #656; act on the review; the infrastructure pull request for the three new
   spec Purposes, opened once this one has merged.
