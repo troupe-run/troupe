@@ -19,7 +19,7 @@ from event_schemas import HASH, LINEAGE, ULID
 from protocol_schemas import PROTOCOL_BASE, SCRIPTED, validator_for
 from runtesting import INIT, OK, script
 from troupe.core.config.base import StrictModel
-from troupe.core.config.models import Actor, ConfigChanged, Flow, Runtime
+from troupe.core.config.models import Actor, ConfigChanged, Flow, Runtime, Source
 
 ACTOR_URI = PROTOCOL_BASE + "config/actor.schema.json"
 ACTOR = validator_for(ACTOR_URI, SCRIPTED)
@@ -517,3 +517,33 @@ def test_the_bundle_agrees_with_the_actor_schema_wherever_options_are_absent(
     value: dict[str, Any],
 ) -> None:
     assert _bundled("Actor").is_valid(value) == validator_for(ACTOR_URI).is_valid(value)
+
+
+@st.composite
+def sources(draw: st.DrawFn) -> dict[str, Any]:
+    data: dict[str, Any] = {}
+    if draw(st.booleans()):
+        data["endpoint"] = draw(ENDPOINTS)
+    if draw(st.booleans()):
+        credential: dict[str, Any] = {}
+        if draw(st.booleans()):
+            credential["env"] = draw(VARIABLES)
+        if draw(st.booleans()):
+            credential["login"] = draw(st.sampled_from(["gh", "glab", "GH", "gh\n", ""]))
+        data["credential"] = _near_miss(draw, credential, list(credential))
+    if draw(st.booleans()):
+        data["$schema"] = draw(st.sampled_from(["config/source.schema.json", "source.json"]))
+    return _near_miss(draw, data, list(data))
+
+
+@given(sources())
+@example({"endpoint": "https://ghe.example.com/api/v3"})
+@example({"endpoint": "https://example.com\n"})
+@example({"credential": {"env": "GHE_TOKEN", "login": "gh"}})
+@example({"credential": {"env": "troupe_x"}})
+@example({"credential": {"login": "glab"}})
+@example({"credential": {}})
+@example({})
+def test_the_source_model_accepts_exactly_what_its_schema_accepts(value: dict[str, Any]) -> None:
+    # The shared endpoint and variable patterns come through $refs to the runtime schema.
+    assert _accepts(Source, value) == _bundled("Source").is_valid(value)
