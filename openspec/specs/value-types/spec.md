@@ -194,7 +194,7 @@ and an unknown one SHALL be refused.
 
 #### Scenario: A zone name in the wrong case
 - **WHEN** the SDK reads `{"type": "time", "zone": "europe/london"}`, on any platform
-- **THEN** it's refused, naming the zone as unknown and names as case-sensitive
+- **THEN** it's refused, naming the zone as unknown and saying names are case-sensitive
 
 #### Scenario: Not a time of day
 - **WHEN** the SDK parses `25:00` or `9am` against `{"type": "time"}`
