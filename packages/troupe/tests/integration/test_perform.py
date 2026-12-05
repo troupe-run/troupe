@@ -65,6 +65,7 @@ def test_a_successful_run_records_its_start_each_event_in_seq_order_then_its_end
     assert run.outcome == "succeeded"
     assert run.state == "ended"
     assert run.events == 4
+    assert run.runner is not None
     assert run.runner.reported is not None
     assert (run.runner.reported.name, run.runner.reported.version) == ("scripted", "0.1.0")
     assert "runner_reported" not in states(records)[0]  # it's read from the init, seq 0
@@ -350,6 +351,7 @@ def test_a_run_that_never_sends_init_records_its_start_without_a_runner_then_its
     records = history(harness, result.run.run_id)
     assert [r.topic for r in records] == [STARTED, ENDED]
     assert "runner_reported" not in states(records)[0]
+    assert result.run.runner is not None
     assert result.run.runner.reported is None
     assert "reported" not in result.run.to_data()["runner"]
     assert result.run.outcome == "could-not-start"

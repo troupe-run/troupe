@@ -293,9 +293,9 @@ class Runtime(StrictModel):
     """
 
 
-class FlowStep(StrictModel):
+class FlowActorStep(StrictModel):
     """
-    One step of a flow.
+    A step an actor performs, in its own worktree, built on the work before it.
     """
 
     model_config = ConfigDict(
@@ -314,6 +314,31 @@ class FlowStep(StrictModel):
     )
     """
     Who may let this step's work through, by the same rules as an actor's approvers. Absent: the actor's approvers, else troupe, then director.
+    """
+
+
+class FlowToolStep(StrictModel):
+    """
+    A step troupe runs itself, with no runner or worktree: it changes no files, reaches no gate, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    tool: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Tool")]
+    """
+    The tool this step runs: one of wait, wait-until, ask and wait-for, of which this troupe has wait.
+    """
+    with_: Annotated[
+        dict[
+            Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,63}$")],
+            str | float,
+        ]
+        | None,
+        Field(alias="with", title="With"),
+    ] = None
+    """
+    The tool's inputs, by name, each as written: a string such as 10m, or a number. Checked against the tool's declaration when the flow is set. Absent: the tool is given no inputs.
     """
 
 
@@ -385,9 +410,27 @@ class ConfigChangedFile(StrictModel):
     """
 
 
+class FlowStep(RootModel[FlowActorStep | FlowToolStep]):
+    root: Annotated[FlowActorStep | FlowToolStep, Field(title="Step")]
+    """
+    One step of a flow: an actor's or a tool's, never both.
+    """
+
+
+class ConfigChangedValue(RootModel[str | float | bool | list[ConfigChangedJson]]):
+    """
+    A config value: a string, number, boolean or list. A list's items may be any JSON value but null.
+    """
+
+    root: Annotated[str | float | bool | list[ConfigChangedJson], Field(title="Value")]
+    """
+    A config value: a string, number, boolean or list. A list's items may be any JSON value but null.
+    """
+
+
 class Flow(StrictModel):
     """
-    One flow's config file, .troupe/flows/<name>.yaml: actors performed one after another as one performance, each step building on the work before it. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+    One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
     """
 
     model_config = ConfigDict(
@@ -402,18 +445,7 @@ class Flow(StrictModel):
     """
     steps: Annotated[list[FlowStep], Field(min_length=1, title="Steps")]
     """
-    The flow's steps, in the order they run. Each names an actor config defines that works in its own worktree. The same actor may appear more than once.
-    """
-
-
-class ConfigChangedValue(RootModel[str | float | bool | list[ConfigChangedJson]]):
-    """
-    A config value: a string, number, boolean or list. A list's items may be any JSON value but null.
-    """
-
-    root: Annotated[str | float | bool | list[ConfigChangedJson], Field(title="Value")]
-    """
-    A config value: a string, number, boolean or list. A list's items may be any JSON value but null.
+    The flow's steps, in the order they run. Each names an actor config defines that works in its own worktree, or a tool. The same actor or tool may appear more than once.
     """
 
 

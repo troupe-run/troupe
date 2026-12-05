@@ -27,7 +27,7 @@ from runtesting import outcome as ran
 from storetesting import files_service
 from troupe.core.events import EventStore
 from troupe.core.events.decider import Allowed, Emit
-from troupe.core.runs import flow, gate, handling, queries
+from troupe.core.runs import flow, flow_turns, gate, handling, queries
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import PERFORM_PID_FILE, lease_dir
 from troupe.core.runs.performance import Performance
@@ -246,8 +246,8 @@ def perform_from(line: Line, data: st.DataObject, step: int, built_on: str | Non
         if changes is not None and not last and outcome == "succeeded":
             changes = own(changes)
         approvers = ("director", "troupe") if line.person[step - 1] else ("troupe", "director")
-        ended = flow.decide_step_end(
-            flow.StepEnded(
+        ended = flow_turns.decide_step_end(
+            flow_turns.StepEnded(
                 performance=line.performance,
                 run=run_id,
                 actor=f"actor{step}",
@@ -274,8 +274,8 @@ def perform_from(line: Line, data: st.DataObject, step: int, built_on: str | Non
             troupes_turn(line, data, run_id)
         state = line.fold()
         view = state.run(run_id)
-        advance = flow.decide_advance(
-            flow.Advance(
+        advance = flow_turns.decide_advance(
+            flow_turns.Advance(
                 performance=line.performance,
                 outcome=outcome,
                 state=(view.changes() or {}).get("state"),
@@ -307,13 +307,13 @@ def troupes_turn(line: Line, data: st.DataObject, run_id: str) -> None:
     state = line.fold()
     view = state.run(run_id)
     if turn == "keep":
-        decided = flow.decide_troupes_turn(
+        decided = flow_turns.decide_troupes_turn(
             view, performance_ended=state.outcome is not None, split=state.phase == "split"
         )
         if decided is not None:
             record(line, decided.emits, {"apply": ["a.txt"]})
     elif (view.changes() or {}).get("state") == "pending":
-        passed = flow.decide_troupes_pass(view, ["a.txt"], "director", b"")
+        passed = flow_turns.decide_troupes_pass(view, ["a.txt"], "director", b"")
         record(line, passed.emits)
     one_line(line)
 

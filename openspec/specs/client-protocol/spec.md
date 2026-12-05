@@ -85,8 +85,8 @@ a failed call: its outcome and error are part of `perform`'s result.
 A run summary SHALL carry `outcome` and `endedAt` exactly when its `state` is `ended`. It SHALL leave out `error`
 when the outcome has none, `transcript` and `stderr` when the runner never started, `recording` when recording didn't
 fail, `runner.reported` when the runner sent no init, and a worktree workspace's `clones` until its worktree is
-made. It SHALL carry `workspace` always, and `changes` exactly when the workspace is a worktree. No field of a summary
-SHALL be `null`.
+made. An actor run's summary SHALL carry `workspace` always, and `changes` exactly when the workspace is a worktree.
+No field of a summary SHALL be `null`.
 
 #### Scenario: A running run
 - **WHEN** `status` reports a run whose `perform` is still alive
@@ -112,6 +112,11 @@ SHALL be `null`.
 - **WHEN** `status` reports a worktree run whose start is recorded and whose worktree isn't made yet
 - **THEN** its summary's workspace has its path, base and whether the theatre was dirty, and no `clones`
 - **AND** the summary validates against the client protocol's run schema
+
+#### Scenario: A tool's run
+- **WHEN** `status` reports a wait step's run that has paused
+- **THEN** its summary has state `waiting`, `tool` naming `wait` with its inputs, no `actor`, `runner` or
+  `workspace`, and no `outcome`
 
 ### Requirement: A run summary names its transcript's format
 A run summary SHALL carry `transcriptFormat` exactly when it carries `transcript`, as the run's end recorded it.
@@ -343,3 +348,40 @@ SHALL name neither.
 #### Scenario: Plain init names none
 - **WHEN** an `init` request with no audition succeeds
 - **THEN** its result has no `actors` and no `flow`
+
+### Requirement: A tool's run's summary names its tool
+A tool's run's summary SHALL carry `tool`, its name and inputs as typed values, in place of `actor`, and no runner,
+stage, effect check, workspace or changes. A summary naming both an actor and a tool, or neither, SHALL NOT validate.
+
+#### Scenario: A summary naming both
+- **WHEN** a run summary has an `actor` and a `tool`
+- **THEN** it doesn't validate against the client protocol's run schema
+
+### Requirement: A run summary carries its pause
+A run summary SHALL carry `pause` exactly when its run paused: its cue, when it paused, and, once it was resumed, who
+resumed it, when, whether it was early and the reason when one was given. A tool's run's ended summary SHALL carry its
+output as typed values.
+
+#### Scenario: A wait resumed early
+- **WHEN** `status --json` reports a wait run resumed with `--now --reason "the build is green"`
+- **THEN** its summary's `pause` holds the cue's due instant, and its resume by that person, early, with that reason,
+  and its output holds `due`, `resumed` and `early` `yes`
+
+### Requirement: Perform's result names the work that landed after a tool step
+When a flow ends on a tool step and its last actor step's work is kept or waits at the landing, perform's and resume's
+results SHALL carry that actor run's summary as `landing`, beside the last run's summary in `run`. `landing` SHALL
+come only with `run`.
+
+#### Scenario: Waits around an actor
+- **WHEN** a flow of a wait, writer and a wait is performed, writer's work is approved, and the last wait ends
+- **THEN** the result's `run` is the last wait's run and its `landing` is writer's run, with its changes accepted
+
+### Requirement: Resume is a protocol command
+`resume` SHALL be a client protocol call: its request names the performance or one of its runs, with `now`, a
+`reason` and `rehearse`, and its result carries the carried-on performance as perform's result does. It SHALL send
+perform's updates while it runs.
+
+#### Scenario: Resume's messages
+- **WHEN** a surface sends a resume request naming a paused performance once it's due
+- **THEN** the core sends perform's updates for the remaining steps, and its result validates against the resume
+  result schema

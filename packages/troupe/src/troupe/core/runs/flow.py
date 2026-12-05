@@ -16,6 +16,7 @@ phase. Later flow kinds (fork/join, loops, swarms) add positions and phases, not
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -42,6 +43,8 @@ WENT_ON = ("approved", "none")
 Phase = Literal[
     "in-step",
     "waiting",
+    "paused",
+    "landing",
     "gone-on",
     "pending-last",
     "ended-unsettled",
@@ -50,11 +53,12 @@ Phase = Literal[
     "split",
 ]
 """Where a flow is, from its recorded events: a step started with no end; a step waiting at its
-gate; a step that let its work go on with the next not started; the last step pending with
-troupe's turn never recorded; ended failed or cancelled with its work unsettled; ended completed
-with nothing to keep, its worktrees kept for discard; settled, so nothing more can happen; ended
-across branches whose histories were merged (split), so nothing more can happen but
-discarding the work every branch left."""
+gate; a tool's step paused on its cue (pause-and-resume D8); the flow's last step, a tool's, ended
+with the landing step's work waiting at its cue there (D13); a step that let its work go on with
+the next not started; the last step pending with troupe's turn never recorded; ended failed or
+cancelled with its work unsettled; ended completed with nothing to keep, its worktrees kept for
+discard; settled, so nothing more can happen; ended across branches whose histories were merged
+(split), so nothing more can happen but discarding the work every branch left."""
 
 Kind = Literal["work", "nothing-undid", "nothing-changed", "uncaptured", "no-end", "no-worktree"]
 """What the run holding a flow's work so far holds."""
@@ -118,7 +122,17 @@ class Diff:
     ref: Ref
 
 
-Command = Approve | Reject | Accept | Discard | Diff
+@dataclass(frozen=True)
+class Resume:
+    """Carry a paused performance on: when its cue is due, or ``now`` (cut short). ``at``: the
+    instant it's decided at (aware), passed in so deciding stays pure (pause-and-resume D8)."""
+
+    ref: Ref
+    at: datetime
+    now: bool = False
+
+
+Command = Approve | Reject | Accept | Discard | Diff | Resume
 
 
 @dataclass(frozen=True)
@@ -143,6 +157,12 @@ class FlowState:
     forked: frozenset[str] = frozenset()
     """Its runs whose own streams forked: the merge reads each by merge order (#572), and the
     store refuses to record on one (#553 review r9)."""
+    landing: int | None = None
+    """Its landing step, the last actor step; None means its last step (D13)."""
+
+    @property
+    def landing_step(self) -> int:
+        return self.landing if self.landing is not None else self.steps
 
     @property
     def open_runs(self) -> tuple[RunView, ...]:
@@ -201,6 +221,8 @@ def _walked_past(view: RunView, local: Local) -> bool:
     stopped with no end (interrupted here), or it succeeded holding none of its own diff, the work
     so far, or a capture error. The walk reads the captured keys, never the changes' state, so an
     undo step is never walked past (#553 deep review pass 2 P2-1, pass 3 P3-1)."""
+    if view.tool is not None:
+        return True  # a tool's step holds no work: it passes the work before it on (D5)
     outcome = outcome_of_run(view)
     if outcome == "could-not-start":
         return True
@@ -212,14 +234,25 @@ def _walked_past(view: RunView, local: Local) -> bool:
 
 def _holding(runs: tuple[RunView, ...], local: Local) -> tuple[RunView | None, tuple[str, ...]]:
     """The run holding the work so far, walking back from the latest past every run that's walked
-    past, and the runs after it; no holder while the latest run is still going."""
+    past, and the runs after it that hold changes; no holder while the latest run is still going
+    (but paused: D8), nor when the walk ends at a tool's run, which holds no work."""
     latest = runs[-1]
-    if latest.ended is None and local.run_states.get(latest.run_id) != "interrupted":
+    going = latest.ended is None and not latest.paused
+    if going and local.run_states.get(latest.run_id) != "interrupted":
         return None, ()
+    index = _walk_end(runs, local)
+    if runs[index].tool is not None:
+        return None, ()
+    later = tuple(view.run_id for view in runs[index + 1 :] if view.tool is None)
+    return runs[index], later
+
+
+def _walk_end(runs: tuple[RunView, ...], local: Local) -> int:
+    """Where the walk back from the latest run stops: past every run that's walked past."""
     index = len(runs) - 1
     while index > 0 and _walked_past(runs[index], local):
         index -= 1
-    return runs[index], tuple(view.run_id for view in runs[index + 1 :])
+    return index
 
 
 def _kind(holder: RunView) -> Kind:
@@ -271,11 +304,22 @@ def _phase(
             return "settled"
         return "nothing-kept"
     if outcome is not None:
-        return "settled" if held in ("accepted", "discarded") else "ended-unsettled"
+        # No holder: the walk back ended at a tool's run, which holds no work (D5).
+        settled = holder is None or held in ("accepted", "discarded")
+        return "settled" if settled else "ended-unsettled"
     latest = runs[-1]
     state = _state_of(latest)
+    if latest.paused:
+        return "paused"
     if latest.ended is None:
         return "in-step"
+    if latest.tool is not None and holder is not None:
+        # The work passed through the tool steps after the landing step (D13).
+        held = _state_of(holder)
+        if held == "waiting":
+            return "landing"
+        if held == "approved" and holder.at_end and len(runs) >= steps:
+            return "pending-last"
     if state == "waiting":
         return "waiting"
     if state == "pending" and len(runs) >= steps:
@@ -296,6 +340,7 @@ def fold(
     split: bool = False,
     lines: tuple[FlowState, ...] = (),
     forked: frozenset[str] = frozenset(),
+    landing: int | None = None,
 ) -> FlowState:
     """A performance's state, from its planned steps, its outcome, its runs in step order and what
     this clone can see; ``ends``: every end of one ended differently on more than one branch."""
@@ -314,6 +359,7 @@ def fold(
         ends=ends,
         lines=lines,
         forked=forked,
+        landing=landing,
     )
 
 
@@ -327,6 +373,12 @@ def _cause(state: FlowState) -> str:
     if state.phase == "nothing-kept":
         return "Its flow ended completed with nothing to keep"
     if state.phase == "pending-last":
+        holder = state.holder
+        if holder is not None and holder.at_end:
+            return (
+                f"Run {holder.run_id[:8]}'s work was approved to be kept at the flow's end, which "
+                "it reached, but troupe never landed it (its perform stopped)"
+            )
         return (
             f"Run {latest.run_id[:8]}'s changes are pending: troupe never got to keep them "
             "(its perform stopped)"
@@ -393,10 +445,14 @@ def settled_refusal(view: RunView, changes: Mapping[str, Any], fix: str | None =
 
 
 def let_go_on_refusal(view: RunView, changes: Mapping[str, Any], fix: str) -> Refusal:
+    went = (
+        "was approved to be kept at the flow's end"
+        if changes.get("atEnd") is True
+        else "was let go on to its flow's next step"
+    )
     return Refusal(
         "run.changes-settled",
-        f"Run {view.run_id}'s work was let go on to its flow's next step, at "
-        f"{changes['settledAt']}.",
+        f"Run {view.run_id}'s work {went}, at {changes['settledAt']}.",
         fix,
         {"run": view.run_id, "settled": changes["state"], "at": changes["settledAt"]},
     )
@@ -459,6 +515,15 @@ def uncaptured_refusal(
 
 
 def not_a_worktree_refusal(view: RunView) -> Refusal:
+    tool = view.tool
+    if tool is not None:
+        return Refusal(
+            "run.not-a-worktree",
+            f"Run {view.run_id} is step {step_of(view)}'s tool, {tool['name']}: it changes no "
+            "files, so there is nothing to show, accept or discard.",
+            f"troupe logs {view.run_id[:8]} shows what it did.",
+            {"run": view.run_id},
+        )
     return Refusal(
         "run.not-a-worktree",
         f"Run {view.run_id} worked in the theatre, so its changes are already among your files: "
@@ -502,8 +567,12 @@ def settled_whole_refusal(state: FlowState, view: RunView, command: str) -> Refu
             f"It's in use (a perform or approve is driving it, or an accept or discard is settling "
             f"it): check troupe status {short}, and name the performance once it stops."
         )
-    elif state.phase == "waiting":
+    elif state.phase in ("waiting", "landing"):
         fix = f"It waits at its gate: troupe approve {short} or troupe reject {short}."
+    elif state.phase == "paused":
+        from troupe.core.runs.flow_paused import paused_fix
+
+        fix = paused_fix(state)
     elif state.phase == "settled":
         fix = "Its work was settled: nothing more can be done with it."
     elif state.phase == "split":
@@ -622,6 +691,13 @@ def decide(state: FlowState, command: Command) -> Allowed | Refusal:
     """What ``command`` may do to the flow ``state`` folds, or why not."""
     if state.phase == "split":
         return _split(state, command)
+    if state.phase == "paused" or isinstance(command, Resume):
+        # Its own module, imported here: it builds on this one (pause-and-resume D8).
+        from troupe.core.runs import flow_paused
+
+        if state.phase == "paused":
+            return flow_paused.paused(state, command)
+        return flow_paused.not_paused_refusal(state)
     match command:
         case Approve(ref) | Reject(ref):
             return _answer(state, ref, approve=isinstance(command, Approve))
@@ -719,6 +795,16 @@ def _discard_split(state: FlowState) -> Allowed | Refusal:
         )
         for view in runs
     ]
+    # A tool's run still paused holds no changes, so it isn't among what's discarded: it ends
+    # cancelled, as a discard while paused ends it (#676 review).
+    emits += [
+        Emit(UUID(view.run_id), "end_tool", {"outcome": {"outcome": "cancelled"}, "output": None})
+        for view in state.runs
+        if view.tool is not None
+        and view.paused
+        and view.ended is None
+        and view.run_id not in state.forked
+    ]
     if state.outcome is None:
         # Nothing ended it: discarding ends it rejected, as any discard does (owner, 2026-11-30).
         emits.append(Emit(UUID(state.performance), "end", {"outcome": "rejected"}))
@@ -739,6 +825,8 @@ def _discard_split(state: FlowState) -> Allowed | Refusal:
 def _answer(state: FlowState, ref: Ref, *, approve: bool) -> Allowed | Refusal:
     view = _named(state, ref)
     changes = view.changes()
+    if state.phase == "landing" and state.holder is not None:
+        return _answer_landing(state, state.holder, view, ref, approve=approve)
     if not state.multi:
         return _answer_single(state, view, changes, approve=approve)
     own = _state_of(view)
@@ -754,7 +842,7 @@ def _answer(state: FlowState, ref: Ref, *, approve: bool) -> Allowed | Refusal:
         waits = state.latest
         if state.phase == "waiting":
             at = step_of(waits)
-            keeps = "keeps the flow's work" if at >= state.steps else "lets its work go on"
+            keeps = "keeps the flow's work" if at >= state.landing_step else "lets its work go on"
             then = (
                 f"The flow waits at step {at}'s gate: troupe approve {state.short} {keeps}, "
                 f"troupe reject {state.short} ends it."
@@ -785,6 +873,21 @@ def _answer(state: FlowState, ref: Ref, *, approve: bool) -> Allowed | Refusal:
     return no_cue_refusal(view.run_id, own or "uncaptured", fix)
 
 
+def _answer_landing(
+    state: FlowState, lander: RunView, view: RunView, ref: Ref, *, approve: bool
+) -> Allowed | Refusal:
+    """The flow's last step, a tool's, ended, and the landing step's work waits at its cue
+    there: approve and reject answer it as they answer a last step's (D13)."""
+    if ref.kind == "performance" or view.run_id == lander.run_id:
+        return _answered(state, lander, lander.changes() or {}, approve=approve, lands=True)
+    return no_cue_refusal(
+        view.run_id,
+        _state_of(view) or "none",
+        f"The flow waits at step {step_of(lander)}'s gate, where its work lands: troupe "
+        f"approve {state.short} keeps the flow's work, troupe reject {state.short} ends it.",
+    )
+
+
 def _answer_single(
     state: FlowState, view: RunView, changes: Mapping[str, Any] | None, *, approve: bool
 ) -> Allowed | Refusal:
@@ -798,12 +901,18 @@ def _answer_single(
 
 
 def _answered(
-    state: FlowState, view: RunView, changes: Mapping[str, Any], *, approve: bool
+    state: FlowState,
+    view: RunView,
+    changes: Mapping[str, Any],
+    *,
+    approve: bool,
+    lands: bool = False,
 ) -> Allowed:
+    """An answer at a gate: ``lands``, at the landing step's cue at the flow's end (D13)."""
     role = str(changes["cue"]["role"])
     run = UUID(view.run_id)
     perf = UUID(state.performance)
-    last = step_of(view) >= state.steps
+    last = lands or step_of(view) >= state.steps
     if not approve:
         return Allowed(
             emits=(
@@ -817,8 +926,11 @@ def _answered(
             result={"run": view.run_id, "worktree": changes["worktree"], "role": role},
         )
     if not last:
+        # The landing step, with tool steps after it: kept when the flow ends, landed then as
+        # troupe's turn at its gate, checked again (D13).
+        keeps = {"at_end": True} if step_of(view) == state.landing_step else {}
         return Allowed(
-            emits=(Emit(run, "approve_changes", {"role": role}, approved_as=role),),
+            emits=(Emit(run, "approve_changes", {"role": role, **keeps}, approved_as=role),),
             effects=(Effect("went-on", {"run": view.run_id}, "at-record"),),
             then=Continue("carry-on", {"run": view.run_id}),
             result={"run": view.run_id, "role": role},
@@ -875,6 +987,8 @@ def _settle_flow(state: FlowState, *, accept: bool) -> Allowed | Refusal:
             holder.changes() or {},
             ends="rejected" if state.outcome is None else None,
         )
+    if holder is None and state.outcome is not None:
+        return _nothing_held_refusal(state)
     if holder is None:
         run_state = state.local.run_states.get(latest.run_id, "running")
         return not_ended_refusal(
@@ -899,6 +1013,20 @@ def _settle_flow(state: FlowState, *, accept: bool) -> Allowed | Refusal:
     return _accept(state, holder, held, ends="completed" if state.outcome is None else None)
 
 
+def _nothing_held_refusal(state: FlowState) -> Refusal:
+    """A flow that ended with no run holding work: the walk back ended at a tool's run (D5)."""
+    tool = state.runs[_walk_end(state.runs, state.local)]
+    name = (tool.tool or {}).get("name", "a tool")
+    return Refusal(
+        "run.not-a-worktree",
+        f"Performance {state.short} ended {state.outcome} with no work to settle: run "
+        f"{tool.run_id[:8]}, step {step_of(tool)}'s tool, {name}, changes no files, and no step "
+        "after it left any.",
+        f"troupe logs {state.short} shows what each step did.",
+        {"run": tool.run_id},
+    )
+
+
 def _flow_refusal(
     state: FlowState, holder: RunView, held: Mapping[str, Any] | None, *, accept: bool
 ) -> Allowed | Refusal | None:
@@ -921,6 +1049,8 @@ def _flow_refusal(
         return settled_refusal(settled, settled.changes() or {})
     if state.phase == "waiting":
         return waiting_refusal(state, latest, latest.changes() or {}, discarding=not accept)
+    if state.phase == "landing":
+        return waiting_refusal(state, holder, held or {}, discarding=not accept)
     for later in state.later:
         view = state.run(later)
         later_changes = view.changes() or {}
@@ -1065,180 +1195,3 @@ def _diff(state: FlowState, ref: Ref) -> Allowed | Refusal:
     return Allowed(
         result={"run": holder.run_id, "diff": landing(changes, built=built_on_earlier(holder))}
     )
-
-
-# troupe's own turns: the flow engine's moves, decided like any command
-
-
-@dataclass(frozen=True)
-class StepEnded:
-    """A step's run ended: what perform's recorder asks the engine to record with its end.
-    ``changes`` is the end's own changes as recorded (a middle step's work so far trimmed);
-    ``cue_patch`` is the work so far at a last step whose cue a person answers, read for the
-    brief's counts."""
-
-    performance: str
-    run: str
-    actor: str
-    outcome: Mapping[str, Any]
-    recording: Mapping[str, Any] | None
-    changes: Mapping[str, Any] | None
-    first: bool
-    last: bool
-    approvers: tuple[str, ...] | None
-    cue_patch: bytes | None = None
-
-
-def decide_step_end(step: StepEnded) -> Allowed:
-    """What a step's end records, in one batch, as the engine decides it (spec: gates, flows):
-
-    - no gate reached: the end alone, and the performance's end when nothing more will happen
-      in it (the last step, or a step that didn't succeed, or succeeded uncaptured);
-    - troupe first before the last step: troupe lets the work go on in the end's batch;
-    - troupe first at the last step: the end alone, then troupe's turn (``decide_troupes_turn``);
-    - a person first: the cue, with the end.
-    """
-    from troupe.core.runs import gate
-    from troupe.core.runs.performance import outcome_of
-
-    run, perf = UUID(step.run), UUID(step.performance)
-    changes = dict(step.changes) if step.changes is not None else None
-    result = step.outcome.get("outcome")
-    ended = Emit(
-        run,
-        "end",
-        {
-            "outcome": dict(step.outcome),
-            "recording": dict(step.recording) if step.recording is not None else None,
-            "changes": changes,
-        },
-        lineage="agent",
-    )
-    gated = (
-        step.approvers is not None
-        and changes is not None
-        and gate.reaches_gate(result, changes, last=step.last, built=not step.first)
-    )
-    if not gated:
-        goes_on = result == "succeeded" and (changes is None or "error" not in changes)
-        if step.last or not goes_on:
-            over = Emit(perf, "end", {"outcome": outcome_of(result, changes)}, lineage="command")
-            return Allowed(emits=(ended, over))
-        return Allowed(emits=(ended,))
-    approvers = step.approvers or ()
-    if changes is None or not gate.first_is_a_person(approvers):
-        if step.last:
-            return Allowed(emits=(ended,))
-        approve = Emit(
-            run,
-            "approve_changes",
-            {"role": gates.TROUPE},
-            lineage="troupe",
-            approved_as=gates.TROUPE,
-        )
-        return Allowed(emits=(ended, approve))
-    work = landing(changes, built=not step.first) if step.last else None
-    shown = gate.cue_changes(changes, work, step.cue_patch)
-    cue = Emit(
-        run,
-        "raise_cue",
-        {"role": approvers[0], "brief": gate.brief(step.actor, "succeeded", shown)},
-        lineage="troupe",
-    )
-    return Allowed(emits=(ended, cue))
-
-
-def decide_troupes_turn(
-    view: RunView, *, performance_ended: bool, split: bool = False
-) -> Allowed | None:
-    """troupe's turn at a last step's gate, after its end: keep the work, applying it, ending
-    the performance completed; nothing when the work was settled meanwhile, the performance
-    ended (#553 deep review F2), or it reads split, as when a merge lands while it's performed:
-    keeping this line's work would pick a winner (#553 review r5). A conflict passes the gate
-    (``decide_troupes_pass``)."""
-    changes = view.changes() or {}
-    if changes.get("state") != "pending" or performance_ended or split:
-        return None
-    if view.performance is None:
-        return None
-    work = landing(changes, built=built_on_earlier(view))
-    return Allowed(
-        emits=(
-            Emit(
-                UUID(view.run_id),
-                "accept_changes",
-                {
-                    "diff": work,
-                    "files": EffectResult("apply"),
-                    "approved_as": gates.TROUPE,
-                    "whole": False,
-                },
-                lineage="troupe",
-                approved_as=gates.TROUPE,
-            ),
-            Emit(UUID(view.performance), "end", {"outcome": "completed"}, lineage="troupe"),
-        ),
-        effects=(
-            Effect("apply", {"run": view.run_id, "diff": work}, "before", name="apply"),
-            Effect("remove", {"run": view.run_id}, "after"),
-            Effect("sweep", {"skip": (view.run_id,)}, "after"),
-        ),
-        result={"run": view.run_id},
-    )
-
-
-def decide_troupes_pass(view: RunView, files: list[str], to: str, patch: bytes | None) -> Allowed:
-    """troupe couldn't keep the work (``files`` conflict with the person's): the gate passes to
-    ``to``, whose cue's brief names the work keeping it lands (#553 deep review F1)."""
-    from troupe.core.runs import gate
-
-    changes = view.changes() or {}
-    started = view.started or {}
-    outcome = outcome_of_run(view) or "succeeded"
-    after = {"approver": gates.TROUPE, "reason": "conflict", "files": files}
-    shown = gate.cue_changes(changes, landing(changes, built=built_on_earlier(view)), patch)
-    run = UUID(view.run_id)
-    return Allowed(
-        emits=(
-            Emit(
-                run,
-                "pass_gate",
-                {"approver": gates.TROUPE, "to": to, "files": files},
-                lineage="troupe",
-            ),
-            Emit(
-                run,
-                "raise_cue",
-                {"role": to, "brief": gate.brief(started["actor"], outcome, shown, after)},
-                lineage="troupe",
-            ),
-        )
-    )
-
-
-@dataclass(frozen=True)
-class Advance:
-    """perform, or approve carrying a flow on, asking for the flow's next move after a step:
-    how that step ended, whether it was the last, whether Ctrl-C was pressed, and whether the
-    performance has ended."""
-
-    performance: str
-    outcome: str | None
-    state: str | None
-    last: bool
-    cancelled: bool
-    ended: bool
-
-
-def decide_advance(move: Advance) -> Allowed:
-    """The flow's next move (``result["move"]``): ``start`` the next step on the work so far;
-    ``stop`` at a gate that waits, an end, or a step that didn't go on; or, on Ctrl-C between two
-    steps, ``stop`` having ended the performance ``cancelled``: the next step never starts, and
-    the work so far waits to be settled whole (#553 deep review, Ctrl-C between steps)."""
-    goes_on = move.outcome == "succeeded" and move.state in WENT_ON
-    if move.last or not goes_on:
-        return Allowed(result={"move": "stop"})
-    if move.cancelled:
-        end = Emit(UUID(move.performance), "end", {"outcome": "cancelled"})
-        return Allowed(emits=() if move.ended else (end,), result={"move": "stop"})
-    return Allowed(result={"move": "start"})

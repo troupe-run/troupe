@@ -29,6 +29,7 @@ from troupe.core.events import Command, EventStore
 from troupe.core.files import directory_lock
 from troupe.core.identity import Identity
 from troupe.core.notices import Notice
+from troupe.core.runs import flow_turns
 from troupe.core.runs.backends import Backends
 from troupe.core.runs.briefs import diff_counts
 from troupe.core.runs.changes import (
@@ -116,13 +117,16 @@ def troupes_step(
     approvers: Sequence[str],
     person: Command,
     announce: Callable[[Notice], None],
+    *,
+    keep_at_end: bool = False,
 ) -> None:
     """troupe's turn at a run's gate, after its end, as the flow engine decides it: keep the
-    changes (``flow.decide_troupes_turn``), or, when they conflict with the person's files, pass
-    to the next approver and raise its cue (``flow.decide_troupes_pass``). Under the run's settle
-    lock, so a person's accept can't race it."""
+    changes (``flow_turns.decide_troupes_turn``), or, when they conflict with the person's files,
+    pass to the next approver and raise its cue (``flow_turns.decide_troupes_pass``). Under the
+    run's settle lock, so a person's accept can't race it. ``keep_at_end``: approve them to be
+    kept when the flow ends instead (pause-and-resume D13); a run so approved is landed by this
+    same turn once the flow's last step ends, and a conflict then passes to ``director``."""
     from troupe.core.events.decider import run_effects
-    from troupe.core.runs import flow
     from troupe.core.runs.handling import Effects, checked_record, read_state, record
 
     command = troupe_command(store, person)
@@ -130,10 +134,11 @@ def troupes_step(
         # This run's own events: troupe's turn doesn't depend on any other run in the store.
         [view] = fold_runs(store.history(UUID(run_id))).values()
         state, _ = read_state(store, theatre, performance_of(view))
-        decided = flow.decide_troupes_turn(
+        decided = flow_turns.decide_troupes_turn(
             view,
             performance_ended=state.outcome is not None,
             split=state.phase == "split",
+            keep_at_end=keep_at_end,
         )
         if decided is None:
             return  # settled meanwhile, settled whole by someone else, or split: nothing to do
@@ -146,7 +151,9 @@ def troupes_step(
             if error.code != "run.changes-conflict":
                 raise
             files = [str(f) for f in error.details["files"]]
-            passed = flow.decide_troupes_pass(view, files, approvers[1], data)
+            after = list(approvers).index(gates.TROUPE) + 1 if gates.TROUPE in approvers else 0
+            to = approvers[after] if after < len(approvers) else gates.DIRECTOR
+            passed = flow_turns.decide_troupes_pass(view, files, to, data)
             # No checked plan, on purpose: this record has no effect before it (the apply that
             # conflicted changed no file), so there's nothing for a check to guard (review r13).
             record(store, passed.emits, {}, {"troupe": command})

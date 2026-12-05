@@ -1,0 +1,248 @@
+"""A tool's run, its pause and its resume, and a run approved to keep at the flow's end (spec:
+tools, "A run's start names an actor or a tool"; pauses, "A paused run records its pause and its
+resume"; flows, "A run approved to keep at the end is settled at the landing"; pause-and-resume
+design D4, D6, D13). The aggregate is the backstop behind the decider."""
+
+from collections.abc import Callable
+from uuid import uuid4
+
+import pytest
+
+from runtesting import STAGE, outcome
+from troupe.core.errors import TroupeError
+from troupe.core.runs.aggregate import Run
+
+CONFIG = ["sha256:" + "b" * 64]
+DIFF = "sha256:" + "d" * 64
+CUE = {"kind": "time", "until": "2026-12-05T14:32:00+11:00"}
+OUTPUT = {
+    "for": "10m",
+    "due": "2026-12-05T14:32:00+11:00",
+    "resumed": "2026-12-05T14:35:10+11:00",
+    "early": "no",
+}
+BRIEF = {"actor": "writer", "outcome": "succeeded", "diff": DIFF, "files": ["src/a.txt"]}
+
+
+def wait_run() -> Run:
+    run = Run(
+        run_id=str(uuid4()),
+        config=CONFIG,
+        step=2,
+        tool={"name": "wait", "inputs": {"for": "10m"}},
+    )
+    run.collect_events()
+    return run
+
+
+def names(run: Run) -> list[str]:
+    return [type(event).__qualname__ for event in run.collect_events()]
+
+
+def refused(action: object) -> str:
+    with pytest.raises(TroupeError) as caught:
+        action()  # type: ignore[operator]
+    return caught.value.code
+
+
+def test_a_tool_runs_start_names_the_tool_and_no_actor() -> None:
+    run = Run(
+        run_id=str(uuid4()),
+        config=CONFIG,
+        step=2,
+        tool={"name": "wait", "inputs": {"for": "10m"}},
+    )
+    (started,) = run.collect_events()
+    assert started.tool == {"name": "wait", "inputs": {"for": "10m"}}  # type: ignore[attr-defined]
+    assert run.actor is None
+    assert run.workspace is None
+
+
+def test_a_wait_pauses_resumes_then_ends_with_its_output() -> None:
+    run = wait_run()
+    run.pause(CUE)
+    run.resume(early=False)
+    run.end_tool(outcome("succeeded"), OUTPUT)
+    assert names(run) == ["Run.Paused", "Run.Resumed", "Run.Ended"]
+
+
+def test_a_tool_due_at_once_ends_with_no_pause() -> None:
+    run = wait_run()
+    run.end_tool(outcome("succeeded"), OUTPUT)
+    assert names(run) == ["Run.Ended"]
+
+
+def test_a_resume_with_no_pause_is_refused_and_nothing_is_recorded() -> None:
+    run = wait_run()
+    assert refused(lambda: run.resume(early=False)) == "run.out-of-sequence"
+    assert names(run) == []
+
+
+def test_ending_a_run_still_paused_is_refused() -> None:
+    run = wait_run()
+    run.pause(CUE)
+    run.collect_events()
+    assert refused(lambda: run.end_tool(outcome("succeeded"), OUTPUT)) == "run.out-of-sequence"
+    assert names(run) == []
+
+
+def test_cancelling_a_paused_run_ends_it_with_no_resume_and_no_output() -> None:
+    run = wait_run()
+    run.pause(CUE)
+    run.end_tool(outcome("cancelled"), None)
+    assert names(run) == ["Run.Paused", "Run.Ended"]
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "second pause",
+        "second resume",
+        "pause after end",
+        "output on cancel",
+        "no output on success",
+        "actor end",
+    ],
+)
+def test_a_tool_runs_events_out_of_order_are_refused(action: str) -> None:
+    run = wait_run()
+    if action == "second pause":
+        run.pause(CUE)
+        attempt = lambda: run.pause(CUE)  # noqa: E731
+    elif action == "second resume":
+        run.pause(CUE)
+        run.resume(early=True)
+        attempt = lambda: run.resume(early=True)  # noqa: E731
+    elif action == "pause after end":
+        run.end_tool(outcome("succeeded"), OUTPUT)
+        attempt = lambda: run.pause(CUE)  # noqa: E731
+    elif action == "output on cancel":
+        attempt = lambda: run.end_tool(outcome("cancelled"), OUTPUT)  # noqa: E731
+    elif action == "no output on success":
+        attempt = lambda: run.end_tool(outcome("succeeded"), None)  # noqa: E731
+    else:
+        attempt = lambda: run.end(outcome("succeeded"), None)  # noqa: E731
+    run.collect_events()
+    assert refused(attempt) == "run.out-of-sequence"
+    assert names(run) == []
+
+
+def writer() -> Run:
+    run = Run(
+        run_id=str(uuid4()),
+        config=CONFIG,
+        step=1,
+        actor="writer",
+        runner_requested="scripted",
+        stage=STAGE,
+        effect_check={"kind": "none"},
+        direction="sha256:" + "a" * 64,
+        workspace={"kind": "worktree", "path": "w", "base": "c" * 40, "dirty": False},
+        on_context_full={"value": "fail", "source": "default"},
+    )
+    run.end(outcome("succeeded"), None, {"diff": DIFF, "added": 1, "modified": 0, "deleted": 0})
+    run.collect_events()
+    return run
+
+
+def test_an_actors_run_can_pause_neither_nor_end_as_a_tool() -> None:
+    run = writer()
+    assert refused(lambda: run.pause(CUE)) == "run.out-of-sequence"
+    assert refused(lambda: run.end_tool(outcome("succeeded"), OUTPUT)) == "run.out-of-sequence"
+
+
+def test_an_approval_to_keep_at_the_end_is_recorded_with_at_end() -> None:
+    run = writer()
+    run.approve_changes("troupe", at_end=True)
+    (approved,) = run.collect_events()
+    assert approved.atEnd is True  # type: ignore[attr-defined]
+
+
+def test_an_approval_to_go_on_records_no_at_end() -> None:
+    run = writer()
+    run.approve_changes("troupe")
+    (approved,) = run.collect_events()
+    assert approved.atEnd is None  # type: ignore[attr-defined]
+
+
+def test_a_run_approved_to_keep_at_the_end_lands_at_the_end() -> None:
+    run = writer()
+    run.approve_changes("troupe", at_end=True)
+    run.accept_changes(DIFF, ["src/a.txt"], approved_as="troupe")
+    assert names(run) == ["Run.ChangesApproved", "Run.ChangesAccepted"]
+
+
+def test_a_conflict_at_the_landing_passes_and_cues_after_the_approval() -> None:
+    run = writer()
+    run.approve_changes("director", at_end=True)
+    run.pass_gate("troupe", "director", ["src/a.txt"])
+    run.raise_cue("director", BRIEF)
+    run.accept_changes(DIFF, ["src/a.txt"], approved_as="director")
+    assert names(run) == [
+        "Run.ChangesApproved",
+        "Run.GatePassed",
+        "Run.CueRaised",
+        "Run.ChangesAccepted",
+    ]
+
+
+def test_a_pass_at_the_writers_end_then_another_at_the_landing() -> None:
+    run = writer()
+    run.pass_gate("troupe", "director", ["src/a.txt"])
+    run.raise_cue("director", BRIEF)
+    run.approve_changes("director", at_end=True)
+    run.pass_gate("troupe", "director", ["src/b.txt"])
+    run.raise_cue("director", BRIEF)
+    run.reject_changes("director")
+    assert names(run)[-1] == "Run.ChangesRejected"
+
+
+def test_a_run_approved_to_keep_at_the_end_can_be_discarded_whole() -> None:
+    run = writer()
+    run.approve_changes("troupe", at_end=True)
+    run.discard_changes(whole=True)
+    assert names(run) == ["Run.ChangesApproved", "Run.ChangesDiscarded"]
+
+
+def test_a_pass_after_an_approval_to_go_on_is_refused() -> None:
+    run = writer()
+    run.approve_changes("troupe")
+    run.collect_events()
+    assert refused(lambda: run.pass_gate("troupe", "director", ["a"])) == "run.out-of-sequence"
+
+
+def test_a_second_approval_after_one_to_keep_at_the_end_is_refused() -> None:
+    run = writer()
+    run.approve_changes("troupe", at_end=True)
+    run.collect_events()
+    assert refused(lambda: run.approve_changes("troupe")) == "run.out-of-sequence"
+
+
+def test_a_landing_settles_the_run_for_good() -> None:
+    run = writer()
+    run.approve_changes("troupe", at_end=True)
+    run.accept_changes(DIFF, ["src/a.txt"], approved_as="troupe")
+    run.collect_events()
+    assert refused(lambda: run.discard_changes(whole=True)) == "run.changes-settled"
+
+
+@pytest.mark.parametrize(
+    "act",
+    [
+        lambda run: run.raise_cue("director", BRIEF),
+        lambda run: run.pass_gate("troupe", "director", ["src/a.txt"]),
+        lambda run: run.approve_changes("troupe"),
+        lambda run: run.approve_changes("troupe", at_end=True),
+        lambda run: run.reject_changes("director"),
+        lambda run: run.accept_changes("sha256:" + "0" * 64, ["src/a.txt"]),
+        lambda run: run.discard_changes(),
+    ],
+)
+def test_an_ended_tool_run_reaches_no_gate_and_settles_nothing(act: Callable[[Run], None]) -> None:
+    # A tool step changes no files (spec: flows, "A tool step passes the work before it on"):
+    # the aggregate refuses a gate or a settling event on its run (#676 review).
+    run = wait_run()
+    run.end_tool(outcome("succeeded"), OUTPUT)
+    run.collect_events()
+    assert refused(lambda: act(run)) == "run.out-of-sequence"
+    assert names(run) == []

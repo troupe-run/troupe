@@ -86,22 +86,42 @@
   "$defs": {
     "step": {
       "title": "Step",
-      "description": "One step of a performance.",
+      "description": "One step of a performance: an actor's, or a tool's.",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "actor"
-      ],
       "properties": {
         "actor": {
-          "description": "The step's actor, by its name then.",
+          "description": "The step's actor, by its name then. Absent: the step runs a tool.",
           "$ref": "../client/run.schema.json#/$defs/actorName"
         },
         "approvers": {
           "description": "The step's approvers and where they came from, as its run records them. Absent: the step's actor works in the theatre, so its run has no gate.",
           "$ref": "../client/run.schema.json#/$defs/approvers"
+        },
+        "tool": {
+          "description": "The tool the step runs. Absent: the step runs an actor.",
+          "$ref": "../tool/declaration.schema.json#/properties/name"
         }
-      }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "actor"
+          ],
+          "properties": {
+            "tool": false
+          }
+        },
+        {
+          "required": [
+            "tool"
+          ],
+          "properties": {
+            "actor": false,
+            "approvers": false
+          }
+        }
+      ]
     }
   }
 }

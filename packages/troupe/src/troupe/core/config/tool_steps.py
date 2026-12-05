@@ -1,0 +1,124 @@
+"""A flow's tool steps, checked when the flow is set or swept (spec: tools, "A step names an actor
+or a tool", "A tool step's inputs are checked when the flow is set or swept"; pause-and-resume
+design D3). Split from ``kinds``, whose flow check calls it, to keep each small enough to review
+in one read."""
+
+import re
+import zoneinfo
+from collections.abc import Mapping
+from typing import Any
+
+from troupe.core.config.kinds import Problem
+
+TOOL_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
+"""A tool's name, as the flow schema's pattern has it: only a name of this shape is repeated in a
+refusal, as it may then be one (spec: config, "A refused config value is repeated nowhere")."""
+
+
+def step_shape_problems(base: tuple[str, ...], steps: object) -> list[Problem]:
+    """Each step that names both an actor and a tool, or neither, or a tool step that gives a
+    direction or approvers (spec: tools, "A step names an actor or a tool"): read as rules, before
+    the schema's alternatives would."""
+    if not isinstance(steps, list):
+        return []
+    at = (*base, "steps")
+    found: list[Problem] = []
+    for index, step in enumerate(steps, start=1):
+        if not isinstance(step, Mapping):
+            continue
+        if "actor" in step and "tool" in step:
+            found.append(
+                Problem(
+                    at,
+                    f"step {index} names both an actor and a tool: a step names exactly one of "
+                    "actor or tool",
+                    "Keep one of them, and make the other its own step.",
+                )
+            )
+        elif "actor" not in step and "tool" not in step:
+            found.append(
+                Problem(
+                    at,
+                    f"step {index} names neither an actor nor a tool: a step names exactly one of "
+                    "actor or tool",
+                    "Give the step an actor, or a tool with its inputs in with.",
+                )
+            )
+        elif "tool" in step:
+            why = {
+                "direction": "a tool step is told nothing: its inputs go in with",
+                "approvers": "a tool step changes no files, so it reaches no gate",
+            }
+            for key, rule in why.items():
+                if key in step:
+                    found.append(
+                        Problem(
+                            at,
+                            f"step {index}{_named(step['tool'])} is a tool step with {key}: {rule}",
+                            f"Take {key} off step {index}.",
+                        )
+                    )
+    return found
+
+
+def _named(tool: object) -> str:
+    """`` (wait)`` for a tool named as names are; nothing for a value that isn't one."""
+    return f" ({tool})" if isinstance(tool, str) and TOOL_NAME.match(tool) else ""
+
+
+def tool_step_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any]) -> list[Problem]:
+    """Every way a tool step breaks its tool's declaration (spec: tools, "A tool step's inputs are
+    checked when the flow is set or swept"). A refused value is named by its field and what's
+    valid, never repeated (spec: config, "A refused config value is repeated nowhere")."""
+    from troupe.core import tools
+    from troupe.core.client.session import utc_now
+    from troupe_plugin_sdk import values
+
+    name = str(step["tool"])
+    where = f"step {index} ({name})"
+    refused = tools.problem(name)
+    if refused is not None:
+        return [
+            Problem(
+                at,
+                f"{where}: {refused}",
+                f"Name one of the tools this troupe has: {', '.join(tools.available())}.",
+            )
+        ]
+    declared = tools.declaration(name)
+    given: Mapping[str, Any] = step.get("with") or {}
+    takes = ", ".join(declared.inputs) or "nothing"
+    found: list[Problem] = []
+    for key in sorted(given):
+        if key not in declared.inputs:
+            found.append(
+                Problem(
+                    at,
+                    f"{where}'s with.{key}: {name} doesn't take {key} (it takes {takes})",
+                    f"Take with.{key} off step {index}.",
+                )
+            )
+    # A duration needs no clock or zone; a time a later tool takes is worked out when it runs.
+    recording = values.Recording(utc_now(), zoneinfo.ZoneInfo("UTC"))
+    for key, field in declared.inputs.items():
+        if key not in given:
+            if field.required:
+                found.append(
+                    Problem(
+                        at,
+                        f"{where}'s with.{key} is required: {field.description}",
+                        f"Give step {index} with.{key}.",
+                    )
+                )
+            continue
+        try:
+            values.parse(field.value, given[key], field=f"with.{key}", recording=recording)
+        except values.Refused as refusal:
+            found.append(
+                Problem(
+                    at,
+                    f"{where}'s with.{key} {refusal.problem}: it takes {refusal.valid}",
+                    f"Set step {index}'s with.{key} to {refusal.valid}.",
+                )
+            )
+    return found

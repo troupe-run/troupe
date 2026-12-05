@@ -17,7 +17,16 @@ pytestmark = pytest.mark.docs  # reads docs/ (scripts/check-paths.toml)
 
 GLOSSARY = "prompt-book/glossary.md"
 HOUSE_PAGE = "the-company/the-house.md"
-REQUIRED_TERMS = ("stage", "rehearsal", "audition", "system", "cue", "approver")
+REQUIRED_TERMS = (
+    "stage",
+    "rehearsal",
+    "audition",
+    "system",
+    "cue",
+    "approver",
+    "tool",
+    "waiting",
+)
 
 WORDS = re.compile(r"\b(projects?|repos?|repository|repositories)\b", re.IGNORECASE)
 UNCONFIRMED = re.compile(r"\bTBC\b|isn['\u2019]t final", re.IGNORECASE)
@@ -196,6 +205,8 @@ GLOSSARY_TABLE = """\
 | audition | What troupe init --audition writes: a working example actor |
 | cue | An open request to a role. The name is provisional |
 | approver | A role that may let a run's work through its gate |
+| tool | Something a flow's step runs instead of an actor, such as wait |
+| waiting | A performance stopped until its gate is answered, or its paused step resumed |
 """
 
 
@@ -288,6 +299,15 @@ def test_a_glossary_with_no_approver_row_is_named() -> None:
         "| approver | A role that may let a run's work through its gate |\n", ""
     )
     assert glossary_problems(table) == ["the glossary has no row for approver"]
+
+
+def test_a_glossary_with_no_waiting_row_is_named() -> None:
+    table = GLOSSARY_TABLE.replace(
+        "| waiting | A performance stopped until its gate is answered, or its paused step "
+        "resumed |\n",
+        "",
+    )
+    assert glossary_problems(table) == ["the glossary has no row for waiting"]
 
 
 def test_a_glossary_with_no_audition_row_is_named() -> None:

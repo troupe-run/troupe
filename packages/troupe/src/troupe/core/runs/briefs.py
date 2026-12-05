@@ -5,17 +5,19 @@ readable in each step's worktree"; actor-sequences design D6).
 A step's direction holds, in order: the performance's direction, the step's own direction, the
 previous step's brief in full, and one line for each earlier step. It's stored by reference, as
 every direction is, so the run's start records exactly what the step was told. Before its runner
-starts, the step's worktree also holds ``.troupe/performance/<n>-<actor>/`` for each earlier
-step: its brief, its diff and its log. ``.troupe/`` is never part of a diff, and no runner's
-tools change anything under it.
+starts, the step's worktree also holds ``.troupe/performance/<n>-<actor or tool>/`` for each
+earlier step: its brief, its diff (an actor's) or its output (a tool's, as ``output.json``), and
+its log. ``.troupe/`` is never part of a diff, and no runner's tools change anything under it.
 """
 
+import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from troupe.core.client import messages as m
+from troupe.core.value_text import value_text
 from troupe.core.workspaces import HISTORY
 
 _HEADER = re.compile(rb"^diff --git (.*)$", re.MULTILINE)
@@ -45,6 +47,34 @@ def _unquote(quoted: bytes) -> bytes:
 
 
 @dataclass(frozen=True)
+class ToolBrief:
+    """What a tool's step did, as its run recorded it: its inputs, its output, and its pause and
+    resume, each as recorded data (pause-and-resume D12)."""
+
+    inputs: dict[str, Any]
+    output: dict[str, Any]
+    pause: dict[str, Any] | None = None
+
+    def given(self) -> str:
+        """Its inputs as a phrase: ``for 10m``."""
+        return ", ".join(f"{key} {value_text(value)}" for key, value in self.inputs.items())
+
+    def said(self) -> str:
+        """What it did, in a sentence."""
+        due, resumed = self.output.get("due"), self.output.get("resumed")
+        if due is None or resumed is None:
+            parts = [f"{key} {value_text(value)}" for key, value in self.output.items()]
+            return ("Its output: " + ", ".join(parts) + ".") if parts else "It had no output."
+        text = f"Due {value_text(due)}, carried on {value_text(resumed)}"
+        resume = (self.pause or {}).get("resumed") or {}
+        if resume.get("early"):
+            who = (resume.get("by") or {}).get("id", "someone")
+            reason = resume.get("reason")
+            text += f", cut short by {who}" + (f": {reason}" if reason else "")
+        return text + "."
+
+
+@dataclass(frozen=True)
 class Earlier:
     """A step that has run: where it was, its actor, how it ended, what it changed, what it
     said last, and its log, as its run's events recorded them."""
@@ -56,6 +86,9 @@ class Earlier:
     message: str | None
     diff: bytes | None
     log: Sequence[m.LogEntry]
+    tool: ToolBrief | None = None
+    """A tool's step: what it was given and did; None for an actor's (``actor`` then names the
+    tool)."""
 
     @property
     def folder(self) -> str:
@@ -64,6 +97,9 @@ class Earlier:
 
     def brief(self) -> str:
         """Its brief, in full."""
+        if self.tool is not None:
+            given = f" {self.tool.given()}" if self.tool.inputs else ""
+            return f"Step {self.index}, {self.actor}{given}: {self.outcome}.\n{self.tool.said()}"
         files = ", ".join(self.files) if self.files else "nothing"
         lines = [
             f"Step {self.index}, {self.actor}: {self.outcome}.",
@@ -75,6 +111,8 @@ class Earlier:
 
     def line(self) -> str:
         """Its one line in a later step's direction."""
+        if self.tool is not None:
+            return f"{self.index} {self.actor}, {self.outcome}: {self.folder}/"
         count = len(self.files)
         noun = "file" if count == 1 else "files"
         return f"{self.index} {self.actor}, {self.outcome}, {count} {noun}: {self.folder}/"
@@ -181,5 +219,9 @@ def history_files(earlier: Sequence[Earlier]) -> dict[str, bytes]:
         files[f"{step.folder}/brief.md"] = (step.brief() + "\n").encode("utf-8")
         if step.diff:
             files[f"{step.folder}/changes.diff"] = step.diff
+        if step.tool is not None:
+            files[f"{step.folder}/output.json"] = (
+                json.dumps(step.tool.output, indent=2, sort_keys=True) + "\n"
+            ).encode("utf-8")
         files[f"{step.folder}/log.md"] = log_text(step.log).encode("utf-8")
     return files

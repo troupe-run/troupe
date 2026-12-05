@@ -28,7 +28,7 @@ from troupe.cli import commands as cli
 from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
 from troupe.core.events.decider import Allowed, Refusal
-from troupe.core.runs import carry_on, changes, gate, handling, queries
+from troupe.core.runs import carry_on, changes, flow_turns, gate, handling, queries
 from troupe.core.runs import flow as decider
 from troupe.core.runs.backends import lease_dir
 from troupe.core.runs.queries import claim_performance
@@ -153,15 +153,15 @@ def _flow(made: Harness, *steps: dict[str, Any]) -> None:
 
 def _gone_on(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Built:
     # perform dies after step 1 let its work go on, before step 2 starts.
-    real = decider.decide_advance
+    real = flow_turns.decide_advance
 
-    def dies(move: decider.Advance) -> Allowed:
+    def dies(move: flow_turns.Advance) -> Allowed:
         decided = real(move)
         if (decided.result or {}).get("move") == "start":
             raise _Killed()
         return decided
 
-    monkeypatch.setattr(decider, "decide_advance", dies)
+    monkeypatch.setattr(flow_turns, "decide_advance", dies)
     made = Harness(repo)
     _flow(made, {"actor": "writer"}, {"actor": "reviewer"}, {"actor": "tester"})
     with pytest.raises(_Killed):

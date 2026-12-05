@@ -34,7 +34,7 @@ event store ([contributing/event-store.md](event-store.md)). The runner contract
 
 ### Run events
 
-A run is its own stream, keyed by its run id. Its events, in order:
+A run is its own stream, keyed by its run id. A tool's run (a flow's `wait` step, say) starts naming its tool and inputs instead of an actor, runner, stage and workspace, has no runner events, and ends with its tool's output. Its events, in order:
 
 | Event | When | Actor and via |
 |---|---|---|
@@ -48,7 +48,9 @@ A run is its own stream, keyed by its run id. Its events, in order:
 | `Run.ChangesAccepted` | When a worktree run's changes are kept, after the diff applied: by a person's accept (no approvals), by troupe at the gate, or by a person's approve. It holds the diff's reference and the files it changed. At a gate, its lineage carries one approval, in role `troupe` or `director` | You, or troupe at the gate, through `cli`, with no `stage` |
 | `Run.ChangesDiscarded` | When a person discards a worktree run's changes, after its worktree was removed. Refused while a cue is open | You, through `cli`, with no `stage` |
 | `Run.ChangesRejected` | When a person rejects a run's open cue, after its worktree was removed. It holds the role the cue was for | You, through `cli`, with no `stage` |
-| `Run.ChangesApproved` | When a flow's step before its last is let through its gate, so its work goes on to the next step: by troupe, in the end's batch, or by a person's approve. It holds the role, and its lineage carries the approval | troupe, or you, through `cli`, with no `stage` |
+| `Run.ChangesApproved` | When a flow's step before its last is let through its gate, so its work goes on to the next step: by troupe, in the end's batch, or by a person's approve. It holds the role, and its lineage carries the approval. Marked `atEnd`, it's the flow's last actor step, with tool steps after it, approved to be kept when the flow ends: then its landing (a pass and cue, an acceptance or a rejection) or a whole discard still follows | troupe, or you, through `cli`, with no `stage` |
+| `Run.Paused` | When a tool's run pauses on its cue, such as `wait`'s due instant, with the recording machine's offset. At most one, before the end. `perform` stops here | troupe (`system`), through `cli` |
+| `Run.Resumed` | When a person carries a paused run on with `troupe resume`, in the same batch as the run's end. It holds whether it was cut short (`--now`), and its lineage carries the reason | You, through `cli` |
 
 All of a run's events share one change id, and every one names the run's performance in its lineage. `seq` is the
 runner's numbering, kept in the payload; it isn't the stream's version, which counts `Run.Started` too. Recording a
@@ -100,6 +102,7 @@ A run's state isn't recorded. It's worked out each time it's read:
 | State | When |
 |---|---|
 | `ended` | The run's end is recorded |
+| `waiting` | No end, and a pause is recorded: a tool's run waits for its cue, whatever its lease says |
 | `running` | No end yet, and its lease in this clone is held, by a `perform` that hasn't ended, or by one whose `perform.pid` can't be read |
 | `interrupted` | No end, and its lease in this clone is free, or still held by a `perform` whose `perform.pid` says it has ended: the `perform` that ran it stopped without recording an end (it was killed, or its end couldn't be written) |
 | `unfinished-elsewhere` | No end, and no lease in this clone: it was started in another clone, which this one can't see |
@@ -251,6 +254,9 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `performance.running` | `accept`, `discard` or `diff` named a performance (or `approve` or `reject` a flow) that a perform, or an approve carrying it on, is still driving, in a step or between two, or that another accept or discard is settling |
 | `performance.lock-held` | `accept`, `discard` or approve's carrying a flow on found the performance's lease still locked by a process that has ended: the OS hasn't released the lock yet, so try again |
 | `performance.elsewhere` | A command named a performance that another clone or worktree ran (only its home, where its step 1 ran, answers or settles it; nothing ends it from anywhere else, troupe#571), or, in its home, a flow holding progress recorded elsewhere (only `discard` and `diff` are let through) |
+| `performance.not-due` | `resume` named a performance whose pause isn't due yet, with no `--now` (its details name the instant) |
+| `performance.not-paused` | `resume` named a performance that isn't paused (its fix names what its state allows) |
+| `performance.waiting` | `accept` named a performance paused on a tool step's cue (resume or discard it) |
 | `performance.settled-whole` | `accept` or `discard` named a run of a performance of more than one step: a flow's work is settled whole, by naming the performance |
 | `performance.split` | `approve`, `reject` or `accept` named a split performance (branches that each carried it on were merged): troupe picks none of what they left, and only `diff` and a `discard` of everything they left are let through |
 | `performance.out-of-sequence` | A performance's end was recorded after it had already ended: a fault, never retried |

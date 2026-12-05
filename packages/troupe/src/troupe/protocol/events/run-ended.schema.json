@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/events/run-ended.schema.json",
   "title": "Run.Ended",
-  "description": "The payload of a run's last event (topic troupe.core.runs.aggregate:Run.Ended): the outcome the run host derived, with what the audit of the run's changes found, and whether recording failed part-way.",
+  "description": "The payload of a run's last event (topic troupe.core.runs.aggregate:Run.Ended): the outcome the run host derived, with what the audit of the run's changes found, and whether recording failed part-way. A tool's run ends with its output instead, or cancelled with none when its performance is discarded while it's paused.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -28,13 +28,11 @@
       "$ref": "../event-record.schema.json#/$defs/libraryTimestamp"
     },
     "outcome": {
-      "description": "How the run ended, as the run host derived it from what the runner reported, never from its exit code alone: the outcome, whether the runner exited, was killed or never started, the limits it ran under, and what the audit of its changes found.",
+      "description": "How the run ended, as the run host derived it from what the runner reported, never from its exit code alone: the outcome, whether the runner exited, was killed or never started, the limits it ran under, and what the audit of its changes found. A tool's run's outcome holds only the outcome, succeeded or cancelled: it has no ending.",
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "outcome",
-        "ending",
-        "limits"
+        "outcome"
       ],
       "properties": {
         "outcome": {
@@ -64,7 +62,8 @@
             "exited",
             "killed",
             "never-started"
-          ]
+          ],
+          "description": "Whether the runner exited, was killed or never started. Absent: the run is a tool's, which has no runner."
         },
         "transcript": {
           "description": "The transcript's artifact reference. Present exactly when the runner started.",
@@ -161,7 +160,33 @@
           "stderr",
           "audit"
         ]
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "ending"
+            ]
+          },
+          "then": {
+            "required": [
+              "limits"
+            ]
+          },
+          "else": {
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "succeeded",
+                  "cancelled"
+                ]
+              },
+              "error": false,
+              "limits": false
+            }
+          }
+        }
+      ]
     },
     "recording": {
       "description": "What wasn't recorded first, and why: the first run event, by its seq, or a notice troupe raised for the run, by its code. Absent: recording didn't fail.",
@@ -170,6 +195,16 @@
     "changes": {
       "description": "What a worktree run changed, captured when it ended. Present exactly when the run's workspace was a worktree.",
       "$ref": "#/$defs/changes"
+    },
+    "output": {
+      "description": "A tool's run's output: each output its tool declares, as a typed value. Present exactly when a tool's run succeeded.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "../tool/declaration.schema.json#/$defs/fieldName"
+      },
+      "additionalProperties": {
+        "$ref": "../value.schema.json#/$defs/value"
+      }
     }
   },
   "$defs": {
@@ -431,6 +466,78 @@
           }
         }
       ]
+    },
+    "toolOutcome": {
+      "title": "A tool's outcome",
+      "description": "A tool's run's outcome: succeeded, or cancelled when its performance was discarded while it was paused.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outcome"
+      ],
+      "properties": {
+        "outcome": {
+          "enum": [
+            "succeeded",
+            "cancelled"
+          ]
+        }
+      }
+    },
+    "toolSucceeded": {
+      "title": "A tool that succeeded",
+      "description": "A tool's run's outcome when it succeeded.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outcome"
+      ],
+      "properties": {
+        "outcome": {
+          "const": "succeeded"
+        }
+      }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/$defs/toolOutcome"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "recording": false,
+          "changes": false
+        }
+      },
+      "else": {
+        "properties": {
+          "output": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/$defs/toolSucceeded"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "output"
+        ]
+      },
+      "else": {
+        "properties": {
+          "output": false
+        }
+      }
+    }
+  ]
 }

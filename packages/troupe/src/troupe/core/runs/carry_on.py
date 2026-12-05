@@ -33,11 +33,12 @@ from troupe.core.runs.handling import (
     resolve_command,
 )
 from troupe.core.runs.perform import (
+    Ready,
     _BuiltOn,
     _drive,
     _earlier,
     _Prepared,
-    _ready,
+    _readied,
     _rehearsed,
     prepare,
     stopped_says,
@@ -45,7 +46,12 @@ from troupe.core.runs.perform import (
 from troupe.core.runs.performance import Performance
 from troupe.core.runs.plan import Performed, plan_steps
 from troupe.core.runs.projections import RunView
-from troupe.core.runs.queries import claim_performance, read_runs, summarise_performance
+from troupe.core.runs.queries import (
+    claim_performance,
+    landing_summary,
+    read_runs,
+    summarise_performance,
+)
 
 
 async def approve(
@@ -96,6 +102,24 @@ def _performance(store: EventStore, performance_id: str) -> Performance:
     return loaded
 
 
+async def remaining(
+    prepared: _Prepared, performance_id: str, after: int
+) -> tuple[str, list[Ready], str]:
+    """What carrying a flow on after step ``after`` runs, shared by approve and resume
+    (pause-and-resume D9): the flow's name, its remaining steps, each readied with config as at
+    the performance's start, so an edit made while the flow waited doesn't change what it runs,
+    and the performance's direction."""
+    store = prepared.store
+    performance = _performance(store, performance_id)
+    merged = await asyncio.to_thread(config_at, store, performance.config)
+    name = str(performance.performed["name"])
+    _, planned = plan_steps(merged, name)
+    rest = [_readied(prepared, planned_step, merged) for planned_step in planned[after:]]
+    artifacts = prepared.backends.artifact_store(prepared.session)
+    direction = (await asyncio.to_thread(artifacts.read, performance.direction)).decode("utf-8")
+    return name, rest, direction
+
+
 async def _carry_on(
     request: m.ApproveRequest,
     session: Session,
@@ -113,18 +137,11 @@ async def _carry_on(
     identity = gate._holder(store, role)
     prepared = await prepare(session, send, backends)
     store = prepared.store
-    performance = _performance(store, state.performance)
     artifacts = backends.artifact_store(session)
-    # Config as at the performance's start: every check over the remaining steps uses it, so an
-    # edit made while the flow waited doesn't change what it runs.
-    merged = await asyncio.to_thread(config_at, store, performance.config)
-    name = str(performance.performed["name"])
-    _, planned = plan_steps(merged, name)
-    rest = [_ready(prepared, planned_step, merged) for planned_step in planned[step:]]
+    name, rest, direction = await remaining(prepared, state.performance, step)
     workspace = view.workspace
     base = (str(workspace["base"]), str(workspace.get("prefix", "")))
     changes = view.changes() or {}
-    direction = (await asyncio.to_thread(artifacts.read, performance.direction)).decode("utf-8")
     own = await asyncio.to_thread(artifacts.read, changes["diff"])
     files = list(changed_files(own))
     if request.rehearse:
@@ -162,7 +179,7 @@ async def _carry_on(
         await asyncio.to_thread(_let_go_on, prepared, pinned, command)
         approved = await asyncio.to_thread(view_of, store, view.run_id)
         done = await asyncio.to_thread(_steps_so_far, prepared, view, step)
-        work = landing(changes, built=step > 1)
+        work = landing(changes, built=flow.built_on_earlier(view))
         summary = await _drive(
             prepared,
             rest,
@@ -176,12 +193,13 @@ async def _carry_on(
     performance_summary = await asyncio.to_thread(
         summarise_performance, store, state.performance, theatre
     )
+    landed = await asyncio.to_thread(landing_summary, store, state.performance, theatre, summary)
     return m.ApproveResult(
         run=view.run_id,
         files=files,
         rehearsed=False,
         notices=[],
-        carried_on=m.PerformResult(run=summary, performance=performance_summary),
+        carried_on=m.PerformResult(run=summary, performance=performance_summary, landing=landed),
     )
 
 
@@ -222,7 +240,7 @@ def _steps_so_far(prepared: _Prepared, view: RunView, through: int) -> list[Earl
             store,
             artifacts,
             int((other.started or {})["step"]),
-            str((other.started or {})["actor"]),
+            other.name,
             other,
         )
         for other in runs

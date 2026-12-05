@@ -1,0 +1,146 @@
+"""Tests for the tool contract, the registry and the wait tool (spec: tools)."""
+
+import json
+from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from troupe.core import schemas, tools
+from troupe.core.tools import cues, running
+from troupe_plugin_sdk import values
+
+WAIT_JSON = Path(tools.__file__).resolve().parent / "wait.json"
+SYDNEY = timezone(timedelta(hours=11))
+START = datetime(2026, 12, 5, 14, 22, 0, 400000, tzinfo=SYDNEY)
+
+
+# Requirement: The tool contract is a published schema
+
+
+def test_waits_declaration_validates_against_the_published_schema() -> None:
+    validator = schemas.validator(tools.DECLARATION_SCHEMA)
+    assert list(validator.iter_errors(json.loads(WAIT_JSON.read_text(encoding="utf-8")))) == []
+
+
+def test_the_schema_refuses_an_input_whose_type_is_boolean() -> None:
+    data = json.loads(WAIT_JSON.read_text(encoding="utf-8"))
+    data["inputs"]["for"]["value"] = {"type": "boolean"}
+    assert list(schemas.validator(tools.DECLARATION_SCHEMA).iter_errors(data))
+
+
+def test_reading_a_declaration_without_required_on_a_field_is_refused_naming_it() -> None:
+    data = json.loads(WAIT_JSON.read_text(encoding="utf-8"))
+    del data["inputs"]["for"]["required"]
+    with pytest.raises(ValueError, match=r"wait\.json: inputs/for: 'required' is a required"):
+        tools.read_declaration(data, where="wait.json")
+
+
+# Requirement: The built-in tools are declared in the contract's shape
+
+
+def test_wait_has_one_required_duration_input_four_outputs_and_pauses() -> None:
+    wait = tools.declaration("wait")
+    assert wait.pauses is True
+    assert list(wait.inputs) == ["for"]
+    assert wait.inputs["for"].required is True
+    assert wait.inputs["for"].value == values.Duration()
+    assert {name: type(field.value) for name, field in wait.outputs.items()} == {
+        "for": values.Duration,
+        "due": values.DateTime,
+        "resumed": values.DateTime,
+        "early": values.YesNo,
+    }
+
+
+# Requirement: There are four tool names
+
+
+def test_an_unknown_tool_is_refused_naming_the_four() -> None:
+    assert tools.problem("run") == "no tool named run; tools are wait, wait-until, ask, wait-for"
+
+
+@pytest.mark.parametrize("name", ["wait-until", "ask", "wait-for"])
+def test_a_named_tool_not_built_yet_is_refused_as_not_available_naming_wait(name: str) -> None:
+    assert tools.problem(name) == f"{name} isn't available yet: this troupe has wait"
+
+
+def test_wait_is_the_only_tool_available() -> None:
+    assert tools.available() == ("wait",)
+    assert tools.problem("wait") is None
+
+
+def test_asking_for_the_declaration_of_an_unavailable_tool_raises_its_problem() -> None:
+    with pytest.raises(ValueError, match="ask isn't available yet"):
+        tools.declaration("ask")
+
+
+# Requirement: wait waits for a duration
+
+
+def _for(seconds: int) -> dict[str, values.Value]:
+    return {"for": values.DurationValue(seconds)}
+
+
+def test_a_ten_minute_wait_pauses_until_its_start_plus_ten_minutes_in_the_local_offset() -> None:
+    started = running.start("wait", _for(600), START)
+    assert isinstance(started, cues.Pause)
+    assert started.cue.until == datetime(2026, 12, 5, 14, 32, tzinfo=SYDNEY)
+    assert started.cue.until.utcoffset() == START.astimezone().utcoffset()
+
+
+def test_a_thirty_day_wait_pauses_thirty_days() -> None:
+    started = running.start("wait", _for(30 * 86400), START)
+    assert isinstance(started, cues.Pause)
+    assert started.cue.until - START.replace(microsecond=0) == timedelta(days=30)
+
+
+@pytest.mark.parametrize("seconds", [3_000_000 * 86400, 999_999_999 * 86400 + 23 * 3600])
+def test_a_wait_past_the_calendars_end_is_due_at_its_last_day(seconds: int) -> None:
+    # The largest durations the form allows would overflow the calendar (#676 review): due at
+    # the last second of 30 December 9999, which still converts to every offset.
+    started = running.start("wait", _for(seconds), START)
+    assert isinstance(started, cues.Pause)
+    assert started.cue.until.replace(tzinfo=None) == datetime(9999, 12, 30, 23, 59, 59)
+    assert started.cue.until.astimezone(UTC).year == 9999
+    assert not started.cue.due(START)
+
+
+def test_a_wait_of_0s_is_done_at_once_with_its_output() -> None:
+    started = running.start("wait", _for(0), START)
+    assert isinstance(started, cues.Done)
+    assert running.output_data(started.output) == {
+        "for": {"type": "duration", "value": 0},
+        "due": values.DateTimeValue(START.astimezone().replace(microsecond=0)).to_data(),
+        "resumed": values.DateTimeValue(START.astimezone().replace(microsecond=0)).to_data(),
+        "early": {"type": "yes-no", "value": "no"},
+    }
+
+
+# Requirement: wait's output says when it was due and when it carried on
+
+
+def test_a_wait_cut_short_says_its_due_time_when_it_resumed_and_early_yes() -> None:
+    cue = cues.TimeCue(datetime(2026, 12, 5, 14, 32, tzinfo=SYDNEY))
+    at = datetime(2026, 12, 5, 3, 25, tzinfo=UTC)  # 14:25 in Sydney
+    output = running.resume("wait", _for(600), cue, at, early=True)
+    assert output["due"] == values.DateTimeValue(cue.until)
+    assert output["resumed"] == values.DateTimeValue(at)
+    assert output["early"] == values.YesNoValue("yes")
+
+
+def test_a_wait_resumed_with_now_once_due_is_not_early() -> None:
+    cue = cues.TimeCue(datetime(2026, 12, 5, 14, 32, tzinfo=SYDNEY))
+    output = running.resume("wait", _for(600), cue, cue.until + timedelta(minutes=1), early=True)
+    assert output["early"] == values.YesNoValue("no")
+
+
+def test_a_time_cue_reads_back_from_its_recorded_form() -> None:
+    cue = cues.TimeCue(datetime(2026, 12, 5, 14, 32, tzinfo=SYDNEY))
+    assert cue.to_data() == {"kind": "time", "until": "2026-12-05T14:32:00+11:00"}
+    assert cues.read_cue(cue.to_data()) == cue
+
+
+def test_a_cue_of_a_kind_this_troupe_doesnt_read_is_refused() -> None:
+    with pytest.raises(ValueError, match="'answer'"):
+        cues.read_cue({"kind": "answer"})

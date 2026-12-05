@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/events/run-started.schema.json",
   "title": "Run.Started",
-  "description": "The payload of a run's first event (topic troupe.core.runs.aggregate:Run.Started): who and what the run is, recorded before its workspace is made and its runner starts, once every check that can refuse it has passed. Field names are as recorded.",
+  "description": "The payload of a run's first event (topic troupe.core.runs.aggregate:Run.Started): who and what the run is, an actor's or a tool's, recorded before its workspace is made and its runner starts, once every check that can refuse it has passed. Field names are as recorded.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -10,14 +10,7 @@
     "timestamp",
     "originator_topic",
     "run_id",
-    "actor",
-    "runner_requested",
-    "stage",
-    "effect_check",
-    "direction",
     "config",
-    "workspace",
-    "on_context_full",
     "step"
   ],
   "properties": {
@@ -45,19 +38,23 @@
       "$ref": "../runner/jsonrpc.schema.json#/$defs/runId"
     },
     "actor": {
+      "description": "The actor the run is of. Absent: the run is a tool's.",
       "$ref": "../client/run.schema.json#/$defs/actorName"
     },
     "runner_requested": {
+      "description": "The runner the actor's config asked for. Absent: the run is a tool's.",
       "$ref": "../client/run.schema.json#/$defs/runnerName"
     },
     "stage": {
+      "description": "The stage's admission of the run. Absent: the run is a tool's.",
       "$ref": "../lineage.schema.json#/$defs/stage"
     },
     "effect_check": {
+      "description": "How the run's changes are audited against the actor's declared effects. Absent: the run is a tool's.",
       "$ref": "../client/run.schema.json#/$defs/effectCheck"
     },
     "direction": {
-      "description": "The artifact reference of the run's direction: what the actor was asked to do.",
+      "description": "The artifact reference of the run's direction: what the actor was asked to do. Absent: the run is a tool's.",
       "$ref": "../lineage.schema.json#/$defs/hash"
     },
     "config": {
@@ -69,11 +66,11 @@
       }
     },
     "workspace": {
-      "description": "Where the run works.",
+      "description": "Where the run works. Absent: the run is a tool's.",
       "$ref": "#/$defs/workspace"
     },
     "on_context_full": {
-      "description": "What the run does when its engine's context fills, as troupe resolved it when the run started, and where that came from: actor when the actor's onContextFull set it, policy when the compaction policy (all or none) decided it, default otherwise.",
+      "description": "What the run does when its engine's context fills, as troupe resolved it when the run started, and where that came from: actor when the actor's onContextFull set it, policy when the compaction policy (all or none) decided it, default otherwise. Absent: the run is a tool's.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -108,11 +105,12 @@
     "runtime": {
       "description": "The runtime the run talked to, as troupe resolved it when the run started, each value with its source: the model is always resolved, and a credential is named by its variable, never its value. Absent: the actor named no runtime.",
       "$ref": "../runtime.schema.json#/$defs/resolved"
+    },
+    "tool": {
+      "description": "A tool's run: the tool and its inputs, each a typed value. Absent: the run is an actor's.",
+      "$ref": "#/$defs/tool"
     }
   },
-  "if": {"properties": {"workspace": {"$ref": "#/$defs/worktreeWorkspace"}}},
-  "then": {"required": ["approvers"]},
-  "else": {"properties": {"approvers": false}},
   "$defs": {
     "commit": {
       "title": "Commit",
@@ -183,6 +181,81 @@
           "$ref": "../runner/jsonrpc.schema.json#/$defs/runId"
         }
       }
+    },
+    "tool": {
+      "title": "Tool",
+      "description": "The tool a run runs, and its inputs as typed values, by name.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "inputs"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "../tool/declaration.schema.json#/properties/name"
+        },
+        "inputs": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "../tool/declaration.schema.json#/$defs/fieldName"
+          },
+          "additionalProperties": {
+            "$ref": "../value.schema.json#/$defs/value"
+          }
+        }
+      }
     }
-  }
+  },
+  "oneOf": [
+    {
+      "title": "An actor's run",
+      "required": [
+        "actor",
+        "runner_requested",
+        "stage",
+        "effect_check",
+        "direction",
+        "workspace",
+        "on_context_full"
+      ],
+      "properties": {
+        "tool": false
+      },
+      "if": {
+        "properties": {
+          "workspace": {
+            "$ref": "#/$defs/worktreeWorkspace"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "approvers"
+        ]
+      },
+      "else": {
+        "properties": {
+          "approvers": false
+        }
+      }
+    },
+    {
+      "title": "A tool's run",
+      "required": [
+        "tool"
+      ],
+      "properties": {
+        "actor": false,
+        "runner_requested": false,
+        "stage": false,
+        "effect_check": false,
+        "direction": false,
+        "workspace": false,
+        "on_context_full": false,
+        "approvers": false,
+        "runtime": false
+      }
+    }
+  ]
 }

@@ -21,6 +21,10 @@ ACTOR_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
 RUNNER_NAME = ACTOR_NAME
 RUN_REF = re.compile(r"\A[0-9a-f]{8}[0-9a-f-]{0,28}\Z")
 THEATRE_PATH = re.compile(r"\A(?![/\\])(?![A-Za-z]:)(?!.*\\)(?!(.*/)?\.\.(/|\Z)).+\Z")
+INSTANT = re.compile(
+    r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}\Z"
+)
+"""An instant with seconds and its offset, as a typed datetime value records it."""
 TIME = re.compile(r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z\Z")
 SETTING = re.compile(r"\A[a-z][a-z0-9_]*\Z")
 STAGE_NAME = re.compile(r"\A[a-z][a-z0-9-]*\Z")
@@ -28,7 +32,7 @@ CODE = re.compile(r"\A[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+\Z")
 STATUS_LIMIT_MAX = 10000
 """The schema's upper bound on status's limit."""
 
-State = Literal["running", "ended", "interrupted", "unfinished-elsewhere"]
+State = Literal["running", "waiting", "ended", "interrupted", "unfinished-elsewhere"]
 PerformanceState = Literal[
     "running", "waiting", "ended", "interrupted", "unfinished-elsewhere", "split"
 ]
@@ -281,6 +285,8 @@ class ChangesData(Message):
     cue: CueData | None = json_field("cue", default=None)
     files: list[str] | None = json_field("files", default=None, min_items=1)
     """The files keeping them changed; None unless accepted."""
+    at_end: bool | None = json_field("atEnd", default=None)
+    """Approved to be kept when the flow ends (pause-and-resume D13); None otherwise."""
 
     def _check(self, where: str) -> None:
         if self.state in ("pending", "waiting") and (
@@ -300,6 +306,8 @@ class ChangesData(Message):
             raise fail(where, "settledAt is present exactly when the changes are settled")
         if settled and self.worktree is not None:
             raise fail(where, "settled changes have no worktree")
+        if self.at_end is not None and (self.at_end is not True or self.state != "approved"):
+            raise fail(where, "atEnd is true, and only on approved changes")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -369,6 +377,60 @@ class CostData(Message):
     kind: CostKind = json_field("kind")
 
 
+@dataclass(frozen=True)
+class ToolData(Message):
+    """A tool's run's tool and its inputs, each a typed value (pause-and-resume D4)."""
+
+    name: str = json_field("name", pattern=ACTOR_NAME)
+    inputs: dict[str, object] = json_field("inputs")
+
+    def _check(self, where: str) -> None:
+        check_typed_values(self.inputs, f"{where}.inputs")
+
+
+def check_typed_values(given: dict[str, object], where: str) -> None:
+    """Each of a tool's inputs or outputs: named as a field is, its value typed (value.schema.json;
+    tool/declaration.schema.json's fieldName). A refused value is never repeated."""
+    from troupe_plugin_sdk import values
+
+    for key, value in given.items():
+        if not ACTOR_NAME.match(key):
+            raise fail(
+                where, "each name is lowercase letters, digits and -, starting with a letter"
+            )
+        try:
+            values.read_value(value, field=key)
+        except values.ValueRefused:
+            raise fail(f"{where}.{key}", "must be a typed value") from None
+
+
+@dataclass(frozen=True)
+class TimeCueData(Message):
+    """A paused run's cue: due at an absolute instant, with its offset (pause-and-resume D6)."""
+
+    kind: Literal["time"] = json_field("kind")
+    until: str = json_field("until", pattern=INSTANT)
+
+
+@dataclass(frozen=True, kw_only=True)
+class ResumedData(Message):
+    """Who carried a paused run on, when, and whether early and why."""
+
+    by: ActorData = json_field("by")
+    at: str = json_field("at", pattern=TIME)
+    early: bool = json_field("early")
+    reason: str | None = json_field("reason", default=None, min_length=1)
+
+
+@dataclass(frozen=True, kw_only=True)
+class PauseData(Message):
+    """A tool's run's pause, with its resume once carried on (pause-and-resume D10)."""
+
+    cue: TimeCueData = json_field("cue")
+    paused_at: str = json_field("pausedAt", pattern=TIME)
+    resumed: ResumedData | None = json_field("resumed", default=None)
+
+
 @dataclass(frozen=True, kw_only=True)
 class RunSummary(Message):
     """A run as status, logs and perform report it. A field with nothing to say is left out; an
@@ -380,12 +442,14 @@ class RunSummary(Message):
     """The performance the run is a step of (spec: performances)."""
     step: int = json_field("step", minimum=1)
     """The run's step in its performance, counting from 1."""
-    actor: str = json_field("actor", pattern=ACTOR_NAME)
+    actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
+    """The actor; None for a tool's run, which names its ``tool`` instead."""
+    tool: ToolData | None = json_field("tool", default=None)
     started_by: ActorData = json_field("startedBy")
-    runner: RunnerData = json_field("runner")
-    stage: StageData = json_field("stage")
-    effect_check: EffectCheck = json_field("effectCheck")
-    workspace: Workspace = json_field("workspace")
+    runner: RunnerData | None = json_field("runner", default=None)
+    stage: StageData | None = json_field("stage", default=None)
+    effect_check: EffectCheck | None = json_field("effectCheck", default=None)
+    workspace: Workspace | None = json_field("workspace", default=None)
     state: State = json_field("state")
     outcome: OutcomeName | None = json_field("outcome", default=None)
     error: p.ErrorData | None = json_field("error", default=None)
@@ -407,8 +471,58 @@ class RunSummary(Message):
     gate: list[GateStepData] | None = json_field("gate", default=None, min_items=1)
     actor_now: str | None = json_field("actorNow", default=None, pattern=ACTOR_NAME)
     """The actor's name now, when it was renamed since the run (config-mv design D4)."""
+    pause: PauseData | None = json_field("pause", default=None)
+    output: dict[str, object] | None = json_field("output", default=None)
+
+    @property
+    def name(self) -> str:
+        """The run's actor, or its tool's name."""
+        return self.tool.name if self.tool is not None else str(self.actor)
+
+    def _check_tool(self, where: str) -> None:
+        """A tool's run has no runner, so nothing troupe takes from a runner (run.schema.json's
+        "A tool's run")."""
+        from_a_runner = {
+            "usage": self.usage,
+            "cost": self.cost,
+            "audit": self.audit,
+            "error": self.error,
+            "transcript": self.transcript,
+            "transcriptFormat": self.transcript_format,
+            "stderr": self.stderr,
+            "recording": self.recording,
+        }
+        for name, value in from_a_runner.items():
+            if value is not None:
+                raise fail(where, f"a tool's run has no {name}")
+        if self.output is not None:
+            check_typed_values(self.output, f"{where}.output")
+
+    def _check_form(self, where: str) -> None:
+        actors = {
+            "actor": self.actor,
+            "runner": self.runner,
+            "stage": self.stage,
+            "effectCheck": self.effect_check,
+            "workspace": self.workspace,
+        }
+        if self.tool is None:
+            for name, value in actors.items():
+                if value is None:
+                    raise fail(where, f"an actor's run has {name}")
+            if self.pause is not None or self.output is not None:
+                raise fail(where, "only a tool's run has a pause or an output")
+        else:
+            for name, value in {**actors, "actorNow": self.actor_now}.items():
+                if value is not None:
+                    raise fail(where, f"a tool's run has no {name}")
+        if self.state == "waiting" and (self.tool is None or self.pause is None):
+            raise fail(where, "only a paused tool's run is waiting")
 
     def _check(self, where: str) -> None:
+        self._check_form(where)
+        if self.tool is not None:
+            self._check_tool(where)
         ended = self.state == "ended"
         if ended != (self.outcome is not None) or ended != (self.ended_at is not None):
             raise fail(where, "outcome and endedAt are present exactly when state is ended")
@@ -503,8 +617,35 @@ class Started(Tagged):
     step: int = json_field("step", minimum=1)
     steps: int = json_field("steps", minimum=1)
     """How many steps the performance has, so each step is named k/n wherever it's followed."""
-    actor: str = json_field("actor", pattern=ACTOR_NAME)
+    actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
+    """The actor the step runs; None when it runs a tool."""
     worktree: str | None = json_field("worktree", default=None, pattern=THEATRE_PATH)
+    tool: str | None = json_field("tool", default=None, pattern=ACTOR_NAME)
+    """The tool the step runs; None when it runs an actor (pause-and-resume D10)."""
+
+    @property
+    def name(self) -> str:
+        """The step's actor, or its tool."""
+        return str(self.tool if self.tool is not None else self.actor)
+
+    def _check(self, where: str) -> None:
+        if (self.actor is None) == (self.tool is None):
+            raise fail(where, "a step's start names exactly one of actor and tool")
+        if self.tool is not None and self.worktree is not None:
+            raise fail(where, "a tool's step has no worktree")
+
+
+@dataclass(frozen=True)
+class Paused(Tagged):
+    """A tool's run paused on its cue: perform stops here (pause-and-resume D10)."""
+
+    TYPE: ClassVar[str | None] = "paused"
+    run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
+    performance_id: str = json_field("performanceId", pattern=p.RUN_ID_PATTERN)
+    step: int = json_field("step", minimum=1)
+    steps: int = json_field("steps", minimum=1)
+    tool: str = json_field("tool", pattern=ACTOR_NAME)
+    cue: TimeCueData = json_field("cue")
 
 
 @dataclass(frozen=True)
@@ -529,7 +670,7 @@ class NoticeUpdate(Tagged):
     notice: NoticeData = json_field("notice")
 
 
-PerformUpdate = PerformanceStarted | Started | LoggedEvent | NoticeUpdate
+PerformUpdate = PerformanceStarted | Started | Paused | LoggedEvent | NoticeUpdate
 LogsUpdate = LoggedEvent | LoggedNotice | NoticeUpdate | Started
 
 
@@ -629,15 +770,18 @@ class ResolvedRuntime(Message):
 class Rehearsal(Message):
     """What a perform would run, after every check it makes before starting the runner."""
 
-    actor: str = json_field("actor", pattern=ACTOR_NAME)
-    runner: str = json_field("runner", pattern=RUNNER_NAME)
-    stage: StageData = json_field("stage")
-    effect_check: EffectCheck = json_field("effectCheck")
-    effects: p.EffectsDeclaration = json_field("effects")
-    config: list[str] = json_field("config", min_items=1)
+    actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
+    """None for a tool's step, which names its ``tool`` instead."""
+    runner: str | None = json_field("runner", default=None, pattern=RUNNER_NAME)
+    stage: StageData | None = json_field("stage", default=None)
+    effect_check: EffectCheck | None = json_field("effectCheck", default=None)
+    effects: p.EffectsDeclaration | None = json_field("effects", default=None)
+    config: list[str] | None = json_field("config", default=None, min_items=1)
     character: TextSummary | None = json_field("character", default=None)
     direction: TextSummary | None = json_field("direction", default=None)
-    workspace: RehearsedWorkspace = json_field("workspace")
+    workspace: RehearsedWorkspace | None = json_field("workspace", default=None)
+    tool: ToolData | None = json_field("tool", default=None)
+    """A tool's step: its tool and inputs (pause-and-resume D10); None for an actor's."""
     runtime: ResolvedRuntime | None = json_field("runtime", default=None)
     approvers: ApproversData | None = json_field("approvers", default=None)
     """None for a run in the theatre, which has no gate."""
@@ -648,6 +792,24 @@ class Rehearsal(Message):
     steps in order"); None for an actor. The fields above are the first step's."""
 
     def _check(self, where: str) -> None:
+        actors = (
+            self.actor,
+            self.runner,
+            self.stage,
+            self.effect_check,
+            self.effects,
+            self.config,
+            self.workspace,
+        )
+        if self.tool is None and any(value is None for value in actors):
+            raise fail(
+                where,
+                "an actor's rehearsal has its actor, runner, stage, effects, "
+                "effectCheck, config and workspace",
+            )
+        extra = (self.character, self.direction, self.runtime, self.approvers)
+        if self.tool is not None and any(value is not None for value in (*actors, *extra)):
+            raise fail(where, "a tool's rehearsal has only its tool")
         if (self.flow is None) != (self.steps is None):
             raise fail(where, "flow and steps are present together")
         for step in self.steps or ():
@@ -662,11 +824,16 @@ class PerformResult(Message):
     run: RunSummary | None = json_field("run", default=None)
     performance: PerformanceSummary | None = json_field("performance", default=None)
     """The run's performance, as status summarises it; None for a rehearsal."""
+    landing: RunSummary | None = json_field("landing", default=None)
+    """The flow's landing step's run, when a tool step ended the flow after it: kept now, or
+    waiting at its gate (pause-and-resume D13); None otherwise."""
     rehearsal: Rehearsal | None = json_field("rehearsal", default=None)
 
     def _check(self, where: str) -> None:
         if (self.run is None) == (self.rehearsal is None):
             raise fail(where, "has exactly one of run and rehearsal")
+        if self.landing is not None and self.run is None:
+            raise fail(where, "landing comes only with run")
 
 
 @dataclass(frozen=True)
@@ -720,8 +887,26 @@ class OpenRun(Message):
 
 
 BranchPhase = Literal[
-    "in-step", "waiting", "gone-on", "pending-last", "ended-unsettled", "nothing-kept", "settled"
+    "in-step",
+    "waiting",
+    "gone-on",
+    "pending-last",
+    "ended-unsettled",
+    "nothing-kept",
+    "settled",
+    "paused",
+    "landing",
 ]
+
+
+@dataclass(frozen=True)
+class PerformanceCue(Message):
+    """What a performance paused on a tool's cue waits for (pause-and-resume D10)."""
+
+    step: int = json_field("step", minimum=1)
+    tool: str = json_field("tool", pattern=ACTOR_NAME)
+    kind: Literal["time"] = json_field("kind")
+    until: str = json_field("until", pattern=INSTANT)
 
 
 @dataclass(frozen=True)
@@ -756,8 +941,12 @@ class PerformanceSummary(Message):
     """The runs a split performance's branches left open; None unless its state is split."""
     lines: list[BranchLine] | None = json_field("lines", default=None)
     """Each branch of a split performance, as it alone reads; None unless its state is split."""
+    cue: PerformanceCue | None = json_field("cue", default=None)
+    """What it waits for when paused on a tool's cue; None otherwise."""
 
     def _check(self, where: str) -> None:
+        if self.cue is not None and self.state != "waiting":
+            raise fail(where, "cue is present only when the performance is waiting")
         if self.state == "ended" and self.outcome is None:
             raise fail(where, "an ended performance has its outcome")
         if self.state not in ("ended", "split") and self.outcome is not None:
@@ -793,238 +982,6 @@ class LogsResult(Message):
     steps: list[RunSummary] | None = json_field("steps", default=None, min_items=2)
     """Every step's run, in order, when a performance of more than one step was named: ``log``
     then holds every step's entries, and ``run`` is its last step's."""
-
-
-# Config (spec: config, config-files; config-model design D10).
-
-ULID = re.compile(r"\A[0-9A-HJKMNP-TV-Z]{26}\Z")
-HASH = re.compile(r"\Asha256:[0-9a-f]{64}\Z")
-
-
-def _check_path(path: list[str], where: str) -> None:
-    if not path:
-        raise fail(where, "must name at least one key")
-    for index, key in enumerate(path):
-        if not key:
-            raise fail(f"{where}[{index}]", "must not be empty")
-
-
-@dataclass(frozen=True)
-class ConfigOperation(Message):
-    """Set the value or group at ``path``, unset it, or rename to it the actor, runtime or flow
-    at ``renamedFrom``: exactly one of ``value``, ``unset`` and ``renamedFrom``."""
-
-    path: list[str] = json_field("path", min_items=1)
-    value: object | None = json_field("value", default=None)
-    unset: bool | None = json_field("unset", default=None)
-    renamed_from: list[str] | None = json_field("renamedFrom", default=None, min_items=1)
-
-    def _check(self, where: str) -> None:
-        _check_path(self.path, f"{where}.path")
-        if self.renamed_from is not None:
-            _check_path(self.renamed_from, f"{where}.renamedFrom")
-        if self.unset is False:
-            raise fail(f"{where}.unset", "must be true: to set a value, give value instead")
-        given = [self.value is not None, self.unset is not None, self.renamed_from is not None]
-        if sum(given) != 1:
-            raise fail(where, "give exactly one of value, unset and renamedFrom")
-
-
-@dataclass(frozen=True)
-class ConfigSetRequest(Message):
-    operations: list[ConfigOperation] = json_field("operations", min_items=1)
-    reason: str | None = json_field("reason", default=None, min_length=1)
-    rehearse: bool | None = json_field("rehearse", default=None)
-
-
-@dataclass(frozen=True)
-class FileAction(Message):
-    path: str = json_field("path", pattern=THEATRE_PATH)
-    action: Literal["write", "remove", "finish", "discard"] = json_field("action")
-    reason: str = json_field("reason", min_length=1)
-    kept: str | None = json_field("kept", default=None, pattern=HASH)
-    resolve: bool | None = json_field("resolve", default=None)
-
-
-@dataclass(frozen=True)
-class ConfigSetResult(Message):
-    entries: list[dict[str, object]] = json_field("entries")
-    files: list[FileAction] = json_field("files")
-    notices: list[NoticeData] = json_field("notices")
-    change: str | None = json_field("change", default=None, pattern=ULID)
-
-
-@dataclass(frozen=True)
-class ConfigGetRequest(Message):
-    path: list[str] | None = json_field("path", default=None, min_items=1)
-    resolved: bool | None = json_field("resolved", default=None)
-
-    def _check(self, where: str) -> None:
-        if self.path is not None:
-            _check_path(self.path, f"{where}.path")
-
-
-@dataclass(frozen=True)
-class ConflictingChange(Message):
-    change: str = json_field("change", pattern=ULID)
-    actor: ActorData = json_field("actor")
-    at: str = json_field("at", pattern=TIME)
-    entries: list[dict[str, object]] = json_field("entries")
-
-
-@dataclass(frozen=True)
-class ConflictData(Message):
-    paths: list[list[str]] = json_field("paths", min_items=1)
-    changes: list[ConflictingChange] = json_field("changes", min_items=2)
-    rule: str | None = json_field("rule", default=None, min_length=1)
-
-
-@dataclass(frozen=True)
-class ConfigGetResult(Message):
-    conflicts: list[ConflictData] = json_field("conflicts")
-    heads: list[str] = json_field("heads")
-    notices: list[NoticeData] = json_field("notices")
-    value: object | None = json_field("value", default=None)
-    runtimes: dict[str, ResolvedRuntime] | None = json_field("runtimes", default=None)
-
-
-@dataclass(frozen=True)
-class SyncRequest(Message):
-    force: bool | None = json_field("force", default=None)
-    rehearse: bool | None = json_field("rehearse", default=None)
-
-
-@dataclass(frozen=True)
-class HandEdit(Message):
-    """One config file's hand edit the sweep recorded, or in a rehearsal would record."""
-
-    path: str = json_field("path", pattern=THEATRE_PATH)
-    entries: list[dict[str, object]] = json_field("entries", min_items=1)
-    change: str | None = json_field("change", default=None, pattern=ULID)
-
-
-@dataclass(frozen=True)
-class SyncResult(Message):
-    edits: list[HandEdit] = json_field("edits")
-    files: list[FileAction] = json_field("files")
-    notices: list[NoticeData] = json_field("notices")
-
-
-# Abandoned edits: drop or keep (abandoned-edits design D6).
-
-
-@dataclass(frozen=True)
-class ConfigDropRequest(Message):
-    change: str = json_field("change", pattern=ULID)
-    rehearse: bool | None = json_field("rehearse", default=None)
-
-
-@dataclass(frozen=True)
-class ConfigDropResult(Message):
-    change: str = json_field("change", pattern=ULID)
-    changes: list[str] = json_field("changes", min_items=2)
-    segments: list[str] = json_field("segments", min_items=1)
-    rehearsed: bool = json_field("rehearsed")
-    notices: list[NoticeData] = json_field("notices")
-
-
-@dataclass(frozen=True)
-class ConfigKeepRequest(Message):
-    change: str = json_field("change", pattern=ULID)
-    rehearse: bool | None = json_field("rehearse", default=None)
-
-
-@dataclass(frozen=True)
-class ConfigKeepResult(Message):
-    change: str = json_field("change", pattern=ULID)
-    rehearsed: bool = json_field("rehearsed")
-    notices: list[NoticeData] = json_field("notices")
-
-
-# Making a theatre: init (init-and-audition design D1, D8).
-
-ACTOR_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
-
-
-@dataclass(frozen=True)
-class InitAudition(Message):
-    runner: str | None = json_field("runner", default=None, pattern=ACTOR_NAME)
-
-
-@dataclass(frozen=True)
-class InitRequest(Message):
-    audition: InitAudition | None = json_field("audition", default=None)
-    rehearse: bool | None = json_field("rehearse", default=None)
-
-
-@dataclass(frozen=True)
-class InitActor(Message):
-    name: str = json_field("name", pattern=ACTOR_NAME)
-    runner: str = json_field("runner", pattern=ACTOR_NAME)
-
-
-@dataclass(frozen=True)
-class InitFlowStep(Message):
-    """One step of the example flow: its actor, and the approvers its gate tries, in order."""
-
-    actor: str = json_field("actor", pattern=ACTOR_NAME)
-    approvers: list[str] = json_field("approvers", min_items=1)
-
-
-@dataclass(frozen=True)
-class InitFlow(Message):
-    """The example flow an audition defined: its name and its steps, in order."""
-
-    name: str = json_field("name", pattern=ACTOR_NAME)
-    steps: list[InitFlowStep] = json_field("steps", min_items=1)
-
-
-@dataclass(frozen=True)
-class CommitStep(Tagged):
-    """Commit these theatre-relative paths, since a run works from the latest commit."""
-
-    TYPE: ClassVar[str | None] = "commit"
-    paths: list[str] = json_field("paths", min_items=1)
-
-
-@dataclass(frozen=True)
-class AllowLocalStageStep(Tagged):
-    """Set this policy variable to this value, so the local stage may run the actor."""
-
-    TYPE: ClassVar[str | None] = "allow-local-stage"
-    variable: str = json_field("variable", min_length=1)
-    value: str = json_field("value", min_length=1)
-
-
-@dataclass(frozen=True)
-class PerformStep(Tagged):
-    """Perform the example flow (or actor), by its name, with this direction."""
-
-    TYPE: ClassVar[str | None] = "perform"
-    name: str = json_field("name", pattern=ACTOR_NAME)
-    runner: str = json_field("runner", pattern=ACTOR_NAME)
-    direction: str = json_field("direction", min_length=1)
-    extra: str | None = json_field("extra", min_length=1, default=None)
-    """The troupe-run extra the runner comes with. None: it's in the base install."""
-
-
-InitStep = CommitStep | AllowLocalStageStep | PerformStep
-
-
-@dataclass(frozen=True)
-class InitResult(Message):
-    rehearsed: bool = json_field("rehearsed")
-    files: list[FileAction] = json_field("files")
-    entries: list[dict[str, object]] = json_field("entries")
-    steps: list[InitStep] = json_field("steps")
-    notices: list[NoticeData] = json_field("notices")
-    actors: list[InitActor] | None = json_field("actors", default=None, min_items=1)
-    """The actors an audition defined, in its flow's order; None without an audition."""
-    flow: InitFlow | None = json_field("flow", default=None)
-    change: str | None = json_field("change", default=None, pattern=ULID)
-
-
-ConfigUpdate = NoticeUpdate
 
 
 def parse_update(kind: object, data: object) -> Message:
@@ -1075,6 +1032,20 @@ class ApproveRequest(Message):
 
 
 @dataclass(frozen=True)
+class ResumeRequest(Message):
+    """Carry on a performance paused on a tool's cue (spec: pauses)."""
+
+    run: str = json_field("run", pattern=RUN_REF)
+    now: bool | None = json_field("now", default=None)
+    reason: str | None = json_field("reason", default=None, min_length=1)
+    rehearse: bool | None = json_field("rehearse", default=None)
+
+    def _check(self, where: str) -> None:
+        if self.now and self.reason is None:
+            raise fail(where, "now needs a reason")
+
+
+@dataclass(frozen=True)
 class RejectRequest(Message):
     """Answer a run's open cue by removing its worktree (spec: gates)."""
 
@@ -1098,6 +1069,15 @@ class ApproveResult(AcceptResult):
 
     carried_on: PerformResult | None = json_field("carriedOn", default=None)
     """The rest of the flow, as perform returns it; None when approving kept the work."""
+
+
+@dataclass(frozen=True)
+class ResumeResult(Message):
+    """The performance carried on: perform's result for its remaining steps (spec: pauses)."""
+
+    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
+    rehearsed: bool = json_field("rehearsed")
+    carried_on: PerformResult = json_field("carriedOn")
 
 
 @dataclass(frozen=True)
@@ -1178,6 +1158,8 @@ def lines_said(lines: Sequence[tuple[str, int, str | None]]) -> str:
             "pending-last": f"step {step}'s work pending",
             "ended-unsettled": f"{outcome} at step {step}, its work left",
             "nothing-kept": "completed with nothing to keep",
+            "paused": f"step {step} paused",
+            "landing": f"its work waiting to land after step {step}",
         }.get(phase, outcome or "settled")
 
     counted: dict[str, int] = {}
@@ -1185,3 +1167,7 @@ def lines_said(lines: Sequence[tuple[str, int, str | None]]) -> str:
         said = one(phase, step, outcome)
         counted[said] = counted.get(said, 0) + 1
     return "; ".join(f"{said} on {_count(n)}" for said, n in counted.items())
+
+
+# Config and init's messages, in a module of their own, read here as every other message is.
+from troupe.core.client.config_messages import *  # noqa: E402, F403

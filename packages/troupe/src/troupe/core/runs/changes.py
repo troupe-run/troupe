@@ -89,21 +89,28 @@ def settle_lock(theatre: Path, run_id: str) -> Path:
 
 
 def conflict(view: RunView, changes: dict[str, Any], failing: list[str]) -> TroupeError:
+    worktree = _worktree_of(view, changes)
     return TroupeError(
         "run.changes-conflict",
         problem=f"Run {view.run_id}'s diff doesn't apply cleanly to your working "
         f"tree: {', '.join(failing)} changed since the run started. Nothing was changed.",
         fix=f"See the diff with troupe diff {view.run_id[:8]}, and the run's files in "
-        f"{changes['worktree']}. To merge by hand: troupe diff {view.run_id[:8]} | "
+        f"{worktree}. To merge by hand: troupe diff {view.run_id[:8]} | "
         "git apply --3way",
-        path=changes["worktree"],
+        path=worktree,
         details={
             "run": view.run_id,
             "diff": landing_of(view, changes),
             "files": list(failing),
-            "worktree": changes["worktree"],
+            "worktree": worktree,
         },
     )
+
+
+def _worktree_of(view: RunView, changes: dict[str, Any]) -> str:
+    """The run's worktree: its changes name it while they're open; a run approved to be kept at
+    the flow's end keeps it too, though its changes read approved (pause-and-resume D13)."""
+    return str(changes.get("worktree") or view.workspace["path"])
 
 
 def conflict_error(
@@ -119,7 +126,7 @@ def conflict_error(
         error.code,
         problem=error.problem,
         fix=f"See the flow's work so far with troupe diff {short}, and the step's files in "
-        f"{changes['worktree']}. To merge by hand: troupe diff {short} | git apply --3way",
+        f"{_worktree_of(view, changes)}. To merge by hand: troupe diff {short} | git apply --3way",
         path=error.path,
         details=dict(error.details),
     )

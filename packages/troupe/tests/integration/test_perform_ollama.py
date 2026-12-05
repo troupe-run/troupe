@@ -39,6 +39,7 @@ def test_an_ollama_actor_succeeds_records_the_runner_and_the_engine_and_writes_i
             )
         ).run
     assert run.outcome == "succeeded"
+    assert run.runner is not None
     assert run.runner.reported is not None
     assert run.runner.reported.name == "ollama"
     reported = [
