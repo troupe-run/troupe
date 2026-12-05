@@ -506,9 +506,10 @@ def refuse(plan_: Plan) -> None:
             "config.file-not-troupes",
             problem=f"{listed}: git merged it from versions troupe wrote, so troupe can write it "
             "again from the merged config, but only when you ask, in case you're resolving it.",
-            fix="Run troupe sync to write it from the merged config (or, if config has a "
-            "conflict, the troupe config set that resolves it). troupe keeps a copy of what it "
-            "holds now. Then git add it and commit the merge.",
+            # Only when config has no conflict: with one, every file git merged may be rewritten,
+            # so troupe sync, the one command named, is allowed here (config-decider design D8).
+            fix="Run troupe sync to write it from the merged config. troupe keeps a copy of what "
+            "it holds now. Then git add it and commit the merge.",
             path=f"{THEATRE_DIR}/{merged[0].path}",
             details={"paths": [f"{THEATRE_DIR}/{a.path}" for a in merged]},
         )
@@ -808,6 +809,13 @@ def execute(
             remove(troupe_dir, action.path)
     _record_written(troupe_dir, written)
     return kept
+
+
+def still(troupe_dir: Path, plan_: Plan, expect: Mapping[str, bytes | None]) -> None:
+    """Refuse with config.file-changing when a file ``plan_`` would replace or remove no longer
+    holds what the sweep read: checked before the change is recorded (config-decider design D5)."""
+    for action in plan_.changes:
+        _still(troupe_dir, staged_target(action.path) or action.path, expect)
 
 
 def _still(troupe_dir: Path, path: str, expect: Mapping[str, bytes | None]) -> None:

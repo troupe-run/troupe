@@ -7,11 +7,12 @@ from typing import Any
 
 import pytest
 
+from configrecording import record_change
 from configtesting import TESTER
 from storetesting import files_service, segments
 from troupe.core.config.changes import change, leaves
 from troupe.core.config.projection import file_hash, render
-from troupe.core.config.stream import read, record, record_with_edits
+from troupe.core.config.stream import read
 from troupe.core.config.sweep import remember_present, sweep
 from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore
@@ -25,17 +26,12 @@ def _theatre(tmp_path: Path, config: dict[str, Any]) -> tuple[EventStore, Path]:
     """A theatre whose config is ``config``, recorded as one change, with its files written."""
     (tmp_path / ".troupe").mkdir()
     service = files_service(tmp_path)
-    merged = read(service)
     operations = [
         ((kind, name), group) for kind, groups in config.items() for name, group in groups.items()
     ]
-    entries = change(merged.config, operations)
     files = render(config)
-    record(
-        service.command(via="cli"),
-        merged,
-        entries,
-        [{"path": p, "hash": file_hash(d)} for p, d in files.items()],
+    record_change(
+        service, operations, files=[{"path": p, "hash": file_hash(d)} for p, d in files.items()]
     )
     troupe_dir = tmp_path / ".troupe"
     for path, data in files.items():
@@ -182,14 +178,11 @@ def test_a_deleted_runtime_file_removes_the_runtime(tmp_path: Path) -> None:
 def test_an_older_version_troupe_wrote_is_read_as_an_edit(tmp_path: Path) -> None:
     service, troupe_dir = _theatre(tmp_path, {"actors": {"tester": TESTER}})
     older = _yaml(troupe_dir).read_bytes()
-    current = read(service)
-    entries = change(current.config, [(("actors", "tester", "workspace"), "theatre")])
     newer = render({"actors": {"tester": {**TESTER, "workspace": "theatre"}}})["actors/tester.yaml"]
-    record(
-        service.command(via="cli"),
-        current,
-        entries,
-        [{"path": "actors/tester.yaml", "hash": file_hash(newer)}],
+    record_change(
+        service,
+        [(("actors", "tester", "workspace"), "theatre")],
+        files=[{"path": "actors/tester.yaml", "hash": file_hash(newer)}],
     )
     _yaml(troupe_dir).write_bytes(older)  # git restore, back to a version troupe wrote
     [edit] = _sweep(service, troupe_dir).edits
@@ -211,12 +204,10 @@ def test_a_clean_merge_still_as_git_made_it_isnt_read(tmp_path: Path) -> None:
     theirs = render({"actors": {"tester": {**TESTER, "workspace": "worktree"}}})[
         "actors/tester.yaml"
     ]
-    current = read(service)
-    record(
-        service.command(via="cli"),
-        current,
-        change(current.config, [(("actors", "tester", "workspace"), "worktree")]),
-        [{"path": "actors/tester.yaml", "hash": file_hash(theirs)}],
+    record_change(
+        service,
+        [(("actors", "tester", "workspace"), "worktree")],
+        files=[{"path": "actors/tester.yaml", "hash": file_hash(theirs)}],
     )
     gitmade = ours + b"workspace: theatre\n"
     _yaml(troupe_dir).write_bytes(gitmade)
@@ -276,13 +267,11 @@ def test_an_unknown_file_is_refused_before_anything_is_read(tmp_path: Path) -> N
 
 def test_a_staged_write_a_change_vouches_for_isnt_read(tmp_path: Path) -> None:
     service, troupe_dir = _theatre(tmp_path, {"actors": {"tester": TESTER}})
-    current = read(service)
     newer = render({"actors": {"tester": {**TESTER, "workspace": "theatre"}}})["actors/tester.yaml"]
-    record(
-        service.command(via="cli"),
-        current,
-        change(current.config, [(("actors", "tester", "workspace"), "theatre")]),
-        [{"path": "actors/tester.yaml", "hash": file_hash(newer)}],
+    record_change(
+        service,
+        [(("actors", "tester", "workspace"), "theatre")],
+        files=[{"path": "actors/tester.yaml", "hash": file_hash(newer)}],
     )
     (troupe_dir / "actors" / ".tester.yaml.troupe~").write_bytes(newer)  # a crash before the move
     assert _sweep(service, troupe_dir).edits == ()
@@ -304,7 +293,7 @@ def test_each_edited_file_is_its_own_change_by_the_unknown_author(tmp_path: Path
     _yaml(troupe_dir).write_bytes(_yaml(troupe_dir).read_bytes() + b"workspace: theatre\n")
     (troupe_dir / "actors" / "reviewer.md").write_bytes(b"New.")
     swept = _sweep(service, troupe_dir)
-    record_with_edits(service, read(service), swept.edits)
+    record_change(service, sweep=swept)
     first, second = (line["state"] for line in _lines(tmp_path)[-2:])
     assert first["lineage"]["actor"] == {"kind": "unknown"}
     assert first["lineage"]["via"] == "file"
@@ -333,7 +322,10 @@ def test_the_sweeps_change_id_differs_from_the_commands(tmp_path: Path) -> None:
 
     swept_config = apply(current.config, swept.entries)
     own = change(swept_config, [(("actors", "tester", "expect"), ["out/hello.txt", "out/b.txt"])])
-    record_with_edits(service, current, swept.edits, (service.command(via="cli"), own, []))
+    record_change(
+        service, [(("actors", "tester", "expect"), ["out/hello.txt", "out/b.txt"])], sweep=swept
+    )
+    assert own
     edit, person = (line["state"]["lineage"] for line in _lines(tmp_path)[-2:])
     assert edit["actor"] == {"kind": "unknown"}
     assert person["actor"]["kind"] == "human"
@@ -346,7 +338,7 @@ def test_with_the_author_named_in_the_environment_the_hand_edit_is_still_unknown
     service, troupe_dir = _theatre(tmp_path, {"actors": {"tester": TESTER}})
     assert isinstance(service.identify(), Identity)  # the environment names a person
     _yaml(troupe_dir).write_bytes(_yaml(troupe_dir).read_bytes() + b"workspace: theatre\n")
-    record_with_edits(service, read(service), _sweep(service, troupe_dir).edits)
+    record_change(service, sweep=_sweep(service, troupe_dir))
     assert _lines(tmp_path)[-1]["state"]["lineage"]["actor"] == {"kind": "unknown"}
 
 
@@ -355,7 +347,7 @@ def test_after_recording_the_next_sweep_finds_nothing(tmp_path: Path) -> None:
     _yaml(troupe_dir).write_text(
         "# mine\n" + _yaml(troupe_dir).read_text() + "workspace: theatre\n"
     )
-    record_with_edits(service, read(service), _sweep(service, troupe_dir).edits)
+    record_change(service, sweep=_sweep(service, troupe_dir))
     assert _sweep(service, troupe_dir).edits == ()
 
 

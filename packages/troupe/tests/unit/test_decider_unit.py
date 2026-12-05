@@ -273,3 +273,134 @@ def test_effects_never_run_when_the_record_couldnt_go_through() -> None:
             ready=ready,
         )
     assert done == []
+
+
+def test_a_guarded_command_is_read_and_decided_once_inside_its_guard() -> None:
+    # Config's files can only be read under their lock: the guard is taken before the first read,
+    # and with no claim or lock the decision made inside it is the one acted on (design D3).
+    box = Box()
+    ran: list[str] = []
+
+    @contextlib.contextmanager
+    def guard() -> Iterator[None]:
+        box.log.append("guard taken")
+        yield
+        box.log.append("guard let go")
+
+    handler: Handler[str, str, str] = Handler(
+        read=box.read,
+        decide=decide,
+        execute=lambda s, d: logged(ran, "ran", "done"),
+        guard=guard,
+    )
+    assert handler.handle() == "done"
+    assert box.log == ["guard taken", "read open", "guard let go"]
+    assert ran == ["ran"]
+
+
+def test_a_guarded_rehearsal_is_decided_inside_the_guard_and_runs_nothing() -> None:
+    box = Box()
+    ran: list[str] = []
+
+    @contextlib.contextmanager
+    def guard() -> Iterator[None]:
+        box.log.append("guard taken")
+        yield
+
+    handler: Handler[str, str, str] = Handler(
+        read=box.read, decide=decide, execute=lambda s, d: logged(ran, "ran", "done"), guard=guard
+    )
+    assert handler.handle(rehearse=lambda s, d: "rehearsed") == "rehearsed"
+    assert box.log == ["guard taken", "read open"]
+    assert ran == []
+
+
+def test_a_guarded_command_refused_inside_its_guard_runs_nothing() -> None:
+    box = Box(state="settled")
+    ran: list[str] = []
+    handler: Handler[str, str, str] = Handler(
+        read=box.read,
+        decide=decide,
+        execute=lambda s, d: logged(ran, "ran", "done"),
+        guard=contextlib.nullcontext,
+    )
+    with pytest.raises(TroupeError) as refused:
+        handler.handle()
+    assert refused.value.code == "run.changes-settled"
+    assert ran == []
+
+
+def test_a_guarded_command_with_a_lock_is_still_decided_again_inside_it() -> None:
+    box = Box()
+
+    @contextlib.contextmanager
+    def lock(state: str, decided: Allowed) -> Iterator[None]:
+        box.state = "settled"
+        yield
+
+    handler: Handler[str, str, str] = Handler(
+        read=box.read,
+        decide=decide,
+        execute=lambda s, d: "done",
+        lock=lock,
+        guard=contextlib.nullcontext,
+    )
+    with pytest.raises(TroupeError):
+        handler.handle()
+    assert box.log == ["read open", "read settled"]
+
+
+def test_an_unguarded_command_is_read_twice() -> None:
+    box = Box()
+    handler: Handler[str, str, str] = Handler(
+        read=box.read, decide=decide, execute=lambda s, d: "done"
+    )
+    assert handler.handle() == "done"
+    assert box.log == ["read open", "read open"]
+
+
+def test_a_guarded_command_carries_on_with_its_decision_and_result_inside_its_guard() -> None:
+    box = Box()
+    carried: list[tuple[str, Allowed, str]] = []
+    then = Allowed(then=Continue("carry-on"))
+
+    @contextlib.contextmanager
+    def guard() -> Iterator[None]:
+        box.log.append("guard taken")
+        yield
+        box.log.append("guard let go")
+
+    def carry_on(state: str, decided: Allowed, result: str) -> str:
+        carried.append((state, decided, result))
+        box.log.append("carried on")
+        return "carried"
+
+    handler: Handler[str, str, str] = Handler(
+        read=box.read,
+        decide=lambda state: then,
+        execute=lambda s, d: "done",
+        carry_on=carry_on,
+        guard=guard,
+    )
+    assert handler.handle() == "carried"
+    assert carried == [("open", then, "done")]
+    assert box.log == ["guard taken", "read open", "carried on", "guard let go"]
+
+
+def test_a_guarded_rehearsal_or_a_decision_with_nothing_to_carry_on_doesnt_carry_on() -> None:
+    def carry_on(state: str, decided: Allowed, result: str) -> str:
+        raise AssertionError("carried on")
+
+    def handler(decision: Allowed, carry: Any = carry_on) -> Handler[str, str, str]:  # noqa: ANN401
+        return Handler(
+            read=Box().read,
+            decide=lambda state: decision,
+            execute=lambda s, d: "done",
+            carry_on=carry,
+            guard=contextlib.nullcontext,
+        )
+
+    then = Allowed(then=Continue("carry-on"))
+    assert handler(then).handle(rehearse=lambda s, d: "rehearsed") == "rehearsed"
+    assert handler(Allowed()).handle() == "done"
+    assert handler(then, None).handle() == "done"

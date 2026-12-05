@@ -24,15 +24,17 @@ from typing import Any, Literal, Protocol
 from uuid import UUID
 
 from troupe.core.errors import TroupeError
+from troupe.core.events.lineage import Source
 
 Phase = Literal["before", "at-record", "after"]
 """When an effect runs: ``before`` anything is recorded (a failure refuses the command and records
 nothing), ``at-record`` (under the lock, just before the record), or ``after`` the record (a
 failure becomes a notice)."""
 
-LineageRole = Literal["command", "troupe", "agent"]
+LineageRole = Literal["command", "troupe", "agent", "file"]
 """Whose lineage an event is recorded with: the command's (a person's, or the CLI's), troupe's own
-turn's, or the actor's runtime's."""
+turn's, the actor's runtime's, or a file's unknown author (a hand edit the sweep read, recorded in
+the same batch as the command's own change; config-decider design D2)."""
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,8 @@ class Emit:
     arguments: Mapping[str, Any] = field(default_factory=dict)
     lineage: LineageRole = "command"
     approved_as: str | None = None
+    source: Source | None = None
+    """The file this event was read from, recorded in its lineage: a hand edit's."""
 
 
 @dataclass(frozen=True)
@@ -154,16 +158,32 @@ class Handler[State, Local, Result]:
     pin: Callable[[State, Allowed], Callable[[State], Decision]] | None = None
     """How the decision inside the locks is made for the same target as the first: given the
     first decision, the decide to use again (#553 review r1, R1-1). By default, ``decide``."""
+    guard: Callable[[], AbstractContextManager[None]] | None = None
+    """Held around the whole command, its first read included, for a boundary that can only be
+    read under its lock: config's files, which the sweep reads while another command may be
+    writing them (config-decider design D3). With no claim or lock as well, the command is decided
+    once, inside it: that decision is already made holding its lock."""
 
     def handle(self, *, rehearse: Callable[[State, Allowed], Result] | None = None) -> Result:
         """Decide and run the command: refused before anything changes, decided again inside
         its claim and lock, so a race gives a refusal from the same table. With ``rehearse``,
         the decision inside the locks goes to it instead of ``execute``."""
+        if self.guard is None:
+            return self._handle(rehearse)
+        with self.guard():
+            return self._handle(rehearse)
+
+    def _handle(self, rehearse: Callable[[State, Allowed], Result] | None) -> Result:
         state, local = self.read()
         run_checks(self.checks, state, local, held=False)
         decided = refuse_unless_allowed(self.decide(state))
         for check in self.after_decide:
             check(state, decided)
+        if self.guard is not None and self.claim is None and self.lock is None:
+            result = (rehearse or self.execute)(state, decided)
+            if rehearse is None and decided.then is not None and self.carry_on is not None:
+                return self.carry_on(state, decided, result)
+            return result
         again = self.pin(state, decided) if self.pin is not None else self.decide
         with self._held(self.claim, state, decided):
             with self._held(self.lock, state, decided):
