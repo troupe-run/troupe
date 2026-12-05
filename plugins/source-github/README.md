@@ -32,11 +32,11 @@ host is `source.repo-unknown`.
 
 One GraphQL query per check, sent to the endpoint with `/graphql` added (for GitHub Enterprise's
 `https://<host>/api/v3`, `https://<host>/api/graphql`). The credential, from `TROUPE_SOURCE_CREDENTIAL`, goes only
-there, as a bearer token. GitHub's GraphQL API needs one even for a public repository. No redirect is followed. A
-proxy the environment names (`HTTPS_PROXY`, `NO_PROXY` and the rest) is used, except for an endpoint on this machine
-(`localhost`, `127.0.0.1` or `[::1]`), which is reached directly. HTTP 401 is `source.credential-refused`, a repository or pull
-request GitHub can't find is `source.subject-not-found`, and anything else, including an answer missing a field the
-source reads, is `source.unavailable`.
+there, as a bearer token. GitHub's GraphQL API needs one even for a public repository. No redirect is followed. A proxy
+the environment names (`HTTPS_PROXY`, `NO_PROXY` and the rest) is used, except for an endpoint on this machine
+(`localhost` or a literal loopback address, such as `127.0.0.1` or `[::1]`), which is reached directly. HTTP 401 is
+`source.credential-refused`, a repository or pull request GitHub can't find is `source.subject-not-found`, and anything
+else, including an answer missing a field the source reads, is `source.unavailable`.
 
 ## Tests
 
