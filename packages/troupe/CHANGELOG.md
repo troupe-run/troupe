@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/troupe-run/troupe/compare/troupe-v0.5.0...troupe-v0.6.0) (2026-12-05)
+
+
+### Features
+
+* **sdk:** typed values, with their protocol schema ([#646](https://github.com/troupe-run/troupe/issues/646)) ([8e2eafd](https://github.com/troupe-run/troupe/commit/8e2eafd6b5b1f9f7a9f8eb06f31edd53a17e92a0))
+
+
+### Bug Fixes
+
+* **store:** never build on an append that failed part-way ([c94ee80](https://github.com/troupe-run/troupe/commit/c94ee809a5023f5fb49ada0e8ee92a6491a82ab7)), closes [#588](https://github.com/troupe-run/troupe/issues/588)
+
 ## [0.5.0](https://github.com/troupe-run/troupe/compare/troupe-v0.4.0...troupe-v0.5.0) (2026-12-04)
 
 
