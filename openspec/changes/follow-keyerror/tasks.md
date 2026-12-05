@@ -12,5 +12,5 @@
 
 ## 3. Checks
 
-- [ ] 3.1 Run `test_logs_follow_a_flow_from_another_process_step_by_step_to_its_end` repeatedly, and the full
+- [x] 3.1 Run `test_logs_follow_a_flow_from_another_process_step_by_step_to_its_end` repeatedly, and the full
   `uv run scripts/check.py`.
