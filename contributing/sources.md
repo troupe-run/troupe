@@ -51,9 +51,9 @@ never an error: a merged pull request asked about `closed` is `not-yet`.
 
 When `connection.credential` is true, the credential is in the source's environment as `TROUPE_SOURCE_CREDENTIAL`, and
 in no message. A source sends it only to the connection's endpoint, and follows no redirect that could carry it
-elsewhere. It may go through the proxy the source's environment names, except to an endpoint on the person's own
-machine (`localhost`, `127.0.0.1` or `[::1]`), which a source reaches directly, so the credential never goes to a
-proxy over plain `http`.
+elsewhere. It may go through the proxy the source's environment names, except to an endpoint on the person's own machine
+(`localhost` or a literal loopback address, such as `127.0.0.1` or `[::1]`), which a source reaches directly, so the
+credential never goes to a proxy over plain `http`.
 
 ### Errors
 

@@ -66,8 +66,8 @@ troupe then asks `gh` for its login to `ghe.example.com`, and the source queries
 troupe config set sources.github.credential.env=GHE_TOKEN
 ```
 
-An endpoint must be `https`, unless it's on your own machine (`localhost`, `127.0.0.1` or `[::1]`): troupe won't send
-a token over plain `http` to another machine (`source.insecure-endpoint`).
+An endpoint must be `https`, unless it's on your own machine (`localhost` or a literal loopback address, such as
+`127.0.0.1` or `[::1]`): troupe won't send a token over plain `http` to another machine (`source.insecure-endpoint`).
 
 Behind a proxy, the source uses the one your environment names (`HTTPS_PROXY`, `NO_PROXY` and the rest), and the
 certificates in `SSL_CERT_FILE` or `SSL_CERT_DIR` when Python's own store doesn't have yours. It reaches an endpoint
