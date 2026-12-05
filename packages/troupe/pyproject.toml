@@ -19,6 +19,9 @@ dependencies = [
     # The runner contract's types and the strict message base, defined once for core and the plugins (spec:
     # plugin-sdk). Bare, like an adapter's dependency on troupe: the bundle pins it (runner-sdk design D12).
     "troupe-plugin-sdk",
+    # The zone database typed values need where the OS has none (Windows): a tool step's inputs are checked
+    # with the SDK's values, which take a zone (value-types design D9; pause-and-resume design D3).
+    "tzdata>=2025.2",
 ]
 
 [project.urls]

@@ -189,6 +189,99 @@
           "required": [
             "details"
           ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "performance.not-due"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "performance",
+                "run",
+                "until"
+              ],
+              "properties": {
+                "performance": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "run": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The paused run."
+                },
+                "until": {
+                  "type": "string",
+                  "description": "When its pause is due: its cue's instant, YYYY-MM-DDTHH:MM:SS\u00b1HH:MM.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$"
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "performance.not-paused"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "performance"
+              ],
+              "properties": {
+                "performance": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "performance.waiting"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "performance",
+                "run",
+                "until"
+              ],
+              "properties": {
+                "performance": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "run": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The paused run."
+                },
+                "until": {
+                  "type": "string",
+                  "description": "When its pause is due: its cue's instant, YYYY-MM-DDTHH:MM:SS\u00b1HH:MM.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$"
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
         }
       ]
     }

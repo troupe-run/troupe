@@ -114,6 +114,10 @@ CODES: dict[str, ExitCode] = {
     "performance.running": ExitCode.FAILURE,
     "performance.lock-held": ExitCode.FAILURE,
     "performance.elsewhere": ExitCode.FAILURE,
+    # A paused performance (pause-and-resume D8). contributing/runs.md lists them.
+    "performance.not-due": ExitCode.FAILURE,
+    "performance.not-paused": ExitCode.FAILURE,
+    "performance.waiting": ExitCode.FAILURE,
     # A run's changes (worktree-stage design D6, D9). contributing/runs.md lists them.
     "run.not-ended": ExitCode.FAILURE,
     "run.no-changes": ExitCode.FAILURE,

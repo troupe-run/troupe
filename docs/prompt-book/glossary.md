@@ -15,8 +15,9 @@ prerelease: false
 | system | troupe acting by itself, recorded as an actor of kind `system`. It's how lineage will show a change troupe observed, such as a merge, once troupe records them |
 | cast | The actors assigned to a performance |
 | performance | One run of your process: every `troupe perform` records one, and each of its steps is a run |
-| flow | Actors in order, kept in config: performing one runs its steps one after another, each built on the work before it |
-| step | One place in a performance, run as one run of an actor: an actor's performance has one, a flow's has one per actor it names |
+| flow | Steps in order, each an actor or a tool, kept in config: performing one runs its steps one after another, each actor built on the work before it |
+| step | One place in a performance, run as one run: an actor's performance has one, a flow's has one per actor or tool it names |
+| tool | Something a flow's step runs instead of an actor, built into troupe: `wait` waits for a duration. A tool's step changes no files; it passes the work before it on |
 | rehearsal | A dry run: any command that changes something, run with --rehearse, checks everything, shows what it would do, and changes nothing |
 | audition | What troupe init --audition writes: working example actors and a flow, Claude Code by default, ready to perform or edit. Not a rehearsal, which is a dry run (--rehearse) |
 | stage | Where an actor runs: on the host, in a container, or elsewhere |
@@ -27,7 +28,8 @@ prerelease: false
 | gate | A point where work waits for a decision from whoever owns it. Every run that works in its own worktree and succeeds with changes passes one when it ends |
 | approver | A role that may let a run's work through its gate. An actor, or a flow's step, lists its approvers in order: troupe, which keeps clean work (or lets a flow's step go on) by itself, then director, the role whoever runs troupe holds |
 | escalation | How an agent gets a decision: research first, then a brief to the right person |
-| cue | An open request to a role, with a brief. A gate raises one, and so does an escalation that can't resolve itself. The name is provisional |
+| cue | An open request to a role, with a brief. A gate raises one, and so does an escalation that can't resolve itself. A paused tool step waits on a cue too, such as the time a wait is due. The name is provisional |
+| waiting | A performance stopped until something answers it: a person at its gate (`troupe approve` or `troupe reject`), or its paused tool step's cue (`troupe resume`). troupe perform exits 4 when it leaves one waiting |
 | lineage | The record of who made each change, who approved it, and when |
 | guest | An installable pack that adds to troupe |
 | the house | The long-lived local process that runs troupe on your machine |

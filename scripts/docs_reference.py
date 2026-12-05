@@ -270,7 +270,9 @@ class _Schemas:
             if referenced:
                 return self.kind(referenced[0], where)
         for combinator in ("oneOf", "anyOf"):
-            if combinator in resolved:
+            # Alternatives of a typed node are rules on it (a step names an actor or a tool), not
+            # other kinds: it holds its own type.
+            if combinator in resolved and "type" not in resolved:
                 kinds = dict.fromkeys(self.kind(each, where) for each in resolved[combinator])
                 return " or ".join(kinds)
         kind = resolved.get("type")

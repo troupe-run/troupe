@@ -15,6 +15,7 @@ from storetesting import ADA, git_service
 from troupe.core.client.dispatch import call
 from troupe.core.client.session import Session
 from troupe.core.config import aggregate
+from troupe.core.errors import TroupeError
 
 
 @pytest.fixture
@@ -135,3 +136,21 @@ def test_an_empty_flow_file_says_deleting_it_removes_the_flow(repo: Repo) -> Non
     with pytest.raises(TroupeError) as caught:
         _config(repo)
     assert "remove the flow review" in caught.value.fix
+
+
+# spec: tools. Requirement: A tool step's inputs are checked when the flow is set or swept
+
+
+def test_a_hand_edited_tool_step_input_is_refused_by_the_sweep_as_setting_it_is(repo: Repo) -> None:
+    _with_a_flow(repo)
+    wait = {"tool": "wait", "with": {"for": "10m"}}
+    _set(repo, ["flows", "review"], {"steps": [{"actor": "writer"}, wait]})
+    path = _flow_file(repo)
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("for: 10m", "for: 10 minutes"), encoding="utf-8")
+    with pytest.raises(TroupeError) as caught:
+        _config(repo)
+    assert caught.value.code == "config.file-invalid"
+    assert caught.value.details["file"] == ".troupe/flows/review.yaml"
+    assert "step 2 (wait)'s with.for isn't a duration" in caught.value.problem
+    assert "Nothing was recorded" in caught.value.problem

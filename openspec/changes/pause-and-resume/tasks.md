@@ -23,64 +23,64 @@
 
 ## 3. Recording a tool's run and a pause
 
-- [ ] 3.1 The run aggregate: a start naming a tool (D4); `pause`, `resume`, a tool's end with its output and a
+- [x] 3.1 The run aggregate: a start naming a tool (D4); `pause`, `resume`, a tool's end with its output and a
   `cancelled` end while paused, with their order guards (D6); an approval marked `atEnd`, after which a pass, a cue,
   an acceptance or a rejection may still follow (D13). Tests: runs' "A paused run records its pause and its resume"
   and "A run approved to keep at the end is settled at the landing" scenarios, and the start forms.
-- [ ] 3.2 Event schemas: `run-started` and `run-ended` as `oneOf`, new `run-paused` and `run-resumed`,
+- [x] 3.2 Event schemas: `run-started` and `run-ended` as `oneOf`, new `run-paused` and `run-resumed`,
   `run-changes-approved`'s `atEnd`; the store's
   topic registration. Verify: the event-schema tests check a recorded tool run and pause against the schemas.
-- [ ] 3.3 Projections: `RunView` reads the tool form, the pause and resume; `changes()` is `None` for a tool run; the
+- [x] 3.3 Projections: `RunView` reads the tool form, the pause and resume; `changes()` is `None` for a tool run; the
   run state `waiting` (D8 risk); the summary's tool form, `pause` and `output`. Tests: client-protocol's summary
   scenarios, the run schema's `oneOf` refusals, and runs' "A paused run" state.
-- [ ] 3.4 Client protocol: `run.schema.json` (state `waiting`, tool form, `pause`, `output`), `status-result` (a
+- [x] 3.4 Client protocol: `run.schema.json` (state `waiting`, tool form, `pause`, `output`), `status-result` (a
   performance's `cue`), `perform-update` (`Started` with a tool, `Paused`), rehearsal's tool step, `resume-request`
   and `resume-result`, the new error codes, and the Python message types. Verify: the messages-against-schemas tests.
 
 ## 4. Running tool steps and pausing
 
-- [ ] 4.1 Plan tool steps (`plan.py`) and run them in `_drive` (`_run_tool_step`, D7): start, the tool, then a pause
+- [x] 4.1 Plan tool steps (`plan.py`) and run them in `_drive` (`_run_tool_step`, D7): start, the tool, then a pause
   (stop) or an end (go on); `decide_step_end` and `decide_advance` for a step with no changes (D5). Tests: flows'
   "A flow that pauses", "A flow of tools alone", "A tool step's end lets the flow go on", pauses' "Perform exits 4 at a
   pause" (exit code and messages), "A pause is recorded with its cue".
-- [ ] 4.4 The landing at the flow's end (D13): a step's gate at its end before the next step; approving the last actor
+- [x] 4.4 The landing at the flow's end (D13): a step's gate at its end before the next step; approving the last actor
   step before tool steps records `atEnd` and goes on; when the last step ends, troupe checks the work again and
   accepts it on the landing step's run, or passes a conflict to `director` with a cue there. Tests: flows' "A gate
   before a tool step", "A landing after a wait", "Approving the last actor step before tool steps…" and "The landing
   checks the work again…" scenarios, and tools' pass-through ("Building on the work across a wait").
-- [ ] 4.2 Briefs and history for a tool step (D12). Tests: tools' "A tool step's output is its brief" scenarios and
+- [x] 4.2 Briefs and history for a tool step (D12). Tests: tools' "A tool step's output is its brief" scenarios and
   flows' "The step after a tool" and "A tool step's history".
-- [ ] 4.3 Rehearsing a flow with tool steps. Test: tools' "Rehearsing a flow shows its tool steps".
+- [x] 4.3 Rehearsing a flow with tool steps. Test: tools' "Rehearsing a flow shows its tool steps".
 
 ## 5. The decider and resume
 
-- [ ] 5.1 Flow decider: phase `paused`, `_holding` walking past a paused run and tool runs, `Resume` (due, `--now`,
+- [x] 5.1 Flow decider: phase `paused`, `_holding` walking past a paused run and tool runs, `Resume` (due, `--now`,
   not due, not paused), the paused refusals of approve, reject and accept, discard while paused (the work, the paused
   run `cancelled`, the performance `rejected`, D8), and the landing's cue as a phase approve and reject act on (D13).
   Tests: decider unit tests for each row, pauses' "Resume is decided by the flow's decider" and "Discarding a paused
   performance…" scenarios, and flows' "Waiting at the landing".
-- [ ] 5.2 `core/runs/resume.py` reusing the carry-on (D9): claim, decide again, record the resume batch, drive the
+- [x] 5.2 `core/runs/resume.py` reusing the carry-on (D9): claim, decide again, record the resume batch, drive the
   rest with config at the start, Ctrl-C before recording, rehearsal, home and driven checks. Tests: pauses' resume
   scenarios, including a second wait, config edited while waiting, and Ctrl-C.
-- [ ] 5.3 The CLI's `troupe resume` (`--now`, `--reason`, `--rehearse`), its usage error for `--now` without
+- [x] 5.3 The CLI's `troupe resume` (`--now`, `--reason`, `--rehearse`), its usage error for `--now` without
   `--reason`, and exit codes (D11). Tests: CLI tests for each, run through the parser and dispatcher.
 
 ## 6. Status and logs
 
-- [ ] 6.1 Status: a waiting performance's cue (`waiting until` / `due since`, today or with a date) and a tool run's
+- [x] 6.1 Status: a waiting performance's cue (`waiting until` / `due since`, today or with a date) and a tool run's
   line (D11). Tests: pauses' status scenarios on fixed clocks, and `--json`.
-- [ ] 6.2 Logs: a tool run's pause and resume. Test: pauses' "Logs of a wait cut short".
+- [x] 6.2 Logs: a tool run's pause and resume. Test: pauses' "Logs of a wait cut short".
 
 ## 7. Docs
 
-- [ ] 7.1 `docs/the-company/flows.md`, `docs/stagecraft/build-a-flow.md` (tool steps, `wait`, pausing and
+- [x] 7.1 `docs/the-company/flows.md`, `docs/stagecraft/build-a-flow.md` (tool steps, `wait`, pausing and
   resuming), the glossary (cue, waiting, tool), the CLI reference (`resume`) and the events reference
   (regenerated where generated). Verify: the docs check passes, the CLI page's examples run, and the glossary
   check names waiting when its row is missing.
 
 ## 8. Integration
 
-- [ ] 8.1 An end-to-end test: a flow writer (scripted), wait 10m, reviewer: perform exits 4; resume before due is
+- [x] 8.1 An end-to-end test: a flow writer (scripted), wait 10m, reviewer: perform exits 4; resume before due is
   refused; resume `--now` runs reviewer and lands both steps' work. Verify: it passes, and the full
   `uv run scripts/check.py` passes (slot from COORDINATOR).
 

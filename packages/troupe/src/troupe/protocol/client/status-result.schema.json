@@ -108,7 +108,7 @@
           "minimum": 1
         },
         "state": {
-          "description": "Where it is: running (its current step's run is), waiting (its current step's work waits at its gate), ended (its end is recorded), interrupted (its current run stopped with no end of the performance), or unfinished-elsewhere (its current run was started in another clone and has no end here), or split (its history isn't one line: branches that each carried it on were merged; open lists what they left).",
+          "description": "Where it is: running (its current step's run is), waiting (its current step's work waits at its gate, its landing's work at the landing step's gate, or its current step, a tool's, is paused on its cue), ended (its end is recorded), interrupted (its current run stopped with no end of the performance), or unfinished-elsewhere (its current run was started in another clone and has no end here), or split (its history isn't one line: branches that each carried it on were merged; open lists what they left).",
           "enum": [
             "running",
             "waiting",
@@ -187,7 +187,9 @@
                   "pending-last",
                   "ended-unsettled",
                   "nothing-kept",
-                  "settled"
+                  "settled",
+                  "paused",
+                  "landing"
                 ]
               },
               "step": {
@@ -203,6 +205,32 @@
                   "cancelled"
                 ]
               }
+            }
+          }
+        },
+        "cue": {
+          "description": "What a performance paused on a tool's cue waits for: the step, its tool, the cue's kind and the instant it's due. Present exactly when it waits on a pause; absent while it waits at a gate.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "step",
+            "tool",
+            "kind",
+            "until"
+          ],
+          "properties": {
+            "step": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "tool": {
+              "$ref": "../tool/declaration.schema.json#/properties/name"
+            },
+            "kind": {
+              "const": "time"
+            },
+            "until": {
+              "$ref": "../value.schema.json#/$defs/valueDatetime/properties/value"
             }
           }
         }
@@ -284,6 +312,20 @@
           "else": {
             "properties": {
               "open": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "cue"
+            ]
+          },
+          "then": {
+            "properties": {
+              "state": {
+                "const": "waiting"
+              }
             }
           }
         }

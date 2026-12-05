@@ -27,7 +27,16 @@ A run is its own stream, keyed by its run id (a UUID minted by perform). Its eve
   and before any cue (manual-gates design D1, D4).
 - ``Run.CueRaised``: the gate reached a role a person holds, with a brief. At most one.
 - ``Run.ChangesApproved``: a flow's step before its last was let through its gate, so its work
-  goes on to the next step (actor-sequences design D5).
+  goes on to the next step (actor-sequences design D5); or, marked ``atEnd``, the flow's last actor
+  step, with tool steps after it, was approved to be kept when the flow ends. That one doesn't
+  settle the run: its landing (a pass and cue, an acceptance or a rejection) or a whole discard
+  follows (pause-and-resume design D13).
+- ``Run.Paused`` and ``Run.Resumed``: a tool's run paused on a cue, and was carried on, once each,
+  before its end (pause-and-resume design D6).
+
+A tool's run (pause-and-resume design D4) starts naming ``tool`` (``{name, inputs}``) instead of an
+actor, runner, stage, effect check, direction and workspace, and ends with its ``output``, or
+``cancelled`` with none when its performance is discarded while it's paused.
 - ``Run.ChangesAccepted``, ``Run.ChangesDiscarded`` or ``Run.ChangesRejected``: what was done with
   a worktree run's changes. At most one of them, after the end: settling is final (worktree-stage
   design D6, D7). While a cue is open, only an acceptance approved in the cue's role, or a
@@ -78,19 +87,26 @@ class Run(Aggregate):
     def __init__(
         self,
         run_id: str,
-        actor: str,
-        runner_requested: str,
-        stage: dict[str, Any],
-        effect_check: dict[str, Any],
-        direction: str,
         config: list[str],
-        workspace: dict[str, Any],
-        on_context_full: dict[str, Any],
         step: int,
+        actor: str | None = None,
+        runner_requested: str | None = None,
+        stage: dict[str, Any] | None = None,
+        effect_check: dict[str, Any] | None = None,
+        direction: str | None = None,
+        workspace: dict[str, Any] | None = None,
+        on_context_full: dict[str, Any] | None = None,
         runtime: dict[str, Any] | None = None,
         approvers: dict[str, Any] | None = None,
+        tool: dict[str, Any] | None = None,
     ) -> None:
         self.run_id = run_id
+        self.tool = tool
+        """A tool's run: ``{name, inputs}``; None for an actor's run (pause-and-resume D4)."""
+        self.paused = False
+        self.resumed = False
+        self.at_end = False
+        """The changes were approved to be kept at the flow's end (pause-and-resume D13)."""
         self.step = step
         self.approvers = approvers
         self.runtime = runtime
@@ -113,7 +129,7 @@ class Run(Aggregate):
     def made_worktree(self, clones: list[str]) -> None:
         """Record that the run's worktree is made, with the clone mechanisms it used. Refused for a
         run in the theatre, a second time, and once the runner has reported or the run ended."""
-        if self.workspace.get("kind") != "worktree":
+        if (self.workspace or {}).get("kind") != "worktree":
             raise _out_of_sequence(self.run_id, "a worktree was made for a run in the theatre.")
         if self.worktree_made:
             raise _out_of_sequence(self.run_id, "its worktree is already recorded as made.")
@@ -168,7 +184,26 @@ class Run(Aggregate):
         """Record how the run ended, with a worktree run's changes. Refused if it already has."""
         if self.ended:
             raise _out_of_sequence(self.run_id, "the run's end is already recorded.")
+        if self.tool is not None:
+            raise _out_of_sequence(self.run_id, "a tool's run ended as an actor's run does.")
         self._ended(outcome=outcome, recording=recording, changes=changes)
+
+    def end_tool(self, outcome: dict[str, Any], output: dict[str, Any] | None) -> None:
+        """Record how a tool's run ended, with its output. Refused for an actor's run, a second
+        time, and while it's paused with no resume, but for a ``cancelled`` end, with no output,
+        when its performance is discarded (pause-and-resume D6, D8)."""
+        if self.tool is None:
+            raise _out_of_sequence(self.run_id, "an actor's run ended as a tool's run does.")
+        if self.ended:
+            raise _out_of_sequence(self.run_id, "the run's end is already recorded.")
+        cancelled = outcome.get("outcome") == "cancelled"
+        if self.paused and not self.resumed and not cancelled:
+            raise _out_of_sequence(self.run_id, "it ended while still paused, with no resume.")
+        if cancelled != (output is None):
+            raise _out_of_sequence(
+                self.run_id, "a tool's end carries its output exactly when it isn't cancelled."
+            )
+        self._ended(outcome=outcome, output=output)
 
     @event("Ended")
     def _ended(
@@ -176,10 +211,34 @@ class Run(Aggregate):
         outcome: dict[str, Any],
         recording: dict[str, Any] | None = None,
         changes: dict[str, Any] | None = None,
+        output: dict[str, Any] | None = None,
     ) -> None:
         self.ended = True
 
+    def pause(self, cue: dict[str, Any]) -> None:
+        """Record that a tool's run paused on ``cue`` (cue data, pause-and-resume D6). Once, after
+        the start and before the end."""
+        if self.tool is None or self.paused or self.ended:
+            raise _out_of_sequence(self.run_id, "a pause came for an actor's run, twice or late.")
+        self._paused(cue=cue)
+
+    @event("Paused")
+    def _paused(self, cue: dict[str, Any]) -> None:
+        self.paused = True
+
+    def resume(self, *, early: bool) -> None:
+        """Record that a paused run was carried on, ``early`` when cut short before its cue was
+        due. Once, only after a pause and before the end."""
+        if not self.paused or self.resumed or self.ended:
+            raise _out_of_sequence(self.run_id, "a resume came with no pause, twice or late.")
+        self._resumed(early=early)
+
+    @event("Resumed")
+    def _resumed(self, early: bool) -> None:
+        self.resumed = True
+
     def _can_settle(self, *, whole: bool = False) -> None:
+        self._no_tool("settling changes")
         if not self.ended:
             raise TroupeError(
                 "run.not-ended",
@@ -187,7 +246,7 @@ class Run(Aggregate):
                 fix=f"Wait for the run to end, then try again: troupe status {self.run_id}",
                 details={"run": self.run_id},
             )
-        if self.settled is not None and not (whole and self.settled == "approved"):
+        if self.settled is not None and not (self.settled == "approved" and (whole or self.at_end)):
             # A step let go on isn't final (#553 deep review pass 9, N9-1).
             fix = (
                 "Its work went on to its flow's next step, so it's settled with the flow's work: "
@@ -203,8 +262,15 @@ class Run(Aggregate):
                 details={"run": self.run_id, "settled": self.settled},
             )
 
+    def _no_tool(self, what: str) -> None:
+        """A tool's run changes no files, so it reaches no gate and has no changes to settle."""
+        if self.tool is not None:
+            raise _out_of_sequence(self.run_id, f"{what} came for a tool's run, which has none.")
+
     def _at_gate(self, what: str) -> None:
-        if not self.ended or self.settled is not None:
+        self._no_tool(what)
+        landing = self.settled == "approved" and self.at_end
+        if not self.ended or (self.settled is not None and not landing):
             raise _out_of_sequence(self.run_id, f"{what} came before its end or after it settled.")
 
     def pass_gate(self, approver: str, to: str, files: list[str]) -> None:
@@ -258,6 +324,7 @@ class Run(Aggregate):
         ``unanswered``: its cue, still open, will never be answered, so it's discarded with it:
         its flow holds progress recorded in another clone (#553, design D12, E3), or is split
         across branches (owner, 2026-11-30)."""
+        self._no_tool("a discard")
         if self.settled is not None:
             self._can_settle(whole=whole)
         if self.cue is not None and not unanswered:
@@ -268,19 +335,25 @@ class Run(Aggregate):
     def _changes_discarded(self) -> None:
         self.settled = "discarded"
 
-    def approve_changes(self, role: str) -> None:
+    def approve_changes(self, role: str, *, at_end: bool = False) -> None:
         """Record that ``role`` let a flow's step's work go on to the next step (spec: flows,
-        "Before the last step, approving lets the work go on"). Refused before the end and once
-        the changes are settled; while a cue is open, only in the cue's role."""
+        "Before the last step, approving lets the work go on"), or, ``at_end``, approved the
+        flow's last actor step's work to be kept when the flow ends (pause-and-resume D13).
+        Refused before the end and once the changes are settled; while a cue is open, only in the
+        cue's role."""
         self._can_settle()
+        if self.settled is not None:  # approved at the end already: only the landing follows
+            raise _out_of_sequence(self.run_id, "its changes were approved a second time.")
         if self.cue is not None and role != self.cue:
             raise gates.waiting_at_gate(self.run_id, self.cue, discarding=False)
-        self._changes_approved(role=role)
+        self._changes_approved(role=role, atEnd=True if at_end else None)
 
     @event("ChangesApproved")
-    def _changes_approved(self, role: str) -> None:
+    def _changes_approved(self, role: str, atEnd: bool | None = None) -> None:  # noqa: N803
         self.settled = "approved"
+        self.at_end = bool(atEnd)
         self.cue = None  # answered
+        self.passed = False  # a pass at the landing is the landing's own
 
     def reject_changes(self, role: str) -> None:
         """Record that the open cue's role rejected the changes. Needs an open cue for ``role``."""
@@ -305,6 +378,8 @@ GATE_PASSED = "troupe.core.runs.aggregate:Run.GatePassed"
 CUE_RAISED = "troupe.core.runs.aggregate:Run.CueRaised"
 CHANGES_REJECTED = "troupe.core.runs.aggregate:Run.ChangesRejected"
 CHANGES_APPROVED = "troupe.core.runs.aggregate:Run.ChangesApproved"
+PAUSED = "troupe.core.runs.aggregate:Run.Paused"
+RESUMED = "troupe.core.runs.aggregate:Run.Resumed"
 TOPICS = (
     STARTED,
     WORKTREE_MADE,
@@ -317,5 +392,7 @@ TOPICS = (
     CUE_RAISED,
     CHANGES_REJECTED,
     CHANGES_APPROVED,
+    PAUSED,
+    RESUMED,
 )
 """Every topic a run records."""

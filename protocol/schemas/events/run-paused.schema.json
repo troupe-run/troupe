@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/events/run-paused.schema.json",
+  "title": "Run.Paused",
+  "description": "The payload of a tool's run pausing (topic troupe.core.runs.aggregate:Run.Paused): the run stops with no end, and waits for its cue. At most one, after the start and before the end. Its lineage is troupe's.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lineage",
+    "timestamp",
+    "cue"
+  ],
+  "properties": {
+    "lineage": {
+      "allOf": [
+        {
+          "$ref": "../lineage.schema.json"
+        },
+        {
+          "required": [
+            "performance"
+          ]
+        }
+      ],
+      "description": "Where the event came from. It names the performance the run is a step of."
+    },
+    "timestamp": {
+      "$ref": "../event-record.schema.json#/$defs/libraryTimestamp"
+    },
+    "cue": {
+      "description": "What the run waits for.",
+      "$ref": "#/$defs/cue"
+    }
+  },
+  "$defs": {
+    "cue": {
+      "title": "Cue",
+      "description": "What a paused run waits for. The only kind so far is a time.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/timeCue"
+        }
+      ]
+    },
+    "timeCue": {
+      "title": "Time cue",
+      "description": "Due at an absolute instant, recorded with the offset of the machine that recorded it, so it holds on any machine that reads it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "until"
+      ],
+      "properties": {
+        "kind": {
+          "const": "time"
+        },
+        "until": {
+          "description": "The instant it's due, with seconds and an offset.",
+          "$ref": "../value.schema.json#/$defs/valueDatetime/properties/value"
+        }
+      }
+    }
+  }
+}

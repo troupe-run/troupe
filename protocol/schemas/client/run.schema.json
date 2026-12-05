@@ -15,12 +15,35 @@
       "description": "One end of a performance that branches ended differently, all then merged: its outcome, when it was recorded, on which branch, and the event file holding it (owner, 2026-11-30; #553).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["outcome", "at", "file"],
+      "required": [
+        "outcome",
+        "at",
+        "file"
+      ],
       "properties": {
-        "outcome": {"enum": ["completed", "failed", "rejected", "cancelled"]},
-        "at": {"description": "When the end was recorded, from its lineage.", "type": "string", "minLength": 1},
-        "branch": {"description": "The branch it was recorded on. Absent: HEAD was detached, or the adapter has no branches.", "type": "string", "minLength": 1},
-        "file": {"description": "The event file holding it, relative to the theatre when it's inside it.", "type": "string", "minLength": 1}
+        "outcome": {
+          "enum": [
+            "completed",
+            "failed",
+            "rejected",
+            "cancelled"
+          ]
+        },
+        "at": {
+          "description": "When the end was recorded, from its lineage.",
+          "type": "string",
+          "minLength": 1
+        },
+        "branch": {
+          "description": "The branch it was recorded on. Absent: HEAD was detached, or the adapter has no branches.",
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "description": "The event file holding it, relative to the theatre when it's inside it.",
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "openRun": {
@@ -28,19 +51,42 @@
       "description": "Its id, its step, and its changes' state, or, when it has no end, how this clone reads it: running, interrupted or unfinished-elsewhere (owner, 2026-11-30, \"One idea: 'split'\"; #553 review r5).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["run", "step", "state"],
+      "required": [
+        "run",
+        "step",
+        "state"
+      ],
       "properties": {
-        "run": {"$ref": "#/$defs/runId"},
-        "step": {"type": "integer", "minimum": 1},
-        "state": {"enum": ["waiting", "pending", "none", "uncaptured", "running", "interrupted", "unfinished-elsewhere"]}
+        "run": {
+          "$ref": "#/$defs/runId"
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "state": {
+          "enum": [
+            "waiting",
+            "pending",
+            "none",
+            "uncaptured",
+            "running",
+            "interrupted",
+            "unfinished-elsewhere"
+          ]
+        }
       }
     },
     "workspace": {
       "title": "Workspace",
       "description": "Where a run works: its own worktree, or the theatre itself, as its start recorded it, with a worktree's clone mechanisms once it is made.",
       "oneOf": [
-        {"$ref": "../events/run-started.schema.json#/$defs/theatreWorkspace"},
-        {"$ref": "#/$defs/worktreeWorkspace"}
+        {
+          "$ref": "../events/run-started.schema.json#/$defs/theatreWorkspace"
+        },
+        {
+          "$ref": "#/$defs/worktreeWorkspace"
+        }
       ]
     },
     "worktreeWorkspace": {
@@ -48,13 +94,29 @@
       "description": "A run that works in its own git worktree: what its start recorded, and the clone mechanisms its Run.WorktreeMade recorded.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "path", "base", "dirty"],
+      "required": [
+        "kind",
+        "path",
+        "base",
+        "dirty"
+      ],
       "properties": {
-        "kind": {"$ref": "../events/run-started.schema.json#/$defs/worktreeWorkspace/properties/kind"},
-        "path": {"$ref": "../events/run-started.schema.json#/$defs/worktreeWorkspace/properties/path"},
-        "prefix": {"description": "Where the theatre is in its repository, such as apps/web/, when it isn't the top level. Absent: the theatre is the repository's top level.", "$ref": "../events/run-started.schema.json#/$defs/worktreeWorkspace/properties/prefix"},
-        "base": {"$ref": "../events/run-started.schema.json#/$defs/worktreeWorkspace/properties/base"},
-        "dirty": {"$ref": "../events/run-started.schema.json#/$defs/worktreeWorkspace/properties/dirty"},
+        "kind": {
+          "$ref": "../events/run-started.schema.json#/$defs/worktreeWorkspace/properties/kind"
+        },
+        "path": {
+          "$ref": "../events/run-started.schema.json#/$defs/worktreeWorkspace/properties/path"
+        },
+        "prefix": {
+          "description": "Where the theatre is in its repository, such as apps/web/, when it isn't the top level. Absent: the theatre is the repository's top level.",
+          "$ref": "../events/run-started.schema.json#/$defs/worktreeWorkspace/properties/prefix"
+        },
+        "base": {
+          "$ref": "../events/run-started.schema.json#/$defs/worktreeWorkspace/properties/base"
+        },
+        "dirty": {
+          "$ref": "../events/run-started.schema.json#/$defs/worktreeWorkspace/properties/dirty"
+        },
         "builtOn": {
           "description": "The run of the flow's step before, whose work so far the worktree was built on. Absent: the run is its performance's first step, or a single actor's run.",
           "$ref": "../events/run-started.schema.json#/$defs/worktreeWorkspace/properties/builtOn"
@@ -97,21 +159,34 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind"],
-          "properties": {"kind": {"const": "none"}}
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "none"
+            }
+          }
         },
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind", "paths"],
+          "required": [
+            "kind",
+            "paths"
+          ],
           "properties": {
-            "kind": {"const": "files"},
+            "kind": {
+              "const": "files"
+            },
             "paths": {
               "description": "Each file must exist after the run, and differ from before it.",
               "type": "array",
               "minItems": 1,
               "uniqueItems": true,
-              "items": {"$ref": "#/$defs/theatrePath"}
+              "items": {
+                "$ref": "#/$defs/theatrePath"
+              }
             }
           }
         }
@@ -127,58 +202,149 @@
     },
     "state": {
       "title": "State",
-      "description": "Derived, never recorded: ended (its end is recorded), running (its perform is alive in this clone), interrupted (its perform has gone without recording an end), or unfinished-elsewhere (it was started in another clone, so this clone can't tell).",
-      "enum": ["running", "ended", "interrupted", "unfinished-elsewhere"]
+      "description": "Derived, never recorded: ended (its end is recorded), waiting (a tool's run paused on its cue, with no end), running (its perform is alive in this clone), interrupted (its perform has gone without recording an end), or unfinished-elsewhere (it was started in another clone, so this clone can't tell).",
+      "enum": [
+        "running",
+        "waiting",
+        "ended",
+        "interrupted",
+        "unfinished-elsewhere"
+      ]
     },
     "outcome": {
-      "enum": ["succeeded", "failed", "cancelled", "timed-out", "crashed", "could-not-start"]
+      "enum": [
+        "succeeded",
+        "failed",
+        "cancelled",
+        "timed-out",
+        "crashed",
+        "could-not-start"
+      ]
     },
     "summary": {
       "title": "Run summary",
       "type": "object",
       "additionalProperties": false,
-      "required": ["runId", "performanceId", "step", "actor", "startedBy", "runner", "stage", "effectCheck", "workspace", "state", "events", "startedAt"],
+      "required": [
+        "runId",
+        "performanceId",
+        "step",
+        "startedBy",
+        "state",
+        "events",
+        "startedAt"
+      ],
       "properties": {
-        "runId": {"$ref": "#/$defs/runId"},
-        "performanceId": {"description": "The performance the run is a step of.", "$ref": "../lineage.schema.json#/$defs/performanceId"},
-        "step": {"description": "The run's step in its performance, counting from 1.", "type": "integer", "minimum": 1},
-        "actor": {"$ref": "#/$defs/actorName"},
-        "actorNow": {"description": "The actor's name now, when it has been renamed since the run (config mv, or files moved by hand), following every rename. Absent: the actor has its name still, or no longer exists.", "$ref": "#/$defs/actorName"},
-        "startedBy": {"$ref": "../lineage.schema.json#/$defs/actor"},
+        "runId": {
+          "$ref": "#/$defs/runId"
+        },
+        "performanceId": {
+          "description": "The performance the run is a step of.",
+          "$ref": "../lineage.schema.json#/$defs/performanceId"
+        },
+        "step": {
+          "description": "The run's step in its performance, counting from 1.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "actor": {
+          "description": "The actor the run is of. Absent: the run is a tool's.",
+          "$ref": "#/$defs/actorName"
+        },
+        "actorNow": {
+          "description": "The actor's name now, when it has been renamed since the run (config mv, or files moved by hand), following every rename. Absent: the actor has its name still, or no longer exists.",
+          "$ref": "#/$defs/actorName"
+        },
+        "tool": {
+          "description": "A tool's run: the tool and its inputs. Absent: the run is an actor's.",
+          "$ref": "../events/run-started.schema.json#/$defs/tool"
+        },
+        "startedBy": {
+          "$ref": "../lineage.schema.json#/$defs/actor"
+        },
         "runner": {
+          "description": "The runner requested, and the one that reported. Absent: the run is a tool's.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["requested"],
+          "required": [
+            "requested"
+          ],
           "properties": {
-            "requested": {"$ref": "#/$defs/runnerName"},
+            "requested": {
+              "$ref": "#/$defs/runnerName"
+            },
             "reported": {
               "description": "The runner's name and version from its init event, the run's first reported event. Absent: it sent none.",
               "type": "object",
               "additionalProperties": false,
-              "required": ["name", "version"],
+              "required": [
+                "name",
+                "version"
+              ],
               "properties": {
-                "name": {"type": "string", "minLength": 1},
-                "version": {"type": "string", "minLength": 1}
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "version": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             }
           }
         },
-        "stage": {"$ref": "../lineage.schema.json#/$defs/stage"},
-        "effectCheck": {"$ref": "#/$defs/effectCheck"},
+        "stage": {
+          "description": "The stage's admission of the run. Absent: the run is a tool's.",
+          "$ref": "../lineage.schema.json#/$defs/stage"
+        },
+        "effectCheck": {
+          "description": "How the run's changes are audited against the actor's declared effects. Absent: the run is a tool's.",
+          "$ref": "#/$defs/effectCheck"
+        },
         "workspace": {
-          "description": "Where the run works: its own worktree, or the theatre. A worktree's clones are absent until it is made.",
+          "description": "Where the run works: its own worktree, or the theatre. A worktree's clones are absent until it is made. Absent: the run is a tool's.",
           "$ref": "#/$defs/workspace"
         },
-        "state": {"$ref": "#/$defs/state"},
-        "outcome": {"description": "How the run ended. Present exactly when state is ended.", "$ref": "#/$defs/outcome"},
-        "error": {"description": "Why the run didn't succeed, from the run's end. Only when state is ended. Absent: the outcome has no error, or the run hasn't ended.", "$ref": "../error.schema.json"},
-        "audit": {"description": "What the audit of the run's changes against its actor's declared effects found, as its end recorded it. Present exactly when the run has ended and its runner started, that is when an ended run's summary has a transcript.", "$ref": "../events/run-ended.schema.json#/$defs/audit"},
-        "events": {"description": "How many run events are recorded.", "type": "integer", "minimum": 0},
-        "startedAt": {"$ref": "#/$defs/timestamp"},
-        "endedAt": {"description": "When the run's end was recorded. Present exactly when state is ended.", "$ref": "#/$defs/timestamp"},
-        "transcript": {"description": "The transcript's artifact reference, from the run's end. Only when state is ended. Absent: the run hasn't ended, or its runner never started.", "$ref": "#/$defs/hash"},
-        "transcriptFormat": {"description": "How the transcript's lines are written, as the run's end recorded it: native (each line a record as the runner sent it) or kinds (each line a record with its kind, transcript-record.schema.json). Present exactly when transcript is.", "$ref": "../events/run-ended.schema.json#/$defs/transcriptFormat"},
-        "stderr": {"description": "The artifact reference of the runner's standard error, from the run's end. Only when state is ended. Absent: the run hasn't ended, or its runner never started.", "$ref": "#/$defs/hash"},
+        "state": {
+          "$ref": "#/$defs/state"
+        },
+        "outcome": {
+          "description": "How the run ended. Present exactly when state is ended.",
+          "$ref": "#/$defs/outcome"
+        },
+        "error": {
+          "description": "Why the run didn't succeed, from the run's end. Only when state is ended. Absent: the outcome has no error, or the run hasn't ended.",
+          "$ref": "../error.schema.json"
+        },
+        "audit": {
+          "description": "What the audit of the run's changes against its actor's declared effects found, as its end recorded it. Present exactly when the run has ended and its runner started, that is when an ended run's summary has a transcript.",
+          "$ref": "../events/run-ended.schema.json#/$defs/audit"
+        },
+        "events": {
+          "description": "How many run events are recorded.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "startedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "endedAt": {
+          "description": "When the run's end was recorded. Present exactly when state is ended.",
+          "$ref": "#/$defs/timestamp"
+        },
+        "transcript": {
+          "description": "The transcript's artifact reference, from the run's end. Only when state is ended. Absent: the run hasn't ended, or its runner never started.",
+          "$ref": "#/$defs/hash"
+        },
+        "transcriptFormat": {
+          "description": "How the transcript's lines are written, as the run's end recorded it: native (each line a record as the runner sent it) or kinds (each line a record with its kind, transcript-record.schema.json). Present exactly when transcript is.",
+          "$ref": "../events/run-ended.schema.json#/$defs/transcriptFormat"
+        },
+        "stderr": {
+          "description": "The artifact reference of the runner's standard error, from the run's end. Only when state is ended. Absent: the run hasn't ended, or its runner never started.",
+          "$ref": "#/$defs/hash"
+        },
         "recording": {
           "description": "What wasn't recorded first, and why: the first run event, by its seq, or a notice troupe raised for the run, by its code, as the run's end recorded it. Only when state is ended. Absent: recording didn't fail, or the run hasn't ended.",
           "$ref": "../events/run-ended.schema.json#/$defs/recording"
@@ -187,7 +353,9 @@
           "description": "The notices troupe raised for the run and recorded in its history, in recorded order, each with when it was recorded. Absent: the run recorded none.",
           "type": "array",
           "minItems": 1,
-          "items": {"$ref": "#/$defs/runNotice"}
+          "items": {
+            "$ref": "#/$defs/runNotice"
+          }
         },
         "changes": {
           "description": "What a worktree run changed, and what has been done with it. Present exactly when the workspace is a worktree.",
@@ -209,42 +377,183 @@
           "description": "What happened at the run's gate, in the order it was recorded: a pass, a cue, and the answer that kept or rejected its changes. Absent: nothing has happened at its gate.",
           "type": "array",
           "minItems": 1,
-          "items": {"$ref": "#/$defs/gateStep"}
+          "items": {
+            "$ref": "#/$defs/gateStep"
+          }
+        },
+        "pause": {
+          "description": "A tool's run's pause: what it waits for, when it paused, and its resume once carried on. Absent: the run never paused.",
+          "$ref": "#/$defs/pause"
+        },
+        "output": {
+          "description": "An ended tool's run's output, each declared output as a typed value. Absent: the run is an actor's, hasn't ended, or was cancelled.",
+          "$ref": "../events/run-ended.schema.json#/properties/output"
         }
       },
-      "dependentRequired": {"transcript": ["transcriptFormat"], "transcriptFormat": ["transcript"]},
+      "dependentRequired": {
+        "transcript": [
+          "transcriptFormat"
+        ],
+        "transcriptFormat": [
+          "transcript"
+        ]
+      },
       "allOf": [
         {
-          "if": {"properties": {"state": {"const": "ended"}}},
-          "then": {
-            "required": ["outcome", "endedAt"],
-            "if": {"required": ["transcript"]},
-            "then": {"required": ["audit"]},
-            "else": {"properties": {"audit": false}}
+          "if": {
+            "properties": {
+              "state": {
+                "const": "ended"
+              }
+            }
           },
-          "else": {"properties": {"outcome": false, "endedAt": false, "audit": false, "error": false, "transcript": false, "transcriptFormat": false, "stderr": false, "recording": false}}
+          "then": {
+            "required": [
+              "outcome",
+              "endedAt"
+            ],
+            "if": {
+              "required": [
+                "transcript"
+              ]
+            },
+            "then": {
+              "required": [
+                "audit"
+              ]
+            },
+            "else": {
+              "properties": {
+                "audit": false
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "outcome": false,
+              "endedAt": false,
+              "audit": false,
+              "error": false,
+              "transcript": false,
+              "transcriptFormat": false,
+              "stderr": false,
+              "recording": false
+            }
+          }
         },
         {
-          "if": {"properties": {"workspace": {"$ref": "#/$defs/worktreeWorkspace"}}},
-          "then": {"required": ["changes", "approvers"]},
-          "else": {"properties": {"changes": false, "approvers": false, "gate": false}}
+          "if": {
+            "required": [
+              "workspace"
+            ],
+            "properties": {
+              "workspace": {
+                "$ref": "#/$defs/worktreeWorkspace"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "changes",
+              "approvers"
+            ]
+          },
+          "else": {
+            "properties": {
+              "changes": false,
+              "approvers": false,
+              "gate": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "waiting"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "tool",
+              "pause"
+            ]
+          }
+        }
+      ],
+      "oneOf": [
+        {
+          "title": "An actor's run",
+          "required": [
+            "actor",
+            "runner",
+            "stage",
+            "effectCheck",
+            "workspace"
+          ],
+          "properties": {
+            "tool": false,
+            "pause": false,
+            "output": false
+          }
+        },
+        {
+          "title": "A tool's run",
+          "required": [
+            "tool"
+          ],
+          "properties": {
+            "actor": false,
+            "runner": false,
+            "stage": false,
+            "effectCheck": false,
+            "workspace": false,
+            "actorNow": false,
+            "usage": false,
+            "cost": false,
+            "audit": false,
+            "error": false,
+            "transcript": false,
+            "transcriptFormat": false,
+            "stderr": false,
+            "recording": false
+          }
         }
       ]
     },
     "role": {
       "title": "Role",
       "description": "A role a gate's approver holds: troupe, troupe's own automatic approver, or director, held by whoever runs troupe until roles config says who holds it.",
-      "enum": ["troupe", "director"]
+      "enum": [
+        "troupe",
+        "director"
+      ]
     },
     "approvers": {
       "title": "Approvers",
       "description": "A worktree run's approvers, in the order its gate tries them, and where they came from: step when a flow's step sets them, actor when the actor's approvers set them, default when they're troupe's built-in troupe, director.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["value", "source"],
+      "required": [
+        "value",
+        "source"
+      ],
       "properties": {
-        "value": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/role"}},
-        "source": {"enum": ["step", "actor", "default"]}
+        "value": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/role"
+          }
+        },
+        "source": {
+          "enum": [
+            "step",
+            "actor",
+            "default"
+          ]
+        }
       }
     },
     "gateStep": {
@@ -344,20 +653,40 @@
     },
     "changes": {
       "title": "A run's changes",
-      "description": "A worktree run's changes. state: waiting (a cue for them is open at the run's gate), pending (captured, with no gate and not yet accepted or discarded), approved (a flow's step let through its gate, its work gone on to the next step), accepted, discarded, rejected (at the gate), none (the run changed nothing) or uncaptured (the run was interrupted, or capturing failed). The worktree is kept until the changes are accepted, discarded or rejected.",
+      "description": "A worktree run's changes. state: waiting (a cue for them is open at the run's gate), pending (captured, with no gate and not yet accepted or discarded), approved (a flow's step let through its gate, its work gone on to the next step, or, with atEnd, to be kept when the flow ends), accepted, discarded, rejected (at the gate), none (the run changed nothing) or uncaptured (the run was interrupted, or capturing failed). The worktree is kept until the changes are accepted, discarded or rejected.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["state"],
+      "required": [
+        "state"
+      ],
       "properties": {
-        "state": {"enum": ["waiting", "pending", "approved", "accepted", "discarded", "rejected", "none", "uncaptured"]},
+        "state": {
+          "enum": [
+            "waiting",
+            "pending",
+            "approved",
+            "accepted",
+            "discarded",
+            "rejected",
+            "none",
+            "uncaptured"
+          ]
+        },
         "cue": {
           "description": "The open cue the changes wait for. Present exactly when state is waiting.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["role", "raisedAt"],
+          "required": [
+            "role",
+            "raisedAt"
+          ],
           "properties": {
-            "role": {"$ref": "#/$defs/role"},
-            "raisedAt": {"$ref": "#/$defs/timestamp"}
+            "role": {
+              "$ref": "#/$defs/role"
+            },
+            "raisedAt": {
+              "$ref": "#/$defs/timestamp"
+            }
           }
         },
         "diff": {
@@ -400,7 +729,10 @@
           "description": "The files keeping the changes changed, relative to the repository's top level. Absent: they weren't accepted.",
           "type": "array",
           "minItems": 1,
-          "items": {"type": "string", "minLength": 1}
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "settledAt": {
           "description": "When they were accepted, discarded or rejected. Present exactly when state is one of those.",
@@ -409,26 +741,132 @@
         "worktree": {
           "description": "The worktree, relative to the theatre, while it is kept. Absent once the changes are accepted, discarded or rejected.",
           "$ref": "#/$defs/theatrePath"
+        },
+        "atEnd": {
+          "description": "The changes were approved to be kept when the flow ends, since tool steps follow their step; they land then. Absent: they weren't, or aren't approved.",
+          "const": true
         }
       },
       "allOf": [
         {
-          "if": {"properties": {"state": {"const": "pending"}}},
-          "then": {"required": ["worktree"], "anyOf": [{"required": ["diff"]}, {"required": ["sofar"]}]}
+          "if": {
+            "properties": {
+              "state": {
+                "const": "pending"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "worktree"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "diff"
+                ]
+              },
+              {
+                "required": [
+                  "sofar"
+                ]
+              }
+            ]
+          }
         },
         {
-          "if": {"properties": {"state": {"const": "waiting"}}},
-          "then": {"required": ["worktree", "cue"], "anyOf": [{"required": ["diff"]}, {"required": ["sofar"]}]},
-          "else": {"properties": {"cue": false}}
+          "if": {
+            "properties": {
+              "state": {
+                "const": "waiting"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "worktree",
+              "cue"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "diff"
+                ]
+              },
+              {
+                "required": [
+                  "sofar"
+                ]
+              }
+            ]
+          },
+          "else": {
+            "properties": {
+              "cue": false
+            }
+          }
         },
         {
-          "if": {"properties": {"state": {"enum": ["none", "uncaptured"]}}},
-          "then": {"required": ["worktree"], "properties": {"diff": false, "sofar": false}}
+          "if": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "none",
+                  "uncaptured"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "worktree"
+            ],
+            "properties": {
+              "diff": false,
+              "sofar": false
+            }
+          }
         },
         {
-          "if": {"properties": {"state": {"enum": ["approved", "accepted", "discarded", "rejected"]}}},
-          "then": {"required": ["settledAt"], "properties": {"worktree": false}},
-          "else": {"properties": {"settledAt": false}}
+          "if": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "approved",
+                  "accepted",
+                  "discarded",
+                  "rejected"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "settledAt"
+            ],
+            "properties": {
+              "worktree": false
+            }
+          },
+          "else": {
+            "properties": {
+              "settledAt": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "atEnd"
+            ]
+          },
+          "then": {
+            "properties": {
+              "state": {
+                "const": "approved"
+              }
+            }
+          }
         }
       ]
     },
@@ -437,13 +875,30 @@
       "description": "One run event as it was recorded: the runner's event, or troupe's oversized stand-in for it, and when troupe recorded it.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "runId", "seq", "at", "event"],
+      "required": [
+        "kind",
+        "runId",
+        "seq",
+        "at",
+        "event"
+      ],
       "properties": {
-        "kind": {"const": "event"},
-        "runId": {"$ref": "#/$defs/runId"},
-        "seq": {"type": "integer", "minimum": 0},
-        "at": {"$ref": "#/$defs/timestamp"},
-        "event": {"$ref": "../runner/run-event.schema.json#/$defs/hostEvent"}
+        "kind": {
+          "const": "event"
+        },
+        "runId": {
+          "$ref": "#/$defs/runId"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "event": {
+          "$ref": "../runner/run-event.schema.json#/$defs/hostEvent"
+        }
       }
     },
     "cost": {
@@ -451,10 +906,21 @@
       "description": "What a run cost in US dollars, and which kind of figure it is: reported, the result's costUsd, as the engine or its service reported it; estimated, the result's estimatedCostUsd, worked out from the price troupe gave the runner.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["usd", "kind"],
+      "required": [
+        "usd",
+        "kind"
+      ],
       "properties": {
-        "usd": {"type": "number", "minimum": 0},
-        "kind": {"enum": ["reported", "estimated"]}
+        "usd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "kind": {
+          "enum": [
+            "reported",
+            "estimated"
+          ]
+        }
       }
     },
     "runNotice": {
@@ -462,10 +928,17 @@
       "description": "A notice troupe raised for a run, as its history recorded it, and when.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["at", "notice"],
+      "required": [
+        "at",
+        "notice"
+      ],
       "properties": {
-        "at": {"$ref": "#/$defs/timestamp"},
-        "notice": {"$ref": "../notice.schema.json"}
+        "at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "notice": {
+          "$ref": "../notice.schema.json"
+        }
       }
     },
     "loggedNotice": {
@@ -473,21 +946,90 @@
       "description": "A notice troupe raised for a run and recorded in its history, in its place among the run's events, and when troupe recorded it. It has no seq: seq numbers only the runner's events. Its kind isn't notice, which marks the notices a query sends itself, outside the run's history.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "runId", "at", "notice"],
+      "required": [
+        "kind",
+        "runId",
+        "at",
+        "notice"
+      ],
       "properties": {
-        "kind": {"const": "run-notice"},
-        "runId": {"$ref": "#/$defs/runId"},
-        "at": {"$ref": "#/$defs/timestamp"},
-        "notice": {"$ref": "../notice.schema.json"}
+        "kind": {
+          "const": "run-notice"
+        },
+        "runId": {
+          "$ref": "#/$defs/runId"
+        },
+        "at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "notice": {
+          "$ref": "../notice.schema.json"
+        }
       }
     },
     "noticeUpdate": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "notice"],
+      "required": [
+        "kind",
+        "notice"
+      ],
       "properties": {
-        "kind": {"const": "notice"},
-        "notice": {"$ref": "../notice.schema.json"}
+        "kind": {
+          "const": "notice"
+        },
+        "notice": {
+          "$ref": "../notice.schema.json"
+        }
+      }
+    },
+    "pause": {
+      "title": "Pause",
+      "description": "A tool's run's pause, with its resume once carried on.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cue",
+        "pausedAt"
+      ],
+      "properties": {
+        "cue": {
+          "description": "What the run waits for.",
+          "$ref": "../events/run-paused.schema.json#/$defs/cue"
+        },
+        "pausedAt": {
+          "description": "When it paused.",
+          "$ref": "#/$defs/timestamp"
+        },
+        "resumed": {
+          "description": "Who carried it on, when, and whether early and why. Absent: it's still paused, or was cancelled.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "by",
+            "at",
+            "early"
+          ],
+          "properties": {
+            "by": {
+              "description": "Who resumed it.",
+              "$ref": "../lineage.schema.json#/$defs/actor"
+            },
+            "at": {
+              "description": "When.",
+              "$ref": "#/$defs/timestamp"
+            },
+            "early": {
+              "description": "Whether it was cut short before its cue was due.",
+              "type": "boolean"
+            },
+            "reason": {
+              "description": "Why, as given with --reason. Absent: none was given.",
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
       }
     }
   }

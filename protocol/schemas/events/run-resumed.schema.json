@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/events/run-resumed.schema.json",
+  "title": "Run.Resumed",
+  "description": "The payload of a paused run carried on (topic troupe.core.runs.aggregate:Run.Resumed), recorded in one batch with the run's end. Its lineage names the person who resumed it, with their reason when they gave one. At most one, only after a pause.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lineage",
+    "timestamp",
+    "early"
+  ],
+  "properties": {
+    "lineage": {
+      "allOf": [
+        {
+          "$ref": "../lineage.schema.json"
+        },
+        {
+          "required": [
+            "performance"
+          ]
+        }
+      ],
+      "description": "Where the event came from. It names the performance the run is a step of."
+    },
+    "timestamp": {
+      "$ref": "../event-record.schema.json#/$defs/libraryTimestamp"
+    },
+    "early": {
+      "description": "Whether it was cut short (troupe resume --now) before its cue was due.",
+      "type": "boolean"
+    }
+  }
+}

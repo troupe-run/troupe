@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/client/resume-request.schema.json",
+  "title": "resume: request",
+  "description": "Carry on a performance paused on a tool's cue: record its resume, end the paused step with its output, and run its remaining steps with config as it was at the performance's start, sending perform's updates. Refused before the cue is due unless now is true.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run"
+  ],
+  "properties": {
+    "run": {
+      "description": "The performance, or any of its runs, by id or unique prefix.",
+      "$ref": "run.schema.json#/$defs/runRef"
+    },
+    "now": {
+      "description": "Carry it on before its cue is due, recorded as early. Needs reason. Absent means false.",
+      "type": "boolean"
+    },
+    "reason": {
+      "description": "Why, in the person's words, recorded in lineage. Absent: none was given, which now refuses.",
+      "type": "string",
+      "minLength": 1
+    },
+    "rehearse": {
+      "description": "Change nothing: make every check resume makes, the due time included, and return the remaining steps' rehearsal. Absent means false.",
+      "type": "boolean"
+    }
+  },
+  "if": {
+    "required": [
+      "now"
+    ],
+    "properties": {
+      "now": {
+        "const": true
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "reason"
+    ]
+  }
+}

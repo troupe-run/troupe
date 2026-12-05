@@ -24,6 +24,7 @@ def test_a_claude_code_actor_succeeds_and_records_the_runner_and_the_engine(
     harness.env = {**harness.env, "PATH": str(bin_dir), "AWS_SECRET_ACCESS_KEY": FAKE_SECRET}
     run = harness.perform(request({}, runner="claude-code")).run
     assert run.outcome == "succeeded"
+    assert run.runner is not None
     assert run.runner.reported is not None
     assert (run.runner.reported.name, run.runner.reported.version) == ("claude-code", "0.0.1.dev0")
     reported = [

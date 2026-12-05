@@ -22,6 +22,7 @@ from troupe.core.workspaces import (
     Kind,
 )
 from troupe_plugin_sdk import runner as p
+from troupe_plugin_sdk import values
 
 ApproversSource = Literal["step", "actor", "default"]
 
@@ -60,10 +61,13 @@ class Performed:
 
 @dataclass(frozen=True)
 class StepPosition:
-    """Where a run is in its performance: its step, counting from 1, of how many."""
+    """Where a run is in its performance: its step, counting from 1, of how many, and which step
+    is its landing: the flow's last actor step, whose gate lands the work (pause-and-resume D13)."""
 
     index: int
     total: int
+    landing: int | None = None
+    """The landing step's index; None means the last step, as in a flow of actors alone."""
 
     @property
     def first(self) -> bool:
@@ -71,7 +75,14 @@ class StepPosition:
 
     @property
     def last(self) -> bool:
+        """The performance's last step: nothing runs after it."""
         return self.index == self.total
+
+    @property
+    def lands(self) -> bool:
+        """The landing step: its gate lands the flow's work, at once when it's the last step,
+        else when the flow's last step ends."""
+        return self.index == (self.landing if self.landing is not None else self.total)
 
 
 @dataclass
@@ -214,6 +225,26 @@ class _StepPlan:
         return data
 
 
+@dataclass(frozen=True)
+class _ToolStepPlan:
+    """A tool step: its tool, its inputs as typed values, and where it is in the performance
+    (pause-and-resume D4, D7). It has no actor, runner, workspace or gate."""
+
+    tool: str
+    inputs: dict[str, values.Value]
+    position: StepPosition
+    config: tuple[str, ...]
+    """The config version the performance runs with: its run records it."""
+
+    def recorded(self) -> dict[str, Any]:
+        """The step as Performance.Started records it."""
+        return {"tool": self.tool}
+
+
+Step = _StepPlan | _ToolStepPlan
+"""One step of a performance: an actor's or a tool's."""
+
+
 def _approvers_data(step: _StepPlan) -> dict[str, object] | None:
     resolved = step.approvers
     return resolved.to_data() if resolved is not None else None
@@ -257,21 +288,51 @@ def _unknown(merged: Merged, name: str, known: list[str], performed: bool) -> Tr
     return TroupeError("config.unknown-actor", problem=problem, fix=fix, details=details)
 
 
-def plan_steps(merged: Merged, name: str) -> tuple[Performed, list[_StepPlan]]:
+def plan_steps(
+    merged: Merged, name: str, recording: values.Recording | None = None
+) -> tuple[Performed, list[Step]]:
     """What performing ``name`` runs: a flow's steps, in order, when config has a flow of that
     name; otherwise the actor ``name``, as one step (spec: flows, "Performing a flow runs its
-    steps in order"). Flows and actors share one namespace, so it's never both."""
+    steps in order"). Flows and actors share one namespace, so it's never both. A tool step's
+    inputs are typed with ``recording`` (the clock and zone they're read in)."""
     flows = merged.config.get("flows", {})
     flow = flows.get(name) if isinstance(flows, dict) else None
     if not isinstance(flow, dict):
         return Performed("actor", name), [_StepPlan(_from_config(merged, name, performed=True))]
     steps = list(flow["steps"])
-    return Performed("flow", name), [
-        _StepPlan(
-            _from_config(merged, str(step["actor"])),
-            StepPosition(index, len(steps)),
-            tuple(step["approvers"]) if "approvers" in step else None,
-            step.get("direction"),
+    actors = [index for index, step in enumerate(steps, start=1) if "actor" in step]
+    landing = actors[-1] if actors else None
+    planned: list[Step] = []
+    for index, step in enumerate(steps, start=1):
+        position = StepPosition(index, len(steps), landing)
+        if "tool" in step:
+            from troupe.core import tools
+
+            name_ = str(step["tool"])
+            given = step.get("with") or {}
+            planned.append(
+                _ToolStepPlan(
+                    name_,
+                    tools.inputs(name_, given, recording or _utc()),
+                    position,
+                    merged.heads,
+                )
+            )
+            continue
+        planned.append(
+            _StepPlan(
+                _from_config(merged, str(step["actor"])),
+                position,
+                tuple(step["approvers"]) if "approvers" in step else None,
+                step.get("direction"),
+            )
         )
-        for index, step in enumerate(steps, start=1)
-    ]
+    return Performed("flow", name), planned
+
+
+def _utc() -> values.Recording:
+    import zoneinfo
+
+    from troupe.core.client.session import utc_now
+
+    return values.Recording(utc_now(), zoneinfo.ZoneInfo("UTC"))

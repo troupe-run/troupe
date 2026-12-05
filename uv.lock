@@ -1729,6 +1729,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "ruamel-yaml" },
     { name = "troupe-plugin-sdk" },
+    { name = "tzdata" },
 ]
 
 [package.metadata]
@@ -1738,6 +1739,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.14.4,<3" },
     { name = "ruamel-yaml", specifier = ">=0.19.1,<0.20" },
     { name = "troupe-plugin-sdk", editable = "packages/troupe-plugin-sdk" },
+    { name = "tzdata", specifier = ">=2025.2" },
 ]
 
 [[package]]

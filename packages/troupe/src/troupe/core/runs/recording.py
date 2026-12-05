@@ -18,7 +18,7 @@ from troupe.core.errors import TroupeError
 from troupe.core.events import Command, EventStore
 from troupe.core.masking import Masker
 from troupe.core.notices import Notice
-from troupe.core.runs import flow, gate
+from troupe.core.runs import flow_turns, gate
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
@@ -103,7 +103,7 @@ def _own(
     work go on"). A step that stopped the flow keeps it, so the flow can be settled whole."""
     if (
         changes is None
-        or position.last
+        or position.lands
         or outcome != "succeeded"
         or "diff" in changes
         or "sofar" not in changes
@@ -338,7 +338,7 @@ class _Recorder:
 
     def _end(self, outcome: dict[str, Any], changes: dict[str, Any] | None) -> None:
         """Record the run's end, and what the flow engine decides goes with it in the same batch
-        (``flow.decide_step_end``): troupe letting the work go on, a person's cue, or the
+        (``flow_turns.decide_step_end``): troupe letting the work go on, a person's cue, or the
         performance's end."""
         if self.stale:
             loaded = self.store.load(UUID(self.run_id))
@@ -350,20 +350,20 @@ class _Recorder:
         changes = _own(changes, outcome.get("outcome"), self.step.position)
         position = self.step.position
         approvers = self.step.approvers
+        # Built on earlier work: a flow's first actor step isn't, even after a tool step (D5).
+        built = bool(self.workspace.get("builtOn"))
         person_first = (
             approvers is not None
             and changes is not None
             and gate.first_is_a_person(approvers.value)
-            and gate.reaches_gate(
-                outcome.get("outcome"), changes, last=position.last, built=not position.first
-            )
+            and gate.reaches_gate(outcome.get("outcome"), changes, last=position.lands, built=built)
         )
-        # At the last step a person's cue names what keeping the work lands: the performance's
-        # diff so far, read here for its counts.
-        work = landing(changes, built=not position.first) if position.last and changes else None
+        # At the landing step a person's cue names what keeping the work lands: the
+        # performance's diff so far, read here for its counts.
+        work = landing(changes, built=built) if position.lands and changes else None
         patch = self.read(work) if person_first and work is not None and self.read else None
-        decided = flow.decide_step_end(
-            flow.StepEnded(
+        decided = flow_turns.decide_step_end(
+            flow_turns.StepEnded(
                 performance=self.performance_id,
                 run=self.run_id,
                 actor=self.what.actor,
@@ -371,9 +371,11 @@ class _Recorder:
                 recording=recording,
                 changes=changes,
                 first=position.first,
-                last=position.last,
+                built=built,
+                last=position.lands,
                 approvers=tuple(approvers.value) if approvers is not None else None,
                 cue_patch=patch,
+                ends_flow=position.last,
             )
         )
         record(

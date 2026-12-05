@@ -586,6 +586,7 @@ def test_rehearsing_a_worktree_perform_names_the_base_and_approvers_and_makes_no
     asked = configured(made, INIT, OK, rehearse=True)
     result = made.perform_result(asked)
     assert result.rehearsal is not None
+    assert result.rehearsal.workspace is not None
     assert result.rehearsal.workspace.kind == "worktree"
     assert result.rehearsal.workspace.base == repo.git("rev-parse", "HEAD").strip()
     assert not (repo.path / ".troupe" / "local" / "worktrees").exists()

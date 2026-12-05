@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/events/run-changes-approved.schema.json",
   "title": "Run.ChangesApproved",
-  "description": "The payload of an approval at a flow's step before its last (topic troupe.core.runs.aggregate:Run.ChangesApproved): the step's work goes on to the next step, built on it, and nothing reaches the theatre yet. Its lineage carries the approval, troupe's in role troupe or a person's in the cue's role. Final once the next step has started on the work: if the flow stops before that, accepting or discarding the flow whole settles this step's changes after it.",
+  "description": "The payload of an approval at a flow's step before its last (topic troupe.core.runs.aggregate:Run.ChangesApproved): the step's work goes on to the next step, built on it, and nothing reaches the theatre yet. Its lineage carries the approval, troupe's in role troupe or a person's in the cue's role. Final once the next step has started on the work: if the flow stops before that, accepting or discarding the flow whole settles this step's changes after it. Marked atEnd, it's the flow's last actor step, with tool steps after it, approved to be kept when the flow ends: then it isn't final, and the landing (a pass and a cue, an acceptance or a rejection) or a whole discard follows.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -30,6 +30,10 @@
     "role": {
       "description": "The role that let the work go on: troupe, or the role the open cue was for.",
       "$ref": "../client/run.schema.json#/$defs/role"
+    },
+    "atEnd": {
+      "description": "The work is kept when the flow's last step ends, since tool steps follow this one. Absent: it goes on to the next step.",
+      "const": true
     }
   }
 }

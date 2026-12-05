@@ -61,6 +61,12 @@ async def _reject(request: Any, session: Session, send: Send) -> Message:  # noq
     return await reject(request, session, send)
 
 
+async def _resume(request: Any, session: Session, send: Send) -> Message:  # noqa: ANN401
+    from troupe.core.runs.resume import resume
+
+    return await resume(request, session, send)
+
+
 def methods() -> Mapping[str, Method]:
     """The commands and queries runs offer through the client protocol, by name."""
     return {
@@ -72,4 +78,5 @@ def methods() -> Mapping[str, Method]:
         "discard": Method(m.DiscardRequest, _discard),
         "approve": Method(m.ApproveRequest, _approve),
         "reject": Method(m.RejectRequest, _reject),
+        "resume": Method(m.ResumeRequest, _resume),
     }
