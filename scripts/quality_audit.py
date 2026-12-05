@@ -248,7 +248,7 @@ REPORT_LABEL = "dependencies"
 
 
 class IssueTracker(Protocol):
-    """The one report issue: found among open issues by title and label."""
+    """The one report issue: found among open issues (not pull requests) by title and label."""
 
     def find_open(self) -> int | None: ...
     def create(self, body: str) -> str: ...
@@ -316,13 +316,25 @@ class GhIssues:
         return result.stdout
 
     def find_open(self) -> int | None:
-        listed = json.loads(
-            self._run(
-                "issue", "list", "--state", "open", "--label", REPORT_LABEL,
-                "--search", f'in:title "{REPORT_TITLE}"', "--json", "number,title",
-            )
+        """The lowest-numbered open issue titled REPORT_TITLE with REPORT_LABEL, read from the REST
+        issues list, which reads issues directly. `gh issue list` reads GitHub's search index even
+        with only --label, and that lags, so a run soon after another can miss the issue it opened
+        and open a second one (#482; website#11)."""
+        path = f"repos/{self.repository}/issues"
+        result = _process(
+            [self.gh, "api", "--paginate", "--slurp",
+             f"{path}?state=open&labels={REPORT_LABEL}&per_page=100"],
+            Path.cwd(),
         )  # fmt: skip
-        matches = sorted(i["number"] for i in listed if i["title"] == REPORT_TITLE)
+        if result.returncode != 0:
+            raise GateError(f"gh api {path} failed: {result.stderr.strip()}")
+        pages: list[list[dict[str, object]]] = json.loads(result.stdout)
+        matches = sorted(
+            int(str(item["number"]))
+            for page in pages
+            for item in page
+            if "pull_request" not in item and item["title"] == REPORT_TITLE
+        )
         return matches[0] if matches else None
 
     def create(self, body: str) -> str:
