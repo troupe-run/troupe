@@ -896,3 +896,6 @@ def test_a_sources_login_tool_is_typed_by_the_schema(repo: Repo) -> None:
     code, _, err = cli("config", "set", "sources.github.credential.login=glab")
     assert code != 0
     assert "sources.github.credential.login" in err
+    # The source schema's enum refuses it; without that type, value_of refuses for having none.
+    assert "it must be one of 'gh'" in err
+    assert "doesn't give" not in err
