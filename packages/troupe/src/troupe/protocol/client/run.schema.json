@@ -46,6 +46,46 @@
         }
       }
     },
+    "runEnd": {
+      "title": "A run's end, one of several",
+      "description": "One end of a run whose own history forked across merged branches: its changes' state as that branch alone reads it, when that branch last recorded on the run, on which branch, and the event file holding it (#572).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "at",
+        "file"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "waiting",
+            "pending",
+            "approved",
+            "accepted",
+            "discarded",
+            "rejected",
+            "none",
+            "uncaptured"
+          ]
+        },
+        "at": {
+          "description": "When that branch last recorded on the run, from its lineage.",
+          "type": "string",
+          "minLength": 1
+        },
+        "branch": {
+          "description": "The branch it was recorded on. Absent: HEAD was detached, or the adapter has no branches.",
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "description": "The event file holding it, relative to the theatre when it's inside it.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "openRun": {
       "title": "A run a split performance's branches left open",
       "description": "Its id, its step, and its changes' state, or, when it has no end, how this clone reads it: running, interrupted or unfinished-elsewhere (owner, 2026-11-30, \"One idea: 'split'\"; #553 review r5).",
@@ -653,7 +693,7 @@
     },
     "changes": {
       "title": "A run's changes",
-      "description": "A worktree run's changes. state: waiting (a cue for them is open at the run's gate), pending (captured, with no gate and not yet accepted or discarded), approved (a flow's step let through its gate, its work gone on to the next step, or, with atEnd, to be kept when the flow ends), accepted, discarded, rejected (at the gate), none (the run changed nothing) or uncaptured (the run was interrupted, or capturing failed). The worktree is kept until the changes are accepted, discarded or rejected.",
+      "description": "A worktree run's changes. state: waiting (a cue for them is open at the run's gate), pending (captured, with no gate and not yet accepted or discarded), approved (a flow's step let through its gate, its work gone on to the next step, or, with atEnd, to be kept when the flow ends), accepted, discarded, rejected (at the gate), none (the run changed nothing), uncaptured (the run was interrupted, or capturing failed) or forked (branches that each settled it differently were merged: see ends; troupe picks none of them). The worktree is kept until the changes are accepted, discarded or rejected.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -669,8 +709,17 @@
             "discarded",
             "rejected",
             "none",
-            "uncaptured"
+            "uncaptured",
+            "forked"
           ]
+        },
+        "ends": {
+          "description": "Every end of a run whose own history forked across merged branches, none picked. Present exactly when state is forked.",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/runEnd"
+          }
         },
         "cue": {
           "description": "The open cue the changes wait for. Present exactly when state is waiting.",
@@ -865,6 +914,28 @@
               "state": {
                 "const": "approved"
               }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "forked"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "ends"
+            ],
+            "properties": {
+              "worktree": false
+            }
+          },
+          "else": {
+            "properties": {
+              "ends": false
             }
           }
         }

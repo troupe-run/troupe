@@ -37,8 +37,9 @@ file, relative to the theatre. This mirrors `performanceEnd`. A forked run's `ch
 `worktree`, and keeps the captured counts and diff, which are the same on every branch: the run ended once, before
 its gate.
 
-A fork whose ends agree (approved on both, at different times) still reads `forked`: picking one end's time or kept
-files would pick a winner, and the store reports it forked.
+A fork whose ends agree still reads `forked`: picking one end's time or kept files would pick a winner, and the store
+reports it forked. It's rare: the same decision on both branches is one event, so it never forks the stream; only
+different histories that end in the same state do.
 
 *Alternative:* keep the merged state and add a `forked: true` flag. Rejected: every reader that doesn't know the flag
 would still read one outcome, which is the bug.
