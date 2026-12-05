@@ -393,26 +393,3 @@ def test_waiting_changes_name_the_role_they_wait_for() -> None:
         "cue": {"role": "director", "raisedAt": "2026-11-21T09:17:00.000Z"},
     }
     assert "  changes: waiting for director" in render_run(_run(changes=waiting))
-
-
-def test_a_forked_runs_notice_names_every_end_its_performance_and_no_settling_event() -> None:
-    # Status's notice for a run whose own history forked (#572, merge-fork-winner design D3).
-    from troupe.core.runs.queries import forked_notice
-
-    ends = [
-        {"state": "accepted", "at": "2026-11-21T10:00:00.000Z", "branch": "main", "file": "a"},
-        {"state": "rejected", "at": "2026-11-21T10:05:00.000Z", "file": "b"},
-    ]
-    forked = {"state": "forked", "diff": DIFF, "ends": ends}
-    summary = m.RunSummary.from_data({**ENDED, "changes": forked})
-    notice = forked_notice(summary, None)
-    assert notice.code == "run.forked"
-    assert notice.problem == (
-        f"Run {RUN_ID}'s own history forked across branches whose histories were merged: "
-        "accepted on main; rejected on one. troupe picks none of them."
-    )
-    assert (
-        notice.fix == "Nothing more can be done with it: your files hold whatever your merge kept."
-    )
-    assert notice.details == {"run": RUN_ID, "performance": PERFORMANCE, "ends": ends}
-    m.NoticeData.of(notice)  # its details are the protocol's

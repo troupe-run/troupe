@@ -12,6 +12,7 @@ from uuid import UUID
 import pytest
 
 from flowstates import COMMANDS, Built, F, S, T, built, not_home, split
+from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
 from troupe.core.events.decider import Emit
 from troupe.core.runs import handling, queries
@@ -190,6 +191,48 @@ def test_recording_on_a_forked_run_refuses_in_troupes_words_naming_the_run(
     with pytest.raises(TroupeError) as loaded:
         queries.load_run(store, step_1)
     assert loaded.value.fix == caught.value.fix
+
+
+def _forked_step_1(tmp_path: Path) -> Built:
+    """Rejected at step 1 on one branch; approved on the other, where step 2 waits: step 1's
+    own stream forked."""
+    return split(tmp_path, "split", THREE_FIRST_TWO_WAIT, REJECT, [*APPROVE, S, "work", F])
+
+
+def test_a_forked_runs_notice_names_every_end_and_gives_its_performances_fix(
+    tmp_path: Path,
+) -> None:
+    # Its notice says each end, and what the performance's notice says can still be done (#572,
+    # merge-fork-winner design D3).
+    state = _forked_step_1(tmp_path)
+    step_1 = state.runs()[0]
+    status = state.status()
+    [notice] = [n for n in status.notices if n.code == "run.forked"]
+    [split_notice] = [n for n in status.notices if n.code == "performance.split"]
+    assert state.summary().settle == ["discard"]
+    assert notice.fix == m.split_fix(state.performance[:8], False, ["discard"])
+    assert notice.fix == split_notice.fix
+    start = f"Run {step_1}'s own history forked across branches whose histories were merged: "
+    assert notice.problem.startswith(start)
+    said = notice.problem.removeprefix(start).removesuffix(". troupe picks none of them.")
+    assert sorted(said.split("; ")) == ["approved on one", "rejected on one"]
+    assert notice.details is not None
+    assert notice.details["performance"] == state.performance
+    ends = notice.details["ends"]
+    assert isinstance(ends, list)
+    assert sorted(end["state"] for end in ends) == ["approved", "rejected"]
+
+
+def test_a_forked_runs_notice_without_its_performance_says_nothing_more_can_be_done(
+    tmp_path: Path,
+) -> None:
+    state = _forked_step_1(tmp_path)
+    [run] = [r for r in state.status().runs if r.run_id == state.runs()[0]]
+    notice = queries.forked_notice(run, None)
+    assert (
+        notice.fix == "Nothing more can be done with it: your files hold whatever your merge kept."
+    )
+    m.NoticeData.of(notice)  # its details are the protocol's
 
 
 def test_recording_on_a_split_performances_stream_says_its_split_not_that_its_start_differs(
