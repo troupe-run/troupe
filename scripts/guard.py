@@ -2118,6 +2118,10 @@ GH_READS = frozenset(
         ("secret", "list"), ("variable", "list"),
         ("ruleset", "list"), ("ruleset", "view"), ("ruleset", "check"),
         ("auth", "status"),
+        # Waits for a pull request's events and prints them. It creates or reuses a subscription on
+        # the account, which expires on its own and touches no repository (allow-event-listen
+        # design D1; owner, 2026-12-05, #477). gh event subscription stays unlisted.
+        ("event", "listen"),
     }
 )  # fmt: skip
 GH_WORKFLOW_WRITES = frozenset(
@@ -2958,15 +2962,17 @@ def gh_decision(words: Sequence[str], cwd: Path) -> Decision:
 GH_BUILTIN_GROUPS = frozenset(
     {
         "agent-task", "alias", "api", "attestation", "auth", "browse", "cache", "codespace",
-        "completion", "config", "copilot", "discussion", "extension", "gist", "gpg-key", "issue",
-        "label", "licenses", "org", "pr", "preview", "project", "release", "repo", "ruleset", "run",
-        "search", "secret", "skill", "ssh-key", "status", "variable", "workflow",
+        "completion", "config", "copilot", "discussion", "event", "extension", "gist", "gpg-key",
+        "issue", "label", "licenses", "org", "pr", "preview", "project", "release", "repo",
+        "ruleset", "run", "search", "secret", "skill", "ssh-key", "status", "variable", "workflow",
     }
 )  # fmt: skip
 """gh's own command groups, from gh 2.102.0's `gh help` (CORE, GITHUB ACTIONS and ADDITIONAL
-COMMANDS). ALIAS COMMANDS are left out: `co` is an alias, and an alias or extension runs its own
-code with --help. When updating this for a new gh, check each new command for DisableFlagParsing:
-one that hands its arguments to another program belongs in GH_HELP_FORWARDED."""
+COMMANDS), and `event` from gh 2.106.1's (allow-event-listen design D2: neither `listen` nor
+`subscription` forwards --help). ALIAS COMMANDS are left out: `co` is an alias, and an alias or
+extension runs its own code with --help. When updating this for a new gh, check each new command
+for DisableFlagParsing: one that hands its arguments to another program belongs in
+GH_HELP_FORWARDED."""
 GH_HELP_FORWARDED = frozenset({("extension", "exec")})
 """Built-in commands that pass --help on to another program rather than printing help:
 `gh extension exec <name>` runs the extension (gh 2.102.0, pkg/cmd/extension/command.go)."""
