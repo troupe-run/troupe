@@ -64,7 +64,7 @@ from troupe.core.notices import Notice
 from troupe.core.settings import Marking
 from troupe.core.theatre import THEATRE_DIR, ensure_git_files
 from troupe.core.vcs import Marked, MergeSides, Resolve, Unmarked
-from troupe.platform.files import WaitCallback, append_bytes
+from troupe.platform.files import WaitCallback, append_bytes, cut_torn_line
 
 FIELD_ORDER = (
     "$schema",
@@ -828,4 +828,5 @@ def _record_written(troupe_dir: Path, written: Sequence[dict[str, str]]) -> None
     path = troupe_dir / WRITTEN
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = "".join(strict_json.dumps(w) + "\n" for w in written)
+    cut_torn_line(path)  # an interrupted append never took effect (failed-append-segment D3)
     append_bytes(path, lines.encode("utf-8"))

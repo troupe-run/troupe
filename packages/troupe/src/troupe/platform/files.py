@@ -204,11 +204,17 @@ def append_bytes(path: str | os.PathLike[str], data: bytes) -> int:
     file is new, its directory is fsynced too (POSIX), so the new name survives a crash. A crash
     part-way leaves at most a prefix of ``data`` at the end of the file, never a gap or an overlap:
     readers detect that by the record framing (event-store design D4).
+
+    An append that raises puts the file back as it was before re-raising: the bytes it wrote are
+    cut off, and a file it created is removed (failed-append-segment design D1). When that fails
+    too, the original exception carries a note saying why, and the file is left as it is. The
+    caller must hold its writer's lock, so that no one else's append can follow this one's bytes.
     """
     target = Path(path)
     flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_BINARY", 0)
     created = not target.exists()
     fd = os.open(target, flags, 0o644)
+    before: int | None = None  # not known yet: nothing to cut back to, and nothing written
     try:
         before = os.fstat(fd).st_size
         view = memoryview(data)
@@ -216,11 +222,63 @@ def append_bytes(path: str | os.PathLike[str], data: bytes) -> int:
             written = os.write(fd, view)
             view = view[written:]
         os.fsync(fd)
+        if created:
+            _fsync_directory(target.parent)
+    except BaseException as error:
+        _put_back(target, fd, before, created=created, error=error)
+        raise
+    os.close(fd)
+    return before
+
+
+def _put_back(
+    target: Path, fd: int, before: int | None, *, created: bool, error: BaseException
+) -> None:
+    """Undo a failed append to ``target`` and close ``fd``: remove the file it created, or cut the
+    file back to ``before`` bytes (None: it failed before reading the size, so before writing
+    anything, and is left as it is). A failure doing so becomes a note on ``error``."""
+    try:
+        if not created and before is not None:
+            os.ftruncate(fd, before)
+            os.fsync(fd)
+    except OSError as undo:
+        error.add_note(f"{target} couldn't be cut back to its {before} bytes: {undo}")
     finally:
         os.close(fd)
-    if created:
-        _fsync_directory(target.parent)
-    return before
+    if created:  # removed after closing: Windows can't remove a file that's open
+        try:
+            os.remove(target)
+        except FileNotFoundError:
+            pass
+        except OSError as undo:
+            error.add_note(f"{target}, created by the failed append, couldn't be removed: {undo}")
+
+
+def cut_torn_line(path: str | os.PathLike[str]) -> None:
+    """Cut ``path`` back to just after its last line feed, durably, when it ends part-way through a
+    line: an append that was interrupted and never took effect. Nothing when there's no file or it
+    ends with a line feed. The caller must hold the writer's lock, as for ``append_bytes``."""
+    try:
+        fd = os.open(path, os.O_RDWR | getattr(os, "O_BINARY", 0))
+    except FileNotFoundError:
+        return
+    try:
+        size = os.fstat(fd).st_size
+        end = size
+        chunk = 4096
+        while end > 0:
+            start = max(end - chunk, 0)
+            os.lseek(fd, start, os.SEEK_SET)
+            found = os.read(fd, end - start).rfind(b"\n")
+            if found >= 0:
+                end = start + found + 1
+                break
+            end = start
+        if end < size:
+            os.ftruncate(fd, end)
+            os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def remove_tree(path: str | os.PathLike[str]) -> None:
