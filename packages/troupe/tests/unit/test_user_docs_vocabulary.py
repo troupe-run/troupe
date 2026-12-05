@@ -44,6 +44,16 @@ class Use:
 USES = (
     Use(GLOSSARY, "A project directory with troupe config", "explains what a theatre is"),
     Use(
+        "stagecraft/sources.md",
+        "and its repository as `owner/name`",
+        "a repository on GitHub, which a pull request is in",
+    ),
+    Use(
+        "stagecraft/sources.md",
+        "even for a public repository",
+        "a repository on GitHub, which GitHub's API needs a token to read",
+    ),
+    Use(
         "programme/what-is-troupe.md",
         "the project directory troupe works in",
         "explains what a theatre is",

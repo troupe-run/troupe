@@ -65,3 +65,22 @@ def test_a_source_that_echoes_its_credential_has_it_masked_in_the_problem() -> N
     assert problem is not None
     assert SECRET not in problem
     assert "[credential]" in problem
+
+
+def test_a_source_that_writes_much_to_stderr_passes() -> None:
+    assert _failed(_suite("chatty-stderr")) == {}
+
+
+def test_a_line_longer_than_the_limit_fails_that_check_naming_the_limit() -> None:
+    command = host.SourceCommand((sys.executable, str(STAND_IN), "long-line"))
+    limits = host.SourceLimits(start=5, check=2, shutdown=2, max_message_bytes=4096)
+    checks = asyncio.run(
+        conformance.check_source(command, "https://api.example.com", SUBJECT, limits=limits)
+    )
+    # The raw stand-in fails other checks too; the check's result is the one with the long line.
+    problems = {check.name: check.problem for check in checks}
+    assert problems["a check's result"] == "it wrote a line longer than 4096 bytes"
+
+
+def test_an_empty_credential_is_offered_as_none() -> None:
+    assert _failed(_suite("conforming", "")) == {}

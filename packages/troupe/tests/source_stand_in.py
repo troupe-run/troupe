@@ -70,8 +70,27 @@ def refuse(id_: object, problem: str) -> None:
     )
 
 
+STDERR_TAIL_BYTES = 2048  # troupe.core.sources.host's, which this stand-in can't import
+
+
+def split_credential_in_stderr() -> None:
+    """Write standard error so troupe's kept tail starts 10 characters before the end of one
+    copy of the credential, with three whole copies after it, and exit. Masked, the copies are
+    shorter, so a tail cut from the masked text would reach back into the split one."""
+    copy = os.environ[s.CREDENTIAL_VARIABLE] + " "  # adjacent copies mask as one
+    secret_length = len(copy) - 1
+    filler = STDERR_TAIL_BYTES + secret_length - (10 + 1 + 3 * len(copy))
+    sys.stderr.write("p" * 4096 + copy * 4 + "f" * filler)
+    sys.stderr.flush()
+    sys.exit(3)
+
+
 def main(mode: str) -> None:
-    if mode in ("conforming", "merged-only"):
+    if mode == "chatty-stderr":
+        # More than a pipe holds, before anything else: a host that doesn't read it hangs.
+        sys.stderr.write("noise " * 200_000)
+        sys.stderr.flush()
+    if mode in ("conforming", "merged-only", "chatty-stderr"):
         s.serve(
             STAND_IN,
             ("merged",) if mode == "merged-only" else s.TRANSITIONS,
@@ -81,6 +100,8 @@ def main(mode: str) -> None:
             environ=os.environ,
         )
         return
+    if mode == "split-credential-in-stderr":
+        split_credential_in_stderr()
     if mode == "exit-early":
         sys.stderr.write("stand-in: something went wrong before the handshake\n")
         sys.stderr.flush()
@@ -102,6 +123,13 @@ def main(mode: str) -> None:
                 result = check(params, None, None).to_data()  # type: ignore[arg-type]
                 del result["state"]
                 send({"jsonrpc": "2.0", "id": id_, "result": result})
+            elif mode == "bad-details":
+                error = s.SourceError(s.SUBJECT_NOT_FOUND, "No such pull request.", "Ask again.")
+                answer = error.response(id_)
+                answer["error"]["data"]["details"] = {"surprise": 1}
+                send(answer)
+            elif mode == "long-line":
+                send({"jsonrpc": "2.0", "id": id_, "result": {"padding": "x" * 20_000}})
             elif mode == "not-found":
                 refuse(id_, f"There's no pull request {params.subject.number}.")
             elif mode == "echo-credential":

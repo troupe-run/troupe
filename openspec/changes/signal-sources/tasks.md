@@ -43,19 +43,20 @@
 
 ## 5. The GitHub source
 
-- [ ] 5.1 `plugins/source-github` package: pyproject, README, LICENSE, CHANGELOG, `__main__`; import-linter contracts,
+- [x] 5.1 `plugins/source-github` package: pyproject, README, LICENSE, `__main__` (its CHANGELOG is written by
+  release-please at its first release, as every plugin's is); import-linter contracts,
   `scripts/plugin_imports.py`, root workspace, troupe-run's dependency, release-please config. Verify: `uv sync`,
   import contracts and plugin_imports pass.
-- [ ] 5.2 The repository from `repo` or `remote` (D9), the GraphQL URL (D10), the query and its mapping to state and
+- [x] 5.2 The repository from `repo` or `remote` (D9), the GraphQL URL (D10), the query and its mapping to state and
   events (D4, D5), the error mapping. Verify: unit tests for every github-source scenario against canned GraphQL
   answers.
-- [ ] 5.3 A stand-in GraphQL server for tests, and the conformance suite run against the plugin through core.
+- [x] 5.3 A stand-in GraphQL server for tests, and the conformance suite run against the plugin through core.
   Verify: the conformance test passes.
 
 ## 6. Docs
 
-- [ ] 6.1 `contributing/sources.md`: the contract's reference and how to build a source. Verify: docs link checks.
-- [ ] 6.2 `docs/stagecraft/sources.md`: the GitHub source, its credential and overriding the endpoint; regenerate
+- [x] 6.1 `contributing/sources.md`: the contract's reference and how to build a source. Verify: docs link checks.
+- [x] 6.2 `docs/stagecraft/sources.md`: the GitHub source, its credential and overriding the endpoint; regenerate
   `docs/prompt-book/config-schema.md`; `contributing/config.md`'s kinds; `plugins/README.md`'s table. Verify: the user
   docs page tests pass.
 

@@ -23,6 +23,7 @@ from typing import Any
 from troupe.core.masking import Masker
 from troupe.core.sources.host import SourceCommand, SourceLimits
 from troupe.platform import processes
+from troupe.platform.errors import LineTooLongError
 from troupe_plugin_sdk import source as s
 from troupe_plugin_sdk.messages import Message, ProtocolError
 from troupe_plugin_sdk.runner import Named, loads_strict
@@ -101,24 +102,35 @@ class _Driver:
         return True
 
 
+def _error_data(answer: dict[str, Any]) -> dict[str, Any]:
+    """The ``data`` of an error answer, or {} when it isn't an object."""
+    error = answer.get("error")
+    data = error.get("data") if isinstance(error, dict) else None
+    return data if isinstance(data, dict) else {}
+
+
 def _refused_with(answer: dict[str, Any], code: str, what: str) -> None:
     """Fail unless ``answer`` refuses ``what`` with ``code``."""
-    error = answer.get("error")
-    if error is None:
+    if "error" not in answer:
         raise _Failed(f"it answered {what}, which it refuses with {code}")
-    found = error.get("data", {}).get("code") if isinstance(error, dict) else None
+    found = _error_data(answer).get("code")
     if found != code:
         raise _Failed(f"it refused {what} with {found}, not {code}")
 
 
 def _result[M: Message](answer: dict[str, Any], kind: type[M], what: str) -> M:
     if "error" in answer:
-        data = answer["error"].get("data", {}) if isinstance(answer["error"], dict) else {}
+        data = _error_data(answer)
         raise _Failed(f"it refused {what} ({data.get('code')}): {data.get('problem')}")
     try:
         return kind.from_data(answer["result"])
     except ProtocolError as error:
         raise _Failed(f"its answer to {what} breaks the contract: {error}") from error
+
+
+async def _discard(stream: asyncio.StreamReader) -> None:
+    while await stream.read(64 * 1024):
+        pass
 
 
 async def _with_source(
@@ -140,12 +152,17 @@ async def _with_source(
             line_limit=limits.max_message_bytes,
             search_path=command.environment.get("PATH"),
         )
+        # Read its standard error, unread, so a source that writes much there can't block on it.
+        draining = asyncio.get_running_loop().create_task(_discard(child.stderr))
         try:
             await body(_Driver(child, limits))
         finally:
             child.kill_tree()
             with contextlib.suppress(Exception):
                 await asyncio.wait_for(child.wait(), limits.shutdown)
+            draining.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await draining
             child.release()
     finally:
         await asyncio.to_thread(shutil.rmtree, scratch, True)
@@ -163,7 +180,8 @@ async def check_source(
     ``params`` asks about a subject that exists there."""
     limits = limits or SourceLimits()
     masker = Masker(credential)
-    has_credential = credential is not None
+    # An empty credential is passed as none, as _with_source does.
+    has_credential = bool(credential)
 
     async def ready(driver: _Driver) -> s.InitializeResult:
         answer = await driver.initialize(endpoint, has_credential)
@@ -268,6 +286,9 @@ async def check_source(
     for name, body in checks:
         try:
             await _with_source(command, credential, limits, body)
+        except LineTooLongError:
+            problem = f"it wrote a line longer than {limits.max_message_bytes} bytes"
+            results.append(ConformanceCheck(name, False, problem))
         except (_Failed, TimeoutError, OSError) as failure:
             problem = str(failure) or "it didn't answer within its limit"
             results.append(ConformanceCheck(name, False, masker.text(problem)))

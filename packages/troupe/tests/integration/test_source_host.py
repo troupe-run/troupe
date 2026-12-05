@@ -174,3 +174,21 @@ def test_an_event_for_another_transition_is_a_violation() -> None:
     error = _refused("wrong-transition")
     assert error.code == "source.protocol-violation"
     assert "'closed'" in error.problem
+
+
+def test_a_source_error_with_details_its_code_doesnt_have_is_a_violation() -> None:
+    error = _refused("bad-details")
+    assert error.code == "source.protocol-violation"
+    assert "details" in error.problem
+
+
+def test_a_source_that_writes_much_to_stderr_is_still_answered() -> None:
+    result, _, _ = _check("chatty-stderr")
+    assert result.outcome == "reached"
+
+
+def test_a_credential_cut_at_the_start_of_the_stderr_tail_is_not_quoted() -> None:
+    error = _refused("split-credential-in-stderr", credential=SECRET)
+    assert error.code == "source.protocol-violation"
+    assert "[credential]" in error.problem
+    assert SECRET[-10:] not in error.problem
