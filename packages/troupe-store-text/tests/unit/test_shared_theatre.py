@@ -80,6 +80,38 @@ def test_two_stores_taking_turns_in_one_process_give_each_event_one_notification
     assert len(order_lines(tmp_path)) == 4  # the epoch, then one line per event
 
 
+def test_a_read_while_another_store_records_gives_only_events_it_has_and_the_rest_next(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # #589: the writer records an event, and gives it the next id, each time the reader reads the
+    # order log without the write lock: after the reader read the segments, so the order can name
+    # an event the reader hasn't read. Its first read finds nothing pending; later ones see the
+    # last write as an ordered event it doesn't have.
+    reader, writer = fresh_store(tmp_path), fresh_store(tmp_path)
+    writer.insert([event(uuid4(), 1)])
+    assert len(ordered(reader)) == 1
+    order = reader._load_local()
+    catch_up = order.catch_up
+    writes = 0
+
+    def write_then_catch_up(*, trim: bool) -> None:
+        nonlocal writes
+        if not reader._holding and writes < 4:
+            writes += 1
+            writer.insert([event(uuid4(), 1)])
+        catch_up(trim=trim)
+
+    monkeypatch.setattr(order, "catch_up", write_then_catch_up)
+    seen: list[tuple[int, str]] = []
+    while writes < 4:
+        found = ordered(reader)  # raised KeyError before the fix
+        assert found[: len(seen)] == seen  # ids already given still name the same events
+        seen = found
+    monkeypatch.undo()
+    assert ordered(reader) == ordered(fresh_store(tmp_path))
+    assert len(ordered(reader)) == 5
+
+
 def test_a_position_recorded_by_another_store_refuses_one_that_isnt_greater(
     tmp_path: Path,
 ) -> None:
