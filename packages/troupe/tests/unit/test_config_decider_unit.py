@@ -44,10 +44,14 @@ def _id(seed: object) -> str:
     return "sha256:" + hashlib.sha256(repr(seed).encode()).hexdigest()
 
 
-def _changed(n: int, parents: Sequence[str], entries: list[dict[str, Any]]) -> Record:
+def _changed(
+    n: int, parents: Sequence[str], entries: list[dict[str, Any]], version: int | None = None
+) -> Record:
+    """A recorded change seeded by ``n``, at ``version`` (``n`` when it's None)."""
     state = json.dumps({"changes": entries, "files": []}).encode()
     lineage = {"change": f"{n:026d}", "actor": {"kind": "unknown"}, "at": f"t{n}"}
-    return Record(_id(("change", n)), tuple(parents), aggregate.CHANGED, state, n, lineage=lineage)
+    at = n if version is None else version
+    return Record(_id(("change", n)), tuple(parents), aggregate.CHANGED, state, at, lineage=lineage)
 
 
 def _base() -> list[Record]:
@@ -59,12 +63,12 @@ def clean() -> ConfigState:
 
 
 def forked() -> ConfigState:
-    """Two branches each changed a different value: two heads, no conflict."""
+    """Two branches each changed a different value: two heads at version 2, no conflict."""
     base = _base()
     config = deciding.fold(base, INSTALLED).merged.config
     left = _changed(2, [base[0].id], change(config, [(("actors", "tester", "character"), "A")]))
     right = _changed(
-        3, [base[0].id], change(config, [(("actors", "tester", "workspace"), "theatre")])
+        3, [base[0].id], change(config, [(("actors", "tester", "workspace"), "theatre")]), 2
     )
     return deciding.fold([*base, left, right], INSTALLED)
 
@@ -74,7 +78,7 @@ def conflicting() -> ConfigState:
     base = _base()
     config = deciding.fold(base, INSTALLED).merged.config
     left = _changed(2, [base[0].id], change(config, [(("actors", "tester", "character"), "A")]))
-    right = _changed(3, [base[0].id], change(config, [(("actors", "tester", "character"), "B")]))
+    right = _changed(3, [base[0].id], change(config, [(("actors", "tester", "character"), "B")]), 2)
     return deciding.fold([*base, left, right], INSTALLED)
 
 
@@ -279,7 +283,8 @@ def test_a_rename_that_isnt_a_whole_entity_is_refused_as_refuse_move_does() -> N
 
 def test_the_batch_plan_is_the_streams_next_version_on_no_chain() -> None:
     state = forked()
-    assert deciding.plan_for(state).entries == ((aggregate.STREAM, 4, None),)
+    # Both heads are at version 2, so the batch starts at 3.
+    assert deciding.plan_for(state).entries == ((aggregate.STREAM, 3, None),)
 
 
 def test_decisions_are_the_same_for_the_same_events() -> None:
