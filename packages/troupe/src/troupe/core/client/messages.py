@@ -196,8 +196,20 @@ class SharedData(Message):
             raise fail(where, "names at least one of refs, config and hooks")
 
 
-ChangesState = Literal[
+EndState = Literal[
     "waiting", "pending", "approved", "accepted", "discarded", "rejected", "none", "uncaptured"
+]
+"""A changes state one branch alone reads: every state but ``forked``."""
+ChangesState = Literal[
+    "waiting",
+    "pending",
+    "approved",
+    "accepted",
+    "discarded",
+    "rejected",
+    "none",
+    "uncaptured",
+    "forked",
 ]
 GateRole = Literal["troupe", "director"]
 
@@ -262,6 +274,18 @@ class ApproversData(Message):
     source: Literal["step", "actor", "default"] = json_field("source")
 
 
+@dataclass(frozen=True)
+class RunEnd(Message):
+    """One end of a run whose own history forked across merged branches: its changes' state as
+    that branch alone reads it, when that branch last recorded on the run, on which branch, and
+    the event file holding it (#572, merge-fork-winner design D1)."""
+
+    state: EndState = json_field("state")
+    at: str = json_field("at", min_length=1)
+    file: str = json_field("file", min_length=1)
+    branch: str | None = json_field("branch", default=None, min_length=1)
+
+
 @dataclass(frozen=True, kw_only=True)
 class ChangesData(Message):
     """A worktree run's changes, and what has been done with them."""
@@ -281,8 +305,14 @@ class ChangesData(Message):
     cue: CueData | None = json_field("cue", default=None)
     files: list[str] | None = json_field("files", default=None, min_items=1)
     """The files keeping them changed; None unless accepted."""
+    ends: list[RunEnd] | None = json_field("ends", default=None, min_items=2)
+    """Every end of a run whose own history forked; None unless forked (#572)."""
 
     def _check(self, where: str) -> None:
+        if (self.state == "forked") != (self.ends is not None):
+            raise fail(where, "ends are present exactly when the changes are forked")
+        if self.state == "forked" and self.worktree is not None:
+            raise fail(where, "forked changes have no worktree")
         if self.state in ("pending", "waiting") and (
             (self.diff is None and self.sofar is None) or self.worktree is None
         ):

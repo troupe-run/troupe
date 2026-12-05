@@ -10,7 +10,6 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
-from uuid import UUID
 
 from troupe.core.client import messages as m
 from troupe.core.client.dispatch import Send
@@ -34,6 +33,7 @@ from troupe.core.runs.plan import (
     _StepPlan,
     _What,
 )
+from troupe.core.runs.queries import load_run
 from troupe.core.runtimes import RunRuntime
 from troupe.core.workspaces import (
     Worktree,
@@ -341,7 +341,7 @@ class _Recorder:
         (``flow.decide_step_end``): troupe letting the work go on, a person's cue, or the
         performance's end."""
         if self.stale:
-            loaded = self.store.load(UUID(self.run_id))
+            loaded = load_run(self.store, self.run_id)
             if not isinstance(loaded, Run):
                 raise TypeError(f"run {self.run_id}'s stream doesn't hold a run")
             self.run = loaded

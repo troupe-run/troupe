@@ -78,9 +78,11 @@ existed. Where some of its events had already reached another clone, `troupe sta
 If you carry a flow on along two branches (reject it on one and approve it on the other, say, or approve it on both)
 and then merge them, its history isn't one line any more: it's **split**. troupe picks none of what the branches
 left. `troupe status` says what each left, such as `split across branches: rejected on one; step 2 waiting on two`,
-in its line and in a `performance.split` notice, and lists none of its cues. `approve`, `reject` and `accept` are
-refused. `troupe diff <run>` shows any one run's work. `troupe discard <performance>` discards everything the
-branches left, ending the flow `rejected` if nothing had ended it. Your files hold whatever your merge kept.
+in its line and in a `performance.split` notice, and lists none of its cues. A run that was itself answered
+differently on each branch shows its changes as `forked`, listing what each branch did with it, on which branch and
+when, with a `run.forked` notice. `approve`, `reject` and `accept` are refused. `troupe diff <run>` shows any one
+run's work. `troupe discard <performance>` discards everything the branches left, ending the flow `rejected` if
+nothing had ended it. Your files hold whatever your merge kept.
 
 ## Reading a flow back
 

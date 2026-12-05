@@ -100,6 +100,10 @@ class RunView:
     """The performance the run is a step of, from its start's lineage (spec: performances). Never
     None for a run recorded now: the store refuses recording a run event without one, and refuses
     format 1 records, from before performances."""
+    ends: tuple[dict[str, Any], ...] = ()
+    """Every end its own stream holds, as runEnd data, when branches that each recorded on it
+    were merged; empty when its history is one line. Set by the query that reads the store's
+    heads, never by the fold (#572, merge-fork-winner design D1, D2)."""
 
     def apply(self, recording: Recording, *, keep_log: bool) -> None:
         state = _state(recording)
@@ -222,6 +226,12 @@ class RunView:
             )
             if key in captured
         }
+        if self.ends:
+            # Its own history forked: no branch's settle is the run's (#572). The captured work is
+            # the same on every branch, which ended the run once, before its gate.
+            data["state"] = "forked"
+            data["ends"] = list(self.ends)
+            return data
         if self.settled is not None:
             data["state"] = self.settled
             data["settledAt"] = self.settled_at
@@ -292,7 +302,7 @@ class RunView:
 
     def open_cue(self) -> m.OpenCue | None:
         """The run's open cue, as status lists it; None when nothing waits at its gate."""
-        if self.cue is None or self.settled is not None or self.started is None:
+        if self.cue is None or self.settled is not None or self.started is None or self.ends:
             return None
         return m.OpenCue(
             run=self.run_id,

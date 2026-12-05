@@ -141,7 +141,7 @@ class FlowState:
     """A split performance's branches, each folded alone from its line of the chain (#553
     review r8): what each left, read as that branch alone reads it."""
     forked: frozenset[str] = frozenset()
-    """Its runs whose own streams forked: the merge reads each by merge order (#572), and the
+    """Its runs whose own streams forked: each reads forked, with every end (#572), and the
     store refuses to record on one (#553 review r9)."""
 
     @property
@@ -242,11 +242,13 @@ SPLIT = m.SPLIT
 
 def open_runs(runs: Sequence[RunView]) -> tuple[RunView, ...]:
     """The runs whose changes aren't settled: work a branch left, waiting at a gate, pending,
-    changing nothing, uncaptured, or with no end."""
+    changing nothing, uncaptured, or with no end. Not a run whose own history forked: its ends
+    say what each branch left, and each branch's line reads it alone (#572)."""
     return tuple(
         view
         for view in runs
-        if view.changes() is not None and (view.changes() or {}).get("state") not in SETTLED
+        if view.changes() is not None
+        and (view.changes() or {}).get("state") not in (*SETTLED, "forked")
     )
 
 
@@ -659,7 +661,7 @@ def split_left(state: FlowState) -> tuple[RunView, ...]:
     """What a split performance's branches left: every line's ``left``, and every run still
     open in the merge, but a run settled for good on any line, or in the merge (#553 reviews r8,
     r9): exactly the union of what each branch alone would discard. Settled for good on a line
-    is order-free, where the merge reads a forked run stream by merge order (#572); in the merge
+    is order-free, where the merge reads a forked run stream as forked (#572); in the merge
     covers what a split discard recorded after the lines' first join."""
     final = {
         view.run_id
@@ -684,7 +686,7 @@ def _forked_refusal(state: FlowState, view: RunView) -> Refusal:
         "performance.split",
         f"Performance {state.performance} is split across branches whose histories were merged, "
         f"and run {view.run_id}'s own history forked between them with neither side settled.",
-        "troupe can't record on that run until it reads forked runs (troupe#572); your files "
+        "troupe records nothing on a run whose own history forked; your files "
         "hold whatever your merge kept.",
         split_details(state),
     )

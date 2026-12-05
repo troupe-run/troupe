@@ -974,6 +974,43 @@
       }
     },
     {
+      "required": [
+        "details"
+      ],
+      "properties": {
+        "code": {
+          "const": "run.forked"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "run",
+            "performance",
+            "ends"
+          ],
+          "properties": {
+            "run": {
+              "type": "string",
+              "minLength": 1
+            },
+            "performance": {
+              "type": "string",
+              "minLength": 1
+            },
+            "ends": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "$ref": "client/run.schema.json#/$defs/runEnd"
+              },
+              "description": "Every end the run holds, each as its branch alone reads it."
+            }
+          }
+        }
+      }
+    },
+    {
       "properties": {
         "code": {
           "const": "performance.split"
