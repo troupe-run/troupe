@@ -37,8 +37,8 @@
 
 - [x] 4.1 Reword `flow._forked_refusal`'s fix (design D4). Verify: the existing split-discard refusal test checks the
   new wording.
-- [x] 4.2 `load_run` in troupe's words (design D5), used by `handling.plan_for`, `handling.record` and
-  `recording.Effects._end`. Verify: a store-layer test forks a run stream and checks `plan_for`'s refusal names the
+- [x] 4.2 Loads in troupe's words (design D5): `load_stream`, used by `handling.plan_for` and `handling.record`, and
+  `load_run`, used by `recording.Effects._end`. Verify: a store-layer test forks a run stream and checks `plan_for`'s refusal names the
   run and doesn't mention a settling event.
 - [x] 4.3 1.2 passes, and diff of the forked run is allowed and reports `forked`.
 
