@@ -80,10 +80,9 @@ def paused(state: FlowState, command: Command) -> Allowed | Refusal:
                 paused_fix(state),
                 {"performance": state.performance, "run": paused.run_id, "until": _until(paused)},
             )
-        case Discard(ref) if ref.kind == "run":
-            # A one-step flow of a tool: its run is the performance's.
-            return _discard_paused(state, paused)
         case Discard(_):
+            # The performance, or the run of a one-step flow of a tool, whose run is the
+            # performance's.
             return _discard_paused(state, paused)
         case Diff(ref) if ref.kind == "run":
             return _diff(state, ref)
