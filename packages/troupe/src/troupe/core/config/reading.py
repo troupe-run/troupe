@@ -1,9 +1,9 @@
 """Reading a config file's values (spec: config-hand-edits; hand-edit-sweep design D2, D4).
 
-Each kind of config file owns part of config: an actor's ``.yaml`` every field of
-``actors.<name>`` but its character, its ``.md`` the character (the whole text), a runtime's
-``.yaml`` every field of ``runtimes.<name>``, and a flow's ``.yaml`` every field of
-``flows.<name>``. Reading gives those values, or refuses the file with
+Each kind of config file owns part of config: an actor's ``.yaml`` every field of ``actors.<name>``
+but its character, its ``.md`` the character (the whole text), a runtime's ``.yaml`` every field of
+``runtimes.<name>``, a flow's ``.yaml`` every field of ``flows.<name>``, and a source's ``.yaml``
+every field of ``sources.<name>``. Reading gives those values, or refuses the file with
 ``config.file-invalid``: a file that doesn't parse, that YAML could read in more than one way
 (anchors, aliases, tags, merge keys), that holds something config never holds (a null, a date, a
 number JSON can't write), or that is present and holds no values. A present file with no values is

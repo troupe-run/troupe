@@ -153,6 +153,16 @@ def test_a_built_in_runtimes_file_moved_is_a_removal_and_an_addition(repo: Repo)
     assert set(_config(repo)["runtimes"]) == {"gpu"}
 
 
+def test_a_sources_file_moved_to_a_name_troupe_doesnt_know_is_refused(repo: Repo) -> None:
+    # troupe knows one source, so a source's file can only move to a name it doesn't know.
+    _set(repo, ["sources", "github"], {"endpoint": "https://ghe.example.com/api/v3"})
+    _move(repo, "github", "ghe", kind="sources")
+    with pytest.raises(TroupeError) as refused:
+        _sync(repo)
+    assert "there's no source named 'ghe' (the sources are: github)" in refused.value.problem
+    assert "Nothing was recorded" in refused.value.problem
+
+
 def test_files_moved_and_moved_back_before_a_sync_record_nothing(repo: Repo) -> None:
     _set(repo, ["actors", "tester"], TESTER)
     _move(repo, "tester", "qa")
