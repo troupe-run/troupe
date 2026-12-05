@@ -97,9 +97,10 @@ person's zone rather than the server's.
 ### D5: Refusals are two exceptions with one shape
 
 `ValueRefused` and `DeclarationRefused`, both subclasses of `Refused(ValueError)`, carry `field`, `value` (as given,
-or `None` when the field was missing), `problem` and `valid`. The message reads
-`"<field>: <value> <problem>; valid: <valid>"`, for example
-`answer: '12 files' isn't a bare number; valid: a number such as 12 or 12.5 (the unit, files, is only a label)`.
+or the `MISSING` sentinel when the field wasn't there, since `None` could be a value given), `problem` and `valid`.
+The message reads `"<field>: <value> <problem>; valid: <valid>"`, leaving the value out when it's `MISSING`, for
+example `answer: '12 files' isn't a bare number; valid: a number such as 12, -3 or 12.5, with no unit, + sign,
+exponent or separator (the unit, files, is only a label)`.
 A caller that needs a code maps the kind: a declaration refused when a flow is set is a config error, a value refused
 when answering is the answer's error. They're not `ProtocolError`s, because a refused answer from a person isn't a
 broken contract.
