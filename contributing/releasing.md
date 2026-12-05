@@ -214,16 +214,11 @@ footer, for example `chore: release 0.4.0` with `Release-As: 0.4.0`. To pin one 
 
 **The one-off repair of `troupe-run` 0.5.0 (owner, 2026-12-04; #638).** The owner deleted the `troupe-run-v0.5.0`
 release and tag that #552 made at stale pins. The owner also approved, for this case only, two exceptions to the rules
-on this page: the stale 0.5.0 section of `packages/troupe-run/CHANGELOG.md` was removed by hand, and the bundle is
-released again at the same version. Until that release, both configs hold:
-
-- `"release-as": "0.5.0"` on `troupe-run`'s entry, so the release pull request after the pinning pull request
-  releases 0.5.0 rather than 0.6.0.
-- A top-level `"bootstrap-sha"` at `troupe-run-v0.4.0`'s commit. With no 0.5.0 release to find, release-please
-  would otherwise read the bundle's whole history.
-
-Once `troupe-run-v0.5.0` is released again, a `chore` commit removes both keys. It must land before any later release
-of the bundle, which `release-as` would otherwise hold at 0.5.0.
+on this page: the stale 0.5.0 section of `packages/troupe-run/CHANGELOG.md` was removed by hand, and the bundle was
+released again at the same version. Until that release (#637), both configs held `"release-as": "0.5.0"` on
+`troupe-run`'s entry, and a top-level `"bootstrap-sha"` at `troupe-run-v0.4.0`'s commit so release-please, finding
+no 0.5.0 release, wouldn't read the bundle's whole history. A `chore` commit removed both keys once
+`troupe-run-v0.5.0` was released again (#642).
 
 ## Checking each release's install
 
