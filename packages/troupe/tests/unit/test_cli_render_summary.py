@@ -200,6 +200,37 @@ def test_settled_changes_say_when_and_shared_changes_are_named_by_kind() -> None
     ]
 
 
+def test_forked_changes_list_every_end_with_its_branch_and_no_settle_time() -> None:
+    # A run whose own history forked across merged branches: none of its ends is picked (#572).
+    changes = {
+        "state": "forked",
+        "diff": DIFF,
+        "added": 1,
+        "modified": 0,
+        "deleted": 0,
+        "leftOut": 0,
+        "ends": [
+            {
+                "state": "accepted",
+                "at": "2026-11-21T10:00:00.000Z",
+                "branch": "main",
+                "file": ".troupe/events/a.jsonl",
+            },
+            {
+                "state": "rejected",
+                "at": "2026-11-21T10:05:00.000Z",
+                "file": ".troupe/events/b.jsonl",
+            },
+        ],
+    }
+    assert _changes_lines(changes) == [
+        "  changes: forked (1 added, 0 modified, 0 deleted)",
+        "    accepted on main at 2026-11-21T10:00:00.000Z (.troupe/events/a.jsonl)",
+        "    rejected on one branch at 2026-11-21T10:05:00.000Z (.troupe/events/b.jsonl)",
+        f"  diff: {DIFF}",
+    ]
+
+
 def test_changes_that_could_not_be_captured_name_the_error() -> None:
     changes = {
         "state": "uncaptured",
@@ -362,3 +393,26 @@ def test_waiting_changes_name_the_role_they_wait_for() -> None:
         "cue": {"role": "director", "raisedAt": "2026-11-21T09:17:00.000Z"},
     }
     assert "  changes: waiting for director" in render_run(_run(changes=waiting))
+
+
+def test_a_forked_runs_notice_names_every_end_its_performance_and_no_settling_event() -> None:
+    # Status's notice for a run whose own history forked (#572, merge-fork-winner design D3).
+    from troupe.core.runs.queries import forked_notice
+
+    ends = [
+        {"state": "accepted", "at": "2026-11-21T10:00:00.000Z", "branch": "main", "file": "a"},
+        {"state": "rejected", "at": "2026-11-21T10:05:00.000Z", "file": "b"},
+    ]
+    forked = {"state": "forked", "diff": DIFF, "ends": ends}
+    summary = m.RunSummary.from_data({**ENDED, "changes": forked})
+    notice = forked_notice(summary, None)
+    assert notice.code == "run.forked"
+    assert notice.problem == (
+        f"Run {RUN_ID}'s own history forked across branches whose histories were merged: "
+        "accepted on main; rejected on one. troupe picks none of them."
+    )
+    assert (
+        notice.fix == "Nothing more can be done with it: your files hold whatever your merge kept."
+    )
+    assert notice.details == {"run": RUN_ID, "performance": PERFORMANCE, "ends": ends}
+    m.NoticeData.of(notice)  # its details are the protocol's

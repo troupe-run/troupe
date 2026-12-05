@@ -539,7 +539,7 @@ def test_troupes_turn_keeps_nothing_when_the_performance_reads_split() -> None:
 
 def test_a_split_discard_refuses_a_run_whose_own_stream_forked_before_any_effect() -> None:
     # #553 review r9: neither side of the run's fork settled, so no record on it can go through;
-    # refused with no effect, not discard named again (troupe#572's). No history we know of
+    # refused with no effect, not discard named again. No history we know of
     # reaches it since R10-1 closed.
     pending = run(1, outcome="failed")
     line = state([pending], steps=1, outcome="failed")
@@ -555,5 +555,6 @@ def test_a_split_discard_refuses_a_run_whose_own_stream_forked_before_any_effect
     )
     decision = refused(flow.decide(split, Discard(perf())))
     assert decision.code == "performance.split"
-    assert "troupe#572" in decision.fix
+    assert "troupe records nothing on a run whose own history forked" in decision.fix
+    assert "settling event" not in decision.fix
     assert "troupe discard" not in decision.fix

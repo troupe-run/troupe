@@ -279,6 +279,7 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `run.interrupted` | (notice) A run has no recorded end, and the `troupe perform` that ran it has stopped |
 | `run.unfinished-elsewhere` | (notice) A run started in another clone has no recorded end here |
 | `performance.split` | (notice) A performance's history isn't one line: branches that each carried it on were merged, and troupe picks none of what they left |
+| `run.forked` | (notice) A run's own history forked: branches that each settled it differently were merged. Its changes read `forked`, with every end (each branch's state, time, branch and event file), and troupe picks none of them |
 | `run.scratch-not-removed` | (notice) A run's scratch directory couldn't be removed when it ended; it names the directory |
 | `run.scratch-in-theatre` | `RUN_SCRATCH_ROOT` names a directory inside the theatre, so a run's scratch directory would be among the theatre's files; nothing is recorded |
 | `client.invalid-request` | A command's or query's request doesn't match its schema; it names the field. Exits 2 |

@@ -368,6 +368,10 @@ def _changes(changes: Mapping[str, Any]) -> list[str]:
     if "settledAt" in changes:
         line += f" at {changes['settledAt']}"
     lines = [line]
+    for end in changes.get("ends", []):
+        # A run whose own history forked: every end, none picked (#572).
+        where = f"on {end['branch']}" if "branch" in end else "on one branch"
+        lines.append(f"    {end['state']} {where} at {end['at']} ({end['file']})")
     if "diff" in changes:
         lines.append(f"  diff: {changes['diff']}")
     if "worktree" in changes:

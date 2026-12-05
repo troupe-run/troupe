@@ -7,9 +7,9 @@ event file. It SHALL show no single settle time or kept files, and status SHALL 
 Status, logs and diff SHALL read it alike.
 
 #### Scenario: Approved on one branch, rejected on another
-- **WHEN** a run waits at its gate, a person approves it on one branch and rejects it on another, and the branches
-  are merged
-- **THEN** `troupe status` and `troupe logs <run>` show its changes `forked`, with an `approved` and a `rejected` end,
+- **WHEN** a one-step flow's run waits at its gate, a person approves it on one branch, which lands its work, and
+  rejects it on another, and the branches are merged
+- **THEN** `troupe status` and `troupe logs <run>` show its changes `forked`, with an `accepted` and a `rejected` end,
   each with its branch and file, and status gives the notice `run.forked` naming both
 
 #### Scenario: Diff of a forked run

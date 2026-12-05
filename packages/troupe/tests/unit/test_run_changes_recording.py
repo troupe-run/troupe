@@ -229,3 +229,35 @@ def test_a_worktree_workspace_without_a_base_doesnt_validate() -> None:
     assert any(tuple(e.absolute_path)[:1] == ("workspace",) for e in errors) or any(
         "workspace" in str(e.schema_path) for e in errors
     )
+
+
+def test_a_run_holding_more_than_one_end_reads_forked_even_when_its_ends_agree(
+    store: EventStore,
+) -> None:
+    # Its own history forked: no end's time or kept files is the run's (#572, merge-fork-winner
+    # design D1). Agreeing ends come only from different histories ending alike, since the same
+    # decision on both branches is one event; they still read forked.
+    from troupe.core.client import messages as m
+
+    run = new_run()
+    run.end(outcome("succeeded"), None, CAPTURED)
+    run.accept_changes(DIFF, ["a.txt"])
+    record(store, run)
+    [view] = fold_runs(store.history(UUID(run.run_id))).values()
+    ends = (
+        {
+            "state": "accepted",
+            "at": "2026-12-05T05:15:13.417Z",
+            "file": "a.jsonl",
+            "branch": "main",
+        },
+        {"state": "accepted", "at": "2026-12-05T05:15:13.770Z", "file": "b.jsonl"},
+    )
+    view.ends = ends
+    changes = view.changes() or {}
+    assert changes["state"] == "forked"
+    assert changes["ends"] == list(ends)
+    assert {key: changes[key] for key in CAPTURED} == CAPTURED
+    assert not {"settledAt", "files", "worktree", "cue"} & changes.keys()
+    m.ChangesData.from_data(changes)  # the shape the protocol takes
+    assert view.open_cue() is None

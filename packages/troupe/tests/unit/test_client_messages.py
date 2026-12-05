@@ -134,6 +134,7 @@ def run_changes(draw: st.DrawFn) -> dict[str, Any]:
                 "rejected",
                 "none",
                 "uncaptured",
+                "forked",
             ]
         )
     )
@@ -157,6 +158,9 @@ def run_changes(draw: st.DrawFn) -> dict[str, Any]:
         data["shared"] = draw(SHARED)
     if state in ("approved", "accepted", "discarded", "rejected"):
         data["settledAt"] = draw(TIMES)
+    elif state == "forked":  # every end, none picked (#572)
+        end = {"state": "accepted", "at": draw(TIMES), "file": "e.jsonl"}
+        data["ends"] = [end, {**end, "state": "rejected", "branch": "b"}]
     else:
         data["worktree"] = ".troupe/local/worktrees/0f8fad5b-d9cb-469f-a165-70867728950e"
     if state == "waiting":
