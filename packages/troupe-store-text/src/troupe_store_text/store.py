@@ -45,6 +45,14 @@ from troupe.platform.watching import DirectoryWatch, watch
 from troupe_store_text.chains import ChainIndex, covered, plan_of, refuse
 from troupe_store_text.codec import Header, Record, chain_of, encode_event, encode_header
 from troupe_store_text.local import OrderLog, TrackingLog, branch_key
+from troupe_store_text.notices import (
+    incomplete_batch,
+    not_droppable,
+    order_rebuilt,
+    order_reordered,
+    order_repaired,
+    other_branch,
+)
 from troupe_store_text.segments import Segment
 
 _UNSET: Hashable = object()
@@ -218,9 +226,9 @@ class TextStore:
             found: list[Notice] = []
             for name, segment in sorted(self._segments.items()):
                 if segment.header is not None and not self._visible.get(name, True):
-                    found.append(_other_branch(segment, segment.header))
+                    found.append(other_branch(segment, segment.header))
                 if segment.incomplete and name not in self._own and self._torn(segment):
-                    found.append(_incomplete(segment))
+                    found.append(incomplete_batch(segment))
             if self._polling is not None:
                 found.append(self._polling)
             found.extend(self._rebuilt)
@@ -277,11 +285,11 @@ class TextStore:
         if order.conflict is not None:
             line, reason = order.conflict
             order.rebuild(self._replay_order(list(self._events)))
-            self._rebuilt.append(_reordered(order.path, line, reason))
+            self._rebuilt.append(order_reordered(order.path, line, reason))
         elif order.repeats:
             repeats = order.repeats
             order.repair()
-            self._rebuilt.append(_repaired(order.path, repeats))
+            self._rebuilt.append(order_repaired(order.path, repeats))
 
     def _pending(self) -> tuple[OrderLog, list[str], list[str]]:
         order = self._load_local()
@@ -306,7 +314,7 @@ class TextStore:
         order, gone, waiting = self._pending()
         if gone:
             order.rebuild(self._replay_order(list(self._events)))
-            self._rebuilt.append(_rebuilt(order.path, len(gone)))
+            self._rebuilt.append(order_rebuilt(order.path, len(gone)))
         elif waiting:
             order.append(self._replay_order(waiting))
 
@@ -657,13 +665,13 @@ class TextStore:
             check()
             reason, paths = self._why_not(events)
             if reason is not None:
-                raise _not_droppable(reason, paths)
+                raise not_droppable(reason, paths)
             wanted = set(events)
             for record in self._events.values():
                 if record.id not in wanted and wanted.intersection(
                     (*record.parents, *record.after)
                 ):
-                    raise _not_droppable("parent", (record.path,), event=record.id)
+                    raise not_droppable("parent", (record.path,), event=record.id)
             order = {event: n for n, event in enumerate(self._replay_order(list(self._events)))}
             latest = {
                 path: max(order[r.id] for r in self._segments[path.name].records) for path in paths
@@ -675,7 +683,7 @@ class TextStore:
                     removed.append(path)
             except OSError as error:
                 left = tuple(p for p in paths if p not in removed)
-                raise _not_droppable("remove-failed", left, detail=str(error)) from error
+                raise not_droppable("remove-failed", left, detail=str(error)) from error
             finally:
                 if self._writing is not None and self._writing.path in removed:
                     self._writing = None
@@ -689,7 +697,7 @@ class TextStore:
         wanted = set(events)
         unknown = sorted(wanted - self._events.keys())
         if unknown:
-            raise _not_droppable("unknown-event", (), event=unknown[0])
+            raise not_droppable("unknown-event", (), event=unknown[0])
         if self._committed is None:
             relative = self.events_dir.relative_to(self.theatre).as_posix()
             self._committed = self.vcs.committed_under(relative)
@@ -816,107 +824,10 @@ class TextStore:
         )
 
 
-_NOT_DROPPABLE = {
-    "committed": "it is committed, and nothing in git is rewritten",
-    "shares-segment": "its file holds other events too",
-    "parent": "a later event follows it",
-    "unknown-event": "no such event is here",
-    "remove-failed": "removing its file failed",
-}
-
-
-def _not_droppable(
-    reason: str, paths: Sequence[Path], *, event: str | None = None, detail: str | None = None
-) -> TroupeError:
-    where = f" ({', '.join(display(p) for p in paths)})" if paths else ""
-    extra = f": {detail}" if detail else ""
-    details: dict[str, object] = {"reason": reason, "segments": [str(p) for p in paths]}
-    if event is not None:
-        details["event"] = event
-    fix = (
-        "The files named are still there, and their events still read: the latest were removed "
-        "first. Once nothing holds them open, the next sync offers to drop what's left."
-        if reason == "remove-failed"
-        else "Nothing to drop: the events stay recorded."
-    )
-    return TroupeError(
-        "events.not-droppable",
-        problem=f"Events can't be dropped: {_NOT_DROPPABLE[reason]}{where}{extra}.",
-        fix=fix,
-        path=str(paths[0].absolute()) if paths else None,
-        details=details,
-    )
-
-
 def _told(order: OrderLog) -> tuple[str, int]:
     """What listeners are told of an order: its epoch and last id. Not its length, since a rebuilt
     order starts after 0 (follower-position-epoch design D2)."""
     return order.epoch, order.last
-
-
-def _other_branch(segment: Segment, header: Header) -> Notice:
-    details: dict[str, object] = {"session": header.session}
-    if header.branch is None:
-        made, back = "with no branch checked out (a detached HEAD)", "that commit"
-    else:
-        made, back = f"on branch {header.branch!r}", repr(header.branch)
-        details["branch"] = header.branch
-    return Notice(
-        "events.other-branch",
-        problem=f"Events made {made} and not committed were left out.",
-        fix=f"To keep them, switch back to {back} and commit them. If you don't want them, "
-        "delete the file.",
-        path=str(segment.path.absolute()),
-        details=details,
-    )
-
-
-def _incomplete(segment: Segment) -> Notice:
-    return Notice(
-        "events.incomplete-batch",
-        problem="This segment ends in a batch whose write was interrupted, so it was left out. "
-        "It never took effect.",
-        fix="Remove the trailing lines after the last complete batch, or leave them: they are "
-        "ignored.",
-        path=str(segment.path.absolute()),
-        details={"line": segment.lines + 1},
-    )
-
-
-def _reordered(path: Path, line: int, reason: str) -> Notice:
-    return Notice(
-        "events.order-rebuilt",
-        problem=f"Line {line} of the local order isn't consistent ({reason}): two troupe processes "
-        "numbered events at once, before troupe-run/troupe#450 was fixed. The order was rebuilt "
-        "and followers start again.",
-        fix="Nothing to do: projections are rebuilt from the events.",
-        path=str(path.absolute()),
-        details={"line": line, "conflict": reason},
-    )
-
-
-def _repaired(path: Path, repeats: int) -> Notice:
-    return Notice(
-        "events.order-repaired",
-        problem=f"The local order repeated {repeats} line(s), written by two troupe processes at "
-        "once before troupe-run/troupe#450 was fixed. They were dropped; every notification id "
-        "still names the same event, and followers keep their place.",
-        fix="Nothing to do.",
-        path=str(path.absolute()),
-        details={"repeats": repeats},
-    )
-
-
-def _rebuilt(path: Path, gone: int) -> Notice:
-    return Notice(
-        "events.order-rebuilt",
-        problem=f"{gone} event(s) in the local order are no longer here (a file was removed, or "
-        "a reset dropped them), so the order was rebuilt and followers start again.",
-        fix="Nothing to do: projections are rebuilt from the events. Restore the removed file if "
-        "it was removed by mistake.",
-        path=str(path.absolute()),
-        details={"gone": gone},
-    )
 
 
 _REPORT_GRACE_SECONDS = 1.0
