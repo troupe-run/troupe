@@ -15,6 +15,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 from ruamel.yaml import YAML
 
+from append_faults import fail_appends
 from config_files_shared import CONFIG, _actor_file, _theatre
 from configtesting import TESTER
 from protocol_schemas import (
@@ -44,6 +45,7 @@ from troupe.core.config.projection import (
     render,
     render_actor,
     stage,
+    written_by_flush,
 )
 from troupe.core.errors import TroupeError
 from troupe.core.settings import Marking
@@ -762,6 +764,40 @@ def test_a_torn_last_line_of_the_written_record_is_left_out(tmp_path: Path) -> N
     record.write_bytes(record.read_bytes() + b'{"path":"actors/tes')  # an interrupted append
     flush(theatre, CONFIG, {})  # the earlier lines still vouch for the old file
     assert _actor_file(theatre).read_bytes() == render(CONFIG)["actors/tester.yaml"]
+
+
+def test_a_flush_after_a_torn_last_line_records_its_file_and_reads_cleanly(tmp_path: Path) -> None:
+    theatre = _theatre(tmp_path)
+    old = {"actors": {"tester": {**TESTER, "expect": []}}}
+    flush(theatre, old, {})
+    record = theatre / ".troupe" / WRITTEN
+    record.write_bytes(record.read_bytes() + b'{"path":"actors/tes')  # an interrupted append
+    flush(theatre, CONFIG, {})
+    new = render(CONFIG)["actors/tester.yaml"]
+    assert file_hash(new) in written_by_flush(theatre / ".troupe")["actors/tester.yaml"]
+    flush(theatre, old, {})  # and the record keeps reading as more is appended
+    assert record.read_bytes().endswith(b"\n")
+
+
+def test_a_flush_whose_record_append_fails_part_way_leaves_the_record_readable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    theatre = _theatre(tmp_path)
+    old = {"actors": {"tester": {**TESTER, "expect": []}}}
+    flush(theatre, old, {})
+    record = theatre / ".troupe" / WRITTEN
+    failing = fail_appends(monkeypatch, keep=10, only=record)
+    with pytest.raises(OSError, match="space"):
+        flush(theatre, CONFIG, {})
+    assert failing.fired
+    monkeypatch.undo()
+    # The failed flush had replaced tester.yaml already; a flush that changes only tester.md,
+    # which the record still vouches for, appends to the record again.
+    third = {"actors": {"tester": {**CONFIG["actors"]["tester"], "character": "Another."}}}
+    flush(theatre, third, {})
+    assert record.read_bytes().endswith(b"\n")
+    written = written_by_flush(theatre / ".troupe")
+    assert file_hash(render(third)["actors/tester.md"]) in written["actors/tester.md"]
 
 
 def test_a_malformed_line_before_the_last_is_refused_naming_the_record_and_the_fix(

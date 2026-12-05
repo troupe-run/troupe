@@ -627,7 +627,12 @@ class TextStore:
             segment = Segment(path, header=header)
             self._writing = segment
             self._own.add(path.name)
-        append_bytes(segment.path, data)
+        try:
+            append_bytes(segment.path, data)
+        except BaseException:  # never build on it again (failed-append-segment design D2)
+            self._writing = None
+            self._own.discard(segment.path.name)
+            raise
 
     # Dropping (abandoned-edits design D4): a person's drop is the only way an event leaves, and
     # only whole uncommitted segments of this branch that hold nothing else go.

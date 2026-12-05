@@ -7,6 +7,7 @@ from uuid import UUID
 import pytest
 from eventsourcing.persistence import IntegrityError, Tracking
 
+from append_faults import fail_appends, first_line
 from storetesting import event, fresh_store, new_stream, segments, snapshot
 from troupe.core import schemas
 from troupe.core.errors import TroupeError
@@ -269,3 +270,79 @@ def test_a_torn_line_completed_after_a_read_is_read_next_time(theatre: Path) -> 
     assert store.max_tracking_id("upstream") == 1
     path.write_bytes(whole + line)  # the other writer's append finishes
     assert store.max_tracking_id("upstream") == 7
+
+
+# Requirement: A failed write leaves nothing a later write builds on (troupe-run/troupe#588)
+
+
+def _reads_cleanly(theatre: Path, stream: UUID, versions: list[int]) -> None:
+    """A fresh store, as any other process would open it, reads ``versions`` and no damage."""
+    reader = fresh_store(theatre)
+    assert [r.version for r in reader.select(stream)] == versions
+    assert [n.code for n in reader.notices()] == []
+
+
+def test_a_batch_torn_mid_line_is_never_built_on(
+    theatre: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = fresh_store(theatre)
+    stream = new_stream()
+    store.insert([event(stream, 1)])
+    failing = fail_appends(monkeypatch, keep=20)
+    with pytest.raises(OSError, match="space"):
+        store.insert([event(stream, 2)])
+    assert failing.fired
+    store.insert([event(stream, 2, retried=True)])
+    assert [r.version for r in store.select(stream)] == [1, 2]
+    _reads_cleanly(theatre, stream, [1, 2])
+
+
+def test_a_first_write_of_a_segment_that_wrote_nothing_is_retried_with_its_header(
+    theatre: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = fresh_store(theatre)
+    stream = new_stream()
+    failing = fail_appends(monkeypatch, keep=0)
+    with pytest.raises(OSError, match="space"):
+        store.insert([event(stream, 1)])
+    assert failing.fired
+    store.insert([event(stream, 1)])
+    [segment] = segments(theatre)
+    assert "segment" in lines(segment)[0]
+    _reads_cleanly(theatre, stream, [1])
+
+
+def test_a_batch_torn_on_a_line_boundary_is_never_built_on(
+    theatre: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = fresh_store(theatre)
+    stream, other = new_stream(), new_stream()
+    store.insert([event(stream, 1)])
+    failing = fail_appends(monkeypatch, keep=first_line)
+    with pytest.raises(OSError, match="space"):
+        store.insert([event(other, 1), event(other, 2)])
+    assert failing.fired
+    store.insert([event(stream, 2)])
+    assert store.select(other) == []
+    _reads_cleanly(theatre, stream, [1, 2])
+    assert fresh_store(theatre).select(other) == []
+
+
+def test_a_failed_write_that_couldnt_be_undone_reads_as_an_interrupted_write(
+    theatre: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = fresh_store(theatre)
+    stream = new_stream()
+    store.insert([event(stream, 1)])
+    [failed] = segments(theatre)
+    failing = fail_appends(monkeypatch, keep=20, fail_rollback=True)
+    with pytest.raises(OSError, match="space"):
+        store.insert([event(stream, 2)])
+    assert failing.fired
+    store.insert([event(stream, 2, retried=True)])
+    assert [r.version for r in store.select(stream)] == [1, 2]
+    for reader in (store, fresh_store(theatre)):
+        [notice] = reader.notices()
+        assert notice.code == "events.incomplete-batch"
+        assert notice.path == str(failed.absolute())
+    assert [r.version for r in fresh_store(theatre).select(stream)] == [1, 2]
