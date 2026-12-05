@@ -117,10 +117,27 @@ value is never rounded. `unit` SHALL be only a label for display.
 - **WHEN** the SDK reads `{"type": "number", "precision": 0, "min": 0.5}`
 - **THEN** it's refused, naming `min` and that it must be a whole number
 
+### Requirement: A number is one a JSON number holds exactly
+A number, whether given, declared as a bound or recorded, SHALL be one a JSON number holds exactly: a whole number
+from -9007199254740991 to 9007199254740991, or a decimal its shortest form gives back. Any other number SHALL be
+refused, naming that it can't be recorded exactly, never rounded.
+
+#### Scenario: A whole number past a double's integers
+- **WHEN** the SDK parses `9007199254740992` against `{"type": "number"}`
+- **THEN** it's refused, naming that it can't be recorded exactly and the range of whole numbers
+
+#### Scenario: A decimal with too many digits
+- **WHEN** the SDK parses `0.12345678901234567` against `{"type": "number"}`
+- **THEN** it's refused, naming that it can't be recorded exactly
+
 ### Requirement: A duration is written in units that combine
-A duration SHALL be written as one or more parts, each a whole number and a unit, from `d`, `h`, `m` and `s`, each
+A duration SHALL be written as one or more parts, each a whole number of up to 9 digits and a unit, from `d`, `h`, `m` and `s`, each
 unit at most once and in that order (`90s`, `10m`, `1h30m`, `2d`). Anything else SHALL be refused, naming the form.
 A duration SHALL be recorded in seconds, so equal lengths are equal values.
+
+#### Scenario: A part with too many digits
+- **WHEN** the SDK parses `1234567890s` against `{"type": "duration"}`, or reads it as a duration bound
+- **THEN** it's refused, naming the duration form and its limit of 9 digits
 
 #### Scenario: Two spellings of one length
 - **WHEN** the SDK parses `90m` and `1h30m` against `{"type": "duration"}`
@@ -159,7 +176,7 @@ other form, or a date that doesn't exist, SHALL be refused, naming the form.
 - **THEN** it's refused, naming the form `YYYY-MM-DD`
 
 ### Requirement: Today-relative bounds are worked out when the value is given
-A `date` or `datetime` bound MAY be `today`, `today+Nd` or `today-Nd`. It SHALL be worked out from the recording
+A `date` or `datetime` bound MAY be `today`, `today+Nd` or `today-Nd`, with N of up to 9 digits. It SHALL be worked out from the recording
 machine's clock and zone when the value is given or checked, never when the declaration is read. `time` SHALL NOT
 take one.
 
