@@ -73,6 +73,7 @@ baseline = 81.7
 
 [coverage.packages.source-github]
 paths = ["plugins/source-github"]
+baseline = 98.5
 
 [coverage.packages.scripts]
 paths = ["scripts"]
