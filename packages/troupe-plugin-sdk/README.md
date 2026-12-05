@@ -40,6 +40,12 @@ It holds:
   outputs and questions' answers take, read from a declaration, parsed from what's given, checked and recorded
   ([Typed values](#typed-values)).
 
+- **The signal source contract** (`troupe_plugin_sdk.source`): every message of
+  [the source contract](../../contributing/sources.md), its protocol version, its error codes and the shapes sources
+  share (a pull request subject, the five transitions, its state and an event), checked against
+  [`protocol/schemas/source/`](../../protocol/schemas/source/) by the tests. `serve` runs the contract on standard input
+  and output for a source in Python, which writes only its check.
+
 [#58](https://github.com/troupe-run/troupe/issues/58) grows it into the full plugin SDK, with JSON-RPC framing and a
 server loop.
 

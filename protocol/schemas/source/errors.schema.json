@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/source/errors.schema.json",
+  "title": "Source contract errors",
+  "description": "The error codes the source contract defines, for a source to answer a request it can't serve. Version 0's list is closed: a source has no codes of its own.",
+  "$ref": "../error.schema.json#/$defs/fields",
+  "unevaluatedProperties": false,
+  "oneOf": [
+    {
+      "description": "The request isn't JSON. JSON-RPC code -32700.",
+      "properties": {
+        "code": {
+          "const": "source.parse-error"
+        },
+        "details": false
+      }
+    },
+    {
+      "description": "The message isn't a JSON-RPC 2.0 request. JSON-RPC code -32600.",
+      "properties": {
+        "code": {
+          "const": "source.invalid-request"
+        },
+        "details": false
+      }
+    },
+    {
+      "description": "A request other than initialize came before initialize. JSON-RPC code -32600.",
+      "properties": {
+        "code": {
+          "const": "source.not-initialized"
+        },
+        "details": false
+      }
+    },
+    {
+      "description": "The method isn't one the contract defines. JSON-RPC code -32601.",
+      "properties": {
+        "code": {
+          "const": "source.unknown-method"
+        },
+        "details": false
+      }
+    },
+    {
+      "description": "The params aren't the ones the contract defines for the method. JSON-RPC code -32602.",
+      "properties": {
+        "code": {
+          "const": "source.invalid-params"
+        },
+        "details": false
+      }
+    },
+    {
+      "description": "None of the offered protocol versions is one the source speaks. JSON-RPC code -32000.",
+      "properties": {
+        "code": {
+          "const": "source.unsupported-version"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "supportedVersions"
+          ],
+          "properties": {
+            "supportedVersions": {
+              "description": "The protocol versions the source speaks.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "details"
+      ]
+    },
+    {
+      "description": "An initialize after the handshake the source already answered; the first answer stands. JSON-RPC code -32000.",
+      "properties": {
+        "code": {
+          "const": "source.already-initialized"
+        },
+        "details": false
+      }
+    },
+    {
+      "description": "A check for a transition the source's handshake didn't name. JSON-RPC code -32000.",
+      "properties": {
+        "code": {
+          "const": "source.unsupported-transition"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "transitions"
+          ],
+          "properties": {
+            "transitions": {
+              "description": "The transitions the source named in its handshake.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "shapes.schema.json#/$defs/transition"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "details"
+      ]
+    },
+    {
+      "description": "The subject doesn't exist, or the credential can't see it. JSON-RPC code -32000.",
+      "properties": {
+        "code": {
+          "const": "source.subject-not-found"
+        },
+        "details": false
+      }
+    },
+    {
+      "description": "The subject's remote isn't a repository on the source's host. JSON-RPC code -32000.",
+      "properties": {
+        "code": {
+          "const": "source.repo-unknown"
+        },
+        "details": false
+      }
+    },
+    {
+      "description": "The host refused the credential, or needs one and was given none. JSON-RPC code -32000.",
+      "properties": {
+        "code": {
+          "const": "source.credential-refused"
+        },
+        "details": false
+      }
+    },
+    {
+      "description": "The host couldn't be reached, or answered in a way the source can't read. JSON-RPC code -32000.",
+      "properties": {
+        "code": {
+          "const": "source.unavailable"
+        },
+        "details": {
+          "description": "What the source can say about the failure. Absent: it has nothing to add.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "description": "The HTTP status the host answered with. Absent: it didn't answer, or the source doesn't talk HTTP.",
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            }
+          }
+        }
+      }
+    }
+  ]
+}
