@@ -232,7 +232,11 @@ A remote on another host is `source.repo-unknown`. The VCS port gains `remote_ur
   root) becomes `/api/graphql`. So `sources.github.endpoint` stays the API root people already know.
 - **One query per check**, for the pull request's state, draft flag, merge and close details, author, mergeability,
   review decision, the last commit's check contexts with `isRequired`, and the last ready-for-review and close
-  events from its timeline.
+  events from its timeline. The contexts come 100 a page: when there are more, one further query per page reads
+  them by cursor, up to `MAX_CHECK_PAGES` (5, so 500 checks), checking the last commit's `oid` is the same on each.
+  More than that, or a commit that changes between pages, is `source.unavailable` for every transition, since the
+  state's `blockedBy` needs them all (owner, 2026-12-06, on #677's review: a monorepo pull request can have more
+  than 100 checks, and failing every check of one, `merged` included, would leave `wait-for` with no answer).
 - `urllib.request` with no redirects followed (a redirect could carry the credential elsewhere), the credential in
   `Authorization: bearer`, a timeout, and its own `User-Agent`. No dependency beyond the SDK.
 - GitHub's answers map to D6: HTTP 401 → `source.credential-refused`; a GraphQL `NOT_FOUND` error →
