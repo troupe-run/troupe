@@ -21,6 +21,7 @@ members = [
     "troupe-runner-ollama",
     "troupe-runner-openai",
     "troupe-runner-scripted",
+    "troupe-source-github",
     "troupe-stage-local",
     "troupe-store-text",
     "troupe-vcs-files",
@@ -1782,6 +1783,7 @@ dependencies = [
     { name = "troupe-plugin-sdk" },
     { name = "troupe-runner-claude-code" },
     { name = "troupe-runner-scripted" },
+    { name = "troupe-source-github" },
     { name = "troupe-stage-local" },
     { name = "troupe-store-text" },
     { name = "troupe-vcs-files" },
@@ -1824,6 +1826,7 @@ requires-dist = [
     { name = "troupe-runner-openai", marker = "extra == 'all'", editable = "plugins/runner-openai" },
     { name = "troupe-runner-openai", marker = "extra == 'openai'", editable = "plugins/runner-openai" },
     { name = "troupe-runner-scripted", editable = "plugins/runner-scripted" },
+    { name = "troupe-source-github", editable = "plugins/source-github" },
     { name = "troupe-stage-local", editable = "packages/troupe-stage-local" },
     { name = "troupe-store-text", editable = "packages/troupe-store-text" },
     { name = "troupe-vcs-files", editable = "packages/troupe-vcs-files" },
@@ -1916,6 +1919,17 @@ dependencies = [
 requires-dist = [{ name = "troupe-plugin-sdk", editable = "packages/troupe-plugin-sdk" }]
 
 [[package]]
+name = "troupe-source-github"
+version = "0.0.0"
+source = { editable = "plugins/source-github" }
+dependencies = [
+    { name = "troupe-plugin-sdk" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "troupe-plugin-sdk", editable = "packages/troupe-plugin-sdk" }]
+
+[[package]]
 name = "troupe-stage-local"
 version = "0.3.0"
 source = { editable = "packages/troupe-stage-local" }
@@ -1994,6 +2008,7 @@ dev = [
     { name = "troupe-runner-ollama" },
     { name = "troupe-runner-openai" },
     { name = "troupe-runner-scripted" },
+    { name = "troupe-source-github" },
     { name = "troupe-stage-local" },
     { name = "troupe-store-text" },
     { name = "troupe-vcs-files" },
@@ -2031,6 +2046,7 @@ dev = [
     { name = "troupe-runner-ollama", editable = "plugins/runner-ollama" },
     { name = "troupe-runner-openai", editable = "plugins/runner-openai" },
     { name = "troupe-runner-scripted", editable = "plugins/runner-scripted" },
+    { name = "troupe-source-github", editable = "plugins/source-github" },
     { name = "troupe-stage-local", editable = "packages/troupe-stage-local" },
     { name = "troupe-store-text", editable = "packages/troupe-store-text" },
     { name = "troupe-vcs-files", editable = "packages/troupe-vcs-files" },

@@ -79,6 +79,7 @@ tests = [
     "plugins/runner-ollama/tests/**",
     "plugins/runner-openai/tests/**",
     "plugins/runner-scripted/tests/**",
+    "plugins/source-github/tests/**",
     "scripts/tests/**",
     "scripts/tests/workspace/**",
 ]
@@ -277,6 +278,25 @@ tests = [
     "packages/troupe-plugin-sdk/tests/**",
     "packages/troupe-store-text/tests/**",
     "plugins/runner-scripted/tests/**",
+    "scripts/tests/workspace/**",
+]
+
+# Started as a subprocess by its own suite and by core's source tests, whose stand-in for GitHub's GraphQL API is
+# this suite's (signal-sources design D12); reached through core by the suites that import it, and through the bundle
+# by its tests (scripts/tests/workspace).
+[scopes.source_github]
+paths = [
+    "plugins/source-github/src/**",
+    "plugins/source-github/tests/**",
+    "plugins/source-github/README.md",
+    "plugins/source-github/LICENSE",
+]
+tests = [
+    "packages/troupe/tests/**",
+    "packages/troupe-artifacts-local/tests/**",
+    "packages/troupe-plugin-sdk/tests/**",
+    "packages/troupe-store-text/tests/**",
+    "plugins/source-github/tests/**",
     "scripts/tests/workspace/**",
 ]
 

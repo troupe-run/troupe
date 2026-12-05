@@ -1,6 +1,6 @@
 # plugins
 
-Out-of-process plugins: actor runners, stages, guests and notification channels. **They run over JSON-RPC, ours
+Out-of-process plugins: actor runners, signal sources, stages, guests and notification channels. **They run over JSON-RPC, ours
 included**, so a stage that can enforce declared effects can enforce them on a plugin, and a plugin can be written
 in any language (decision [#37](https://github.com/troupe-run/troupe/issues/37)). Running out of process isn't a
 sandbox by itself: what a plugin can touch is up to the stage it runs on, and policy (decision
@@ -34,7 +34,9 @@ house. #37 gives every port a JSON-RPC transport too, so an adapter acquired by 
 | [`runner-mistralrs/`](runner-mistralrs/README.md) | An in-process actor runner: loads a GGUF model inside its own process with mistral.rs's `mistralrs`, with troupe's own tool loop, each call checked against the actor's effects, its model from the built-in in-process runtime. No server, no network. It comes as troupe-run's `mistralrs` extra ([#414](https://github.com/troupe-run/troupe/issues/414)) |
 | [`runner-openai/`](runner-openai/README.md) | An actor runner for OpenAI's Responses API, or any service that serves it: troupe's own tool loop, each call checked against the actor's effects, its service and key from the actor's runtime. It comes as troupe-run's `openai` extra ([#162](https://github.com/troupe-run/troupe/issues/162)) |
 | [`runner-scripted/`](runner-scripted/README.md) | A deterministic actor runner for tests: plays a script or replays a recording, so every run outcome can be produced on demand. It comes with troupe-run's base install (decision [#16](https://github.com/troupe-run/troupe/issues/16)) |
+| [`source-github/`](source-github/README.md) | A signal source for GitHub and GitHub Enterprise: reports whether a pull request has been opened, become ready, been blocked, merged or closed, from one GraphQL query per check, built on the plugin SDK and the standard library alone. It comes with troupe-run's base install ([#656](https://github.com/troupe-run/troupe/issues/656)) |
 
 How to run an actor on each runner is on
 [Your first performance](https://github.com/troupe-run/troupe/blob/main/docs/opening-night/first-performance.md), one
-section per runner. How to write a runner is in [contributing/runners.md](../contributing/runners.md).
+section per runner. How to write a runner is in [contributing/runners.md](../contributing/runners.md), and a signal
+source in [contributing/sources.md](../contributing/sources.md).

@@ -250,12 +250,22 @@ Its limit, in `troupe.core.defaults`:
 |---|---|---|
 | `CREDENTIAL_MIN_BYTES` | 8 | The shortest credential a run may send: a shorter one would match ordinary text, so it can't be masked safely |
 
-`troupe.core.sources`: troupe's built-in signal sources (`SOURCES` in `troupe.core.defaults`: `github`), each
-overridden field by field by the theatre's `sources` config and then by the person's environment
-(`TROUPE_SOURCE_<NAME>_ENDPOINT`, `_CREDENTIAL_ENV` and `_CREDENTIAL_LOGIN`), each value with its source (spec:
-sources). A source's credential is read when it's checked: the named variable, else `gh auth token --hostname` for
-the endpoint's host, else none. The host (`troupe.core.sources.host`) gives it to the source only as
-`TROUPE_SOURCE_CREDENTIAL` and masks it in everything it keeps.
+The sweep's limits, in `troupe.core.defaults` (hand-edit-sweep design D4):
+
+| Setting | Default | What it is |
+|---|---|---|
+| `CONFIG_READ_ATTEMPTS` | 3 | How many times the sweep reads a config file that changes while it's read, before `config.file-changing` |
+| `CONFIG_READ_RETRY_SECONDS` | 0.05 | How long the sweep waits before reading a changing file again |
+
+## Signal sources
+
+A signal source is a plugin troupe asks whether something outside it has happened, named in config (`sources.<name>`,
+spec: sources); [sources.md](sources.md) has its contract. `troupe.core.sources` resolves one: troupe's built-in
+sources (`SOURCES` in `troupe.core.defaults`: `github`), then the theatre's config field by field, then the session's
+environment (`TROUPE_SOURCE_<NAME>_ENDPOINT`, `_CREDENTIAL_ENV` and `_CREDENTIAL_LOGIN`), each value with its source.
+A source's credential is read when it's checked: the named variable, else `gh auth token --hostname` for the
+endpoint's host, else none. The host (`troupe.core.sources.host`) gives it to the source only as
+`TROUPE_SOURCE_CREDENTIAL`, and masks it in everything it keeps.
 
 The source host's limits, in `troupe.core.defaults` (signal-sources design D8):
 
@@ -266,13 +276,6 @@ The source host's limits, in `troupe.core.defaults` (signal-sources design D8):
 | `SOURCE_SHUTDOWN_TIMEOUT_SECONDS` | 10 | How long a source has to answer `shutdown` and exit before troupe stops it |
 | `SOURCE_MAX_MESSAGE_BYTES` | 1048576 | The longest line troupe reads from a source |
 | `SOURCE_GH_TIMEOUT_SECONDS` | 10 | How long `gh auth token` has to print a source's credential |
-
-The sweep's limits, in `troupe.core.defaults` (hand-edit-sweep design D4):
-
-| Setting | Default | What it is |
-|---|---|---|
-| `CONFIG_READ_ATTEMPTS` | 3 | How many times the sweep reads a config file that changes while it's read, before `config.file-changing` |
-| `CONFIG_READ_RETRY_SECONDS` | 0.05 | How long the sweep waits before reading a changing file again |
 
 ## Notices and errors
 

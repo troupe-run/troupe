@@ -198,10 +198,14 @@ generated models, moves).
   `api.github.com` is `github.com`. A variable that's set but malformed (`troupe_plugin_sdk.credential.well_formed`)
   is `source.credential-invalid`, never a fall-through to `gh`. `gh` that isn't installed, or isn't logged in to
   the host, is no credential; `gh` that prints something malformed is `source.credential-invalid`. No credential at
-  all is allowed: GitHub serves public repositories without one, and a private one answers
-  `source.subject-not-found`, whose fix names the credential.
-- `check(...)`: starts the source from the interim table with only `TROUPE_SOURCE_CREDENTIAL` (when there is one)
-  and the platform's baseline variables in its environment; handshakes; sends one `source/check`; sends `shutdown`;
+  all is allowed, and left to the source: GitHub's GraphQL API needs a token even for a public repository, so the
+  GitHub source answers `source.credential-refused`, whose problem says none was given and whose fix names
+  `GITHUB_TOKEN` and `gh auth login`. (This design first said public repositories work without one; that's
+  GitHub's REST API, not GraphQL.)
+- `check(...)`: starts the source from the interim table with only `TROUPE_SOURCE_CREDENTIAL` (when there is one),
+  the proxy and certificate variables its entry names, and the platform's baseline variables in its environment
+  (owner, 2026-12-05: as runners get them; a source reaches a loopback endpoint without the proxy, so the
+  credential never goes to a proxy over plain HTTP); handshakes; sends one `source/check`; sends `shutdown`;
   returns the SDK's result type. Every message is parsed with the SDK's strict types.
 - **Limits**, named in `troupe.core.defaults`: `SOURCE_START_TIMEOUT_SECONDS` (30), `SOURCE_CHECK_TIMEOUT_SECONDS`
   (60), `SOURCE_MAX_MESSAGE_BYTES` (1 MiB), `SOURCE_GH_TIMEOUT_SECONDS` (10).
@@ -266,8 +270,13 @@ extra), and to release-please like the runners.
   user page.
 - [Starting a process per check is slow] → `wait-for` checks once per step start or `troupe resume`, not in a loop
   (#641 Q11 rule 3), so one process per check is fine. A long-lived source can come with #63.
-- [No credential is allowed] → public repositories work without one, and a private one fails with a fix that names
-  `GITHUB_TOKEN` and `gh auth login`, rather than refusing everyone without a token.
+- [No credential is allowed] → core doesn't refuse it, since another source's host may serve without one. GitHub's
+  GraphQL API doesn't, so the GitHub source refuses with `source.credential-refused`, saying none was given and
+  naming `GITHUB_TOKEN` and `gh auth login`.
+- [A committed endpoint can send the token to any `https` host] → accepted, as it is for runtimes: #278's
+  acceptance covers sources too (owner, 2026-12-05). Anyone who can commit a theatre's config can point
+  `sources.github.endpoint` at their own server, and troupe sends that server the person's GitHub token. Policy
+  (#3) limits both later.
 
 ## Migration Plan
 

@@ -105,11 +105,18 @@ errors, with a code from its closed list, a problem and a fix. A subject that do
 
 ### Requirement: The credential's value is in the source's environment
 When the handshake says there's a credential, its value SHALL be in the source's environment as
-`TROUPE_SOURCE_CREDENTIAL`, and in no message. A source SHALL send it only to the connection's endpoint.
+`TROUPE_SOURCE_CREDENTIAL`, and in no message. A source SHALL send it only to the connection's endpoint. It MAY
+go through the proxy the source's environment names, except for an endpoint on the person's own machine
+(`localhost`, `127.0.0.1` or `[::1]`), which a source SHALL reach directly, so the credential never goes to a proxy
+over plain `http`.
 
 #### Scenario: No message holds the credential
 - **WHEN** troupe checks a source with a credential and the messages are captured
 - **THEN** no message holds the credential's value
+
+#### Scenario: An endpoint on the person's machine skips the proxy
+- **WHEN** a source whose environment names a proxy checks an endpoint on `127.0.0.1`
+- **THEN** it sends the request to the endpoint directly, and nothing to the proxy
 
 ### Requirement: A source exits when its input closes and after shutdown
 A source SHALL answer `shutdown` and exit, and SHALL exit when its standard input closes.
@@ -128,7 +135,8 @@ commits to version 1.
 
 ### Requirement: troupe checks a source in one call
 troupe SHALL check a source by starting its plugin, handshaking, sending one check and shutting it down. The source's
-environment SHALL hold the credential when there is one, and nothing else of the person's. Each step SHALL be
+environment SHALL hold the credential when there is one and the proxy and certificate variables troupe's entry for
+it names, and nothing else of the person's. Each step SHALL be
 bounded by a named limit, and a source that passes one SHALL be stopped and refused with `source.timeout`.
 
 #### Scenario: A source that never answers

@@ -74,6 +74,7 @@
       "release-type": "python",
       "package-name": "troupe-run",
       "component": "troupe-run",
+      "exclude-paths": ["packages/troupe-run"],
       "extra-files": [
         {
           "type": "toml",
@@ -207,6 +208,18 @@
           "type": "toml",
           "path": "/uv.lock",
           "jsonpath": "$.package[?(@.name.value=='troupe-runner-scripted')].version"
+        }
+      ]
+    },
+    "plugins/source-github": {
+      "release-type": "python",
+      "package-name": "troupe-source-github",
+      "component": "troupe-source-github",
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "/uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='troupe-source-github')].version"
         }
       ]
     },
