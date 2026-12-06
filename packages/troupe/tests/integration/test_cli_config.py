@@ -747,7 +747,7 @@ def test_resolved_for_a_runtime_that_doesnt_exist_is_refused(repo: Repo) -> None
     assert "no runtime named 'nowhere'" in err
 
 
-# Requirement: A rehearsal shows the run's runtime (spec: runs), on the command line
+# Requirement: A rehearsal shows the run's runtime (spec: run-runtime), on the command line
 
 
 def test_a_rehearsal_on_the_command_line_shows_the_runtime(
