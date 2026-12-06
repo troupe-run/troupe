@@ -3,32 +3,30 @@
 ### Requirement: The tool contract is a published schema
 `protocol/schemas/tool/declaration.schema.json` SHALL define a tool's declaration: its name, a description, its
 inputs and outputs, and whether calling it pauses. Each input and output SHALL have a name, a description, whether
-it's required, and either a type declaration from `value-types` (a typed field) or the `$id` of a schema troupe
-carries, which its JSON must validate against (a shaped field), never both. A recorded value of a shaped field SHALL
-name its schema beside its data, so it can be read without the declaration. The declaration schema SHALL be strict,
-like every protocol schema, and a declaration whose shaped field names a schema troupe doesn't carry SHALL be refused
-whole.
+it's required, and either a type (typed) or a schema (shaped), never both. A type SHALL be a declaration from
+`value-types`, or a list of two or more whose written forms don't overlap, meaning a value of any one of them. It SHALL
+be strict, like every protocol schema.
 
 #### Scenario: A declaration validates
-- **WHEN** the declarations of `wait` and `ask` are checked against the schema
+- **WHEN** the declarations of `wait`, `wait-until` and `ask` are checked against the schema
 - **THEN** they validate
 
 #### Scenario: A malformed declaration
 - **WHEN** a declaration gives an input whose type is `boolean`
 - **THEN** the schema refuses it
 
+#### Scenario: A list of one type
+- **WHEN** a declaration gives an input whose type is a list holding only `{"type": "time"}`
+- **THEN** the schema refuses it, since one type is written as itself
+
 #### Scenario: A field both typed and shaped
 - **WHEN** a declaration's input has both `value` and `shape`
 - **THEN** the schema refuses it
 
-#### Scenario: A shape troupe doesn't carry
-- **WHEN** a declaration's input is shaped by `https://example.com/thing.schema.json`
-- **THEN** troupe refuses the declaration, naming the field and the unknown schema
-
 ### Requirement: There are four tool names
 A tool's name SHALL be one of `wait`, `wait-until`, `ask` and `wait-for`. Any other name SHALL be refused, naming
-the four. Of the four, `wait` and `ask` SHALL be available: a step naming another SHALL be refused, saying it isn't
-available yet and naming the tools that are.
+the four. Of the four, `wait`, `wait-until` and `ask` SHALL be available: a step naming another SHALL be refused,
+saying it isn't available yet and naming the tools that are.
 
 #### Scenario: A tool that doesn't exist
 - **WHEN** a person sets a flow whose step is `tool: run`
@@ -36,7 +34,7 @@ available yet and naming the tools that are.
 
 #### Scenario: A tool not built yet
 - **WHEN** a person sets a flow whose step is `tool: wait-for`
-- **THEN** it is refused, saying `wait-for` isn't available yet and that `wait` and `ask` are
+- **THEN** it is refused, saying `wait-for` isn't available yet and that `wait`, `wait-until` and `ask` are
 
 ### Requirement: A tool step is a run with no runner
 A tool step SHALL be a run of its own, recorded from its start to its end like an actor's, that troupe runs itself:
@@ -68,6 +66,15 @@ and `log.md`, and, for an `ask`, `question.json` (the question as recorded).
 - **THEN** it reads the wait's output as recorded, its values typed
 
 ## ADDED Requirements
+
+### Requirement: A shaped field names a schema troupe carries
+A shaped field SHALL name the `$id` of a schema troupe carries, which its JSON must validate against. A recorded value
+of a shaped field SHALL name its schema beside its data, so it can be read without the declaration. A declaration
+whose shaped field names a schema troupe doesn't carry SHALL be refused whole.
+
+#### Scenario: A shape troupe doesn't carry
+- **WHEN** a declaration's input is shaped by `https://example.com/thing.schema.json`
+- **THEN** troupe refuses the declaration, naming the field and the unknown schema
 
 ### Requirement: ask is declared in the contract's shape
 `ask` SHALL be declared as data in the contract's shape. Its inputs SHALL be `headline`, `synopsis`, `detail`,

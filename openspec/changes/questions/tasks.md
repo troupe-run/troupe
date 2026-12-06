@@ -134,5 +134,7 @@
   `questions`).
   - Verify: `git log origin/main..HEAD` shows a footer on each breaking commit.
 - [ ] 8.4 Run `uv run scripts/check.py` with the full-check slot, and fix anything it finds.
-- [ ] 8.5 Open the infrastructure pull request adding the `questions` spec's Purpose to
-  `oob/troupe-spec-purposes.json`, to merge after this one.
+- [x] 8.5 Open the infrastructure pull request adding the `questions` spec's Purpose to
+  `oob/troupe-spec-purposes.json`, to merge after this one. Handed off to
+  [infrastructure#515](https://github.com/troupe-run/infrastructure/issues/515), blocked by #651, so the Purpose
+  matches what merges; its own worker opens the pull request after this one merges.
