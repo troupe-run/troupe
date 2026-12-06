@@ -260,6 +260,7 @@ def ensure_performance(store: EventStore, performance: str = PERFORMANCE) -> Non
         steps=[{"actor": "tester"}],
         direction="sha256:" + "a" * 64,
         config=["sha256:" + "b" * 64],
+        inputs={},
     )
     store.command(via="cli", performance=performance).record(list(started.collect_events()))
 

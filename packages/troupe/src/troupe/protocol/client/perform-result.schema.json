@@ -177,6 +177,17 @@
         "tool": {
           "description": "The tool the step would run, and its inputs as typed values. Absent: the step runs an actor.",
           "$ref": "../events/run-started.schema.json#/$defs/tool"
+        },
+        "references": {
+          "description": "A tool step's inputs that name an earlier step's output, by input name: resolved only when the step starts, so shown as what they name. The tool's inputs hold the rest. Absent: no input of the step names an earlier step.",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "../tool/declaration.schema.json#/$defs/fieldName"
+          },
+          "additionalProperties": {
+            "$ref": "../config/flow.schema.json#/$defs/stepReference"
+          }
         }
       },
       "dependentRequired": {
@@ -200,7 +211,8 @@
             "workspace"
           ],
           "properties": {
-            "tool": false
+            "tool": false,
+            "references": false
           }
         },
         {

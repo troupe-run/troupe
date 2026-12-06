@@ -215,7 +215,7 @@
                 },
                 "until": {
                   "type": "string",
-                  "description": "When its pause is due: its cue's instant, YYYY-MM-DDTHH:MM:SS\u00b1HH:MM.",
+                  "description": "When its pause is due: its cue's instant, YYYY-MM-DDTHH:MM:SS±HH:MM.",
                   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$"
                 }
               }
@@ -273,8 +273,60 @@
                 },
                 "until": {
                   "type": "string",
-                  "description": "When its pause is due: its cue's instant, YYYY-MM-DDTHH:MM:SS\u00b1HH:MM.",
+                  "description": "When its pause is due: its cue's instant, YYYY-MM-DDTHH:MM:SS±HH:MM.",
                   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$"
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "performance.input-refused"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "flow",
+                "input",
+                "problem",
+                "valid"
+              ],
+              "properties": {
+                "flow": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The flow performed, or the actor given inputs."
+                },
+                "input": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The input refused, by its name as given when it's a name."
+                },
+                "type": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The input's type, as the flow declares it. Absent: the flow doesn't declare the input."
+                },
+                "step": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "The step whose tool input the value breaks. Absent: the value breaks the input's own declaration."
+                },
+                "problem": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What's wrong, never repeating the value."
+                },
+                "valid": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What's valid."
                 }
               }
             }

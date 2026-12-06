@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/config/flow.schema.json",
   "title": "Flow",
-  "description": "One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.",
+  "description": "One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait. It may declare typed inputs, given when it's performed, which a tool step's with can name. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -14,6 +14,17 @@
       "description": "Where this file's schema is, so editors can check it. troupe writes it.",
       "type": "string",
       "pattern": "(^|/)config/flow\\.schema\\.json$"
+    },
+    "inputs": {
+      "title": "Inputs",
+      "description": "The flow's typed inputs, by name, each a type declaration (value.schema.json). Every input is required: troupe perform <flow> --input <name>=<value> gives each one, parsed by its type, and the performance's start records them. Absent: the flow takes no inputs.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      },
+      "additionalProperties": {
+        "$ref": "../value.schema.json#/$defs/declaration"
+      }
     },
     "steps": {
       "title": "Steps",
@@ -47,6 +58,12 @@
         "actor"
       ],
       "properties": {
+        "id": {
+          "title": "Id",
+          "description": "This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
         "actor": {
           "title": "Actor",
           "description": "The actor this step runs, by its name in config.",
@@ -74,6 +91,12 @@
         "tool"
       ],
       "properties": {
+        "id": {
+          "title": "Id",
+          "description": "This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
         "tool": {
           "title": "Tool",
           "description": "The tool this step runs: one of wait, wait-until, ask and wait-for, of which this troupe has wait and wait-until.",
@@ -82,17 +105,73 @@
         },
         "with": {
           "title": "With",
-          "description": "The tool's inputs, by name, each as written: a string such as 10m, or a number. Checked against the tool's declaration when the flow is set. Absent: the tool is given no inputs.",
+          "description": "The tool's inputs, by name, each as written (a string such as 10m, or a number) or a reference that takes a whole value: {input: <name>} for one of the flow's inputs, or {step: <id>, output: <name>} for an earlier tool step's output. Checked against the tool's declaration when the flow is set. Absent: the tool is given no inputs.",
           "type": "object",
           "propertyNames": {
             "pattern": "^[a-z][a-z0-9-]{0,63}$"
           },
           "additionalProperties": {
-            "type": [
-              "string",
-              "number"
-            ]
+            "$ref": "#/$defs/withValue"
           }
+        }
+      }
+    },
+    "withValue": {
+      "title": "With value",
+      "description": "A tool input as written, or a reference to a value.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "#/$defs/inputReference"
+        },
+        {
+          "$ref": "#/$defs/stepReference"
+        }
+      ]
+    },
+    "inputReference": {
+      "title": "Input reference",
+      "description": "The whole value of one of the flow's inputs, as the performance's start recorded it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input"
+      ],
+      "properties": {
+        "input": {
+          "title": "Input",
+          "description": "The flow input's name.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        }
+      }
+    },
+    "stepReference": {
+      "title": "Step reference",
+      "description": "The whole value of one output of an earlier tool step, as its run's end recorded it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step",
+        "output"
+      ],
+      "properties": {
+        "step": {
+          "title": "Step",
+          "description": "The earlier step's id.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "output": {
+          "title": "Output",
+          "description": "The output's name, as the step's tool declares it.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
         }
       }
     }

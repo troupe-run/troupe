@@ -57,6 +57,14 @@ def _configure_perform(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("actor", help="an actor's or a flow's name, as config defines it")
     parser.add_argument("--direction", help="what the actor is asked to do in this run")
     parser.add_argument(
+        "--input",
+        action="append",
+        metavar="name=value",
+        dest="inputs",
+        help="one of a flow's inputs, parsed by its type; once for each input, and once for each "
+        "label of a choice that takes several",
+    )
+    parser.add_argument(
         "--rehearse",
         action="store_true",
         help="run every check and start nothing: show what would run",

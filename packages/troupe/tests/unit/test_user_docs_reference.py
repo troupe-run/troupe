@@ -281,10 +281,10 @@ def test_the_usage_line_shows_required_groups_and_optional_values() -> None:
     )
 
 
-def test_perform_s_usage_line_names_the_actor_and_its_two_options() -> None:
+def test_perform_s_usage_line_names_the_actor_and_its_options() -> None:
     perform = next(command for command in COMMANDS if command.name == "perform")
-    assert (
-        reference._usage(perform) == "troupe perform <actor> [--direction <direction>] [--rehearse]"
+    assert reference._usage(perform) == (
+        "troupe perform <actor> [--direction <direction>] [--input <name=value>] [--rehearse]"
     )
 
 

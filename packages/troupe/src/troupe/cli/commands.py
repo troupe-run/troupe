@@ -111,7 +111,12 @@ def _rehearsal_lines(rehearsal: dict[str, Any]) -> list[str]:
         from troupe.core.value_text import value_text
 
         tool = rehearsal["tool"]
-        given = ", ".join(f"{key} {value_text(value)}" for key, value in tool["inputs"].items())
+        shown = {key: value_text(value) for key, value in tool["inputs"].items()}
+        # An input naming an earlier step's output is resolved only when the step starts
+        # (step-references design D7).
+        for key, ref in (rehearsal.get("references") or {}).items():
+            shown[key] = f"from step {ref['step']}'s {ref['output']}"
+        given = ", ".join(f"{key} {shown[key]}" for key in sorted(shown))
         return [f"would run the tool {tool['name']}" + (f" ({given})" if given else "")]
     check = rehearsal["effectCheck"]
     expect = ", ".join(check["paths"]) if check["kind"] == "files" else "no effect check"
@@ -265,9 +270,36 @@ def run_perform(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
         params["direction"] = arguments.direction
     if arguments.rehearse:
         params["rehearse"] = True
+    if arguments.inputs:
+        params["inputs"] = _inputs(arguments.actor, arguments.inputs)
     steps = {"total": 1}
     result = _call("perform", params, session, _perform_updates(stderr, steps), _on_cancel(stderr))
     return _performed(result, stdout, stderr, flow=steps["total"] > 1)
+
+
+def _inputs(performed: str, raw: list[str]) -> dict[str, object]:
+    """Each ``--input <name>=<value>``, split at the first ``=``, as given: a name given more than
+    once carries each of its values in order, for troupe to parse by the flow's declarations
+    (step-references design D4). One with no ``=`` is named by its position, never repeated: it
+    could be a value typed after a space."""
+    found: dict[str, list[str]] = {}
+    for position, each in enumerate(raw, start=1):
+        name, equals, value = each.partition("=")
+        if not equals:
+            raise TroupeError(
+                "performance.input-refused",
+                problem=f"--input {position} gives no value: an input is written <name>=<value>. "
+                "Nothing was recorded.",
+                fix="Write it as --input <name>=<value>, with no space around the =.",
+                details={
+                    "flow": performed,
+                    "input": f"--input {position}",
+                    "problem": "gives no value",
+                    "valid": "<name>=<value>",
+                },
+            )
+        found.setdefault(name, []).append(value)
+    return {name: given[0] if len(given) == 1 else given for name, given in found.items()}
 
 
 def _perform_updates(stderr: TextIO, steps: dict[str, int]) -> Update:
@@ -443,7 +475,12 @@ def _performed(
     if run["outcome"] == "cancelled":
         print(f"troupe: run {run['runId']} was cancelled.", file=stderr)
         return ExitCode.CANCELLED
-    error = TroupeError(**run["error"])  # every outcome but succeeded and cancelled has one
+    # Every outcome but succeeded and cancelled has an error, a tool's could-not-start included
+    # (step-references D6); a run without one still says how it ended rather than crash.
+    if run.get("error") is None:
+        print(f"troupe: run {run['runId']} ended {run['outcome']}.", file=stderr)
+        return ExitCode.FAILURE
+    error = TroupeError(**run["error"])
     print(f"{render_error(error)}\n  run: {run['runId']} ({run['outcome']})", file=stderr)
     return ExitCode.FAILURE
 

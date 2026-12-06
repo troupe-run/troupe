@@ -11,6 +11,14 @@ import re
 from dataclasses import dataclass
 from typing import ClassVar, Literal
 
+from troupe.core.client.runtime_messages import RUNTIME_NAME as RUNTIME_NAME
+from troupe.core.client.runtime_messages import CredentialName as CredentialName
+from troupe.core.client.runtime_messages import ResolvedCredential as ResolvedCredential
+from troupe.core.client.runtime_messages import ResolvedRuntime as ResolvedRuntime
+from troupe.core.client.runtime_messages import RuntimeSource as RuntimeSource
+from troupe.core.client.runtime_messages import SourcedEngine as SourcedEngine
+from troupe.core.client.runtime_messages import SourcedPrice as SourcedPrice
+from troupe.core.client.runtime_messages import SourcedValue as SourcedValue
 from troupe.core.notices import CODES as NOTICE_CODES
 from troupe.core.notices import Notice
 from troupe_plugin_sdk import runner as p
@@ -76,11 +84,24 @@ EffectCheck = NoEffectCheck | FilesEffectCheck
 @dataclass(frozen=True)
 class PerformRequest(Message):
     """Perform an actor, or a flow, as config defines it: the request names only the actor or
-    flow (``actor``), the direction and whether to rehearse (config-model design D14)."""
+    flow (``actor``), the direction, a flow's inputs as given, and whether to rehearse
+    (config-model design D14; step-references design D4)."""
 
     actor: str = json_field("actor", pattern=ACTOR_NAME)
     direction: str | None = json_field("direction", default=None)
     rehearse: bool | None = json_field("rehearse", default=None)
+    inputs: dict[str, object] | None = json_field("inputs", default=None)
+    """Each input by name, as given: text, or a non-empty list of texts for a choice of several.
+    troupe parses them by the flow's declarations."""
+
+    def _check(self, where: str) -> None:
+        for name, given in (self.inputs or {}).items():
+            at = f"{where}.inputs"
+            if not isinstance(name, str) or ACTOR_NAME.match(name) is None:
+                raise fail(at, "an input's name is lowercase letters, digits and -")
+            texts = given if isinstance(given, list) else [given]
+            if not texts or not all(isinstance(text, str) for text in texts):
+                raise fail(f"{at}.{name}", "an input is text, or a non-empty list of texts")
 
 
 # A run as status and logs report it.
@@ -417,6 +438,15 @@ class ToolData(Message):
         check_typed_values(self.inputs, f"{where}.inputs")
 
 
+@dataclass(frozen=True)
+class StepReferenceData(Message):
+    """An input that names an earlier step's output: the step's id and the output's name
+    (flow.schema.json's stepReference; step-references design D1)."""
+
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    output: str = json_field("output", pattern=ACTOR_NAME)
+
+
 def check_typed_values(given: dict[str, object], where: str) -> None:
     """Each of a tool's inputs or outputs: named as a field is, its value typed (value.schema.json;
     tool/declaration.schema.json's fieldName). A refused value is never repeated."""
@@ -510,12 +540,14 @@ class RunSummary(Message):
 
     def _check_tool(self, where: str) -> None:
         """A tool's run has no runner, so nothing troupe takes from a runner (run.schema.json's
-        "A tool's run")."""
+        "A tool's run"). Its error is its own: present exactly when it couldn't start, because
+        a reference resolved to a value its tool input refuses (step-references D6)."""
+        if (self.outcome == "could-not-start") != (self.error is not None):
+            raise fail(where, "a tool's run has an error exactly when it couldn't start")
         from_a_runner = {
             "usage": self.usage,
             "cost": self.cost,
             "audit": self.audit,
-            "error": self.error,
             "transcript": self.transcript,
             "transcriptFormat": self.transcript_format,
             "stderr": self.stderr,
@@ -726,75 +758,6 @@ class RehearsedWorkspace(Message):
             raise fail(where, "base is present exactly when kind is worktree")
 
 
-# Runtimes, as troupe resolves them (runtimes design D8, D9).
-
-RUNTIME_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
-RuntimeSource = Literal["default", "theatre", "env", "actor"]
-
-
-@dataclass(frozen=True)
-class SourcedValue(Message):
-    """A resolved value, and where it came from."""
-
-    value: str = json_field("value", min_length=1)
-    source: RuntimeSource = json_field("source")
-
-
-@dataclass(frozen=True)
-class CredentialName(Message):
-    """Where a credential is read from: its variable's name (``value``) when config or a built-in
-    named it, or the variable that named it (``named_by``) when the environment did, never that
-    name (runtime-checks design D6). Exactly one is present; the schema says so."""
-
-    source: RuntimeSource = json_field("source")
-    value: str | None = json_field("value", default=None, min_length=1)
-    named_by: str | None = json_field("namedBy", default=None, min_length=1)
-
-    def _check(self, where: str) -> None:
-        if (self.value is None) == (self.named_by is None):
-            raise fail(where, "holds exactly one of value and namedBy")
-        if self.named_by is not None and self.source != "env":
-            raise fail(where, "namedBy comes from the environment: its source is env")
-
-
-@dataclass(frozen=True)
-class ResolvedCredential(Message):
-    """A credential by where it's read from and whether that's set: never its value."""
-
-    env: CredentialName = json_field("env")
-    set: bool = json_field("set")
-
-
-@dataclass(frozen=True)
-class SourcedPrice(Message):
-    """A model's price, and where it came from."""
-
-    value: p.Price = json_field("value")
-    source: RuntimeSource = json_field("source")
-
-
-@dataclass(frozen=True)
-class SourcedEngine(Message):
-    """What serves a runtime's endpoint, and where that came from."""
-
-    value: p.RuntimeEngine = json_field("value")
-    source: RuntimeSource = json_field("source")
-
-
-@dataclass(frozen=True)
-class ResolvedRuntime(Message):
-    """A runtime as troupe resolves it, each value with its source."""
-
-    name: str = json_field("name", pattern=RUNTIME_NAME)
-    endpoint: SourcedValue | None = json_field("endpoint", default=None)
-    """None for an in-process runtime, which has no endpoint (in-process-runner design D5)."""
-    model: SourcedValue | None = json_field("model", default=None)
-    credential: ResolvedCredential | None = json_field("credential", default=None)
-    engine: SourcedEngine | None = json_field("engine", default=None)
-    """None when the runtime names no engine (local-engine-context design D1)."""
-    price: SourcedPrice | None = json_field("price", default=None)
-
-
 @dataclass(frozen=True, kw_only=True)
 class Rehearsal(Message):
     """What a perform would run, after every check it makes before starting the runner."""
@@ -811,6 +774,9 @@ class Rehearsal(Message):
     workspace: RehearsedWorkspace | None = json_field("workspace", default=None)
     tool: ToolData | None = json_field("tool", default=None)
     """A tool's step: its tool and inputs (pause-and-resume D10); None for an actor's."""
+    references: dict[str, StepReferenceData] | None = json_field("references", default=None)
+    """A tool step's inputs that name an earlier step's output, resolved only when the step
+    starts (step-references design D7); None when none does."""
     runtime: ResolvedRuntime | None = json_field("runtime", default=None)
     approvers: ApproversData | None = json_field("approvers", default=None)
     """None for a run in the theatre, which has no gate."""
@@ -839,6 +805,17 @@ class Rehearsal(Message):
         extra = (self.character, self.direction, self.runtime, self.approvers)
         if self.tool is not None and any(value is not None for value in (*actors, *extra)):
             raise fail(where, "a tool's rehearsal has only its tool")
+        if self.references is not None:
+            if self.tool is None:
+                raise fail(where, "only a tool's rehearsal has references")
+            if not self.references:
+                raise fail(f"{where}.references", "names at least one input")
+            for key in self.references:
+                if not ACTOR_NAME.match(key):
+                    raise fail(
+                        f"{where}.references",
+                        "each name is lowercase letters, digits and -, starting with a letter",
+                    )
         if (self.flow is None) != (self.steps is None):
             raise fail(where, "flow and steps are present together")
         for step in self.steps or ():

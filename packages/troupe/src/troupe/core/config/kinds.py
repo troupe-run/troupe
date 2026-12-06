@@ -271,9 +271,10 @@ def flow_problems(
                 Problem((*base, key), f"{key} is written by troupe, never set", "Unset it.")
             )
     fields = {k: v for k, v in flow.items() if k not in WRITTEN_BY_TROUPE}
+    from troupe.core.config import references
     from troupe.core.config.tool_steps import step_shape_problems, tool_step_problems
 
-    shape = step_shape_problems(base, fields.get("steps"))
+    shape = step_shape_problems(base, fields.get("steps")) + references.shape_problems(base, fields)
     if shape:
         return sorted(found + shape, key=lambda problem: problem.path)
     schema = _schema_problems(
@@ -314,6 +315,7 @@ def flow_problems(
 
             for rule in gates.approvers_problems(step["approvers"], workspace=None):
                 found.append(Problem(at, f"{where}'s approvers: {rule.rule}", rule.fix))
+    found += references.reference_problems(base, fields)
     return sorted(found, key=lambda problem: problem.path)
 
 

@@ -26,7 +26,7 @@ troupe: step 1/3 writer: run 5e1f… starting; …
 - **Each step is told what came before.** It gets the direction you gave the flow, its own direction, the previous
   step's brief (how it ended, the files it changed, and what it said last), and one line for each earlier step. Each
   earlier step's brief, diff and log are in its worktree, under `.troupe/performance/`, never in a diff and with any
-  credential masked.
+  credential masked, with its `step.json`: the same read-back for every kind of step.
 - **A [gate](gates-and-decisions.md#between-a-flows-steps) sits after every actor's step, at its end.** Before the
   last actor's step, troupe lets the work go on by itself, unless the step's approvers put a person first: then the
   flow waits for them. A step that changes nothing reaches no gate. The last actor's step is the landing: its gate
@@ -78,6 +78,18 @@ without asking again. If your files changed meanwhile so that the work no longer
 `troupe reject <performance>` answers it.
 
 Resume, like every answer, works only in the flow's home, and is refused while something else drives it.
+
+## Inputs and references
+
+A flow can declare inputs, each with a [type](../stagecraft/build-a-flow.md#inputs-and-references): `text`,
+`number`, `duration`, `date`, `time`, `datetime`, `zone`, `yes-no` or `choice`. `troupe perform <flow> --input
+<name>=<value>` gives each one, the performance's start records them typed, and every step is told them and can read
+them in `.troupe/performance/inputs.json`. A tool step's input can name a flow input, `{input: delay}`, or an earlier
+step's output, `{step: first, output: for}`, instead of a written value. troupe checks a reference when the flow is
+set, so it names something that will be there and of a type that fits, and resolves it when its step starts, from
+what was recorded. [Build a flow](../stagecraft/build-a-flow.md#inputs-and-references) shows how. An actor's step
+has no outputs to name yet: actors declaring outputs comes later
+([#640](https://github.com/troupe-run/troupe/issues/640)).
 
 ## When a flow stops
 

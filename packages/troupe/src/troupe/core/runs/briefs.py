@@ -6,13 +6,15 @@ A step's direction holds, in order: the performance's direction, the step's own 
 previous step's brief in full, and one line for each earlier step. It's stored by reference, as
 every direction is, so the run's start records exactly what the step was told. Before its runner
 starts, the step's worktree also holds ``.troupe/performance/<n>-<actor or tool>/`` for each
-earlier step: its brief, its diff (an actor's) or its output (a tool's, as ``output.json``), and
-its log. ``.troupe/`` is never part of a diff, and no runner's tools change anything under it.
+earlier step: its ``step.json`` (every kind of step's read-back), its brief, its diff (an
+actor's) or its output (a tool's, as ``output.json``), and its log, and ``inputs.json`` holds the
+performance's inputs when it has any (step-references design D8). ``.troupe/`` is never part of
+a diff, and no runner's tools change anything under it.
 """
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -104,6 +106,29 @@ class Earlier:
     tool: ToolBrief | None = None
     """A tool's step: what it was given and did; None for an actor's (``actor`` then names the
     tool)."""
+    step_id: str | None = None
+    """The step's id in its flow, as the performance's start recorded it; None when it has none."""
+    changes: str | None = None
+    """What has been done with an actor step's changes (its changes' state); None for a tool's
+    step, or an actor's step in the theatre."""
+
+    def read_back(self) -> dict[str, Any]:
+        """Its ``step.json``: the shape every kind of step reads back in
+        (protocol/schemas/performance/step.schema.json; step-references design D8)."""
+        status: dict[str, Any] = {"outcome": self.outcome}
+        if self.tool is None and self.changes is not None:
+            status["changes"] = self.changes
+        data: dict[str, Any] = {"step": self.index}
+        if self.step_id is not None:
+            data["id"] = self.step_id
+        data |= {
+            "kind": "tool" if self.tool is not None else "actor",
+            "name": self.actor,
+            "inputs": dict(self.tool.inputs) if self.tool is not None else {},
+            "outputs": dict(self.tool.output) if self.tool is not None else {},
+            "status": status,
+        }
+        return data
 
     @property
     def folder(self) -> str:
@@ -192,13 +217,22 @@ def final_message(ended: dict[str, Any] | None) -> str | None:
     return message if isinstance(message, str) and message else None
 
 
-def direction_for(performance: str, own: str | None, earlier: Sequence[Earlier]) -> str:
-    """What a step is told: the performance's direction, its own, the previous step's brief in
-    full, and a line for each earlier step. A first step is told the performance's direction
-    alone, as a single run is."""
-    if not earlier and own is None:
+def direction_for(
+    performance: str,
+    own: str | None,
+    earlier: Sequence[Earlier],
+    inputs: Mapping[str, Any] | None = None,
+) -> str:
+    """What a step is told: the performance's direction, its inputs (each as recorded, a line
+    each, in name order), its own, the previous step's brief in full, and a line for each
+    earlier step. A first step of a performance with no inputs is told the performance's
+    direction alone, as a single run is (step-references design D9)."""
+    if not earlier and own is None and not inputs:
         return performance
     parts = [performance] if performance else []
+    if inputs:
+        lines = "\n".join(f"{name}: {value_text(inputs[name])}" for name in sorted(inputs))
+        parts.append("The performance's inputs:\n" + lines)
     if own:
         parts.append(own)
     if earlier:
@@ -226,17 +260,26 @@ def log_text(log: Sequence[m.LogEntry]) -> str:
     return "\n".join(lines) + ("\n" if lines else "")
 
 
-def history_files(earlier: Sequence[Earlier]) -> dict[str, bytes]:
+def _json(data: Mapping[str, Any]) -> bytes:
+    return (json.dumps(data, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def history_files(
+    earlier: Sequence[Earlier], inputs: Mapping[str, Any] | None = None
+) -> dict[str, bytes]:
     """The history files a step's worktree holds, by path relative to the theatre's place in
-    it: each earlier step's brief, diff (when it had one) and log."""
+    it: each earlier step's ``step.json``, brief, diff (when it had one) and log, and the
+    performance's ``inputs.json`` (its inputs as recorded) when it has any (step-references
+    design D8)."""
     files: dict[str, bytes] = {}
+    if inputs:
+        files[f"{HISTORY}/inputs.json"] = _json(inputs)
     for step in earlier:
+        files[f"{step.folder}/step.json"] = _json(step.read_back())
         files[f"{step.folder}/brief.md"] = (step.brief() + "\n").encode("utf-8")
         if step.diff:
             files[f"{step.folder}/changes.diff"] = step.diff
         if step.tool is not None:
-            files[f"{step.folder}/output.json"] = (
-                json.dumps(step.tool.output, indent=2, sort_keys=True) + "\n"
-            ).encode("utf-8")
+            files[f"{step.folder}/output.json"] = _json(step.tool.output)
         files[f"{step.folder}/log.md"] = log_text(step.log).encode("utf-8")
     return files

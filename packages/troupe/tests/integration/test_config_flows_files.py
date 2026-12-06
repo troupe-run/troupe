@@ -189,3 +189,64 @@ def test_a_hand_edited_unquoted_timestamp_is_refused_saying_to_quote_it(repo: Re
         _config(repo)
     assert caught.value.code == "config.file-invalid"
     assert "Quote it" in caught.value.fix
+
+
+# spec: step-references. Requirement: A flow may declare typed inputs; A reference must name
+# something that will be there
+
+
+def _with_a_release_flow(repo: Repo) -> None:
+    _set(repo, ["actors", "writer"], TESTER)
+    _set(repo, ["flows", "release"], {"steps": [{"tool": "wait", "with": {"for": "1m"}}]})
+
+
+def test_a_flow_input_is_set_leaf_by_leaf_as_a_group(repo: Repo) -> None:
+    _with_a_release_flow(repo)
+    _set(repo, ["flows", "release", "inputs", "pr", "type"], "number")
+    _set(repo, ["flows", "release", "inputs", "pr", "min"], 1)
+    assert _config(repo)["flows"]["release"]["inputs"] == {"pr": {"type": "number", "min": 1}}
+    assert "pr:" in _flow_file(repo, "release").read_text(encoding="utf-8")
+
+
+def test_a_hand_edited_input_declaration_is_refused_by_the_sweep_naming_the_input(
+    repo: Repo,
+) -> None:
+    _with_a_release_flow(repo)
+    _set(repo, ["flows", "release", "inputs", "wait", "type"], "duration")
+    path = _flow_file(repo, "release")
+    text = path.read_text(encoding="utf-8")
+    path.write_text(
+        text.replace("type: duration", "type: duration\n    min: 2h\n    max: 1h"), encoding="utf-8"
+    )
+    with pytest.raises(TroupeError) as caught:
+        _config(repo)
+    assert caught.value.code == "config.file-invalid"
+    assert "the input wait's" in caught.value.problem
+    assert "Nothing was recorded" in caught.value.problem
+
+
+def test_a_hand_edited_reference_to_a_missing_input_is_refused_by_the_sweep(repo: Repo) -> None:
+    _with_a_release_flow(repo)
+    path = _flow_file(repo, "release")
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("for: 1m", "for: {input: delay}"), encoding="utf-8")
+    with pytest.raises(TroupeError) as caught:
+        _config(repo)
+    assert caught.value.code == "config.file-invalid"
+    assert "the flow has no input delay" in caught.value.problem
+
+
+def test_unsetting_an_input_a_reference_names_is_refused_naming_the_step(repo: Repo) -> None:
+    _with_a_release_flow(repo)
+    _set(repo, ["flows", "release", "inputs", "delay", "type"], "duration")
+    _set(
+        repo, ["flows", "release", "steps"], [{"tool": "wait", "with": {"for": {"input": "delay"}}}]
+    )
+    with pytest.raises(TroupeError) as caught:
+        _call(
+            repo,
+            "config-set",
+            {"operations": [{"path": ["flows", "release", "inputs", "delay"], "unset": True}]},
+        )
+    assert "step 1 (wait)'s with.for: the flow has no input delay" in caught.value.problem
+    assert _config(repo)["flows"]["release"]["inputs"] == {"delay": {"type": "duration"}}

@@ -90,7 +90,7 @@ added there can't be left out of the file."""
 SOURCE_FIELD_ORDER = ("$schema", "endpoint", "credential")
 """The source file's keys, in its schema's order (spec: config-files, "Each source in config is
 projected to its own file"). A test checks it against the schema."""
-FLOW_FIELD_ORDER = ("$schema", "steps")
+FLOW_FIELD_ORDER = ("$schema", "inputs", "steps")
 """The flow file's keys, in its schema's order (spec: config-files, "Each flow is projected to its
 own file")."""
 

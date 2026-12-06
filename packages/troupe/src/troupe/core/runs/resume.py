@@ -36,7 +36,6 @@ from troupe.core.runs.perform import (
     _BuiltOn,
     _drive,
     _Prepared,
-    _rehearsed,
     land_at_end,
     prepare,
     stopped_says,
@@ -44,6 +43,7 @@ from troupe.core.runs.perform import (
 from troupe.core.runs.plan import Performed
 from troupe.core.runs.projections import RunView
 from troupe.core.runs.queries import claim_performance, landing_summary, summarise_performance
+from troupe.core.runs.rehearsals import rehearsed
 
 
 async def resume(
@@ -62,7 +62,8 @@ async def resume(
     prepared = await prepare(session, send, backends)
     paused = state.run(str(decided.result["run"]))
     step = flow.step_of(paused)
-    name, rest, direction = await remaining(prepared, state.performance, step)
+    left = await remaining(prepared, state.performance, step)
+    name, rest, direction = left.name, left.steps, left.direction
     base = await _base_of(prepared, state, rest)
     if request.rehearse:
         command = prepared.store.command(via="cli", actor=prepared.person, reason=request.reason)
@@ -71,7 +72,9 @@ async def resume(
             carried = await _nothing_after(prepared, paused, state.performance)
         else:
             carried = m.PerformResult(
-                rehearsal=_rehearsed(prepared, Performed("flow", name), rest, direction, base)
+                rehearsal=rehearsed(
+                    prepared, Performed("flow", name), rest, direction, base, left.inputs
+                )
             )
         return m.ResumeResult(run=paused.run_id, rehearsed=True, carried_on=carried)
     theatre = session.theatre
@@ -102,6 +105,7 @@ async def resume(
                 earlier=done,
                 built_on=_built_on(fresh),
                 before=resumed.summary("ended"),
+                inputs=left.inputs,
             )
     performance = await asyncio.to_thread(
         summarise_performance, prepared.store, state.performance, theatre

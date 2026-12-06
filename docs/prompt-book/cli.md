@@ -95,6 +95,15 @@ approvers.
 `--direction` says what this run is asked to do. [Point actors at a service](../stagecraft/runtimes.md) says how a
 runtime is chosen and set.
 
+**`--input <name>=<value>` gives a flow its inputs**, once for each input the flow declares, the name up to the first
+`=`. Each value is parsed by its input's type when the perform starts (`troupe perform release --input pr=12`), and a
+choice that takes several takes `--input` once for each label. A missing input, one the flow doesn't declare, one
+given twice and a value its type refuses are refused with `performance.input-refused` before anything is recorded,
+naming the input and its type, never the value. An actor takes no inputs. A datetime without an offset, a time and a
+`today` bound are read in this machine's zone: `TZ` when it's set, which must then name an IANA zone, otherwise the
+zone your system is set to, and `environment.zone-unknown` when troupe can't name it. [Build a flow](../stagecraft/build-a-flow.md#inputs-and-references) shows inputs in
+use.
+
 **A run works in its own git worktree** by default, made from your latest commit: your files change only when its
 work is kept at its gate, by troupe when it applies cleanly, or by `troupe approve` when it waits for you. `perform`
 exits 4 when the run succeeded and its work waits. An actor with `workspace: theatre` works in your files directly
@@ -164,13 +173,14 @@ troupe init [--audition] [--runner <runner>] [--rehearse]
 Run an actor, or a flow's steps in order, and record it as a new performance.
 
 ```text
-troupe perform <actor> [--direction <direction>] [--rehearse]
+troupe perform <actor> [--direction <direction>] [--input <name=value>] [--rehearse]
 ```
 
 | Argument | Required | What it is |
 |---|---|---|
 | `<actor>` | Yes | An actor's or a flow's name, as config defines it |
 | `--direction <direction>` | No | What the actor is asked to do in this run |
+| `--input <name=value>` | No | One of a flow's inputs, parsed by its type; once for each input, and once for each label of a choice that takes several. Repeatable |
 | `--rehearse` | No | Run every check and start nothing: show what would run |
 
 ### `troupe status`

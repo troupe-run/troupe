@@ -72,6 +72,7 @@ def tool_step_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any])
     valid, never repeated (spec: config, "A refused config value is repeated nowhere")."""
     from troupe.core import tools
     from troupe.core.client.session import utc_now
+    from troupe.core.config.references import reference
     from troupe.core.tools import running
     from troupe_plugin_sdk import value_lists, values
 
@@ -113,6 +114,8 @@ def tool_step_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any])
                     )
                 )
             continue
+        if reference(given[key]) is not None:
+            continue  # checked by step-references' rules (spec: step-references)
         try:
             value_lists.parse_one_of(
                 field.value, given[key], field=f"with.{key}", recording=recording

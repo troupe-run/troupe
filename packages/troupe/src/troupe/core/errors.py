@@ -130,6 +130,9 @@ CODES: dict[str, ExitCode] = {
     "performance.not-due": ExitCode.FAILURE,
     "performance.not-paused": ExitCode.FAILURE,
     "performance.waiting": ExitCode.FAILURE,
+    # A flow's inputs and references (step-references D4, D6). contributing/runs.md lists them.
+    "performance.input-refused": ExitCode.USAGE,
+    "run.reference-refused": ExitCode.FAILURE,
     # A run's changes (worktree-stage design D6, D9). contributing/runs.md lists them.
     "run.not-ended": ExitCode.FAILURE,
     "run.no-changes": ExitCode.FAILURE,

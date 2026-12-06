@@ -548,6 +548,60 @@
           "required": [
             "details"
           ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.reference-refused"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "step",
+                "input",
+                "reference",
+                "problem",
+                "valid"
+              ],
+              "properties": {
+                "step": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "The tool step whose input the reference fills."
+                },
+                "input": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The tool input the reference fills."
+                },
+                "reference": {
+                  "description": "The reference, as the flow writes it.",
+                  "oneOf": [
+                    {
+                      "$ref": "../config/flow.schema.json#/$defs/inputReference"
+                    },
+                    {
+                      "$ref": "../config/flow.schema.json#/$defs/stepReference"
+                    }
+                  ]
+                },
+                "problem": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What's wrong with the value it resolved to, never repeating the value."
+                },
+                "valid": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What the tool input takes."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
         }
       ]
     }

@@ -182,6 +182,7 @@ class _Recorder:
                 steps=begun.steps,
                 direction=begun.direction_ref or self.direction_ref,
                 config=list(self.what.config),
+                inputs=begun.inputs_data(),
             )
             started = list(performance.collect_events())
         run = Run(

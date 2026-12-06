@@ -257,6 +257,8 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `performance.not-due` | `resume` named a performance whose pause isn't due yet, with no `--now` (its details name the instant) |
 | `performance.not-paused` | `resume` named a performance that isn't paused (its fix names what its state allows) |
 | `performance.waiting` | `accept` named a performance paused on a tool step's cue (resume or discard it) |
+| `performance.input-refused` | `perform` was given an input its flow doesn't declare, given one twice, missed one, gave one a value its type refuses or one outside a tool's bounds where a step names it, or gave an actor inputs; nothing is recorded, and the value is never repeated |
+| `run.reference-refused` | A tool step's reference resolved, when the step started, to an earlier step's output outside the tool input's bounds: the run ends `could-not-start` with it, and the flow stops |
 | `performance.settled-whole` | `accept` or `discard` named a run of a performance of more than one step: a flow's work is settled whole, by naming the performance |
 | `performance.split` | `approve`, `reject` or `accept` named a split performance (branches that each carried it on were merged): troupe picks none of what they left, and only `diff` and a `discard` of everything they left are let through |
 | `performance.out-of-sequence` | A performance's end was recorded after it had already ended: a fault, never retried |

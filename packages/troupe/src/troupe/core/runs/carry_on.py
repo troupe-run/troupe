@@ -9,6 +9,7 @@ started. At the last step, or for a single run, approve keeps the work as it alw
 
 import asyncio
 import functools
+from dataclasses import dataclass
 from uuid import UUID
 
 from troupe.core.client import messages as m
@@ -18,7 +19,7 @@ from troupe.core.config.stream import config_at
 from troupe.core.events import Command, EventStore
 from troupe.core.events.decider import Allowed, refuse_unless_allowed, run_checks, run_effects
 from troupe.core.files import directory_lock
-from troupe.core.runs import flow, gate
+from troupe.core.runs import flow, gate, inputs
 from troupe.core.runs.backends import Backends
 from troupe.core.runs.briefs import Earlier, changed_files
 from troupe.core.runs.changes import landing, performance_of, settle_lock, view_of
@@ -39,7 +40,6 @@ from troupe.core.runs.perform import (
     _earlier,
     _Prepared,
     _readied,
-    _rehearsed,
     prepare,
     stopped_says,
 )
@@ -52,7 +52,9 @@ from troupe.core.runs.queries import (
     read_runs,
     summarise_performance,
 )
+from troupe.core.runs.rehearsals import rehearsed
 from troupe.core.zones import zone_of
+from troupe_plugin_sdk import values
 
 
 async def approve(
@@ -103,9 +105,18 @@ def _performance(store: EventStore, performance_id: str) -> Performance:
     return loaded
 
 
-async def remaining(
-    prepared: _Prepared, performance_id: str, after: int
-) -> tuple[str, list[Ready], str]:
+@dataclass(frozen=True)
+class Remaining:
+    """What carrying a flow on runs: the flow's name, its remaining steps, the performance's
+    direction, and the inputs its start recorded (step-references D5)."""
+
+    name: str
+    steps: list[Ready]
+    direction: str
+    inputs: dict[str, values.Value]
+
+
+async def remaining(prepared: _Prepared, performance_id: str, after: int) -> Remaining:
     """What carrying a flow on after step ``after`` runs, shared by approve and resume
     (pause-and-resume D9): the flow's name, its remaining steps, each readied with config as at
     the performance's start, so an edit made while the flow waited doesn't change what it runs,
@@ -119,7 +130,7 @@ async def remaining(
     rest = [_readied(prepared, planned_step, merged) for planned_step in planned]
     artifacts = prepared.backends.artifact_store(prepared.session)
     direction = (await asyncio.to_thread(artifacts.read, performance.direction)).decode("utf-8")
-    return name, rest, direction
+    return Remaining(name, rest, direction, inputs.read(performance.inputs))
 
 
 async def _carry_on(
@@ -140,7 +151,8 @@ async def _carry_on(
     prepared = await prepare(session, send, backends)
     store = prepared.store
     artifacts = backends.artifact_store(session)
-    name, rest, direction = await remaining(prepared, state.performance, step)
+    left = await remaining(prepared, state.performance, step)
+    name, rest, direction = left.name, left.steps, left.direction
     workspace = view.workspace
     base = (str(workspace["base"]), str(workspace.get("prefix", "")))
     changes = view.changes() or {}
@@ -150,7 +162,7 @@ async def _carry_on(
         # The record's own check, as the approval would run it (#553 review r13, R13-1).
         rehearsing = store.command(via="cli", actor=identity, reason=request.reason)
         recordable(store, decided.emits, rehearsing.in_performance(state.performance))
-        rehearsal = _rehearsed(prepared, Performed("flow", name), rest, direction, base)
+        rehearsal = rehearsed(prepared, Performed("flow", name), rest, direction, base, left.inputs)
         return m.ApproveResult(
             run=view.run_id,
             files=files,
@@ -191,6 +203,7 @@ async def _carry_on(
             earlier=done,
             built_on=_BuiltOn(view.run_id, work),
             before=approved.summary("ended"),
+            inputs=left.inputs,
         )
     performance_summary = await asyncio.to_thread(
         summarise_performance, store, state.performance, theatre

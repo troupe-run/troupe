@@ -33,6 +33,7 @@ Each step has:
 | Field | Required | What it is |
 |---|---|---|
 | `actor` | Yes | The actor the step runs, by its name in your config |
+| `id` | No | A name for the step, so a later step can [name its output](#inputs-and-references) |
 | `direction` | No | What this step is asked to do, on top of the direction you give the whole flow |
 | `approvers` | No | Who may let this step's work through, written as an actor's [approvers](../the-company/gates-and-decisions.md) are. Without it, the step uses its actor's approvers, or troupe's default |
 
@@ -56,7 +57,8 @@ A tool step has:
 | Field | Required | What it is |
 |---|---|---|
 | `tool` | Yes | The tool the step runs: `wait` or `wait-until` |
-| `with` | Depends | The tool's inputs. `wait` needs `for`, the duration to wait. `wait-until` needs `until`, and takes `zone` |
+| `id` | No | A name for the step, so a later step can [name its output](#inputs-and-references) |
+| `with` | Depends | The tool's inputs. `wait` needs `for`, the duration to wait. `wait-until` needs `until`, and takes `zone`. Each is written out, or [a reference](#inputs-and-references) |
 
 `troupe perform review` stops at the wait with exit 4 until it's due; then `troupe resume <performance>` carries it
 on. A wait of `0s` doesn't pause.
@@ -92,6 +94,57 @@ flow. `troupe status` shows `step 2/3 wait-until: waiting until 2026-12-07 09:00
 Quote the time in YAML: `"09:00"`. YAML reads an unquoted timestamp with seconds, such as `2026-12-12T09:00:00Z`, as
 a date rather than as the text you wrote, and troupe refuses it, saying to quote it.
 
+## Inputs and references
+
+A flow can take inputs, given each time it's performed. Declare each under `inputs` with its type (`text`,
+`number`, `duration`, `date`, `time`, `datetime`, `zone`, `yes-no` or `choice`), and a tool step can take its input
+from one, or from an earlier step's output, by naming it instead of writing a value. In
+`.troupe/flows/pause-twice.yaml`:
+
+```yaml
+inputs:
+  delay:
+    type: duration
+steps:
+  - id: first
+    tool: wait
+    with:
+      for: {input: delay}
+  - tool: wait
+    with:
+      for: {step: first, output: for}
+```
+
+```sh
+troupe perform pause-twice --input delay=0s
+```
+
+- **`{input: <name>}`** is the flow's input of that name, as `--input` gave it.
+- **`{step: <id>, output: <name>}`** is the named output of the earlier step with that `id`, as its run recorded it.
+  `wait`'s outputs are `for`, `due`, `resumed` and `early`.
+
+A reference is a whole value: it can't sit inside text. troupe resolves it when its step starts, so a step-output
+reference after a pause takes what the step recorded, and the step's run records the value it got.
+`troupe perform <flow> --rehearse` shows an input reference as its value and a step-output reference as what it
+names (`for from step first's for`).
+
+Every input is required. `troupe perform` refuses a missing input, one the flow doesn't declare, and a value its
+type refuses, before anything is recorded, naming the input and its type. A value that breaks the bound of the input
+it fills is refused the same way, naming the step. A step's output that does is caught when that step starts: the
+step ends `could-not-start` with `run.reference-refused`, and the flow stops there.
+
+Each step can also read every step before it, whatever its kind, from its worktree:
+
+- **`.troupe/performance/<n>-<name>/step.json`**: the step's number, its `id` when it has one, its kind (`actor` or
+  `tool`), the actor or tool it ran, its inputs and outputs as typed values, and its status: its outcome and, for an
+  actor's step, what was done with its changes. Its shape is
+  [`step.schema.json`](https://github.com/troupe-run/troupe/blob/main/protocol/schemas/performance/step.schema.json).
+- **`.troupe/performance/inputs.json`**: the performance's inputs as typed values, in every step's worktree from the
+  first, when the flow has any.
+
+Each step's direction also lists the inputs, one line each, after the flow's direction. These files are never part
+of a diff.
+
 ## What a flow must hold
 
 troupe refuses a flow it couldn't perform, when you set it or when it sweeps a hand edit, naming the flow, the step
@@ -103,6 +156,13 @@ and what's wrong:
   naming the flow.
 - **A tool step's inputs are the ones it declares, each of its type.** A missing, unknown or malformed input is
   refused, naming the input and what it takes, never repeating the value.
+- **A flow's inputs are named as actors are, each with a type declaration troupe accepts.** An input a reference
+  names can't be removed while a step names it.
+- **Each step's `id` is unique in its flow.**
+- **A reference names something that will be there**: an input the flow declares, or an output the tool of an earlier
+  step with that `id` declares. An actor's step has no outputs to name yet, so naming one is refused.
+- **A reference's type fits the input it fills.** A duration fills a duration, and a choice fills a choice whose
+  labels include all of its own. Bounds are checked on the value, when the step runs.
 - **Each step's actor works in its own worktree.** A flow's steps build on each other away from your files, so an
   actor that works in the theatre (`workspace: theatre`) can't be a step.
 - **A flow's name isn't an actor's.** Flows and actors share one set of names, so `troupe perform <name>` knows

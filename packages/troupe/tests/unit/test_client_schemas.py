@@ -223,6 +223,11 @@ ACCEPTED = [
     ("perform-request.schema.json", PERFORM, "everything"),
     ("perform-request.schema.json", {"actor": "t"}, "only what's required"),
     (
+        "perform-request.schema.json",
+        {"actor": "release", "inputs": {"pr": "12", "areas": ["cli", "docs"]}},
+        "a flow's inputs as given",
+    ),
+    (
         "perform-result.schema.json",
         {
             "rehearsal": {
@@ -258,6 +263,20 @@ ACCEPTED = [
             }
         },
         "a flow's rehearsal",
+    ),
+    (
+        "perform-result.schema.json",
+        {
+            "rehearsal": {
+                **(tool := {"tool": {"name": "wait", "inputs": {}}}),
+                "references": {"for": {"step": "first", "output": "for"}},
+                "flow": "release",
+                "steps": [
+                    {**tool, "references": {"for": {"step": "first", "output": "for"}}},
+                ],
+            }
+        },
+        "a tool step's rehearsal naming an earlier step's output",
     ),
     (
         "perform-update.schema.json",
@@ -855,6 +874,21 @@ REFUSED = [
             }
         },
         "a step's rehearsal holding a flow of its own",
+    ),
+    (
+        "perform-result.schema.json",
+        {"rehearsal": {"tool": {"name": "wait", "inputs": {}}, "references": {}}},
+        "a tool's rehearsal with empty references",
+    ),
+    (
+        "perform-result.schema.json",
+        {
+            "rehearsal": {
+                "tool": {"name": "wait", "inputs": {}},
+                "references": {"for": {"input": "delay"}},
+            }
+        },
+        "a rehearsal's reference to an input, which it shows resolved",
     ),
     ("perform-request.schema.json", changed(PERFORM, actor="Tester"), "an actor in capitals"),
     ("perform-request.schema.json", changed(PERFORM, actor="1tester"), "an actor from a digit"),

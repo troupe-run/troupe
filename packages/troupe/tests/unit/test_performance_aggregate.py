@@ -20,6 +20,7 @@ def new_performance(performance_id: str | None = None) -> Performance:
         ],
         direction="sha256:" + "a" * 64,
         config=["sha256:" + "b" * 64],
+        inputs={},
     )
 
 

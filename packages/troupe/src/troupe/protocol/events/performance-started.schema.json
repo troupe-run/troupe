@@ -13,7 +13,8 @@
     "performed",
     "steps",
     "direction",
-    "config"
+    "config",
+    "inputs"
   ],
   "properties": {
     "lineage": {
@@ -81,6 +82,16 @@
       "items": {
         "$ref": "../lineage.schema.json#/$defs/hash"
       }
+    },
+    "inputs": {
+      "description": "The performance's inputs, by name, each a typed value as given with troupe perform --input and parsed by the flow's declaration of it (spec: step-references). Empty for an actor, and for a flow that declares none.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      },
+      "additionalProperties": {
+        "$ref": "../value.schema.json#/$defs/value"
+      }
     }
   },
   "$defs": {
@@ -90,6 +101,11 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "id": {
+          "description": "The step's id in its flow. Absent: it has none.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
         "actor": {
           "description": "The step's actor, by its name then. Absent: the step runs a tool.",
           "$ref": "../client/run.schema.json#/$defs/actorName"

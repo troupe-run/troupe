@@ -561,3 +561,20 @@ def test_a_flow_on_one_line_and_its_actor_removed_on_another_conflict_on_both() 
     [conflict] = merged.conflicts
     assert conflict.paths == (("flows", "review"),)
     assert len(conflict.changes) == 2  # the flow's line and the removal's line
+
+
+def test_an_input_removed_on_one_line_and_named_by_a_reference_on_another_conflict() -> None:
+    # spec: step-references, "A reference must name something that will be there": each line is
+    # valid alone, and the merge leaves a reference to an input no line keeps.
+    records = _base()
+    flow = {
+        "inputs": {"delay": {"type": "duration"}},
+        "steps": [{"tool": "wait", "with": {"for": "1m"}}],
+    }
+    with_flow = _step(records, 2, records[0].id, [(("flows", "release"), flow)])
+    _step(records, 3, with_flow, [(("flows", "release", "inputs", "delay"), UNSET)])
+    referring = [{"tool": "wait", "with": {"for": {"input": "delay"}}}]
+    _step(records, 4, with_flow, [(("flows", "release", "steps"), referring)])
+    merged = _in_every_order(records)
+    [conflict] = merged.conflicts
+    assert conflict.paths == (("flows", "release"),)

@@ -186,6 +186,7 @@ class Theatre:
             steps=[{"actor": "tester"}],
             direction="sha256:" + "a" * 64,
             config=["sha256:" + "b" * 64],
+            inputs={},
         )
         command = store.command(via="cli", performance=performance)
         command.record(list(started.collect_events()))
@@ -202,6 +203,7 @@ class Theatre:
                 steps=[{"actor": "tester"}],
                 direction="sha256:" + "a" * 64,
                 config=["sha256:" + "b" * 64],
+                inputs={},
             )
             events = [*started.collect_events(), *events]
         (store or self.store).command(via="cli", performance=performance).record(events)

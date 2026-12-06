@@ -109,6 +109,61 @@ def test_a_wait_resumed_early_carries_who_why_and_its_output(tmp_path: Path) -> 
     assert m.RunSummary.from_data(data).to_data() == data
 
 
+REFUSED = {
+    "code": "run.reference-refused",
+    "problem": "Step 2 (wait)'s with.for resolved to a value that is out of range.",
+    "fix": "Change the step the reference names so its output fits.",
+    "details": {
+        "step": 2,
+        "input": "for",
+        "reference": {"step": "first", "output": "for"},
+        "problem": "it is out of range",
+        "valid": "a duration of at most 1h",
+    },
+}
+
+
+def test_a_tool_run_that_could_not_start_carries_its_error(tmp_path: Path) -> None:
+    """A refused reference ends a tool's run could-not-start, and its summary carries the error,
+    so the command line can say why (step-references D6; #686 review)."""
+    ended = recorded(
+        a.ENDED,
+        {"outcome": {"outcome": "could-not-start", "error": REFUSED}},
+        "2026-12-05T03:22:00.000Z",
+    )
+    view = fold_runs([STARTED, ended])[RUN]
+    data = view.summary(run_state(view, tmp_path)).to_data()
+    assert data["outcome"] == "could-not-start"
+    assert data["error"] == REFUSED
+    assert "output" not in data
+    check(data, SUMMARY)
+    assert m.RunSummary.from_data(data).to_data() == data
+
+
+@pytest.mark.parametrize(
+    ("label", "change"),
+    [
+        ("could-not-start with no error", {"outcome": "could-not-start"}),
+        ("succeeded with an error", {"outcome": "succeeded", "error": REFUSED}),
+        ("cancelled with an error", {"outcome": "cancelled", "error": REFUSED}),
+    ],
+)
+def test_a_tool_runs_error_is_there_exactly_when_it_could_not_start(
+    label: str, change: dict[str, Any]
+) -> None:
+    data = {
+        **_tool_summary(),
+        "state": "ended",
+        "pause": None,
+        "endedAt": AT,
+        **change,
+    }
+    data = {key: value for key, value in data.items() if value is not None}
+    assert not is_valid(data, SUMMARY), label
+    with pytest.raises(ProtocolError):
+        m.RunSummary.from_data(data)
+
+
 def _tool_summary() -> dict[str, Any]:
     return fold_runs([STARTED, PAUSED])[RUN].summary("waiting").to_data()
 
