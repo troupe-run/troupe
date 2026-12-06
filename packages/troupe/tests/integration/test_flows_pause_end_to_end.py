@@ -182,7 +182,7 @@ def test_perform_with_a_tz_that_isnt_a_zone_name_is_refused(repo: Repo) -> None:
     performed = _perform_with_tz(repo, {"until": "09:00"}, "AEST-10AEDT")
     assert performed.returncode == 1, performed.stderr
     assert "TZ is set, but not to an IANA zone name" in performed.stderr
-    assert "set TZ to an IANA zone name" in performed.stderr
+    assert "Set TZ to an IANA zone name" in performed.stderr
 
 
 def test_perform_with_a_bad_tz_pauses_when_the_step_names_its_zone(repo: Repo) -> None:

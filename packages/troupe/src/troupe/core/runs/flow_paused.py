@@ -15,6 +15,7 @@ from troupe.core.runs.flow import (
     Diff,
     Discard,
     FlowState,
+    Ref,
     Reject,
     Resume,
     _diff,
@@ -83,22 +84,36 @@ def paused(state: FlowState, command: Command) -> Allowed | Refusal:
         case Discard(_):
             # The performance, or the run of a one-step flow of a tool, whose run is the
             # performance's.
-            return _discard_paused(state, paused)
-        case Diff(ref) if ref.kind == "run":
-            return _diff(state, ref)
+            return discard_paused(state, paused)
         case Diff(ref):
-            if state.holder is None:
-                # Paused before any step changed files: a tool's run has no base or changes to
-                # show (#676 review).
-                return Refusal(
-                    "run.not-a-worktree",
-                    f"{_paused_said(state)}, before any step changed files: there's no work so "
-                    "far to show.",
-                    paused_fix(state),
-                    {"run": paused.run_id},
-                )
-            return _diff(state, ref)
+            return diff_while_waiting(state, ref, _paused_said(state), paused_fix(state))
     raise TypeError(f"no such command: {command!r}")
+
+
+def diff_while_waiting(state: FlowState, ref: Ref, said: str, fix: str) -> Allowed | Refusal:
+    """Diff while a tool step waits, on a time or an answer: a run's, or the work so far (D8;
+    questions D9). ``said``: what the performance is waiting at; ``fix``: what it allows."""
+    if ref.kind == "run" or state.holder is not None:
+        return _diff(state, ref)
+    # Waiting before any step changed files: a tool's run has no base or changes to show (#676
+    # review).
+    return Refusal(
+        "run.not-a-worktree",
+        f"{said}, before any step changed files: there's no work so far to show.",
+        fix,
+        {"run": state.latest.run_id},
+    )
+
+
+def ends_with(state: FlowState, paused: RunView) -> list[Emit]:
+    """The performance's end, when the tool step waiting was its last and nothing waits to land
+    (D8; questions D6): carried on, it ends completed."""
+    last = step_of(paused) >= state.steps
+    holder = state.holder
+    lands = holder is not None and holder.at_end and _state_of(holder) == "approved"
+    if last and not lands:
+        return [Emit(UUID(state.performance), "end", {"outcome": "completed"})]
+    return []
 
 
 def _resume(state: FlowState, paused: RunView, at: datetime, *, now: bool) -> Allowed | Refusal:
@@ -128,11 +143,7 @@ def _resume(state: FlowState, paused: RunView, at: datetime, *, now: bool) -> Al
             {"outcome": {"outcome": "succeeded"}, "output": running.output_data(output)},
         ),
     ]
-    last = step_of(paused) >= state.steps
-    holder = state.holder
-    lands = holder is not None and holder.at_end and _state_of(holder) == "approved"
-    if last and not lands:
-        emits.append(Emit(UUID(state.performance), "end", {"outcome": "completed"}))
+    emits += ends_with(state, paused)
     return Allowed(
         emits=tuple(emits),
         then=Continue("carry-on", {"run": paused.run_id}),
@@ -140,7 +151,7 @@ def _resume(state: FlowState, paused: RunView, at: datetime, *, now: bool) -> Al
     )
 
 
-def _discard_paused(state: FlowState, paused: RunView) -> Allowed:
+def discard_paused(state: FlowState, paused: RunView) -> Allowed:
     """Discard while paused (owner, 2026-12-05): the work so far, discarded as ``_discard``
     discards it, the paused run ended cancelled with no resume, the performance rejected."""
     cancel = Emit(
@@ -165,6 +176,18 @@ def _discard_paused(state: FlowState, paused: RunView) -> Allowed:
 
 def not_paused_refusal(state: FlowState) -> Refusal:
     """resume naming a performance that isn't paused, with a fix for the state it's in."""
+    said, fix = state_said(state)
+    return Refusal(
+        "performance.not-paused",
+        f"Performance {state.performance} isn't paused: {said}.",
+        fix,
+        {"performance": state.performance},
+    )
+
+
+def state_said(state: FlowState) -> tuple[str, str]:
+    """What a performance no tool step holds is doing, and a fix naming only what its state
+    allows: resume's refusal, and answer's (questions D9), say it."""
     short = state.short
     if state.phase == "split":
         fix = split_refusal(state).fix
@@ -181,9 +204,4 @@ def not_paused_refusal(state: FlowState) -> Refusal:
     else:
         fix = stopped_fix(state)
         said = "it stopped"
-    return Refusal(
-        "performance.not-paused",
-        f"Performance {state.performance} isn't paused: {said}.",
-        fix,
-        {"performance": state.performance},
-    )
+    return said, fix

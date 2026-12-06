@@ -97,6 +97,7 @@ def test_the_core_offers_exactly_its_methods_with_their_request_types() -> None:
         "approve": m.ApproveRequest,
         "reject": m.RejectRequest,
         "resume": m.ResumeRequest,
+        "answer": m.AnswerRequest,
         "init": m.InitRequest,
     }
 

@@ -73,7 +73,7 @@
 
 ## 6. The flow decider and answering
 
-- [ ] 6.1 `fold`'s `asking` phase and `core/runs/flow_asking.py` (D9):
+- [x] 6.1 `fold`'s `asking` phase and `core/runs/flow_asking.py` (D9):
   - `Answer`'s holder, recommendation and parse refusals;
   - the allowed batch;
   - `Resume` refused with `performance.asking`;
@@ -82,13 +82,13 @@
   - `performance.not-asking` in every other phase.
   - Tests: questions' "The flow decider has an asking phase", and pauses' modified "Resume is decided by the flow's
     decider", as decider tests on folded events.
-- [ ] 6.2 Factor resume's "holding the claim, record, drive the rest" into one shared function. Then build
+- [x] 6.2 Factor resume's "holding the claim, record, drive the rest" into one shared function. Then build
   `core/runs/answer.py` on it, with the home and driven checks, `--rehearse`, and nothing recorded on a Ctrl-C (D11).
   - Verify: the existing resume tests pass unchanged.
   - Tests: questions' "Answering carries the performance on", "A question is answered once, in its home, by its role's
     holder" (the race included, with two answers at once), "Answering can be rehearsed" and "Ctrl-C before an answer
     is recorded leaves the question open".
-- [ ] 6.3 The brief's ask form, and history's `question.json` and `output.json` (D12).
+- [x] 6.3 The brief's ask form, and history's `question.json` and `output.json` (D12).
   - Tests: questions' "The next step's brief" and "Reading the answer's output", and tools' "A tool step's output is
     its brief".
 

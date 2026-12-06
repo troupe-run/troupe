@@ -1,13 +1,22 @@
 """A recorded typed value as a person reads it, for briefs, status and logs (pause-and-resume D11,
-D12): a duration as ``10m``, an instant as recorded, yes-no as ``yes``. Light to load, so the
-CLI's rendering can use it."""
+D12): a duration as ``10m``, an instant as recorded, yes-no as ``yes``, a choice as its labels.
+Light to load, so the CLI's rendering can use it."""
 
 
 def value_text(data: object) -> str:
-    """A recorded typed value (``{type, value}``) as text; anything else as ``str`` gives it."""
+    """A recorded typed value (``{type, value}``) as text, or a shaped one's (``{shape, data}``)
+    data: a choice as its labels, or ``other: "<text>"`` (questions D12); anything else as
+    ``str`` gives it."""
     if not isinstance(data, dict):
         return str(data)
+    if "shape" in data and "data" in data:
+        return value_text(data["data"])
     value = data.get("value")
+    if data.get("type") == "choice":
+        if "other" in data:
+            return f'other: "{data["other"]}"'
+        if isinstance(value, list):
+            return ", ".join(str(label) for label in value)
     if data.get("type") == "duration" and isinstance(value, int):
         return duration_text(value)
     if data.get("type") == "time" and isinstance(data.get("zone"), str):

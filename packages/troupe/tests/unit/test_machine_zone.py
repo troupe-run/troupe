@@ -107,7 +107,7 @@ def test_the_core_names_tz_and_the_steps_zone_as_fixes_when_tz_isnt_a_zone() -> 
     assert error.code == "environment.zone-unknown"
     assert error.details == {"reason": "tz-not-a-zone", "tz": "AEST-10AEDT"}
     assert "zone: Europe/London" in error.fix
-    assert "set TZ" in error.fix
+    assert "Set TZ" in error.fix
 
 
 def test_the_core_says_the_zone_cant_be_named_when_the_os_names_none(

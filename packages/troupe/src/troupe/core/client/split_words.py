@@ -59,6 +59,7 @@ def lines_said(lines: Sequence[tuple[str, int, str | None]]) -> str:
             "ended-unsettled": f"{outcome} at step {step}, its work left",
             "nothing-kept": "completed with nothing to keep",
             "paused": f"step {step} paused",
+            "asking": f"step {step} asking a question",
             "landing": f"its work waiting to land after step {step}",
         }.get(phase, outcome or "settled")
 

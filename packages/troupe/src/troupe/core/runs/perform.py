@@ -809,9 +809,11 @@ def _build(
 ) -> Worktree:
     """A flow's later step's worktree: the performance's diff so far applied inside it, the step
     before's worktree removed (its work lives on here), and the earlier steps' history written
-    where the step can read it (actor-sequences design D3, D5, D6)."""
+    where the step can read it (actor-sequences design D3, D5, D6). With nothing to build on, as
+    after a leading tool step, it still holds the history (questions D12)."""
     if built_on is None:
-        # A first step: its only history is the performance's inputs, when it has any.
+        # Nothing to build on: a first step, or one after leading tool steps, whose history
+        # holds the performance's inputs and those steps (questions D12).
         _write_history(worktree, history)
         return worktree
     vcs = prepared.store.vcs

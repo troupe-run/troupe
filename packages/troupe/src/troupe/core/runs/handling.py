@@ -202,8 +202,9 @@ def _start_missing(performance: str, runs: list[str]) -> TroupeError:
 def driven_check(ref: Ref, command: str) -> Check[FlowState, Local]:
     """Something drives the performance in this clone: accept, discard and diff naming the
     performance are refused, for any number of steps; approve, reject and anything naming a run,
-    only for a flow. An answer at a waiting gate isn't: a concurrent approve and reject race on
-    the settle lock, and the loser gets the table's refusal. The caller's own claim isn't counted
+    only for a flow. An answer at a waiting gate, or to an open question, isn't: a concurrent
+    approve and reject race on the settle lock, two answers on the claim, and the loser gets the
+    table's refusal. The caller's own claim isn't counted
     (#553 deep review pass 10, P10-3)."""
 
     def check(state: FlowState, local: Local, *, held: bool) -> Refusal | None:
@@ -211,6 +212,10 @@ def driven_check(ref: Ref, command: str) -> Check[FlowState, Local]:
             return None
         answering = command in ("approve", "reject")
         if answering and state.phase == "waiting":
+            return None
+        if command == "answer" and state.phase == "asking":
+            # Two answers race on the claim, and the loser is refused with the decider's
+            # performance.not-asking once the winner's is recorded (questions D11).
             return None
         whole = ref.kind == "performance" and not answering
         if whole or state.multi:

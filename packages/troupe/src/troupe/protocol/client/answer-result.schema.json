@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/client/answer-result.schema.json",
+  "title": "answer: result",
+  "description": "The question answered and the performance carried on: perform's result for its remaining steps, or their rehearsal.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run",
+    "rehearsed",
+    "carriedOn"
+  ],
+  "properties": {
+    "run": {
+      "description": "The ask step's run whose question was answered.",
+      "$ref": "run.schema.json#/$defs/runId"
+    },
+    "rehearsed": {
+      "description": "Whether this was a rehearsal, which changed nothing.",
+      "type": "boolean"
+    },
+    "carriedOn": {
+      "description": "The remaining steps, as perform returns them: their result, or their rehearsal when rehearsed.",
+      "$ref": "perform-result.schema.json"
+    }
+  }
+}

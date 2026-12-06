@@ -189,6 +189,7 @@
                   "nothing-kept",
                   "settled",
                   "paused",
+                  "asking",
                   "landing"
                 ]
               },

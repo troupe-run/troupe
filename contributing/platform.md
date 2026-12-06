@@ -138,10 +138,10 @@ adapter's own policy and turns platform failures into errors with a code, the pr
 under the same rule.
 
 `troupe.platform.zones.machine_zone` names the machine's zone as an IANA zone, for a time of day a step reads in it
-(`wait-until`): `TZ` when it's set, which must then be an IANA name (`AEST-10AEDT` is refused, never passed over),
+(`wait-until`), a question an `ask` step asks and its answer: `TZ` when it's set, which must then be an IANA name (`AEST-10AEDT` is refused, never passed over),
 else the OS's, read with `tzlocal` (/etc/localtime or systemd on Linux and macOS, the registry on Windows). A
 session carries the provider (`Session.zone`), so a test pins the zone as it pins the clock. When neither names one, `troupe.core.zones` refuses with
-`environment.zone-unknown`, whose fix is to give the step a `zone` or set `TZ`. troupe never guesses a zone. The zone
+`environment.zone-unknown`, whose fix is to set `TZ`, or for a `wait-until`, to give the step a `zone`. troupe never guesses a zone. The zone
 changes what a step records: two machines that share a repository and differ in zone record a time of day differently,
 and each records the instant it worked out, so the pause holds wherever it's resumed.
 

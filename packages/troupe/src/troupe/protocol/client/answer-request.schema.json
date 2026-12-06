@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/client/answer-request.schema.json",
+  "title": "answer: request",
+  "description": "Answer the question a performance asks: check the answer against the question's type with the answering machine's clock and zone, record it with the ask step's end, and run the remaining steps with config as it was at the performance's start, sending perform's updates. Exactly one of value, choices, other and recommended is given, always with a reason.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run",
+    "reason"
+  ],
+  "properties": {
+    "run": {
+      "description": "The performance, or any of its runs, by id or unique prefix.",
+      "$ref": "run.schema.json#/$defs/runRef"
+    },
+    "value": {
+      "description": "The answer as typed, parsed by the question's answer type: an option's label, a number, a duration, a date, a time or a datetime in the value types' forms, yes or no, or text as given.",
+      "type": "string"
+    },
+    "choices": {
+      "description": "Labels of a choice's options, for a choice with several: true. Recorded in the options' order.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "other": {
+      "description": "Free text instead of a choice's options, for a choice with other: allowed.",
+      "type": "string",
+      "minLength": 1
+    },
+    "recommended": {
+      "description": "Take the question's recorded recommendation as the answer, checked against its type as of now.",
+      "const": true
+    },
+    "reason": {
+      "description": "Why, in the person's words: recorded in lineage, and part of the ask step's output.",
+      "type": "string",
+      "minLength": 1
+    },
+    "rehearse": {
+      "description": "Change nothing: make every check answer makes, the answer's parse included, and return the remaining steps' rehearsal. Absent means false.",
+      "type": "boolean"
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "value"
+      ]
+    },
+    {
+      "required": [
+        "choices"
+      ]
+    },
+    {
+      "required": [
+        "other"
+      ]
+    },
+    {
+      "required": [
+        "recommended"
+      ]
+    }
+  ]
+}

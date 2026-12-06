@@ -172,11 +172,16 @@ SHALL be recorded:
 - a missing reason, or a value given more than one way, is a usage error.
 
 The answer SHALL be checked with the answering machine's clock and zone: a datetime without an offset, or a time
-without a declared zone, takes that zone.
+without a declared zone, takes that zone. When the machine's zone can't be named, the answer SHALL be refused with
+`environment.zone-unknown`, its fix naming `TZ`, and nothing SHALL be recorded: troupe never reads it in UTC instead.
 
 #### Scenario: A yes-no answered
 - **WHEN** a person runs `troupe answer 01JD6 yes --reason "looks fine"` while 01JD6… asks a yes-no question
 - **THEN** the answer `yes` is recorded, with that person, their reason and role `director`
+
+#### Scenario: No zone to read the answer in
+- **WHEN** a person runs `troupe answer 01JD6 yes --reason "ok"` on a machine whose `TZ` isn't an IANA zone name
+- **THEN** it is refused with `environment.zone-unknown`, naming `TZ`, and nothing is recorded
 
 #### Scenario: Not yes or no
 - **WHEN** a person runs `troupe answer 01JD6 y --reason "ok"` on a yes-no question
