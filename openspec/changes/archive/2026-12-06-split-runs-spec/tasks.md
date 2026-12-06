@@ -11,12 +11,12 @@
   text. Verify that `git grep -n "spec: runs" -- ':!openspec/changes/archive'` lists none that cite masking, the
   runtime record, the rehearsal's runtime or the runner's variables, and that `git diff --stat` shows only comments
   and docstrings changed in `packages/`.
-- [ ] 1.2 Verify that `openspec validate split-runs-spec --strict` passes, and that `uv run scripts/check.py` passes
+- [x] 1.2 Verify that `openspec validate split-runs-spec --strict` passes, and that `uv run scripts/check.py` passes
   (through the full-check slot).
 
 ## 2. Archive and check the result
 
-- [ ] 2.1 Archive the change on the branch (`/openspec-archive-change`). Verify that `openspec/specs/runs/spec.md` is
+- [x] 2.1 Archive the change on the branch (`/openspec-archive-change`). Verify that `openspec/specs/runs/spec.md` is
   under 40,000 bytes, that `openspec/specs/run-runtime/spec.md` exists with the Purpose from the delta (no `TBD`),
   and that each of the four requirements in it matches, byte for byte, its text in `git show origin/main:openspec/specs/runs/spec.md`.
 
