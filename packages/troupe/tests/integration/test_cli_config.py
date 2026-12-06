@@ -1,5 +1,5 @@
-"""troupe config set, config unset, config get and sync on the command line (spec: cli, config;
-config-model design D10).
+"""troupe config set, config unset, config get and sync on the command line (spec: cli, config,
+config-commands, actors; config-model design D10).
 
 Its tests that stay in their own process are in unit/test_cli_config_unit.py."""
 
