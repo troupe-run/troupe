@@ -79,10 +79,13 @@ def test_a_malformed_shard_is_refused_before_any_gate_naming_it_and_the_form(
     assert ran == []
 
 
-def test_delivery_with_a_shard_is_refused_naming_it(ran: Calls) -> None:
+def test_delivery_with_a_shard_is_refused_saying_a_deliverys_checks_arent_split(
+    ran: Calls,
+) -> None:
     with pytest.raises(SystemExit) as refused:
         check.main(["--delivery", "--shard", "1/2"])
     message = str(refused.value.code)
     assert "--delivery" in message
-    assert "--shard" in message
+    assert "a delivery's checks aren't split" in message
+    assert "takes no --shard" in message
     assert ran == []

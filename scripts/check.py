@@ -276,9 +276,12 @@ def main(argv: Sequence[str] | None = None, root: Path = ROOT) -> int:
     if args.delivery:
         if names or args.base or args.shard is not None:
             given = "--scope" if names else "--base" if args.base else shard_pytest.OPTION
+            why = "runs its own gates on the working tree"
+            if given == shard_pytest.OPTION:
+                why += ", and a delivery's checks aren't split"
             sys.exit(
-                f"check: --delivery runs its own gates on the working tree, so it takes no "
-                f"{given}. Fix: run `uv run scripts/check.py --delivery` alone."
+                f"check: --delivery {why}, so it takes no {given}. Fix: run "
+                "`uv run scripts/check.py --delivery` alone."
             )
         requested_scopes([DELIVERY_SCOPE], declaration(root))
         return run_gates(delivery_gates(root), root)
