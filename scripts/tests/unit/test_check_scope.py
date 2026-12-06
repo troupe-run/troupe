@@ -42,7 +42,11 @@ class Recorder:
         self.calls: list[tuple[list[tuple[str, list[str]]], tuple[str, ...]]] = []
 
     def __call__(
-        self, steps: list[tuple[str, list[str]]], cwd: Path, scopes: tuple[str, ...] = ()
+        self,
+        steps: list[tuple[str, list[str]]],
+        cwd: Path,
+        scopes: tuple[str, ...] = (),
+        shard: object = None,
     ) -> int:
         self.calls.append((steps, scopes))
         return 0

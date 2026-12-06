@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 import check
+import shard_pytest
 
 
 def exit_code(code: int) -> list[str]:
@@ -28,6 +29,26 @@ def test_no_tests_ran_passes_a_scoped_check_and_says_nothing_was_tagged(
 
 def test_no_tests_ran_fails_the_full_check(capfd: pytest.CaptureFixture[str]) -> None:
     code = check.run_gates([("tests", exit_code(check.NO_TESTS_RAN))], Path.cwd())
+    assert code == check.NO_TESTS_RAN
+    assert "check: tests failed (exit 5)" in capfd.readouterr().out
+
+
+def test_no_tests_ran_passes_a_scoped_shard_and_says_none_fell_in_it(
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    # spec: quality-check, "A shard of a scope with no tests in it" (windows-legs design D3).
+    shard = shard_pytest.parse_shard("2/2")
+    steps = [("tests", exit_code(check.NO_TESTS_RAN))]
+    code = check.run_gates(steps, Path.cwd(), ("docs",), shard)
+    assert code == 0
+    output = capfd.readouterr().out
+    assert "no test tagged `docs` falls in shard 2/2" in output
+    assert "check: all gates passed" in output
+
+
+def test_no_tests_ran_fails_an_unscoped_shard(capfd: pytest.CaptureFixture[str]) -> None:
+    shard = shard_pytest.parse_shard("2/2")
+    code = check.run_gates([("tests", exit_code(check.NO_TESTS_RAN))], Path.cwd(), (), shard)
     assert code == check.NO_TESTS_RAN
     assert "check: tests failed (exit 5)" in capfd.readouterr().out
 
