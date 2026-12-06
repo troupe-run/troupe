@@ -1076,7 +1076,7 @@
     },
     "pause": {
       "title": "Pause",
-      "description": "A tool's run's pause, with its resume once carried on.",
+      "description": "A tool's run's pause, with its resume once carried on (a time cue), or its answer once answered (an answer cue), never both.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1093,7 +1093,7 @@
           "$ref": "#/$defs/timestamp"
         },
         "resumed": {
-          "description": "Who carried it on, when, and whether early and why. Absent: it's still paused, or was cancelled.",
+          "description": "Who carried it on, when, and whether early and why. Absent: it's still paused, was answered, or was cancelled.",
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -1118,6 +1118,46 @@
               "description": "Why, as given with --reason. Absent: none was given.",
               "type": "string",
               "minLength": 1
+            }
+          }
+        },
+        "answered": {
+          "description": "Who answered its question, when, in which role, with what, why, and whether it was the recommendation. Absent: it's still waiting, waited for a time, or was cancelled.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "by",
+            "at",
+            "role",
+            "answer",
+            "reason",
+            "recommended"
+          ],
+          "properties": {
+            "by": {
+              "description": "Who answered it.",
+              "$ref": "../lineage.schema.json#/$defs/actor"
+            },
+            "at": {
+              "description": "When.",
+              "$ref": "#/$defs/timestamp"
+            },
+            "role": {
+              "description": "The role they answered in.",
+              "$ref": "../question.schema.json#/$defs/role"
+            },
+            "answer": {
+              "description": "The answer, as a typed value.",
+              "$ref": "../value.schema.json#/$defs/value"
+            },
+            "reason": {
+              "description": "Why, as given with --reason.",
+              "type": "string",
+              "minLength": 1
+            },
+            "recommended": {
+              "description": "Whether they answered with the recommendation (--recommended).",
+              "type": "boolean"
             }
           }
         }

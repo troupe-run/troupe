@@ -184,7 +184,7 @@
     },
     "tool": {
       "title": "Tool",
-      "description": "The tool a run runs, and its inputs as typed values, by name.",
+      "description": "The tool a run runs, and its inputs, by name, each a typed or shaped value as its declaration says.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -201,7 +201,7 @@
             "$ref": "../tool/declaration.schema.json#/$defs/fieldName"
           },
           "additionalProperties": {
-            "$ref": "../value.schema.json#/$defs/value"
+            "$ref": "../tool/declaration.schema.json#/$defs/recorded"
           }
         }
       }

@@ -401,9 +401,10 @@ async def _drive(
             if view.paused:
                 # Paused on its cue: perform stops here, and resume carries it on (D7).
                 return view.summary("waiting")
-            if ready.position.last:
-                await asyncio.to_thread(land_at_end, prepared, performance_id)
             summary = view.summary("ended")
+            if ready.position.last and summary.outcome == "succeeded":
+                # A tool's step that didn't succeed failed the performance: nothing lands (D5).
+                await asyncio.to_thread(land_at_end, prepared, performance_id)
             move = flow_turns.decide_advance(
                 flow_turns.Advance(
                     performance=performance_id,

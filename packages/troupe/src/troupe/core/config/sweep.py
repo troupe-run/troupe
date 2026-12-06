@@ -26,7 +26,14 @@ from typing import Any
 
 from troupe.core import strict_json
 from troupe.core.config.changes import UNSET, Rename, Tree, apply, change
-from troupe.core.config.kinds import ACTORS, CHARACTER, actor_files, staged_target
+from troupe.core.config.kinds import (
+    ACTORS,
+    CHARACTER,
+    THEATRE,
+    actor_files,
+    node_of,
+    staged_target,
+)
 from troupe.core.config.moves import Pair, pair_moves
 from troupe.core.config.projection import (
     Plan,
@@ -213,8 +220,7 @@ def _holds_as_before(path: str, have: bytes | None, config: Tree) -> bool:
     located = owner(path)
     if have is None or located is None:
         return False
-    (kind, name), _ = located
-    group = config.get(kind, {}).get(name)
+    group = node_of(config, located[0])
     if not isinstance(group, Mapping):
         return False
     try:
@@ -286,19 +292,22 @@ def _operations(
         pair.main: [((pair.kind, pair.new), Rename((pair.kind, pair.old)))] for pair in files.pairs
     }
     for read in reads:
-        kind, name = read.group
         if read.owns == "character":
-            found[read.path] = [((kind, name, CHARACTER), read.values[CHARACTER])]
+            found[read.path] = [((*read.group, CHARACTER), read.values[CHARACTER])]
             continue
         # The group whole from the file's values; its character, which the .yaml doesn't own, is
         # kept as the edits before this one leave it (_edits fills it in).
-        found[read.path] = [((kind, name), _FieldsOf(dict(read.values)))]
+        found[read.path] = [(read.group, _FieldsOf(dict(read.values)))]
     gone = set(removed)
     for path in removed:
         located = owner(path)
         if located is None:
             continue
-        (kind, name), holds = located
+        group, holds = located
+        if group[0] == THEATRE:
+            found[path] = [(group, UNSET)]
+            continue
+        kind, name = group
         if holds == "character":
             if kind == ACTORS and actor_files(name)[0] in gone:
                 continue  # the actor goes whole, with its .yaml file
@@ -334,7 +343,7 @@ def _resolved(current: Mapping[str, Any], operation: Operation) -> Operation:
     if not isinstance(value, _FieldsOf):
         return operation
     group = dict(value)
-    existing = current.get(path[0], {}).get(path[1])
+    existing = node_of(current, path)
     if isinstance(existing, Mapping) and CHARACTER in existing:
         group[CHARACTER] = existing[CHARACTER]
     return path, group

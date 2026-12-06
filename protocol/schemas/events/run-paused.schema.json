@@ -35,10 +35,13 @@
   "$defs": {
     "cue": {
       "title": "Cue",
-      "description": "What a paused run waits for. The only kind so far is a time.",
+      "description": "What a paused run waits for: a time, or a question's answer.",
       "oneOf": [
         {
           "$ref": "#/$defs/timeCue"
+        },
+        {
+          "$ref": "#/$defs/answerCue"
         }
       ]
     },
@@ -58,6 +61,25 @@
         "until": {
           "description": "The instant it's due, with seconds and an offset.",
           "$ref": "../value.schema.json#/$defs/valueDatetime/properties/value"
+        }
+      }
+    },
+    "answerCue": {
+      "title": "Answer cue",
+      "description": "Waiting for a question's answer, from a person in the role it's for. It's never due: only an answer ends it. The question is recorded whole, as it was asked, so a reader on any machine can show it and check an answer against it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "question"
+      ],
+      "properties": {
+        "kind": {
+          "const": "answer"
+        },
+        "question": {
+          "description": "The question, as asked.",
+          "$ref": "../question.schema.json#/$defs/recorded"
         }
       }
     }

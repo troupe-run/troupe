@@ -1,6 +1,7 @@
 """wait-until's time rules: the instant a time of day or a timestamp names, worked out from the
 clock and zone as data (spec: tools, wait-until's requirements; wait-until design D4, D5)."""
 
+from collections.abc import Mapping
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -33,9 +34,21 @@ def _stamp(moment: datetime) -> dict[str, values.Value]:
     return {"until": values.DateTimeValue(moment)}
 
 
-def _paused_until(inputs: dict[str, values.Value], now: datetime) -> str:
-    started = running.start("wait-until", inputs, now)
+def _no_zone() -> ZoneInfo:
+    raise AssertionError("wait-until reads its zone from its inputs, never the machine's")
+
+
+def _start(
+    inputs: Mapping[str, tools.Recorded], now: datetime
+) -> cues.Done | cues.Pause | cues.Failed:
+    context = cues.ToolContext(now, _no_zone, None, "0193b0a2-7c3e-7b1a-9d2f-3a4b5c6d7e8f")
+    return running.start("wait-until", inputs, context)
+
+
+def _paused_until(inputs: Mapping[str, tools.Recorded], now: datetime) -> str:
+    started = _start(inputs, now)
     assert isinstance(started, cues.Pause)
+    assert isinstance(started.cue, cues.TimeCue)
     return started.cue.until.isoformat()
 
 
@@ -62,12 +75,12 @@ def test_a_time_of_day_in_a_named_zone_is_that_zones_time() -> None:
 
 def test_a_time_of_day_holds_as_an_instant_wherever_its_clock_is_read() -> None:
     # The same moment, read from a London clock: the pause is the same instant.
-    sydney = running.start("wait-until", _time("09:00"), _at(SYDNEY, 2026, 12, 6, 10))
-    london = running.start(
-        "wait-until", _time("09:00"), _at(SYDNEY, 2026, 12, 6, 10).astimezone(LONDON)
-    )
+    sydney = _start(_time("09:00"), _at(SYDNEY, 2026, 12, 6, 10))
+    london = _start(_time("09:00"), _at(SYDNEY, 2026, 12, 6, 10).astimezone(LONDON))
     assert isinstance(sydney, cues.Pause)
     assert isinstance(london, cues.Pause)
+    assert isinstance(sydney.cue, cues.TimeCue)
+    assert isinstance(london.cue, cues.TimeCue)
     assert sydney.cue.until == london.cue.until
 
 
@@ -82,7 +95,7 @@ def test_a_time_of_day_passed_today_pauses_until_tomorrows() -> None:
 
 def test_a_time_of_day_reached_exactly_is_done_at_once() -> None:
     now = _at(SYDNEY, 2026, 12, 6, 9)
-    started = running.start("wait-until", _time("09:00"), now)
+    started = _start(_time("09:00"), now)
     assert isinstance(started, cues.Done)
     assert started.output["due"] == values.DateTimeValue(now)
     assert started.output["resumed"] == values.DateTimeValue(now)
@@ -139,7 +152,7 @@ def test_a_time_of_day_that_happens_twice_is_due_at_the_first() -> None:
 def test_a_past_timestamp_is_done_at_once_with_its_due_before_it_resumed() -> None:
     until = datetime(2026, 12, 1, 9, tzinfo=UTC)
     now = _at(SYDNEY, 2026, 12, 5, 10)
-    started = running.start("wait-until", _stamp(until), now)
+    started = _start(_stamp(until), now)
     assert isinstance(started, cues.Done)
     assert started.output["due"] == values.DateTimeValue(until)
     assert started.output["resumed"] == values.DateTimeValue(now)
@@ -148,7 +161,7 @@ def test_a_past_timestamp_is_done_at_once_with_its_due_before_it_resumed() -> No
 
 def test_a_timestamp_equal_to_now_is_done_at_once() -> None:
     now = _at(SYDNEY, 2026, 12, 5, 10)
-    assert isinstance(running.start("wait-until", _stamp(now), now), cues.Done)
+    assert isinstance(_start(_stamp(now), now), cues.Done)
 
 
 # Requirement: wait-until's output says what it waited for and when it carried on
@@ -187,7 +200,7 @@ def test_a_wait_until_resumed_with_now_once_due_is_not_early() -> None:
 NOW = _at(SYDNEY, 2026, 12, 6, 8)
 
 
-def _read(given: dict[str, str], machine: ZoneInfo = SYDNEY) -> dict[str, values.Value]:
+def _read(given: dict[str, str], machine: ZoneInfo = SYDNEY) -> dict[str, tools.Recorded]:
     return tools.inputs("wait-until", given, NOW, lambda: machine)
 
 

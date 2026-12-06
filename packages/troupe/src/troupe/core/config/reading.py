@@ -22,7 +22,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from troupe.core import defaults
-from troupe.core.config.kinds import ACTORS, CHARACTER, FLOWS, RUNTIMES, SOURCES, file_kind
+from troupe.core.config.kinds import (
+    ACTORS,
+    CHARACTER,
+    FLOWS,
+    RUNTIMES,
+    SOURCES,
+    THEATRE,
+    file_kind,
+    group_of,
+)
 from troupe.core.config_paths import shown as shown_path
 from troupe.core.errors import TroupeError
 from troupe.core.files import read_file
@@ -42,22 +51,22 @@ class FileValues:
 
     path: str
     """The file, relative to .troupe/."""
-    group: tuple[str, str]
-    """The group the file belongs to, such as ``("actors", "tester")``."""
+    group: tuple[str, ...]
+    """The group the file belongs to, such as ``("actors", "tester")``, or ``("theatre",)``."""
     owns: Literal["fields", "character"]
     values: dict[str, Any]
     """The values the file owns, by key: every field for a ``fields`` file, and ``character``
     alone for a character file."""
 
 
-def owner(path: str) -> tuple[tuple[str, str], Literal["fields", "character"]] | None:
+def owner(path: str) -> tuple[tuple[str, ...], Literal["fields", "character"]] | None:
     """The group and part a config file at ``path`` owns, or None when it isn't a config file."""
     kind = file_kind(path)
     if kind is None:
         return None
-    name = path.rsplit("/", 1)[1].rsplit(".", 1)[0]
+    name = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]  # the theatre's file is at the top
     holds: Literal["fields", "character"] = "character" if kind.holds == CHARACTER else "fields"
-    return (kind.kind, name), holds
+    return group_of(kind.kind, name), holds
 
 
 def owned(path: str, group: Mapping[str, Any]) -> dict[str, Any]:
@@ -112,11 +121,19 @@ def _read(path: str, data: bytes) -> FileValues:
     return FileValues(path, group, holds, values)
 
 
-_KIND_WORD = {ACTORS: "actor", RUNTIMES: "runtime", FLOWS: "flow", SOURCES: "source"}
+_KIND_WORD = {
+    ACTORS: "actor",
+    RUNTIMES: "runtime",
+    FLOWS: "flow",
+    SOURCES: "source",
+    THEATRE: "theatre",
+}
 """Each kind of config file by the word for one of its entities, as a refusal names it."""
 
 
-def _removes(group: tuple[str, str]) -> str:
+def _removes(group: tuple[str, ...]) -> str:
+    if group[0] == THEATRE:
+        return "the theatre's settings"
     kind, name = group
     return f"the {_KIND_WORD[kind]} {name}"
 
@@ -164,10 +181,11 @@ _SCHEMA_PATTERN = {
     RUNTIMES: re.compile(r"(^|/)config/runtime\.schema\.json$"),
     FLOWS: re.compile(r"(^|/)config/flow\.schema\.json$"),
     SOURCES: re.compile(r"(^|/)config/source\.schema\.json$"),
+    THEATRE: re.compile(r"(^|/)config/theatre\.schema\.json$"),
 }
 
 
-def _yaml_values(path: str, text: str, group: tuple[str, str]) -> dict[str, Any]:
+def _yaml_values(path: str, text: str, group: tuple[str, ...]) -> dict[str, Any]:
     from ruamel.yaml.error import MarkedYAMLError, YAMLError
 
     yaml = _yaml()
@@ -337,10 +355,10 @@ def _file_for(path: tuple[str, ...], reads: Sequence[FileValues]) -> FileValues 
     """The read file a problem at ``path`` lies in: the file that owns the value (the fields file
     for a problem with the whole group), or any read file of the group when that one wasn't
     read."""
-    in_group = [r for r in reads if tuple(path[:2]) == r.group]
+    in_group = [r for r in reads if tuple(path[: len(r.group)]) == r.group]
     if not in_group:
         return None
-    holds = "character" if len(path) > 2 and path[2] == CHARACTER else "fields"
+    holds = "character" if path[2:3] == (CHARACTER,) and path[0] == ACTORS else "fields"
     return next((r for r in in_group if r.owns == holds), in_group[0])
 
 

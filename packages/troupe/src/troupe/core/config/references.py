@@ -98,7 +98,9 @@ def shape_problems(base: tuple[str, ...], flow: Mapping[str, Any]) -> list[Probl
                     )
                 )
             given = step.get("with")
-            if "tool" in step and isinstance(given, Mapping):
+            # An ask step's with is a question, checked whole by its own checker, and takes no
+            # references (questions design D3).
+            if "tool" in step and step["tool"] != "ask" and isinstance(given, Mapping):
                 for key, value in sorted(given.items(), key=lambda item: str(item[0])):
                     if isinstance(value, Mapping) and reference(value) is None:
                         found.append(
@@ -216,7 +218,7 @@ def reference_problems(
             first[step["id"]] = index
     declared = declared_inputs(flow)
     for index, step in enumerate(steps, start=1):
-        if "tool" not in step:
+        if "tool" not in step or step["tool"] == "ask":
             continue
         takes = inputs_of(str(step["tool"])) or {}
         for key, value in (step.get("with") or {}).items():
@@ -304,6 +306,16 @@ def _source(
                 f"{where}: {tool} has no output {ref.output} (its outputs: "
                 f"{', '.join(outputs) or 'none'})",
                 f"Name one of {tool}'s outputs.",
+            )
+        )
+        return None
+    if not outputs[ref.output]:
+        found.append(
+            Problem(
+                at,
+                f"{where}: {tool}'s {ref.output} is JSON of a shape, not a typed value, and a "
+                "reference takes a typed value",
+                f"Name another of {tool}'s outputs, or write the value in place.",
             )
         )
         return None

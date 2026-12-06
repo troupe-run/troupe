@@ -539,7 +539,19 @@ def _open_state(
         return "unfinished-elsewhere", step, None
     if run == "waiting":
         # Paused on a tool step's cue (pause-and-resume D10).
-        cue = {"step": step, "tool": latest.name, **((latest.pause or {}).get("cue") or {})}
+        recorded = (latest.pause or {}).get("cue") or {}
+        if recorded.get("kind") == "answer":
+            # A question: its role and headline; the whole of it is troupe question's (D13).
+            question = recorded["question"]
+            cue = {
+                "step": step,
+                "tool": latest.name,
+                "kind": "answer",
+                "to": question["to"],
+                "headline": question["headline"],
+            }
+        else:
+            cue = {"step": step, "tool": latest.name, **recorded}
         return "waiting", step, cue
     if (latest.changes() or {}).get("state") == "waiting":
         return "waiting", step, None

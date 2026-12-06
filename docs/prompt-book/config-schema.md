@@ -45,13 +45,13 @@ One actor's config file, .troupe/actors/<name>.yaml. The file's name is the acto
 
 ### Flow
 
-One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait. It may declare typed inputs, given when it's performed, which a tool step's with can name. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait or a question. It may declare typed inputs, given when it's performed, which a tool step's with can name. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
 | `$schema` | string | No | Where this file's schema is, so editors can check it. troupe writes it. |
 | `inputs` | object (Inputs) | No | The flow's typed inputs, by name, each a type declaration (value.schema.json). Every input is required: troupe perform <flow> --input <name>=<value> gives each one, parsed by its type, and the performance's start records them. Absent: the flow takes no inputs. |
-| `steps` | list of object (Actor step) or object (Tool step) | Yes | The flow's steps, in the order they run. Each names an actor config defines that works in its own worktree, or a tool. The same actor or tool may appear more than once. |
+| `steps` | list of object (Actor step) or object (Ask step) or object (Tool step) | Yes | The flow's steps, in the order they run. Each names an actor config defines that works in its own worktree, or a tool. The same actor or tool may appear more than once. |
 
 ### Runtime
 
@@ -75,4 +75,13 @@ One signal source's config file, .troupe/sources/<name>.yaml: the outside system
 | `$schema` | string | No | Where this file's schema is, so editors can check it. troupe writes it. |
 | `endpoint` | string | No | The base URL of the system's API: http or https, a host and an optional port and path, with no user info, query or fragment. The built-in github source's is https://api.github.com; GitHub Enterprise's is https://<host>/api/v3. |
 | `credential` | object (Credential) | No | Where the source's credential comes from. Never the credential itself: config is committed, so it holds only references. troupe reads it when it checks the source, and never writes its value anywhere. |
+
+### Theatre
+
+The theatre's settings file, .troupe/theatre.yaml: settings that apply across the whole theatre. Where a step or an actor can also set one, the theatre's value is the default they override, and troupe's built-in default applies when none of them sets it. troupe writes this file from the theatre's config events when the theatre has any setting, and every field is set with troupe config set theatre.<field>.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `$schema` | string | No | Where this file's schema is, so editors can check it. troupe writes it. Absent: editors can't find the schema. |
+| `questions` | object (Questions) | No | How the theatre's questions are asked. Absent: each question's own settings, else troupe's built-in defaults. |
 <!-- end generated: config -->

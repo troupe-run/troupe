@@ -9,7 +9,7 @@ client.invalid-request, naming where.
 
 import re
 from dataclasses import dataclass
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal
 
 from troupe.core.client.runtime_messages import RUNTIME_NAME as RUNTIME_NAME
 from troupe.core.client.runtime_messages import CredentialName as CredentialName
@@ -26,8 +26,10 @@ from troupe_plugin_sdk.messages import Message, ProtocolError, decode, fail, jso
 
 ACTOR_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
 RUNNER_NAME = ACTOR_NAME
-RUN_REF = re.compile(r"\A[0-9a-f]{8}[0-9a-f-]{0,28}\Z")
-THEATRE_PATH = re.compile(r"\A(?![/\\])(?![A-Za-z]:)(?!.*\\)(?!(.*/)?\.\.(/|\Z)).+\Z")
+RUN_REF: re.Pattern[str] = re.compile(r"\A[0-9a-f]{8}[0-9a-f-]{0,28}\Z")
+THEATRE_PATH: re.Pattern[str] = re.compile(
+    r"\A(?![/\\])(?![A-Za-z]:)(?!.*\\)(?!(.*/)?\.\.(/|\Z)).+\Z"
+)
 INSTANT = re.compile(
     r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}\Z"
 )
@@ -171,7 +173,7 @@ class RecordingFailure(Message):
             raise fail(where, "a recording failure names exactly one of failedAt and notice")
 
 
-COMMIT = re.compile(r"\A[0-9a-f]{40}([0-9a-f]{24})?\Z")
+COMMIT: re.Pattern[str] = re.compile(r"\A[0-9a-f]{40}([0-9a-f]{24})?\Z")
 PREFIX = re.compile(r"\A(?![/\\])(?!.*\\)(?!(.*/)?\.\.(/|\Z)).+/\Z")
 CloneMechanism = Literal["clonefile", "ficlone", "copyfile2", "copy", "symlink"]
 
@@ -448,8 +450,9 @@ class StepReferenceData(Message):
 
 
 def check_typed_values(given: dict[str, object], where: str) -> None:
-    """Each of a tool's inputs or outputs: named as a field is, its value typed (value.schema.json;
-    tool/declaration.schema.json's fieldName). A refused value is never repeated."""
+    """Each of a tool's inputs or outputs: named as a field is, its value typed (value.schema.json)
+    or shaped (tool/declaration.schema.json's shapedValue). A refused value is never repeated."""
+    from troupe.core import tools
     from troupe_plugin_sdk import values
 
     for key, value in given.items():
@@ -458,17 +461,42 @@ def check_typed_values(given: dict[str, object], where: str) -> None:
                 where, "each name is lowercase letters, digits and -, starting with a letter"
             )
         try:
-            values.read_value(value, field=key)
+            tools.read_recorded(value, field=key)
         except values.ValueRefused:
-            raise fail(f"{where}.{key}", "must be a typed value") from None
+            raise fail(f"{where}.{key}", "must be a typed or shaped value") from None
 
 
 @dataclass(frozen=True)
-class TimeCueData(Message):
+class TimeCueData(Tagged):
     """A paused run's cue: due at an absolute instant, with its offset (pause-and-resume D6)."""
 
-    kind: Literal["time"] = json_field("kind")
+    TYPE: ClassVar[str | None] = "time"
     until: str = json_field("until", pattern=INSTANT)
+
+
+@dataclass(frozen=True)
+class AnswerCueData(Tagged):
+    """A paused run's cue: waiting for its question's answer, the question recorded whole as it
+    was asked (questions design D5)."""
+
+    TYPE: ClassVar[str | None] = "answer"
+    question: dict[str, object] = json_field("question")
+
+    def _check(self, where: str) -> None:
+        from troupe.core.questions import record
+
+        try:
+            record.read(self.question)
+        except ValueError as error:
+            raise fail(f"{where}.question", str(error)) from None
+
+
+def pause_cue(data: dict[str, Any]) -> TimeCueData | AnswerCueData:
+    """A recorded cue as its message. A field holding either spells out the union: the decoder
+    reads a union, not a ``type`` alias of one."""
+    if data.get("kind") == "answer":
+        return AnswerCueData.from_data(data)
+    return TimeCueData.from_data(data)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -482,12 +510,42 @@ class ResumedData(Message):
 
 
 @dataclass(frozen=True, kw_only=True)
-class PauseData(Message):
-    """A tool's run's pause, with its resume once carried on (pause-and-resume D10)."""
+class AnsweredData(Message):
+    """Who answered a paused run's question, when, in which role, with what and why (questions
+    design D13)."""
 
-    cue: TimeCueData = json_field("cue")
+    by: ActorData = json_field("by")
+    at: str = json_field("at", pattern=TIME)
+    role: Literal["director"] = json_field("role")
+    answer: dict[str, object] = json_field("answer")
+    reason: str = json_field("reason", min_length=1)
+    recommended: bool = json_field("recommended")
+
+    def _check(self, where: str) -> None:
+        from troupe_plugin_sdk import values
+
+        try:
+            values.read_value(self.answer, field="answer")
+        except values.Refused as refused:
+            raise fail(f"{where}.answer", refused.problem) from None
+
+
+@dataclass(frozen=True, kw_only=True)
+class PauseData(Message):
+    """A tool's run's pause, with its resume once carried on (pause-and-resume D10), or its
+    answer once answered (questions D13): a resume only after a time cue, an answer only after an
+    answer cue."""
+
+    cue: TimeCueData | AnswerCueData = json_field("cue")
     paused_at: str = json_field("pausedAt", pattern=TIME)
     resumed: ResumedData | None = json_field("resumed", default=None)
+    answered: AnsweredData | None = json_field("answered", default=None)
+
+    def _check(self, where: str) -> None:
+        if self.resumed is not None and not isinstance(self.cue, TimeCueData):
+            raise fail(where, "resumed comes only after a time cue")
+        if self.answered is not None and not isinstance(self.cue, AnswerCueData):
+            raise fail(where, "answered comes only after an answer cue")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -706,7 +764,7 @@ class Paused(Tagged):
     step: int = json_field("step", minimum=1)
     steps: int = json_field("steps", minimum=1)
     tool: str = json_field("tool", pattern=ACTOR_NAME)
-    cue: TimeCueData = json_field("cue")
+    cue: TimeCueData | AnswerCueData = json_field("cue")
 
 
 @dataclass(frozen=True)
@@ -906,13 +964,25 @@ BranchPhase = Literal[
 
 
 @dataclass(frozen=True)
-class PerformanceCue(Message):
-    """What a performance paused on a tool's cue waits for (pause-and-resume D10)."""
+class PerformanceCue(Tagged):
+    """What a performance paused on a tool's cue waits for: a time (pause-and-resume D10)."""
 
+    TYPE: ClassVar[str | None] = "time"
     step: int = json_field("step", minimum=1)
     tool: str = json_field("tool", pattern=ACTOR_NAME)
-    kind: Literal["time"] = json_field("kind")
     until: str = json_field("until", pattern=INSTANT)
+
+
+@dataclass(frozen=True)
+class PerformanceQuestion(Tagged):
+    """What a performance paused on a question waits for: an answer from its role (questions
+    D13)."""
+
+    TYPE: ClassVar[str | None] = "answer"
+    step: int = json_field("step", minimum=1)
+    tool: str = json_field("tool", pattern=ACTOR_NAME)
+    to: Literal["director"] = json_field("to")
+    headline: str = json_field("headline", min_length=1)
 
 
 @dataclass(frozen=True)
@@ -947,7 +1017,7 @@ class PerformanceSummary(Message):
     """The runs a split performance's branches left open; None unless its state is split."""
     lines: list[BranchLine] | None = json_field("lines", default=None)
     """Each branch of a split performance, as it alone reads; None unless its state is split."""
-    cue: PerformanceCue | None = json_field("cue", default=None)
+    cue: PerformanceCue | PerformanceQuestion | None = json_field("cue", default=None)
     """What it waits for when paused on a tool's cue; None otherwise."""
 
     def _check(self, where: str) -> None:
@@ -998,120 +1068,8 @@ def parse_update(kind: object, data: object) -> Message:
     return message
 
 
-# A worktree run's changes: diff, accept and discard (worktree-stage design D6).
-
-
-@dataclass(frozen=True)
-class DiffRequest(Message):
-    run: str = json_field("run", pattern=RUN_REF)
-
-
-@dataclass(frozen=True, kw_only=True)
-class DiffResult(Message):
-    """A worktree run's captured diff, as the artifact store holds it."""
-
-    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
-    base: str = json_field("base", pattern=COMMIT)
-    changes: ChangesData = json_field("changes")
-    patch: str | None = json_field("patch", default=None)
-    encoding: Literal["utf-8", "base64"] | None = json_field("encoding", default=None)
-
-    def _check(self, where: str) -> None:
-        if (self.patch is None) != (self.encoding is None):
-            raise fail(where, "encoding is present exactly when patch is")
-
-
-@dataclass(frozen=True)
-class AcceptRequest(Message):
-    run: str = json_field("run", pattern=RUN_REF)
-    reason: str | None = json_field("reason", default=None, min_length=1)
-    rehearse: bool | None = json_field("rehearse", default=None)
-
-
-@dataclass(frozen=True)
-class ApproveRequest(Message):
-    """Answer a run's open cue by keeping its changes (spec: gates)."""
-
-    run: str = json_field("run", pattern=RUN_REF)
-    reason: str | None = json_field("reason", default=None, min_length=1)
-    rehearse: bool | None = json_field("rehearse", default=None)
-
-
-@dataclass(frozen=True)
-class ResumeRequest(Message):
-    """Carry on a performance paused on a tool's cue (spec: pauses)."""
-
-    run: str = json_field("run", pattern=RUN_REF)
-    now: bool | None = json_field("now", default=None)
-    reason: str | None = json_field("reason", default=None, min_length=1)
-    rehearse: bool | None = json_field("rehearse", default=None)
-
-    def _check(self, where: str) -> None:
-        if self.now and self.reason is None:
-            raise fail(where, "now needs a reason")
-
-
-@dataclass(frozen=True)
-class RejectRequest(Message):
-    """Answer a run's open cue by removing its worktree (spec: gates)."""
-
-    run: str = json_field("run", pattern=RUN_REF)
-    reason: str | None = json_field("reason", default=None, min_length=1)
-    rehearse: bool | None = json_field("rehearse", default=None)
-
-
-@dataclass(frozen=True)
-class AcceptResult(Message):
-    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
-    files: list[str] = json_field("files", min_items=1)
-    rehearsed: bool = json_field("rehearsed")
-    notices: list[NoticeData] = json_field("notices")
-
-
-@dataclass(frozen=True)
-class ApproveResult(AcceptResult):
-    """What approving did: kept the work, or let a flow's step go on and carried the flow on
-    (actor-sequences design D7)."""
-
-    carried_on: PerformResult | None = json_field("carriedOn", default=None)
-    """The rest of the flow, as perform returns it; None when approving kept the work."""
-
-
-@dataclass(frozen=True)
-class ResumeResult(Message):
-    """The performance carried on: perform's result for its remaining steps (spec: pauses)."""
-
-    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
-    rehearsed: bool = json_field("rehearsed")
-    carried_on: PerformResult = json_field("carriedOn")
-
-
-@dataclass(frozen=True)
-class DiscardRequest(Message):
-    run: str = json_field("run", pattern=RUN_REF)
-    reason: str | None = json_field("reason", default=None, min_length=1)
-    rehearse: bool | None = json_field("rehearse", default=None)
-
-
-@dataclass(frozen=True)
-class DiscardedRun(Message):
-    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
-    worktree: str | None = json_field("worktree", default=None, pattern=THEATRE_PATH)
-    """The worktree removed with it (or that would be); None when none was left here."""
-
-
-@dataclass(frozen=True)
-class DiscardResult(Message):
-    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
-    rehearsed: bool = json_field("rehearsed")
-    notices: list[NoticeData] = json_field("notices")
-    worktree: str | None = json_field("worktree", default=None, pattern=THEATRE_PATH)
-    """The worktree removed (or that would be); None when none was left (#553 review r5)."""
-    discarded: list[DiscardedRun] | None = json_field("discarded", default=None, min_items=2)
-    """Every run settled, when more than one was, each with its worktree (#553 review r6)."""
-
-
-# Config and init's messages, and the words a split performance is said in, in modules of their
-# own, read here as every other message is.
+# Config and init's messages, the words a split performance is said in, and settling a run's
+# changes, in modules of their own, read here as every other message is.
 from troupe.core.client.config_messages import *  # noqa: E402, F403
+from troupe.core.client.settle_messages import *  # noqa: E402, F403
 from troupe.core.client.split_words import *  # noqa: E402, F403

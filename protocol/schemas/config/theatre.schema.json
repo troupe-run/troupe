@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/config/theatre.schema.json",
+  "title": "Theatre",
+  "description": "The theatre's settings file, .troupe/theatre.yaml: settings that apply across the whole theatre. Where a step or an actor can also set one, the theatre's value is the default they override, and troupe's built-in default applies when none of them sets it. troupe writes this file from the theatre's config events when the theatre has any setting, and every field is set with troupe config set theatre.<field>.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "title": "Schema",
+      "description": "Where this file's schema is, so editors can check it. troupe writes it. Absent: editors can't find the schema.",
+      "type": "string",
+      "pattern": "(^|/)config/theatre\\.schema\\.json$"
+    },
+    "questions": {
+      "title": "Questions",
+      "description": "How the theatre's questions are asked. Absent: each question's own settings, else troupe's built-in defaults.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "to": {
+          "title": "To",
+          "description": "The role a question goes to when its step doesn't name one: in this troupe only director can be asked. Absent: director, troupe's built-in default.",
+          "$ref": "../question.schema.json#/$defs/role"
+        }
+      }
+    }
+  }
+}

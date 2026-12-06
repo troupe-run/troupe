@@ -15,6 +15,7 @@ from troupe.core.config.kinds import (
     ACTORS,
     CHARACTER,
     FLOWS,
+    KINDS,
     RUNTIMES,
     SOURCES,
     actor_files,
@@ -214,7 +215,9 @@ def _gone(config: Mapping[str, Any], removed: Sequence[str]) -> dict[tuple[str, 
         located = owner(path)
         if located is None:
             continue
-        key = located[0]
+        if located[0][0] not in KINDS:
+            continue  # the theatre's settings name no entity, so they're never moved
+        key = (located[0][0], located[0][1])
         group = get(config, key)
         if not isinstance(group, Mapping) or key in found:
             continue
@@ -232,8 +235,8 @@ def _arrived(
     """Each entity config doesn't hold whose main file was read, with the files read for it."""
     found: dict[tuple[str, str], list[FileValues]] = {}
     for read in reads:
-        if get(config, read.group) is None:
-            found.setdefault(read.group, []).append(read)
+        if read.group[0] in KINDS and get(config, read.group) is None:
+            found.setdefault((read.group[0], read.group[1]), []).append(read)
     return {key: files for key, files in found.items() if any(f.owns == "fields" for f in files)}
 
 

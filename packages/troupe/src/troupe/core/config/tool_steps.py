@@ -62,6 +62,23 @@ def step_shape_problems(base: tuple[str, ...], steps: object) -> list[Problem]:
     return found
 
 
+def without_questions(flow: Mapping[str, Any]) -> dict[str, Any]:
+    """``flow`` with each ask step's ``with`` left out, for the schema's check: the question is
+    checked whole by ``tool_step_problems``, in the question's own words (questions design D3)."""
+    steps = flow.get("steps")
+    if not isinstance(steps, list):
+        return dict(flow)
+    return {
+        **flow,
+        "steps": [
+            {k: v for k, v in step.items() if k != "with"}
+            if isinstance(step, Mapping) and step.get("tool") == "ask"
+            else step
+            for step in steps
+        ],
+    }
+
+
 def _named(tool: object) -> str:
     """`` (wait)`` for a tool named as names are; nothing for a value that isn't one."""
     return f" ({tool})" if isinstance(tool, str) and TOOL_NAME.match(tool) else ""
@@ -90,6 +107,20 @@ def tool_step_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any])
         ]
     declared = tools.declaration(name)
     given: Mapping[str, Any] = step.get("with") or {}
+    # Only the form is checked here, so any zone does; the run reads its inputs again in the zone
+    # of the machine that runs it, or the step's own (wait-until design D3), and a question's
+    # recommendation is checked again when it's asked (questions design D5).
+    recording = running.recording(name, given, utc_now(), lambda: zoneinfo.ZoneInfo("UTC"))
+    whole = tools.checker(name)
+    if whole is not None:
+        return [
+            Problem(
+                at,
+                f"{where}'s {found.field} {found.problem}: it takes {found.valid}",
+                f"Set step {index}'s {found.field} to {found.valid}.",
+            )
+            for found in whole(given, recording)
+        ]
     takes = ", ".join(declared.inputs) or "nothing"
     found: list[Problem] = []
     for key in sorted(given):
@@ -101,9 +132,6 @@ def tool_step_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any])
                     f"Take with.{key} off step {index}.",
                 )
             )
-    # Only the form is checked here, so any zone does; the run reads its inputs again in the zone
-    # of the machine that runs it, or the step's own (wait-until design D3).
-    recording = running.recording(name, given, utc_now(), lambda: zoneinfo.ZoneInfo("UTC"))
     for key, field in declared.inputs.items():
         if key not in given:
             if field.required:
@@ -117,6 +145,18 @@ def tool_step_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any])
             continue
         if reference(given[key]) is not None:
             continue  # checked by step-references' rules (spec: step-references)
+        if field.shape is not None:
+            if not tools.shape_fits(field.shape, given[key]):
+                found.append(
+                    Problem(
+                        at,
+                        f"{where}'s with.{key} isn't valid: it takes {field.description}",
+                        f"Set step {index}'s with.{key} as {name}'s declaration describes.",
+                    )
+                )
+            continue
+        if not field.value:  # the declaration schema makes a field typed or shaped
+            raise ValueError(f"{name}'s input {key} is neither typed nor shaped")
         try:
             value_lists.parse_one_of(
                 field.value, given[key], field=f"with.{key}", recording=recording

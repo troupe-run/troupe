@@ -33,6 +33,7 @@ ACTOR_SCHEMA = "https://troupe.run/protocol/config/actor.schema.json"
 RUNTIME_SCHEMA = "https://troupe.run/protocol/config/runtime.schema.json"
 FLOW_SCHEMA = "https://troupe.run/protocol/config/flow.schema.json"
 SOURCE_SCHEMA = "https://troupe.run/protocol/config/source.schema.json"
+THEATRE_SCHEMA = "https://troupe.run/protocol/config/theatre.schema.json"
 RUNNER_OPTIONS = "#runnerOptions"
 
 
@@ -140,8 +141,10 @@ def _child(node: Any, resolver: Any, key: str) -> tuple[Any, Any] | None:  # noq
 
 def kinds_at(path: Sequence[str], runner: str | None) -> set[str]:
     """The JSON types the schema allows at ``path``: empty when no single schema says."""
-    if len(path) >= 1 and path[0] not in ("actors", "runtimes", "flows", "sources"):
+    if len(path) >= 1 and path[0] not in ("actors", "runtimes", "flows", "sources", "theatre"):
         return set()
+    if path and path[0] == "theatre":  # one group of settings, not a map of entities
+        return _kinds_in(THEATRE_SCHEMA, path[1:], runner)
     if len(path) == 1:
         return {"object"}
     if len(path) == 2:

@@ -451,7 +451,7 @@ def _with(runtimes: dict[str, Any], **changes: object) -> dict[str, Any]:
 def test_a_kind_that_doesnt_exist_is_refused_naming_every_kind() -> None:
     error = _refused({**_actor(), "services": {"openai": {"endpoint": "https://x.example"}}})
     assert error.details["path"] == ["services"]
-    assert "(the kinds are: actors, runtimes, flows, sources)" in error.problem
+    assert "(the kinds are: actors, runtimes, flows, sources, theatre)" in error.problem
 
 
 def test_an_actor_on_a_runtime_in_config_is_valid() -> None:

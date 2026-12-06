@@ -1,0 +1,337 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/question.schema.json",
+  "title": "Question",
+  "description": "A question a performance asks a role: a cue addressed to the role, carrying a brief. asked is a question as a flow's ask step writes it; recorded is the question as troupe records it once asked, with its role resolved, its references resolved and its recommendation as a typed value. The answer's type is one of value.schema.json's nine.",
+  "$defs": {
+    "asked": {
+      "title": "A question as asked",
+      "description": "A question as a flow's ask step writes it in with. It needs a synopsis, detail or both, as well as its headline.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "headline",
+        "answer"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "synopsis"
+          ]
+        },
+        {
+          "required": [
+            "detail"
+          ]
+        }
+      ],
+      "properties": {
+        "headline": {
+          "$ref": "#/$defs/headline"
+        },
+        "synopsis": {
+          "description": "What the person answering needs to know. Absent: detail says it.",
+          "$ref": "#/$defs/synopsis"
+        },
+        "detail": {
+          "description": "Items that support the question. Absent: synopsis says it.",
+          "$ref": "#/$defs/detail"
+        },
+        "answer": {
+          "description": "What an answer is: one of the nine types, with its options, bounds and consequences.",
+          "$ref": "value.schema.json#/$defs/declaration"
+        },
+        "recommendation": {
+          "description": "The answer recommended, and why. Absent: none is given.",
+          "$ref": "#/$defs/recommendation"
+        },
+        "to": {
+          "description": "The role it's for. Absent: the theatre's questions.to, else director.",
+          "$ref": "#/$defs/role"
+        }
+      }
+    },
+    "recorded": {
+      "title": "A question as recorded",
+      "description": "A question once asked: its role resolved, with where that came from, each troupe reference resolved to the asking performance, and its recommendation as a typed value checked against the answer type when it was asked.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "headline",
+        "answer",
+        "to",
+        "toSource"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "synopsis"
+          ]
+        },
+        {
+          "required": [
+            "detail"
+          ]
+        }
+      ],
+      "properties": {
+        "headline": {
+          "$ref": "#/$defs/headline"
+        },
+        "synopsis": {
+          "description": "What the person answering needs to know. Absent: detail says it.",
+          "$ref": "#/$defs/synopsis"
+        },
+        "detail": {
+          "description": "Items that support the question, in order, each text or a link, with references resolved. Absent: it has none.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/recordedItem"
+          }
+        },
+        "answer": {
+          "description": "What an answer is.",
+          "$ref": "value.schema.json#/$defs/declaration"
+        },
+        "recommendation": {
+          "title": "Recommendation",
+          "description": "The answer recommended, as a typed value, and why. Absent: none was given.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "answer",
+            "rationale"
+          ],
+          "properties": {
+            "answer": {
+              "$ref": "value.schema.json#/$defs/value"
+            },
+            "rationale": {
+              "$ref": "#/$defs/rationale"
+            }
+          }
+        },
+        "to": {
+          "$ref": "#/$defs/role"
+        },
+        "toSource": {
+          "title": "Role's source",
+          "description": "Where the role came from: the step's with.to, the theatre's questions.to, or the built-in default.",
+          "enum": [
+            "step",
+            "theatre",
+            "default"
+          ]
+        }
+      }
+    },
+    "headline": {
+      "title": "Headline",
+      "description": "The question in one line, up to 120 characters, with no control character and no surrounding whitespace, such as \"Keep the v1 flag or drop it?\".",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$"
+    },
+    "synopsis": {
+      "title": "Synopsis",
+      "description": "What the person answering needs to know, in a few sentences: text that isn't blank.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "rationale": {
+      "title": "Rationale",
+      "description": "Why the recommendation: text that isn't blank.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "role": {
+      "title": "Role",
+      "description": "The role a question is for. In this troupe only director can be asked: held by whoever runs troupe until roles config says who holds it.",
+      "enum": [
+        "director"
+      ]
+    },
+    "detail": {
+      "title": "Detail",
+      "description": "Items that support the question, in order: text, or links to a URL, a path in the worktree or a troupe reference.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/askedItem"
+      }
+    },
+    "askedItem": {
+      "title": "Detail item",
+      "description": "One item of detail, exactly one of text, a URL, a path or a troupe reference.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/textItem"
+        },
+        {
+          "$ref": "#/$defs/urlItem"
+        },
+        {
+          "$ref": "#/$defs/pathItem"
+        },
+        {
+          "$ref": "#/$defs/refItem"
+        }
+      ]
+    },
+    "recordedItem": {
+      "title": "Detail item, recorded",
+      "description": "One item of detail as recorded: a reference names the performance it was resolved to.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/textItem"
+        },
+        {
+          "$ref": "#/$defs/urlItem"
+        },
+        {
+          "$ref": "#/$defs/pathItem"
+        },
+        {
+          "$ref": "#/$defs/resolvedRefItem"
+        }
+      ]
+    },
+    "textItem": {
+      "title": "Text",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "description": "Text that isn't blank.",
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    },
+    "urlItem": {
+      "title": "URL",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "url": {
+          "description": "An absolute http or https URL, with no whitespace.",
+          "type": "string",
+          "pattern": "^https?://[^\\s/?#]+[^\\s]*$"
+        }
+      }
+    },
+    "pathItem": {
+      "title": "Path",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ],
+      "properties": {
+        "path": {
+          "description": "A path in the worktree, relative, with / separators, no empty, . or .. part, and no control character.",
+          "type": "string",
+          "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])(?!/)(?![\\s\\S]*\\\\)(?:(?!\\.\\.?(?:/|$))[^/]+)(?:/(?!\\.\\.?(?:/|$))[^/]+)*$"
+        }
+      }
+    },
+    "refItem": {
+      "title": "Troupe reference",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/refKind"
+        }
+      }
+    },
+    "resolvedRefItem": {
+      "title": "Troupe reference, resolved",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "performance"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/refKind"
+        },
+        "performance": {
+          "description": "The performance it names: the one that asked.",
+          "$ref": "client/run.schema.json#/$defs/runId"
+        }
+      }
+    },
+    "refKind": {
+      "title": "Reference kind",
+      "description": "What a troupe reference names, of the asking performance: performance (shown as troupe status <performance>) or diff, its work so far (troupe diff <performance>).",
+      "enum": [
+        "performance",
+        "diff"
+      ]
+    },
+    "recommendation": {
+      "title": "Recommendation",
+      "description": "The answer recommended, as it would be given, and why. It must itself be a valid answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "answer",
+        "rationale"
+      ],
+      "properties": {
+        "answer": {
+          "$ref": "#/$defs/given"
+        },
+        "rationale": {
+          "$ref": "#/$defs/rationale"
+        }
+      }
+    },
+    "given": {
+      "title": "An answer as given",
+      "description": "A value as a person would give it: a string for every type (an option's label for a choice), a number for a number, a list of labels for a choice with several, or other with free text for a choice that allows it.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "value.schema.json#/$defs/label"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "other"
+          ],
+          "properties": {
+            "other": {
+              "description": "Free text, given instead of an option.",
+              "type": "string",
+              "pattern": "\\S"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

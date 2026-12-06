@@ -435,6 +435,92 @@ def test_a_tool_run_paused_resumed_and_ended_validates_by_topic(tmp_path: Path) 
     assert _problems(lines) == []
 
 
+VALUE_SHAPE = "https://troupe.run/protocol/value.schema.json#/$defs/value"
+QUESTION_SHAPE = "https://troupe.run/protocol/question.schema.json#/$defs/"
+YES = {"type": "yes-no", "value": "yes"}
+
+
+def _text(value: str) -> dict[str, str]:
+    return {"type": "text", "value": value}
+
+
+def _ask_run() -> Run:
+    """An ask step's run as perform records it (questions design D4, D5): every input shaped."""
+    inputs = {
+        "headline": {"shape": QUESTION_SHAPE + "headline", "data": "Ship it?"},
+        "synopsis": {"shape": QUESTION_SHAPE + "synopsis", "data": "see the diff"},
+        "detail": {"shape": QUESTION_SHAPE + "detail", "data": [{"ref": "diff"}]},
+        "answer": {
+            "shape": "https://troupe.run/protocol/value.schema.json#/$defs/declaration",
+            "data": {"type": "yes-no"},
+        },
+    }
+    return Run(
+        run_id="5e1c2a3b-0000-4000-8000-00000000000b",
+        config=[HASH],
+        step=1,
+        tool={"name": "ask", "inputs": inputs},
+    )
+
+
+def test_an_ask_run_paused_on_its_question_answered_and_ended_validates_by_topic(
+    tmp_path: Path,
+) -> None:
+    run = _ask_run()
+    question = {
+        "headline": "Ship it?",
+        "synopsis": "see the diff",
+        "detail": [{"ref": "diff", "performance": PERFORMANCE}],
+        "answer": {"type": "yes-no"},
+        "recommendation": {"answer": YES, "rationale": "the tests pass"},
+        "to": "director",
+        "toSource": "default",
+    }
+    run.pause({"kind": "answer", "question": question})
+    run.answer(YES, "director", recommended=True)
+    output = {
+        "answer": {"shape": VALUE_SHAPE, "data": YES},
+        "reason": _text("looks fine"),
+        "by": _text("human:ada"),
+        "role": _text("director"),
+    }
+    run.end_tool({"outcome": "succeeded"}, output)
+    lines = _recorded(tmp_path, run)
+    topics = [line.get("topic") for line in lines]
+    assert [t for t in topics if t and "Run." in t] == [
+        STARTED,
+        "troupe.core.runs.aggregate:Run.Paused",
+        "troupe.core.runs.aggregate:Run.Answered",
+        ENDED,
+    ]
+    assert _problems(lines) == []
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [{"type": "yes-no"}, "yes", {"type": "yes-no", "value": "yes", "extra": 1}],
+)
+def test_an_answer_that_isnt_a_typed_value_is_refused_by_its_schema(
+    tmp_path: Path, answer: object
+) -> None:
+    run = _ask_run()
+    run.pause(
+        {
+            "kind": "answer",
+            "question": {
+                "headline": "Ship it?",
+                "synopsis": "s",
+                "answer": {"type": "yes-no"},
+                "to": "director",
+                "toSource": "default",
+            },
+        }
+    )
+    run.answer(answer, "director", recommended=False)  # type: ignore[arg-type]
+    with pytest.raises(ProtocolGuardError, match=r"Run\.Answered"):
+        _recorded(tmp_path, run)
+
+
 def test_a_paused_tool_run_cancelled_validates_with_no_output(tmp_path: Path) -> None:
     run = _wait_run()
     run.pause({"kind": "time", "until": "2026-12-05T14:32:00+11:00"})

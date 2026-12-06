@@ -1097,6 +1097,36 @@
       "required": [
         "details"
       ]
+    },
+    {
+      "required": [
+        "details"
+      ],
+      "properties": {
+        "code": {
+          "const": "question.no-longer-fits"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "field",
+            "valid"
+          ],
+          "properties": {
+            "field": {
+              "description": "The question's field that no longer fits, such as recommendation.answer.",
+              "type": "string",
+              "minLength": 1
+            },
+            "valid": {
+              "description": "What the field takes as of when the question was asked, such as a date's bounds. It never holds the value given.",
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
     }
   ],
   "$defs": {

@@ -51,7 +51,7 @@ def start(inputs: Mapping[str, values.Value], now: datetime) -> cues.Done | cues
 
 
 def resume(
-    inputs: Mapping[str, values.Value], cue: cues.Cue, now: datetime, *, early: bool
+    inputs: Mapping[str, values.Value], cue: cues.TimeCue, now: datetime, *, early: bool
 ) -> dict[str, values.Value]:
     """The output once carried on at ``now``: early only when it wasn't due yet."""
     resumed = now.astimezone().replace(microsecond=0)
