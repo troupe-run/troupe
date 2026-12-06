@@ -28,6 +28,7 @@ from troupe_plugin_sdk.values import (
     NumberValue,
     Option,
     Other,
+    PlaceError,
     Recording,
     Text,
     TextValue,
@@ -36,8 +37,12 @@ from troupe_plugin_sdk.values import (
     ValueRefused,
     YesNo,
     YesNoValue,
+    Zone,
+    ZoneValue,
     check,
+    has_offset,
     parse,
+    place,
     read_declaration,
 )
 
@@ -362,6 +367,47 @@ def test_a_time_that_happens_twice_is_its_first_occurrence() -> None:
     assert parsed.to_data()["value"] == "2026-04-05T02:30:00+11:00"
 
 
+def test_place_moves_a_skipped_local_time_forward_by_the_gap() -> None:
+    placed = place(datetime(2026, 10, 4, 2, 30), SYDNEY)
+    assert placed.isoformat() == "2026-10-04T03:30:00+11:00"
+
+
+def test_place_takes_a_repeated_local_times_first_occurrence() -> None:
+    placed = place(datetime(2026, 4, 5, 2, 30), SYDNEY)
+    assert placed.isoformat() == "2026-04-05T02:30:00+11:00"
+
+
+def test_place_refuses_a_time_past_the_calendars_end_as_out_of_range() -> None:
+    with pytest.raises(PlaceError) as raised:
+        place(datetime(9999, 12, 31, 23, 0), ZoneInfo("Pacific/Pago_Pago"))
+    assert raised.value.out_of_range
+
+
+def test_place_refuses_an_offset_that_isnt_whole_minutes() -> None:
+    # Monrovia kept -00:44:30 until 1972.
+    with pytest.raises(PlaceError) as raised:
+        place(datetime(1920, 6, 1, 12, 0), ZoneInfo("Africa/Monrovia"))
+    assert not raised.value.out_of_range
+    assert "whole minutes" in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("2026-12-12T09:00Z", True),
+        ("2026-12-12T09:00:30+11:00", True),
+        ("2026-12-12T09:00-05:00", True),
+        ("2026-12-12T09:00", False),
+        ("09:00", False),
+        ("not a datetime +11:00", False),
+    ],
+)
+def test_has_offset_is_true_only_for_a_datetime_that_writes_its_offset(
+    text: str, expected: bool
+) -> None:
+    assert has_offset(text) is expected
+
+
 def test_london_resolves_its_own_clock_changes_the_same_way() -> None:
     london = Recording(now=RECORDING.now, zone=ZoneInfo("Europe/London"))
     skipped = _parse(DateTime(), "2026-03-29T01:30", london)
@@ -413,6 +459,35 @@ def test_a_today_minimum_on_a_datetime_admits_all_of_today() -> None:
     _parse(DateTime(min="today"), "2026-12-05T00:00")
     refusal = _refused(DateTime(min="today"), "2026-12-04T23:59")
     assert "today (2026-12-05)" in refusal.valid
+
+
+# Requirement: A zone is an IANA zone name
+
+
+def test_a_zone_is_parsed_as_its_name() -> None:
+    assert _parse(Zone(), "Europe/London") == ZoneValue("Europe/London")
+
+
+def test_an_unknown_zone_is_refused_naming_the_field_and_the_zone_form() -> None:
+    refusal = _refused(Zone(), "Mars/Olympus")
+    assert (refusal.field, refusal.value) == ("answer", "Mars/Olympus")
+    assert refusal.valid == "an IANA zone name, such as Europe/London or UTC"
+
+
+def test_a_zone_in_the_wrong_case_is_refused_as_unknown_on_any_platform() -> None:
+    refusal = _refused(Zone(), "europe/london")
+    assert "case-sensitive" in refusal.problem
+
+
+@pytest.mark.parametrize("given", [12, "Europe/../London", ""])
+def test_what_isnt_a_zone_name_is_refused(given: Given) -> None:
+    assert _refused(Zone(), given).valid == "an IANA zone name, such as Europe/London or UTC"
+
+
+def test_a_recorded_zone_the_database_doesnt_know_fails_its_check() -> None:
+    with pytest.raises(ValueRefused):
+        check(Zone(), ZoneValue("Mars/Olympus"), field="x", recording=RECORDING)
+    check(Zone(), ZoneValue("UTC"), field="x", recording=RECORDING)
 
 
 # Requirement: A yes-no value is yes or no only
@@ -553,6 +628,8 @@ def _given_for(declaration: Declaration, data: st.DataObject) -> Given:
             )
             offset = data.draw(st.sampled_from(["", "Z", "+11:00", "-05:30"]))
             return moment.strftime("%Y-%m-%dT%H:%M:%S") + offset
+        case Zone():
+            return data.draw(st.sampled_from(["Australia/Sydney", "Europe/London", "UTC"]))
         case YesNo():
             return data.draw(st.sampled_from(["yes", "no"]))
         case Choice():

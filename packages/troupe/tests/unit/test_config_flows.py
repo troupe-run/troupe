@@ -204,9 +204,9 @@ def test_a_tool_that_doesnt_exist_is_refused_naming_the_four() -> None:
     ]
 
 
-def test_a_tool_not_built_yet_is_refused_naming_wait() -> None:
+def test_a_tool_not_built_yet_is_refused_naming_wait_and_wait_until() -> None:
     assert _rules({"tool": "ask"}) == [
-        "step 1 (ask): ask isn't available yet: this troupe has wait"
+        "step 1 (ask): ask isn't available yet: this troupe has wait, wait-until"
     ]
 
 
@@ -262,3 +262,81 @@ def test_a_flows_file_keeps_a_tool_steps_with() -> None:
     text = render_flow(whole["flows"]["review"]).decode("utf-8")
     assert "tool: wait" in text
     assert "for: 10m" in text
+
+
+# spec: tools. wait-until's requirements, as config checks them
+
+
+def _until(**given: object) -> dict[str, Any]:
+    return {"tool": "wait-until", "with": given}
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        {"until": "09:00"},
+        {"until": "09:00:30"},
+        {"until": "2026-12-12T09:00"},
+        {"until": "2026-12-12T09:00+11:00"},
+        {"until": "2026-12-12T09:00Z"},
+        {"until": "09:00", "zone": "Europe/London"},
+        {"until": "2026-12-12T09:00", "zone": "Europe/London"},
+    ],
+    ids=str,
+)
+def test_a_wait_until_of_either_form_is_valid(given: dict[str, object]) -> None:
+    check(config({"actor": "writer"}, _until(**given)))
+
+
+def test_until_in_neither_form_is_refused_naming_both_forms_without_the_value() -> None:
+    [rule] = _rules(_until(until="9am"))
+    assert rule.startswith(
+        "step 1 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of "
+        "day in the form HH:MM"
+    )
+    assert ", or a datetime in the form YYYY-MM-DDTHH:MM" in rule
+    assert "9am" not in rule
+
+
+def test_a_timestamp_that_doesnt_exist_is_refused_as_a_datetime() -> None:
+    [rule] = _rules(_until(until="2026-02-30T09:00"))
+    assert rule.startswith("step 1 (wait-until)'s with.until isn't a datetime")
+
+
+def test_wait_until_without_until_is_refused_naming_it_as_required() -> None:
+    [rule] = _rules(_until(zone="UTC"))
+    assert rule.startswith("step 1 (wait-until)'s with.until is required")
+
+
+def test_a_zone_beside_an_offset_is_refused_naming_zone_and_until() -> None:
+    found = problems(config(_until(until="2026-12-12T09:00+11:00", zone="Europe/London")))
+    assert [(p.rule, p.fix) for p in found] == [
+        (
+            "step 1 (wait-until)'s with.zone can't be given with an until that has an offset: "
+            "the offset already fixes the instant",
+            "Step 1: Take with.zone off, or give with.until without its offset.",
+        )
+    ]
+
+
+def test_an_unknown_zone_is_refused_naming_the_iana_form_without_the_value() -> None:
+    [rule] = _rules(_until(until="09:00", zone="Mars/Olympus"))
+    assert rule == (
+        "step 1 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes "
+        "an IANA zone name, such as Europe/London or UTC"
+    )
+
+
+def test_an_unknown_zone_beside_an_offset_is_refused_for_the_zone_alone() -> None:
+    assert _rules(_until(until="2026-12-12T09:00Z", zone="Mars/Olympus")) == [
+        "step 1 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes "
+        "an IANA zone name, such as Europe/London or UTC"
+    ]
+
+
+def test_a_flows_file_keeps_a_wait_untils_with_as_strings() -> None:
+    whole = config({"actor": "writer"}, _until(until="2026-12-12T09:00:00Z", zone="UTC"))
+    text = render_flow(whole["flows"]["review"]).decode("utf-8")
+    assert "tool: wait-until" in text
+    # Quoted, so YAML reads it back as the string written rather than as a timestamp.
+    assert "until: '2026-12-12T09:00:00Z'" in text

@@ -22,6 +22,7 @@ from troupe_plugin_sdk.values import (
     Value,
     ValueRefused,
     YesNoValue,
+    ZoneValue,
     read_value,
 )
 
@@ -44,6 +45,7 @@ values: st.SearchStrategy[Value] = st.one_of(
         st.datetimes(min_value=datetime(2, 1, 1), max_value=datetime(9998, 1, 1)),
         _offsets,
     ),
+    st.sampled_from(["Australia/Sydney", "UTC", "Europe/London"]).map(ZoneValue),
     st.sampled_from(["yes", "no"]).map(YesNoValue),  # type: ignore[arg-type]
     st.lists(labels, min_size=1, max_size=4, unique=True).map(
         lambda chosen: ChoiceValue(chosen=tuple(chosen))
@@ -75,6 +77,7 @@ def test_every_value_the_sdk_writes_validates_and_reads_back_equal(value: Value)
             DateTimeValue(datetime(2026, 12, 24, 9, tzinfo=timezone(timedelta(hours=11)))),
             {"type": "datetime", "value": "2026-12-24T09:00:00+11:00"},
         ),
+        (ZoneValue("Europe/London"), {"type": "zone", "value": "Europe/London"}),
         (YesNoValue("yes"), {"type": "yes-no", "value": "yes"}),
         (ChoiceValue(chosen=("Keep",)), {"type": "choice", "value": ["Keep"]}),
         (ChoiceValue(other="Keep both"), {"type": "choice", "other": "Keep both"}),
@@ -121,6 +124,9 @@ def test_a_naive_datetime_value_cant_be_made() -> None:
         ({"type": "datetime", "value": "2026-12-24T09:00:00Z"}, "v.value"),
         ({"type": "datetime", "value": "2026-12-24T09:00+11:00"}, "v.value"),
         ({"type": "yes-no", "value": True}, "v.value"),
+        ({"type": "zone", "value": "Europe/../London"}, "v.value"),
+        ({"type": "zone"}, "v.value"),
+        ({"type": "zone", "value": "UTC", "min": "UTC"}, "v.min"),
     ],
 )
 def test_a_recorded_value_the_schema_refuses_is_refused_naming_where(

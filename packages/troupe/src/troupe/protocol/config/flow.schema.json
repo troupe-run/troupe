@@ -76,7 +76,7 @@
       "properties": {
         "tool": {
           "title": "Tool",
-          "description": "The tool this step runs: one of wait, wait-until, ask and wait-for, of which this troupe has wait.",
+          "description": "The tool this step runs: one of wait, wait-until, ask and wait-for, of which this troupe has wait and wait-until.",
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]{0,63}$"
         },

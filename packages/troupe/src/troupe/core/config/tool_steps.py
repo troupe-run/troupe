@@ -72,7 +72,8 @@ def tool_step_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any])
     valid, never repeated (spec: config, "A refused config value is repeated nowhere")."""
     from troupe.core import tools
     from troupe.core.client.session import utc_now
-    from troupe_plugin_sdk import values
+    from troupe.core.tools import running
+    from troupe_plugin_sdk import value_lists, values
 
     name = str(step["tool"])
     where = f"step {index} ({name})"
@@ -98,8 +99,9 @@ def tool_step_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any])
                     f"Take with.{key} off step {index}.",
                 )
             )
-    # A duration needs no clock or zone; a time a later tool takes is worked out when it runs.
-    recording = values.Recording(utc_now(), zoneinfo.ZoneInfo("UTC"))
+    # Only the form is checked here, so any zone does; the run reads its inputs again in the zone
+    # of the machine that runs it, or the step's own (wait-until design D3).
+    recording = running.recording(name, given, utc_now(), lambda: zoneinfo.ZoneInfo("UTC"))
     for key, field in declared.inputs.items():
         if key not in given:
             if field.required:
@@ -112,7 +114,9 @@ def tool_step_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any])
                 )
             continue
         try:
-            values.parse(field.value, given[key], field=f"with.{key}", recording=recording)
+            value_lists.parse_one_of(
+                field.value, given[key], field=f"with.{key}", recording=recording
+            )
         except values.Refused as refusal:
             found.append(
                 Problem(
@@ -121,4 +125,9 @@ def tool_step_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any])
                     f"Set step {index}'s with.{key} to {refusal.valid}.",
                 )
             )
-    return found
+    if found:
+        return found
+    return [
+        Problem(at, f"{where}'s with.{rule.field} {rule.problem}", f"Step {index}: {rule.fix}")
+        for rule in running.problems(name, given)
+    ]

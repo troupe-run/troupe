@@ -14,11 +14,13 @@ import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from troupe.core.client import messages as m
 from troupe.core.value_text import value_text
 from troupe.core.workspaces import HISTORY
+from troupe_plugin_sdk import values
 
 _HEADER = re.compile(rb"^diff --git (.*)$", re.MULTILINE)
 _QUOTED = rb'"((?:[^"\\]|\\.)*)"'
@@ -46,6 +48,14 @@ def _unquote(quoted: bytes) -> bytes:
     return bytes(out)
 
 
+def _instant(data: object) -> datetime:
+    """A recorded datetime value as an instant."""
+    value = values.read_value(data, field="output")
+    if not isinstance(value, values.DateTimeValue):
+        raise TypeError("a tool's due and resumed are datetimes")
+    return value.value
+
+
 @dataclass(frozen=True)
 class ToolBrief:
     """What a tool's step did, as its run recorded it: its inputs, its output, and its pause and
@@ -65,6 +75,11 @@ class ToolBrief:
         if due is None or resumed is None:
             parts = [f"{key} {value_text(value)}" for key, value in self.output.items()]
             return ("Its output: " + ", ".join(parts) + ".") if parts else "It had no output."
+        if self.pause is None and _instant(due) < _instant(resumed):
+            # Due before its run started, so it never paused (wait-until design D6).
+            return (
+                f"Already due {value_text(due)} when it started; carried on {value_text(resumed)}."
+            )
         text = f"Due {value_text(due)}, carried on {value_text(resumed)}"
         resume = (self.pause or {}).get("resumed") or {}
         if resume.get("early"):

@@ -1,0 +1,39 @@
+{
+  "name": "wait-until",
+  "description": "Wait until a time of day or a timestamp, then carry on. The performance pauses until it's due, and troupe resume carries it on.",
+  "pauses": true,
+  "inputs": {
+    "until": {
+      "description": "When to carry on: a time of day such as 09:00, whose next occurrence it waits for, or a timestamp such as 2026-12-12T09:00 or 2026-12-12T09:00+11:00. A timestamp already past carries on straight away.",
+      "required": true,
+      "value": [{"type": "time"}, {"type": "datetime"}]
+    },
+    "zone": {
+      "description": "The zone a time of day, or a timestamp without an offset, is read in, such as Europe/London. Without it, the zone of the machine that runs the step.",
+      "required": false,
+      "value": {"type": "zone"}
+    }
+  },
+  "outputs": {
+    "until": {
+      "description": "When it was asked to carry on, as given: a time of day with the zone it was read in, or a timestamp.",
+      "required": true,
+      "value": [{"type": "time"}, {"type": "datetime"}]
+    },
+    "due": {
+      "description": "When it was due: the instant until named when its run started.",
+      "required": true,
+      "value": {"type": "datetime"}
+    },
+    "resumed": {
+      "description": "When it carried on.",
+      "required": true,
+      "value": {"type": "datetime"}
+    },
+    "early": {
+      "description": "yes when someone cut it short with troupe resume --now, no otherwise.",
+      "required": true,
+      "value": {"type": "yes-no"}
+    }
+  }
+}

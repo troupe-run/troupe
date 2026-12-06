@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/value.schema.json",
   "title": "Typed values",
-  "description": "The eight types a flow input, a tool's input or output, an agent's output or a question's answer can take: a type declaration, which says what's accepted, and a typed value, which is what's recorded once a value is accepted. Definitions only. The plugin SDK (troupe_plugin_sdk.values) parses and checks values against these, so core and plugins share one implementation.",
+  "description": "The nine types a flow input, a tool's input or output, an agent's output or a question's answer can take: a type declaration, which says what's accepted, and a typed value, which is what's recorded once a value is accepted. Definitions only. The plugin SDK (troupe_plugin_sdk.values) parses and checks values against these, so core and plugins share one implementation.",
   "$defs": {
     "declaration": {
       "title": "Type declaration",
-      "description": "What a place takes: one of the eight types, with that type's own fields. A field the type doesn't take, a bound that isn't a value of the type, or min above max is refused, never ignored.",
+      "description": "What a place takes: one of the nine types, with that type's own fields. A field the type doesn't take, a bound that isn't a value of the type, or min above max is refused, never ignored.",
       "oneOf": [
         {
           "$ref": "#/$defs/declarationText"
@@ -25,6 +25,9 @@
         },
         {
           "$ref": "#/$defs/declarationDatetime"
+        },
+        {
+          "$ref": "#/$defs/declarationZone"
         },
         {
           "$ref": "#/$defs/declarationYesNo"
@@ -55,6 +58,9 @@
         },
         {
           "$ref": "#/$defs/valueDatetime"
+        },
+        {
+          "$ref": "#/$defs/valueZone"
         },
         {
           "$ref": "#/$defs/valueYesNo"
@@ -297,6 +303,20 @@
         }
       }
     },
+    "declarationZone": {
+      "title": "Zone declaration",
+      "description": "An IANA zone name the zone database knows, matched with its case. Takes no other field.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "zone"
+        }
+      }
+    },
     "declarationYesNo": {
       "title": "Yes-no declaration",
       "description": "yes or no only, with no aliases and no free text.",
@@ -471,6 +491,24 @@
         "value": {
           "type": "string",
           "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9][+-](?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+        }
+      }
+    },
+    "valueZone": {
+      "title": "Zone value",
+      "description": "The zone, by the name the zone database lists it under.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "value"
+      ],
+      "properties": {
+        "type": {
+          "const": "zone"
+        },
+        "value": {
+          "$ref": "#/$defs/zone"
         }
       }
     },

@@ -88,7 +88,7 @@ def test_the_lost_content_example_runs_as_written_and_sends_a_valid_context_even
     ]
 
 
-def test_the_typed_values_table_lists_each_of_the_eight_types_once_in_the_schemas_order() -> None:
+def test_the_typed_values_table_lists_each_of_the_nine_types_once_in_the_schemas_order() -> None:
     documented = [_names(row[0])[0] for row in _table("Typed values")]
     assert documented == list(values.TYPES)
 

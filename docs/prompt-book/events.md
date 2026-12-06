@@ -15,7 +15,8 @@ command, with whose approval, and in what version-control state. Lineage is list
 Today troupe records config changes, performances and runs. A performance records its start and its end, and each
 of its steps is a run. A run records its first event, the worktree made for it if it has one, one event for each
 thing its runner reports, the notices troupe raised while it went, and its last event. Keeping or discarding its
-changes is an event too. More events arrive as troupe grows, each listed here as it
+changes is an event too. A tool's step, such as `wait` or `wait-until`, records its pause with its cue, the absolute
+instant it's due with the offset of the machine that recorded it, then its resume and its end with its output. More events arrive as troupe grows, each listed here as it
 does. The tables below are generated from troupe's schemas, so they can't drift from what troupe writes.
 
 ## The events

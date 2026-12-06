@@ -8,7 +8,7 @@
 ### Requirement: There are nine value types
 A type declaration SHALL name one of exactly nine types: `text`, `number`, `duration`, `date`, `time`, `datetime`,
 `zone`, `yes-no` and `choice`. A declaration that names any other type, or none, SHALL be refused, naming the field
-and the nine types.
+and the nine types. `zone` was added by the owner on 2026-12-06 (troupe#648), revising #640 Q7's eight.
 
 #### Scenario: A declaration of each type
 - **WHEN** the SDK reads `{"type": "duration"}`

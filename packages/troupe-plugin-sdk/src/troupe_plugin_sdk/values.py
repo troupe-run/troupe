@@ -1,4 +1,4 @@
-"""Typed values: the eight types flow inputs, tools' inputs and outputs, agents' outputs and
+"""Typed values: the nine types flow inputs, tools' inputs and outputs, agents' outputs and
 questions' answers take (spec: value-types; value-types design).
 
 ``protocol/schemas/value.schema.json`` is the source of truth, and this module is the one
@@ -19,58 +19,41 @@ import zoneinfo
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from functools import cache
 from typing import Any, ClassVar, Literal
 
-TYPES = ("text", "number", "duration", "date", "time", "datetime", "yes-no", "choice")
+from troupe_plugin_sdk.value_forms import (
+    _DATE,
+    _DATE_FORM,
+    _DATETIME,
+    _DATETIME_FORM,
+    _DURATION,
+    _DURATION_FORM,
+    _EXACT_FORM,
+    _EXACT_MAX,
+    _LINE,
+    _LINE_FORM,
+    _NOT_BLANK,
+    _NUMBER,
+    _NUMBER_FORM,
+    _OFFSET_FIX,
+    _RECORDED_DATETIME,
+    _RECORDED_TIME,
+    _TIME,
+    _TIME_FORM,
+    _TODAY,
+    _TODAY_FORM,
+    _UNKNOWN_ZONE,
+    _ZONE,
+    _ZONE_FORM,
+    _ZONE_MAX,
+    _json_number,
+    _labels_text,
+)
+
+TYPES = ("text", "number", "duration", "date", "time", "datetime", "zone", "yes-no", "choice")
 """Every type a declaration may name, in the schema's order."""
-
-# Every pattern ends in \Z, never $: Python's $ also matches before a final newline, which
-# JSON Schema's (ECMA) doesn't, so "12\n" would pass here and fail the schema.
-_LINE = re.compile(r"^(?![\s\S]*[\x00-\x1f\x7f])\S(?:[\s\S]*\S)?\Z")
-_NOT_BLANK = re.compile(r"\S")
-_NUMBER = re.compile(r"^-?[0-9]+(?:\.[0-9]+)?\Z")
-_DURATION = re.compile(
-    r"^(?=[0-9])(?:([0-9]{1,9})d)?(?:([0-9]{1,9})h)?(?:([0-9]{1,9})m)?(?:([0-9]{1,9})s)?\Z"
-)
-_DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
-_TODAY = re.compile(r"^today(?:([+-])([0-9]{1,9})d)?\Z")
-_TIME = re.compile(r"^([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9]))?\Z")
-_RECORDED_TIME = re.compile(r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\Z")
-_DATETIME = re.compile(
-    r"^([0-9]{4}-[0-9]{2}-[0-9]{2})T([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9]))?"
-    r"(Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?\Z"
-)
-_RECORDED_DATETIME = re.compile(
-    r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]"
-    r"[+-](?:[01][0-9]|2[0-3]):[0-5][0-9]\Z"
-)
-_ZONE = re.compile(r"^(?![\s\S]*\.\.)[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*\Z")
-_ZONE_MAX = 255
-
-_NUMBER_FORM = "a number such as 12, -3 or 12.5, with no unit, + sign, exponent or separator"
-_EXACT_MAX = 2**53 - 1  # the largest whole number a JSON reader (a double) holds exactly
-_EXACT_FORM = (
-    f"a number a JSON number holds exactly: a whole number from -{_EXACT_MAX} to {_EXACT_MAX}, "
-    "or a decimal of about 15 significant digits"
-)
-_DURATION_FORM = (
-    "a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m "
-    "and s, each at most once and in that order"
-)
-_DATE_FORM = "a date in the form YYYY-MM-DD, such as 2026-12-24"
-_TODAY_FORM = "today, today+Nd or today-Nd, with N up to 9 digits"
-_TIME_FORM = "a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock"
-_DATETIME_FORM = (
-    "a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset "
-    "(Z or +HH:MM), such as 2026-12-24T09:00+11:00"
-)
-_OFFSET_FIX = "the same datetime with an offset, such as 2026-12-24T09:00+11:00"
-_ZONE_FORM = "an IANA zone name, such as Europe/London or UTC"
-_UNKNOWN_ZONE = "isn't a known zone (names are case-sensitive)"
-"""One wording for an unknown zone, whether loading it fails or the database doesn't list it."""
-_LINE_FORM = "one line, not empty, with no control character and no surrounding whitespace"
 
 
 class _Missing:
@@ -216,6 +199,16 @@ class DateTime:
 
 
 @dataclass(frozen=True)
+class Zone:
+    """An IANA zone name. Takes no other field."""
+
+    TYPE: ClassVar[Literal["zone"]] = "zone"
+
+    def to_data(self) -> dict[str, object]:
+        return {"type": self.TYPE}
+
+
+@dataclass(frozen=True)
 class YesNo:
     TYPE: ClassVar[Literal["yes-no"]] = "yes-no"
     yes: str | None = None
@@ -266,7 +259,7 @@ class Choice:
         return data
 
 
-type Declaration = Text | Number | Duration | Date | Time | DateTime | YesNo | Choice
+type Declaration = Text | Number | Duration | Date | Time | DateTime | Zone | YesNo | Choice
 
 
 # Values
@@ -339,6 +332,17 @@ class DateTimeValue:
 
 
 @dataclass(frozen=True)
+class ZoneValue:
+    """An IANA zone, by the name the zone database lists it under."""
+
+    TYPE: ClassVar[Literal["zone"]] = "zone"
+    value: str
+
+    def to_data(self) -> dict[str, object]:
+        return {"type": self.TYPE, "value": self.value}
+
+
+@dataclass(frozen=True)
 class YesNoValue:
     TYPE: ClassVar[Literal["yes-no"]] = "yes-no"
     value: Literal["yes", "no"]
@@ -368,6 +372,7 @@ type Value = (
     | DateValue
     | TimeValue
     | DateTimeValue
+    | ZoneValue
     | YesNoValue
     | ChoiceValue
 )
@@ -430,10 +435,6 @@ def _whole_places(precision: int) -> str:
     return "a whole number" if precision == 0 else f"at most {precision} decimal place(s)"
 
 
-def _labels_text(labels: Sequence[str]) -> str:
-    return ", ".join(labels)
-
-
 # Reading declarations
 
 _FIELDS: dict[str, tuple[str, ...]] = {
@@ -443,6 +444,7 @@ _FIELDS: dict[str, tuple[str, ...]] = {
     "date": ("min", "max"),
     "time": ("zone", "min", "max"),
     "datetime": ("min", "max"),
+    "zone": (),
     "yes-no": ("consequences",),
     "choice": ("options", "several", "other"),
 }
@@ -742,6 +744,7 @@ _READERS: dict[str, Callable[[Mapping[Any, Any], str], Declaration]] = {
     "date": _read_date,
     "time": _read_time,
     "datetime": _read_datetime,
+    "zone": lambda _data, _field: Zone(),
     "yes-no": _read_yes_no,
     "choice": _read_choice,
 }
@@ -803,6 +806,9 @@ def _parse_given(declaration: Declaration, given: Given, field: str, recording: 
             return TimeValue(_parse_time_of_day(given, field), zone)
         case DateTime():
             return _parse_datetime(given, field, recording)
+        case Zone():
+            name = _given_text(given, field, _ZONE_FORM)
+            return ZoneValue(str(_load_zone(name, field, ValueRefused).key))
         case YesNo():
             return _parse_yes_no(given, field)
         case Choice():
@@ -828,17 +834,6 @@ def _parse_text(given: Given, field: str) -> Value:
     if not _NOT_BLANK.search(text):
         raise ValueRefused(field, text, "is blank", "text that isn't blank")
     return TextValue(text)
-
-
-def _json_number(value: object) -> Decimal | None:
-    """A JSON number as a Decimal, through its shortest repr; None for anything else."""
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        return None
-    try:
-        number = Decimal(repr(value)) if isinstance(value, float) else Decimal(value)
-    except InvalidOperation:
-        return None
-    return number if number.is_finite() else None
 
 
 def _parse_number(declaration: Number, given: Given, field: str) -> Value:
@@ -921,23 +916,47 @@ def _datetime_parts(text: str) -> tuple[datetime, bool] | None:
     return moment.replace(tzinfo=timezone(sign * delta)), True
 
 
-def _place(
-    moment: datetime, text: str, field: str, recording: Recording, refusal: type[Refused]
-) -> datetime:
-    """A naive datetime placed in the recording zone at its fixed offset there, as RFC 5545 does
+class PlaceError(ValueError):
+    """A local time that can't be placed in its zone: out of the calendar's range, or at an
+    offset there that isn't whole minutes (only some zones' local mean time, before 1900)."""
+
+    def __init__(self, problem: str, *, out_of_range: bool) -> None:
+        super().__init__(problem)
+        self.out_of_range = out_of_range
+
+
+def place(moment: datetime, zone: zoneinfo.ZoneInfo) -> datetime:
+    """The naive ``moment`` placed in ``zone`` at its fixed offset there, as RFC 5545 does
     (design D10): ``fold=0`` read through UTC moves a skipped time forward by the gap and takes a
-    repeated time's first occurrence."""
-    zone = recording.zone
+    repeated time's first occurrence. ``PlaceError`` when it can't be placed."""
     try:
         placed = moment.replace(tzinfo=zone, fold=0).astimezone(UTC).astimezone(zone)
         offset = placed.utcoffset() or timedelta()  # placed in a zone, so never None
     except OverflowError:
-        raise refusal(field, text, "is out of range", _DATETIME_FORM) from None
+        raise PlaceError("is out of range", out_of_range=True) from None
     if offset % timedelta(minutes=1):
-        raise refusal(
-            field, text, f"has an offset in {zone.key} that isn't whole minutes", _OFFSET_FIX
+        raise PlaceError(
+            f"has an offset in {zone.key} that isn't whole minutes", out_of_range=False
         )
     return placed.replace(tzinfo=timezone(offset))
+
+
+def has_offset(text: str) -> bool:
+    """Whether ``text`` is a datetime in the written form that gives its own offset."""
+    parts = _datetime_parts(text)
+    return parts is not None and parts[1]
+
+
+def _place(
+    moment: datetime, text: str, field: str, recording: Recording, refusal: type[Refused]
+) -> datetime:
+    """``place`` in the recording zone, its failure as ``refusal``."""
+    try:
+        return place(moment, recording.zone)
+    except PlaceError as failed:
+        if failed.out_of_range:
+            raise refusal(field, text, str(failed), _DATETIME_FORM) from None
+        raise refusal(field, text, str(failed), _OFFSET_FIX) from None
 
 
 def _parse_datetime(given: Given, field: str, recording: Recording) -> Value:
@@ -1006,6 +1025,8 @@ def _shown(value: Value) -> object:
             return day.isoformat()
         case TextValue(value=text):
             return text
+        case ZoneValue(value=name):
+            return name
         case YesNoValue(value=answer):
             return answer
 
@@ -1033,6 +1054,8 @@ def _check(
             _check_time(declaration, value, field, shown)
         case DateTime(), DateTimeValue():
             _check_datetime(declaration, value, field, recording, shown)
+        case Zone(), ZoneValue():
+            _load_zone(value.value, field, ValueRefused)
         case YesNo(), YesNoValue():
             if value.value not in ("yes", "no"):
                 raise ValueRefused(field, shown, "is not yes or no", "yes, no")
@@ -1216,6 +1239,7 @@ _RECORDED_FIELDS: dict[str, tuple[str, ...]] = {
     "date": ("value",),
     "time": ("value", "zone"),
     "datetime": ("value",),
+    "zone": ("value",),
     "yes-no": ("value",),
     "choice": ("value", "other"),
 }
@@ -1285,6 +1309,13 @@ def _read_datetime_value(data: Mapping[object, object], field: str) -> Value:
     return DateTimeValue(parts[0])
 
 
+def _read_zone_value(data: Mapping[object, object], field: str) -> Value:
+    name = _recorded(data, "value", field)
+    if not isinstance(name, str) or len(name) > _ZONE_MAX or not _ZONE.match(name):
+        raise ValueRefused(f"{field}.value", name, "isn't a zone name", _ZONE_FORM)
+    return ZoneValue(name)
+
+
 def _read_yes_no_value(data: Mapping[object, object], field: str) -> Value:
     value = _recorded(data, "value", field)
     if value == "yes" or value == "no":
@@ -1318,6 +1349,7 @@ _VALUE_READERS: dict[str, Callable[[Mapping[Any, Any], str], Value]] = {
     "date": _read_date_value,
     "time": _read_time_value,
     "datetime": _read_datetime_value,
+    "zone": _read_zone_value,
     "yes-no": _read_yes_no_value,
     "choice": _read_choice_value,
 }

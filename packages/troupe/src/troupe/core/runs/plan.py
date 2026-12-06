@@ -7,7 +7,10 @@ refuses the whole performance. The driver in troupe.core.runs.perform then runs 
 given index, which is how approve carries a waiting flow on.
 """
 
+import zoneinfo
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Literal
 
 from troupe.core import defaults, gates
@@ -289,12 +292,19 @@ def _unknown(merged: Merged, name: str, known: list[str], performed: bool) -> Tr
 
 
 def plan_steps(
-    merged: Merged, name: str, recording: values.Recording | None = None
+    merged: Merged,
+    name: str,
+    now: datetime,
+    zone: Callable[[], zoneinfo.ZoneInfo],
+    *,
+    after: int = 0,
 ) -> tuple[Performed, list[Step]]:
     """What performing ``name`` runs: a flow's steps, in order, when config has a flow of that
     name; otherwise the actor ``name``, as one step (spec: flows, "Performing a flow runs its
     steps in order"). Flows and actors share one namespace, so it's never both. A tool step's
-    inputs are typed with ``recording`` (the clock and zone they're read in)."""
+    inputs are typed at ``now``, in the machine's ``zone`` when the tool reads one (asked only
+    then, wait-until design D8). Carrying a flow on plans only the steps after ``after``: the
+    ones before it have run, and their inputs are recorded, so they're never typed again."""
     flows = merged.config.get("flows", {})
     flow = flows.get(name) if isinstance(flows, dict) else None
     if not isinstance(flow, dict):
@@ -304,6 +314,8 @@ def plan_steps(
     landing = actors[-1] if actors else None
     planned: list[Step] = []
     for index, step in enumerate(steps, start=1):
+        if index <= after:
+            continue
         position = StepPosition(index, len(steps), landing)
         if "tool" in step:
             from troupe.core import tools
@@ -313,7 +325,7 @@ def plan_steps(
             planned.append(
                 _ToolStepPlan(
                     name_,
-                    tools.inputs(name_, given, recording or _utc()),
+                    tools.inputs(name_, given, now, zone),
                     position,
                     merged.heads,
                 )
@@ -328,11 +340,3 @@ def plan_steps(
             )
         )
     return Performed("flow", name), planned
-
-
-def _utc() -> values.Recording:
-    import zoneinfo
-
-    from troupe.core.client.session import utc_now
-
-    return values.Recording(utc_now(), zoneinfo.ZoneInfo("UTC"))

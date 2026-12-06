@@ -154,3 +154,38 @@ def test_a_hand_edited_tool_step_input_is_refused_by_the_sweep_as_setting_it_is(
     assert caught.value.details["file"] == ".troupe/flows/review.yaml"
     assert "step 2 (wait)'s with.for isn't a duration" in caught.value.problem
     assert "Nothing was recorded" in caught.value.problem
+
+
+def test_a_hand_edited_zone_beside_an_offset_is_refused_by_the_sweep(repo: Repo) -> None:
+    _with_a_flow(repo)
+    until = {"tool": "wait-until", "with": {"until": "2026-12-12T09:00+11:00"}}
+    _set(repo, ["flows", "review"], {"steps": [{"actor": "writer"}, until]})
+    path = _flow_file(repo)
+    text = path.read_text(encoding="utf-8")
+    edited = text.replace(
+        "until: 2026-12-12T09:00+11:00", "until: 2026-12-12T09:00+11:00\n      zone: UTC"
+    )
+    assert edited != text
+    path.write_text(edited, encoding="utf-8")
+    with pytest.raises(TroupeError) as caught:
+        _config(repo)
+    assert caught.value.code == "config.file-invalid"
+    assert "step 2 (wait-until)'s with.zone can't be given with an until that has an offset" in (
+        caught.value.problem
+    )
+
+
+def test_a_hand_edited_unquoted_timestamp_is_refused_saying_to_quote_it(repo: Repo) -> None:
+    _with_a_flow(repo)
+    until = {"tool": "wait-until", "with": {"until": "09:00"}}
+    _set(repo, ["flows", "review"], {"steps": [{"actor": "writer"}, until]})
+    path = _flow_file(repo)
+    text = path.read_text(encoding="utf-8")
+    # YAML reads a timestamp with seconds as a datetime, not as the text written.
+    edited = text.replace("until: 09:00", "until: 2026-12-12T09:00:00Z")
+    assert edited != text
+    path.write_text(edited, encoding="utf-8")
+    with pytest.raises(TroupeError) as caught:
+        _config(repo)
+    assert caught.value.code == "config.file-invalid"
+    assert "Quote it" in caught.value.fix

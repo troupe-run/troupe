@@ -55,11 +55,42 @@ A tool step has:
 
 | Field | Required | What it is |
 |---|---|---|
-| `tool` | Yes | The tool the step runs: `wait` |
-| `with` | Depends | The tool's inputs. `wait` needs `for`, the duration to wait |
+| `tool` | Yes | The tool the step runs: `wait` or `wait-until` |
+| `with` | Depends | The tool's inputs. `wait` needs `for`, the duration to wait. `wait-until` needs `until`, and takes `zone` |
 
 `troupe perform review` stops at the wait with exit 4 until it's due; then `troupe resume <performance>` carries it
 on. A wait of `0s` doesn't pause.
+
+## Wait until a time
+
+`wait-until` waits until a time of day or a timestamp:
+
+```yaml
+steps:
+  - actor: writer
+  - tool: wait-until
+    with:
+      until: "09:00"
+  - actor: reviewer
+```
+
+- **A time of day** (`09:00`, or `09:00:30`) means its next occurrence: today's when it's still to come, else
+  tomorrow's. Started at 10:00, `until: "09:00"` waits until 09:00 tomorrow. Started at 09:00 exactly, it doesn't
+  pause.
+- **A timestamp** (`2026-12-12T09:00`, or with an offset, `2026-12-12T09:00+11:00`) waits until that instant. One
+  already past doesn't pause, and the next step is told it was already due.
+- **The zone.** A time of day, or a timestamp without an offset, is read in the zone of the machine that runs the
+  step, unless the step names one with `zone`, such as `zone: Europe/London`. The machine's zone is `TZ` when it's
+  set (an IANA zone name, such as `Australia/Sydney`), else the one your system is set to. If troupe can't name it,
+  it refuses the step and says to give it a `zone` or set `TZ`. A timestamp with an offset can't have a
+  `zone` too, since the offset already says when it is. A time the clocks skip that day is due once they've gone
+  forward (02:30 becomes 03:30), and a time that happens twice is due the first time.
+
+When the step starts, troupe works out the instant it's due and records it, so it holds whichever machine resumes the
+flow. `troupe status` shows `step 2/3 wait-until: waiting until 2026-12-07 09:00`, with the date when it isn't today.
+
+Quote the time in YAML: `"09:00"`. YAML reads an unquoted timestamp with seconds, such as `2026-12-12T09:00:00Z`, as
+a date rather than as the text you wrote, and troupe refuses it, saying to quote it.
 
 ## What a flow must hold
 

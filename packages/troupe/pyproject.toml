@@ -22,6 +22,9 @@ dependencies = [
     # The zone database typed values need where the OS has none (Windows): a tool step's inputs are checked
     # with the SDK's values, which take a zone (value-types design D9; pause-and-resume design D3).
     "tzdata>=2025.2",
+    # The machine's zone, by its IANA name, where TZ doesn't name it: /etc/localtime or systemd on Linux and macOS,
+    # the registry with CLDR's Windows-to-IANA table on Windows (owner, 2026-12-06, #648; wait-until design D8).
+    "tzlocal>=5.3,<6",
 ]
 
 [project.urls]

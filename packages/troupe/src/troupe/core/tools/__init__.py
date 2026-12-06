@@ -11,13 +11,15 @@ the others are refused as not available yet, and a later slice adds its JSON fil
 """
 
 import json
-from collections.abc import Mapping
+import zoneinfo
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from functools import cache
 from pathlib import Path
 from typing import Any
 
-from troupe_plugin_sdk import values
+from troupe_plugin_sdk import value_lists, values
 
 NAMES = ("wait", "wait-until", "ask", "wait-for")
 """Every tool name there is, in the order troupe names them."""
@@ -33,7 +35,9 @@ class Field:
 
     description: str
     required: bool
-    value: values.Declaration
+    value: tuple[values.Declaration, ...]
+    """Its type: one declaration, or several when it takes a value of any of them
+    (wait-until design D1)."""
 
 
 @dataclass(frozen=True)
@@ -82,7 +86,7 @@ def read_declaration(data: object, *, where: str) -> Declaration:
             name: Field(
                 description=str(spec["description"]),
                 required=bool(spec["required"]),
-                value=values.read_declaration(spec["value"], field=f"{kind}.{name}.value"),
+                value=value_lists.read_one_of(spec["value"], field=f"{kind}.{name}.value"),
             )
             for name, spec in checked[kind].items()
         }
@@ -111,16 +115,24 @@ def declaration(name: str) -> Declaration:
 
 
 def inputs(
-    name: str, given: Mapping[str, Any], recording: values.Recording
+    name: str,
+    given: Mapping[str, Any],
+    now: datetime,
+    machine: Callable[[], zoneinfo.ZoneInfo],
 ) -> dict[str, values.Value]:
-    """A tool step's ``with`` as typed values, each by its declared type. Config has already
-    checked them (spec: tools), so a refusal here is a fault, raised as ``ValueError``."""
+    """A tool step's ``with`` as typed values, each by its declared type, read at ``now`` in the
+    zone the tool reads them in: ``machine`` is asked for the machine's zone only when the tool
+    needs it (wait-until design D8). Config has already checked them (spec: tools), so a refusal
+    here is a fault, raised as ``ValueError``."""
+    from troupe.core.tools import running
+
     declared = declaration(name)
+    recording = running.recording(name, given, now, machine)
     parsed: dict[str, values.Value] = {}
     for key, field in declared.inputs.items():
         if key in given:
             try:
-                parsed[key] = values.parse(
+                parsed[key] = value_lists.parse_one_of(
                     field.value, given[key], field=f"with.{key}", recording=recording
                 )
             except values.Refused as refusal:

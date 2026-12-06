@@ -116,6 +116,7 @@ from troupe.core.workspaces import (
     worktree_base,
     worktree_path,
 )
+from troupe.core.zones import zone_of
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.credential import CREDENTIAL_VARIABLE
 from troupe_plugin_sdk.effects import Effects
@@ -264,7 +265,7 @@ async def perform(
     synced = await asyncio.to_thread(
         functools.partial(sync_files, session, store, quiet, rehearse=True)
     )
-    rehearsed, planned = plan_steps(synced.merged, request.actor)
+    rehearsed, planned = plan_steps(synced.merged, request.actor, session.clock(), zone_of(session))
     steps = [_readied(prepared, step, synced.merged) for step in planned]
     direction = request.direction or ""
     base = await _base(prepared, steps)
@@ -273,7 +274,7 @@ async def perform(
     # Now for real, just before the run: hand edits recorded, files written. The run uses the
     # config this leaves, and records its version.
     synced = await asyncio.to_thread(functools.partial(sync_files, session, store, send))
-    performed, planned = plan_steps(synced.merged, request.actor)
+    performed, planned = plan_steps(synced.merged, request.actor, session.clock(), zone_of(session))
     steps = [_readied(prepared, step, synced.merged) for step in planned]
     performance_id = str(uuid4())
     start = PerformanceStart(

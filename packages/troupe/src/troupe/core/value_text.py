@@ -10,6 +10,8 @@ def value_text(data: object) -> str:
     value = data.get("value")
     if data.get("type") == "duration" and isinstance(value, int):
         return duration_text(value)
+    if data.get("type") == "time" and isinstance(data.get("zone"), str):
+        return f"{value} {data['zone']}"
     return str(value)
 
 

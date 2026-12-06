@@ -1,4 +1,4 @@
-"""Reading type declarations: the eight types, and every way a declaration is refused
+"""Reading type declarations: the nine types, and every way a declaration is refused
 (spec: value-types; value-types design D1, D3, D5, D9, D11, D12, D13)."""
 
 import re
@@ -26,6 +26,7 @@ from troupe_plugin_sdk.values import (
     Time,
     ValueRefused,
     YesNo,
+    Zone,
     read_declaration,
 )
 
@@ -36,7 +37,7 @@ def _refused(data: object, field: str = "inputs.x") -> DeclarationRefused:
     return caught.value
 
 
-# Requirement: There are eight value types
+# Requirement: There are nine value types
 
 
 @pytest.mark.parametrize(
@@ -48,6 +49,7 @@ def _refused(data: object, field: str = "inputs.x") -> DeclarationRefused:
         ({"type": "date"}, Date()),
         ({"type": "time"}, Time()),
         ({"type": "datetime"}, DateTime()),
+        ({"type": "zone"}, Zone()),
         ({"type": "yes-no"}, YesNo()),
         (
             {"type": "choice", "options": [{"label": "Keep"}, {"label": "Discard"}]},
@@ -55,17 +57,27 @@ def _refused(data: object, field: str = "inputs.x") -> DeclarationRefused:
         ),
     ],
 )
-def test_each_of_the_eight_types_reads_as_its_declaration(
+def test_each_of_the_nine_types_reads_as_its_declaration(
     data: dict[str, Any], expected: Declaration
 ) -> None:
     assert read_declaration(data, field="inputs.x") == expected
 
 
-def test_the_sdk_names_exactly_the_eight_types_in_the_schemas_order() -> None:
-    assert TYPES == ("text", "number", "duration", "date", "time", "datetime", "yes-no", "choice")
+def test_the_sdk_names_exactly_the_nine_types_in_the_schemas_order() -> None:
+    assert TYPES == (
+        "text",
+        "number",
+        "duration",
+        "date",
+        "time",
+        "datetime",
+        "zone",
+        "yes-no",
+        "choice",
+    )
 
 
-def test_an_unknown_type_is_refused_naming_the_field_the_type_and_the_eight_types() -> None:
+def test_an_unknown_type_is_refused_naming_the_field_the_type_and_the_nine_types() -> None:
     refusal = _refused({"type": "boolean"}, field="inputs.ok")
     assert refusal.field == "inputs.ok.type"
     assert refusal.value == "boolean"
@@ -381,3 +393,14 @@ def test_no_pattern_in_the_module_ends_in_a_dollar_which_python_lets_a_newline_p
     patterns = [value for value in vars(v).values() if isinstance(value, re.Pattern)]
     assert patterns
     assert [p.pattern for p in patterns if p.pattern.endswith("$")] == []
+
+
+# Requirement: A zone is an IANA zone name
+
+
+def test_a_field_a_zone_doesnt_take_is_refused_naming_it() -> None:
+    refusal = _refused({"type": "zone", "min": "UTC"})
+    assert refusal.field == "inputs.x.min"
+    assert refusal.problem == "isn't a field zone takes"
+    assert refusal.valid == "none"
+    assert not declaration_validator().is_valid({"type": "zone", "min": "UTC"})

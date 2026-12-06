@@ -52,6 +52,7 @@ from troupe.core.runs.queries import (
     read_runs,
     summarise_performance,
 )
+from troupe.core.zones import zone_of
 
 
 async def approve(
@@ -113,8 +114,9 @@ async def remaining(
     performance = _performance(store, performance_id)
     merged = await asyncio.to_thread(config_at, store, performance.config)
     name = str(performance.performed["name"])
-    _, planned = plan_steps(merged, name)
-    rest = [_readied(prepared, planned_step, merged) for planned_step in planned[after:]]
+    session = prepared.session
+    _, planned = plan_steps(merged, name, session.clock(), zone_of(session), after=after)
+    rest = [_readied(prepared, planned_step, merged) for planned_step in planned]
     artifacts = prepared.backends.artifact_store(prepared.session)
     direction = (await asyncio.to_thread(artifacts.read, performance.direction)).decode("utf-8")
     return name, rest, direction

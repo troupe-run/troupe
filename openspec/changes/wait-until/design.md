@@ -31,7 +31,7 @@ Two things `wait` didn't need are new:
 
 ## Decisions
 
-### D1. An input may be one of several types: a list of declarations *(owner: #648 question A)*
+### D1. An input may be one of several types: a list of declarations (owner, 2026-12-06: #648 question A)
 
 A tool field's `value` is a type declaration, or a list of two or more. The schema's `field.value` becomes
 `oneOf: [declaration, {type: array, minItems: 2, items: <declaration of number, duration, date, time, datetime or
@@ -40,7 +40,9 @@ a list, because their forms take strings another type's form also takes (any tex
 name such as `UTC`). The rest have forms that never overlap: a bare number, a number with a unit, `YYYY-MM-DD`,
 `HH:MM`, a date with `T`, and `yes` or `no`. So at most one type can take a given value, and order doesn't matter.
 
-`troupe_plugin_sdk.values` gains `parse_one_of(declarations, given, *, field, recording)`. A value whose form fits
+A new SDK module, `troupe_plugin_sdk.value_lists`, has `read_one_of` and `parse_one_of(declarations, given, *,
+field, recording)`; `values` would otherwise pass the size gate's limit, and its forms move to `value_forms`, which
+both share. A value whose form fits
 one type is parsed and checked as that type, and that type's refusal stands: `2026-02-30T09:00` is refused as a
 datetime that doesn't exist. A value in no type's form is refused with `ValueRefused(field, given, "isn't any of
 these", "<form 1>, or <form 2>")`. Each type's form is the SDK's own wording, already used in its refusals.
@@ -55,7 +57,7 @@ shape.
   and the value types are a wider contract. A list at the tool-field level is the smallest change, and can move into
   `value-types` later if answers need it.
 
-### D2. A `zone` value type *(owner: #648 question B)*
+### D2. A `zone` value type (owner, 2026-12-06: #648 question B, revising #640 Q7's eight types)
 
 `value.schema.json` gains `declarationZone` (`{type: "zone"}`, no other field) and `valueZone` (`{type: "zone",
 value: <$defs/zone>}`). The SDK's `Zone` declaration and `ZoneValue(name)` parse through the existing `_load_zone`,
@@ -89,8 +91,8 @@ step's values are read the same way in both places.
 
 ### D4. Working out the instant (`core/tools/wait_until.py`)
 
-`start(inputs, recording)` takes the step's recording. `now` is to the second, as `wait` has it, and `zone` is the
-step's zone or the machine's.
+`start(inputs, now)` needs nothing but the typed inputs and the clock. A time of day carries its zone, and a datetime
+is already an instant (D3 parsed it in the step's zone). `now` is to the second, as `wait` has it.
 
 - **A time of day:** `today` is `now`'s date in the zone. The candidate is that day's time placed in the zone, then
   tomorrow's if the candidate is before `now`. Placing follows RFC 5545 as the SDK's datetimes do: a skipped time
@@ -108,9 +110,11 @@ says which zone it meant.
 
 ### D5. The output
 
-`until` (the typed value as given: a time with its zone, or a datetime), `zone` (a `zone` value, only when `until`
-was read in a zone: a time of day, or a datetime without an offset), `due`, `resumed` and `early`. `zone` is declared
-`required: false`, the first optional output. The output check already allows one.
+`until` (the typed value as given: a time of day with the zone it was read in, or a datetime with its offset), `due`,
+`resumed` and `early`, all required, as `wait`'s are. There's no `zone` output. The zone a time of day was read in is
+already in `until`, the step's `zone` is in the run's recorded inputs, and a datetime's offset fixes its instant. For
+a local datetime, the zone it was placed in can't be told from the parsed value alone, and recording a guess would be
+worse than recording nothing.
 
 ### D6. The brief says "already due"
 
@@ -125,11 +129,29 @@ branch. The flow schema's `tool` description and the generated `models.py` say w
 `build-a-flow.md` gains a "Wait until a time" section. `cli.md`'s resume and status entries show a wait-until line.
 `events.md` shows a wait-until pause and its output.
 
+### D8. The machine's zone is a platform seam, asked only when a step needs it (owner, 2026-12-06: #648 question C)
+
+#647 read tool inputs with a UTC recording (`plan.py`'s `_utc()`), which a duration doesn't depend on, and troupe had
+no way to name the machine's zone. `troupe.platform.zones.machine_zone(env)` now names it as an IANA zone:
+
+- `TZ`, when set, must be an IANA name the database knows (POSIX's leading `:` allowed). A `TZ` that's set but isn't
+  one (`AEST-10AEDT`, `europe/london`) is refused, never passed over for the OS's zone: a malformed input is an error,
+  not a fall-through.
+- Otherwise the OS, through `tzlocal` (a new dependency): /etc/localtime or systemd on Linux and macOS, the registry
+  with CLDR's Windows-to-IANA table on Windows. A failure to read it, or a name the database doesn't know, names none.
+- When neither names one, `troupe.core.zones` refuses with `environment.zone-unknown` (details: `reason`, and `tz`
+  when TZ was set), whose fix is to give the step a `zone` or set `TZ`. troupe never guesses a zone.
+
+The session carries a zone provider (`Session.zone`, given the session's env; `machine_zone` by default), so tests
+pin it as they pin the clock. #649 reads its `--input` values through the same function. `plan_steps(merged, name,
+now, zone)` takes the session's clock and a lazy `zone`. `running.recording` asks it only
+for a `wait-until` step without its own `zone`, so a `wait`, or a step naming its zone, never needs the machine's.
+Config's check reads values in UTC, since only their form is checked there. The zone changes what a step records:
+two machines that share a repository and differ in zone read `09:00` differently, and each records the instant it
+worked out, so the pause holds wherever it's resumed. `contributing/platform.md` and build-a-flow say so.
+
 ## Risks / Trade-offs
 
-- [The owner picks question A's option 2 or B's option 2] → D1 and D2 are isolated. Option A2 swaps the list for two
-  inputs, plus a `problems` rule for "exactly one". Option B2 swaps the type for a `problems` rule. D3 to D7 hold
-  either way, and they're built first.
 - [Tests depend on the machine's zone] → every test passes a `Recording` with an explicit zone (Australia/Sydney,
   Europe/London) and a fixed clock. The DST cases use 2026's real Sydney transitions, which `tzdata` (already a
   dependency) supplies on every platform.

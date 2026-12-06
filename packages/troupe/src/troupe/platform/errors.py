@@ -103,3 +103,13 @@ class CloneFailedError(PlatformError):
         self.source = source
         self.destination = destination
         self.reason = reason
+
+
+class ZoneUnknownError(PlatformError):
+    """The machine's zone couldn't be named as an IANA zone: ``TZ`` is set but isn't one
+    (``tz-not-a-zone``), or neither ``TZ`` nor the OS names one (``not-found``)."""
+
+    def __init__(self, reason: str, *, tz: str | None = None) -> None:
+        super().__init__(f"the machine's zone can't be named: {reason}")
+        self.reason = reason
+        self.tz = tz

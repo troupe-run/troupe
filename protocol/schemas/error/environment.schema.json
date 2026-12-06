@@ -34,6 +34,36 @@
           "required": [
             "details"
           ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "environment.zone-unknown"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "reason"
+              ],
+              "properties": {
+                "reason": {
+                  "description": "tz-not-a-zone: TZ is set, but not to an IANA zone name the zone database knows. not-found: TZ isn't set, and the OS doesn't name an IANA zone.",
+                  "enum": [
+                    "tz-not-a-zone",
+                    "not-found"
+                  ]
+                },
+                "tz": {
+                  "description": "TZ as it's set, with tz-not-a-zone. Absent: not-found.",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
         }
       ]
     }
