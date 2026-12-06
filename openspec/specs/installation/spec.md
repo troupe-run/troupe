@@ -367,3 +367,15 @@ plugin that isn't installed or can't be loaded, SHALL be the same as looking the
 #### Scenario: A plugin that fails to load still fails each time
 - **WHEN** an installed plugin's module raises when it's loaded, and it's asked for twice in one process
 - **THEN** both asks fail as the first did, since only the lookup is kept, not the loading
+
+### Requirement: A leg split into shards checks the install on its first shard
+Where CI splits a platform and Python leg's tests into shards, the install check SHALL run on that leg's first shard
+and on no other, so each platform and Python still checks the documented install exactly once per full check.
+
+#### Scenario: A leg split into shards
+- **WHEN** CI runs the full check on a pull request, and a Windows Python's tests run as shards 1/2 and 2/2
+- **THEN** the shard 1/2 job runs the install check for that Python, and the shard 2/2 job doesn't
+
+#### Scenario: A leg that isn't split
+- **WHEN** CI runs the full check on a pull request
+- **THEN** each Linux and macOS leg runs the install check, as before
