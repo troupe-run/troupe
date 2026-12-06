@@ -48,12 +48,12 @@ would still read one outcome, which is the bug.
 
 For each head of the run's stream (a record in `store.history` that no other record of the stream names as a parent),
 the records it descends from (following `parents` within the stream) are folded alone; that fold's changes state is the
-end's state, and the head record gives `at`, `branch` and `file` (`queries.run_ends`). The run's own stream is what
+end's state, and the head record gives `at`, `branch` and `file` (`forks.run_ends`). The run's own stream is what
 forked, so its heads are the authority. The performance's chain lines (`chain_lines`) are not used: they are cut at the
 performance's first join, and a run's fork is the run's.
 
 The projection itself stays a pure fold. `queries.read_runs` and logs' single-run read attach the ends for every stream
-`store.forks()` names (`queries.with_forks`), so status, logs and diff, and the flow decider's reads, all see one shape.
+`store.forks()` names (`forks.with_forks`), so status, logs and diff, and the flow decider's reads, all see one shape.
 
 ### D3. Status gives `run.forked`
 

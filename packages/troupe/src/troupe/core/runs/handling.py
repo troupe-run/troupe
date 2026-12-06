@@ -41,11 +41,11 @@ from troupe.core.runs import flow
 from troupe.core.runs.backends import PERFORM_PID_FILE, Backends, lease_dir
 from troupe.core.runs.changes import conflict_error, not_removed, settle_lock, sweep_worktrees
 from troupe.core.runs.flow import FlowState, Local, Ref
+from troupe.core.runs.forks import load_stream
 from troupe.core.runs.projections import RunView
 from troupe.core.runs.queries import (
     _went_on_here,
     claim_performance,
-    load_stream,
     performance_driven,
     performance_running,
     performance_runs,

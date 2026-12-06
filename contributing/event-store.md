@@ -165,7 +165,7 @@ config changes is read rather than refused, and reading it records nothing. Its 
 same batch: `Command.record(events, settles=heads)` records a settling event first, whose parents are those heads,
 and the events after it follow it. Settling events are content-addressed like any other, so two clones that settle
 a fork to the same state record one event. Runs don't merge their forks: a run is written by one `perform` in one
-clone, so a forked run is a fault, and loading it to record on it is refused, in troupe's words (`queries.load_stream`,
+clone, so a forked run is a fault, and loading it to record on it is refused, in troupe's words (`forks.load_stream`,
 which also words a split performance's stream), since settling is no command a person has. A run's gate can still be
 answered differently on two branches that are then merged: the run then reads `forked`, with every end its stream's
 heads hold, each folded alone, and status gives `run.forked` (#572). `history` refuses nothing, so an aggregate that
