@@ -28,6 +28,7 @@ from troupe.cli.render import (
     render_notice,
     render_pause,
     render_performance_line,
+    render_question,
     render_run,
     render_run_line,
 )
@@ -542,6 +543,8 @@ def run_status(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
             blocks.append("\n".join(render_run(run)))
         print("\n\n".join(blocks), file=stdout)
     elif result["runs"]:
+        for question in result["questions"]:
+            print(render_question(question), file=stdout)
         for cue in result["cues"]:
             print(render_cue(cue), file=stdout)
         print("\n".join(_status_lines(result)), file=stdout)

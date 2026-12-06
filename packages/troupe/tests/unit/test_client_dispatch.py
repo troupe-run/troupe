@@ -26,7 +26,7 @@ class Spy:
     async def __call__(self, request: Any, session: Session, send: Send) -> Message:  # noqa: ANN401
         self.calls.append(request)
         send(m.Started(run_id=RUN_ID, performance_id=RUN_ID, step=1, steps=1, actor="tester"))
-        return m.StatusResult(runs=[], cues=[], notices=[], performances=[])
+        return m.StatusResult(runs=[], questions=[], cues=[], notices=[], performances=[])
 
 
 def run(method: str, params: object, spy: Spy, updates: list[dict[str, Any]] | None = None) -> Any:  # noqa: ANN401
@@ -78,7 +78,13 @@ def test_a_valid_request_reaches_its_handler_parsed_and_updates_and_result_retur
             "actor": "tester",
         }
     ]
-    assert result == {"runs": [], "cues": [], "notices": [], "performances": []}
+    assert result == {
+        "runs": [],
+        "questions": [],
+        "cues": [],
+        "notices": [],
+        "performances": [],
+    }
 
 
 def test_the_core_offers_exactly_its_methods_with_their_request_types() -> None:
@@ -98,6 +104,7 @@ def test_the_core_offers_exactly_its_methods_with_their_request_types() -> None:
         "reject": m.RejectRequest,
         "resume": m.ResumeRequest,
         "answer": m.AnswerRequest,
+        "question": m.QuestionRequest,
         "init": m.InitRequest,
     }
 

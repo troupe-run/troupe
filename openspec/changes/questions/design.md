@@ -324,7 +324,7 @@ A choice shows its labels, or `other: "<text>"`. History is `.troupe/performance
 
 ### D13. `troupe question`, status and logs
 
-- **`question` is a query** (`client/question-request {run}`, `question-result {performance, run, step, steps,
+- **`question` is a query** (`client/question-request {run}`, `question-result {performance, run, performed, step, steps,
   question, askedAt}`), refused with `performance.not-asking` when nothing is open. The CLI prints the question in
   this order:
   - the headline;

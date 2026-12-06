@@ -236,6 +236,8 @@ def render_pause(run: Mapping[str, Any]) -> list[str]:
     pause = run.get("pause")
     if pause is None:
         return []
+    if pause["cue"]["kind"] == "answer":
+        return _question_and_answer(pause)
     lines = [f"  paused at {pause['pausedAt']}, until {pause['cue']['until']}"]
     resumed = pause.get("resumed")
     if resumed is not None:
@@ -244,6 +246,33 @@ def render_pause(run: Mapping[str, Any]) -> list[str]:
         reason = f": {resumed['reason']}" if "reason" in resumed else ""
         lines.append(f"  resumed by {by} at {resumed['at']}{early}{reason}")
     return lines
+
+
+def _question_and_answer(pause: Mapping[str, Any]) -> list[str]:
+    """An ask run's question, then its answer once given, with who, in which role and why, in the
+    order they were recorded (spec: questions, "Logs show the question and its answer")."""
+    from troupe.core.value_text import value_text
+
+    question = pause["cue"]["question"]
+    lines = [f'  asked {question["to"]}: "{question["headline"]}" at {pause["pausedAt"]}']
+    answered = pause.get("answered")
+    if answered is not None:
+        by = answered["by"].get("id", answered["by"]["kind"])
+        taken = ", the recommendation" if answered["recommended"] else ""
+        lines.append(
+            f"  answered {value_text(answered['answer'])} by {by}, as {answered['role']}{taken}, "
+            f"at {answered['at']}: {answered['reason']}"
+        )
+    return lines
+
+
+def render_question(question: Mapping[str, Any]) -> str:
+    """An open question as status lists it: ``<performance>  <performed>  step <k>/<n> asks
+    <role>: "<headline>"`` (spec: questions, "Status lists open questions first")."""
+    return (
+        f"{str(question['performance'])[:8]}  {question['performed']['name']}  step "
+        f'{question["step"]}/{question["steps"]} asks {question["to"]}: "{question["headline"]}"'
+    )
 
 
 def render_run(run: Mapping[str, Any]) -> list[str]:

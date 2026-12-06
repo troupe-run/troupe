@@ -169,6 +169,7 @@ def _status(
         {
             "runs": list(runs),
             "performances": performances,
+            "questions": [],
             "cues": list(cues),
             "notices": list(notices),
         }
@@ -628,6 +629,7 @@ def _flow_status(state: str, step: int, outcome: str | None = None) -> StatusRes
         {
             "runs": [*runs, single],
             "performances": [performance, single_performance],
+            "questions": [],
             "cues": [],
             "notices": [],
         }
@@ -673,7 +675,13 @@ def test_status_of_a_flow_shows_its_line_then_every_step(core: StandIn) -> None:
     core.reply(
         "status",
         StatusResult.from_data(
-            {"runs": [second, first], "performances": [performance], "cues": [], "notices": []}
+            {
+                "runs": [second, first],
+                "performances": [performance],
+                "questions": [],
+                "cues": [],
+                "notices": [],
+            }
         ),
     )
     ran = core.run("status", FLOW_ID[:8])
@@ -719,7 +727,7 @@ def test_status_of_a_flow_with_one_step_run_so_far_shows_its_line(core: StandIn)
         "runs": [RUN_ID],
     }
     result = StatusResult.from_data(
-        {"runs": [first], "performances": [performance], "cues": [], "notices": []}
+        {"runs": [first], "performances": [performance], "questions": [], "cues": [], "notices": []}
     )
     core.reply("status", result)
     ran = core.run("status", FLOW_ID[:8])

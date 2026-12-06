@@ -1,0 +1,102 @@
+"""Reading open questions back: ``troupe question``'s whole question, and status's list of every
+open question that can be answered here (spec: questions, "Troupe question shows the whole
+brief", "Status lists open questions first"; client-protocol, "Question and answer are protocol
+calls", "Status and perform's updates carry an open question"; questions design D13).
+
+A question is open while its performance's latest step is an ask whose run waits on its answer.
+Status lists it only in the performance's home, where it can be answered; ``troupe question``
+shows it wherever its events are, since reading it changes nothing.
+"""
+
+import asyncio
+from pathlib import Path
+from typing import Any
+
+from troupe.core.client import messages as m
+from troupe.core.client.dispatch import Send
+from troupe.core.client.session import Session
+from troupe.core.events import EventStore
+from troupe.core.runs import flow_asking
+from troupe.core.runs.backends import Backends
+from troupe.core.runs.flow import step_of
+from troupe.core.runs.handling import read_state, resolve_command
+from troupe.core.runs.projections import RunView
+from troupe.core.runs.queries import (
+    home_here,
+    performance_runs,
+    read_performances,
+    run_state,
+)
+
+
+async def question(
+    request: m.QuestionRequest, session: Session, send: Send, *, backends: Backends | None = None
+) -> m.QuestionResult:
+    """The open question the performance ``request.run`` names asks, whole."""
+    del send  # question has no updates
+    return await asyncio.to_thread(_question, request, session, backends or Backends())
+
+
+def _question(request: m.QuestionRequest, session: Session, backends: Backends) -> m.QuestionResult:
+    store = backends.event_store(session)
+    resolved = resolve_command(store, request.run)
+    performance = resolved.ref.performance
+    state, _ = read_state(store, session.theatre, performance, runs=resolved.runs)
+    if state.phase != "asking":
+        raise flow_asking.not_asking_refusal(state).error()
+    asking = state.latest
+    performed = _performed(store, performance)
+    return m.QuestionResult(
+        question=dict(_cue(asking)["question"]),
+        performance=performance,
+        run=asking.run_id,
+        performed=m.Performed.from_data(performed),
+        step=step_of(asking),
+        steps=state.steps,
+        asked_at=str((asking.pause or {})["pausedAt"]),
+    )
+
+
+def _performed(store: EventStore, performance: str) -> dict[str, Any]:
+    view = read_performances(store).get(performance)
+    if view is None:
+        raise TypeError(f"performance {performance} has no recorded start")
+    return dict(view.performed)
+
+
+def _cue(view: RunView) -> dict[str, Any]:
+    return dict((view.pause or {}).get("cue") or {})
+
+
+def open_questions(
+    store: EventStore, runs: dict[str, RunView], theatre: Path
+) -> list[m.OpenQuestion]:
+    """Every open question that can be answered here, newest first: each open performance whose
+    latest step's run waits on an answer, in its home."""
+    found: list[m.OpenQuestion] = []
+    for performance, view in read_performances(store).items():
+        if view.outcome is not None:
+            continue
+        mine = [runs[run_id] for run_id in performance_runs(performance, runs)]
+        if not mine:
+            continue
+        latest = max(mine, key=step_of)
+        cue = _cue(latest)
+        if cue.get("kind") != "answer" or run_state(latest, theatre) != "waiting":
+            continue
+        if not home_here(mine, theatre):
+            continue
+        question = cue["question"]
+        found.append(
+            m.OpenQuestion(
+                performance=performance,
+                run=latest.run_id,
+                performed=m.Performed.from_data(dict(view.performed)),
+                step=step_of(latest),
+                steps=view.steps,
+                to=question["to"],
+                headline=question["headline"],
+                asked_at=str((latest.pause or {})["pausedAt"]),
+            )
+        )
+    return sorted(found, key=lambda open_: open_.asked_at, reverse=True)

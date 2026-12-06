@@ -295,6 +295,37 @@ troupe resume <run> [--reason <reason>] [--rehearse] [--now]
 | `--rehearse` | No | Check it may go on, and show the steps that would run, recording nothing |
 | `--now` | No | Carry it on before its cue is due, cutting the wait short (needs --reason) |
 
+### `troupe question`
+
+Show the question a performance asks, whole: what it's about, what an answer is, the recommendation, who it's for and how to answer it.
+
+```text
+troupe question <run> [--json]
+```
+
+| Argument | Required | What it is |
+|---|---|---|
+| `<run>` | Yes | The performance, or one of its runs, by id or unique prefix |
+| `--json` | No | Print the result as JSON |
+
+### `troupe answer`
+
+Answer the question a performance asks, with a reason, and carry it on: its remaining steps run, and the next is told the answer.
+
+```text
+troupe answer <run> [<value>] [--choice <label>] [--other <text>] [--recommended] --reason <text> [--rehearse]
+```
+
+| Argument | Required | What it is |
+|---|---|---|
+| `<run>` | Yes | The performance, or one of its runs, by id or unique prefix |
+| `<value>` | No | The answer as typed, such as yes, 12.5 or 2026-12-12 |
+| `--choice <label>` | No | An option of a choice, by its label; repeat it for several, when the question allows. Repeatable |
+| `--other <text>` | No | Your own answer to a choice, when the question allows it |
+| `--recommended` | No | Take the question's recommendation as the answer |
+| `--reason <text>` | Yes | Why, recorded with the answer |
+| `--rehearse` | No | Check the answer, and show the steps that would run, recording nothing |
+
 ### `troupe config set`
 
 Set config values, as one change.

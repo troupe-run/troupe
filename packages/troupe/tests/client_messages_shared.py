@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from hypothesis import strategies as st
+
 # A run summary carries what its state knows (spec: client-protocol; omit-nulls design D3).
 
 ENDED_SUMMARY: dict[str, Any] = {
@@ -39,3 +41,22 @@ ENDED_SUMMARY: dict[str, Any] = {
         },
     },
 }
+
+
+def open_questions(
+    ids: st.SearchStrategy[str], times: st.SearchStrategy[str]
+) -> st.SearchStrategy[dict[str, Any]]:
+    """Status's open question (spec: client-protocol, "Status and perform's updates carry an open
+    question")."""
+    return st.fixed_dictionaries(
+        {
+            "performance": ids,
+            "run": ids,
+            "performed": st.just({"kind": "flow", "name": "review"}),
+            "step": st.integers(1, 3),
+            "steps": st.integers(3, 5),
+            "to": st.just("director"),
+            "headline": st.sampled_from(["Ship it?", "Keep the v1 flag?"]),
+            "askedAt": times,
+        }
+    )

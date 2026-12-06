@@ -318,7 +318,7 @@ def _either(names: Sequence[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
 
 
-def _conflicting(command: str, options: Sequence[str]) -> TroupeError:
+def conflicting(command: str, options: Sequence[str]) -> TroupeError:
     return TroupeError(
         "usage.conflicting-options",
         problem=f"`troupe {command}` takes {_either(options)}, not both.",
@@ -345,7 +345,7 @@ def _missing(command: str, name: str, argument: str) -> TroupeError:
     )
 
 
-def _missing_one_of(command: str, options: Sequence[str]) -> TroupeError:
+def missing_one_of(command: str, options: Sequence[str]) -> TroupeError:
     return TroupeError(
         "usage.missing-one-of",
         problem=f"`troupe {command}` needs one of {_either(options)}.",
@@ -484,7 +484,7 @@ def _check(command: str, declared: _Declared, scan: _Scan) -> None:
     for group in declared.groups:
         given = [dest for dest in scan.given if dest in group.dests]
         if len(given) > 1:
-            raise _conflicting(command, [declared.name_of(dest) for dest in given[:2]])
+            raise conflicting(command, [declared.name_of(dest) for dest in given[:2]])
     shares, extra = _assign(declared.positionals, scan.positionals)
     if extra:
         raise _extra(command, extra[0])
@@ -496,7 +496,7 @@ def _check(command: str, declared: _Declared, scan: _Scan) -> None:
             raise _missing(command, positional.name, positional.dest)
     for group in declared.groups:
         if group.required and not any(dest in scan.given for dest in group.dests):
-            raise _missing_one_of(command, [declared.name_of(dest) for dest in group.dests])
+            raise missing_one_of(command, [declared.name_of(dest) for dest in group.dests])
     for option in declared.options:
         for value in scan.given.get(option.dest, []):
             if not _converts(option.convert, option.choices, value):

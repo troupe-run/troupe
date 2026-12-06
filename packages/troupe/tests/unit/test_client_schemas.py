@@ -339,12 +339,13 @@ ACCEPTED = [
     ("status-request.schema.json", {"run": RUN_ID}, "a full id"),
     (
         "status-result.schema.json",
-        {"cues": [], "performances": [], "runs": [SUMMARY], "notices": []},
+        {"questions": [], "cues": [], "performances": [], "runs": [SUMMARY], "notices": []},
         "a list",
     ),
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [
                 {
@@ -364,6 +365,7 @@ ACCEPTED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [
                 {
@@ -384,6 +386,7 @@ ACCEPTED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [],
             "runs": [changed(SUMMARY, transcriptFormat="kinds")],
@@ -394,6 +397,7 @@ ACCEPTED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [],
             "runs": [
@@ -431,6 +435,7 @@ ACCEPTED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [],
             "runs": [changed(SUMMARY, notices=[RUN_NOTICE])],
@@ -441,6 +446,7 @@ ACCEPTED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [],
             "runs": [
@@ -492,6 +498,7 @@ ACCEPTED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [],
             "runs": [changed(SUMMARY, audit={"outside": [OUTSIDE]})],
@@ -502,6 +509,7 @@ ACCEPTED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [],
             "runs": [changed(SUMMARY, audit={"outside": []})],
@@ -531,12 +539,13 @@ ACCEPTED = [
     # Split across branches (owner, 2026-11-30, "One idea: 'split'")
     (
         "status-result.schema.json",
-        {"cues": [], "performances": [SPLIT_OPEN], "runs": [], "notices": []},
+        {"questions": [], "cues": [], "performances": [SPLIT_OPEN], "runs": [], "notices": []},
         "a split performance nothing ended, two step 2s waiting",
     ),
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [{**SPLIT_OPEN, "outcome": "rejected"}],
             "runs": [],
@@ -547,6 +556,7 @@ ACCEPTED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [
                 {
@@ -574,6 +584,7 @@ ACCEPTED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [PERF_ENDED_WITH(["accept", "discard"])],
             "runs": [],
@@ -583,7 +594,13 @@ ACCEPTED = [
     ),
     (
         "status-result.schema.json",
-        {"cues": [], "performances": [PERF_ENDED_WITH(["discard"])], "runs": [], "notices": []},
+        {
+            "questions": [],
+            "cues": [],
+            "performances": [PERF_ENDED_WITH(["discard"])],
+            "runs": [],
+            "notices": [],
+        },
         "a performance holding nothing, settled by discard alone",
     ),
 ]
@@ -785,13 +802,14 @@ REFUSED = [
     ),
     (
         "status-result.schema.json",
-        {"runs": [], "cues": [], "notices": []},
+        {"runs": [], "questions": [], "cues": [], "notices": []},
         "a status result without performances",
     ),
     (
         "status-result.schema.json",
         {
             "runs": [],
+            "questions": [],
             "cues": [],
             "notices": [],
             "performances": [
@@ -811,6 +829,7 @@ REFUSED = [
         "status-result.schema.json",
         {
             "runs": [],
+            "questions": [],
             "cues": [],
             "notices": [],
             "performances": [
@@ -930,6 +949,7 @@ REFUSED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [],
             "runs": [
@@ -951,6 +971,7 @@ REFUSED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [],
             "runs": [changed(SUMMARY, drop_endedAt=None)],
@@ -961,6 +982,7 @@ REFUSED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [],
             "runs": [changed(SUMMARY, drop_outcome=None)],
@@ -971,6 +993,7 @@ REFUSED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [],
             "runs": [changed(SUMMARY, drop_transcriptFormat=None)],
@@ -981,6 +1004,7 @@ REFUSED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [],
             "runs": [changed(SUMMARY, drop_transcript=None)],
@@ -991,6 +1015,7 @@ REFUSED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [],
             "runs": [changed(SUMMARY, transcriptFormat="framed")],
@@ -1046,12 +1071,19 @@ REFUSED = [
     ),
     (
         "status-result.schema.json",
-        {"cues": [], "performances": [], "runs": [changed(SUMMARY, notices=[])], "notices": []},
+        {
+            "questions": [],
+            "cues": [],
+            "performances": [],
+            "runs": [changed(SUMMARY, notices=[])],
+            "notices": [],
+        },
         "a summary with an empty notices list",
     ),
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [],
             "runs": [changed(SUMMARY, notices=[NOTICE["notice"]])],
@@ -1077,6 +1109,7 @@ REFUSED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [],
             "runs": [
@@ -1095,6 +1128,7 @@ REFUSED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [],
             "runs": [
@@ -1116,12 +1150,19 @@ REFUSED = [
     ),
     (
         "status-result.schema.json",
-        {"cues": [], "performances": [PERF_ENDED_WITH(["keep"])], "runs": [], "notices": []},
+        {
+            "questions": [],
+            "cues": [],
+            "performances": [PERF_ENDED_WITH(["keep"])],
+            "runs": [],
+            "notices": [],
+        },
         "a settle naming a command that isn't accept or discard",
     ),
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [{**SPLIT_OPEN, "outcome": "split"}],
             "runs": [],
@@ -1132,6 +1173,7 @@ REFUSED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [{k: v for k, v in SPLIT_OPEN.items() if k != "open"}],
             "runs": [],
@@ -1142,6 +1184,7 @@ REFUSED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [{**PERF_ENDED_WITH(["discard"]), "open": []}],
             "runs": [],
@@ -1152,6 +1195,7 @@ REFUSED = [
     (
         "status-result.schema.json",
         {
+            "questions": [],
             "cues": [],
             "performances": [
                 {

@@ -1,0 +1,38 @@
+"""The client protocol's question query (spec: client-protocol, "Question and answer are protocol
+calls"; questions design D13). Split from ``messages``, which re-exports every name here, so a
+caller still reads them as ``messages.X``; a module of its own only to keep each small enough to
+review in one read."""
+
+from dataclasses import dataclass
+
+from troupe.core.client.messages import RUN_REF, TIME, Performed
+from troupe_plugin_sdk import runner as p
+from troupe_plugin_sdk.messages import Message, fail, json_field
+
+
+@dataclass(frozen=True)
+class QuestionRequest(Message):
+    """Show the open question the performance ``run`` names asks, whole."""
+
+    run: str = json_field("run", pattern=RUN_REF)
+
+
+@dataclass(frozen=True, kw_only=True)
+class QuestionResult(Message):
+    """The open question as it was recorded, with where it was asked and when."""
+
+    question: dict[str, object] = json_field("question")
+    performance: str = json_field("performance", pattern=p.RUN_ID_PATTERN)
+    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
+    performed: Performed = json_field("performed")
+    step: int = json_field("step", minimum=1)
+    steps: int = json_field("steps", minimum=1)
+    asked_at: str = json_field("askedAt", pattern=TIME)
+
+    def _check(self, where: str) -> None:
+        from troupe.core.questions import record
+
+        try:
+            record.read(self.question)
+        except ValueError as error:
+            raise fail(f"{where}.question", str(error)) from None
