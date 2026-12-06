@@ -25,7 +25,7 @@
 
 ## 3. Archive
 
-- [ ] 3.1 Archive the change on the branch (`/openspec-archive-change`), and edit config's Purpose in the same commit
+- [x] 3.1 Archive the change on the branch (`/openspec-archive-change`), and edit config's Purpose in the same commit
   (design D5). Verify: the specs are the trial's, config's Purpose no longer names the actor,
   `openspec validate --specs --strict` passes, and config and the three new specs are each under 32,768 bytes.
 

@@ -73,8 +73,8 @@ SHALL be refused, naming the flow, the step and the rule.
 ### Requirement: A tool step's inputs are checked when the flow is set or swept
 When a flow is set, or a hand edit is swept, each tool step's `with` SHALL be checked against its tool's
 declaration: an input it doesn't declare, a required input that's missing, and a value its type refuses SHALL each
-be refused, naming the flow, the step, the field and what's valid, never repeating the value (spec: config, "A
-refused config value is repeated nowhere"). Nothing SHALL be recorded.
+be refused, naming the flow, the step, the field and what's valid, never repeating the value (spec: config-commands,
+"A refused config value is repeated nowhere"). Nothing SHALL be recorded.
 
 #### Scenario: A duration in words
 - **WHEN** a person sets a flow whose step is `{tool: wait, with: {for: soon}}`
