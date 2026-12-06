@@ -635,7 +635,7 @@ def test_a_scripted_actors_runner_is_given_no_variables_even_with_path_and_a_sec
 def test_an_ollama_actors_runner_is_given_no_variables_even_with_ollama_host_and_a_proxy_set(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Spec: runs, "The Ollama runner gets nothing new" (local-model-runner design D10).
+    # Spec: run-runtime, "The Ollama runner gets nothing new" (local-model-runner design D10).
     commands = _runner_commands(monkeypatch)
     harness = Harness(theatre(tmp_path))
     harness.env = {

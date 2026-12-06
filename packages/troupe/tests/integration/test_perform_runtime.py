@@ -343,7 +343,7 @@ def test_a_rehearsal_on_a_priced_model_shows_the_price(tmp_path: Path) -> None:
 def test_a_rehearsal_on_a_runtime_that_names_its_engine_shows_it_with_its_source(
     tmp_path: Path,
 ) -> None:
-    # Spec: runs, "A rehearsal on a runtime with an engine" (local-engine-context design D1).
+    # Spec: run-runtime, "A rehearsal on a runtime with an engine" (local-engine-context design D1).
     harness = _harness(tmp_path, OPENAI_API_KEY=KEY)
     named = {"openai": {"engine": "lm-studio"}}
     result = harness.perform_result(
