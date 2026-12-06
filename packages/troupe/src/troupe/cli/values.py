@@ -151,7 +151,7 @@ def kinds_at(path: Sequence[str], runner: str | None) -> set[str]:
     if path[0] == "flows":
         return _kinds_in(FLOW_SCHEMA, path[2:], runner)
     if path[0] == "sources":
-        return _kinds_in(SOURCE_SCHEMA, path[2:], runner)
+        return _kinds_in(SOURCE_SCHEMA, path[2:], None)
     field = path[2]
     if field == "character":
         return {"string"} if len(path) == 3 else set()

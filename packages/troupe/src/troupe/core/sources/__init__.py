@@ -111,7 +111,7 @@ def env_name(source: str, field: str) -> str:
 
 def configured(config: Mapping[str, Any]) -> Mapping[str, Any]:
     """The sources the theatre's config holds."""
-    node = config.get(SOURCES, {})
+    node = config.get(SOURCES)
     return node if isinstance(node, Mapping) else {}
 
 
@@ -218,7 +218,8 @@ def credential(resolved: Resolved, env: Mapping[str, str], gh: GhRunner = run_gh
     credential bound for a plain-HTTP endpoint that isn't on this machine is
     source.insecure-endpoint."""
     value: str | None = None
-    origin = ""
+    # Read only once value is set, and each branch that sets value sets origin first.
+    origin = ""  # pragma: no mutate
     if resolved.credential_env is not None:
         origin = resolved.credential_env.value
         value = read_variable(env, origin) or None
