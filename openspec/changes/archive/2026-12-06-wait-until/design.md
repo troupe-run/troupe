@@ -44,8 +44,8 @@ A new SDK module, `troupe_plugin_sdk.value_lists`, has `read_one_of` and `parse_
 field, recording)`; `values` would otherwise pass the size gate's limit, and its forms move to `value_forms`, which
 both share. A value whose form fits
 one type is parsed and checked as that type, and that type's refusal stands: `2026-02-30T09:00` is refused as a
-datetime that doesn't exist. A value in no type's form is refused with `ValueRefused(field, given, "isn't any of
-these", "<form 1>, or <form 2>")`. Each type's form is the SDK's own wording, already used in its refusals.
+datetime that doesn't exist. A value in no type's form is refused with `ValueRefused(field, given, "isn't in
+any of the forms it takes", "<form 1>, or <form 2>")`. Each type's form is the SDK's own wording, already used in its refusals.
 `tools.Field.value` becomes a tuple of declarations, of length 1 for a single type, so every caller handles one
 shape.
 
@@ -75,9 +75,10 @@ merges after this one (config.yaml's rule).
 Two rules relate inputs: `zone` changes how `until` is read, and `zone` beside an offset is refused. Each tool module
 may define:
 
-- `recording(given, recording) -> values.Recording`: the recording its inputs are parsed in. `wait_until` returns
-  the recording with the step's `zone` when one is given and is a known zone. Otherwise it returns the recording
-  unchanged, and the field check refuses an unknown `zone`.
+- `recording(given, now, machine) -> values.Recording`: the recording its inputs are parsed in, at `now`.
+  `wait_until` returns one in the step's `zone` when one is given and is a known zone, one in UTC when the `zone` is
+  unknown (the field check refuses it), and otherwise one in `machine()`, the machine's zone, asked only then (D8).
+  Every other tool's inputs are parsed in UTC.
 - `problems(given) -> list[tools.Problem]`: rules across fields, each naming its fields and what's valid, checked
   after every field has parsed. `wait_until` refuses `zone` when `until` is a datetime written with an offset,
   using a new SDK helper, `values.has_offset(text)`, which shares the datetime pattern.
