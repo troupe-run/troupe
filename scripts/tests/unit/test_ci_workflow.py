@@ -250,7 +250,11 @@ def test_drafts_wait_for_ready_and_main_asks_the_merge_queue(check: Check) -> No
 
 
 INSTALL_CHECK = "scripts/install_check.py"
-INSTALL_CONDITION = "${{ needs.changes.outputs['check-args'] == '' }}"
+INSTALL_CONDITION = (
+    "${{ needs.changes.outputs['check-args'] == '' && "
+    "(matrix.shard == '' || startsWith(matrix.shard, '1/')) }}"
+)
+"""After a full check only, and on a sharded leg's first shard only (windows-legs design D5)."""
 INSTALL_ARGUMENTS = ("--ref ${{ github.sha }}", "--python ${{ matrix.python }}")
 
 
@@ -269,7 +273,8 @@ def install_step_problems(workflow: dict[Any, Any]) -> list[str]:
         if condition != INSTALL_CONDITION:
             problems.append(
                 f"{CI}'s install-check step runs on `if: {condition}`: keep `if: "
-                f"{INSTALL_CONDITION}`, so it runs after every full check and no scoped one."
+                f"{INSTALL_CONDITION}`, so it runs after every full check and no scoped one, "
+                "once for each OS and Python."
             )
         missing = [argument for argument in INSTALL_ARGUMENTS if argument not in step["run"]]
         if missing:
@@ -297,6 +302,70 @@ def test_only_the_changes_job_reads_the_event_and_only_on_pull_requests() -> Non
 
 
 LEGS_CONDITION = "    if: ${{ !cancelled() && needs.changes.outputs.scope != 'none' }}\n"
+
+
+# The Windows shards (spec: quality-check, "CI runs each Windows Python's tests as two shards";
+# windows-legs design D5)
+
+SHARDED = {"windows-latest": 2}
+"""Each OS whose legs are split, and into how many shards."""
+
+
+def legs(workflow: dict[Any, Any]) -> list[dict[str, Any]]:
+    """The matrix's jobs, expanded as GitHub does: the cross product, less `exclude`."""
+    matrix = workflow["jobs"]["check-legs"]["strategy"]["matrix"]
+    keys = [key for key in matrix if key not in ("include", "exclude")]
+    jobs: list[dict[str, Any]] = [{}]
+    for key in keys:
+        jobs = [{**job, key: value} for job in jobs for value in matrix[key]]
+    excluded = matrix.get("exclude", [])
+    return [
+        job
+        for job in jobs
+        if not any(all(job.get(k) == v for k, v in rule.items()) for rule in excluded)
+    ]
+
+
+def shard_problems(workflow: dict[Any, Any]) -> list[str]:
+    """One problem for each OS whose Pythons don't each run exactly its shards."""
+    shards: dict[str, dict[str, list[str]]] = {}
+    for job in legs(workflow):
+        by_python = shards.setdefault(job["os"], {})
+        by_python.setdefault(job["python"], []).append(job.get("shard", ""))
+    problems: list[str] = []
+    for os_, by_python in sorted(shards.items()):
+        count = SHARDED.get(os_)
+        expected = [""] if count is None else [f"{k}/{count}" for k in range(1, count + 1)]
+        wrong = {python: sorted(found) for python, found in by_python.items()}
+        if any(found != expected for found in wrong.values()):
+            runs = ", ".join(
+                f"Python {python} as {found}" for python, found in sorted(wrong.items())
+            )
+            problems.append(
+                f"{CI}'s `check-legs` runs {os_}'s legs with shards {runs}: each Python must run "
+                f"{expected}, or a shard's tests never run. Fix the `shard` values and `exclude`."
+            )
+    return problems
+
+
+def test_each_windows_python_runs_both_shards_and_every_other_leg_runs_unsharded() -> None:
+    assert shard_problems(load(REPO / CI)) == []
+
+
+def test_the_legs_are_two_shards_per_windows_python_and_one_job_per_other_os() -> None:
+    jobs = legs(load(REPO / CI))
+    assert len(jobs) == 8
+    windows = sorted(job["shard"] for job in jobs if job["os"] == "windows-latest")
+    assert windows == ["1/2", "1/2", "2/2", "2/2"]
+
+
+def test_the_windows_check_passes_the_legs_shard_and_the_name_shows_it() -> None:
+    windows = next(s for s in check_steps() if s["if"] == "runner.os == 'Windows'")
+    assert windows["env"]["SHARD"] == "${{ matrix.shard }}"
+    assert "'--shard', $env:SHARD" in windows["run"]
+    posix = next(s for s in check_steps() if s["if"] == "runner.os != 'Windows'")
+    assert "SHARD" not in posix["env"]
+    assert "format(', shard {0}', matrix.shard)" in legs_job()["name"]
 
 
 @pytest.mark.parametrize(
@@ -407,6 +476,20 @@ LEGS_CONDITION = "    if: ${{ !cancelled() && needs.changes.outputs.scope != 'no
             install_step_problems,
             "doesn't pass --ref ${{ github.sha }}",
             id="install check of HEAD rather than the commit under test",
+        ),
+        pytest.param(
+            'shard: ["", "1/2", "2/2"]',
+            'shard: ["", "1/2"]',
+            shard_problems,
+            "windows-latest's legs with shards Python 3.14 as ['1/2'], Python 3.15 as ['1/2']",
+            id="a windows shard dropped",
+        ),
+        pytest.param(
+            '          - { os: ubuntu-latest, shard: "2/2" }\n',
+            "",
+            shard_problems,
+            "ubuntu-latest's legs with shards Python 3.14 as ['', '2/2']",
+            id="linux sharded by mistake",
         ),
         pytest.param(
             "        id: capacity\n",

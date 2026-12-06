@@ -93,7 +93,8 @@ matrix:
 The name is `check (${{ matrix.os }}, Python ${{ matrix.python }}${{ matrix.shard && format(', shard {0}',
 matrix.shard) || '' }})`, so the Linux and macOS legs keep their names. The Windows step appends `--shard` and
 `matrix.shard` to its arguments when the shard is set. The install step's condition gains
-`&& !startsWith(matrix.shard, '2/')`, so it runs on the unsharded legs and on shard 1.
+`&& (matrix.shard == '' || startsWith(matrix.shard, '1/'))`, so it runs on the unsharded legs and on
+  shard 1.
 
 A test in `test_ci_workflow.py` reads the matrix and checks that, for each OS and Python, the shards are either `""`
 alone or exactly `1/N` to `N/N` for one N. A shard missing from the matrix would otherwise drop its tests silently.
