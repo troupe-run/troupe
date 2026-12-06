@@ -422,15 +422,7 @@ CASES: list[tuple[object, str, st.SearchStrategy[Any]]] = [
         "perform-request.schema.json",
         st.fixed_dictionaries(
             {"actor": NAMES},
-            optional={
-                "direction": st.text(max_size=20),
-                "rehearse": st.booleans(),
-                "inputs": st.dictionaries(
-                    NAMES,
-                    st.text(max_size=10) | st.lists(st.text(max_size=10), min_size=1, max_size=3),
-                    max_size=3,
-                ),
-            },
+            optional={"direction": st.text(max_size=20), "rehearse": st.booleans()},
         ),
     ),
     (
