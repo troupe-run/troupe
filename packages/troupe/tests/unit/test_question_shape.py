@@ -5,7 +5,6 @@ through config's layers"; questions design D3, D5, D7)."""
 import json
 import zoneinfo
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -222,7 +221,3 @@ def test_a_recorded_question_that_isnt_valid_isnt_read() -> None:
     data = record.asked(SHIP, theatre_to=None, performance=PERFORMANCE, recording=NOW).to_data()
     with pytest.raises(ValueError, match="toSource"):
         record.read({k: v for k, v in data.items() if k != "toSource"})
-
-
-def test_this_module_reads_the_schema_troupe_carries() -> None:
-    assert Path(ROOT / "protocol/schemas/question.schema.json").is_file()

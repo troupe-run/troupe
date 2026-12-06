@@ -458,6 +458,14 @@ def test_a_pause_whose_end_doesnt_match_its_cue_is_refused_by_the_type(
             "role": "reviewer",
             "answer": YES,
             "reason": "r",
+            "recommended": False,
+        },
+        {
+            "by": PERSON,
+            "at": AT,
+            "role": "director",
+            "answer": YES,
+            "reason": "r",
             "recommended": 1,
         },
         {

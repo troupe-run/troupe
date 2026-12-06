@@ -797,7 +797,7 @@ REFUSED = [
     ),
     (
         "status-result.schema.json",
-        {"runs": [], "performances": [], "notices": []},
+        {"runs": [], "questions": [], "performances": [], "notices": []},
         "a status result without cues",
     ),
     (
