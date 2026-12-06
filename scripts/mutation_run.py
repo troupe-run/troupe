@@ -25,6 +25,7 @@ delivered with the pull request report (design D9).
 
 import argparse
 import datetime
+import fnmatch
 import json
 import os
 import shlex
@@ -118,6 +119,38 @@ def none_reached(code: int, tail: Sequence[str]) -> bool:
     its exact words on a line of its output, after the spinner's last carriage return."""
     return code == 1 and any(
         line.rsplit("\r", 1)[-1].strip().startswith(UNREACHED) for line in tail
+    )
+
+
+def generated_names(mutants: Path) -> set[str]:
+    """Every mutant name mutmut generated: the keys of `exit_code_by_key` in each `.meta` under
+    `mutants`, written as it generates them (as mutation_report and mutation_state read them). A
+    file that can't be read so is an error naming it, never read as naming no mutant (#496, D3)."""
+    names: set[str] = set()
+    for meta in sorted(mutants.rglob("*.py.meta")):
+        try:
+            codes = json.loads(meta.read_text(encoding="utf-8"))["exit_code_by_key"]
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise RunError(f"{meta} isn't a .meta file as mutmut writes it: {error!r}") from error
+        if not isinstance(codes, dict):
+            raise RunError(
+                f"{meta} isn't a .meta file as mutmut writes it: exit_code_by_key isn't an object"
+            )
+        names.update(codes)
+    return names
+
+
+def none_matched(code: int, names: Sequence[str], mutants: Path) -> bool:
+    """Whether mutmut stopped because no mutant it generated matches the run's names: a run given
+    names, exit 1, its stats file saved (mutmut 3.8.1 saves it only once its stats pass succeeds,
+    and filters by name after that), and none of the generated names matching. Read from the files
+    mutmut wrote, not its words, so a reworded message changes nothing (#496, D1, D2). A match is
+    mutmut's own: the name itself, or an fnmatch glob, case-sensitive as on the Linux runner."""
+    if code != 1 or not names or not (mutants / st.STATS).is_file():
+        return False
+    return not any(
+        key in names or any(fnmatch.fnmatchcase(key, name) for name in names)
+        for key in generated_names(mutants)
     )
 
 
@@ -530,6 +563,16 @@ def run_mutmut(
         tail: list[str] = []
         code = run([mutmut, "run", *names], workdir, deadline - time.monotonic(), tail=tail)
         unreached = none_reached(code, tail)
+        if none_matched(code, names, workdir / "mutants"):
+            # A changed function with no mutable code: nothing to mutate here, and the run goes on
+            # to the next unit (#496, D4, D5). Never with `unreached`: that stop exits in the stats
+            # pass, before mutmut saves the stats file none_matched needs.
+            print(
+                f"mutation_run: {unit.name}: no mutant mutmut generated matches the changed "
+                f"functions ({', '.join(names)}); nothing to mutate there",
+                flush=True,
+            )
+            return {}
         if record is not None:
             code = retest_for_tests(record, [mutmut, "run", *names], workdir, deadline, run, code,
                                     unreached=unreached)  # fmt: skip
