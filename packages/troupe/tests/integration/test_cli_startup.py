@@ -192,6 +192,24 @@ def test_status_shows_the_runs_and_loads_neither_configs_nor_inits_handlers_nor_
     assert_none_loaded(probed.modules, [*others, *UNUSED_BY_READING])
 
 
+def test_question_loads_neither_configs_nor_inits_handlers_nor_perform(
+    tmp_path: Path, repo: Repo
+) -> None:
+    # Nothing is asked in an empty theatre: refused, after reading the runs a query reads.
+    probed = probe(tmp_path, ["question", "0193b0a2"], cwd=repo.path, env=theatre_env(repo))
+    assert probed.code == 1, probed.stderr
+    others = [FAMILIES["config"], FAMILIES["init"], "troupe.core.runs.perform"]
+    assert_none_loaded(probed.modules, [*others, *UNUSED_BY_READING])
+
+
+def test_answer_loads_no_inits_handlers(tmp_path: Path, repo: Repo) -> None:
+    # Answering carries a performance on, so perform's handlers are its own; init's never are.
+    argv = ["answer", "0193b0a2", "yes", "--reason", "looks fine"]
+    probed = probe(tmp_path, argv, cwd=repo.path, env=theatre_env(repo))
+    assert probed.code == 1, probed.stderr
+    assert_none_loaded(probed.modules, [FAMILIES["init"]])
+
+
 def test_config_get_shows_config_and_loads_neither_runs_nor_inits_handlers(
     tmp_path: Path, repo: Repo
 ) -> None:

@@ -248,7 +248,13 @@ def test_status_of_a_paused_one_step_flow_says_what_it_waits_for(core: StandIn) 
     core.reply(
         "status",
         StatusResult.from_data(
-            {"runs": [run], "cues": [], "notices": [], "performances": [performance]}
+            {
+                "runs": [run],
+                "questions": [],
+                "cues": [],
+                "notices": [],
+                "performances": [performance],
+            }
         ),
     )
     ran = core.run("status")

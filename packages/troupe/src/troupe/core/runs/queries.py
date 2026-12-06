@@ -711,6 +711,7 @@ def _status(request: m.StatusRequest, session: Session, backends: Backends) -> m
     runs = read_runs(store)
     notices: list[Notice] = []
     cues: list[m.OpenCue] = []
+    questions: list[m.OpenQuestion] = []
     if request.run is not None:
         # A run alone, or a performance with every step, newest first (actor-sequences D9).
         kind, named = resolve_ref(request.run, runs)
@@ -728,6 +729,11 @@ def _status(request: m.StatusRequest, session: Session, backends: Backends) -> m
             and _answerable_here(view, runs, session.theatre, store)
         )
         cues = sorted(found, key=lambda c: c.raised_at, reverse=True)
+        # Every open question, whatever the limit, before the cues (spec: questions, "Status
+        # lists open questions first").
+        from troupe.core.runs.questions import open_questions
+
+        questions = open_questions(store, runs, session.theatre)
     names = _names(store)
     summaries = [_summary(view, session.theatre, notices, names) for view in chosen]
     performances = _performances_of(store, chosen, runs, session.theatre)
@@ -741,6 +747,7 @@ def _status(request: m.StatusRequest, session: Session, backends: Backends) -> m
     return m.StatusResult(
         runs=summaries,
         performances=performances,
+        questions=questions,
         cues=cues,
         notices=[m.NoticeData.of(n) for n in [*store.notices(), *notices]],
     )

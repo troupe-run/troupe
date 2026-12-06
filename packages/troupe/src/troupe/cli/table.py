@@ -213,6 +213,64 @@ RESUME_HELP = (
 )
 
 
+def _configure_question(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("run", help="the performance, or one of its runs, by id or unique prefix")
+    parser.add_argument("--json", action="store_true", help="print the result as JSON")
+
+
+def _run_question(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
+    from troupe.cli import questions  # loaded when the command runs (design D2)
+
+    return questions.run_question(arguments, stdout, stderr)
+
+
+QUESTION_HELP = (
+    "Show the question a performance asks, whole: what it's about, what an answer is, the "
+    "recommendation, who it's for and how to answer it."
+)
+
+
+def _configure_answer_question(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("run", help="the performance, or one of its runs, by id or unique prefix")
+    parser.add_argument(
+        "value", nargs="?", help="the answer as typed, such as yes, 12.5 or 2026-12-12"
+    )
+    parser.add_argument(
+        "--choice",
+        action="append",
+        metavar="LABEL",
+        help="an option of a choice, by its label; repeat it for several, when the question allows",
+    )
+    parser.add_argument(
+        "--other", metavar="TEXT", help="your own answer to a choice, when the question allows it"
+    )
+    parser.add_argument(
+        "--recommended",
+        action="store_true",
+        help="take the question's recommendation as the answer",
+    )
+    parser.add_argument(
+        "--reason", required=True, metavar="TEXT", help="why, recorded with the answer"
+    )
+    parser.add_argument(
+        "--rehearse",
+        action="store_true",
+        help="check the answer, and show the steps that would run, recording nothing",
+    )
+
+
+def _run_answer(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
+    from troupe.cli import questions  # loaded when the command runs (design D2)
+
+    return questions.run_answer(arguments, stdout, stderr)
+
+
+ANSWER_HELP = (
+    "Answer the question a performance asks, with a reason, and carry it on: its remaining steps "
+    "run, and the next is told the answer."
+)
+
+
 RUN_COMMANDS: tuple[Command, ...] = (
     Command(
         "perform",
@@ -235,6 +293,8 @@ RUN_COMMANDS: tuple[Command, ...] = (
     Command("approve", APPROVE_HELP, _configure_approve, _run_approve),
     Command("reject", REJECT_HELP, _configure_reject, _run_reject),
     Command("resume", RESUME_HELP, _configure_resume, _run_resume),
+    Command("question", QUESTION_HELP, _configure_question, _run_question),
+    Command("answer", ANSWER_HELP, _configure_answer_question, _run_answer),
 )
 
 # config set and config unset

@@ -16,7 +16,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from client_messages_shared import ENDED_SUMMARY
+from client_messages_shared import ENDED_SUMMARY, open_questions
 from client_schemas import check, is_valid
 from troupe.core.client import messages as m
 from troupe.core.events.lineage import timestamp
@@ -470,6 +470,7 @@ CASES: list[tuple[object, str, st.SearchStrategy[Any]]] = [
         st.fixed_dictionaries(
             {
                 "runs": st.lists(SUMMARIES, max_size=2),
+                "questions": st.lists(open_questions(RUN_IDS, TIMES), max_size=2),
                 "cues": st.lists(
                     st.fixed_dictionaries(
                         {

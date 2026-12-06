@@ -34,7 +34,9 @@ INSTANT = re.compile(
     r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}\Z"
 )
 """An instant with seconds and its offset, as a typed datetime value records it."""
-TIME = re.compile(r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z\Z")
+TIME: re.Pattern[str] = re.compile(
+    r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z\Z"
+)
 SETTING = re.compile(r"\A[a-z][a-z0-9_]*\Z")
 STAGE_NAME = re.compile(r"\A[a-z][a-z0-9-]*\Z")
 CODE = re.compile(r"\A[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+\Z")
@@ -922,6 +924,20 @@ class OpenCue(Message):
     raised_at: str = json_field("raisedAt", pattern=TIME)
 
 
+@dataclass(frozen=True, kw_only=True)
+class OpenQuestion(Message):
+    """A performance waiting on a question's answer, as status lists it (questions design D13)."""
+
+    performance: str = json_field("performance", pattern=p.RUN_ID_PATTERN)
+    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
+    performed: Performed = json_field("performed")
+    step: int = json_field("step", minimum=1)
+    steps: int = json_field("steps", minimum=1)
+    to: Literal["director"] = json_field("to")
+    headline: str = json_field("headline", min_length=1)
+    asked_at: str = json_field("askedAt", pattern=TIME)
+
+
 @dataclass(frozen=True)
 class PerformanceEnd(Message):
     """One end of a performance ended differently on more than one branch (owner, 2026-11-30)."""
@@ -1039,6 +1055,7 @@ class PerformanceSummary(Message):
 @dataclass(frozen=True)
 class StatusResult(Message):
     runs: list[RunSummary] = json_field("runs")
+    questions: list[OpenQuestion] = json_field("questions")
     cues: list[OpenCue] = json_field("cues")
     notices: list[NoticeData] = json_field("notices")
     performances: list[PerformanceSummary] = json_field("performances")
@@ -1072,5 +1089,6 @@ def parse_update(kind: object, data: object) -> Message:
 # Config and init's messages, the words a split performance is said in, and settling a run's
 # changes, in modules of their own, read here as every other message is.
 from troupe.core.client.config_messages import *  # noqa: E402, F403
+from troupe.core.client.question_messages import *  # noqa: E402, F403
 from troupe.core.client.settle_messages import *  # noqa: E402, F403
 from troupe.core.client.split_words import *  # noqa: E402, F403

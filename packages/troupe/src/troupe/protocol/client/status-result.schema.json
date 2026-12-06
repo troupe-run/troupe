@@ -8,6 +8,7 @@
   "required": [
     "runs",
     "performances",
+    "questions",
     "cues",
     "notices"
   ],
@@ -25,6 +26,13 @@
         "$ref": "#/$defs/performance"
       }
     },
+    "questions": {
+      "description": "Every open question that can be answered here, whatever the limit on runs, newest first. Empty: nothing is asked.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/question"
+      }
+    },
     "cues": {
       "description": "Every run whose changes wait at its gate for a role's answer, whatever the limit on runs, newest cue first. Empty: nothing is waiting.",
       "type": "array",
@@ -40,6 +48,52 @@
     }
   },
   "$defs": {
+    "question": {
+      "title": "An open question",
+      "description": "A performance waiting on a question's answer, as status lists it: the whole question is troupe question's.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "performance",
+        "run",
+        "performed",
+        "step",
+        "steps",
+        "to",
+        "headline",
+        "askedAt"
+      ],
+      "properties": {
+        "performance": {
+          "$ref": "run.schema.json#/$defs/runId"
+        },
+        "run": {
+          "description": "The ask step's run.",
+          "$ref": "run.schema.json#/$defs/runId"
+        },
+        "performed": {
+          "$ref": "#/$defs/performance/properties/performed"
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "to": {
+          "description": "The role the question is for.",
+          "$ref": "../question.schema.json#/$defs/role"
+        },
+        "headline": {
+          "$ref": "../question.schema.json#/$defs/headline"
+        },
+        "askedAt": {
+          "$ref": "run.schema.json#/$defs/timestamp"
+        }
+      }
+    },
     "cue": {
       "title": "An open cue",
       "type": "object",

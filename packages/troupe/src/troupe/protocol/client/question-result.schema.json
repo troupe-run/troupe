@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/client/question-result.schema.json",
+  "title": "question: result",
+  "description": "The open question as it was recorded, with the performance that asks it, its ask step's run, that step and its number of steps, and when it was asked.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "question",
+    "performance",
+    "run",
+    "performed",
+    "step",
+    "steps",
+    "askedAt"
+  ],
+  "properties": {
+    "question": {
+      "description": "The question as it was recorded: its role and that role's source, its references resolved and its recommendation typed.",
+      "$ref": "../question.schema.json#/$defs/recorded"
+    },
+    "performance": {
+      "description": "The performance that asks it.",
+      "$ref": "run.schema.json#/$defs/runId"
+    },
+    "run": {
+      "description": "The ask step's run, which waits on the answer.",
+      "$ref": "run.schema.json#/$defs/runId"
+    },
+    "performed": {
+      "$ref": "status-result.schema.json#/$defs/performance/properties/performed"
+    },
+    "step": {
+      "description": "The ask step's number.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "steps": {
+      "description": "The performance's number of steps.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "askedAt": {
+      "description": "When it was asked: when the ask step paused.",
+      "$ref": "run.schema.json#/$defs/timestamp"
+    }
+  }
+}
