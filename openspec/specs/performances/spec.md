@@ -31,8 +31,8 @@ performance of one step, whose run is the actor's run. A refused or rehearsed `p
 ### Requirement: A performance's start is recorded with its first run's start
 A performance's start SHALL be recorded in the same batch as its first run's start, so that neither is ever recorded
 without the other. It SHALL hold what was performed (`actor` or `flow`, and its name), its steps in order (each step's
-actor, and its approvers with where they came from: `step`, `actor` or `default`), the direction's reference, and the
-config version.
+actor, and its approvers with where they came from: `step`, `actor` or `default`), the direction's reference, the
+config version, and its inputs as typed values (spec: step-references), empty when it has none.
 
 #### Scenario: The start of an actor's performance
 - **WHEN** a person performs `tester`, which sets no approvers and works in a worktree, with direction `fix the tests`
@@ -48,6 +48,14 @@ config version.
 #### Scenario: A start that can't be recorded
 - **WHEN** a performance's batch can't be written because the config version it names is gone
 - **THEN** neither the performance's start nor the run's start is recorded
+
+#### Scenario: The start of a flow's performance with inputs
+- **WHEN** a person performs the flow `release`, which declares `pr`, a number, with `--input pr=12`
+- **THEN** the performance's start holds the input `pr` as the number 12, typed
+
+#### Scenario: An actor's performance has no inputs
+- **WHEN** a person performs `tester`
+- **THEN** the performance's start holds empty inputs
 
 ### Requirement: A run's start names its step
 A run's start SHALL name its step in its performance, counting from 1.
@@ -338,4 +346,3 @@ be kept outside its lease, so taking it never changes how the run reads.
 #### Scenario: A run the command didn't settle
 - **WHEN** a command that settles one run of a performance finds another run whose changes are still open
 - **THEN** that run's worktree is left in place
-

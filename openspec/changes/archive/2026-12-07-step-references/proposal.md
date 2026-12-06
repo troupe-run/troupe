@@ -69,7 +69,6 @@ step's output, and every step can read back every earlier step, whatever kind it
   performance's inputs, and a step's direction names them.
 - `tools`: a tool step's `with` value is written as before or is a reference.
 - `performances`: a performance's start records its inputs.
-- `cli`: `troupe perform` takes `--input name=value`.
 - `client-protocol`: the `perform` request carries inputs.
 
 ## Impact

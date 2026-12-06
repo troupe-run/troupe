@@ -30,7 +30,7 @@
   refused before anything is recorded" and "Only a flow takes inputs", and performances' two new start scenarios,
   each refusal checked to record nothing.
 - [x] 2.3 The CLI's `--input name=value` (repeatable, split at the first `=`, a missing `=` a usage error) sent as
-  given (D4); docs: `docs/prompt-book/cli.md`. Tests: cli's "A flow's inputs on the command line",
+  given (D4); docs: `docs/prompt-book/cli.md`. Tests: step-references' "Perform takes a flow's inputs by name",
   client-protocol's "Inputs as given", and the usage error for `--input pr`.
 
 ## 3. Resolving references when a step starts
