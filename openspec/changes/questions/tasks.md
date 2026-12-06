@@ -58,9 +58,9 @@
 
 ## 5. Running `ask`
 
-- [x] 5.1 `ToolContext` for every tool's start (the machine's zone comes from `Session.zone`, built by #648: rebase
-  onto it before merging, and `tools/context.py`'s placeholder reads it; owner, 2026-12-06) (the recording, the theatre's `questions.to` from config at the
-  performance's start, and the performance id). `wait` reads only the clock (D5).
+- [x] 5.1 `ToolContext` for every tool's start: the recording, with the machine's zone from `Session.zone` and never
+  UTC in its place (owner, 2026-12-06); the theatre's `questions.to` from config at the performance's start; and the
+  performance id. `wait` reads only the clock (D5).
   - Verify: the existing wait tests pass unchanged.
 - [x] 5.2 `core/tools/ask.py`'s `start` (a tool's outcome gains `failed`, and the notice code
   `question.no-longer-fits`), which resolves `to` and its source, resolves refs, re-checks the
