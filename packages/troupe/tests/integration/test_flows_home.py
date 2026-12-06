@@ -245,7 +245,10 @@ def test_every_settling_command_naming_a_forked_run_is_refused_and_records_nothi
     repo: Repo, command: str, names: str
 ) -> None:
     perf, run = _forked_run(repo)
-    before = len(git_service(repo).history(UUID(run)))
+    # Every event in the theatre, not just the run's own stream: a refusal that wrote to the
+    # performance's stream, or another run's, would record something too.
+    before = git_service(repo).recorder.max_notification_id()
+    assert before is not None
     handler, request = HANDLERS[command]
     data: dict[str, Any] = {"run": run if names == "run" else perf}
     if command == "reject":
@@ -254,4 +257,4 @@ def test_every_settling_command_naming_a_forked_run_is_refused_and_records_nothi
         settle(Harness(repo), handler, request.from_data(data))
     assert refused.value.code == "performance.split"
     assert "settling event" not in f"{refused.value.problem} {refused.value.fix}"
-    assert len(git_service(repo).history(UUID(run))) == before
+    assert git_service(repo).recorder.max_notification_id() == before
