@@ -34,7 +34,7 @@ event store ([contributing/event-store.md](event-store.md)). The runner contract
 
 ### Run events
 
-A run is its own stream, keyed by its run id. A tool's run (a flow's `wait` step, say) starts naming its tool and inputs instead of an actor, runner, stage and workspace, has no runner events, and ends with its tool's output. Its events, in order:
+A run is its own stream, keyed by its run id. A tool's run (a flow's `wait` step, say) starts naming its tool and inputs instead of an actor, runner, stage and workspace, has no runner events, and ends with its tool's output, or `could-not-start` with an error and no output when a [reference](../docs/stagecraft/build-a-flow.md#inputs-and-references) resolved to a value its tool input refuses. Its events, in order:
 
 | Event | When | Actor and via |
 |---|---|---|
@@ -63,7 +63,7 @@ run: an actor's performance has one, and a [flow](../docs/the-company/flows.md)'
 
 | Event | When | Actor and via |
 |---|---|---|
-| `Performance.Started` | In the same batch as its first run's start, so neither is recorded without the other. It holds what was performed (`{kind: actor or flow, name}`), its steps (each step's actor, and its approvers with where they came from for a worktree run), the direction's reference and the config version | You, through `cli` |
+| `Performance.Started` | In the same batch as its first run's start, so neither is recorded without the other. It holds what was performed (`{kind: actor or flow, name}`), its inputs as typed values (`{}` when it has none), its steps (each step's actor, and its approvers with where they came from for a worktree run), the direction's reference and the config version | You, through `cli` |
 | `Performance.Ended` | Once nothing more will happen in it, in the same batch as what settled it: the run's end (`completed`, `failed` or `cancelled`; `failed` too for a run that succeeded but whose changes couldn't be captured) when no gate follows, troupe's acceptance at the gate (`completed`), or a person's approve (`completed`) or reject (`rejected`). A person's accept (`completed`) or discard (`rejected`) ends a performance its perform left open. A performance whose work waits at a gate has none. A second end is refused (`performance.out-of-sequence`) | Whoever recorded the event it's batched with (you for the run's end), with no approval |
 
 Every event in a performance's or a run's stream names the performance in its lineage, and no other event does: the
