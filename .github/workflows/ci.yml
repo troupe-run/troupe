@@ -138,15 +138,12 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.scope != 'none' }}
     runs-on: ${{ matrix.os }}
-    # 30 minutes (owner, 2026-12-03): after troupe#587 moved tests to the cheapest layer that checks
-    # their claim, the slowest leg (Windows, Python 3.14) took 26.5 minutes, its tests 24.8; it
-    # had reached 42-44 against a raised 45. A leg that passes but is cancelled here was re-run,
-    # not raised.
-    # Windows 45 minutes (owner, 2026-12-06), replacing that for Windows: on one runner image,
-    # Windows pytest's wall clock ranged 978 to 1,740+ s with the runner's speed, so a passing job
-    # took 31-33 minutes on the slowest runners and was cancelled (#684). Linux and macOS stay at 30,
-    # so a hang there still fails as soon. The speed-up is troupe#683.
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 45 || 30 }}
+    # 30 minutes for every leg. Windows had 45 (#684) while it ran the whole suite in one job: its
+    # 4 workers are saturated, so its time followed the runner's speed, 19-32 minutes. Split into
+    # two shards per Python (#683), its jobs took 11.5-16.6 minutes on #691's ready run, about 19
+    # on the slowest runner seen, which leaves about 40% headroom. Linux and macOS took 8-21. A leg
+    # that passes but is cancelled here is re-run, not raised.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
