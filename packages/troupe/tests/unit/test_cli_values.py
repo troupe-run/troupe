@@ -1,5 +1,5 @@
-"""A value the CLI can't type is refused without repeating any of it (spec: config, "A refused
-config value is repeated nowhere"; config-set-json-redacts design D1, D2).
+"""A value the CLI can't type is refused without repeating any of it (spec: config-commands, "A
+refused config value is repeated nowhere"; config-set-json-redacts design D1, D2).
 
 Each kind ``value_of`` reads is given generated text holding a canary that the kind refuses, and the
 error's problem, fix and details must hold none of the canary.

@@ -1,7 +1,7 @@
 """A config value refused for its shape is repeated nowhere: not by config set, unset or get, in
-standard output, standard error or the client message (spec: config, "A refused config value is
-repeated nowhere"; effects, "A pattern that can't be meant is refused"; config-set-json-redacts,
-#374).
+standard output, standard error or the client message (spec: config-commands, "A refused config
+value is repeated nowhere"; effects, "A pattern that can't be meant is refused";
+config-set-json-redacts, #374).
 
 Each test drives troupe.cli.main and captures the error the CLI renders, which is the client
 message the core sent, or the error the CLI raised before sending anything.

@@ -60,7 +60,8 @@ class Pause:
 @dataclass(frozen=True)
 class Problem:
     """A rule across a tool step's inputs broken: the input it names, what's wrong, and the fix,
-    never repeating a value (spec: config, "A refused config value is repeated nowhere")."""
+    never repeating a value (spec: config-commands, "A refused config value is repeated
+    nowhere")."""
 
     field: str
     problem: str

@@ -182,7 +182,8 @@ def test_approvers_on_a_tool_step_are_refused_as_a_tool_step_reaches_no_gate() -
 @pytest.mark.parametrize("tool", ["API KEY sk-123", {"name": "wait"}])
 def test_a_tool_step_refusal_never_repeats_a_tool_value_that_isnt_a_name(tool: object) -> None:
     # Checked before the schema's pattern: a value not shaped like a name may be anything, a
-    # secret included, so it's left out (config, "A refused config value is repeated nowhere").
+    # secret included, so it's left out (config-commands, "A refused config value is repeated
+    # nowhere").
     found = problems(config({"tool": tool, "direction": "x"}))
     rules = " ".join(p.rule for p in found)
     assert "step 1 is a tool step with direction" in rules

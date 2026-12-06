@@ -1,6 +1,6 @@
-"""Config paths as people type and read them (spec: config, "A config path can put any key in
-brackets", "A config path is shown in the form it is typed", "A malformed config path is refused";
-config-path-dotted-keys design D1-D3).
+"""Config paths as people type and read them (spec: config-commands, "A config path can put any key
+in brackets", "A config path is shown in the form it is typed", "A malformed config path is
+refused"; config-path-dotted-keys design D1-D3).
 
 The core's requests carry a path as an array of keys. This is the one place that turns text into
 keys and keys into text, for every surface and every message: keys joined by dots, where any key
@@ -37,9 +37,9 @@ def _malformed(
     text: str, offset: int, rule: str, fix: str = FIX, *, bracket: int | None = None
 ) -> TroupeError:
     """A refusal naming the text only up to and including the character at ``offset``: in
-    ``config set``, what follows can be the value, which may hold a password (spec: config, "A
-    malformed config path is refused"; config-set-json-redacts design D6). Reading never passes an
-    ``=`` outside brackets. Inside a bracket it does, so a failure there (``bracket``, where the
+    ``config set``, what follows can be the value, which may hold a password (spec: config-commands,
+    "A malformed config path is refused"; config-set-json-redacts design D6). Reading never passes
+    an ``=`` outside brackets. Inside a bracket it does, so a failure there (``bracket``, where the
     bracket opens) shows the text only up to that ``[``: an unclosed one can hold the value."""
     read = text[: (offset if bracket is None else bracket) + 1]
     return TroupeError(

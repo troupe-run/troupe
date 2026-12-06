@@ -175,7 +175,7 @@ def test_inside_a_repositorys_git_directory_init_is_refused(repo: Repo) -> None:
 
 
 # Requirement: An audition defines working example actors and a flow
-# Requirement: An audition records one change, like any other (spec: config)
+# Requirement: An audition records one change, like any other (spec: auditions)
 
 
 def test_an_audition_records_one_change_for_both_actors_and_the_flow_with_a_command_cause(
@@ -223,7 +223,7 @@ def test_the_claude_code_audition_writes_its_files_as_config_set_would(repo: Rep
     assert all(f["action"] == "write" for f in result["files"])
 
 
-# Requirement: The Ollama audition can edit files with a small local model (spec: config;
+# Requirement: The Ollama audition can edit files with a small local model (spec: auditions;
 # local-model-runner design D13, ollama-uses-runtime design D6)
 
 
@@ -245,7 +245,7 @@ def test_the_ollama_actor_has_its_runtime_a_model_write_effects_no_expect_and_th
     assert (repo.path / ".troupe" / "actors" / "lead.md").read_text(encoding="utf-8").strip()
 
 
-# Requirement: The OpenAI audition can edit files on a small budget (spec: config;
+# Requirement: The OpenAI audition can edit files on a small budget (spec: auditions;
 # openai-style-runner design D14)
 
 
@@ -268,7 +268,7 @@ def test_the_openai_actor_names_its_runtime_and_model_with_small_limits_and_writ
     assert (repo.path / ".troupe" / "actors" / "lead.md").read_text(encoding="utf-8").strip()
 
 
-# Requirement: The Anthropic audition can edit files on a small budget (spec: config;
+# Requirement: The Anthropic audition can edit files on a small budget (spec: auditions;
 # anthropic-runner design D15)
 
 
@@ -292,7 +292,7 @@ def test_the_anthropic_actor_names_its_runtime_and_model_with_small_limits_and_w
 
 
 def test_the_mistralrs_actor_names_the_in_process_runtime_and_no_model(repo: Repo) -> None:
-    # Spec: config, "The mistralrs audition can edit files with a model on this machine", "The
+    # Spec: auditions, "The mistralrs audition can edit files with a model on this machine", "The
     # mistralrs actor's file" (in-process-runner design D10): the model is the person's own file,
     # from TROUPE_RUNTIME_MISTRALRS_MODEL, so the audition sets none.
     _init(repo.path, _env(repo), audition={"runner": "mistralrs"})
@@ -388,7 +388,7 @@ def test_a_runner_with_nothing_to_warm_adds_no_notice(
     assert not [n for n in result["notices"] if n["code"].startswith("runner.warm")]
 
 
-# Requirement: The Claude Code audition can edit files on a small budget (spec: config)
+# Requirement: The Claude Code audition can edit files on a small budget (spec: auditions)
 
 
 def test_the_claude_code_actor_has_a_small_budget_read_tools_write_effects_and_no_expect(
@@ -409,7 +409,7 @@ def test_the_claude_code_actor_has_a_small_budget_read_tools_write_effects_and_n
     assert lead["character"].strip()
 
 
-# Requirement: The scripted audition runs offline and checks its effect (spec: config)
+# Requirement: The scripted audition runs offline and checks its effect (spec: auditions)
 
 
 def test_the_scripted_actor_writes_one_file_checks_it_and_has_no_character(repo: Repo) -> None:
@@ -507,7 +507,7 @@ def test_the_openai_runner_when_it_isnt_installed_is_refused_naming_its_extra(
     assert not (repo.path / ".troupe").exists()
 
 
-# Requirement: An audition needs an identity before it makes anything (spec: config)
+# Requirement: An audition needs an identity before it makes anything (spec: auditions)
 
 
 def test_an_audition_with_no_identity_is_refused_and_makes_nothing(
@@ -650,7 +650,7 @@ def test_an_init_request_that_names_a_path_is_refused_naming_the_field(repo: Rep
     assert not (repo.path / ".troupe").exists()
 
 
-# Requirement: Every audition's actor waits for a person (spec: config; manual-gates decision 8)
+# Requirement: Every audition's actor waits for a person (spec: auditions; manual-gates decision 8)
 
 
 def test_the_auditions_actor_file_holds_its_approvers(repo: Repo) -> None:

@@ -771,7 +771,7 @@ def test_an_options_value_on_an_uninstalled_runner_is_refused_naming_the_actors_
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The CLI's value typing doesn't refuse first: core's check does, naming the actor's runner
-    path and its extra (spec: config; review of #338)."""
+    path and its extra (spec: actors; review of #338)."""
     monkeypatch.setitem(
         interim.RUNNERS, "example", replace(interim.RUNNERS["scripted"], in_extra=True)
     )

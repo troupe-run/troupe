@@ -1,5 +1,5 @@
 """How `troupe config set` types a value at a source's path, from the source schema (spec: sources;
-config, "Command-line values are typed by the schema")."""
+config-commands, "Command-line values are typed by the schema")."""
 
 import pytest
 

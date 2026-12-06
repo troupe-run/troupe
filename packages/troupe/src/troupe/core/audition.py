@@ -1,4 +1,4 @@
-"""The example actors and flow troupe init --audition defines (spec: config; init-and-audition
+"""The example actors and flow troupe init --audition defines (spec: auditions; init-and-audition
 design D6, audition-flow design D1-D4).
 
 What the example holds is decided here and nowhere else: the actors' names, for each runner troupe
@@ -251,7 +251,7 @@ def _reviewer(lead: Mapping[str, Any]) -> dict[str, Any]:
 
 AUDITION_APPROVERS = (DIRECTOR,)
 """Every audition's actor waits at a gate for whoever runs troupe, so performing it alone still
-asks (decision 8; spec: config, "Every audition's actor waits for a person")."""
+asks (decision 8; spec: auditions, "Every audition's actor waits for a person")."""
 
 LEAD_STEP_APPROVERS = (TROUPE, DIRECTOR)
 """The flow's first step lets troupe pass lead's work on when it applies, so the flow runs it

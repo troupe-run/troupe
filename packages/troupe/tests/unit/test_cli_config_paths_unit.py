@@ -1,5 +1,5 @@
 """A config change entry or conflict at a key that holds a dot is shown with that key in brackets,
-the form it is typed in (spec: config, "A config path is shown in the form it is typed";
+the form it is typed in (spec: config-commands, "A config path is shown in the form it is typed";
 config-path-dotted-keys design D3, D4).
 
 Its tests that start a process, open a socket or use a git theatre are in

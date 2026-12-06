@@ -878,8 +878,8 @@ def test_a_credentials_value_is_refused_saying_it_holds_only_env() -> None:
     _refused({"runtimes": {"openai": {"credential": {"value": "sk-x"}}}})
 
 
-# A rule refused for its shape never repeats the value (spec: config, "A refused config value is
-# repeated nowhere"; config-set-json-redacts design D4).
+# A rule refused for its shape never repeats the value (spec: config-commands, "A refused config
+# value is repeated nowhere"; config-set-json-redacts design D4).
 LONG_CANARY = CANARY * 4
 """Long enough to break any length rule, and a string the canary is a part of."""
 

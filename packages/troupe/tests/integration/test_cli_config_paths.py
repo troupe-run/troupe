@@ -1,7 +1,7 @@
 """Config paths on the command line: brackets for a key that holds a dot, read the same way by
-every config command and shown in the form they're typed (spec: config, "Every config command reads
-a path the same way", "A config path is shown in the form it is typed", "A malformed config path is
-refused"; config-path-dotted-keys design D3, D4).
+every config command and shown in the form they're typed (spec: config-commands, "Every config
+command reads a path the same way", "A config path is shown in the form it is typed", "A malformed
+config path is refused"; config-path-dotted-keys design D3, D4).
 
 No config key can hold a dot until model prices exist (#292): actor and runtime names can't. So a
 dotted key reaches the core here as a name it refuses, and the error's ``details.path`` shows what

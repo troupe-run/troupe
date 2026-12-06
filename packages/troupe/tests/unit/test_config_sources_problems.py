@@ -1,6 +1,6 @@
 """The rules a source in config is checked by: each refusal's exact words, path and fix (spec:
-sources, "A source troupe doesn't know is refused"; config, "A refused config value is repeated
-nowhere"; signal-sources design D7)."""
+sources, "A source troupe doesn't know is refused"; config-commands, "A refused config value is
+repeated nowhere"; signal-sources design D7)."""
 
 import pytest
 
