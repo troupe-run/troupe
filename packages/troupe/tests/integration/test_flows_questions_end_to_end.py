@@ -141,6 +141,8 @@ def test_a_recommendation_that_no_longer_fits_makes_perform_exit_1(repo: Repo) -
     assert performed.returncode == 1, performed.stderr
     assert "recommendation" in performed.stderr
     assert today not in performed.stderr
+    assert "troupe: step 1/1 ask failed: performance " in performed.stderr
+    assert "unexpected error" not in performed.stderr
 
 
 # Requirement: Troupe answer records an answer checked against its type
