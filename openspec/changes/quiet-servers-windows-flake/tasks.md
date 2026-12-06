@@ -17,7 +17,7 @@
 
 - [x] 3.1 Run the file's reset tests under `scripts/flake_hunt.py` (load agreed with the orchestrator), and record the
   result in the PR.
-- [ ] 3.2 Full `uv run scripts/check.py` in a slot agreed with the orchestrator, with the log saved to a scratch file.
+- [x] 3.2 Full `uv run scripts/check.py` in a slot agreed with the orchestrator, with the log saved to a scratch file.
 
 ## Workflow follow-up
 

@@ -93,10 +93,12 @@ import threading
 from serving import READ_WITHIN, BaseHTTPRequestHandler, serving
 
 reset = threading.Event()
+handlers = []
 
 
 class Reading(BaseHTTPRequestHandler):
     def handle(self):
+        handlers.append(threading.current_thread())
         # Wherever the reset lands: in the body's read, or, on Windows, where a reset discards
         # what the server hadn't read yet, in the request line's.
         try:
@@ -121,6 +123,11 @@ def test_a_client_resets():
         client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
         client.close()
         assert reset.wait(READ_WITHIN), "the handler never saw the reset"
+        # socketserver calls handle_error on the handler's thread after handle() re-raises. The
+        # thread is a daemon, which the run's exit would stop mid-traceback (#680): wait for it.
+        [handler] = handlers
+        handler.join(READ_WITHIN)
+        assert not handler.is_alive(), "the handler never finished handling the reset"
 """
 
 
@@ -134,11 +141,37 @@ def test_a_client_resetting_its_connection_passes_with_nothing_printed(
     assert "Traceback" not in output(result)
 
 
+SLOW_TRACEBACK = """
+import time
+import traceback
+
+_print_exc = traceback.print_exc
+
+
+def _slow_print_exc(*args, **kwargs):
+    # As on a slow runner (#680): socketserver has printed its header, and the traceback comes
+    # later.
+    time.sleep(SLOW_BY)
+    _print_exc(*args, **kwargs)
+
+
+traceback.print_exc = _slow_print_exc
+"""
+
+SLOW_BY = 1.0
+"""How late socketserver's traceback comes: far longer than the child takes to exit after its
+test."""
+
+
+@pytest.mark.parametrize("slow", [False, True], ids=["as it comes", "traceback slowed"])
 def test_without_the_plugin_the_same_reset_prints_socketservers_traceback(
-    project: pytest.Pytester,
+    project: pytest.Pytester, slow: bool
 ) -> None:
-    """The reset example really reaches handle_error: without the plugin, the default prints."""
+    """The reset example really reaches handle_error: without the plugin, the default prints, all of
+    it, even when the traceback takes a while to print (#680)."""
     write(project, RESET)
+    if slow:
+        write(project, f"SLOW_BY = {SLOW_BY}\n{SLOW_TRACEBACK}", name="conftest.py")
     result = project.runpytest_subprocess("-s", "-p", "no:quiet_servers_pytest")
     result.assert_outcomes(passed=1)
     assert DEFAULTS_MESSAGE in output(result)
