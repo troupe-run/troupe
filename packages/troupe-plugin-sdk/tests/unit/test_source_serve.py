@@ -233,3 +233,162 @@ def test_a_notification_is_an_invalid_request() -> None:
 def test_a_source_must_name_each_transition_once(transitions: tuple[s.Transition, ...]) -> None:
     with pytest.raises(ValueError, match="at least one transition, each once"):
         _serve([], transitions=transitions)
+
+
+def _error(answer: dict[str, Any]) -> tuple[str, str]:
+    data = answer["error"]["data"]
+    return data["problem"], data["fix"]
+
+
+def test_a_source_that_names_no_transition_is_refused_with_the_exact_message() -> None:
+    with pytest.raises(ValueError, match=r"\Aa source names at least one transition, each once\Z"):
+        _serve([], transitions=())
+
+
+def test_a_blank_line_is_skipped_and_the_lines_after_it_are_answered() -> None:
+    answers = _serve([b"", b"   ", _initialize()])
+    assert len(answers) == 1
+    assert "result" in answers[0]
+
+
+def test_an_answer_is_written_as_utf8_not_escaped() -> None:
+    error = s.SourceError(s.SUBJECT_NOT_FOUND, "Pull request 12 isn't in “o/r”.", "Check it.")
+    lines = [_initialize(), _check(2)]
+    stdin = io.BytesIO(b"".join(json.dumps(line).encode() + b"\n" for line in lines))
+    stdout = io.BytesIO()
+    s.serve(SOURCE, s.TRANSITIONS, Recorder(error), stdin=stdin, stdout=stdout, environ={})
+    last = stdout.getvalue().splitlines()[1]
+    assert "Pull request 12 isn't in “o/r”.".encode() in last
+    assert b"\\u" not in last
+
+
+def test_a_parse_error_names_the_fix_and_the_loop_goes_on() -> None:
+    answers = _serve([b"{not json", _initialize()])
+    assert _error(answers[0])[1] == "Send one JSON-RPC 2.0 request per line."
+    assert len(answers) == 2
+    assert "result" in answers[1]
+
+
+INVALID_REQUEST_PROBLEM = (
+    "The message isn't a JSON-RPC 2.0 request with an id, a method and params."
+)
+INVALID_REQUEST_FIX = "Send a request: jsonrpc 2.0, an id, a method and its params."
+
+
+@pytest.mark.parametrize(
+    ("line", "id_"),
+    [
+        (b"[1]", None),
+        ({**_initialize(), "jsonrpc": "1.0"}, 1),
+        ({**_initialize(), "extra": True}, 1),
+        ({**_initialize(), "id": None}, None),
+        ({**_initialize(), "id": True}, None),
+        ({**_initialize(), "id": 1.5}, None),
+        ({**_initialize(), "method": 5}, 1),
+    ],
+    ids=[
+        "array",
+        "jsonrpc-1.0",
+        "extra-field",
+        "null-id",
+        "boolean-id",
+        "float-id",
+        "number-method",
+    ],
+)
+def test_a_message_that_isnt_a_request_is_an_invalid_request_with_the_exact_text(
+    line: object, id_: int | None
+) -> None:
+    [answer] = _serve([line])
+    assert _code(answer) == s.INVALID_REQUEST
+    assert answer["id"] == id_
+    assert _error(answer) == (INVALID_REQUEST_PROBLEM, INVALID_REQUEST_FIX)
+
+
+def test_an_unknown_method_names_every_method_in_its_fix() -> None:
+    [answer] = _serve([{"jsonrpc": "2.0", "id": 2, "method": "source/watch", "params": {}}])
+    assert _error(answer)[1] == "Send one of: initialize, source/check, shutdown."
+
+
+@pytest.mark.parametrize(
+    ("before", "line", "method"),
+    [
+        ([], {**_initialize(), "params": {}}, "initialize"),
+        ([_initialize()], {**SHUTDOWN, "params": {"now": True}}, "shutdown"),
+        ([_initialize()], _check(2, "approved"), "source/check"),
+    ],
+)
+def test_invalid_params_name_the_method(
+    before: list[object], line: dict[str, Any], method: str
+) -> None:
+    answer = _serve([*before, line])[-1]
+    assert _code(answer) == s.INVALID_PARAMS
+    problem, fix = _error(answer)
+    assert problem.startswith(f"The params of {method} aren't the contract's: ")
+    assert fix == f"Send {method} with the params protocol/schemas/source/ defines."
+
+
+def test_a_check_before_the_handshake_names_the_fix() -> None:
+    [answer] = _serve([_check(1)])
+    assert _error(answer) == (
+        "source/check came before initialize.",
+        "Send initialize first, and wait for its answer.",
+    )
+
+
+def test_a_check_doesnt_end_the_loop() -> None:
+    answers = _serve([_initialize(), _check(2), _check(3)])
+    assert [answer["id"] for answer in answers] == [1, 2, 3]
+    assert answers[2]["result"]["outcome"] == "not-yet"
+
+
+def test_a_second_handshake_names_the_fix() -> None:
+    answers = _serve([_initialize(), _initialize(2)])
+    assert _error(answers[1]) == (
+        "The test-source source already answered initialize; that handshake stands.",
+        "Send initialize once, as the first message to each source process.",
+    )
+
+
+def test_no_version_in_common_offers_every_version_the_source_speaks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(s, "PROTOCOL_VERSIONS", (0, 1))
+    [answer] = _serve([_initialize(versions=[7])])
+    assert _error(answer) == (
+        "The test-source source speaks none of the offered protocol versions.",
+        "Offer one of: 0, 1.",
+    )
+
+
+@pytest.mark.parametrize(
+    ("credential", "environ", "problem"),
+    [
+        (
+            True,
+            {},
+            "initialize says there's a credential, but TROUPE_SOURCE_CREDENTIAL is not set.",
+        ),
+        (
+            False,
+            {s.CREDENTIAL_VARIABLE: "token-value-1"},
+            "initialize says there's no credential, but TROUPE_SOURCE_CREDENTIAL is set.",
+        ),
+    ],
+)
+def test_a_handshake_that_disagrees_with_the_environment_says_how(
+    credential: bool, environ: dict[str, str], problem: str
+) -> None:
+    [answer] = _serve([_initialize(credential=credential)], environ=environ)
+    assert _error(answer) == (
+        problem,
+        "Set TROUPE_SOURCE_CREDENTIAL exactly when the connection's credential is true.",
+    )
+
+
+def test_a_transition_the_source_doesnt_emit_names_each_one_it_does_in_the_fix() -> None:
+    answers = _serve([_initialize(), _check(2, "ready")], transitions=("merged", "closed"))
+    assert _error(answers[1]) == (
+        "The test-source source doesn't emit 'ready'.",
+        "Ask about one of: merged, closed.",
+    )

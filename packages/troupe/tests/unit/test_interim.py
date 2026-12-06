@@ -199,3 +199,23 @@ def test_a_base_runner_that_isnt_installed_is_refused_with_no_extra() -> None:
 def test_an_installed_runner_is_found_without_importing_it() -> None:
     entry = interim.installed_runner("scripted")
     assert entry is RUNNERS["scripted"]
+
+
+def test_an_unknown_source_is_refused_listing_every_known_source_in_its_exact_words(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A second known source, so the list's separator shows.
+    monkeypatch.setitem(
+        interim.SOURCES, "gitea", interim.SourcePlugin(command=("gitea",), package="gitea")
+    )
+    with pytest.raises(TroupeError) as caught:
+        interim.source("gitlab")
+    assert caught.value.code == "source.unknown"
+    assert caught.value.problem == (
+        "troupe doesn't know a source named 'gitlab' (it knows: gitea, github)."
+    )
+    assert caught.value.fix == (
+        "Use one of: gitea, github. Until plugins are named in config (#38), these are the only "
+        "sources troupe can start."
+    )
+    assert caught.value.details == {"source": "gitlab", "known": ["gitea", "github"]}
