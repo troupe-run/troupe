@@ -39,7 +39,7 @@
 - [x] 4.1 After the PR is marked ready, read each Windows shard job's time, pytest wall clock and `kinds:` sums from the
   ready run (and the merge-queue run when it runs), and post them on #683 next to the 28-leg baseline. Verify: each
   shard's summed time is within 15% of half the leg's, or the imbalance is raised with the owner.
-- [ ] 4.2 If no shard job took more than 22 minutes, set `timeout-minutes: 30` for every leg, and update its comment,
+- [x] 4.2 If no shard job took more than 22 minutes, set `timeout-minutes: 30` for every leg, and update its comment,
   `pyproject.toml`'s stall-limit comment and `STALL_LIMIT_CEILING`'s docstring in
   `scripts/tests/unit/test_check_parallel_unit.py`. Otherwise keep 45 and ask the owner. Verify:
   `test_ci_workflow.py` and `test_check_parallel_unit.py` pass, and the next CI run's legs run with a 30-minute
