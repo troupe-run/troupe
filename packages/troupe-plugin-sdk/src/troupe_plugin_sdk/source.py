@@ -321,7 +321,8 @@ def serve(
         if not line.strip():
             continue
         answer, done = _answer(session, line)
-        stdout.write(json.dumps(answer, ensure_ascii=False).encode() + b"\n")
+        # ensure_ascii=None is falsy too, so it writes the same bytes as False.
+        stdout.write(json.dumps(answer, ensure_ascii=False).encode() + b"\n")  # pragma: no mutate
         stdout.flush()
         if done:
             return
@@ -421,7 +422,7 @@ def _initialize(session: _Session, params: InitializeParams) -> InitializeResult
             f"Offer one of: {', '.join(map(str, PROTOCOL_VERSIONS))}.",
             {"supportedVersions": list(PROTOCOL_VERSIONS)},
         )
-    value = session.environ.get(CREDENTIAL_VARIABLE, "")
+    value = session.environ.get(CREDENTIAL_VARIABLE)
     if params.connection.credential != bool(value):
         said = "a" if params.connection.credential else "no"
         found = "set" if value else "not set"

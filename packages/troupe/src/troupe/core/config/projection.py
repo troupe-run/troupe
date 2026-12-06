@@ -228,7 +228,8 @@ def render(config: Mapping[str, Any]) -> dict[str, bytes]:
     for name, flow in sorted(flows.items() if isinstance(flows, Mapping) else []):
         if isinstance(flow, Mapping):
             files[flow_file(name)] = render_flow(flow)
-    sources = config.get(SOURCES, {})
+    # Like flows and actors: a missing key gives None, which isn't a Mapping, so reads as empty too.
+    sources = config.get(SOURCES, {})  # pragma: no mutate
     for name, source in sorted(sources.items() if isinstance(sources, Mapping) else []):
         if isinstance(source, Mapping):
             files[source_file(name)] = render_source(source)
