@@ -22,7 +22,8 @@ class ExitCode(IntEnum):
     WAITING = 4
     """The performance waits: `troupe perform`'s run succeeded and its work waits at its gate for a
     role's answer (see it with `troupe diff`, then `troupe approve` or `troupe reject` it), or a
-    flow paused at a tool step such as `wait` (carry it on with `troupe resume`). Its changes
+    flow paused at a tool step: a `wait` (carry it on with `troupe resume`) or an `ask` (answer
+    it with `troupe answer`). Its changes
     aren't in your files yet, so a script that goes on only once the work is kept can tell."""
     CANCELLED = 130
     """You cancelled the command with Ctrl-C, and it stopped cleanly: `troupe perform` records the
