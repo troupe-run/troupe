@@ -31,12 +31,12 @@
   now. Update the comments. Verify: `test_ci_workflow.py` passes after updating `INSTALL_CONDITION`, the coverage-leg
   test and the broken-copy cases, and a new test shows that each OS and Python has either one unsharded leg or exactly
   shards `1/N` to `N/N`, that only Windows is sharded, and that a broken copy missing `2/2` is named.
-- [ ] 3.2 Run the full `scripts/check.py` locally through the slot, commit and open the draft PR. Verify: the check
+- [x] 3.2 Run the full `scripts/check.py` locally through the slot, commit and open the draft PR. Verify: the check
   passes and the commit lands.
 
 ## 4. Measure, then lower the Windows limit (D1, D6)
 
-- [ ] 4.1 After the PR is marked ready, read each Windows shard job's time, pytest wall clock and `kinds:` sums from the
+- [x] 4.1 After the PR is marked ready, read each Windows shard job's time, pytest wall clock and `kinds:` sums from the
   ready run (and the merge-queue run when it runs), and post them on #683 next to the 28-leg baseline. Verify: each
   shard's summed time is within 15% of half the leg's, or the imbalance is raised with the owner.
 - [ ] 4.2 If no shard job took more than 22 minutes, set `timeout-minutes: 30` for every leg, and update its comment,

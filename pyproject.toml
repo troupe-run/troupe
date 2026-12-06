@@ -285,10 +285,10 @@ addopts = [
 xfail_strict = true
 # A single test running this long has every thread's stack written to the output, so a stuck test
 # names itself instead of only timing out the CI job (#187; windows-ci-hang design D1). The dump
-# changes no outcome. 300 s is well above the slowest test (87 s on Windows) and leaves room before
-# the job's 45-minute timeout after a Windows leg's tests of about 29 minutes (#504, #505; raised
-# from 30 when flows, troupe#124, took them there; troupe#587 is for bringing them back down). The
-# flake hunt's rounds read it too unless given --stall.
+# changes no outcome. 300 s is well above the slowest test (110 s on Windows) and leaves room before
+# the job's 30-minute timeout after a Windows shard's tests of up to about 16 minutes (#504, #505;
+# troupe#683 split the Windows legs into shards). The flake hunt's rounds read it too unless given
+# --stall.
 faulthandler_timeout = 300
 
 [tool.importlinter]
