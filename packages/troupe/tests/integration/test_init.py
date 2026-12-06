@@ -1,4 +1,4 @@
-"""troupe init, and troupe init --audition, in the core (spec: cli, config, client-protocol;
+"""troupe init, and troupe init --audition, in the core (spec: cli, auditions, client-protocol;
 init-and-audition design D1, D2, D6, D8).
 
 Its tests that stay in their own process are in unit/test_init_unit.py."""

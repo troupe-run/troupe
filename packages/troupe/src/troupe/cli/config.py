@@ -1,6 +1,6 @@
 """config set, config unset, config mv, config get, config drop, config keep and sync on the
-command line (spec: cli, config, config-hand-edits, config-renames; config-model design D10;
-abandoned-edits design D8; config-mv design D5).
+command line (spec: cli, config, config-commands, config-hand-edits, config-renames; config-model
+design D10; abandoned-edits design D8; config-mv design D5).
 
 Each builds its request as data and calls the core through the client protocol's dispatcher, then
 renders the result: what changed on standard output, notices on standard error. Typing a value by
