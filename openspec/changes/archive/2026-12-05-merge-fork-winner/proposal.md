@@ -46,8 +46,9 @@ None.
 ## Impact
 
 - `packages/troupe/src/troupe/core/runs/projections.py` (the run's ends and its `forked` changes),
-  `core/runs/queries.py` (reading ends from the store for status, logs and diff; the notice),
-  `core/runs/handling.py` and `core/runs/recording.py` (loads that refuse in troupe's words),
+  `core/runs/forks.py` (reading ends from the store, the notice, and the loads that refuse in troupe's words),
+  `core/runs/queries.py` (status, logs and diff read the ends), `core/runs/handling.py` and
+  `core/runs/recording.py` (they load through `forks`),
   `core/runs/flow.py` (refusal wording), `core/notices.py`, `core/client/messages.py`, `cli/render.py`.
 - Protocol schemas: `client/run.schema.json`, `notice.schema.json`.
 - Tests: an integration test that forks a gated run with a real git merge (written first, failing on `main`), and

@@ -22,6 +22,7 @@ from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
 from troupe.core.runs.changes import landing
+from troupe.core.runs.forks import load_run
 from troupe.core.runs.handling import record
 from troupe.core.runs.performance import Performance
 from troupe.core.runs.plan import (
@@ -33,7 +34,6 @@ from troupe.core.runs.plan import (
     _StepPlan,
     _What,
 )
-from troupe.core.runs.queries import load_run
 from troupe.core.runtimes import RunRuntime
 from troupe.core.workspaces import (
     Worktree,

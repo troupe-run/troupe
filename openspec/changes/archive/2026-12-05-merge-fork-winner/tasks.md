@@ -26,8 +26,8 @@
 - [x] 3.1 `core/runs/projections.py`: a `RunView` with ends reads `changes()` as `forked` with `ends` (design D1).
   Verify: a unit test gives a folded run two agreeing ends and checks it reads `forked`, in the protocol's shape
   (agreeing ends can't come from a real merge of the same decision, which is one event).
-- [x] 3.2 `core/runs/queries.py`: read each forked run stream's ends from its heads (design D2), attached in
-  `read_runs` and logs' single-run read. Verify: 1.1's status and logs assertions pass.
+- [x] 3.2 `core/runs/forks.py`: read each forked run stream's ends from its heads (design D2), attached in
+  `queries.read_runs` and logs' single-run read. Verify: 1.1's status and logs assertions pass.
 - [x] 3.3 Status's `run.forked` notice (design D3), with the performance's fix. Verify: 1.1's notice assertion passes,
   and a unit test checks its problem names every end.
 - [x] 3.4 `cli/render.py`: a forked run's changes line says it forked and lists each end with its branch. Verify: a

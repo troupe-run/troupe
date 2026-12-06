@@ -15,7 +15,7 @@ from flowstates import COMMANDS, Built, F, S, T, built, not_home, split
 from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
 from troupe.core.events.decider import Emit
-from troupe.core.runs import handling, queries
+from troupe.core.runs import forks, handling
 
 THREE_FIRST_WAITS: list[object] = [3, T, F, F, S, "work", F]
 """writer, a person first, waits at step 1; reviewer and tester after it."""
@@ -189,7 +189,7 @@ def test_recording_on_a_forked_run_refuses_in_troupes_words_naming_the_run(
     assert step_1 in caught.value.problem
     assert "settling event" not in f"{caught.value.problem} {caught.value.fix}"
     with pytest.raises(TroupeError) as loaded:
-        queries.load_run(store, step_1)
+        forks.load_run(store, step_1)
     assert loaded.value.fix == caught.value.fix
 
 
@@ -228,7 +228,7 @@ def test_a_forked_runs_notice_without_its_performance_says_nothing_more_can_be_d
 ) -> None:
     state = _forked_step_1(tmp_path)
     [run] = [r for r in state.status().runs if r.run_id == state.runs()[0]]
-    notice = queries.forked_notice(run, None)
+    notice = forks.forked_notice(run, None)
     assert (
         notice.fix == "Nothing more can be done with it: your files hold whatever your merge kept."
     )
