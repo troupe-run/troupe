@@ -20,11 +20,18 @@ its output as recorded values.
 ## ADDED Requirements
 
 ### Requirement: Question and answer are protocol calls
-`question` SHALL be a client protocol query: its request names the performance or one of its runs, and its result
-carries the open question as recorded, the performance, the run, the step and its number of steps, and when it was
-asked. `answer` SHALL be a client protocol call: its request names the performance or one of its runs, exactly one of
-a `value`, `choices`, `other` or `recommended`, a required `reason` and `rehearse`, and its result carries the
-carried-on performance as perform's result does. It SHALL send perform's updates while it runs.
+`question` SHALL be a client protocol query and `answer` a client protocol call, each request naming the performance
+or one of its runs. `question`'s result SHALL carry the open question as recorded, the performance, the run, the step
+and its number of steps, and when it was asked.
+
+#### Scenario: Question's messages
+- **WHEN** a surface sends a question request naming a performance that asks a yes-no question
+- **THEN** its result validates against the question result schema, holding the question as recorded
+
+### Requirement: An answer request gives one form and a reason
+An `answer` request SHALL hold exactly one of a `value`, `choices`, `other` or `recommended`, a required `reason`, and
+`rehearse`. Its result SHALL carry the carried-on performance as perform's result does, and the core SHALL send
+perform's updates while it runs.
 
 #### Scenario: Answer's messages
 - **WHEN** a surface sends an answer request naming a performance that asks a yes-no question, with the value `yes`

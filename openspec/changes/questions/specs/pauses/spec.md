@@ -12,17 +12,24 @@ The run SHALL have no end while it's paused.
 - **WHEN** a flow's step 2 is `wait` for 10m, and it starts at 14:22 in Sydney
 - **THEN** step 2's run records a pause whose cue is a time due at `2026-12-05T14:32:00+11:00`, and no end
 
+#### Scenario: A wait-until recorded
+- **WHEN** a flow's step 2 is `wait-until` `09:00`, and it starts at 10:00 on 6 December in Sydney
+- **THEN** step 2's run records a pause whose cue is a time due at `2026-12-07T09:00:00+11:00`, and no end
+
+#### Scenario: Resumed on a machine in another zone
+- **WHEN** that pause is resumed on a machine in Europe/London at 22:00 on 6 December, London time
+- **THEN** it's due, since `2026-12-07T09:00:00+11:00` is 22:00 on 6 December in London, and the flow carries on
+
 #### Scenario: A question recorded
 - **WHEN** a flow's step 1 is `ask` with the headline "Ship it?"
 - **THEN** step 1's run records a pause whose cue is an answer holding that question, and no end
 
 ### Requirement: Resume is decided by the flow's decider
 Resume SHALL be decided from the performance's recorded events, as the flow's other commands are. Resuming a
-performance that isn't paused on a time SHALL be refused: with `performance.asking` when it asks a question, its fix
-naming `troupe question <performance>` and `troupe answer <performance>`, and otherwise with
-`performance.not-paused`, whose fix names only commands its state allows. While a performance is paused on a time,
-approve, reject and accept SHALL be refused, their fix naming `troupe resume` and `troupe discard`, and diff SHALL show
-the work so far.
+performance that isn't paused on a time SHALL be refused: one that asks a question as the questions spec says, and
+otherwise with `performance.not-paused`, whose fix names only commands its state allows. While a performance is paused
+on a time, approve, reject and accept SHALL be refused, their fix naming `troupe resume` and `troupe discard`, and diff
+SHALL show the work so far.
 
 #### Scenario: Resuming a flow waiting at a gate
 - **WHEN** a flow waits at step 1's gate for director, and a person runs `troupe resume <performance>`
