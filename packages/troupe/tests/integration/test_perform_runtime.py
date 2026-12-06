@@ -1,5 +1,5 @@
 """perform on a runtime: resolving it, recording it, handing it over and masking its credential
-(spec: runs, runtimes, runner-protocol; runtimes design D5, D6, D8).
+(spec: runs, run-runtime, runtimes, runner-protocol; runtimes design D5, D6, D8).
 
 Its tests that stay in their own process are in unit/test_perform_runtime_unit.py."""
 

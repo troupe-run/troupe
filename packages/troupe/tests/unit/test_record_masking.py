@@ -1,5 +1,5 @@
-"""Masking a transcript record that is JSON keeps it valid JSON (#438; spec: runs, "troupe masks
-the credential in everything it keeps from a run"; transcript-masking design D1 to D5).
+"""Masking a transcript record that is JSON keeps it valid JSON (#438; spec: run-runtime, "troupe
+masks the credential in everything it keeps from a run"; transcript-masking design D1 to D5).
 
 The property tests build a credential of visible ASCII, weighted toward the letters that end a JSON
 escape and JSON's own syntax, and a record in one of the shapes runners send (JSON text, a ``data:``

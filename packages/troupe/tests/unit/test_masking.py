@@ -1,5 +1,5 @@
-"""Masking a run's credential (spec: runs, "troupe masks the credential in everything it keeps from
-a run"; runtimes design D6)."""
+"""Masking a run's credential (spec: run-runtime, "troupe masks the credential in everything it
+keeps from a run"; runtimes design D6)."""
 
 import json
 

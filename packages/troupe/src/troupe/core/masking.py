@@ -1,5 +1,5 @@
-"""Masking a run's credential in everything troupe keeps from it (spec: runs, "troupe masks the
-credential in everything it keeps from a run"; runtimes design D6).
+"""Masking a run's credential in everything troupe keeps from it (spec: run-runtime, "troupe
+masks the credential in everything it keeps from a run"; runtimes design D6).
 
 The runner contract says a runner never sends its credential back. troupe doesn't rely on that:
 the run host masks the value in each run event, transcript record and byte of standard error
