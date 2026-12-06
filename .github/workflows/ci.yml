@@ -129,8 +129,9 @@ jobs:
 
   check-legs:
     # troupe supports Linux, macOS and Windows from the first commit (decision #17). Not required
-    # themselves: `check` below reports for them.
-    name: check (${{ matrix.os }}, Python ${{ matrix.python }})
+    # themselves: `check` below reports for them. A Windows leg is two jobs, each running every gate
+    # and one shard of the tests, so its name says which (spec: quality-check; windows-legs design D5).
+    name: check (${{ matrix.os }}, Python ${{ matrix.python }}${{ matrix.shard && format(', shard {0}', matrix.shard) || '' }})
     # Skipped only when `changes` succeeded and answered none: only skipped paths changed, a draft,
     # or a push to main the merge queue passed. With no answer (a merge group, or a failed
     # `changes`) the legs run the full check.
@@ -151,6 +152,17 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python: ["3.14", "3.15"]
+        # Windows' 4 workers are saturated, so its tests were the slowest leg by far: 19-32 minutes for
+        # the whole suite (#683). Each Windows Python runs shards 1/2 and 2/2, chosen by a hash of each
+        # test's node id; Linux and macOS run unsharded (""). scripts/tests/unit/test_ci_workflow.py
+        # fails if an OS and Python's shards don't run 1/N to N/N, which would drop tests silently.
+        shard: ["", "1/2", "2/2"]
+        exclude:
+          - { os: windows-latest, shard: "" }
+          - { os: ubuntu-latest, shard: "1/2" }
+          - { os: ubuntu-latest, shard: "2/2" }
+          - { os: macos-latest, shard: "1/2" }
+          - { os: macos-latest, shard: "2/2" }
         include:
           # The coverage leg: coverage and the dependency audit run here and nowhere else
           # (troupe-run/infrastructure spec: quality-gates; quality-gates design D3).
@@ -192,12 +204,14 @@ jobs:
         if: runner.os == 'Windows'
         env:
           CHECK_ARGS: ${{ needs.changes.outputs['check-args'] }}
+          SHARD: ${{ matrix.shard }}
           EVENT: ${{ github.event_name }}
           MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
           BEFORE: ${{ github.event.before }}
         # PowerShell doesn't split on spaces: split the words, and pass none for the full check.
         run: |
           $checkArgs = if ($env:CHECK_ARGS) { -split $env:CHECK_ARGS } else { @() }
+          if ($env:SHARD) { $checkArgs += @('--shard', $env:SHARD) }
           $base = switch ($env:EVENT) {
             'pull_request' { git rev-parse 'HEAD^1' }
             'merge_group' { $env:MERGE_GROUP_BASE }
@@ -216,10 +230,11 @@ jobs:
       # it, then installs troupe-run[all] and rehearses an audition on every runner, so each extra's
       # dependencies install here (spec: installation; install-with-uv design D5; runner-extras D9).
       # Only after a full check: what the bundle
-      # holds changes only through a pyproject.toml, which always runs the full check. No arguments
-      # need splitting, so each OS's default shell runs it.
+      # holds changes only through a pyproject.toml, which always runs the full check. A sharded leg
+      # installs on its first shard only, so each OS and Python installs once (windows-legs design D5).
+      # No arguments need splitting, so each OS's default shell runs it.
       - name: Install check (the documented install, from this commit)
-        if: ${{ needs.changes.outputs['check-args'] == '' }}
+        if: ${{ needs.changes.outputs['check-args'] == '' && (matrix.shard == '' || startsWith(matrix.shard, '1/')) }}
         run: uv run scripts/install_check.py --ref ${{ github.sha }} --python ${{ matrix.python }}
 
   check:
