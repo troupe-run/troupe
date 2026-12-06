@@ -54,7 +54,8 @@ tzlocal behind `machine_zone` on 2026-12-06 (#648 question C); #649 builds on it
 - [x] 7.1 `troupe.platform.zones.machine_zone` (TZ, refused when not an IANA name; otherwise the OS's zone through `tzlocal`),
   `troupe.core.zones` with `environment.zone-unknown` and its error schema branch, and `plan_steps` taking the
   session's clock and a lazy zone (D8). Tests: `test_machine_zone.py`; tools' "A machine whose zone can't be named is
-  refused when a step needs it" scenarios in `test_flows_wait_until.py` and the CLI end to end.
+  refused when a step needs it" scenarios in `test_flows_wait_until.py` (the provider pinned to fail) and the CLI
+  end to end in `test_flows_pause_end_to_end.py` (`TZ=AEST-10AEDT`: refused, and paused when the step names its zone).
 - [x] 7.2 The OS's zone through `tzlocal` (a new dependency, added with `uv lock` alone: one package), and the
   session's zone provider, so tests pin it. Tests: tzlocal's name is the OS's; its failures name none; this machine's
   zone is one the database knows (runs on every CI OS); a session reads its provider's zone, given its env.
