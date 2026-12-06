@@ -157,3 +157,35 @@ def test_perform_pauses_at_a_wait_until_in_the_zone_tz_names(repo: Repo) -> None
     shown = json.loads(_troupe(repo, "status", short, "--json").stdout)["performances"][0]
     # A local timestamp is read in TZ's zone: 09:00 in London on 1 January is 09:00 UTC.
     assert shown["cue"]["until"] == "2099-01-01T09:00:00+00:00"
+
+
+def _perform_with_tz(
+    repo: Repo, until: dict[str, str], tz: str
+) -> subprocess.CompletedProcess[str]:
+    made = Harness(repo)
+    flow(made, "later", [{"tool": "wait-until", "with": until}])
+    return subprocess.run(
+        [*TROUPE, "perform", "later"],
+        cwd=repo.path,
+        env={**os.environ, **ADA, **ALLOW, "TZ": tz},
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+
+
+# spec: tools, "A machine whose zone can't be named is refused when a step needs it"
+
+
+def test_perform_with_a_tz_that_isnt_a_zone_name_is_refused(repo: Repo) -> None:
+    performed = _perform_with_tz(repo, {"until": "09:00"}, "AEST-10AEDT")
+    assert performed.returncode == 1, performed.stderr
+    assert "TZ is set, but not to an IANA zone name" in performed.stderr
+    assert "set TZ to an IANA zone name" in performed.stderr
+
+
+def test_perform_with_a_bad_tz_pauses_when_the_step_names_its_zone(repo: Repo) -> None:
+    performed = _perform_with_tz(repo, {"until": "09:00", "zone": "Europe/London"}, "AEST-10AEDT")
+    assert performed.returncode == 4, performed.stderr
+    assert "troupe: step 1/1 wait-until: waiting until " in performed.stderr
