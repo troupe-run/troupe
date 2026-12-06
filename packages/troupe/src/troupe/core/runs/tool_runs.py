@@ -1,0 +1,240 @@
+"""A flow's tool step, run as a run with no runner, stage or worktree (pause-and-resume D7): its
+references resolved when it starts (step-references design D6), its start recorded, then the
+tool's end or its pause, or an end saying it couldn't start. Split from perform, which drives
+every step."""
+
+import asyncio
+import dataclasses
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any
+from uuid import UUID, uuid4
+
+from troupe.core import tools
+from troupe.core.client import messages as m
+from troupe.core.config import references
+from troupe.core.errors import TroupeError
+from troupe.core.events import Command, EventStore
+from troupe.core.files import directory_lock, replace_file
+from troupe.core.runs import gate
+from troupe.core.runs.aggregate import Run
+from troupe.core.runs.backends import PERFORM_PID_FILE, lease_dir, pid_file
+from troupe.core.runs.briefs import Earlier
+from troupe.core.runs.inputs import machine_recording
+from troupe.core.runs.performance import Performance, outcome_of
+from troupe.core.runs.plan import PerformanceStart, _ToolStepPlan
+from troupe.core.runs.projections import RunView, fold_runs
+from troupe.core.tools import running
+from troupe_plugin_sdk import values
+
+if TYPE_CHECKING:
+    from troupe.core.runs.perform import _Prepared
+
+
+async def run_tool_step(
+    prepared: _Prepared,
+    step: _ToolStepPlan,
+    performance_id: str,
+    *,
+    start: PerformanceStart | None = None,
+    given: Mapping[str, values.Value],
+    earlier: Sequence[Earlier],
+) -> RunView:
+    """Run a tool step as a run with no runner, stage or worktree (pause-and-resume D7): its
+    start (with the performance's, at step 1), then the tool: an end with its output, or a pause
+    on its cue, after which perform stops. Its lease is held while it runs and let go when it
+    returns, so a paused run's state comes from its pause; its pid file stays, as an actor's
+    run's does, so the home knows the step ran here."""
+    session, store, send = prepared.session, prepared.store, prepared.send
+    resolved, refusal = references.resolve(
+        step.tool,
+        step.references,
+        given,
+        {e.step_id: e.tool.output for e in earlier if e.step_id is not None and e.tool is not None},
+        lambda: machine_recording(session),
+    )
+    step = dataclasses.replace(step, inputs={**step.inputs, **resolved})
+    run_id = str(uuid4())
+    lease = lease_dir(session.theatre, run_id)
+    lease.mkdir(parents=True)
+    with directory_lock(lease):
+        await asyncio.to_thread(replace_file, lease / PERFORM_PID_FILE, pid_file())
+        if start is not None:
+            artifacts = prepared.backends.artifact_store(session)
+            start.direction_ref = await asyncio.to_thread(
+                artifacts.put, start.direction.encode("utf-8")
+            )
+        person = store.command(via="cli", actor=prepared.person, performance=performance_id)
+        await asyncio.to_thread(_start_tool_run, store, person, step, run_id, start)
+        if start is not None:
+            send(
+                m.PerformanceStarted(
+                    performance_id=performance_id,
+                    performed=m.Performed(kind=start.performed.kind, name=start.performed.name),
+                    steps=step.position.total,
+                )
+            )
+        send(
+            m.Started(
+                run_id=run_id,
+                performance_id=performance_id,
+                step=step.position.index,
+                steps=step.position.total,
+                tool=step.tool,
+            )
+        )
+        if refusal is not None:
+            await asyncio.to_thread(
+                _tool_not_started, store, person, run_id, performance_id, step, refusal
+            )
+            recorded = await asyncio.to_thread(store.history, UUID(run_id))
+            [refused] = fold_runs(recorded).values()
+            return refused
+        done = running.start(step.tool, step.inputs, session.clock())
+        await asyncio.to_thread(
+            _tool_outcome, store, person, run_id, performance_id, done, step.position.last
+        )
+        if isinstance(done, running.Pause):
+            send(
+                m.Paused(
+                    run_id=run_id,
+                    performance_id=performance_id,
+                    step=step.position.index,
+                    steps=step.position.total,
+                    tool=step.tool,
+                    cue=m.TimeCueData.from_data(done.cue.to_data()),
+                )
+            )
+        recorded = await asyncio.to_thread(store.history, UUID(run_id))
+    [view] = fold_runs(recorded).values()
+    return view
+
+
+def _start_tool_run(
+    store: EventStore,
+    person: Command,
+    step: _ToolStepPlan,
+    run_id: str,
+    start: PerformanceStart | None,
+) -> None:
+    """Record a tool's run's start, with the performance's when it's the first step, in one
+    batch (performances design D2)."""
+    started: list[Any] = []
+    config = list(step.config)
+    if start is not None:
+        if start.direction_ref is None:
+            raise RuntimeError("a performance's direction is stored before its start")
+        performance = Performance(
+            performance_id=start.performance_id,
+            performed=start.performed.to_data(),
+            steps=start.steps,
+            direction=start.direction_ref,
+            config=config,
+            inputs=start.inputs_data(),
+        )
+        started = list(performance.collect_events())
+    run = Run(
+        run_id=run_id,
+        config=config,
+        step=step.position.index,
+        tool={"name": step.tool, "inputs": tools.inputs_data(step.inputs)},
+    )
+    person.record([*started, *run.collect_events()], requires=config)
+
+
+def _tool_outcome(
+    store: EventStore,
+    person: Command,
+    run_id: str,
+    performance_id: str,
+    done: running.Done | running.Pause,
+    last: bool,
+) -> None:
+    """Record what the tool did: its pause, or its end, as the flow decides it (D5, D6)."""
+    loaded = store.load(UUID(run_id))
+    if not isinstance(loaded, Run):
+        raise TypeError(f"run {run_id}'s stream doesn't hold a run")
+    troupe = gate.troupe_command(store, person)
+    if isinstance(done, running.Pause):
+        loaded.pause(done.cue.to_data())
+        troupe.in_performance(performance_id).record(loaded.collect_events())
+        return
+    loaded.end_tool({"outcome": "succeeded"}, running.output_data(done.output))
+    events = list(loaded.collect_events())
+    command = troupe.in_performance(performance_id)
+    over = flow_over(store, performance_id) if last else None
+    command.record([*events, *(over or [])])
+
+
+def _tool_not_started(
+    store: EventStore,
+    person: Command,
+    run_id: str,
+    performance_id: str,
+    step: _ToolStepPlan,
+    refusal: references.Refusal,
+) -> None:
+    """End a tool's run that can't start: a reference resolved to a value its tool input refuses
+    (spec: step-references, "A resolved value is checked against the input it fills"). The run's
+    end is could-not-start, with run.reference-refused, and the flow stops as for any step that
+    doesn't succeed; its performance ends failed with it."""
+    loaded = store.load(UUID(run_id))
+    if not isinstance(loaded, Run):
+        raise TypeError(f"run {run_id}'s stream doesn't hold a run")
+    error = TroupeError(
+        "run.reference-refused",
+        problem=f"Step {step.position.index} ({step.tool})'s with.{refusal.input} is "
+        f"{_shown_reference(refusal)}, which resolved to a value that {refusal.problem}: it "
+        f"takes {refusal.valid}.",
+        fix="Change the step the reference names so its output fits, or the flow's reference.",
+        details={
+            "step": step.position.index,
+            "input": refusal.input,
+            "reference": refusal.reference_data(),
+            "problem": refusal.problem,
+            "valid": refusal.valid,
+        },
+    )
+    loaded.end_tool({"outcome": "could-not-start", "error": error.to_data()}, None)
+    troupe = gate.troupe_command(store, person).in_performance(performance_id)
+    performance = store.load(UUID(performance_id))
+    if not isinstance(performance, Performance):
+        raise TypeError(f"performance {performance_id}'s stream doesn't hold a performance")
+    performance.end(outcome_of("could-not-start"))
+    troupe.record([*loaded.collect_events(), *performance.collect_events()])
+
+
+def _shown_reference(refusal: references.Refusal) -> str:
+    return refusal.reference.shown()
+
+
+def flow_over(store: EventStore, performance_id: str) -> list[Any] | None:
+    """The performance's end, recorded with its last step's end when no landing waits: a
+    landing waits when its landing step's work was approved to be kept at the end (D13)."""
+    if pending_landing(store, performance_id) is not None:
+        return None
+    loaded = store.load(UUID(performance_id))
+    if not isinstance(loaded, Performance) or loaded.outcome is not None:
+        return None
+    loaded.end("completed")
+    return list(loaded.collect_events())
+
+
+def pending_landing(store: EventStore, performance_id: str) -> RunView | None:
+    """The run whose work waits to land at the flow's end: approved to be kept at the end, and
+    not yet landed (pause-and-resume D13)."""
+    for view in fold_runs(_performance_runs(store, performance_id)).values():
+        changes = view.changes() or {}
+        if changes.get("state") == "approved" and changes.get("atEnd") is True:
+            return view
+    return None
+
+
+def _performance_runs(store: EventStore, performance_id: str) -> list[Any]:
+    from troupe.core.runs.queries import read_runs
+
+    return [
+        recording
+        for view in read_runs(store).values()
+        if view.performance == performance_id
+        for recording in store.history(UUID(view.run_id))
+    ]

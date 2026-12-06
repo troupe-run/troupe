@@ -8,17 +8,20 @@ given index, which is how approve carries a waiting flow on.
 """
 
 import zoneinfo
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
 from troupe.core import defaults, gates
 from troupe.core.client import messages as m
+from troupe.core.config import references
 from troupe.core.config.merge import Merged
+from troupe.core.config.references import Reference, reference
 from troupe.core.config_paths import shown
 from troupe.core.errors import TroupeError
 from troupe.core.policy import PolicyCompaction, env_name
+from troupe.core.runs import inputs
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
 from troupe.core.workspaces import (
@@ -102,6 +105,12 @@ class PerformanceStart:
     """The performance's own direction, as given: a step's adds its own and the steps' before."""
     direction_ref: str | None = None
     """The direction's artifact reference, once stored; Performance.Started records it."""
+    inputs: dict[str, values.Value] = field(default_factory=dict)
+    """The performance's inputs, typed (step-references D5); Performance.Started records them."""
+
+    def inputs_data(self) -> dict[str, dict[str, object]]:
+        """The inputs as Performance.Started records them: each value's typed form."""
+        return {name: value.to_data() for name, value in self.inputs.items()}
 
 
 @dataclass(frozen=True)
@@ -212,6 +221,8 @@ class _StepPlan:
     """The step's own approvers in its flow; None when it sets none."""
     own_direction: str | None = None
     """The step's own direction in its flow; None when it sets none."""
+    step_id: str | None = None
+    """The step's id in its flow; None when it has none (spec: step-references)."""
 
     @property
     def approvers(self) -> StepApprovers | None:
@@ -223,6 +234,8 @@ class _StepPlan:
     def recorded(self) -> dict[str, Any]:
         """The step as Performance.Started records it."""
         data: dict[str, Any] = {"actor": self.what.actor}
+        if self.step_id is not None:
+            data["id"] = self.step_id
         if self.approvers is not None:
             data["approvers"] = self.approvers.to_data()
         return data
@@ -231,17 +244,26 @@ class _StepPlan:
 @dataclass(frozen=True)
 class _ToolStepPlan:
     """A tool step: its tool, its inputs as typed values, and where it is in the performance
-    (pause-and-resume D4, D7). It has no actor, runner, workspace or gate."""
+    (pause-and-resume D4, D7). It has no actor, runner, workspace or gate. An input its flow
+    fills by reference is in ``references``, resolved only when the step starts
+    (step-references D6)."""
 
     tool: str
     inputs: dict[str, values.Value]
     position: StepPosition
     config: tuple[str, ...]
     """The config version the performance runs with: its run records it."""
+    references: dict[str, Reference] = field(default_factory=dict)
+    """Each input filled by a reference, by the input's name."""
+    step_id: str | None = None
+    """The step's id in its flow; None when it has none."""
 
     def recorded(self) -> dict[str, Any]:
         """The step as Performance.Started records it."""
-        return {"tool": self.tool}
+        data: dict[str, Any] = {"tool": self.tool}
+        if self.step_id is not None:
+            data["id"] = self.step_id
+        return data
 
 
 Step = _StepPlan | _ToolStepPlan
@@ -321,13 +343,17 @@ def plan_steps(
             from troupe.core import tools
 
             name_ = str(step["tool"])
-            given = step.get("with") or {}
+            given: dict[str, Any] = dict(step.get("with") or {})
+            refs = {key: ref for key, value in given.items() if (ref := reference(value))}
+            written = {key: value for key, value in given.items() if key not in refs}
             planned.append(
                 _ToolStepPlan(
                     name_,
-                    tools.inputs(name_, given, now, zone),
+                    tools.inputs(name_, written, now, zone),
                     position,
                     merged.heads,
+                    refs,
+                    step.get("id"),
                 )
             )
             continue
@@ -337,6 +363,72 @@ def plan_steps(
                 position,
                 tuple(step["approvers"]) if "approvers" in step else None,
                 step.get("direction"),
+                step.get("id"),
             )
         )
     return Performed("flow", name), planned
+
+
+def declared_inputs(merged: Merged, name: str) -> dict[str, values.Declaration] | None:
+    """The inputs the flow ``name`` declares, by name; None when ``name`` isn't a flow, which
+    takes none (spec: step-references)."""
+    flows = merged.config.get("flows", {})
+    flow = flows.get(name) if isinstance(flows, dict) else None
+    if not isinstance(flow, dict):
+        return None
+    return references.declared_inputs(flow)
+
+
+def performance_inputs(
+    merged: Merged,
+    name: str,
+    given: Mapping[str, object] | None,
+    recording: Callable[[], values.Recording],
+) -> dict[str, values.Value]:
+    """What a perform of ``name`` was given, typed, or ``performance.input-refused`` (design
+    D4): none for an actor, which takes none. ``recording`` is asked for only when the flow
+    declares inputs, so a machine whose zone can't be told still performs everything else."""
+    declared = declared_inputs(merged, name)
+    if declared is None:
+        inputs.refuse_for_actor(name, given)
+        return {}
+    if not declared:
+        return inputs.parse(name, declared, given, _utc())
+    return inputs.parse(name, declared, given, recording())
+
+
+def refuse_inputs_out_of_bounds(
+    name: str,
+    planned: list[Step],
+    given: Mapping[str, values.Value],
+    recording: Callable[[], values.Recording],
+) -> None:
+    """Refuse a perform whose input, named by a tool step's reference, is a value that tool input
+    refuses, as by its bounds, before anything is recorded (step-references D6)."""
+    for step in planned:
+        if not isinstance(step, _ToolStepPlan):
+            continue
+        named = {k: r for k, r in step.references.items() if isinstance(r, references.InputRef)}
+        if not named:
+            continue
+        _, refusal = references.resolve(step.tool, named, given, {}, recording)
+        if refusal is None:
+            continue
+        ref = named[refusal.input]
+        raise inputs.refused(
+            name,
+            ref.input,
+            f"fills step {step.position.index} ({step.tool})'s with.{refusal.input}, and the "
+            f"value given {refusal.problem}: it takes {refusal.valid}",
+            refusal.valid,
+            f"Give --input {ref.input}=<value>, where the value is {refusal.valid}.",
+            step=step.position.index,
+        )
+
+
+def _utc() -> values.Recording:
+    import zoneinfo
+
+    from troupe.core.client.session import utc_now
+
+    return values.Recording(utc_now(), zoneinfo.ZoneInfo("UTC"))

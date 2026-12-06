@@ -619,7 +619,11 @@ def test_declared_reads_perform_status_and_logs_as_they_declare_their_arguments(
     by_name = {c.name: _shape(_declared_for(c)) for c in COMMANDS if c.name in runs}
     assert by_name == {
         "perform": {
-            "options": [("--direction", True, False, None), ("--rehearse", False, False, None)],
+            "options": [
+                ("--direction", True, False, None),
+                ("--input", True, False, None),
+                ("--rehearse", False, False, None),
+            ],
             "positionals": [("actor", "<actor>", 1, 1)],
             "groups": [],
         },

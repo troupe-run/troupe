@@ -1,0 +1,428 @@
+"""A flow's step ids, its typed inputs, and the references in its tool steps' ``with`` (spec:
+step-references; step-references design D2, D3). The one place references are decided: config's
+flow check calls ``shape_problems`` before the schema and ``reference_problems`` after it, and
+perform and resume resolve references with ``resolve``.
+
+A reference takes a whole value: ``{input: <name>}`` for one of the flow's inputs, or
+``{step: <id>, output: <name>}`` for an earlier tool step's output. A string is never read as a
+template.
+"""
+
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from troupe.core.config.kinds import Problem
+from troupe.core.config_paths import shown
+from troupe_plugin_sdk import values
+
+NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
+"""A step's id, an input's name and an output's name: the actor name rule."""
+
+NAME_RULE = "lowercase letters, digits and -, starting with a letter, at most 64"
+
+FORMS = "{input: <name>} or {step: <id>, output: <name>}"
+"""The two forms a reference takes, as a refusal names them."""
+
+
+@dataclass(frozen=True)
+class InputRef:
+    """The whole value of one of the flow's inputs."""
+
+    input: str
+
+    def shown(self) -> str:
+        return f"{{input: {self.input}}}"
+
+
+@dataclass(frozen=True)
+class StepRef:
+    """The whole value of one output of an earlier tool step, named by its id."""
+
+    step: str
+    output: str
+
+    def shown(self) -> str:
+        return f"{{step: {self.step}, output: {self.output}}}"
+
+
+type Reference = InputRef | StepRef
+
+
+def reference(value: object) -> Reference | None:
+    """``value`` as a reference, or None when it isn't one of the two forms (a value written in
+    place, or an object ``shape_problems`` refuses)."""
+    if not isinstance(value, Mapping):
+        return None
+    if set(value) == {"input"} and _is_name(value["input"]):
+        return InputRef(str(value["input"]))
+    if set(value) == {"step", "output"} and _is_name(value["step"]) and _is_name(value["output"]):
+        return StepRef(str(value["step"]), str(value["output"]))
+    return None
+
+
+def _is_name(value: object) -> bool:
+    return isinstance(value, str) and NAME.match(value) is not None
+
+
+def _named(value: object) -> str:
+    """`` (writer)`` for a value shaped as a name; nothing for one that isn't, never repeated."""
+    return f" ({value})" if _is_name(value) else ""
+
+
+def _where(index: int, step: Mapping[str, Any]) -> str:
+    what = step.get("tool", step.get("actor"))
+    return f"step {index}{_named(what)}"
+
+
+def shape_problems(base: tuple[str, ...], flow: Mapping[str, Any]) -> list[Problem]:
+    """Every step id that isn't a name, every object in a tool step's ``with`` that isn't one of
+    the two reference forms, and every flow input whose name or declaration is malformed (spec:
+    step-references): read as rules, before the schema's alternatives would. A refused value is
+    named by its field, never repeated unless it's a name."""
+    found: list[Problem] = []
+    steps = flow.get("steps")
+    at = (*base, "steps")
+    if isinstance(steps, list):
+        for index, step in enumerate(steps, start=1):
+            if not isinstance(step, Mapping):
+                continue
+            where = _where(index, step)
+            if "id" in step and not _is_name(step["id"]):
+                found.append(
+                    Problem(
+                        at,
+                        f"{where}'s id isn't a name: {NAME_RULE}",
+                        f"Give step {index} an id that fits, or take it off.",
+                    )
+                )
+            given = step.get("with")
+            if "tool" in step and isinstance(given, Mapping):
+                for key, value in sorted(given.items(), key=lambda item: str(item[0])):
+                    if isinstance(value, Mapping) and reference(value) is None:
+                        found.append(
+                            Problem(
+                                at,
+                                f"{where}'s with.{key} is an object that isn't a reference: a "
+                                f"reference is {FORMS}",
+                                f"Set step {index}'s with.{key} to a value, or to {FORMS}.",
+                            )
+                        )
+    inputs = flow.get("inputs")
+    if inputs is None:
+        return found
+    if not isinstance(inputs, Mapping):
+        found.append(
+            Problem(
+                (*base, "inputs"),
+                "a flow's inputs are a group of values, not a value",
+                "Unset it, and set each input's declaration under it.",
+            )
+        )
+        return found
+    for name in sorted(inputs, key=str):
+        if not _is_name(name):
+            found.append(
+                Problem(
+                    (*base, "inputs"),
+                    f"an input's name isn't a name: {NAME_RULE}",
+                    "Unset it, and use a name that fits.",
+                )
+            )
+            continue
+        try:
+            values.read_declaration(inputs[name], field=f"inputs.{name}")
+        except values.Refused as refusal:
+            found.append(
+                Problem(
+                    (*base, "inputs", name),
+                    f"the input {name}'s {refusal.field} {refusal.problem}: it takes "
+                    f"{refusal.valid}",
+                    f"Set {refusal.field} to {refusal.valid}.",
+                )
+            )
+    return found
+
+
+def declared_inputs(flow: Mapping[str, Any]) -> dict[str, values.Declaration]:
+    """A flow's inputs, by name in the order config holds them, each declaration read. Config has
+    checked them, so a refusal here is a fault, raised as ``ValueError``."""
+    inputs: Mapping[str, Any] = flow.get("inputs") or {}
+    read: dict[str, values.Declaration] = {}
+    for name, declaration in inputs.items():
+        try:
+            read[name] = values.read_declaration(declaration, field=f"inputs.{name}")
+        except values.Refused as refusal:
+            raise ValueError(str(refusal)) from refusal
+    return read
+
+
+type Types = tuple[values.Declaration, ...]
+"""A tool field's type: one declaration, or several when it takes a value of any of them
+(wait-until design D1)."""
+
+type Outputs = Callable[[str], Mapping[str, Types] | None]
+"""A tool's outputs by name, from its declaration; None for a tool this troupe doesn't have."""
+
+type Inputs = Callable[[str], Mapping[str, Types] | None]
+"""A tool's inputs by name, from its declaration; None for a tool this troupe doesn't have."""
+
+
+def _tool_fields(kind: str) -> Callable[[str], Mapping[str, Types] | None]:
+    def fields(name: str) -> Mapping[str, Types] | None:
+        from troupe.core import tools
+
+        if tools.problem(name) is not None:
+            return None
+        declared = tools.declaration(name)
+        found = declared.inputs if kind == "inputs" else declared.outputs
+        return {key: field.value for key, field in found.items()}
+
+    return fields
+
+
+def reference_problems(
+    base: tuple[str, ...],
+    flow: Mapping[str, Any],
+    *,
+    tool_inputs: Inputs | None = None,
+    tool_outputs: Outputs | None = None,
+) -> list[Problem]:
+    """Every step id used twice, and every reference that names nothing that will be there or
+    whose type doesn't fit the input it fills (spec: step-references, "A step may have an id", "A
+    reference must name something that will be there", "A reference's type must fit the input it
+    fills"). The flow has passed its schema and its shape rules. ``tool_inputs`` and
+    ``tool_outputs`` read a tool's declaration; the defaults read this troupe's tools."""
+    inputs_of = tool_inputs or _tool_fields("inputs")
+    outputs_of = tool_outputs or _tool_fields("outputs")
+    at = (*base, "steps")
+    steps: list[Mapping[str, Any]] = list(flow["steps"])
+    found: list[Problem] = []
+    first: dict[str, int] = {}
+    for index, step in enumerate(steps, start=1):
+        if "id" not in step:
+            continue
+        if step["id"] in first:
+            found.append(
+                Problem(
+                    at,
+                    f"steps {first[step['id']]} and {index} both have the id {step['id']}: a "
+                    "step's id is unique in its flow",
+                    f"Give step {index} another id.",
+                )
+            )
+        else:
+            first[step["id"]] = index
+    declared = declared_inputs(flow)
+    for index, step in enumerate(steps, start=1):
+        if "tool" not in step:
+            continue
+        takes = inputs_of(str(step["tool"])) or {}
+        for key, value in (step.get("with") or {}).items():
+            ref = reference(value)
+            if ref is None:
+                continue
+            where = f"{_where(index, step)}'s with.{key}"
+            source = _source(ref, where, index, steps, first, declared, outputs_of, at, found)
+            target = takes.get(key)
+            if source is None or target is None:
+                continue
+            unfit = fit_any(source, target)
+            if unfit is not None:
+                found.append(
+                    Problem(
+                        at,
+                        f"{where}: {ref.shown()} {unfit}",
+                        f"Name a value that is {_kinds(target)}, or write {key} in place.",
+                    )
+                )
+    return found
+
+
+def _source(
+    ref: Reference,
+    where: str,
+    index: int,
+    steps: list[Mapping[str, Any]],
+    ids: Mapping[str, int],
+    declared: Mapping[str, values.Declaration],
+    outputs_of: Outputs,
+    at: tuple[str, ...],
+    found: list[Problem],
+) -> Types | None:
+    """The types ``ref`` gives a value of, or None after adding why it gives none."""
+    if isinstance(ref, InputRef):
+        if ref.input not in declared:
+            names = ", ".join(declared) or "none"
+            path = shown((*at[:-1], "inputs", ref.input, "type"))
+            found.append(
+                Problem(
+                    at,
+                    f"{where}: the flow has no input {ref.input} (its inputs: {names})",
+                    f"Declare it: troupe config set {path}=<type>",
+                )
+            )
+            return None
+        return (declared[ref.input],)
+    if ref.step not in ids:
+        found.append(
+            Problem(
+                at,
+                f"{where}: no step has the id {ref.step}",
+                f"Give the earlier step id: {ref.step}, or name another step's id.",
+            )
+        )
+        return None
+    named = ids[ref.step]
+    if named >= index:
+        found.append(
+            Problem(
+                at,
+                f"{where}: {ref.step} is step {named}, and a reference names an earlier step",
+                f"Name a step before step {index}.",
+            )
+        )
+        return None
+    source = steps[named - 1]
+    if "tool" not in source:
+        found.append(
+            Problem(
+                at,
+                f"{where}: {ref.step} is an actor's step, and an actor's step has no outputs to "
+                "name yet",
+                "Name an earlier tool step's output.",
+            )
+        )
+        return None
+    tool = str(source["tool"])
+    outputs = outputs_of(tool) or {}
+    if ref.output not in outputs:
+        found.append(
+            Problem(
+                at,
+                f"{where}: {tool} has no output {ref.output} (its outputs: "
+                f"{', '.join(outputs) or 'none'})",
+                f"Name one of {tool}'s outputs.",
+            )
+        )
+        return None
+    return outputs[ref.output]
+
+
+def _kind(declaration: values.Declaration) -> str:
+    """A type in words: ``a duration``, ``a yes-no``."""
+    name = declaration.TYPE
+    article = "an" if name[0] in "aeiou" else "a"
+    return f"{article} {name}"
+
+
+def _kinds(types: Types) -> str:
+    """Types in words: ``a duration``, ``a time or a datetime``."""
+    return " or ".join(_kind(declaration) for declaration in types)
+
+
+def fit_any(sources: Types, targets: Types) -> str | None:
+    """Why a value of any of ``sources``' types can't fill an input taking any of ``targets``',
+    or None when each source type fits one target (design D3; wait-until design D1)."""
+    for source in sources:
+        same = [target for target in targets if target.TYPE == source.TYPE]
+        if not same:
+            return f"gives {_kind(source)}, and it takes {_kinds(targets)}"
+        reasons = [fit_problem(source, target) for target in same]
+        if all(reason is not None for reason in reasons):
+            return reasons[0]
+    return None
+
+
+def fit_problem(source: values.Declaration, target: values.Declaration) -> str | None:
+    """Why a value of ``source``'s type can't fill an input of ``target``'s, or None when it
+    fits (design D3): the same type, and for a choice, every label the source can give is one the
+    target takes, several only into several, and free text only where it's allowed. Bounds are
+    checked on the value itself, when it's known."""
+    if source.TYPE != target.TYPE:
+        return f"gives {_kind(source)}, and it takes {_kind(target)}"
+    if isinstance(source, values.Choice) and isinstance(target, values.Choice):
+        missing = [label for label in source.labels if label not in target.labels]
+        if missing:
+            return (
+                f"can give {', '.join(missing)}, which it doesn't take (it takes "
+                f"{', '.join(target.labels)})"
+            )
+        if source.several and not target.several:
+            return "can give several labels, and it takes one"
+        if source.other == "allowed" and target.other != "allowed":
+            return "can give other text, and it takes only its labels"
+    return None
+
+
+def _checked(
+    key: str,
+    ref: Reference,
+    types: Types,
+    value: values.Value,
+    recording: Callable[[], values.Recording],
+) -> Refusal | None:
+    """Why the tool input ``key``, taking any of ``types``, refuses ``value``, or None: it's
+    checked against the declaration of its own type (config checked the type fits)."""
+    kind = value.to_data()["type"]
+    declaration = next((each for each in types if kind == each.TYPE), None)
+    if declaration is None:
+        return Refusal(key, ref, f"is a {kind}", _kinds(types))
+    try:
+        values.check(declaration, value, field=f"with.{key}", recording=recording())
+    except values.Refused as refused:
+        return Refusal(key, ref, refused.problem, refused.valid)
+    return None
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """A reference whose value, once resolved, the tool input it fills refuses: by its bounds,
+    since its type was checked when the flow was set (design D6)."""
+
+    input: str
+    reference: Reference
+    problem: str
+    valid: str
+
+    def reference_data(self) -> dict[str, str]:
+        """The reference as the flow writes it."""
+        if isinstance(self.reference, InputRef):
+            return {"input": self.reference.input}
+        return {"step": self.reference.step, "output": self.reference.output}
+
+
+def resolve(
+    tool: str,
+    refs: Mapping[str, Reference],
+    inputs: Mapping[str, values.Value],
+    outputs: Mapping[str, Mapping[str, Any]],
+    recording: Callable[[], values.Recording],
+) -> tuple[dict[str, values.Value], Refusal | None]:
+    """Each of a tool step's references as a typed value: an ``{input}`` from the performance's
+    recorded ``inputs``, a ``{step}`` from ``outputs``, each earlier tool step's output as its
+    run's end recorded it, by the step's id (design D6). Each value is checked against the tool
+    input's declaration; the first it refuses is returned with the values, so its run's start can
+    still record what they resolved to. ``recording`` is asked for only when there's a value to
+    check. A reference with nothing recorded to resolve it is a fault: config checked it."""
+    from troupe.core import tools
+
+    declared = tools.declaration(tool).inputs
+    resolved: dict[str, values.Value] = {}
+    refusal: Refusal | None = None
+    for key, ref in refs.items():
+        if isinstance(ref, InputRef):
+            if ref.input not in inputs:
+                raise ValueError(f"{ref.shown()}: the performance recorded no such input")
+            value = inputs[ref.input]
+        else:
+            recorded = (outputs.get(ref.step) or {}).get(ref.output)
+            if recorded is None:
+                raise ValueError(f"{ref.shown()}: no earlier step recorded that output")
+            value = values.read_value(recorded, field=f"{ref.step}.{ref.output}")
+        resolved[key] = value
+        if refusal is not None:
+            continue
+        refusal = _checked(key, ref, declared[key].value, value, recording)
+    return resolved, refusal

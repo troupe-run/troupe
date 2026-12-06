@@ -196,6 +196,37 @@ def test_perform_without_a_direction_sends_none(core: StandIn) -> None:
     assert core.requests == [("perform", {"actor": "lead"})]
 
 
+# spec: cli, "Perform names an actor from config" (a flow's inputs on the command line);
+# step-references design D4
+
+
+def test_perform_sends_a_flows_inputs_as_given_split_at_the_first_equals(core: StandIn) -> None:
+    core.reply("perform", _run())
+    core.run("perform", "release", "--input", "pr=12", "--input", "note=a=b")
+    assert core.requests == [
+        ("perform", {"actor": "release", "inputs": {"pr": "12", "note": "a=b"}})
+    ]
+
+
+def test_perform_sends_a_name_given_more_than_once_as_its_values_in_order(core: StandIn) -> None:
+    core.reply("perform", _run())
+    core.run("perform", "release", "--input", "areas=docs", "--input", "areas=cli")
+    assert core.requests == [
+        ("perform", {"actor": "release", "inputs": {"areas": ["docs", "cli"]}})
+    ]
+
+
+def test_an_input_with_no_equals_is_refused_by_position_without_repeating_it(
+    core: StandIn,
+) -> None:
+    ran = core.run("perform", "release", "--input", "pr=12", "--input", "sk-secret")
+    assert ran.code == ExitCode.USAGE
+    assert core.requests == []
+    shown = "\n".join(ran.err)
+    assert "--input 2 gives no value" in shown
+    assert "sk-secret" not in shown
+
+
 def test_a_succeeded_worktree_run_shows_its_updates_then_how_to_settle_it(core: StandIn) -> None:
     core.reply("perform", _run(), _started(), *_events())
     ran = core.run("perform", "lead", "--direction", "go")
@@ -312,6 +343,49 @@ def test_a_flows_rehearsal_shows_every_step_as_its_run_would_start(core: StandIn
         "    approvers: director (step)",
         "Rehearsal: nothing was started or recorded.",
     ]
+
+
+def test_a_rehearsed_tool_step_shows_a_step_output_reference_as_what_it_names(
+    core: StandIn,
+) -> None:
+    # spec: step-references, "A reference is resolved when its step starts" (design D7)
+    first = {"tool": {"name": "wait", "inputs": {"for": {"type": "duration", "value": 600}}}}
+    second = {
+        "tool": {"name": "wait", "inputs": {}},
+        "references": {"for": {"step": "first", "output": "for"}},
+    }
+    rehearsal = {**first, "flow": "release", "steps": [first, second]}
+    core.reply("perform", PerformResult.from_data({"rehearsal": rehearsal}))
+    ran = core.run("perform", "release", "--rehearse")
+    assert ran.code == ExitCode.WOULD_CHANGE
+    assert ran.out == [
+        "would perform the flow release, 2 steps",
+        "step 1/2: would run the tool wait (for 10m)",
+        "step 2/2: would run the tool wait (for from step first's for)",
+        "Rehearsal: nothing was started or recorded.",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("label", "rehearsal"),
+    [
+        (
+            "references on an actor's rehearsal",
+            {**REHEARSAL, "references": {"for": {"step": "first", "output": "for"}}},
+        ),
+        ("no references", {"tool": {"name": "wait", "inputs": {}}, "references": {}}),
+        (
+            "a reference naming no step",
+            {"tool": {"name": "wait", "inputs": {}}, "references": {"for": {"output": "for"}}},
+        ),
+    ],
+)
+def test_a_rehearsals_references_breaking_their_form_are_refused(
+    label: str, rehearsal: dict[str, Any]
+) -> None:
+    del label
+    with pytest.raises(ValueError, match=r"references|step"):
+        PerformResult.from_data({"rehearsal": rehearsal})
 
 
 def test_a_rehearsal_in_the_theatre_with_no_check_or_effects_and_a_runtime(

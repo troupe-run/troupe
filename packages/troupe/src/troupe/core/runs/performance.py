@@ -7,8 +7,8 @@ beside the run id. Its events:
 - ``Performance.Started``: recorded in the same batch as its first run's start, so neither is
   ever recorded without the other. It holds what was performed (``{kind: actor, name}``; flows add
   their own kind), its steps in order (each step's actor, and its approvers with where they came
-  from when the actor works in a worktree), the direction's artifact reference and the config
-  version.
+  from when the actor works in a worktree), the direction's artifact reference, the config
+  version, and its inputs as typed values (empty when it has none; step-references D5).
 - ``Performance.Ended``: once nothing more will happen in it, with its outcome: ``completed``,
   ``failed``, ``rejected`` or ``cancelled``. It is recorded in the same batch as the event that
   settles the performance: the run's end, troupe's acceptance, a person's answer at the gate, or a
@@ -72,12 +72,14 @@ class Performance(Aggregate):
         steps: list[dict[str, Any]],
         direction: str,
         config: list[str],
+        inputs: dict[str, Any],
     ) -> None:
         self.performance_id = performance_id
         self.performed = performed
         self.steps = steps
         self.direction = direction
         self.config = config
+        self.inputs = inputs
         self.outcome: Outcome | None = None
 
     def end(self, outcome: Outcome) -> None:

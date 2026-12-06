@@ -55,6 +55,29 @@ def test_a_later_step_is_told_the_direction_its_own_the_step_before_and_a_line_f
     ]
 
 
+def test_a_first_step_is_told_the_inputs_after_the_direction_and_before_its_own() -> None:
+    # spec: step-references' flows delta, "A first step told the inputs" (design D9)
+    inputs = {
+        "pr": {"type": "number", "value": 12},
+        "delay": {"type": "duration", "value": 600},
+    }
+    told = direction_for("Ship it.", "Write the notes.", [], inputs)
+    assert told.split("\n\n") == [
+        "Ship it.",
+        "The performance's inputs:\ndelay: 10m\npr: 12",
+        "Write the notes.",
+    ]
+    assert direction_for("", None, [], inputs) == "The performance's inputs:\ndelay: 10m\npr: 12"
+
+
+@pytest.mark.parametrize("inputs", [None, {}])
+def test_a_flow_with_no_inputs_tells_no_line_of_inputs(inputs: dict[str, object] | None) -> None:
+    # spec: step-references' flows delta, "A flow with no inputs"
+    assert direction_for("Ship it.", None, [], inputs) == "Ship it."
+    writer = _earlier(1, "writer", ())
+    assert "inputs" not in direction_for("Ship it.", "Review.", [writer], inputs)
+
+
 def test_a_brief_says_what_the_step_said_last_and_nothing_when_it_changed_nothing() -> None:
     said = _earlier(1, "writer", (), message="Nothing needed.")
     assert said.brief() == (
@@ -63,7 +86,7 @@ def test_a_brief_says_what_the_step_said_last_and_nothing_when_it_changed_nothin
     assert said.line() == f"1 writer, succeeded, 0 files: {HISTORY}/1-writer/"
 
 
-def test_the_history_files_are_each_steps_brief_its_diff_when_it_had_one_and_its_log() -> None:
+def test_the_history_files_are_each_steps_read_back_brief_diff_when_it_had_one_and_log() -> None:
     run = "0" * 8 + "-1111-4111-8111-111111111111"
     entry = m.LoggedEvent.from_data(
         {
@@ -81,8 +104,10 @@ def test_the_history_files_are_each_steps_brief_its_diff_when_it_had_one_and_its
         f"{HISTORY}/1-writer/brief.md",
         f"{HISTORY}/1-writer/changes.diff",
         f"{HISTORY}/1-writer/log.md",
+        f"{HISTORY}/1-writer/step.json",
         f"{HISTORY}/2-idle/brief.md",
         f"{HISTORY}/2-idle/log.md",
+        f"{HISTORY}/2-idle/step.json",
     ]
     assert files[f"{HISTORY}/1-writer/brief.md"] == (writer.brief() + "\n").encode()
     assert files[f"{HISTORY}/1-writer/changes.diff"] == DIFF

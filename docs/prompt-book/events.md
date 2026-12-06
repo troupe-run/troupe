@@ -68,6 +68,7 @@ The payload of a performance's first event (topic troupe.core.runs.performance:P
 | `steps` | list of object (Step) | Yes | The performance's steps, in the order they run: one for an actor, a flow's steps for a flow. |
 | `direction` | string | Yes | The direction the performance was given, as a reference to the artifact holding it. |
 | `config` | list of string | Yes | The config version the performance started with: the ids of the config stream's heads, sorted. |
+| `inputs` | object | Yes | The performance's inputs, by name, each a typed value as given with troupe perform --input and parsed by the flow's declaration of it (spec: step-references). Empty for an actor, and for a flow that declares none. |
 
 ### Run.ChangesAccepted
 
@@ -129,7 +130,7 @@ The payload of a run's last event (topic troupe.core.runs.aggregate:Run.Ended): 
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `outcome` | object | Yes | How the run ended, as the run host derived it from what the runner reported, never from its exit code alone: the outcome, whether the runner exited, was killed or never started, the limits it ran under, and what the audit of its changes found. A tool's run's outcome holds only the outcome, succeeded or cancelled: it has no ending. |
+| `outcome` | object | Yes | How the run ended, as the run host derived it from what the runner reported, never from its exit code alone: the outcome, whether the runner exited, was killed or never started, the limits it ran under, and what the audit of its changes found. A tool's run's outcome holds only the outcome, succeeded, cancelled, or could-not-start with its error (a reference resolved to a value its tool input refuses): it has no ending. |
 | `recording` | object (A run event wasn't recorded) or object (A notice wasn't recorded) | No | What wasn't recorded first, and why: the first run event, by its seq, or a notice troupe raised for the run, by its code. Absent: recording didn't fail. |
 | `changes` | object | No | What a worktree run changed, captured when it ended. Present exactly when the run's workspace was a worktree. |
 | `output` | object | No | A tool's run's output: each output its tool declares, as a typed value. Present exactly when a tool's run succeeded. |

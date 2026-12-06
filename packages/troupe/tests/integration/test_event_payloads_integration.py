@@ -468,12 +468,58 @@ def test_an_approval_to_keep_at_the_end_validates(tmp_path: Path) -> None:
     assert _problems(lines) == []
 
 
+REFERENCE_REFUSED = {
+    "code": "run.reference-refused",
+    "problem": "Step 2 (wait)'s with.for resolved to a value that is out of range.",
+    "fix": "Change the step it names.",
+    "details": {
+        "step": 2,
+        "input": "for",
+        "reference": {"step": "first", "output": "for"},
+        "problem": "is out of range",
+        "valid": "a duration at most 1h",
+    },
+}
+
+
+def test_a_tool_that_couldnt_start_validates_with_its_error_and_no_output() -> None:
+    # spec: step-references, "A resolved value is checked against the input it fills"
+    ended = validator_for(PROTOCOL_BASE + "events/run-ended.schema.json", SCRIPTED)
+    payload = {
+        "lineage": {
+            "actor": {"kind": "unknown"},
+            "via": "cli",
+            "at": "2026-12-05T03:35:10.000Z",
+            "change": "01K7ZX3N8V4Q2M6R9T5W1Y0B3C",
+            "cause": {"kind": "command", "id": "01K7ZX3N8V4Q2M6R9T5W1Y0B3C"},
+            "approvals": [],
+            "vcs": {"adapter": "files"},
+            "performance": PERFORMANCE,
+        },
+        "timestamp": {"_type_": "datetime_iso", "_data_": "2026-12-05T03:35:10+00:00"},
+        "outcome": {"outcome": "could-not-start", "error": REFERENCE_REFUSED},
+    }
+    assert list(ended.iter_errors(payload)) == []
+
+
 @pytest.mark.parametrize(
     ("label", "state"),
     [
         ("a tool's end with a runner's fields", {"recording": {"failedAt": 0}}),
         ("a succeeded tool with no output", {"output": None}),
         ("a cancelled tool with an output", {"outcome": {"outcome": "cancelled"}}),
+        (
+            "a tool that couldn't start, with an output",
+            {"outcome": {"outcome": "could-not-start", "error": REFERENCE_REFUSED}},
+        ),
+        (
+            "a tool that couldn't start, with no error",
+            {"outcome": {"outcome": "could-not-start"}, "output": None},
+        ),
+        (
+            "a succeeded tool with an error",
+            {"outcome": {"outcome": "succeeded", "error": REFERENCE_REFUSED}},
+        ),
     ],
 )
 def test_a_tool_end_breaking_its_form_does_not_validate(label: str, state: dict[str, Any]) -> None:

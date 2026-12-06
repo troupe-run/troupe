@@ -64,13 +64,15 @@ def test_the_step_after_a_wait_is_told_its_brief_in_full_and_a_line_each() -> No
     assert "2 wait, succeeded: .troupe/performance/2-wait/" in told
 
 
-def test_a_tool_steps_history_is_its_brief_output_and_log_with_no_diff() -> None:
+def test_a_tool_steps_history_is_its_read_back_brief_output_and_log_with_no_diff() -> None:
+    # spec: step-references' flows delta, "A tool step's folder"
     files = history_files([_writer(), _wait()])
     waits = sorted(path for path in files if path.startswith(".troupe/performance/2-wait/"))
     assert waits == [
         ".troupe/performance/2-wait/brief.md",
         ".troupe/performance/2-wait/log.md",
         ".troupe/performance/2-wait/output.json",
+        ".troupe/performance/2-wait/step.json",
     ]
     assert json.loads(files[".troupe/performance/2-wait/output.json"]) == WAIT_OUTPUT
 

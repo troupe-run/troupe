@@ -28,7 +28,7 @@
       "$ref": "../event-record.schema.json#/$defs/libraryTimestamp"
     },
     "outcome": {
-      "description": "How the run ended, as the run host derived it from what the runner reported, never from its exit code alone: the outcome, whether the runner exited, was killed or never started, the limits it ran under, and what the audit of its changes found. A tool's run's outcome holds only the outcome, succeeded or cancelled: it has no ending.",
+      "description": "How the run ended, as the run host derived it from what the runner reported, never from its exit code alone: the outcome, whether the runner exited, was killed or never started, the limits it ran under, and what the audit of its changes found. A tool's run's outcome holds only the outcome, succeeded, cancelled, or could-not-start with its error (a reference resolved to a value its tool input refuses): it has no ending.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -178,11 +178,28 @@
               "outcome": {
                 "enum": [
                   "succeeded",
-                  "cancelled"
+                  "cancelled",
+                  "could-not-start"
                 ]
               },
-              "error": false,
               "limits": false
+            },
+            "if": {
+              "properties": {
+                "outcome": {
+                  "const": "could-not-start"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "error"
+              ]
+            },
+            "else": {
+              "properties": {
+                "error": false
+              }
             }
           }
         }
@@ -469,7 +486,7 @@
     },
     "toolOutcome": {
       "title": "A tool's outcome",
-      "description": "A tool's run's outcome: succeeded, or cancelled when its performance was discarded while it was paused.",
+      "description": "A tool's run's outcome: succeeded; cancelled when its performance was discarded while it was paused; or could-not-start, with its error, when a reference resolved to a value its tool input refuses (step-references D6).",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -479,8 +496,29 @@
         "outcome": {
           "enum": [
             "succeeded",
-            "cancelled"
+            "cancelled",
+            "could-not-start"
           ]
+        },
+        "error": {
+          "$ref": "../error.schema.json"
+        }
+      },
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "could-not-start"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "error"
+        ]
+      },
+      "else": {
+        "properties": {
+          "error": false
         }
       }
     },

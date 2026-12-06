@@ -540,6 +540,7 @@
         },
         {
           "title": "A tool's run",
+          "description": "A tool's run has no runner, so nothing troupe takes from one. Its error is its own: present exactly when it couldn't start, because a reference resolved to a value its tool input refuses.",
           "required": [
             "tool"
           ],
@@ -553,11 +554,30 @@
             "usage": false,
             "cost": false,
             "audit": false,
-            "error": false,
             "transcript": false,
             "transcriptFormat": false,
             "stderr": false,
             "recording": false
+          },
+          "if": {
+            "required": [
+              "outcome"
+            ],
+            "properties": {
+              "outcome": {
+                "const": "could-not-start"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "error"
+            ]
+          },
+          "else": {
+            "properties": {
+              "error": false
+            }
           }
         }
       ]

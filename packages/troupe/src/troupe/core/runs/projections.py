@@ -369,6 +369,8 @@ class RunView:
             "notices": [notice.to_data() for notice in self.notices] or None,
             "pause": self.pause,
             "output": (self.ended or {}).get("output"),
+            # A tool's run that couldn't start: a reference its tool input refused (D6).
+            "error": outcome.get("error"),
         }
 
     def open_cue(self) -> m.OpenCue | None:

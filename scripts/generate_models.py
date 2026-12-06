@@ -12,9 +12,12 @@ schema refers to a few definitions in other files (a theatre path, a hash), and 
 would otherwise follow each file's every reference, through schemas config doesn't use. And the
 runner's options are an extension point (``$dynamicRef``), which only a runner's own options
 schema fills, so the model types them as a JSON object, and troupe checks them against the
-runner's schema separately (design D6). Each source schema becomes a top-level definition named
-by ``SOURCES``, its own definitions are prefixed with that name, and each reference to another
-file is replaced by a copy of what it refers to.
+runner's schema separately (design D6). A flow input's type declaration is typed as a JSON
+object the same way: the SDK reads a declaration whole (spec: value-types), and config's check
+uses it (step-references design D1), so the models don't copy in its eight alternatives. Each
+source schema becomes a top-level definition named by ``SOURCES``, its own definitions are
+prefixed with that name, and each reference to another file is replaced by a copy of what it
+refers to.
 """
 
 import argparse
@@ -47,6 +50,9 @@ builds a change, and the store records it with its lineage (spec: lineage)."""
 
 RUNNER_OPTIONS = "#runnerOptions"
 """The extension point a runner's published options schema fills (spec: runner-protocol)."""
+
+VALUE_DECLARATION = "value.schema.json#/$defs/declaration"
+"""A type declaration (spec: value-types), which the SDK reads whole: typed as a JSON object."""
 
 HEADER = f'''"""Config's models, generated from protocol/schemas/ by scripts/generate_models.py.
 
@@ -109,6 +115,9 @@ def _inline(node: Any, path: Path, prefix: str, seen: tuple[str, ...]) -> Any:  
         rest = {k: v for k, v in node.items() if k != "$dynamicRef"}
         return {**rest, "type": "object"}
     ref = node.get("$ref")
+    if isinstance(ref, str) and ref.endswith(VALUE_DECLARATION):
+        rest = {k: v for k, v in node.items() if k != "$ref"}
+        return {**rest, "type": "object"}
     if isinstance(ref, str):
         target, _, fragment = ref.partition("#")
         rest = {k: _inline(v, path, prefix, seen) for k, v in node.items() if k != "$ref"}

@@ -191,17 +191,21 @@ class Run(Aggregate):
     def end_tool(self, outcome: dict[str, Any], output: dict[str, Any] | None) -> None:
         """Record how a tool's run ended, with its output. Refused for an actor's run, a second
         time, and while it's paused with no resume, but for a ``cancelled`` end, with no output,
-        when its performance is discarded (pause-and-resume D6, D8)."""
+        when its performance is discarded (pause-and-resume D6, D8). A ``could-not-start`` end,
+        when a reference resolved to a value its tool input refuses, has no output either
+        (step-references D6)."""
         if self.tool is None:
             raise _out_of_sequence(self.run_id, "an actor's run ended as a tool's run does.")
         if self.ended:
             raise _out_of_sequence(self.run_id, "the run's end is already recorded.")
         cancelled = outcome.get("outcome") == "cancelled"
+        unstarted = outcome.get("outcome") == "could-not-start"
         if self.paused and not self.resumed and not cancelled:
             raise _out_of_sequence(self.run_id, "it ended while still paused, with no resume.")
-        if cancelled != (output is None):
+        if (cancelled or unstarted) != (output is None):
             raise _out_of_sequence(
-                self.run_id, "a tool's end carries its output exactly when it isn't cancelled."
+                self.run_id,
+                "a tool's end carries its output exactly when it isn't cancelled and could start.",
             )
         self._ended(outcome=outcome, output=output)
 

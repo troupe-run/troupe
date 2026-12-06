@@ -374,6 +374,7 @@ def begin(data: st.DataObject, path: Path, *, leases: bool = False) -> Line:
         steps=[{"actor": f"actor{n + 1}"} for n in range(steps)],
         direction="sha256:" + "a" * 64,
         config=["sha256:" + "b" * 64],
+        inputs={},
     )
     line.store().command(via="cli", performance=line.performance).record(
         list(started.collect_events())

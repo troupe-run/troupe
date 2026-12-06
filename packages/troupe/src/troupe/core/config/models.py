@@ -301,6 +301,10 @@ class FlowActorStep(StrictModel):
     model_config = ConfigDict(
         extra="forbid",
     )
+    id: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Id")] = None
+    """
+    This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named.
+    """
     actor: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Actor")]
     """
     The actor this step runs, by its name in config.
@@ -317,28 +321,35 @@ class FlowActorStep(StrictModel):
     """
 
 
-class FlowToolStep(StrictModel):
+class FlowInputReference(StrictModel):
     """
-    A step troupe runs itself, with no runner or worktree: it changes no files, reaches no gate, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.
+    The whole value of one of the flow's inputs, as the performance's start recorded it.
     """
 
     model_config = ConfigDict(
         extra="forbid",
     )
-    tool: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Tool")]
+    input: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Input")]
     """
-    The tool this step runs: one of wait, wait-until, ask and wait-for, of which this troupe has wait and wait-until.
+    The flow input's name.
     """
-    with_: Annotated[
-        dict[
-            Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,63}$")],
-            str | float,
-        ]
-        | None,
-        Field(alias="with", title="With"),
-    ] = None
+
+
+class FlowStepReference(StrictModel):
     """
-    The tool's inputs, by name, each as written: a string such as 10m, or a number. Checked against the tool's declaration when the flow is set. Absent: the tool is given no inputs.
+    The whole value of one output of an earlier tool step, as its run's end recorded it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    step: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Step")]
+    """
+    The earlier step's id.
+    """
+    output: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Output")]
+    """
+    The output's name, as the step's tool declares it.
     """
 
 
@@ -473,10 +484,10 @@ class ConfigChangedFile(StrictModel):
     """
 
 
-class FlowStep(RootModel[FlowActorStep | FlowToolStep]):
-    root: Annotated[FlowActorStep | FlowToolStep, Field(title="Step")]
+class FlowWithValue(RootModel[str | float | FlowInputReference | FlowStepReference]):
+    root: Annotated[str | float | FlowInputReference | FlowStepReference, Field(title="With value")]
     """
-    One step of a flow: an actor's or a tool's, never both.
+    A tool input as written, or a reference to a value.
     """
 
 
@@ -491,24 +502,32 @@ class ConfigChangedValue(RootModel[str | float | bool | list[ConfigChangedJson]]
     """
 
 
-class Flow(StrictModel):
+class FlowToolStep(StrictModel):
     """
-    One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+    A step troupe runs itself, with no runner or worktree: it changes no files, reaches no gate, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.
     """
 
     model_config = ConfigDict(
         extra="forbid",
     )
-    field_schema: Annotated[
-        str | None,
-        Field(alias="$schema", pattern="(^|/)config/flow\\.schema\\.json$", title="Schema"),
+    id: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Id")] = None
+    """
+    This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named.
+    """
+    tool: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Tool")]
+    """
+    The tool this step runs: one of wait, wait-until, ask and wait-for, of which this troupe has wait and wait-until.
+    """
+    with_: Annotated[
+        dict[
+            Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,63}$")],
+            FlowWithValue,
+        ]
+        | None,
+        Field(alias="with", title="With"),
     ] = None
     """
-    Where this file's schema is, so editors can check it. troupe writes it.
-    """
-    steps: Annotated[list[FlowStep], Field(min_length=1, title="Steps")]
-    """
-    The flow's steps, in the order they run. Each names an actor config defines that works in its own worktree, or a tool. The same actor or tool may appear more than once.
+    The tool's inputs, by name, each as written (a string such as 10m, or a number) or a reference that takes a whole value: {input: <name>} for one of the flow's inputs, or {step: <id>, output: <name>} for an earlier tool step's output. Checked against the tool's declaration when the flow is set. Absent: the tool is given no inputs.
     """
 
 
@@ -567,10 +586,49 @@ class ConfigChangedValueEntry(RootModel[ConfigChangedValueEntry1 | ConfigChanged
     """
 
 
+class FlowStep(RootModel[FlowActorStep | FlowToolStep]):
+    root: Annotated[FlowActorStep | FlowToolStep, Field(title="Step")]
+    """
+    One step of a flow: an actor's or a tool's, never both.
+    """
+
+
 class ConfigChangedEntry(RootModel[ConfigChangedValueEntry | ConfigChangedRename]):
     root: Annotated[ConfigChangedValueEntry | ConfigChangedRename, Field(title="Change entry")]
     """
     One entry of a change: a value's change, or a rename.
+    """
+
+
+class Flow(StrictModel):
+    """
+    One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait. It may declare typed inputs, given when it's performed, which a tool step's with can name. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    field_schema: Annotated[
+        str | None,
+        Field(alias="$schema", pattern="(^|/)config/flow\\.schema\\.json$", title="Schema"),
+    ] = None
+    """
+    Where this file's schema is, so editors can check it. troupe writes it.
+    """
+    inputs: Annotated[
+        dict[
+            Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,63}$")],
+            dict[str, Any],
+        ]
+        | None,
+        Field(title="Inputs"),
+    ] = None
+    """
+    The flow's typed inputs, by name, each a type declaration (value.schema.json). Every input is required: troupe perform <flow> --input <name>=<value> gives each one, parsed by its type, and the performance's start records them. Absent: the flow takes no inputs.
+    """
+    steps: Annotated[list[FlowStep], Field(min_length=1, title="Steps")]
+    """
+    The flow's steps, in the order they run. Each names an actor config defines that works in its own worktree, or a tool. The same actor or tool may appear more than once.
     """
 
 

@@ -82,7 +82,8 @@ list of strings when a name is repeated. Core decides everything else (the CLI i
 `flow_inputs(declared, given, recording)` refuses an actor with inputs, an undeclared name, a missing input, a
 repeated name whose declaration isn't a choice of several, and a value `values.parse` refuses. The refusal is
 `performance.input-refused`, details `{input, type, problem, valid}`, never the value. The recording is the machine's
-clock and zone (value-types D4), the same one a datetime input is read in.
+clock and zone (value-types D4), the same one a datetime input is read in: the zone comes from the session's zone
+provider (`troupe.core.zones.machine_zone`, wait-until D8), asked only when the flow declares inputs.
 
 ### D5. Inputs are recorded with the performance's start
 
@@ -113,8 +114,10 @@ declaration.
 ### D7. The rehearsal shows step-output references unresolved
 
 A rehearsal resolves input references (the inputs are given) and shows step-output references as what they name.
-The rehearsal's tool data gains `references`: a map from input name to `{step, output}` for inputs that are
-resolved only when the step runs; `inputs` holds the rest, typed. The CLI shows them as `for: from step first's for`.
+A tool step's rehearsal gains `references`, beside its `tool`: a map from input name to `{step, output}` for inputs
+that are resolved only when the step runs, present only when there's at least one. The tool's `inputs` holds the
+rest, typed. It sits beside `tool` rather than in it, because `tool` is Run.Started's tool data, whose inputs are
+always resolved. The CLI shows them as `for: from step first's for`.
 
 ### D8. Read-back: `step.json` and `inputs.json`
 
@@ -122,7 +125,7 @@ resolved only when the step runs; `inputs` holds the rest, typed. The CLI shows 
 
 ```json
 {"step": 2, "id": "pause", "kind": "tool", "name": "wait",
- "inputs": {"for": {"type": "duration", "seconds": 0}},
+ "inputs": {"for": {"type": "duration", "value": 0}},
  "outputs": {"for": {...}, "due": {...}, "resumed": {...}, "early": {...}},
  "status": {"outcome": "succeeded"}}
 ```
@@ -143,7 +146,9 @@ from the run view.
 ### D9. The direction names the inputs
 
 `direction_for` takes the performance's inputs and, when there are any, adds a block after the performance's
-direction: `The performance's inputs:` then `<name>: <value_text(value)>` per input, in the flow's declared order.
+direction: `The performance's inputs:` then `<name>: <value_text(value)>` per input, in name order: config holds
+a flow's inputs as a group, and a group's members are kept sorted, so name order is the order the flow file shows
+them in.
 
 ## Risks / Trade-offs
 

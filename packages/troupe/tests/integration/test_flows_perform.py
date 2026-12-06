@@ -3,11 +3,13 @@ performance, each built on the work before it, told what came before, with gates
 and the last step's gate landing the whole flow (spec: flows; actor-sequences design D2 to D6)."""
 
 import asyncio
+import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from configrecording import record_change
 from event_service_shared import recorded_lines
 from flowmodel import capture_disagrees
 from flowtesting import (
@@ -21,15 +23,21 @@ from flowtesting import (
     three_steps,
 )
 from gitrepo import Repo
+from protocol_schemas import PROTOCOL_BASE, SCRIPTED, validator_for
 from run_workspaces_shared import Recording, write
-from runtesting import INIT, OK, Harness, committed
+from runtesting import ADA, INIT, OK, Harness, committed
+from storetesting import git_service
 from troupe.core.artifacts import load_store
 from troupe.core.client import messages as m
+from troupe.core.config.projection import flush
+from troupe.core.config.stream import read as read_config
 from troupe.core.errors import TroupeError
 from troupe.core.masking import MARKER
 from troupe.core.runs import queries
 from troupe.core.runs.perform import perform
 from troupe.core.workspaces import worktree_path
+
+STEP = validator_for(PROTOCOL_BASE + "performance/step.schema.json", SCRIPTED)
 
 
 @pytest.fixture
@@ -314,14 +322,21 @@ def test_a_three_step_flow_performed_once(repo: Repo, subtests: pytest.Subtests)
 
     with subtests.test("each step can read the earlier steps' brief, diff and log"):
         assert made.seen[0] == []
-        assert made.seen[1] == ["1-writer/brief.md", "1-writer/changes.diff", "1-writer/log.md"]
+        assert made.seen[1] == [
+            "1-writer/brief.md",
+            "1-writer/changes.diff",
+            "1-writer/log.md",
+            "1-writer/step.json",
+        ]
         assert made.seen[2] == [
             "1-writer/brief.md",
             "1-writer/changes.diff",
             "1-writer/log.md",
+            "1-writer/step.json",
             "2-reviewer/brief.md",
             "2-reviewer/changes.diff",
             "2-reviewer/log.md",
+            "2-reviewer/step.json",
         ]
         assert made.brief.startswith("Step 1, writer: succeeded.")
 
@@ -334,6 +349,25 @@ def test_a_three_step_flow_performed_once(repo: Repo, subtests: pytest.Subtests)
         log = made.files["1-writer/log.md"].decode("utf-8")
         assert "init" in log
         assert "result" in log
+
+    with subtests.test("an actor step reads back its kind, outcome and changes' state"):
+        # spec: step-references' flows delta, "An actor step read back"
+        read_back = json.loads(made.files["1-writer/step.json"])
+        assert read_back == {
+            "step": 1,
+            "kind": "actor",
+            "name": "writer",
+            "inputs": {},
+            "outputs": {},
+            "status": {"outcome": "succeeded", "changes": "approved"},
+        }
+        assert list(STEP.iter_errors(read_back)) == []
+        assert list(STEP.iter_errors(json.loads(made.files["2-reviewer/step.json"]))) == []
+
+    with subtests.test("a flow with no inputs writes no inputs.json and tells none"):
+        # spec: step-references' flows delta, "No inputs, no file", "A flow with no inputs"
+        assert not [seen for seen in made.seen if "inputs.json" in seen]
+        assert not [run for run in runs if "The performance's inputs" in direction_of(made, run)]
 
     with subtests.test("history files never reach the theatre or a diff"):
         assert not (repo.path / ".troupe" / "performance").exists()
@@ -559,3 +593,83 @@ def test_a_conflict_at_the_last_gate_asks_director_about_the_whole_flow(repo: Re
     assert brief["diff"] == sofar
     # Its counts are the whole flow's: the writer's modified file, and the tester's added one.
     assert (brief["added"], brief["modified"], brief["deleted"]) == (1, 1, 0)
+
+
+# Requirement (step-references): every earlier step reads back the same way; the performance's
+# inputs are readable in each step's worktree
+
+
+def test_each_step_reads_the_inputs_and_a_tool_steps_read_back(
+    repo: Repo, subtests: pytest.Subtests
+) -> None:
+    made = _Watching(repo)
+    made.env = {**made.env, "TZ": "Australia/Sydney"}
+    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK)
+    actor(made, "reviewer", INIT, write("src/b.txt", "from the reviewer\n"), OK)
+    store = git_service(made.repo, env={**ADA, **made.env})
+    record_change(
+        store,
+        [
+            (
+                ["flows", "release"],
+                {
+                    "inputs": {"pr": {"type": "number"}},
+                    "steps": [
+                        {"actor": "writer"},
+                        {"id": "pause", "tool": "wait", "with": {"for": "0s"}},
+                        {"actor": "reviewer"},
+                    ],
+                },
+            )
+        ],
+    )
+    flush(made.repo.path, read_config(store).config, {})
+    made.repo.commit_all("config")
+    parsed = m.PerformRequest.from_data({"actor": "release", "inputs": {"pr": "12"}})
+    result = asyncio.run(perform(parsed, made.session(), made.send, backends=made.backends()))
+    assert result.performance is not None
+    assert result.performance.outcome == "completed"
+    artifacts = load_store("local", repo.path / ".troupe" / "local" / "artifacts")
+
+    with subtests.test("the first step reads the performance's inputs as recorded"):
+        # spec: step-references' flows delta, "Reading the performance's inputs"
+        assert made.seen[0] == ["inputs.json"]
+        assert json.loads(made.files["inputs.json"]) == {"pr": {"type": "number", "value": 12}}
+
+    with subtests.test("every step is told the performance's inputs"):
+        # spec: step-references' flows delta, "A first step told the inputs"
+        assert result.run is not None
+        for run in runs_of(made, result.run.performance_id)[::2]:
+            assert "The performance's inputs:\npr: 12" in direction_of(made, run)
+
+    with subtests.test("a tool step reads back its id, tool, typed values and outcome"):
+        # spec: step-references' flows delta, "A tool step read back"
+        assert result.run is not None
+        _writer, wait, _reviewer = runs_of(made, result.run.performance_id)
+        ended = dict(events(made, wait))["Run.Ended"]
+        read_back = json.loads(made.files["2-wait/step.json"])
+        assert read_back == {
+            "step": 2,
+            "id": "pause",
+            "kind": "tool",
+            "name": "wait",
+            "inputs": {"for": {"type": "duration", "value": 0}},
+            "outputs": ended["output"],
+            "status": {"outcome": "succeeded"},
+        }
+        assert list(STEP.iter_errors(read_back)) == []
+
+    with subtests.test("a tool step's folder holds its read-back, brief, output and log"):
+        # spec: step-references' flows delta, "A tool step's folder"
+        assert [path for path in made.seen[1] if path.startswith("2-wait/")] == [
+            "2-wait/brief.md",
+            "2-wait/log.md",
+            "2-wait/output.json",
+            "2-wait/step.json",
+        ]
+        assert "inputs.json" in made.seen[1]
+
+    with subtests.test("neither file reaches the theatre or a diff"):
+        assert not (repo.path / ".troupe" / "performance").exists()
+        reviewer_ended = dict(events(made, _reviewer))["Run.Ended"]
+        assert b".troupe/" not in artifacts.read(reviewer_ended["changes"]["sofar"])

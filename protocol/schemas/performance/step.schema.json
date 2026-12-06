@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/performance/step.schema.json",
+  "title": "An earlier step, read back",
+  "description": "One earlier step of a performance, as a later step reads it back in its worktree, at .troupe/performance/<n>-<actor or tool>/step.json: the step's position, its id when it has one, its kind, the actor or tool it ran, its inputs and outputs as typed values (value.schema.json), and how it ended. Every kind of step reads back in this one shape. Values are the typed forms as recorded, so a reader parses them with the plugin SDK's values.read_value. The file is read-only, and never part of a step's diff.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "step",
+    "kind",
+    "name",
+    "inputs",
+    "outputs",
+    "status"
+  ],
+  "properties": {
+    "step": {
+      "description": "The step's position in its flow, from 1.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "id": {
+      "description": "The step's id in its flow, as a reference names it. Absent: the step has no id.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "kind": {
+      "description": "What the step ran: an actor or a tool.",
+      "enum": [
+        "actor",
+        "tool"
+      ]
+    },
+    "name": {
+      "description": "The actor or tool the step ran.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "inputs": {
+      "description": "The step's inputs, by name, each a typed value, as its run's start recorded them, references resolved. An actor's step has none yet.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "../tool/declaration.schema.json#/$defs/fieldName"
+      },
+      "additionalProperties": {
+        "$ref": "../value.schema.json#/$defs/value"
+      }
+    },
+    "outputs": {
+      "description": "The step's outputs, by name, each a typed value, as its run's end recorded them. Empty when the step had none: an actor's step, or a tool that didn't succeed.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "../tool/declaration.schema.json#/$defs/fieldName"
+      },
+      "additionalProperties": {
+        "$ref": "../value.schema.json#/$defs/value"
+      }
+    },
+    "status": {
+      "description": "How the step ended.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outcome"
+      ],
+      "properties": {
+        "outcome": {
+          "description": "The step's run's outcome, as its end recorded it.",
+          "$ref": "../events/run-ended.schema.json#/properties/outcome/properties/outcome"
+        },
+        "changes": {
+          "description": "What has been done with an actor step's changes, as status shows it. Absent: a tool's step, or an actor's step that ran in the theatre, which has no changes of its own.",
+          "$ref": "../client/run.schema.json#/$defs/changes/properties/state"
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "kind": {
+        "type": "string",
+        "const": "tool"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "status": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "outcome": {
+            "$ref": "../events/run-ended.schema.json#/properties/outcome/properties/outcome"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "inputs": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "outputs": {
+        "type": "object",
+        "additionalProperties": false
+      }
+    }
+  }
+}

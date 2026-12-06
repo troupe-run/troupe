@@ -51,6 +51,7 @@ def _record_for(made: Harness, performance: str) -> None:
         steps=[{"actor": "a"}],
         direction="sha256:" + "a" * 64,
         config=["sha256:" + "b" * 64],
+        inputs={},
     )
     command = store.command(via="cli", actor=store.identify()).in_performance(performance)
     command.record(list(other.collect_events()))
