@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from troupe.core import sources
+from troupe.core import defaults, interim, sources
 from troupe.core.errors import TroupeError
 from troupe.platform.errors import ProcessTimeoutError
 
@@ -265,3 +265,155 @@ def test_no_origin_is_refused() -> None:
     with pytest.raises(TroupeError) as error:
         sources.default_remote(lambda _: None)
     assert error.value.code == "source.no-remote"
+
+
+# The exact words and edges of each rule above
+
+
+class EnvRecordingGh(FakeGh):
+    """A FakeGh that also records the environment it's given."""
+
+    def __init__(self, printed: str | None = None) -> None:
+        super().__init__(printed)
+        self.envs: list[Mapping[str, str] | None] = []
+
+    def __call__(self, host: str, env: Mapping[str, str]) -> str | None:
+        self.envs.append(env)
+        return super().__call__(host, env)
+
+
+def _known_without_a_built_in(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """Make troupe know a source ``name`` that has no built-in values."""
+    monkeypatch.setitem(interim.SOURCES, name, interim.SourcePlugin(command=(name,), package=name))
+
+
+def test_sources_config_that_isnt_a_mapping_holds_no_sources() -> None:
+    assert sources.configured({"sources": ["github"]}) == {}
+
+
+def test_a_known_source_with_no_built_in_takes_its_values_from_the_theatre(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _known_without_a_built_in(monkeypatch, "gitea")
+    resolved = sources.resolve("gitea", {"sources": {"gitea": {"endpoint": GHE}}}, {})
+    assert resolved.endpoint == sources.Sourced(GHE, "theatre")
+    assert resolved.credential_env is None
+    assert resolved.credential_login is None
+
+
+def test_a_known_source_with_no_endpoint_anywhere_is_a_runtime_error_naming_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _known_without_a_built_in(monkeypatch, "gitea")
+    with pytest.raises(RuntimeError) as error:
+        sources.resolve("gitea", {}, {})
+    assert str(error.value) == "the source 'gitea' has no endpoint"
+
+
+def test_an_endpoint_with_no_host_has_an_empty_gh_host() -> None:
+    assert sources.gh_host("not-a-url") == ""
+
+
+def test_with_no_credential_reference_at_all_there_is_no_credential() -> None:
+    resolved = sources.Resolved("github", sources.Sourced(GHE, "theatre"), None, None)
+    assert sources.credential(resolved, {}, FakeGh(TOKEN + "\n")) is None
+
+
+def test_with_no_credential_variable_gh_is_asked() -> None:
+    gh = FakeGh(TOKEN + "\n")
+    resolved = sources.Resolved(
+        "github", sources.Sourced(GHE, "theatre"), None, sources.Sourced("gh", "default")
+    )
+    assert sources.credential(resolved, {}, gh) == TOKEN
+    assert gh.asked == ["ghe.example.com"]
+
+
+def test_gh_is_given_the_sessions_environment() -> None:
+    gh = EnvRecordingGh(TOKEN + "\n")
+    env = {"GH_CONFIG_DIR": "/home/someone/.config/gh"}
+    assert sources.credential(_resolve(), env, gh) == TOKEN
+    assert gh.envs == [env]
+
+
+def test_a_token_of_exactly_the_minimum_length_is_accepted() -> None:
+    token = "a" * defaults.CREDENTIAL_MIN_BYTES
+    assert sources.credential(_resolve(), {"GITHUB_TOKEN": token}, FakeGh()) == token
+
+
+def test_a_token_one_byte_short_of_the_minimum_is_refused() -> None:
+    token = "a" * (defaults.CREDENTIAL_MIN_BYTES - 1)
+    with pytest.raises(TroupeError) as error:
+        sources.credential(_resolve(), {"GITHUB_TOKEN": token}, FakeGh())
+    assert error.value.code == "source.credential-invalid"
+
+
+def test_a_malformed_variable_credential_is_refused_in_exact_words_telling_to_reset_it() -> None:
+    with pytest.raises(TroupeError) as error:
+        sources.credential(_resolve(), {"GITHUB_TOKEN": TOKEN + " x"}, FakeGh())
+    assert error.value.problem == (
+        "The github source's credential from GITHUB_TOKEN can't be sent: it must be at least "
+        f"{defaults.CREDENTIAL_MIN_BYTES} bytes of visible ASCII, with no space or line "
+        "end (its value isn't shown)."
+    )
+    assert error.value.fix == (
+        "Check the token in GITHUB_TOKEN, and set it again without spaces or a line ending."
+    )
+    assert error.value.details == {"source": "github", "from": "GITHUB_TOKEN"}
+    assert TOKEN not in _refusal(error)
+
+
+def test_a_malformed_gh_credential_is_refused_in_exact_words_telling_to_log_in_again() -> None:
+    with pytest.raises(TroupeError) as error:
+        sources.credential(_resolve(), {}, FakeGh(TOKEN + " x\n"))
+    assert error.value.problem == (
+        "The github source's credential from the gh login for github.com can't be sent: it must "
+        f"be at least {defaults.CREDENTIAL_MIN_BYTES} bytes of visible ASCII, with no "
+        "space or line end (its value isn't shown)."
+    )
+    assert error.value.fix == (
+        "Run gh auth login again, or set the source's credential variable instead."
+    )
+    assert error.value.details == {"source": "github", "from": "gh"}
+    assert TOKEN not in _refusal(error)
+
+
+def test_plain_http_to_another_machine_is_refused_in_exact_words() -> None:
+    resolved = _resolve(TROUPE_SOURCE_GITHUB_ENDPOINT="http://ghe.example.com/api/v3")
+    with pytest.raises(TroupeError) as error:
+        sources.credential(resolved, {"GITHUB_TOKEN": TOKEN}, FakeGh())
+    assert error.value.problem == (
+        "The github source's endpoint is plain http on another machine, so its credential would "
+        "cross the network unencrypted."
+    )
+    assert error.value.fix == (
+        "Use an https endpoint for the github source, or a loopback address "
+        "(localhost, 127.0.0.1, [::1])."
+    )
+
+
+def test_gh_that_times_out_is_refused_with_the_exact_fix_naming_the_host() -> None:
+    with pytest.raises(TroupeError) as error:
+        sources.credential(_resolve(), {}, FakeGh(times_out=True))
+    assert error.value.fix == (
+        "Check that gh auth token --hostname github.com answers, or set the source's credential "
+        "variable instead."
+    )
+
+
+def test_user_info_holding_an_at_sign_is_removed_up_to_the_last_one() -> None:
+    url = "https://a@b:c@github.com/troupe-run/troupe.git"
+    assert sources.without_user_info(url) == "https://github.com/troupe-run/troupe.git"
+
+
+def test_no_origin_is_refused_in_exact_words() -> None:
+    with pytest.raises(TroupeError) as error:
+        sources.default_remote(lambda _: None)
+    assert error.value.problem == (
+        "The check names no repository, and this theatre's repository has no origin remote to "
+        "take it from."
+    )
+    assert error.value.fix == (
+        "Name the repository (repo: owner/name), or add an origin remote with git remote add "
+        "origin <url>."
+    )
+    assert error.value.details == {"remote": "origin"}

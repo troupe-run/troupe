@@ -214,3 +214,63 @@ def test_every_contract_code_makes_a_valid_error_response(code: str) -> None:
     response = s.SourceError(code, "What went wrong.", "What to do.", details).response(7)
     validate(response, "error-response.schema.json")
     validate(response, "message.schema.json#/$defs/fromSource")
+
+
+STATE_DATA = {"status": "open", "observedAt": "2026-12-05T10:31:00Z"}
+RESOLVED_DATA = {"kind": "pull-request", "number": 1, "repo": "o/r"}
+HOST_AND_CONNECTION = {
+    "host": {"name": "troupe", "version": "0.6.0"},
+    "connection": {"endpoint": "https://api.github.com", "credential": False},
+}
+
+EXACT: list[tuple[type[Message], dict[str, Any], str]] = [
+    (
+        s.Subject,
+        {"number": 12, "repo": "o/r", "remote": "git@github.com:o/r.git"},
+        "Subject: must have exactly one of 'repo' and 'remote'",
+    ),
+    (
+        s.CheckParams,
+        {"subject": {"number": 12}, "transition": "merged"},
+        "CheckParams.subject: must have exactly one of 'repo' and 'remote'",
+    ),
+    (s.Event, {"transition": "blocked"}, "Event: a blocked event must list its 'reasons'"),
+    (
+        s.Event,
+        {"transition": "blocked", "at": "2026-12-05T10:31:00Z", "reasons": ["conflict"]},
+        "Event: a blocked event has no 'at': hosts don't say when",
+    ),
+    (s.Event, {"transition": "merged"}, "Event: a merged event must say when it happened ('at')"),
+    (
+        s.Event,
+        {"transition": "merged", "at": "2026-12-05T10:31:00Z", "reasons": ["conflict"]},
+        "Event: only a blocked event has 'reasons'",
+    ),
+    (
+        s.InitializeParams,
+        {"protocolVersions": [0, -1], **HOST_AND_CONNECTION},
+        "InitializeParams: protocol versions start at 0",
+    ),
+    (
+        s.CheckResult,
+        {"outcome": "reached", "subject": RESOLVED_DATA, "state": STATE_DATA},
+        "CheckResult: has an 'event' exactly when its outcome is 'reached'",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("cls", "data", "message"),
+    EXACT,
+    ids=[f"{c.__name__}-{i}" for i, (c, *_) in enumerate(EXACT)],
+)
+def test_a_rule_beyond_one_field_is_refused_with_its_place_and_exact_message(
+    cls: type[Message], data: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ProtocolError) as raised:
+        cls.from_data(data)
+    assert str(raised.value) == message
+
+
+def test_a_source_errors_text_is_its_problem() -> None:
+    assert str(s.SourceError(s.UNAVAILABLE, "The host is down.", "Retry.")) == "The host is down."
