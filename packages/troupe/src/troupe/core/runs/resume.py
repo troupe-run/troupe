@@ -7,16 +7,30 @@ performance's claim, the resume is decided again and recorded in one batch (the 
 ``Run.Resumed``, its ``Run.Ended`` with the tool's output, and the performance's end when that
 was its last step and nothing waits to land), and the flow's remaining steps run with perform's
 driver, as approve carries a flow on: in the foreground, with config as it was when the
-performance started. A Ctrl-C before the batch is recorded records nothing.
+performance started. A Ctrl-C before the batch is recorded records nothing. ``carry_on_paused`` is
+that order, shared with ``troupe answer`` (questions D11).
 """
 
 import asyncio
+import contextlib
 import functools
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
 
 from troupe.core.client import messages as m
 from troupe.core.client.dispatch import Send
 from troupe.core.client.session import Session
-from troupe.core.events.decider import Allowed, refuse_unless_allowed, run_checks, run_effects
+from troupe.core.errors import TroupeError
+from troupe.core.events.decider import (
+    Allowed,
+    Refusal,
+    refuse_unless_allowed,
+    run_checks,
+    run_effects,
+)
+from troupe.core.events.service import EventStore
+from troupe.core.identity import Identity
 from troupe.core.runs import flow
 from troupe.core.runs.backends import Backends
 from troupe.core.runs.carry_on import _steps_so_far, remaining
@@ -50,23 +64,70 @@ async def resume(
     request: m.ResumeRequest, session: Session, send: Send, *, backends: Backends | None = None
 ) -> m.ResumeResult:
     """Carry on the paused performance ``request.run`` names, once its cue is due, or now."""
-    backends = backends or Backends()
+
+    def command(ref: Ref, _: Identity | None) -> flow.Command:
+        return flow.Resume(ref, at=session.clock(), now=bool(request.now))
+
+    done = await carry_on_paused(
+        Paused(request.run, "resume", command, request.reason, bool(request.rehearse)),
+        session,
+        send,
+        backends or Backends(),
+    )
+    return m.ResumeResult(run=done.run, rehearsed=done.rehearsed, carried_on=done.carried_on)
+
+
+@dataclass(frozen=True)
+class Paused:
+    """A command that carries on a performance a tool step holds (resume, answer): the
+    performance or run named, the command's name for the home and driven checks, the flow command
+    for a ref and the person giving it, and their reason (questions D11)."""
+
+    run: str
+    check: str
+    command: Callable[[Ref, Identity | None], flow.Command]
+    reason: str | None
+    rehearse: bool
+    identify: bool = False
+    """Whether the command needs who gives it before it's decided (an answer's holder): only
+    then is the identity resolved before the first decision, so resume's refusals keep their
+    order."""
+
+
+@dataclass(frozen=True)
+class CarriedOn:
+    """The run the tool step paused, and the remaining steps' result or rehearsal."""
+
+    run: str
+    rehearsed: bool
+    carried_on: m.PerformResult
+
+
+async def carry_on_paused(
+    given: Paused, session: Session, send: Send, backends: Backends
+) -> CarriedOn:
+    """Decide ``given``'s command; then, holding the performance's claim, decide it again, record
+    its batch as the person giving it, with their reason, and drive the remaining steps with
+    perform's driver and config as it was at the performance's start (pause-and-resume D8, D9;
+    questions D11). A rehearsal decides and returns the remaining steps' rehearsal; a Ctrl-C
+    before the batch is recorded records nothing."""
     store = await asyncio.to_thread(backends.event_store, session)
-    resolved = await asyncio.to_thread(resolve_command, store, request.run)
+    resolved = await asyncio.to_thread(resolve_command, store, given.run)
     ref = resolved.ref
     state, local = await asyncio.to_thread(
         functools.partial(read_state, store, session.theatre, ref.performance, runs=resolved.runs)
     )
-    run_checks(checks_for(ref, "resume"), state, local, held=False)
-    decided = refuse_unless_allowed(flow.decide(state, _command(ref, session, request)))
+    run_checks(checks_for(ref, given.check), state, local, held=False)
+    who = await asyncio.to_thread(_identity, store) if given.identify else None
+    decided = refuse_unless_allowed(flow.decide(state, given.command(ref, who)))
     prepared = await prepare(session, send, backends)
     paused = state.run(str(decided.result["run"]))
     step = flow.step_of(paused)
     left = await remaining(prepared, state.performance, step)
     name, rest, direction = left.name, left.steps, left.direction
     base = await _base_of(prepared, state, rest)
-    if request.rehearse:
-        command = prepared.store.command(via="cli", actor=prepared.person, reason=request.reason)
+    if given.rehearse:
+        command = prepared.store.command(via="cli", actor=prepared.person, reason=given.reason)
         recordable(prepared.store, decided.emits, command.in_performance(state.performance))
         if not rest:
             carried = await _nothing_after(prepared, paused, state.performance)
@@ -76,26 +137,35 @@ async def resume(
                     prepared, Performed("flow", name), rest, direction, base, left.inputs
                 )
             )
-        return m.ResumeResult(run=paused.run_id, rehearsed=True, carried_on=carried)
+        return CarriedOn(paused.run_id, True, carried)
     theatre = session.theatre
-    with stopped_says(prepared, state.performance), claim_performance(theatre, state.performance):
-        # Decided again, holding the claim: a discard, or another resume, may have come first.
+    pinned = Ref("run", state.performance, paused.run_id)
+    with stopped_says(prepared, state.performance), contextlib.ExitStack() as held:
+        _claim(
+            held,
+            store,
+            theatre,
+            state.performance,
+            lambda fresh: flow.decide(fresh, given.command(pinned, who)),
+        )
+        # Decided again, holding the claim: a discard, or another resume or answer, may have
+        # come first.
         fresh, local = await asyncio.to_thread(read_state, store, theatre, state.performance)
-        pinned = Ref("run", fresh.performance, paused.run_id)
-        run_checks(checks_for(pinned, "resume"), fresh, local, held=True)
-        again = refuse_unless_allowed(flow.decide(fresh, _command(pinned, session, request)))
+        run_checks(checks_for(pinned, given.check), fresh, local, held=True)
+        again = refuse_unless_allowed(flow.decide(fresh, given.command(pinned, who)))
         if session.cancel.requested:
-            # Ctrl-C before the resume is recorded: nothing is, and the performance still waits.
-            carried = await _nothing_after(prepared, paused, state.performance)
-            return m.ResumeResult(run=paused.run_id, rehearsed=False, carried_on=carried)
-        await asyncio.to_thread(_record, prepared, fresh, again, request.reason)
-        resumed = await asyncio.to_thread(view_of, prepared.store, paused.run_id)
+            # Ctrl-C before the batch is recorded: nothing is, and the performance still waits.
+            return CarriedOn(
+                paused.run_id, False, await _nothing_after(prepared, paused, state.performance)
+            )
+        await asyncio.to_thread(_record, prepared, fresh, again, given.reason)
+        carried_on = await asyncio.to_thread(view_of, prepared.store, paused.run_id)
         if not rest:
             # Its last step: land what waits to be kept at the end (D13).
             await asyncio.to_thread(land_at_end, prepared, state.performance)
-            summary = resumed.summary("ended")
+            summary = carried_on.summary("ended")
         else:
-            done = await asyncio.to_thread(_steps_so_far, prepared, resumed, step)
+            done = await asyncio.to_thread(_steps_so_far, prepared, carried_on, step)
             summary = await _drive(
                 prepared,
                 rest,
@@ -104,7 +174,7 @@ async def resume(
                 base,
                 earlier=done,
                 built_on=_built_on(fresh),
-                before=resumed.summary("ended"),
+                before=carried_on.summary("ended"),
                 inputs=left.inputs,
             )
     performance = await asyncio.to_thread(
@@ -113,15 +183,42 @@ async def resume(
     landed = await asyncio.to_thread(
         landing_summary, prepared.store, state.performance, theatre, summary
     )
-    return m.ResumeResult(
-        run=paused.run_id,
-        rehearsed=False,
-        carried_on=m.PerformResult(run=summary, performance=performance, landing=landed),
+    return CarriedOn(
+        paused.run_id,
+        False,
+        m.PerformResult(run=summary, performance=performance, landing=landed),
     )
 
 
-def _command(ref: Ref, session: Session, request: m.ResumeRequest) -> flow.Resume:
-    return flow.Resume(ref, at=session.clock(), now=bool(request.now))
+def _claim(
+    held: contextlib.ExitStack,
+    store: EventStore,
+    theatre: Path,
+    performance: str,
+    decide: Callable[[FlowState], Allowed | Refusal],
+) -> None:
+    """Hold the performance's claim in ``held``. Refused performance.running when it can't be
+    taken in time, unless what holds it has since recorded something the command is refused for:
+    then that refusal, decided again from a fresh read, such as a second answer's
+    performance.not-asking once the first is recorded (questions D11). A refusal records nothing,
+    so it needs no claim."""
+    try:
+        held.enter_context(claim_performance(theatre, performance))
+    except TroupeError as running:
+        if running.code != "performance.running":
+            raise
+        fresh, _ = read_state(store, theatre, performance)
+        refuse_unless_allowed(decide(fresh))
+        raise
+
+
+def _identity(store: EventStore) -> Identity:
+    """Who gives the command, through the identity chain, which never answers with an unknown
+    actor (spec: identity)."""
+    actor = store.identify()
+    if not isinstance(actor, Identity):
+        raise TypeError(f"the identity chain answered with {actor!r}, not an identity")
+    return actor
 
 
 async def _base_of(
@@ -148,7 +245,7 @@ def _built_on(state: FlowState) -> _BuiltOn | None:
 
 
 def _record(prepared: _Prepared, state: FlowState, decided: Allowed, reason: str | None) -> None:
-    """Record the resume's batch as the person resuming it, with their reason."""
+    """Record the batch as the person carrying the performance on, with their reason."""
     store, session = prepared.store, prepared.session
     command = store.command(via="cli", actor=prepared.person, reason=reason).in_performance(
         state.performance
@@ -164,7 +261,7 @@ async def _nothing_after(
     prepared: _Prepared, paused: RunView, performance_id: str
 ) -> m.PerformResult:
     """The performance as it is, still paused: what a rehearsal of a last step, or a Ctrl-C
-    before the resume was recorded, gives."""
+    before the batch was recorded, gives."""
     performance = await asyncio.to_thread(
         summarise_performance, prepared.store, performance_id, prepared.session.theatre
     )

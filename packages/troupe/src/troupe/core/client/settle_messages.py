@@ -70,6 +70,38 @@ class ResumeRequest(Message):
             raise fail(where, "now needs a reason")
 
 
+@dataclass(frozen=True, kw_only=True)
+class AnswerRequest(Message):
+    """Answer the question a performance asks, and carry it on (spec: questions; questions design
+    D10): exactly one of the value as typed, labels of a choice, free text instead of a choice's
+    options, or the recorded recommendation, always with a reason."""
+
+    run: str = json_field("run", pattern=RUN_REF)
+    reason: str = json_field("reason", min_length=1)
+    value: str | None = json_field("value", default=None)
+    choices: list[str] | None = json_field("choices", default=None, min_items=1)
+    other: str | None = json_field("other", default=None, min_length=1)
+    recommended: bool | None = json_field("recommended", default=None)
+    rehearse: bool | None = json_field("rehearse", default=None)
+
+    def _check(self, where: str) -> None:
+        given = [self.value is not None, self.choices is not None, self.other is not None]
+        if self.recommended is False:
+            raise fail(where, "recommended is true when given")
+        if sum(given) + bool(self.recommended) != 1:
+            raise fail(where, "exactly one of value, choices, other and recommended is given")
+
+
+@dataclass(frozen=True)
+class AnswerResult(Message):
+    """The question answered and the performance carried on: perform's result for its remaining
+    steps, or their rehearsal (spec: questions)."""
+
+    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
+    rehearsed: bool = json_field("rehearsed")
+    carried_on: PerformResult = json_field("carriedOn")
+
+
 @dataclass(frozen=True)
 class RejectRequest(Message):
     """Answer a run's open cue by removing its worktree (spec: gates)."""

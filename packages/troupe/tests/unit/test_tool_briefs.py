@@ -5,7 +5,10 @@ pause-and-resume design D12)."""
 import json
 from dataclasses import replace
 
+from protocol_schemas import PROTOCOL_BASE, SCRIPTED, validator_for
 from troupe.core.runs.briefs import Earlier, ToolBrief, direction_for, history_files
+
+STEP = validator_for(PROTOCOL_BASE + "performance/step.schema.json", SCRIPTED)
 
 WAIT_OUTPUT = {
     "for": {"type": "duration", "value": 600},
@@ -150,3 +153,74 @@ def test_a_wait_until_that_paused_reads_as_due_even_when_resumed_long_after() ->
     assert step.tool is not None
     paused = replace(step, tool=replace(step.tool, pause={"cue": {}, "pausedAt": "x"}))
     assert "\nDue 2026-12-07T09:00:00+11:00, carried on" in paused.brief()
+
+
+QUESTION = {
+    "headline": "Ship the writer's change to reviewers?",
+    "synopsis": "writer changed the CLI's flags.",
+    "answer": {"type": "yes-no"},
+    "to": "director",
+    "toSource": "default",
+}
+VALUE = "https://troupe.run/protocol/value.schema.json#/$defs/value"
+
+
+def _ask(answer: dict[str, object]) -> Earlier:
+    output = {
+        "answer": {"shape": VALUE, "data": answer},
+        "reason": {"type": "text", "value": "looks fine"},
+        "by": {"type": "text", "value": "human:ada@example.com"},
+        "role": {"type": "text", "value": "director"},
+    }
+    return Earlier(
+        1,
+        "ask",
+        "succeeded",
+        (),
+        None,
+        None,
+        (),
+        tool=ToolBrief(
+            inputs={},
+            output=output,
+            pause={"cue": {"kind": "answer", "question": QUESTION}, "pausedAt": "x"},
+        ),
+    )
+
+
+def test_an_asks_brief_names_the_role_the_question_and_who_answered_what_and_why() -> None:
+    # questions D12: the step after is told the question, the answer, who, in which role, why.
+    assert _ask({"type": "yes-no", "value": "yes"}).brief() == (
+        'Step 1, ask director "Ship the writer\'s change to reviewers?": succeeded.\n'
+        "Answered yes by human:ada@example.com, as director: looks fine."
+    )
+
+
+def test_a_choices_answer_is_told_as_its_labels_or_its_free_text() -> None:
+    several = _ask({"type": "choice", "value": ["Linux", "macOS"]}).brief()
+    assert "Answered Linux, macOS by" in several
+    other = _ask({"type": "choice", "other": "wait for the release"}).brief()
+    assert 'Answered other: "wait for the release" by' in other
+
+
+def test_an_asks_history_holds_its_question_and_output_as_recorded() -> None:
+    ask = _ask({"type": "yes-no", "value": "yes"})
+    files = history_files([ask])
+    assert sorted(files) == [
+        ".troupe/performance/1-ask/brief.md",
+        ".troupe/performance/1-ask/log.md",
+        ".troupe/performance/1-ask/output.json",
+        ".troupe/performance/1-ask/question.json",
+        ".troupe/performance/1-ask/step.json",
+    ]
+    assert json.loads(files[".troupe/performance/1-ask/question.json"]) == QUESTION
+    step = json.loads(files[".troupe/performance/1-ask/step.json"])
+    assert step["outputs"]["answer"] == {"shape": VALUE, "data": {"type": "yes-no", "value": "yes"}}
+    assert list(STEP.iter_errors(step)) == []  # a shaped output reads back in the step's shape
+    output = json.loads(files[".troupe/performance/1-ask/output.json"])
+    assert output["answer"] == {"shape": VALUE, "data": {"type": "yes-no", "value": "yes"}}
+    assert output["by"] == {"type": "text", "value": "human:ada@example.com"}
+
+
+def test_a_waits_history_has_no_question() -> None:
+    assert ".troupe/performance/2-wait/question.json" not in history_files([_wait()])

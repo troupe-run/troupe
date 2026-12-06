@@ -251,15 +251,14 @@
         {
           "properties": {
             "code": {
-              "const": "performance.waiting"
+              "const": "performance.asking"
             },
             "details": {
               "type": "object",
               "additionalProperties": false,
               "required": [
                 "performance",
-                "run",
-                "until"
+                "run"
               ],
               "properties": {
                 "performance": {
@@ -269,11 +268,63 @@
                 "run": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "The paused run."
+                  "description": "The run whose question is open."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "performance.not-asking"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "performance"
+              ],
+              "properties": {
+                "performance": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "performance.waiting"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "performance",
+                "run"
+              ],
+              "properties": {
+                "performance": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "run": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The run whose tool step waits: paused on a time, or asking a question."
                 },
                 "until": {
                   "type": "string",
-                  "description": "When its pause is due: its cue's instant, YYYY-MM-DDTHH:MM:SS±HH:MM.",
+                  "description": "When its pause is due, for a pause on a time: its cue's instant, YYYY-MM-DDTHH:MM:SS±HH:MM. Absent when it asks a question.",
                   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$"
                 }
               }

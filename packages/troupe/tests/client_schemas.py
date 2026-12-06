@@ -30,6 +30,7 @@ MESSAGES = {
         "approve": ("request", "result"),
         "reject": ("request", "result"),
         "resume": ("request", "result"),
+        "answer": ("request", "result"),
         "init": ("request", "result"),
     }.items()
 }

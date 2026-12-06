@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/error/question.schema.json",
+  "title": "Question errors",
+  "description": "The question.* error codes, each with what its details hold; a code with no details schema carries none. Validate an error against error.schema.json, which refers to this file and adds the fields every error has.",
+  "$defs": {
+    "codes": {
+      "description": "One branch per question.* code, for error.schema.json's oneOf.",
+      "oneOf": [
+        {
+          "properties": {
+            "code": {
+              "const": "question.invalid-answer"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "field",
+                "valid"
+              ],
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The answer, or the part inside it, that its type refused, such as answer."
+                },
+                "valid": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What the answer's type takes, such as the options or the range. The answer given is never repeated here."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "question.not-a-holder"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "role",
+                "kind"
+              ],
+              "properties": {
+                "role": {
+                  "description": "The role the question is for.",
+                  "enum": [
+                    "director"
+                  ]
+                },
+                "kind": {
+                  "description": "The kind of identity that answered.",
+                  "enum": [
+                    "agent"
+                  ]
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "question.no-recommendation"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "performance",
+                "run"
+              ],
+              "properties": {
+                "performance": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "run": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The run whose question has no recommendation."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -133,6 +133,12 @@ CODES: dict[str, ExitCode] = {
     # A flow's inputs and references (step-references D4, D6). contributing/runs.md lists them.
     "performance.input-refused": ExitCode.USAGE,
     "run.reference-refused": ExitCode.FAILURE,
+    # A performance that asks a question (questions D9). contributing/runs.md lists them.
+    "performance.asking": ExitCode.FAILURE,
+    "performance.not-asking": ExitCode.FAILURE,
+    "question.invalid-answer": ExitCode.FAILURE,
+    "question.not-a-holder": ExitCode.FAILURE,
+    "question.no-recommendation": ExitCode.FAILURE,
     # A run's changes (worktree-stage design D6, D9). contributing/runs.md lists them.
     "run.not-ended": ExitCode.FAILURE,
     "run.no-changes": ExitCode.FAILURE,

@@ -67,12 +67,25 @@ class ToolBrief:
     output: dict[str, Any]
     pause: dict[str, Any] | None = None
 
+    @property
+    def question(self) -> dict[str, Any] | None:
+        """The question an ask asked, as recorded in its pause's cue; None for any other tool."""
+        cue = (self.pause or {}).get("cue") or {}
+        question = cue.get("question")
+        return question if cue.get("kind") == "answer" and isinstance(question, dict) else None
+
     def given(self) -> str:
         """Its inputs as a phrase: ``for 10m``."""
         return ", ".join(f"{key} {value_text(value)}" for key, value in self.inputs.items())
 
     def said(self) -> str:
         """What it did, in a sentence."""
+        if self.question is not None and "answer" in self.output:
+            output = self.output
+            return (
+                f"Answered {value_text(output['answer'])} by {value_text(output.get('by'))}, as "
+                f"{value_text(output.get('role'))}: {value_text(output.get('reason'))}."
+            )
         due, resumed = self.output.get("due"), self.output.get("resumed")
         if due is None or resumed is None:
             parts = [f"{key} {value_text(value)}" for key, value in self.output.items()]
@@ -137,6 +150,10 @@ class Earlier:
 
     def brief(self) -> str:
         """Its brief, in full."""
+        if self.tool is not None and self.tool.question is not None:
+            question = self.tool.question
+            asked = f'{self.actor} {question.get("to")} "{question.get("headline")}"'
+            return f"Step {self.index}, {asked}: {self.outcome}.\n{self.tool.said()}"
         if self.tool is not None:
             given = f" {self.tool.given()}" if self.tool.inputs else ""
             return f"Step {self.index}, {self.actor}{given}: {self.outcome}.\n{self.tool.said()}"
@@ -268,9 +285,9 @@ def history_files(
     earlier: Sequence[Earlier], inputs: Mapping[str, Any] | None = None
 ) -> dict[str, bytes]:
     """The history files a step's worktree holds, by path relative to the theatre's place in
-    it: each earlier step's ``step.json``, brief, diff (when it had one) and log, and the
-    performance's ``inputs.json`` (its inputs as recorded) when it has any (step-references
-    design D8)."""
+    it: each earlier step's ``step.json``, brief, diff (when it had one), output (a tool's),
+    question (an ask's: questions D12) and log, and the performance's ``inputs.json`` (its inputs
+    as recorded) when it has any (step-references design D8)."""
     files: dict[str, bytes] = {}
     if inputs:
         files[f"{HISTORY}/inputs.json"] = _json(inputs)
@@ -281,5 +298,7 @@ def history_files(
             files[f"{step.folder}/changes.diff"] = step.diff
         if step.tool is not None:
             files[f"{step.folder}/output.json"] = _json(step.tool.output)
+        if step.tool is not None and step.tool.question is not None:
+            files[f"{step.folder}/question.json"] = _json(step.tool.question)
         files[f"{step.folder}/log.md"] = log_text(step.log).encode("utf-8")
     return files

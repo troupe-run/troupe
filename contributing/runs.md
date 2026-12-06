@@ -257,7 +257,9 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `performance.elsewhere` | A command named a performance that another clone or worktree ran (only its home, where its step 1 ran, answers or settles it; nothing ends it from anywhere else, troupe#571), or, in its home, a flow holding progress recorded elsewhere (only `discard` and `diff` are let through) |
 | `performance.not-due` | `resume` named a performance whose pause isn't due yet, with no `--now` (its details name the instant) |
 | `performance.not-paused` | `resume` named a performance that isn't paused (its fix names what its state allows) |
-| `performance.waiting` | `accept` named a performance paused on a tool step's cue (resume or discard it) |
+| `performance.waiting` | `accept` named a performance paused on a tool step's cue: resume or answer it, or discard it (its details name the instant only for a pause on a time) |
+| `performance.asking` | `resume` named a performance that asks a question: its fix names `troupe question` and `troupe answer` |
+| `performance.not-asking` | `answer` or `question` named a performance with no open question, including one already answered (its fix names what its state allows) |
 | `performance.input-refused` | `perform` was given an input its flow doesn't declare, given one twice, missed one, gave one a value its type refuses or one outside a tool's bounds where a step names it, or gave an actor inputs; nothing is recorded, and the value is never repeated |
 | `run.reference-refused` | A tool step's reference resolved, when the step started, to an earlier step's output outside the tool input's bounds: the run ends `could-not-start` with it, and the flow stops |
 | `performance.settled-whole` | `accept` or `discard` named a run of a performance of more than one step: a flow's work is settled whole, by naming the performance |
@@ -272,6 +274,10 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `run.waiting-at-gate` | A run's changes wait at its gate for a role's answer, so accept and discard are refused; it names the role and the `troupe approve` or `troupe reject` command |
 | `gate.no-cue` | `troupe approve` or `troupe reject` was given a run with no open cue; it names the state its changes are in, and for pending ones `troupe accept` and `troupe discard` |
 | `gate.not-a-holder` | An agent identity tried to answer a cue for `director`, which only a person holds until roles config |
+| `question.invalid-answer` | `troupe answer` gave a value the question's answer type doesn't take, or took a recommendation it no longer takes; its details name the field and what's valid, never the value |
+| `question.not-a-holder` | An agent identity tried to answer a question for `director`, which only a person holds until roles config |
+| `question.no-recommendation` | `troupe answer --recommended` named a question that has no recommendation |
+| `question.no-longer-fits` | (notice) An ask step's recommendation fitted when the flow was set but not when it was asked (a `today` bound moved past it), so the step failed; its details name the field and what's valid, never the value |
 | `workspace.no-head` | A worktree run needs a commit to start from, and the theatre has none yet |
 | `workspace.diff-too-large` | A run's changes make a diff larger than `GIT_DIFF_MAX_BYTES`, so they weren't captured |
 | `workspace.waiting` | (notice) Making, filling, capturing or removing a run's worktree has taken longer than `WORKSPACE_ANNOUNCE_AFTER_SECONDS`; at most once per operation |

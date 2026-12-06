@@ -17,7 +17,7 @@ phase. Later flow kinds (fork/join, loops, swarms) add positions and phases, not
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
 
 from troupe.core import gates
@@ -31,6 +31,10 @@ from troupe.core.events.decider import (
     Refusal,
 )
 from troupe.core.runs.projections import RunView
+from troupe_plugin_sdk import values
+
+if TYPE_CHECKING:
+    from troupe.core.identity import Identity
 
 SETTLED = ("approved", "accepted", "discarded", "rejected")
 FINAL = ("accepted", "discarded", "rejected")
@@ -44,6 +48,7 @@ Phase = Literal[
     "in-step",
     "waiting",
     "paused",
+    "asking",
     "landing",
     "gone-on",
     "pending-last",
@@ -53,7 +58,8 @@ Phase = Literal[
     "split",
 ]
 """Where a flow is, from its recorded events: a step started with no end; a step waiting at its
-gate; a tool's step paused on its cue (pause-and-resume D8); the flow's last step, a tool's, ended
+gate; a tool's step paused on its cue, a time (pause-and-resume D8) or a question's answer
+(asking: questions D9); the flow's last step, a tool's, ended
 with the landing step's work waiting at its cue there (D13); a step that let its work go on with
 the next not started; the last step pending with troupe's turn never recorded; ended failed or
 cancelled with its work unsettled; ended completed with nothing to keep, its worktrees kept for
@@ -132,7 +138,20 @@ class Resume:
     now: bool = False
 
 
-Command = Approve | Reject | Accept | Discard | Diff | Resume
+@dataclass(frozen=True)
+class Answer:
+    """Answer a performance's question (questions D9, D10): ``given`` is None with
+    ``recommended``, and ``recording`` brings the clock and zone, so deciding stays pure."""
+
+    ref: Ref
+    given: values.Given | None
+    recommended: bool
+    holder: Identity
+    recording: values.Recording
+    reason: str
+
+
+Command = Approve | Reject | Accept | Discard | Diff | Resume | Answer
 
 
 @dataclass(frozen=True)
@@ -312,7 +331,7 @@ def _phase(
     latest = runs[-1]
     state = _state_of(latest)
     if latest.paused:
-        return "paused"
+        return _waiting_on(latest)
     if latest.ended is None:
         return "in-step"
     if latest.tool is not None and holder is not None:
@@ -329,6 +348,12 @@ def _phase(
     if state in ("accepted", "discarded", "rejected"):
         return "settled"
     return "gone-on"
+
+
+def _waiting_on(paused: RunView) -> Phase:
+    """A tool step paused on its cue: asking, for an answer (questions D9), else paused."""
+    cue = (paused.pause or {}).get("cue") or {}
+    return "asking" if cue.get("kind") == "answer" else "paused"
 
 
 def fold(
@@ -575,6 +600,10 @@ def settled_whole_refusal(state: FlowState, view: RunView, command: str) -> Refu
         from troupe.core.runs.flow_paused import paused_fix
 
         fix = paused_fix(state)
+    elif state.phase == "asking":
+        from troupe.core.runs.flow_asking import asking_fix
+
+        fix = asking_fix(state)
     elif state.phase == "settled":
         fix = "Its work was settled: nothing more can be done with it."
     elif state.phase == "split":
@@ -691,6 +720,12 @@ def _named(state: FlowState, ref: Ref) -> RunView:
 
 def decide(state: FlowState, command: Command) -> Allowed | Refusal:
     """What ``command`` may do to the flow ``state`` folds, or why not."""
+    if state.phase == "asking" or isinstance(command, Answer):
+        from troupe.core.runs import flow_asking  # builds on this module (questions D9)
+
+        if state.phase == "asking":
+            return flow_asking.asking(state, command)
+        return flow_asking.not_asking_refusal(state)
     if state.phase == "split":
         return _split(state, command)
     if state.phase == "paused" or isinstance(command, Resume):

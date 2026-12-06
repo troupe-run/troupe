@@ -959,6 +959,7 @@ BranchPhase = Literal[
     "nothing-kept",
     "settled",
     "paused",
+    "asking",
     "landing",
 ]
 
