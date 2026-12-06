@@ -57,6 +57,23 @@ def test_a_parallel_run_narrowed_by_k_does_not_check_the_codes(suite: pytest.Pyt
     assert UNEXERCISED not in result.stdout.str()
 
 
+@pytest.mark.parametrize("workers", [(), ("-n", "2")], ids=["one process", "two workers"])
+def test_a_run_given_a_shard_does_not_check_the_codes(
+    suite: pytest.Pytester, workers: tuple[str, ...]
+) -> None:
+    # A stand-in for scripts/shard_pytest.py's option, which the guard reads by its dest, `shard`.
+    # It selects nothing, so the run is the full run's shape in every way but the option.
+    suite.makeconftest(
+        "def pytest_addoption(parser):\n"
+        "    parser.addoption('--shard', dest='shard', default=None)\n"
+    )
+
+    result = guarded(suite, "--shard", "1/2", *workers)
+
+    assert result.ret == pytest.ExitCode.OK
+    assert UNEXERCISED not in result.stdout.str()
+
+
 def test_a_one_process_full_run_that_raises_no_codes_fails_once_naming_them(
     suite: pytest.Pytester,
 ) -> None:

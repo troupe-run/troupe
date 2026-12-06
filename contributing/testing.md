@@ -6,6 +6,11 @@ and hunting a flaky test is in [hunting flaky tests](flake-hunt.md).
 
 ## Windows CI
 
+- **Each Windows leg is two shards.** `check (windows-latest, Python 3.x, shard 1/2)` and `… 2/2` each run every gate
+  but only half the tests, chosen by a hash of each test's node id, so a test is in the same shard on every machine.
+  To rerun a failing shard's tests locally, run `uv run scripts/check.py --shard 2/2`, or
+  `uv run pytest --shard 2/2` for the tests alone. A shard doesn't check that every catalogued code was raised; the
+  Linux and macOS legs do (#683).
 - **Write bytes when bytes matter.** `Path.write_text("x\n")` writes `x\r\n` on Windows. A test that writes a file
   and then checks its bytes or its hash uses `write_bytes` (#142).
 - **A venv's `python.exe` is a launcher.** It runs the real interpreter as its own child, so `Popen(...).pid` is the

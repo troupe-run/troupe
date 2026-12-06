@@ -1,11 +1,15 @@
 """Run every quality gate, in order, stopping at the first failure.
 
-Usage: uv run scripts/check.py [--scope NAME ...] [--base REV]
+Usage: uv run scripts/check.py [--scope NAME ...] [--shard K/N] [--base REV]
        uv run scripts/check.py --delivery
 
 With --scope, every gate still runs, but the tests narrow to those marked with any of the scopes
 declared in scripts/check-paths.toml. The guard passes scopes when a commit stages only paths
 they cover (spec: quality-check; troupe-run/infrastructure commit-check-paths design D8).
+
+With --shard K/N, every gate still runs, but the tests narrow to shard K of N, chosen by a hash of
+each test's node id (scripts/shard_pytest.py). CI's Windows legs each run one of two shards, and the
+same --shard reruns a shard locally (spec: quality-check; windows-legs design D3).
 
 The tests run in parallel, one pytest-xdist worker per CPU this process may use, unless
 PYTEST_XDIST_AUTO_NUM_WORKERS names a count, which a CI leg may set above its CPUs when its tests
@@ -43,6 +47,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BIN = Path(sys.executable).parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import guard  # noqa: E402  (scripts/guard.py reads the declaration and activates the hooks)
+import shard_pytest  # noqa: E402  (the one place the --shard form lives)
 
 
 def tool(name: str) -> str:
@@ -150,11 +155,14 @@ def gates(
     base: str | None = None,
     leg: bool = False,
     root: Path = ROOT,
+    shard: shard_pytest.Shard | None = None,
 ) -> list[tuple[str, list[str]]]:
     pytest = [tool("pytest"), *PARALLEL, *DURATIONS]
     if scopes:
         pytest += ["-m", guard.marker_expression(scopes)]
-    measure = leg and not scopes
+    if shard is not None:
+        pytest += [shard_pytest.OPTION, str(shard)]
+    measure = leg and not scopes and shard is None
     if measure:
         pytest += ["--cov", "--cov-report=", f"--cov-report=json:{coverage_report()}"]
     on_base = ["--base", base] if base else []
@@ -173,7 +181,7 @@ def gates(
             ("coverage", [sys.executable, QUALITY_GATES, "coverage", "--coveragepy", report])
         )
     elif leg:
-        note = "print('coverage not measured: the tests were scoped')"
+        note = "print('coverage not measured: the tests were scoped or sharded')"
         steps.append(("coverage", [sys.executable, "-c", note]))
     if leg:
         steps.append(("audit", [sys.executable, QUALITY_GATES, "audit", *on_base]))
@@ -212,7 +220,12 @@ NO_TESTS_RAN = 5
 """pytest's exit code when it selected no tests, as `-m` does for a scope no test is tagged with."""
 
 
-def run_gates(steps: list[tuple[str, list[str]]], cwd: Path, scopes: tuple[str, ...] = ()) -> int:
+def run_gates(
+    steps: list[tuple[str, list[str]]],
+    cwd: Path,
+    scopes: tuple[str, ...] = (),
+    shard: shard_pytest.Shard | None = None,
+) -> int:
     for label, command in steps:
         print(f"==> {label}", flush=True)
         started = time.monotonic()
@@ -220,9 +233,13 @@ def run_gates(steps: list[tuple[str, list[str]]], cwd: Path, scopes: tuple[str, 
         elapsed = time.monotonic() - started
         if scopes and label == "tests" and result.returncode == NO_TESTS_RAN:
             # Safe: guard_pytest fails any test that reads a scope's paths untagged, so no tagged
-            # tests means no test reads them (commit-check-paths design D8).
+            # tests means no test reads them (commit-check-paths design D8). An unscoped shard
+            # that selects nothing still fails, as the full check does (windows-legs design D3).
             tags = " or ".join(f"`{name}`" for name in scopes)
-            print(f"    no test is tagged {tags}, so there was nothing to test", flush=True)
+            if shard is None:
+                print(f"    no test is tagged {tags}, so there was nothing to test", flush=True)
+            else:
+                print(f"    no test tagged {tags} falls in shard {shard}", flush=True)
             continue
         if result.returncode != 0:
             code = result.returncode
@@ -251,24 +268,34 @@ def main(argv: Sequence[str] | None = None, root: Path = ROOT) -> int:
         action="store_true",
         help="the checks for a delivery from troupe-run/infrastructure, written over main",
     )
+    parser.add_argument(
+        shard_pytest.OPTION, metavar="K/N", help="run only the tests in shard K of N"
+    )
     args = parser.parse_args(argv)
     names = args.scope
     if args.delivery:
-        if names or args.base:
-            given = "--scope" if names else "--base"
+        if names or args.base or args.shard is not None:
+            given = "--scope" if names else "--base" if args.base else shard_pytest.OPTION
             sys.exit(
                 f"check: --delivery runs its own gates on the working tree, so it takes no "
                 f"{given}. Fix: run `uv run scripts/check.py --delivery` alone."
             )
         requested_scopes([DELIVERY_SCOPE], declaration(root))
         return run_gates(delivery_gates(root), root)
+    shard = None
+    if args.shard is not None:
+        try:
+            shard = shard_pytest.parse_shard(args.shard)
+        except shard_pytest.ShardError as error:
+            sys.exit(f"check: {error}")
     scopes: tuple[str, ...] = ()
     if names:
         scopes = requested_scopes(names, declaration(root))
     activated = activate_git_hooks(root)
     if activated is not None:
         print(f"check: {activated}", flush=True)
-    return run_gates(gates(scopes, args.base, on_leg(os.environ), root), root, scopes)
+    steps = gates(scopes, args.base, on_leg(os.environ), root, shard)
+    return run_gates(steps, root, scopes, shard)
 
 
 if __name__ == "__main__":

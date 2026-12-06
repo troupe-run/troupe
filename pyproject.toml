@@ -274,6 +274,9 @@ addopts = [
     "quiet_servers_pytest",
     "-p",
     "hypothesis_profiles",
+    # `--shard K/N` runs one shard of the tests, as CI's Windows legs do (windows-legs design D2).
+    "-p",
+    "shard_pytest",
     # Each test process builds a git theatre's shape once and copies it per test
     # (theatre-template-and-guard-xdist design D2).
     "-p",

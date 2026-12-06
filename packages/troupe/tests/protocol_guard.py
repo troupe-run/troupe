@@ -174,7 +174,8 @@ def pytest_configure(config: pytest.Config) -> None:
 
 def _is_full_run(session: pytest.Session) -> bool:
     option = session.config.option
-    selecting = ("keyword", "markexpr", "lf", "deselect")
+    # `shard` is scripts/shard_pytest.py's `--shard K/N` (windows-legs design D4).
+    selecting = ("keyword", "markexpr", "lf", "deselect", "shard")
     if any(getattr(option, name, None) for name in selecting):
         return False
     testpaths = session.config.getini("testpaths")
