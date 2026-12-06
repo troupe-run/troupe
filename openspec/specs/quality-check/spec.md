@@ -243,8 +243,8 @@ SHALL be in no scope, so changing them runs the full check.
 ### Requirement: The scripts have a scope that leaves out the check and the guard
 troupe SHALL declare a scope `scripts` covering `scripts/tests/**` and each other file under `scripts/` by its exact
 path, except `scripts/check.py`, `scripts/guard.py`, `scripts/guard_pytest.py`, `scripts/kinds_pytest.py`,
-`scripts/quiet_servers_pytest.py` and `scripts/check-paths.toml`, which SHALL be in no scope. A file added under
-`scripts/` SHALL be in no scope until it is declared.
+`scripts/quiet_servers_pytest.py`, `scripts/shard_pytest.py` and `scripts/check-paths.toml`, which SHALL be in no
+scope. A file added under `scripts/` SHALL be in no scope until it is declared.
 
 #### Scenario: A commit that changes a script and its tests
 - **WHEN** a commit stages only `scripts/flake_hunt.py` and `scripts/tests/integration/test_flake_hunt.py`
