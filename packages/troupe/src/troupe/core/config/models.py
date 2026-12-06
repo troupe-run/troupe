@@ -327,7 +327,7 @@ class FlowToolStep(StrictModel):
     )
     tool: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Tool")]
     """
-    The tool this step runs: one of wait, wait-until, ask and wait-for, of which this troupe has wait.
+    The tool this step runs: one of wait, wait-until, ask and wait-for, of which this troupe has wait and wait-until.
     """
     with_: Annotated[
         dict[

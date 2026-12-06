@@ -3,6 +3,7 @@ step's output is its brief"; flows, "The step after a tool", "A tool step's hist
 pause-and-resume design D12)."""
 
 import json
+from dataclasses import replace
 
 from troupe.core.runs.briefs import Earlier, ToolBrief, direction_for, history_files
 
@@ -72,3 +73,78 @@ def test_a_tool_steps_history_is_its_brief_output_and_log_with_no_diff() -> None
         ".troupe/performance/2-wait/output.json",
     ]
     assert json.loads(files[".troupe/performance/2-wait/output.json"]) == WAIT_OUTPUT
+
+
+# spec: tools. Requirement: A timestamp already past carries on straight away
+
+
+def _wait_until(until: dict[str, str], due: str, resumed: str) -> Earlier:
+    return Earlier(
+        2,
+        "wait-until",
+        "succeeded",
+        (),
+        None,
+        None,
+        (),
+        tool=ToolBrief(
+            inputs={"until": until},
+            output={
+                "until": until,
+                "due": {"type": "datetime", "value": due},
+                "resumed": {"type": "datetime", "value": resumed},
+                "early": {"type": "yes-no", "value": "no"},
+            },
+        ),
+    )
+
+
+def test_a_past_timestamps_brief_says_it_was_already_due_when_it_started() -> None:
+    until = {"type": "datetime", "value": "2026-12-01T09:00:00+00:00"}
+    step = _wait_until(until, "2026-12-01T09:00:00+00:00", "2026-12-05T10:00:00+11:00")
+    assert step.brief() == (
+        "Step 2, wait-until until 2026-12-01T09:00:00+00:00: succeeded.\n"
+        "Already due 2026-12-01T09:00:00+00:00 when it started; carried on "
+        "2026-12-05T10:00:00+11:00."
+    )
+
+
+def test_a_time_of_day_reached_exactly_reads_as_due_not_already_due() -> None:
+    until = {"type": "time", "value": "09:00:00", "zone": "Australia/Sydney"}
+    step = _wait_until(until, "2026-12-06T09:00:00+11:00", "2026-12-06T09:00:00+11:00")
+    assert step.brief() == (
+        "Step 2, wait-until until 09:00:00 Australia/Sydney: succeeded.\n"
+        "Due 2026-12-06T09:00:00+11:00, carried on 2026-12-06T09:00:00+11:00."
+    )
+
+
+def test_a_wait_of_0s_reads_as_due_not_already_due() -> None:
+    step = Earlier(
+        2,
+        "wait",
+        "succeeded",
+        (),
+        None,
+        None,
+        (),
+        tool=ToolBrief(
+            inputs={"for": {"type": "duration", "value": 0}},
+            output={
+                **WAIT_OUTPUT,
+                "for": {"type": "duration", "value": 0},
+                "due": {"type": "datetime", "value": "2026-12-05T14:22:00+11:00"},
+                "resumed": {"type": "datetime", "value": "2026-12-05T14:22:00+11:00"},
+            },
+        ),
+    )
+    assert step.brief().endswith(
+        "Due 2026-12-05T14:22:00+11:00, carried on 2026-12-05T14:22:00+11:00."
+    )
+
+
+def test_a_wait_until_that_paused_reads_as_due_even_when_resumed_long_after() -> None:
+    until = {"type": "time", "value": "09:00:00", "zone": "Australia/Sydney"}
+    step = _wait_until(until, "2026-12-07T09:00:00+11:00", "2026-12-09T10:00:00+11:00")
+    assert step.tool is not None
+    paused = replace(step, tool=replace(step.tool, pause={"cue": {}, "pausedAt": "x"}))
+    assert "\nDue 2026-12-07T09:00:00+11:00, carried on" in paused.brief()

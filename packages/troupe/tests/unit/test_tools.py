@@ -11,6 +11,7 @@ from troupe.core.tools import cues, running
 from troupe_plugin_sdk import values
 
 WAIT_JSON = Path(tools.__file__).resolve().parent / "wait.json"
+WAIT_UNTIL_JSON = Path(tools.__file__).resolve().parent / "wait-until.json"
 SYDNEY = timezone(timedelta(hours=11))
 START = datetime(2026, 12, 5, 14, 22, 0, 400000, tzinfo=SYDNEY)
 
@@ -18,9 +19,38 @@ START = datetime(2026, 12, 5, 14, 22, 0, 400000, tzinfo=SYDNEY)
 # Requirement: The tool contract is a published schema
 
 
-def test_waits_declaration_validates_against_the_published_schema() -> None:
+@pytest.mark.parametrize("path", [WAIT_JSON, WAIT_UNTIL_JSON], ids=lambda path: path.name)
+def test_each_built_in_declaration_validates_against_the_published_schema(path: Path) -> None:
     validator = schemas.validator(tools.DECLARATION_SCHEMA)
-    assert list(validator.iter_errors(json.loads(WAIT_JSON.read_text(encoding="utf-8")))) == []
+    assert list(validator.iter_errors(json.loads(path.read_text(encoding="utf-8")))) == []
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        [{"type": "time"}],
+        [{"type": "time"}, {"type": "text"}],
+        [{"type": "time"}, {"type": "zone"}],
+        [],
+    ],
+    ids=["one type", "with text", "with zone", "empty"],
+)
+def test_the_schema_refuses_a_list_of_types_that_isnt_two_or_more_non_overlapping(
+    value: list[dict[str, str]],
+) -> None:
+    data = json.loads(WAIT_UNTIL_JSON.read_text(encoding="utf-8"))
+    data["inputs"]["until"]["value"] = value
+    assert list(schemas.validator(tools.DECLARATION_SCHEMA).iter_errors(data))
+
+
+def test_reading_a_declaration_listing_a_type_twice_is_refused_though_the_schema_allows_it() -> (
+    None
+):
+    data = json.loads(WAIT_UNTIL_JSON.read_text(encoding="utf-8"))
+    data["inputs"]["until"]["value"] = [{"type": "time"}, {"type": "time", "zone": "UTC"}]
+    assert not list(schemas.validator(tools.DECLARATION_SCHEMA).iter_errors(data))
+    with pytest.raises(ValueError, match="listed twice"):
+        tools.read_declaration(data, where="wait-until.json")
 
 
 def test_the_schema_refuses_an_input_whose_type_is_boolean() -> None:
@@ -44,12 +74,27 @@ def test_wait_has_one_required_duration_input_four_outputs_and_pauses() -> None:
     assert wait.pauses is True
     assert list(wait.inputs) == ["for"]
     assert wait.inputs["for"].required is True
-    assert wait.inputs["for"].value == values.Duration()
-    assert {name: type(field.value) for name, field in wait.outputs.items()} == {
-        "for": values.Duration,
-        "due": values.DateTime,
-        "resumed": values.DateTime,
-        "early": values.YesNo,
+    assert wait.inputs["for"].value == (values.Duration(),)
+    assert {name: field.value for name, field in wait.outputs.items()} == {
+        "for": (values.Duration(),),
+        "due": (values.DateTime(),),
+        "resumed": (values.DateTime(),),
+        "early": (values.YesNo(),),
+    }
+
+
+def test_wait_until_takes_until_as_a_time_or_a_datetime_and_an_optional_zone() -> None:
+    declared = tools.declaration("wait-until")
+    assert declared.pauses is True
+    assert {name: (f.required, f.value) for name, f in declared.inputs.items()} == {
+        "until": (True, (values.Time(), values.DateTime())),
+        "zone": (False, (values.Zone(),)),
+    }
+    assert {name: (f.required, f.value) for name, f in declared.outputs.items()} == {
+        "until": (True, (values.Time(), values.DateTime())),
+        "due": (True, (values.DateTime(),)),
+        "resumed": (True, (values.DateTime(),)),
+        "early": (True, (values.YesNo(),)),
     }
 
 
@@ -60,14 +105,15 @@ def test_an_unknown_tool_is_refused_naming_the_four() -> None:
     assert tools.problem("run") == "no tool named run; tools are wait, wait-until, ask, wait-for"
 
 
-@pytest.mark.parametrize("name", ["wait-until", "ask", "wait-for"])
-def test_a_named_tool_not_built_yet_is_refused_as_not_available_naming_wait(name: str) -> None:
-    assert tools.problem(name) == f"{name} isn't available yet: this troupe has wait"
+@pytest.mark.parametrize("name", ["ask", "wait-for"])
+def test_a_named_tool_not_built_yet_is_refused_naming_wait_and_wait_until(name: str) -> None:
+    assert tools.problem(name) == f"{name} isn't available yet: this troupe has wait, wait-until"
 
 
-def test_wait_is_the_only_tool_available() -> None:
-    assert tools.available() == ("wait",)
+def test_wait_and_wait_until_are_the_tools_available() -> None:
+    assert tools.available() == ("wait", "wait-until")
     assert tools.problem("wait") is None
+    assert tools.problem("wait-until") is None
 
 
 def test_asking_for_the_declaration_of_an_unavailable_tool_raises_its_problem() -> None:

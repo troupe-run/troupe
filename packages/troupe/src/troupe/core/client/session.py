@@ -2,19 +2,31 @@
 
 The session is never part of a message. It holds what the surface establishes for itself: the
 theatre (the CLI finds it from the working directory; a run server addresses it by id), the
-environment the identity chain and the policy seam read, the clock, and a way to cancel a
-long-running call. So no request can name a host path, claim an identity or loosen a policy.
+environment the identity chain and the policy seam read, the clock, what finds the machine's
+zone, and a way to cancel a long-running call. So no request can name a host path, claim an
+identity or loosen a policy.
 """
 
 import asyncio
 import os
 import threading
+import zoneinfo
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 Clock = Callable[[], datetime]
+
+if TYPE_CHECKING:
+    from troupe.platform.zones import ZoneProvider
+
+
+def _machine_zone(env: Mapping[str, str]) -> zoneinfo.ZoneInfo:
+    from troupe.platform.zones import machine_zone
+
+    return machine_zone(env)
 
 
 def utc_now() -> datetime:
@@ -64,3 +76,6 @@ class Session:
     env: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
     clock: Clock = utc_now
     cancel: CancelSignal = field(default_factory=CancelSignal)
+    zone: ZoneProvider = field(default_factory=lambda: _machine_zone)
+    """Finds the machine's zone from ``env``, for a time of day a step reads in it (wait-until
+    design D8): the platform's ``machine_zone``, or a fixed zone a test pins."""

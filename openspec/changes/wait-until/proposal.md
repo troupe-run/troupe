@@ -27,13 +27,17 @@ and the first whose input takes more than one form and depends on a zone.
   `zone` beside a timestamp with an offset, which is ambiguous.
 - **The tool contract** lets an input take one of several types: a field's `value` may be a list of type
   declarations whose written forms don't overlap. `until` is `[time, datetime]`. This is additive, since a single
-  declaration still validates. *(Pending the owner: #648 question A.)*
+  declaration still validates. Decided by the owner on 2026-12-06 (#648 question A).
 - **A `zone` value type** (an IANA zone name) joins the value types, so `zone`'s declaration says what it takes.
-  *(Pending the owner: #648 question B.)*
+  Decided by the owner on 2026-12-06 (#648 question B), revising #640 Q7's eight types.
 - **Pausing, resuming, `--now`, status and logs are #647's.** `troupe resume` is refused before the time, naming it
   and `--now`. A waiting performance shows `step 2/3 wait-until: waiting until 09:00`.
-- **`wait-until`'s output** is `until` and `zone` as given (the zone it was read in), `due` (the instant),
-  `resumed`, and `early`.
+- **`wait-until`'s output** is `until` as given (a time of day with the zone it was read in, or a datetime),
+  `due` (the instant), `resumed`, and `early`.
+- **The machine's zone** gets a platform seam: `TZ` when set (refused when it isn't an IANA name), else the OS's,
+  read with `tzlocal`.
+  When neither names one, a step that needs it is refused with a new `environment.zone-unknown`, naming the step's
+  `zone` and `TZ` as fixes. Decided by the owner on 2026-12-06 (#648 question C).
 - **Docs:** build-a-flow, the CLI reference and the events reference.
 
 ## Capabilities
@@ -46,7 +50,7 @@ None.
 
 - `tools`: `wait-until` is available beside `wait`; its inputs, its time rules and its output. An input may declare
   one of several types.
-- `value-types`: a ninth type, `zone` *(pending question B)*.
+- `value-types`: a ninth type, `zone` (owner, 2026-12-06, #648 question B, revising #640 Q7).
 - `pauses`: a pause's cue for `wait-until` (the instant worked out from a time of day), and a past timestamp that
   doesn't pause.
 
@@ -58,6 +62,9 @@ None.
 - `packages/troupe`: `core/tools/wait-until.json` and `core/tools/wait_until.py`; `core/tools/running.py` dispatches
   to it; config's tool-step check takes alternatives and the cross-field rule for `zone`; the brief's "already due"
   wording. Pausing, resume, status and logs already work by tool name.
+- `packages/troupe`: `tzlocal` joins its dependencies; `troupe.platform.zones` and `troupe.core.zones`, and the
+  session's zone provider; `plan_steps` takes the session's clock and
+  zone; `protocol/schemas/error/environment.schema.json` gains `environment.zone-unknown`.
 - Docs: `docs/stagecraft/build-a-flow.md`, `docs/prompt-book/cli.md`, `docs/prompt-book/events.md`.
 - No spec is added or removed, and no Purpose changes, so troupe-run/infrastructure's `oob/troupe-spec-purposes.json`
   is untouched.

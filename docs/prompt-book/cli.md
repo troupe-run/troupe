@@ -39,7 +39,8 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   otherwise, including a performance that failed though its last run succeeded, which standard output explains.
 - **`troupe status`** lists the most recent performances, newest first, each line starting with the performance's
   id and then its run's first 8 characters, with its cost when it has one; a flow's line says where it is
-  (`waiting at step 1/2`) with its runs under it. Given a flow's performance, it shows every step; given a run, it
+  (`waiting at step 1/2`, or, paused at a tool step, `step 2/3 wait-until: waiting until 2026-12-07 09:00` and then
+  `due since 2026-12-07 09:00`, the date left off when it's today) with its runs under it. Given a flow's performance, it shows every step; given a run, it
   shows that run, with its performance,
   the tokens it used and its cost, what the audit of its changes found beside its outcome, and the notices troupe
   raised while it went. A cost says whether the service reported it or it's estimated from the runtime's

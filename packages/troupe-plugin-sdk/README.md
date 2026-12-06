@@ -36,7 +36,7 @@ It holds:
   after letting a running coverage.py save what it measured. Use it wherever a runner would call `os._exit`
   ([Cancel, end of input and shutdown](../../contributing/runners.md#cancel-end-of-input-and-shutdown)).
 
-- **Typed values** (`troupe_plugin_sdk.values`): the eight types flow inputs, tools' inputs and outputs, agents'
+- **Typed values** (`troupe_plugin_sdk.values`): the nine types flow inputs, tools' inputs and outputs, agents'
   outputs and questions' answers take, read from a declaration, parsed from what's given, checked and recorded
   ([Typed values](#typed-values)).
 
@@ -242,6 +242,7 @@ assert value.to_data() == {"type": "duration", "value": 5400}
 | `date` | `2026-12-24`, with no zone | `min`, `max`: a date, or `today`, `today+Nd`, `today-Nd` |
 | `time` | `12:00` or `12:00:00`, recorded with a zone | `zone` (else the recording machine's), `min`, `max`. A window can't run past midnight: write an overnight one as a `datetime` window |
 | `datetime` | `2026-12-24T09:00+11:00`; without an offset, the recording machine's zone | `min`, `max`: a datetime, or today-relative (compared by date) |
+| `zone` | `Europe/London`: an IANA zone name the zone database knows, matched with its case | none |
 | `yes-no` | `yes` or `no`, nothing else | `consequences` (`yes`, `no`) |
 | `choice` | an option's exact label; a list of labels with `several`; `Other(text)` with `other: allowed` | `options` (two or more, each a `label` and a `consequence`), `several`, `other` |
 

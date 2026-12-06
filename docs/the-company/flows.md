@@ -48,12 +48,15 @@ flow's work so far. Then:
 
 ## Tool steps
 
-A step can run a tool instead of an actor. troupe has one so far: `wait`, which waits for a duration. A tool's step
+A step can run a tool instead of an actor. troupe has two so far: `wait`, which waits for a duration, and
+`wait-until`, which waits until a time of day or a timestamp ([build a flow](../stagecraft/build-a-flow.md#wait-until-a-time)
+says how each is written). A tool's step
 is a run with no runner and no worktree: it changes no files, reaches no gate, and passes the work before it on to
 the next step unchanged. The next step is told what it did (`Step 2, wait for 10m: succeeded.`), and its output is
 in `.troupe/performance/2-wait/output.json`.
 
-A wait that isn't due pauses the performance. `troupe perform` stops there with exit 4, and says when it's due:
+A wait that isn't due pauses the performance, and records the instant it's due, so it holds on whichever machine
+carries it on. `troupe perform` stops there with exit 4, and says when it's due:
 
 ```text
 troupe: step 2/3 wait: waiting until 14:32.

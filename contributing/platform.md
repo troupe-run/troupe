@@ -23,6 +23,7 @@ troupe calls it and sees one behaviour on Linux, macOS and Windows. An import co
 | Watching a directory for changes | `platform/watching.py` | inotify on Linux, one watch on the directory; FSEvents on macOS, one stream with file events, no defer and latency 0 | `ReadDirectoryChangesW` on the directory, kept outstanding with overlapped I/O |
 | Catching Ctrl-C | `platform/interrupts.py` | `SIGINT`, through `signal.signal`, calls back instead of raising `KeyboardInterrupt` | `SIGINT` and `SIGBREAK` (Ctrl-Break: a process in its own console process group gets only that). The previous handlers come back when the block ends |
 | Cloning a file copy-on-write | `platform/clones.py` | `clonefile` on macOS (APFS); the `FICLONE` ioctl on Linux (Btrfs, XFS). Where the file system refuses, a plain copy | `CopyFile2`, which block-clones on ReFS and Dev Drive volumes |
+| The machine's zone, by its IANA name | `platform/zones.py` | `TZ` when it's set (it must be an IANA name); otherwise `tzlocal` reads `/etc/localtime` (or systemd's setting on Linux). No name found is `ZoneUnknownError`, never a guess | `TZ` when it's set; otherwise `tzlocal` reads the registry's zone and maps it to an IANA name with CLDR's table. No name found is `ZoneUnknownError` |
 
 ## Locks
 
@@ -135,6 +136,14 @@ adapter's own policy and turns platform failures into errors with a code, the pr
 `command.not-found`, `command.timeout`, `command.output-too-large` (each naming the command) and
 `environment.policy-invalid` (a policy widened, or an explicit value it forbids). `narrow_policy` narrows a policy
 under the same rule.
+
+`troupe.platform.zones.machine_zone` names the machine's zone as an IANA zone, for a time of day a step reads in it
+(`wait-until`): `TZ` when it's set, which must then be an IANA name (`AEST-10AEDT` is refused, never passed over),
+else the OS's, read with `tzlocal` (/etc/localtime or systemd on Linux and macOS, the registry on Windows). A
+session carries the provider (`Session.zone`), so a test pins the zone as it pins the clock. When neither names one, `troupe.core.zones` refuses with
+`environment.zone-unknown`, whose fix is to give the step a `zone` or set `TZ`. troupe never guesses a zone. The zone
+changes what a step records: two machines that share a repository and differ in zone record a time of day differently,
+and each records the instant it worked out, so the pause holds wherever it's resumed.
 
 Each adapter declares its policy and limits in its own package, because `troupe.core` never imports an adapter.
 

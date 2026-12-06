@@ -25,6 +25,7 @@ from troupe_plugin_sdk.values import (
     Text,
     Time,
     YesNo,
+    Zone,
 )
 
 TESTS_ROOT = Path(__file__).resolve().parent
@@ -182,6 +183,7 @@ declarations: st.SearchStrategy[Declaration] = st.one_of(
     dates(),
     times(),
     datetimes_declared(),
+    st.just(Zone()),
     st.builds(YesNo, yes=consequences, no=consequences),
     choices(),
 )

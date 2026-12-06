@@ -82,6 +82,8 @@ CODES: dict[str, ExitCode] = {
     "command.not-found": ExitCode.FAILURE,
     "command.output-too-large": ExitCode.FAILURE,
     "environment.policy-invalid": ExitCode.FAILURE,
+    # The machine's zone can't be named (wait-until design D8). contributing/platform.md lists it.
+    "environment.zone-unknown": ExitCode.FAILURE,
     # perform, status and logs (perform-status-logs design D15). contributing/runs.md lists them.
     "policy.invalid-value": ExitCode.FAILURE,
     "policy.compaction-forbidden": ExitCode.FAILURE,

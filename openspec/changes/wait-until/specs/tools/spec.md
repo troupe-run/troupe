@@ -86,6 +86,26 @@ pause. The pause SHALL record the instant it works out, so it holds on whichever
   on a machine in Sydney
 - **THEN** its run pauses until 09:00 in London on 6 December, `2026-12-06T09:00:00+00:00`
 
+### Requirement: A machine whose zone can't be named is refused when a step needs it
+The machine's zone SHALL be `TZ` when it's set, which SHALL then be an IANA zone name, else the zone the OS names.
+When a `wait-until` step without `zone` needs the machine's zone and neither names an IANA zone, performing or
+resuming SHALL be refused with `environment.zone-unknown`, recording nothing, its fix naming the step's `zone` and
+`TZ`. A step that doesn't need it SHALL NOT be refused.
+
+#### Scenario: TZ that isn't a zone name
+- **WHEN** a person performs a flow whose step is `wait-until` `09:00` with `TZ=AEST-10AEDT`
+- **THEN** it is refused with `environment.zone-unknown`, naming `TZ` and the step's `zone` as fixes, and nothing is
+  recorded
+
+#### Scenario: A step that names its zone
+- **WHEN** a person performs a flow whose step is `wait-until` `09:00` with `zone: Europe/London`, with
+  `TZ=AEST-10AEDT`
+- **THEN** it pauses until 09:00 in London
+
+#### Scenario: TZ names the zone
+- **WHEN** a person performs a flow whose step is `wait-until` `2099-01-01T09:00` with `TZ=Europe/London`
+- **THEN** it pauses until `2099-01-01T09:00:00+00:00`
+
 ### Requirement: A time of day already passed today means the next one
 A time of day SHALL mean its next occurrence in its zone: today's when it's still to come, else tomorrow's. At exactly
 the time, it's due, and the step SHALL carry on without pausing.
@@ -142,13 +162,14 @@ naming the step, `with.zone` and `with.until`, when the flow is set or swept. An
 - **THEN** it is refused, naming the step, `with.zone` and that it must be an IANA zone name
 
 ### Requirement: wait-until's output says what it waited for and when it carried on
-`wait-until`'s output SHALL be `until` (as it was given, typed), `zone` (the zone it was read in, absent when
-`until` carried its own offset), `due` (the instant it was due), `resumed` (when it carried on) and `early`: `yes` when someone cut it short, `no` otherwise.
+`wait-until`'s output SHALL be `until` (as it was given, typed: a time of day with the zone it was read in, or a
+datetime), `due` (the instant it was due), `resumed` (when it carried on) and `early`: `yes` when someone cut it short,
+`no` otherwise.
 
 #### Scenario: A wait-until carried on when due
 - **WHEN** a wait-until `09:00` read in Sydney is due at `2026-12-07T09:00:00+11:00`, and is resumed at 09:05
-- **THEN** its output's `until` is 09:00 in `Australia/Sydney`, `zone` `Australia/Sydney`, `due`
-  `2026-12-07T09:00:00+11:00`, `resumed` `2026-12-07T09:05:00+11:00` and `early` `no`
+- **THEN** its output's `until` is 09:00 in `Australia/Sydney`, `due` `2026-12-07T09:00:00+11:00`, `resumed`
+  `2026-12-07T09:05:00+11:00` and `early` `no`
 
 #### Scenario: A wait-until cut short
 - **WHEN** a wait-until due at 09:00 is resumed with `--now` at 08:30

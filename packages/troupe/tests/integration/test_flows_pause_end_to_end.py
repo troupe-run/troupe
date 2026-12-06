@@ -131,3 +131,29 @@ def test_perform_and_resume_say_what_landed_after_a_tool_step_or_why_it_waits(re
     assert resumed.returncode == 4, resumed.stderr
     assert "waits at its gate for director because src/a.txt conflicts" in resumed.stderr
     assert "its worktree, .troupe/local/worktrees/" in resumed.stderr
+
+
+def test_perform_pauses_at_a_wait_until_in_the_zone_tz_names(repo: Repo) -> None:
+    made = Harness(repo)
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
+    flow(
+        made,
+        "later",
+        [{"actor": "writer"}, {"tool": "wait-until", "with": {"until": "2099-01-01T09:00"}}],
+    )
+
+    performed = subprocess.run(
+        [*TROUPE, "perform", "later"],
+        cwd=repo.path,
+        env={**os.environ, **ADA, **ALLOW, "TZ": "Europe/London"},
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+    assert performed.returncode == 4, performed.stderr
+    assert "troupe: step 2/2 wait-until: waiting until " in performed.stderr
+    short = performed.stdout.split()[1].rstrip(":")[:8]
+    shown = json.loads(_troupe(repo, "status", short, "--json").stdout)["performances"][0]
+    # A local timestamp is read in TZ's zone: 09:00 in London on 1 January is 09:00 UTC.
+    assert shown["cue"]["until"] == "2099-01-01T09:00:00+00:00"

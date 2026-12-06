@@ -69,8 +69,38 @@
           "type": "boolean"
         },
         "value": {
-          "description": "Its type, as a type declaration.",
-          "$ref": "../value.schema.json#/$defs/declaration"
+          "description": "Its type: one type declaration, or a list of two or more whose written forms never overlap, meaning a value of any one of them (a time of day or a datetime, say). A list holds each type at most once, and only number, duration, date, time, datetime and yes-no, whose forms can't be mistaken for each other's.",
+          "oneOf": [
+            {
+              "$ref": "../value.schema.json#/$defs/declaration"
+            },
+            {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "oneOf": [
+                  {
+                    "$ref": "../value.schema.json#/$defs/declarationNumber"
+                  },
+                  {
+                    "$ref": "../value.schema.json#/$defs/declarationDuration"
+                  },
+                  {
+                    "$ref": "../value.schema.json#/$defs/declarationDate"
+                  },
+                  {
+                    "$ref": "../value.schema.json#/$defs/declarationTime"
+                  },
+                  {
+                    "$ref": "../value.schema.json#/$defs/declarationDatetime"
+                  },
+                  {
+                    "$ref": "../value.schema.json#/$defs/declarationYesNo"
+                  }
+                ]
+              }
+            }
+          ]
         }
       }
     },
