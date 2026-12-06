@@ -1,14 +1,14 @@
 ## MODIFIED Requirements
 
 ### Requirement: Config's kinds are actors and runtimes
-Config SHALL have four kinds: `actors`, `runtimes` (spec: runtimes) and `flows` (spec: flows), each a map of named
-entities, and `theatre`, one group of settings for the whole theatre. Any other top-level key SHALL be refused, naming
-the key and the four kinds. A change SHALL be checked against every rule that spans the kinds, such as an actor naming
-a runtime that exists.
+Config SHALL have five kinds: `actors`, `runtimes`, `flows` and `sources`, each a map of named entities with a spec
+of its name, and `theatre`, one group of settings for the whole theatre. Any other top-level key SHALL be refused,
+naming it and every kind. A change SHALL be checked against every rule spanning kinds, such as an actor naming a
+runtime that exists.
 
 #### Scenario: A kind that doesn't exist
 - **WHEN** a person sets `services.openai.endpoint`
-- **THEN** it is refused, naming `services` and the kinds `actors`, `runtimes`, `flows` and `theatre`
+- **THEN** it is refused, naming `services` and the five kinds
 
 #### Scenario: Removing a runtime an actor uses
 - **WHEN** config defines `runtimes.myhost`, `actors.tester.runtime` is `myhost`, and a person unsets

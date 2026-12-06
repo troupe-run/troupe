@@ -35,7 +35,7 @@
 - [x] 3.2 Config kind `theatre` (D8):
   - `protocol/schemas/config/theatre.schema.json`, with config's generated types;
   - `KINDS`, with a flag for a single-group kind;
-  - checks, refused renames, and the unknown-kind wording naming the four kinds.
+  - checks, refused renames, and the unknown-kind wording naming every kind.
   - Tests: config's "Config's kinds are…" and "The theatre holds theatre-wide settings" scenarios, set, unset, merge
     and conflict included.
 - [x] 3.3 The theatre's file (D8): `.troupe/theatre.yaml` written with its schema named twice, removed when empty,
