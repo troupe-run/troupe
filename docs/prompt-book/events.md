@@ -70,6 +70,18 @@ The payload of a performance's first event (topic troupe.core.runs.performance:P
 | `config` | list of string | Yes | The config version the performance started with: the ids of the config stream's heads, sorted. |
 | `inputs` | object | Yes | The performance's inputs, by name, each a typed value as given with troupe perform --input and parsed by the flow's declaration of it (spec: step-references). Empty for an actor, and for a flow that declares none. |
 
+### Run.Answered
+
+The payload of the question a paused run asked being answered (topic troupe.core.runs.aggregate:Run.Answered), recorded in one batch with the run's end. Its lineage names the person who answered, with their reason. At most one, only after a pause on an answer cue, and never beside a Run.Resumed.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of, and the person who answered. |
+| `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
+| `answer` | object (Text value) or object (Number value) or object (Duration value) or object (Date value) or object (Time value) or object (Datetime value) or object (Zone value) or object (Yes-no value) or object (Choice value) | Yes | The answer, as a typed value checked against the question's answer type. |
+| `role` | one of `"director"` | Yes | The role the person answered in: the role the question was for. |
+| `recommended` | boolean | Yes | Whether the person answered with the question's recommendation (troupe answer --recommended). |
+
 ### Run.ChangesAccepted
 
 The payload of a run's acceptance (topic troupe.core.runs.aggregate:Run.ChangesAccepted): the person applied its captured diff to the theatre's working tree, unstaged. Recorded after the diff applied. Final: nothing else settles the run's changes after it.
@@ -130,10 +142,10 @@ The payload of a run's last event (topic troupe.core.runs.aggregate:Run.Ended): 
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `outcome` | object | Yes | How the run ended, as the run host derived it from what the runner reported, never from its exit code alone: the outcome, whether the runner exited, was killed or never started, the limits it ran under, and what the audit of its changes found. A tool's run's outcome holds only the outcome, succeeded, cancelled, or could-not-start with its error (a reference resolved to a value its tool input refuses): it has no ending. |
+| `outcome` | object | Yes | How the run ended, as the run host derived it from what the runner reported, never from its exit code alone: the outcome, whether the runner exited, was killed or never started, the limits it ran under, and what the audit of its changes found. A tool's run's outcome holds only the outcome, succeeded, failed, cancelled, or could-not-start with its error (a reference resolved to a value its tool input refuses): it has no ending. |
 | `recording` | object (A run event wasn't recorded) or object (A notice wasn't recorded) | No | What wasn't recorded first, and why: the first run event, by its seq, or a notice troupe raised for the run, by its code. Absent: recording didn't fail. |
 | `changes` | object | No | What a worktree run changed, captured when it ended. Present exactly when the run's workspace was a worktree. |
-| `output` | object | No | A tool's run's output: each output its tool declares, as a typed value. Present exactly when a tool's run succeeded. |
+| `output` | object | No | A tool's run's output: each output its tool declares, as a typed or shaped value. Present exactly when a tool's run succeeded. |
 
 ### Run.GatePassed
 
@@ -166,7 +178,7 @@ The payload of a tool's run pausing (topic troupe.core.runs.aggregate:Run.Paused
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `cue` | object (Time cue) | Yes | What the run waits for. |
+| `cue` | object (Time cue) or object (Answer cue) | Yes | What the run waits for. |
 
 ### Run.Reported
 

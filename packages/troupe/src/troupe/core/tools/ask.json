@@ -1,0 +1,65 @@
+{
+  "name": "ask",
+  "description": "Ask a role a question, then carry on with its answer. The performance waits until someone answers it with troupe answer.",
+  "pauses": true,
+  "inputs": {
+    "headline": {
+      "description": "The question in one line, up to 120 characters.",
+      "required": true,
+      "shape": "https://troupe.run/protocol/question.schema.json#/$defs/headline"
+    },
+    "synopsis": {
+      "description": "What the person answering needs to know. A question has a synopsis, detail or both.",
+      "required": false,
+      "shape": "https://troupe.run/protocol/question.schema.json#/$defs/synopsis"
+    },
+    "detail": {
+      "description": "Items that support the question: text, or links to a URL, a path in the worktree or a troupe reference (performance or diff).",
+      "required": false,
+      "shape": "https://troupe.run/protocol/question.schema.json#/$defs/detail"
+    },
+    "answer": {
+      "description": "What an answer is: one of the eight types, such as {type: yes-no}.",
+      "required": true,
+      "shape": "https://troupe.run/protocol/value.schema.json#/$defs/declaration"
+    },
+    "recommendation": {
+      "description": "The answer recommended, which must itself be a valid answer, and its rationale.",
+      "required": false,
+      "shape": "https://troupe.run/protocol/question.schema.json#/$defs/recommendation"
+    },
+    "to": {
+      "description": "The role the question is for: director. Absent: the theatre's questions.to, else director.",
+      "required": false,
+      "shape": "https://troupe.run/protocol/question.schema.json#/$defs/role"
+    }
+  },
+  "outputs": {
+    "answer": {
+      "description": "The answer, as a typed value of the question's type.",
+      "required": true,
+      "shape": "https://troupe.run/protocol/value.schema.json#/$defs/value"
+    },
+    "reason": {
+      "description": "Why, in the words of whoever answered.",
+      "required": true,
+      "value": {
+        "type": "text"
+      }
+    },
+    "by": {
+      "description": "Who answered, by their identity's id, such as human:ada.",
+      "required": true,
+      "value": {
+        "type": "text"
+      }
+    },
+    "role": {
+      "description": "The role they answered in.",
+      "required": true,
+      "value": {
+        "type": "text"
+      }
+    }
+  }
+}

@@ -224,6 +224,21 @@ def _tool_waits(
     when it isn't waiting."""
     short = run["performanceId"][:8]
     at = f"step {run['step']}/{performance.get('steps', run['step'])} {run['tool']['name']}"
+    if run["state"] == "waiting" and run["pause"]["cue"]["kind"] == "answer":
+        question = run["pause"]["cue"]["question"]
+        print(
+            f"performance {run['performanceId']}: {at}: {cue_said(run['pause']['cue'])}",
+            file=stdout,
+        )
+        print(f"  {question['headline']}", file=stdout)
+        print(f"  see it whole: troupe question {short}", file=stdout)
+        print(f"  answer it:    troupe answer {short} <value> --reason TEXT", file=stdout)
+        print(
+            f"troupe: exit 4 means the performance waits for an answer, not failed. "
+            f"`troupe answer {short}` carries it on; `troupe discard {short}` ends it.",
+            file=stderr,
+        )
+        return ExitCode.WAITING
     if run["state"] == "waiting":
         cue = run["pause"]["cue"]
         print(
@@ -475,8 +490,18 @@ def _performed(
     if run["outcome"] == "cancelled":
         print(f"troupe: run {run['runId']} was cancelled.", file=stderr)
         return ExitCode.CANCELLED
-    # Every outcome but succeeded and cancelled has an error, a tool's could-not-start included
-    # (step-references D6); a run without one still says how it ended rather than crash.
+    if run.get("error") is None and "tool" in run:
+        # A tool's step that failed, such as an ask whose recommendation no longer fits, carries
+        # no error: the notice already printed says why (questions design D5).
+        step = run.get("step", 1)
+        print(
+            f"troupe: step {step}/{performance.get('steps', step)} {run['tool']['name']} "
+            f"failed: performance {run['performanceId']} failed; the notice above says why.",
+            file=stderr,
+        )
+        return ExitCode.FAILURE
+    # Every other outcome but succeeded and cancelled has an error, a tool's could-not-start
+    # included (step-references D6); a run without one still says how it ended rather than crash.
     if run.get("error") is None:
         print(f"troupe: run {run['runId']} ended {run['outcome']}.", file=stderr)
         return ExitCode.FAILURE

@@ -25,6 +25,7 @@ from uuid import UUID
 from troupe.core import strict_json
 from troupe.core.client import messages as m
 from troupe.core.runs.aggregate import (
+    ANSWERED,
     CHANGES_ACCEPTED,
     CHANGES_APPROVED,
     CHANGES_DISCARDED,
@@ -150,19 +151,8 @@ class RunView:
                     "at": _at(recording),
                 }
             )
-        elif recording.topic == PAUSED:
-            self.pause = {"cue": state["cue"], "pausedAt": _at(recording)}
-        elif recording.topic == RESUMED:
-            lineage = recording.lineage or {}
-            if self.pause is not None:
-                self.pause["resumed"] = _present(
-                    {
-                        "by": lineage.get("actor"),
-                        "at": _at(recording),
-                        "early": state["early"],
-                        "reason": lineage.get("reason"),
-                    }
-                )
+        elif recording.topic in (PAUSED, RESUMED, ANSWERED):
+            self._pause_event(recording, state)
         elif recording.topic == CUE_RAISED:
             if self.settled == "approved" and self.at_end:
                 # The landing's cue, after an approval to keep at the end: the changes wait
@@ -188,6 +178,35 @@ class RunView:
             if recording.topic == CHANGES_APPROVED:
                 self.at_end = bool(state.get("atEnd"))
             self._answered(recording, state)
+
+    def _pause_event(self, recording: Recording, state: dict[str, Any]) -> None:
+        """A tool's run's pause, and its resume or answer (pause-and-resume D10; questions
+        D13)."""
+        lineage = recording.lineage or {}
+        if recording.topic == PAUSED:
+            self.pause = {"cue": state["cue"], "pausedAt": _at(recording)}
+        elif self.pause is None:
+            return
+        elif recording.topic == RESUMED:
+            self.pause["resumed"] = _present(
+                {
+                    "by": lineage.get("actor"),
+                    "at": _at(recording),
+                    "early": state["early"],
+                    "reason": lineage.get("reason"),
+                }
+            )
+        else:
+            self.pause["answered"] = _present(
+                {
+                    "by": lineage.get("actor"),
+                    "at": _at(recording),
+                    "role": state["role"],
+                    "answer": state["answer"],
+                    "reason": lineage.get("reason"),
+                    "recommended": state["recommended"],
+                }
+            )
 
     def _answered(self, recording: Recording, state: dict[str, Any]) -> None:
         """The gate's answer, when the settling event is one: an acceptance whose lineage carries

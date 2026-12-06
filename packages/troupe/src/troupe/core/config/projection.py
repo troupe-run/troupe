@@ -49,6 +49,8 @@ from troupe.core.config.kinds import (
     OPERATING_SYSTEM_FILES,
     RUNTIMES,
     SOURCES,
+    THEATRE,
+    THEATRE_FILE,
     actor_files,
     actor_schema_url,
     file_kind,
@@ -60,6 +62,7 @@ from troupe.core.config.kinds import (
     source_schema_url,
     staged_name,
     staged_target,
+    theatre_schema_url,
 )
 from troupe.core.errors import TroupeError
 from troupe.core.files import directory_lock, read_file, replace_file
@@ -93,6 +96,9 @@ projected to its own file"). A test checks it against the schema."""
 FLOW_FIELD_ORDER = ("$schema", "inputs", "steps")
 """The flow file's keys, in its schema's order (spec: config-files, "Each flow is projected to its
 own file")."""
+THEATRE_FIELD_ORDER = ("$schema", "questions")
+"""The theatre file's keys, in its schema's order (spec: config-files, "The theatre's settings are
+projected to their own file"). A test checks it against the schema."""
 
 WRITTEN = "local/config/written.jsonl"
 LOCK = "local/config"
@@ -217,9 +223,26 @@ def render_flow(flow: Mapping[str, Any]) -> bytes:
     return text.getvalue().encode("utf-8")
 
 
+def render_theatre(theatre: Mapping[str, Any]) -> bytes:
+    """The theatre's file: the settings config sets, in its schema's order."""
+    url = theatre_schema_url()
+    fields: dict[str, Any] = {"$schema": url}
+    for key in THEATRE_FIELD_ORDER[1:]:
+        if key in theatre:
+            fields[key] = _sorted(theatre[key])
+    text = io.StringIO()
+    text.write(f"# yaml-language-server: $schema={url}\n")
+    _yaml().dump(fields, text)
+    return text.getvalue().encode("utf-8")
+
+
 def render(config: Mapping[str, Any]) -> dict[str, bytes]:
     """Every config file config makes, by its path relative to .troupe/."""
     files: dict[str, bytes] = {}
+    theatre = config.get(THEATRE)
+    if isinstance(theatre, Mapping) and theatre:
+        # Written only when the theatre has a setting, removed when it has none (design D8).
+        files[THEATRE_FILE] = render_theatre(theatre)
     runtimes = config.get(RUNTIMES, {})
     for name, runtime in sorted(runtimes.items() if isinstance(runtimes, Mapping) else []):
         if isinstance(runtime, Mapping):
@@ -261,6 +284,12 @@ def on_disk(troupe_dir: Path) -> OnDisk:
     files: dict[str, bytes] = {}
     staged: dict[str, bytes] = {}
     unknown: list[str] = []
+    settings = troupe_dir / THEATRE_FILE
+    if settings.is_file():
+        files[THEATRE_FILE] = read_file(settings)
+    staging = troupe_dir / staged_name(THEATRE_FILE)
+    if staging.is_file():
+        staged[staged_name(THEATRE_FILE)] = read_file(staging)
     for directory in CONFIG_DIRECTORIES:
         root = troupe_dir / directory
         if not root.is_dir():
@@ -386,7 +415,10 @@ def _markable(path: str, merge: MergeSides | None, vouched: Mapping[str, frozens
 def merges(vcs: MergeReader) -> dict[str, MergeSides]:
     """Each config file a merge combined, by its path relative to .troupe/ (design D7)."""
     # Every config directory in one call: the merge is looked up once (git-once-per-command D1).
-    directories = (f"{THEATRE_DIR}/{directory}" for directory in CONFIG_DIRECTORIES)
+    directories = (
+        *(f"{THEATRE_DIR}/{directory}" for directory in CONFIG_DIRECTORIES),
+        f"{THEATRE_DIR}/{THEATRE_FILE}",
+    )
     return {
         path.removeprefix(f"{THEATRE_DIR}/"): sides
         for path, sides in vcs.merge_sides_under(*directories).items()

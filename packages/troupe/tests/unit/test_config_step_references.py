@@ -294,3 +294,25 @@ def test_unsetting_an_input_a_reference_names_leaves_config_invalid_naming_the_s
     whole = config(wait({"input": "delay"}), inputs=DELAY)
     del whole["flows"]["release"]["inputs"]
     assert _paths(problems(whole)) == [("flows", "release", "steps")]
+
+
+# An ask step beside references (spec: questions, "An ask step is checked when the flow is set or
+# swept"; questions design D3)
+
+ASK: dict[str, Any] = {
+    "id": "ship",
+    "tool": "ask",
+    "with": {"headline": "Ship it?", "synopsis": "see the diff", "answer": {"type": "yes-no"}},
+}
+
+
+def test_an_ask_steps_question_is_never_read_as_references() -> None:
+    assert rules(ASK, wait({"input": "delay"}), inputs=DELAY) == []
+
+
+def test_a_reference_to_an_asks_shaped_answer_is_refused_naming_the_output() -> None:
+    [rule] = rules(ASK, wait({"step": "ship", "output": "answer"}))
+    assert rule == (
+        "step 2 (wait)'s with.for: ask's answer is JSON of a shape, not a typed value, and a "
+        "reference takes a typed value"
+    )

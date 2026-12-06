@@ -250,3 +250,25 @@ def test_unsetting_an_input_a_reference_names_is_refused_naming_the_step(repo: R
         )
     assert "step 1 (wait)'s with.for: the flow has no input delay" in caught.value.problem
     assert _config(repo)["flows"]["release"]["inputs"] == {"delay": {"type": "duration"}}
+
+
+# spec: questions. Requirement: An ask step is checked when the flow is set or swept
+
+
+def test_a_hand_edit_removing_an_ask_steps_headline_is_refused_by_the_sweep(repo: Repo) -> None:
+    _with_a_flow(repo)
+    ask = {
+        "tool": "ask",
+        "with": {"headline": "Ship it?", "synopsis": "see the diff", "answer": {"type": "yes-no"}},
+    }
+    _set(repo, ["flows", "review"], {"steps": [ask, {"actor": "writer"}]})
+    path = _flow_file(repo)
+    text = path.read_text(encoding="utf-8")
+    assert "headline: Ship it?" in text
+    kept = [line for line in text.splitlines(keepends=True) if "headline:" not in line]
+    path.write_text("".join(kept), encoding="utf-8")
+    with pytest.raises(TroupeError) as caught:
+        _config(repo)
+    assert caught.value.code == "config.file-invalid"
+    assert "step 1 (ask)'s with.headline is required" in caught.value.problem
+    assert "Nothing was recorded" in caught.value.problem

@@ -195,7 +195,11 @@ def when_text(instant: str, now: datetime | None = None) -> str:
 
 def cue_said(cue: Mapping[str, Any], now: datetime | None = None) -> str:
     """What a paused run waits for: ``waiting until 14:32`` before it's due, ``due since 14:32``
-    once it is."""
+    once it is; ``waiting for an answer from director`` for a question (questions D13)."""
+    if cue.get("kind") == "answer":
+        question = cue.get("question")
+        role = cue.get("to") or (question.get("to") if isinstance(question, Mapping) else None)
+        return f"waiting for an answer from {role}"
     until = str(cue["until"])
     due = datetime.fromisoformat(until) <= _reader_now(now)
     return f"{'due since' if due else 'waiting until'} {when_text(until, now)}"

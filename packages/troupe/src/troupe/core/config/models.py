@@ -353,6 +353,28 @@ class FlowStepReference(StrictModel):
     """
 
 
+class FlowAskStep(StrictModel):
+    """
+    A step that asks a role a question and waits for its answer, which the next step is told. It changes no files, reaches no gate, and passes the work before it on unchanged.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Id")] = None
+    """
+    This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named.
+    """
+    tool: Annotated[Literal["ask"], Field(title="Tool")]
+    """
+    ask.
+    """
+    with_: Annotated[dict[str, Any] | None, Field(alias="with", title="With")] = None
+    """
+    The question: its headline and answer type, a synopsis, detail or both, and optionally a recommendation and the role it's for. Checked whole when the flow is set. Absent: refused, as a question needs at least its headline and answer.
+    """
+
+
 class Credential1(StrictModel):
     """
     Where the source's credential comes from. Never the credential itself: config is committed, so it holds only references. troupe reads it when it checks the source, and never writes its value anywhere.
@@ -413,6 +435,45 @@ class Source(StrictModel):
     credential: Annotated[Credential1 | None, Field(title="Credential")] = None
     """
     Where the source's credential comes from. Never the credential itself: config is committed, so it holds only references. troupe reads it when it checks the source, and never writes its value anywhere.
+    """
+
+
+class Questions(StrictModel):
+    """
+    How the theatre's questions are asked. Absent: each question's own settings, else troupe's built-in defaults.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    to: Annotated[Literal["director"] | None, Field(title="To")] = None
+    """
+    The role a question goes to when its step doesn't name one: in this troupe only director can be asked. Absent: director, troupe's built-in default.
+    """
+
+
+class Theatre(StrictModel):
+    """
+    The theatre's settings file, .troupe/theatre.yaml: settings that apply across the whole theatre. Where a step or an actor can also set one, the theatre's value is the default they override, and troupe's built-in default applies when none of them sets it. troupe writes this file from the theatre's config events when the theatre has any setting, and every field is set with troupe config set theatre.<field>.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    field_schema: Annotated[
+        str | None,
+        Field(
+            alias="$schema",
+            pattern="(^|/)config/theatre\\.schema\\.json$",
+            title="Schema",
+        ),
+    ] = None
+    """
+    Where this file's schema is, so editors can check it. troupe writes it. Absent: editors can't find the schema.
+    """
+    questions: Annotated[Questions | None, Field(title="Questions")] = None
+    """
+    How the theatre's questions are asked. Absent: each question's own settings, else troupe's built-in defaults.
     """
 
 
@@ -504,19 +565,20 @@ class ConfigChangedValue(RootModel[str | float | bool | list[ConfigChangedJson]]
 
 class FlowToolStep(StrictModel):
     """
-    A step troupe runs itself, with no runner or worktree: it changes no files, reaches no gate, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.
+    A step troupe runs itself, other than ask, with no runner or worktree: it changes no files, reaches no gate, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.
     """
 
     model_config = ConfigDict(
         extra="forbid",
+        regex_engine="python-re",
     )
     id: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Id")] = None
     """
     This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named.
     """
-    tool: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Tool")]
+    tool: Annotated[str, Field(pattern="^(?!ask$)[a-z][a-z0-9-]{0,63}$", title="Tool")]
     """
-    The tool this step runs: one of wait, wait-until, ask and wait-for, of which this troupe has wait and wait-until.
+    The tool this step runs: one of wait, wait-until and wait-for (ask has its own step), of which this troupe has wait and wait-until.
     """
     with_: Annotated[
         dict[
@@ -586,8 +648,8 @@ class ConfigChangedValueEntry(RootModel[ConfigChangedValueEntry1 | ConfigChanged
     """
 
 
-class FlowStep(RootModel[FlowActorStep | FlowToolStep]):
-    root: Annotated[FlowActorStep | FlowToolStep, Field(title="Step")]
+class FlowStep(RootModel[FlowActorStep | FlowAskStep | FlowToolStep]):
+    root: Annotated[FlowActorStep | FlowAskStep | FlowToolStep, Field(title="Step")]
     """
     One step of a flow: an actor's or a tool's, never both.
     """
@@ -602,7 +664,7 @@ class ConfigChangedEntry(RootModel[ConfigChangedValueEntry | ConfigChangedRename
 
 class Flow(StrictModel):
     """
-    One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait. It may declare typed inputs, given when it's performed, which a tool step's with can name. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+    One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait or a question. It may declare typed inputs, given when it's performed, which a tool step's with can name. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
     """
 
     model_config = ConfigDict(

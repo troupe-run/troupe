@@ -37,7 +37,7 @@ class _Scope:
     """The part of config one file owns: ``group`` whole, or its fields but the character, or
     only its character (design D1)."""
 
-    group: tuple[str, str]
+    group: tuple[str, ...]
     part: Literal["whole", "fields", "character"]
 
     def value(self, config: Mapping[str, Any]) -> object:

@@ -28,7 +28,7 @@ from troupe.core.runs.flow import (
 )
 from troupe.core.runs.projections import RunView
 from troupe.core.tools import read_inputs, running
-from troupe.core.tools.cues import read_cue
+from troupe.core.tools.cues import TimeCue, read_cue
 
 # A paused performance (pause-and-resume D8)
 
@@ -104,6 +104,8 @@ def paused(state: FlowState, command: Command) -> Allowed | Refusal:
 def _resume(state: FlowState, paused: RunView, at: datetime, *, now: bool) -> Allowed | Refusal:
     pause = paused.pause or {}
     cue = read_cue(pause.get("cue") or {})
+    if not isinstance(cue, TimeCue):  # fold puts a run waiting for an answer in asking
+        raise TypeError(f"run {paused.run_id} waits for an answer, not a time")
     due = cue.due(at)
     if not due and not now:
         short = state.short

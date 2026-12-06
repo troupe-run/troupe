@@ -1,12 +1,14 @@
 """Tests for the tool contract, the registry and the wait tool (spec: tools)."""
 
 import json
+import zoneinfo
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 from troupe.core import schemas, tools
+from troupe.core.questions import record
 from troupe.core.tools import cues, running
 from troupe_plugin_sdk import values
 
@@ -14,6 +16,15 @@ WAIT_JSON = Path(tools.__file__).resolve().parent / "wait.json"
 WAIT_UNTIL_JSON = Path(tools.__file__).resolve().parent / "wait-until.json"
 SYDNEY = timezone(timedelta(hours=11))
 START = datetime(2026, 12, 5, 14, 22, 0, 400000, tzinfo=SYDNEY)
+
+
+def _context(now: datetime) -> cues.ToolContext:
+    return cues.ToolContext(
+        now,
+        lambda: zoneinfo.ZoneInfo("Australia/Sydney"),
+        None,
+        "0193b0a2-7c3e-7b1a-9d2f-3a4b5c6d7e8f",
+    )
 
 
 # Requirement: The tool contract is a published schema
@@ -105,20 +116,55 @@ def test_an_unknown_tool_is_refused_naming_the_four() -> None:
     assert tools.problem("run") == "no tool named run; tools are wait, wait-until, ask, wait-for"
 
 
-@pytest.mark.parametrize("name", ["ask", "wait-for"])
-def test_a_named_tool_not_built_yet_is_refused_naming_wait_and_wait_until(name: str) -> None:
-    assert tools.problem(name) == f"{name} isn't available yet: this troupe has wait, wait-until"
+def test_a_named_tool_not_built_yet_is_refused_naming_wait_wait_until_and_ask() -> None:
+    assert (
+        tools.problem("wait-for")
+        == "wait-for isn't available yet: this troupe has wait, wait-until, ask"
+    )
 
 
-def test_wait_and_wait_until_are_the_tools_available() -> None:
-    assert tools.available() == ("wait", "wait-until")
+def test_wait_wait_until_and_ask_are_the_tools_available() -> None:
+    assert tools.available() == ("wait", "wait-until", "ask")
     assert tools.problem("wait") is None
     assert tools.problem("wait-until") is None
+    assert tools.problem("ask") is None
 
 
 def test_asking_for_the_declaration_of_an_unavailable_tool_raises_its_problem() -> None:
-    with pytest.raises(ValueError, match="ask isn't available yet"):
-        tools.declaration("ask")
+    with pytest.raises(ValueError, match="wait-for isn't available yet"):
+        tools.declaration("wait-for")
+
+
+# Requirement: ask is declared in the contract's shape
+
+
+def test_ask_has_two_required_inputs_four_outputs_and_pauses() -> None:
+    ask = tools.declaration("ask")
+    assert ask.pauses is True
+    assert list(ask.inputs) == ["headline", "synopsis", "detail", "answer", "recommendation", "to"]
+    assert [name for name, field in ask.inputs.items() if field.required] == ["headline", "answer"]
+    assert all(field.shape is not None for field in ask.inputs.values())
+    assert list(ask.outputs) == ["answer", "reason", "by", "role"]
+    assert (
+        ask.outputs["answer"].shape == "https://troupe.run/protocol/value.schema.json#/$defs/value"
+    )
+    assert {name: ask.outputs[name].value for name in ("reason", "by", "role")} == {
+        "reason": (values.Text(),),
+        "by": (values.Text(),),
+        "role": (values.Text(),),
+    }
+
+
+def test_asks_declaration_validates_against_the_contract() -> None:
+    data = json.loads((WAIT_JSON.parent / "ask.json").read_text(encoding="utf-8"))
+    assert list(schemas.validator(tools.DECLARATION_SCHEMA).iter_errors(data)) == []
+
+
+def test_asks_inputs_are_the_questions_fields_shaped_by_the_question_schema() -> None:
+    from troupe.core.questions import FIELDS
+
+    ask = tools.declaration("ask")
+    assert tuple(ask.inputs) == FIELDS
 
 
 # Requirement: wait waits for a duration
@@ -129,15 +175,17 @@ def _for(seconds: int) -> dict[str, values.Value]:
 
 
 def test_a_ten_minute_wait_pauses_until_its_start_plus_ten_minutes_in_the_local_offset() -> None:
-    started = running.start("wait", _for(600), START)
+    started = running.start("wait", _for(600), _context(START))
     assert isinstance(started, cues.Pause)
+    assert isinstance(started.cue, cues.TimeCue)
     assert started.cue.until == datetime(2026, 12, 5, 14, 32, tzinfo=SYDNEY)
     assert started.cue.until.utcoffset() == START.astimezone().utcoffset()
 
 
 def test_a_thirty_day_wait_pauses_thirty_days() -> None:
-    started = running.start("wait", _for(30 * 86400), START)
+    started = running.start("wait", _for(30 * 86400), _context(START))
     assert isinstance(started, cues.Pause)
+    assert isinstance(started.cue, cues.TimeCue)
     assert started.cue.until - START.replace(microsecond=0) == timedelta(days=30)
 
 
@@ -145,15 +193,16 @@ def test_a_thirty_day_wait_pauses_thirty_days() -> None:
 def test_a_wait_past_the_calendars_end_is_due_at_its_last_day(seconds: int) -> None:
     # The largest durations the form allows would overflow the calendar (#676 review): due at
     # the last second of 30 December 9999, which still converts to every offset.
-    started = running.start("wait", _for(seconds), START)
+    started = running.start("wait", _for(seconds), _context(START))
     assert isinstance(started, cues.Pause)
+    assert isinstance(started.cue, cues.TimeCue)
     assert started.cue.until.replace(tzinfo=None) == datetime(9999, 12, 30, 23, 59, 59)
     assert started.cue.until.astimezone(UTC).year == 9999
     assert not started.cue.due(START)
 
 
 def test_a_wait_of_0s_is_done_at_once_with_its_output() -> None:
-    started = running.start("wait", _for(0), START)
+    started = running.start("wait", _for(0), _context(START))
     assert isinstance(started, cues.Done)
     assert running.output_data(started.output) == {
         "for": {"type": "duration", "value": 0},
@@ -188,5 +237,48 @@ def test_a_time_cue_reads_back_from_its_recorded_form() -> None:
 
 
 def test_a_cue_of_a_kind_this_troupe_doesnt_read_is_refused() -> None:
-    with pytest.raises(ValueError, match="'answer'"):
-        cues.read_cue({"kind": "answer"})
+    with pytest.raises(ValueError, match="'event'"):
+        cues.read_cue({"kind": "event"})
+
+
+# spec: questions. Requirement: Asking pauses the performance on its question (design D5)
+
+RUN_PAUSED = "https://troupe.run/protocol/events/run-paused.schema.json"
+QUESTION = {
+    "headline": "Ship the writer's change to reviewers?",
+    "synopsis": "writer changed the CLI's flags.",
+    "detail": [{"ref": "diff"}],
+    "answer": {"type": "yes-no"},
+    "recommendation": {"answer": "yes", "rationale": "the tests pass"},
+}
+
+
+def _answer_cue() -> cues.AnswerCue:
+    recording = values.Recording(START, zoneinfo.ZoneInfo("Australia/Sydney"))
+    performance = "0193b0a2-7c3e-7b1a-9d2f-3a4b5c6d7e8f"
+    return cues.AnswerCue(
+        record.asked(QUESTION, theatre_to=None, performance=performance, recording=recording)
+    )
+
+
+def test_an_answer_cue_is_recorded_whole_and_reads_back() -> None:
+    cue = _answer_cue()
+    data = cue.to_data()
+    assert data["kind"] == "answer"
+    assert data["question"]["to"] == "director"
+    assert cues.read_cue(data) == cue
+
+
+def test_a_recorded_answer_cue_is_valid_in_a_run_paused_event() -> None:
+    validator = schemas.validator(f"{RUN_PAUSED}#/$defs/cue")
+    assert list(validator.iter_errors(_answer_cue().to_data())) == []
+    time = cues.TimeCue(datetime(2026, 12, 5, 14, 32, tzinfo=SYDNEY)).to_data()
+    assert list(validator.iter_errors(time)) == []
+
+
+@pytest.mark.parametrize("question", [None, "Ship it?", {"headline": "Ship it?"}])
+def test_an_answer_cue_without_a_whole_question_isnt_read(question: object) -> None:
+    data = {"kind": "answer", "question": question}
+    assert not schemas.validator(f"{RUN_PAUSED}#/$defs/cue").is_valid(data)
+    with pytest.raises(ValueError, match="question"):
+        cues.read_cue(data)

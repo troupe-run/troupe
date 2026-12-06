@@ -27,6 +27,8 @@ CODES: dict[str, str] = {
     "run.interrupted": "A run has no recorded end, and the perform that ran it has stopped.",
     "run.unfinished-elsewhere": "A run started in another clone has no recorded end here.",
     "run.scratch-not-removed": "A run's scratch directory couldn't be removed when it ended.",
+    "question.no-longer-fits": "An ask step's recommendation fitted its answer type when the flow "
+    "was set, but not when the question was asked (a today bound moved past it): the step failed.",
     "performance.split": "A performance's history isn't one line: branches that each carried "
     "it on were merged, and troupe picks none of what they left.",
     "run.forked": "A run's own history forked: branches that each settled it differently were "

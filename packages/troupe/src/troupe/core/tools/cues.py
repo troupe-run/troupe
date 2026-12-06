@@ -1,15 +1,20 @@
 """What a paused run waits for: its cue (spec: pauses; pause-and-resume design D6).
 
-A cue is recorded with the run's pause, as data a reader on any machine can act on. The only kind
-so far is a time, recorded as the absolute instant it's due with the offset of the machine that
-recorded it. Later kinds (an answer, an outside event) add their own classes here.
+A cue is recorded with the run's pause, as data a reader on any machine can act on. A time is
+recorded as the absolute instant it's due with the offset of the machine that recorded it. A
+question is recorded whole, as it was asked, and only an answer ends it: it's never due (questions
+design D5). Later kinds (an outside event) add their own classes here.
 """
 
-from collections.abc import Mapping
+import zoneinfo
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from troupe.core.notices import Notice
+from troupe.core.questions import record
+from troupe.core.tools import Recorded
 from troupe_plugin_sdk import values
 
 
@@ -26,21 +31,37 @@ class TimeCue:
         return {"kind": "time", "until": values.DateTimeValue(self.until).to_data()["value"]}
 
 
-Cue = TimeCue
+@dataclass(frozen=True)
+class AnswerCue:
+    """Waiting for ``question``'s answer, from a person in the role it's for."""
+
+    question: record.Question
+
+    def to_data(self) -> dict[str, Any]:
+        return {"kind": "answer", "question": self.question.to_data()}
+
+
+type Cue = TimeCue | AnswerCue
 
 
 def read_cue(data: Mapping[str, Any]) -> Cue:
     """A recorded cue. ``ValueError`` for one this troupe can't read."""
-    if data.get("kind") != "time":
-        raise ValueError(f"a cue of kind {data.get('kind')!r} isn't one this troupe reads")
+    kind = data.get("kind")
+    if kind == "answer":
+        question = data.get("question")
+        if not isinstance(question, Mapping):
+            raise ValueError("an answer cue holds its question")
+        return AnswerCue(record.read(question))
+    if kind != "time":
+        raise ValueError(f"a cue of kind {kind!r} isn't one this troupe reads")
     until = values.read_value({"type": "datetime", "value": data["until"]}, field="cue.until")
     if not isinstance(until, values.DateTimeValue):
         raise ValueError("a time cue's until is a datetime")
     return TimeCue(until.value)
 
 
-Output = dict[str, values.Value]
-"""A tool's output: each declared output's typed value."""
+type Output = Mapping[str, Recorded]
+"""A tool's output: each declared output's typed or shaped value."""
 
 
 @dataclass(frozen=True)
@@ -58,6 +79,14 @@ class Pause:
 
 
 @dataclass(frozen=True)
+class Failed:
+    """A tool that can't do what its step asks: its run ends ``failed``, with ``notice`` recorded
+    first (questions design D5)."""
+
+    notice: Notice
+
+
+@dataclass(frozen=True)
 class Problem:
     """A rule across a tool step's inputs broken: the input it names, what's wrong, and the fix,
     never repeating a value (spec: config-commands, "A refused config value is repeated
@@ -66,3 +95,21 @@ class Problem:
     field: str
     problem: str
     fix: str
+
+
+@dataclass(frozen=True)
+class ToolContext:
+    """What every tool's start is given (questions design D5): the clock, the machine's zone,
+    asked only by a tool that reads one (wait-until design D8), the theatre's ``questions.to``
+    from config as at the performance's start, and the performance the step is in."""
+
+    now: datetime
+    machine: Callable[[], zoneinfo.ZoneInfo]
+    theatre_to: str | None
+    performance: str
+
+    @property
+    def recording(self) -> values.Recording:
+        """The clock and the machine's zone, as a value's ``today`` and offsetless forms read
+        them. Asking for it asks for the zone."""
+        return values.Recording(self.now, self.machine())

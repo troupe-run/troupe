@@ -36,7 +36,12 @@ RUNTIMES = "runtimes"
 FLOWS = "flows"
 SOURCES = "sources"
 KINDS = (ACTORS, RUNTIMES, FLOWS, SOURCES)
-"""Every kind of config, by its key at the top of config."""
+"""Every kind of config that's a map of named entities, by its key at the top of config: what
+renames, entity keys and per-entity files apply to."""
+THEATRE = "theatre"
+"""The theatre's settings: one group, not a map of entities (questions design D8)."""
+TOPS = (*KINDS, THEATRE)
+"""Every key config may have at its top level."""
 
 ACTOR_SCHEMA = "https://troupe.run/protocol/config/actor.schema.json"
 """The actor schema's ``$id``: how troupe finds it among the schemas it carries."""
@@ -46,6 +51,8 @@ FLOW_SCHEMA = "https://troupe.run/protocol/config/flow.schema.json"
 """The flow schema's ``$id`` (spec: flows)."""
 SOURCE_SCHEMA = "https://troupe.run/protocol/config/source.schema.json"
 """The source schema's ``$id`` (spec: sources)."""
+THEATRE_SCHEMA = "https://troupe.run/protocol/config/theatre.schema.json"
+"""The theatre schema's ``$id`` (questions design D8)."""
 
 
 def schema_url(kind: str) -> str:
@@ -73,6 +80,11 @@ def runtime_schema_url() -> str:
 def source_schema_url() -> str:
     """Where config files name the source schema."""
     return schema_url("source")
+
+
+def theatre_schema_url() -> str:
+    """Where the theatre's file names its schema."""
+    return schema_url("theatre")
 
 
 ACTOR_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
@@ -120,16 +132,21 @@ def problems(
     None asks ``interim``."""
     found: list[Problem] = []
     for key, node in sorted(config.items()):
-        if key not in KINDS:
+        if key not in TOPS:
             found.append(
                 Problem(
                     (key,),
-                    f"config has no kind named {key!r} (the kinds are: {', '.join(KINDS)})",
+                    f"config has no kind named {key!r} (the kinds are: {', '.join(TOPS)})",
                     "Unset it.",
                 )
             )
         elif not isinstance(node, Mapping):
-            found.append(Problem((key,), f"it must be a group of {key}, not a value", "Unset it."))
+            what = "the theatre's settings" if key == THEATRE else key
+            found.append(Problem((key,), f"it must be a group of {what}, not a value", "Unset it."))
+        elif key == THEATRE:
+            from troupe.core.config.kind_checks import theatre_problems
+
+            found += theatre_problems(node, typed)
         elif key == RUNTIMES:
             for name, runtime in sorted(node.items()):
                 found += runtime_problems(name, runtime, typed)
@@ -145,6 +162,8 @@ def problems(
             )
     flows = config.get(FLOWS)
     if isinstance(flows, Mapping):
+        from troupe.core.config.kind_checks import flow_problems
+
         named = actors if isinstance(actors, Mapping) else {}
         for name, flow in sorted(flows.items()):
             found += flow_problems(name, flow, named, typed)
@@ -231,91 +250,6 @@ def runtime_problems(name: str, runtime: object, typed: Typed = None) -> list[Pr
                 f"Set {shown((*base, 'endpoint'))}=<url>.",
             )
         )
-    return sorted(found, key=lambda problem: problem.path)
-
-
-def flow_problems(
-    name: str, flow: object, actors: Mapping[str, Any], typed: Typed = None
-) -> list[Problem]:
-    """Every way the flow ``name`` breaks a rule (spec: flows, "A flow's steps must be
-    performable", "Flows and actors share one namespace"). Each rule that spans an actor names it
-    in ``related``, so a merge that breaks one on either side is a conflict."""
-    base = (FLOWS, name)
-    if not ACTOR_NAME.match(name) and _in_value(base, typed):
-        return [_bad_name("flow", base)]
-    if not ACTOR_NAME.match(name):
-        return [
-            Problem(
-                base,
-                f"{name!r} isn't a flow name: lowercase letters, digits and -, starting with a "
-                "letter, at most 64",
-                f"Unset {shown(base)}, and use a name that fits.",
-            )
-        ]
-    if not isinstance(flow, Mapping):
-        return [Problem(base, "a flow is a group of values, not a value", "Unset it.")]
-    found: list[Problem] = []
-    if name in actors:
-        found.append(
-            Problem(
-                base,
-                f"an actor is named {name!r} too: flows and actors share one namespace, so "
-                "troupe perform can tell which to run",
-                f"Rename one of them: troupe config mv {shown(base)} {shown((FLOWS, '<name>'))}",
-                related=((ACTORS, name),),
-            )
-        )
-    for key in WRITTEN_BY_TROUPE:
-        if key in flow:
-            found.append(
-                Problem((*base, key), f"{key} is written by troupe, never set", "Unset it.")
-            )
-    fields = {k: v for k, v in flow.items() if k not in WRITTEN_BY_TROUPE}
-    from troupe.core.config import references
-    from troupe.core.config.tool_steps import step_shape_problems, tool_step_problems
-
-    shape = step_shape_problems(base, fields.get("steps")) + references.shape_problems(base, fields)
-    if shape:
-        return sorted(found + shape, key=lambda problem: problem.path)
-    schema = _schema_problems(
-        base, fields, schemas.validator(FLOW_SCHEMA), against="flow", typed=typed
-    )
-    if schema:
-        return sorted(found + schema, key=lambda problem: problem.path)
-    at = (*base, "steps")
-    for index, step in enumerate(fields["steps"], start=1):
-        if "tool" in step:
-            found += tool_step_problems(at, index, step)
-            continue
-        actor = step["actor"]
-        where = f"step {index} ({actor})"
-        if actor not in actors:
-            found.append(
-                Problem(
-                    at,
-                    f"{where} names an actor config doesn't have",
-                    f"Set the actor first, or name one that exists: troupe config get {ACTORS}",
-                    related=((ACTORS, actor),),
-                )
-            )
-            continue
-        defined = actors[actor] if isinstance(actors[actor], Mapping) else {}
-        if defined.get("workspace") == "theatre":
-            found.append(
-                Problem(
-                    at,
-                    f"{where} names an actor that works in the theatre: a flow's steps build on "
-                    "each other in worktrees, and your files change only at its end",
-                    f"Set {shown((ACTORS, actor, 'workspace'))}=worktree, or name another actor.",
-                    related=((ACTORS, actor, "workspace"),),
-                )
-            )
-        if "approvers" in step:
-            from troupe.core import gates
-
-            for rule in gates.approvers_problems(step["approvers"], workspace=None):
-                found.append(Problem(at, f"{where}'s approvers: {rule.rule}", rule.fix))
-    found += references.reference_problems(base, fields)
     return sorted(found, key=lambda problem: problem.path)
 
 
@@ -1054,7 +988,10 @@ RESERVED = ("events", "local", ".gitignore", ".gitattributes", "troupe.yaml")
 file."""
 
 CONFIG_DIRECTORIES = ("actors", "runtimes", "flows", "sources")
-"""The directories that hold config files, one per kind."""
+"""The directories that hold config files, one per kind of entity."""
+
+THEATRE_FILE = "theatre.yaml"
+"""The theatre's settings file, at the top of .troupe/ (questions design D8)."""
 
 OPERATING_SYSTEM_FILES = (".DS_Store", "Thumbs.db", "desktop.ini")
 """Files an operating system leaves in any directory, ignored wherever they are."""
@@ -1081,6 +1018,7 @@ FILE_KINDS = (
     FileKind(re.compile(r"\Aruntimes/(?P<name>[^/]+)\.yaml\Z"), RUNTIMES, "fields", RUNTIME_SCHEMA),
     FileKind(re.compile(r"\Aflows/(?P<name>[^/]+)\.yaml\Z"), FLOWS, "fields", FLOW_SCHEMA),
     FileKind(re.compile(r"\Asources/(?P<name>[^/]+)\.yaml\Z"), SOURCES, "fields", SOURCE_SCHEMA),
+    FileKind(re.compile(r"\A(?P<name>theatre)\.yaml\Z"), THEATRE, "fields", THEATRE_SCHEMA),
 )
 """Each kind of config file, matched by path. Shaped as a guest's registration will need (a
 pattern, a kind and a schema), though guests can't add to it yet."""
@@ -1104,6 +1042,22 @@ def runtime_file(name: str) -> str:
 def source_file(name: str) -> str:
     """The path, relative to .troupe/, of the source ``name``'s file."""
     return f"sources/{name}.yaml"
+
+
+def group_of(kind: str, name: str) -> tuple[str, ...]:
+    """The config path of the group a file of ``kind`` named ``name`` holds: ``(kind, name)`` for
+    an entity, ``(theatre,)`` for the theatre's settings, which name no entity."""
+    return (THEATRE,) if kind == THEATRE else (kind, name)
+
+
+def node_of(config: Mapping[str, Any], group: tuple[str, ...]) -> object:
+    """What ``config`` holds at ``group``, a file's group, or None."""
+    node: object = config
+    for part in group:
+        if not isinstance(node, Mapping):
+            return None
+        node = node.get(part)
+    return node
 
 
 def staged_name(path: str) -> str:

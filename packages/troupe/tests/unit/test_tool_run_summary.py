@@ -344,3 +344,137 @@ def test_a_split_performances_paused_and_landing_branches_are_said_open() -> Non
         said
         == "step 2 paused on one; its work waiting to land after step 3 on one; rejected on one"
     )
+
+
+# spec: client-protocol, "A run summary carries its pause"; questions design D13
+
+QUESTION_SHAPE = "https://troupe.run/protocol/question.schema.json#/$defs/"
+YES = {"type": "yes-no", "value": "yes"}
+QUESTION = {
+    "headline": "Ship it?",
+    "synopsis": "see the diff",
+    "answer": {"type": "yes-no"},
+    "to": "director",
+    "toSource": "default",
+}
+ASK_CUE = {"kind": "answer", "question": QUESTION}
+ASK_STARTED = recorded(
+    a.STARTED,
+    {
+        "run_id": RUN,
+        "config": ["sha256:" + "b" * 64],
+        "step": 1,
+        "tool": {
+            "name": "ask",
+            "inputs": {"headline": {"shape": QUESTION_SHAPE + "headline", "data": "Ship it?"}},
+        },
+    },
+    "2026-12-05T03:22:00.000Z",
+)
+ASK_PAUSED = recorded(a.PAUSED, {"cue": ASK_CUE}, "2026-12-05T03:22:00.000Z")
+ANSWERED = recorded(
+    a.ANSWERED,
+    {"answer": YES, "role": "director", "recommended": False},
+    "2026-12-05T03:40:00.000Z",
+    actor=PERSON,
+    reason="looks fine",
+)
+ASK_OUTPUT = {
+    "answer": {"shape": "https://troupe.run/protocol/value.schema.json#/$defs/value", "data": YES},
+    "reason": {"type": "text", "value": "looks fine"},
+    "by": {"type": "text", "value": "human:ada@example.com"},
+    "role": {"type": "text", "value": "director"},
+}
+ASK_ENDED = recorded(
+    a.ENDED, {"outcome": {"outcome": "succeeded"}, "output": ASK_OUTPUT}, "2026-12-05T03:40:00.000Z"
+)
+
+
+def test_a_run_waiting_for_an_answer_carries_its_question_and_validates(tmp_path: Path) -> None:
+    view = fold_runs([ASK_STARTED, ASK_PAUSED])[RUN]
+    assert view.paused
+    data = view.summary(run_state(view, tmp_path)).to_data()
+    assert data["state"] == "waiting"
+    assert data["pause"] == {"cue": ASK_CUE, "pausedAt": "2026-12-05T03:22:00.000Z"}
+    check(data, SUMMARY)
+    assert m.RunSummary.from_data(data).to_data() == data
+
+
+def test_an_answered_run_carries_who_when_role_answer_and_why(tmp_path: Path) -> None:
+    view = fold_runs([ASK_STARTED, ASK_PAUSED, ANSWERED, ASK_ENDED])[RUN]
+    data = view.summary(run_state(view, tmp_path)).to_data()
+    assert data["state"] == "ended"
+    assert data["pause"]["answered"] == {
+        "by": PERSON,
+        "at": "2026-12-05T03:40:00.000Z",
+        "role": "director",
+        "answer": YES,
+        "reason": "looks fine",
+        "recommended": False,
+    }
+    assert "resumed" not in data["pause"]
+    assert data["output"] == ASK_OUTPUT
+    check(data, SUMMARY)
+    assert m.RunSummary.from_data(data).to_data() == data
+
+
+@pytest.mark.parametrize(
+    ("label", "pause"),
+    [
+        (
+            "an answer after a time cue",
+            {
+                "cue": CUE,
+                "pausedAt": AT,
+                "answered": {
+                    "by": PERSON,
+                    "at": AT,
+                    "role": "director",
+                    "answer": YES,
+                    "reason": "r",
+                    "recommended": False,
+                },
+            },
+        ),
+        (
+            "a resume after an answer cue",
+            {"cue": ASK_CUE, "pausedAt": AT, "resumed": {"by": PERSON, "at": AT, "early": False}},
+        ),
+    ],
+)
+def test_a_pause_whose_end_doesnt_match_its_cue_is_refused_by_the_type(
+    label: str, pause: dict[str, Any]
+) -> None:
+    with pytest.raises(ProtocolError, match="comes only after"):
+        m.PauseData.from_data(pause)
+
+
+@pytest.mark.parametrize(
+    "answered",
+    [
+        {
+            "by": PERSON,
+            "at": AT,
+            "role": "reviewer",
+            "answer": YES,
+            "reason": "r",
+            "recommended": 1,
+        },
+        {
+            "by": PERSON,
+            "at": AT,
+            "role": "director",
+            "answer": "yes",
+            "reason": "r",
+            "recommended": False,
+        },
+        {"by": PERSON, "at": AT, "role": "director", "answer": YES, "recommended": False},
+    ],
+)
+def test_an_answered_that_breaks_its_form_is_refused_by_schema_and_type(
+    answered: dict[str, Any],
+) -> None:
+    pause = {"cue": ASK_CUE, "pausedAt": AT, "answered": answered}
+    assert not is_valid(pause, "run.schema.json#/$defs/pause")
+    with pytest.raises(ProtocolError):
+        m.PauseData.from_data(pause)

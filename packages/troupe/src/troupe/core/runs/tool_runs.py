@@ -1,7 +1,7 @@
 """A flow's tool step, run as a run with no runner, stage or worktree (pause-and-resume D7): its
 references resolved when it starts (step-references design D6), its start recorded, then the
-tool's end or its pause, or an end saying it couldn't start. Split from perform, which drives
-every step."""
+tool's end, its pause or its failure (questions design D5), or an end saying it couldn't start.
+Split from perform, which drives every step."""
 
 import asyncio
 import dataclasses
@@ -15,7 +15,7 @@ from troupe.core.config import references
 from troupe.core.errors import TroupeError
 from troupe.core.events import Command, EventStore
 from troupe.core.files import directory_lock, replace_file
-from troupe.core.runs import gate
+from troupe.core.runs import gate, tool_failed
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import PERFORM_PID_FILE, lease_dir, pid_file
 from troupe.core.runs.briefs import Earlier
@@ -24,6 +24,7 @@ from troupe.core.runs.performance import Performance, outcome_of
 from troupe.core.runs.plan import PerformanceStart, _ToolStepPlan
 from troupe.core.runs.projections import RunView, fold_runs
 from troupe.core.tools import running
+from troupe.core.zones import zone_of
 from troupe_plugin_sdk import values
 
 if TYPE_CHECKING:
@@ -89,10 +90,15 @@ async def run_tool_step(
             recorded = await asyncio.to_thread(store.history, UUID(run_id))
             [refused] = fold_runs(recorded).values()
             return refused
-        done = running.start(step.tool, step.inputs, session.clock())
+        context = running.ToolContext(
+            session.clock(), zone_of(session), step.theatre_to, performance_id
+        )
+        done = running.start(step.tool, step.inputs, context)
         await asyncio.to_thread(
             _tool_outcome, store, person, run_id, performance_id, done, step.position.last
         )
+        if isinstance(done, running.Failed):
+            send(m.NoticeUpdate(notice=m.NoticeData.of(done.notice)))
         if isinstance(done, running.Pause):
             send(
                 m.Paused(
@@ -101,7 +107,7 @@ async def run_tool_step(
                     step=step.position.index,
                     steps=step.position.total,
                     tool=step.tool,
-                    cue=m.TimeCueData.from_data(done.cue.to_data()),
+                    cue=m.pause_cue(done.cue.to_data()),
                 )
             )
         recorded = await asyncio.to_thread(store.history, UUID(run_id))
@@ -146,10 +152,11 @@ def _tool_outcome(
     person: Command,
     run_id: str,
     performance_id: str,
-    done: running.Done | running.Pause,
+    done: running.Done | running.Pause | running.Failed,
     last: bool,
 ) -> None:
-    """Record what the tool did: its pause, or its end, as the flow decides it (D5, D6)."""
+    """Record what the tool did: its pause, its failure (questions D5), or its end, as the flow
+    decides it (D5, D6)."""
     loaded = store.load(UUID(run_id))
     if not isinstance(loaded, Run):
         raise TypeError(f"run {run_id}'s stream doesn't hold a run")
@@ -157,6 +164,9 @@ def _tool_outcome(
     if isinstance(done, running.Pause):
         loaded.pause(done.cue.to_data())
         troupe.in_performance(performance_id).record(loaded.collect_events())
+        return
+    if isinstance(done, running.Failed):
+        tool_failed.record_failed(store, troupe, loaded, performance_id, done.notice)
         return
     loaded.end_tool({"outcome": "succeeded"}, running.output_data(done.output))
     events = list(loaded.collect_events())

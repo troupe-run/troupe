@@ -32,11 +32,15 @@ A run is its own stream, keyed by its run id (a UUID minted by perform). Its eve
   settle the run: its landing (a pass and cue, an acceptance or a rejection) or a whole discard
   follows (pause-and-resume design D13).
 - ``Run.Paused`` and ``Run.Resumed``: a tool's run paused on a cue, and was carried on, once each,
-  before its end (pause-and-resume design D6).
+  before its end (pause-and-resume design D6). Only a time cue is resumed.
+- ``Run.Answered``: the question a run paused on was answered, with the typed answer, the role it
+  was answered in and whether it was the recommendation. Only after an answer cue, at most once,
+  before the end, and never beside a resume (questions design D6).
 
 A tool's run (pause-and-resume design D4) starts naming ``tool`` (``{name, inputs}``) instead of an
-actor, runner, stage, effect check, direction and workspace, and ends with its ``output``, or
-``cancelled`` with none when its performance is discarded while it's paused.
+actor, runner, stage, effect check, direction and workspace, and ends with its ``output``,
+``failed`` with none and a notice before it when the tool can't do what its step asks (questions
+design D5), or ``cancelled`` with none when its performance is discarded while it's paused.
 - ``Run.ChangesAccepted``, ``Run.ChangesDiscarded`` or ``Run.ChangesRejected``: what was done with
   a worktree run's changes. At most one of them, after the end: settling is final (worktree-stage
   design D6, D7). While a cue is open, only an acceptance approved in the cue's role, or a
@@ -104,7 +108,10 @@ class Run(Aggregate):
         self.tool = tool
         """A tool's run: ``{name, inputs}``; None for an actor's run (pause-and-resume D4)."""
         self.paused = False
+        self.waiting_for: str | None = None
+        """The kind of cue a pause waits for: ``time`` or ``answer``; None before a pause."""
         self.resumed = False
+        self.answered = False
         self.at_end = False
         """The changes were approved to be kept at the flow's end (pause-and-resume D13)."""
         self.step = step
@@ -190,22 +197,24 @@ class Run(Aggregate):
 
     def end_tool(self, outcome: dict[str, Any], output: dict[str, Any] | None) -> None:
         """Record how a tool's run ended, with its output. Refused for an actor's run, a second
-        time, and while it's paused with no resume, but for a ``cancelled`` end, with no output,
-        when its performance is discarded (pause-and-resume D6, D8). A ``could-not-start`` end,
-        when a reference resolved to a value its tool input refuses, has no output either
-        (step-references D6)."""
+        time, and while it's paused with no resume or answer, but for a ``cancelled`` end, with no
+        output, when its performance is discarded (pause-and-resume D6, D8; questions D6). Only a
+        ``succeeded`` end has output: a ``failed`` one (questions D5) and a ``could-not-start`` one,
+        when a reference resolved to a value its tool input refuses (step-references D6), have
+        none."""
         if self.tool is None:
             raise _out_of_sequence(self.run_id, "an actor's run ended as a tool's run does.")
         if self.ended:
             raise _out_of_sequence(self.run_id, "the run's end is already recorded.")
         cancelled = outcome.get("outcome") == "cancelled"
-        unstarted = outcome.get("outcome") == "could-not-start"
-        if self.paused and not self.resumed and not cancelled:
-            raise _out_of_sequence(self.run_id, "it ended while still paused, with no resume.")
-        if (cancelled or unstarted) != (output is None):
+        if self.paused and not (self.resumed or self.answered) and not cancelled:
             raise _out_of_sequence(
-                self.run_id,
-                "a tool's end carries its output exactly when it isn't cancelled and could start.",
+                self.run_id, "it ended while still paused, with no resume or answer."
+            )
+        succeeded = outcome.get("outcome") == "succeeded"
+        if succeeded != (output is not None):
+            raise _out_of_sequence(
+                self.run_id, "a tool's end carries its output exactly when it succeeded."
             )
         self._ended(outcome=outcome, output=output)
 
@@ -229,17 +238,34 @@ class Run(Aggregate):
     @event("Paused")
     def _paused(self, cue: dict[str, Any]) -> None:
         self.paused = True
+        self.waiting_for = str(cue.get("kind"))
 
     def resume(self, *, early: bool) -> None:
         """Record that a paused run was carried on, ``early`` when cut short before its cue was
-        due. Once, only after a pause and before the end."""
-        if not self.paused or self.resumed or self.ended:
-            raise _out_of_sequence(self.run_id, "a resume came with no pause, twice or late.")
+        due. Once, only after a pause on a time and before the end."""
+        if self.waiting_for != "time" or self.resumed or self.ended:
+            raise _out_of_sequence(
+                self.run_id, "a resume came with no pause on a time, twice or late."
+            )
         self._resumed(early=early)
 
     @event("Resumed")
     def _resumed(self, early: bool) -> None:
         self.resumed = True
+
+    def answer(self, answer: dict[str, Any], role: str, *, recommended: bool) -> None:
+        """Record that the question the run paused on was answered with ``answer`` (a typed value's
+        data), in ``role``. Once, only after a pause on an answer cue and before the end
+        (questions D6)."""
+        if self.waiting_for != "answer" or self.answered or self.ended:
+            raise _out_of_sequence(
+                self.run_id, "an answer came with no question asked, twice or late."
+            )
+        self._answered(answer=answer, role=role, recommended=recommended)
+
+    @event("Answered")
+    def _answered(self, answer: dict[str, Any], role: str, recommended: bool) -> None:
+        self.answered = True
 
     def _can_settle(self, *, whole: bool = False) -> None:
         self._no_tool("settling changes")
@@ -384,6 +410,7 @@ CHANGES_REJECTED = "troupe.core.runs.aggregate:Run.ChangesRejected"
 CHANGES_APPROVED = "troupe.core.runs.aggregate:Run.ChangesApproved"
 PAUSED = "troupe.core.runs.aggregate:Run.Paused"
 RESUMED = "troupe.core.runs.aggregate:Run.Resumed"
+ANSWERED = "troupe.core.runs.aggregate:Run.Answered"
 TOPICS = (
     STARTED,
     WORKTREE_MADE,
@@ -398,5 +425,6 @@ TOPICS = (
     CHANGES_APPROVED,
     PAUSED,
     RESUMED,
+    ANSWERED,
 )
 """Every topic a run records."""

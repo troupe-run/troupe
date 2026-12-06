@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/tool/declaration.schema.json",
   "title": "Tool declaration",
-  "description": "What a tool is: a mechanical capability troupe runs itself, as a step in a flow. A tool declares its name, what it does, its typed inputs and outputs, and whether calling it pauses the run until its cue. troupe's built-in tools are declared in this shape, and a plugin's tools will be too. A tool's inputs are checked against it when a flow is set, and its output is recorded as typed values.",
+  "description": "What a tool is: a mechanical capability troupe runs itself, as a step in a flow. A tool declares its name, what it does, its inputs and outputs (each a typed value, or JSON of a shape troupe publishes), and whether calling it pauses the run until its cue. troupe's built-in tools are declared in this shape, and a plugin's tools will be too. A tool's inputs are checked against it when a flow is set, and its output is recorded as typed values.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -50,7 +50,25 @@
     },
     "field": {
       "title": "Field",
-      "description": "One input or output: what it is, whether it must be given, and its type.",
+      "description": "One input or output: typed, a value of one of the eight types, or shaped, JSON that one of the schemas troupe publishes describes. Never both.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/typedField"
+        },
+        {
+          "$ref": "#/$defs/shapedField"
+        }
+      ]
+    },
+    "fieldName": {
+      "title": "Field name",
+      "description": "An input's or an output's name: lowercase letters, digits and -, starting with a letter, at most 64.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "typedField": {
+      "title": "Typed field",
+      "description": "One input or output whose value is a typed value: what it is, whether it must be given, and its type.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -104,11 +122,173 @@
         }
       }
     },
-    "fieldName": {
-      "title": "Field name",
-      "description": "An input's or an output's name: lowercase letters, digits and -, starting with a letter, at most 64.",
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    "shapedField": {
+      "title": "Shaped field",
+      "description": "One input or output whose value is JSON of a published shape, for what isn't a typed value, such as a question's detail or an answer's type: what it is, whether it must be given, and its shape.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "description",
+        "required",
+        "shape"
+      ],
+      "properties": {
+        "description": {
+          "description": "What the field holds.",
+          "type": "string",
+          "minLength": 1
+        },
+        "required": {
+          "description": "Whether it must be given (an input) or is always recorded (an output).",
+          "type": "boolean"
+        },
+        "shape": {
+          "$ref": "#/$defs/shape"
+        }
+      }
+    },
+    "shape": {
+      "title": "Shape",
+      "description": "The $id, with its fragment, of a schema troupe publishes that a shaped field's JSON must validate against. Only these shapes can be named.",
+      "enum": [
+        "https://troupe.run/protocol/question.schema.json#/$defs/headline",
+        "https://troupe.run/protocol/question.schema.json#/$defs/synopsis",
+        "https://troupe.run/protocol/question.schema.json#/$defs/detail",
+        "https://troupe.run/protocol/value.schema.json#/$defs/declaration",
+        "https://troupe.run/protocol/question.schema.json#/$defs/recommendation",
+        "https://troupe.run/protocol/question.schema.json#/$defs/role",
+        "https://troupe.run/protocol/value.schema.json#/$defs/value"
+      ]
+    },
+    "recorded": {
+      "title": "Recorded value",
+      "description": "An input or output as a tool's run records it: a typed value for a typed field, or a shaped value for a shaped field.",
+      "oneOf": [
+        {
+          "$ref": "../value.schema.json#/$defs/value"
+        },
+        {
+          "$ref": "#/$defs/shapedValue"
+        }
+      ]
+    },
+    "shapedValue": {
+      "title": "Shaped value",
+      "description": "A shaped field's value as recorded: the shape it's of, and its JSON, as given.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "shape",
+            "data"
+          ],
+          "properties": {
+            "shape": {
+              "const": "https://troupe.run/protocol/question.schema.json#/$defs/headline"
+            },
+            "data": {
+              "$ref": "../question.schema.json#/$defs/headline"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "shape",
+            "data"
+          ],
+          "properties": {
+            "shape": {
+              "const": "https://troupe.run/protocol/question.schema.json#/$defs/synopsis"
+            },
+            "data": {
+              "$ref": "../question.schema.json#/$defs/synopsis"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "shape",
+            "data"
+          ],
+          "properties": {
+            "shape": {
+              "const": "https://troupe.run/protocol/question.schema.json#/$defs/detail"
+            },
+            "data": {
+              "$ref": "../question.schema.json#/$defs/detail"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "shape",
+            "data"
+          ],
+          "properties": {
+            "shape": {
+              "const": "https://troupe.run/protocol/value.schema.json#/$defs/declaration"
+            },
+            "data": {
+              "$ref": "../value.schema.json#/$defs/declaration"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "shape",
+            "data"
+          ],
+          "properties": {
+            "shape": {
+              "const": "https://troupe.run/protocol/question.schema.json#/$defs/recommendation"
+            },
+            "data": {
+              "$ref": "../question.schema.json#/$defs/recommendation"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "shape",
+            "data"
+          ],
+          "properties": {
+            "shape": {
+              "const": "https://troupe.run/protocol/question.schema.json#/$defs/role"
+            },
+            "data": {
+              "$ref": "../question.schema.json#/$defs/role"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "shape",
+            "data"
+          ],
+          "properties": {
+            "shape": {
+              "const": "https://troupe.run/protocol/value.schema.json#/$defs/value"
+            },
+            "data": {
+              "$ref": "../value.schema.json#/$defs/value"
+            }
+          }
+        }
+      ]
     }
   }
 }

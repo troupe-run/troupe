@@ -2,11 +2,11 @@
 
 ## 1. The question schema and its checker
 
-- [ ] 1.1 Add `protocol/schemas/question.schema.json` with `asked` and `recorded` (design D1, D2), and its row in
+- [x] 1.1 Add `protocol/schemas/question.schema.json` with `asked` and `recorded` (design D1, D2), and its row in
   `protocol/README.md`.
   - Tests: the schema scenarios in questions' "A question's shape is a published schema", and the gate test case.
   - Verify: the protocol strictness tests pass.
-- [ ] 1.2 `core/questions/`: `ROLES`, the shape checker (schema first, then "a headline alone", then the
+- [x] 1.2 `core/questions/`: `ROLES`, the shape checker (schema first, then "a headline alone", then the
   recommendation parsed against the answer type), problems that name the field and what's valid but never the value,
   and building and reading a recorded question (refs resolved, the recommendation typed, `to` and its source) (D3, D5,
   D7).
@@ -16,56 +16,58 @@
 
 ## 2. The tool contract's shaped fields, and `ask`'s declaration
 
-- [ ] 2.1 `tool/declaration.schema.json`: a field is a `oneOf` of typed (`value`) and shaped (`shape`) (D4). The
+- [x] 2.1 `tool/declaration.schema.json`: a field is a `oneOf` of typed (`value`) and shaped (`shape`) (D4). The
   registry reads both, refuses a `shape` whose `$id` troupe doesn't carry, records a shaped value as `{shape, data}`,
   and reads it back.
   - Tests: tools' "The tool contract is a published schema" scenarios, and `wait.json` still reading as before.
-- [ ] 2.2 `core/tools/ask.json` (D4), plus the registry's cross-field check by tool name. `ask` becomes available.
+- [x] 2.2 `core/tools/ask.json` (D4), plus the registry's cross-field check by tool name. `ask` becomes available.
   - Tests: tools' "ask is declared in the contract's shape", and "There are four tool names" (`wait-for` not
     available yet, naming `wait` and `ask`).
-- [ ] 2.3 `run-started` and `run-ended`: a tool's input and output are each a typed or a shaped value.
+- [x] 2.3 `run-started` and `run-ended`: a tool's input and output are each a typed or a shaped value.
   - Verify: the event-schema tests check a recorded ask run's start and end against the schemas.
 
 ## 3. `ask` steps in config, and the theatre layer
 
-- [ ] 3.1 `config/flow.schema.json`: the `ask` step's `with` refers to the question schema's `asked` properties.
+- [x] 3.1 `config/flow.schema.json`: the `ask` step's `with` refers to the question schema's `asked` properties.
   `config/tool_steps.py` runs the question checker for an `ask` step (D3).
   - Tests: every scenario in questions' "An ask step is checked when the flow is set or swept", and its role
     scenario "A role that can't be asked".
-- [ ] 3.2 Config kind `theatre` (D8):
+- [x] 3.2 Config kind `theatre` (D8):
   - `protocol/schemas/config/theatre.schema.json`, with config's generated types;
   - `KINDS`, with a flag for a single-group kind;
   - checks, refused renames, and the unknown-kind wording naming the four kinds.
   - Tests: config's "Config's kinds are…" and "The theatre holds theatre-wide settings" scenarios, set, unset, merge
     and conflict included.
-- [ ] 3.3 The theatre's file (D8): `.troupe/theatre.yaml` written with its schema named twice, removed when empty,
+- [x] 3.3 The theatre's file (D8): `.troupe/theatre.yaml` written with its schema named twice, removed when empty,
   in the file-kind registry, and swept.
   - Tests: config-files' "The theatre's settings are projected to their own file" and "Files in config directories
     are known kinds" scenarios.
 
 ## 4. Recording a question and an answer
 
-- [ ] 4.1 `cues.py`'s `AnswerCue`, and `run-paused`'s `answer` branch (D5).
+- [x] 4.1 `cues.py`'s `AnswerCue`, and `run-paused`'s `answer` branch (D5).
   - Verify: the event-schema tests check a recorded answer cue.
-- [ ] 4.2 The run aggregate gains `answer`: it comes only after an `answer` cue, at most once, before the end, and
+- [x] 4.2 The run aggregate gains `answer`: it comes only after an `answer` cue, at most once, before the end, and
   never beside a resume. A resume comes only after a `time` cue, and a tool's end only after either, or `cancelled`
   (D6). Also add `events/run-answered.schema.json` and the store's topic registration.
   - Tests: pauses' "A paused run records its pause and its resume", and questions' "The question and its answer are
     events with lineage".
-- [ ] 4.3 Projections: `RunView` reads the answer cue and the answer; the summary's `pause` carries the question and
+- [x] 4.3 Projections: `RunView` reads the answer cue and the answer; the summary's `pause` carries the question and
   `answered` (D13).
   - Tests: client-protocol's "A run summary carries its pause" scenarios.
 
 ## 5. Running `ask`
 
-- [ ] 5.1 `ToolContext` for every tool's start (the recording, the theatre's `questions.to` from config at the
+- [x] 5.1 `ToolContext` for every tool's start (the machine's zone comes from `Session.zone`, built by #648: rebase
+  onto it before merging, and `tools/context.py`'s placeholder reads it; owner, 2026-12-06) (the recording, the theatre's `questions.to` from config at the
   performance's start, and the performance id). `wait` reads only the clock (D5).
   - Verify: the existing wait tests pass unchanged.
-- [ ] 5.2 `core/tools/ask.py`'s `start`, which resolves `to` and its source, resolves refs, re-checks the
+- [x] 5.2 `core/tools/ask.py`'s `start` (a tool's outcome gains `failed`, and the notice code
+  `question.no-longer-fits`), which resolves `to` and its source, resolves refs, re-checks the
   recommendation and pauses. A recommendation that no longer fits fails the run with a notice (D5).
   - Tests: questions' "A question goes to a role through config's layers" scenarios, "A reference to the diff", and
     "A recommendation that no longer fits when asked".
-- [ ] 5.3 Perform's driver pauses on an ask: the `Paused` update with the answer cue, the stderr line, the stdout
+- [x] 5.3 Perform's driver pauses on an ask: the `Paused` update with the answer cue, the stderr line, the stdout
   headline and commands, and exit 4 (D13).
   - Tests: questions' "Performing a flow that asks", through the CLI.
 
@@ -115,6 +117,7 @@
   2. status lists the question;
   3. `question` shows the brief;
   4. `answer yes --reason "looks fine"` runs reviewer, which is told the answer.
+  - Also: a recommendation that no longer fits makes perform exit 1, through the CLI.
 
 ## 8. Docs, and closing out
 

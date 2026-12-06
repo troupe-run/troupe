@@ -246,3 +246,98 @@ def test_an_ended_tool_run_reaches_no_gate_and_settles_nothing(act: Callable[[Ru
     run.collect_events()
     assert refused(lambda: act(run)) == "run.out-of-sequence"
     assert names(run) == []
+
+
+# spec: questions, "The question and its answer are events with lineage"; questions design D6
+
+QUESTION = {
+    "headline": "Ship it?",
+    "synopsis": "see the diff",
+    "answer": {"type": "yes-no"},
+    "to": "director",
+    "toSource": "default",
+}
+ASKED = {"kind": "answer", "question": QUESTION}
+YES = {"type": "yes-no", "value": "yes"}
+ASK_OUTPUT = {
+    "answer": {"shape": "https://troupe.run/protocol/value.schema.json#/$defs/value", "data": YES}
+}
+
+
+def asking() -> Run:
+    run = Run(
+        run_id=str(uuid4()),
+        config=CONFIG,
+        step=1,
+        tool={"name": "ask", "inputs": {}},
+    )
+    run.pause(ASKED)
+    run.collect_events()
+    return run
+
+
+def test_an_ask_pauses_is_answered_then_ends_with_its_output() -> None:
+    run = asking()
+    run.answer(YES, "director", recommended=False)
+    run.end_tool(outcome("succeeded"), ASK_OUTPUT)
+    assert names(run) == ["Run.Answered", "Run.Ended"]
+
+
+def test_an_answer_records_its_value_role_and_whether_it_was_the_recommendation() -> None:
+    run = asking()
+    run.answer(YES, "director", recommended=True)
+    (answered,) = run.collect_events()
+    assert answered.answer == YES  # type: ignore[attr-defined]
+    assert answered.role == "director"  # type: ignore[attr-defined]
+    assert answered.recommended is True  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        "no pause",
+        "a time cue",
+        "answered",
+        "ended",
+    ],
+)
+def test_an_answer_only_after_an_answer_cue_once_and_before_the_end(before: str) -> None:
+    if before == "no pause":
+        run = wait_run()
+    elif before == "a time cue":
+        run = wait_run()
+        run.pause(CUE)
+    else:
+        run = asking()
+        run.answer(YES, "director", recommended=False)
+        if before == "ended":
+            run.end_tool(outcome("succeeded"), ASK_OUTPUT)
+    run.collect_events()
+    code = refused(lambda: run.answer(YES, "director", recommended=False))
+    assert code == "run.out-of-sequence"
+    assert names(run) == []
+
+
+def test_a_question_isnt_resumed() -> None:
+    run = asking()
+    assert refused(lambda: run.resume(early=False)) == "run.out-of-sequence"
+    assert names(run) == []
+
+
+def test_an_answer_never_comes_beside_a_resume() -> None:
+    run = wait_run()
+    run.pause(CUE)
+    run.resume(early=False)
+    run.collect_events()
+    assert refused(lambda: run.answer(YES, "director", recommended=False)) == (
+        "run.out-of-sequence"
+    )
+
+
+def test_an_ask_still_waiting_for_its_answer_doesnt_end_but_is_cancelled() -> None:
+    run = asking()
+    assert refused(lambda: run.end_tool(outcome("succeeded"), ASK_OUTPUT)) == (
+        "run.out-of-sequence"
+    )
+    run.end_tool(outcome("cancelled"), None)
+    assert names(run) == ["Run.Ended"]

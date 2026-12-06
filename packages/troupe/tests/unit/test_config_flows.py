@@ -205,9 +205,9 @@ def test_a_tool_that_doesnt_exist_is_refused_naming_the_four() -> None:
     ]
 
 
-def test_a_tool_not_built_yet_is_refused_naming_wait_and_wait_until() -> None:
-    assert _rules({"tool": "ask"}) == [
-        "step 1 (ask): ask isn't available yet: this troupe has wait, wait-until"
+def test_a_tool_not_built_yet_is_refused_naming_wait_wait_until_and_ask() -> None:
+    assert _rules({"tool": "wait-for"}) == [
+        "step 1 (wait-for): wait-for isn't available yet: this troupe has wait, wait-until, ask"
     ]
 
 
@@ -341,3 +341,98 @@ def test_a_flows_file_keeps_a_wait_untils_with_as_strings() -> None:
     assert "tool: wait-until" in text
     # Quoted, so YAML reads it back as the string written rather than as a timestamp.
     assert "until: '2026-12-12T09:00:00Z'" in text
+
+
+# spec: questions. Requirement: An ask step is checked when the flow is set or swept
+
+SHIP: dict[str, Any] = {
+    "headline": "Ship the writer's change to reviewers?",
+    "synopsis": "writer changed the CLI's flags; see the diff.",
+    "answer": {"type": "yes-no"},
+}
+KEEP_OR_DISCARD = {"type": "choice", "options": [{"label": "Keep"}, {"label": "Discard"}]}
+
+
+def test_a_flow_with_an_ask_step_is_valid() -> None:
+    check(config({"tool": "ask", "with": SHIP}, {"actor": "reviewer"}))
+
+
+def test_an_ask_step_with_every_field_is_valid() -> None:
+    question = {
+        **SHIP,
+        "detail": [{"ref": "diff"}, {"path": "src/cli.py"}, {"url": "https://e.com/1"}],
+        "recommendation": {"answer": "yes", "rationale": "the tests pass"},
+        "to": "director",
+    }
+    check(config({"tool": "ask", "with": question}))
+
+
+def test_an_ask_steps_headline_alone_is_refused_saying_a_question_needs_a_synopsis_or_detail() -> (
+    None
+):
+    [rule] = _rules({"tool": "ask", "with": {"headline": "Ship?", "answer": {"type": "yes-no"}}})
+    assert rule.startswith("step 1 (ask)'s with.synopsis is missing, and so is detail")
+    assert "needs a synopsis or detail" in rule
+
+
+def test_an_ask_step_with_no_with_is_refused_naming_the_headline_and_the_answer() -> None:
+    rules = _rules({"tool": "ask"})
+    assert any(rule.startswith("step 1 (ask)'s with.headline is required") for rule in rules)
+    assert any(rule.startswith("step 1 (ask)'s with.answer is required") for rule in rules)
+
+
+def test_a_recommendation_that_isnt_an_option_is_refused_naming_the_options_not_the_value() -> None:
+    question = {
+        **SHIP,
+        "answer": KEEP_OR_DISCARD,
+        "recommendation": {"answer": "Maybe", "rationale": "unsure"},
+    }
+    [rule] = _rules({"tool": "ask", "with": question})
+    assert rule.startswith("step 1 (ask)'s with.recommendation.answer isn't an option")
+    assert "Keep" in rule
+    assert "Discard" in rule
+    assert "Maybe" not in rule
+
+
+def test_a_recommendation_outside_a_numbers_bounds_is_refused_naming_the_range_not_the_value() -> (
+    None
+):
+    question = {
+        **SHIP,
+        "answer": {"type": "number", "max": 10},
+        "recommendation": {"answer": 12, "rationale": "a dozen"},
+    }
+    [rule] = _rules({"tool": "ask", "with": question})
+    assert rule.startswith("step 1 (ask)'s with.recommendation.answer")
+    assert "10" in rule
+    assert "12" not in rule
+
+
+def test_an_ask_step_naming_a_role_that_cant_be_asked_is_refused_naming_director() -> None:
+    [rule] = _rules({"tool": "ask", "with": {**SHIP, "to": "reviewer"}})
+    assert rule.startswith("step 1 (ask)'s with.to isn't a role a question can be for")
+    assert "director" in rule
+    assert "reviewer" not in rule
+
+
+def test_an_ask_step_with_approvers_is_refused_as_a_tool_step() -> None:
+    [rule] = _rules({"tool": "ask", "with": SHIP, "approvers": ["director"]})
+    assert rule.startswith("step 1 (ask) is a tool step with approvers")
+
+
+def test_refusing_an_ask_step_records_nothing() -> None:
+    with pytest.raises(TroupeError) as caught:
+        check(config({"tool": "ask", "with": {**SHIP, "to": "reviewer"}}))
+    assert caught.value.code == "config.invalid"
+
+
+def test_the_flow_schemas_ask_role_is_the_roles_a_question_can_be_for() -> None:
+    from troupe.core import schemas
+    from troupe.core.questions import ROLES
+
+    flow = schemas.validator("https://troupe.run/protocol/config/flow.schema.json")
+    ask = {"steps": [{"tool": "ask", "with": {**SHIP, "to": "director"}}]}
+    assert flow.is_valid(ask)
+    for role in ("reviewer", "troupe"):
+        assert not flow.is_valid({"steps": [{"tool": "ask", "with": {**SHIP, "to": role}}]})
+    assert ROLES == ("director",)

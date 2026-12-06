@@ -14,8 +14,9 @@ runner's options are an extension point (``$dynamicRef``), which only a runner's
 schema fills, so the model types them as a JSON object, and troupe checks them against the
 runner's schema separately (design D6). A flow input's type declaration is typed as a JSON
 object the same way: the SDK reads a declaration whole (spec: value-types), and config's check
-uses it (step-references design D1), so the models don't copy in its eight alternatives. Each
-source schema becomes a top-level definition named by ``SOURCES``, its own definitions are
+uses it (step-references design D1), so the models don't copy in its eight alternatives. An ask
+step's question is typed the same way, and checked by the question checker (questions design D3).
+Each source schema becomes a top-level definition named by ``SOURCES``, its own definitions are
 prefixed with that name, and each reference to another file is replaced by a copy of what it
 refers to.
 """
@@ -39,6 +40,7 @@ SOURCES: dict[str, str] = {
     "Runtime": "config/runtime.schema.json",
     "Flow": "config/flow.schema.json",
     "Source": "config/source.schema.json",
+    "Theatre": "config/theatre.schema.json",
     "ConfigChanged": "events/config-changed.schema.json",
 }
 """Each schema the models are generated from, by the name of its model. The first is the bundle's
@@ -51,8 +53,11 @@ builds a change, and the store records it with its lineage (spec: lineage)."""
 RUNNER_OPTIONS = "#runnerOptions"
 """The extension point a runner's published options schema fills (spec: runner-protocol)."""
 
-VALUE_DECLARATION = "value.schema.json#/$defs/declaration"
-"""A type declaration (spec: value-types), which the SDK reads whole: typed as a JSON object."""
+CHECKED_ELSEWHERE = ("value.schema.json#/$defs/declaration", "question.schema.json#/$defs/asked")
+"""References the models type as a JSON object, because troupe reads what they hold with code of
+its own: a type declaration, which the SDK reads whole (spec: value-types), and an ask step's
+question, checked whole by the question checker in its own words (questions design D3). Copied in,
+the question's answer types would more than double the models."""
 
 HEADER = f'''"""Config's models, generated from protocol/schemas/ by scripts/generate_models.py.
 
@@ -115,7 +120,7 @@ def _inline(node: Any, path: Path, prefix: str, seen: tuple[str, ...]) -> Any:  
         rest = {k: v for k, v in node.items() if k != "$dynamicRef"}
         return {**rest, "type": "object"}
     ref = node.get("$ref")
-    if isinstance(ref, str) and ref.endswith(VALUE_DECLARATION):
+    if isinstance(ref, str) and ref.endswith(CHECKED_ELSEWHERE):
         rest = {k: v for k, v in node.items() if k != "$ref"}
         return {**rest, "type": "object"}
     if isinstance(ref, str):

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/events/run-answered.schema.json",
+  "title": "Run.Answered",
+  "description": "The payload of the question a paused run asked being answered (topic troupe.core.runs.aggregate:Run.Answered), recorded in one batch with the run's end. Its lineage names the person who answered, with their reason. At most one, only after a pause on an answer cue, and never beside a Run.Resumed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lineage",
+    "timestamp",
+    "answer",
+    "role",
+    "recommended"
+  ],
+  "properties": {
+    "lineage": {
+      "allOf": [
+        {
+          "$ref": "../lineage.schema.json"
+        },
+        {
+          "required": [
+            "performance"
+          ]
+        }
+      ],
+      "description": "Where the event came from. It names the performance the run is a step of, and the person who answered."
+    },
+    "timestamp": {
+      "$ref": "../event-record.schema.json#/$defs/libraryTimestamp"
+    },
+    "answer": {
+      "description": "The answer, as a typed value checked against the question's answer type.",
+      "$ref": "../value.schema.json#/$defs/value"
+    },
+    "role": {
+      "description": "The role the person answered in: the role the question was for.",
+      "$ref": "../question.schema.json#/$defs/role"
+    },
+    "recommended": {
+      "description": "Whether the person answered with the question's recommendation (troupe answer --recommended).",
+      "type": "boolean"
+    }
+  }
+}

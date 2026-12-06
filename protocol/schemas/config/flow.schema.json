@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/config/flow.schema.json",
   "title": "Flow",
-  "description": "One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait. It may declare typed inputs, given when it's performed, which a tool step's with can name. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.",
+  "description": "One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait or a question. It may declare typed inputs, given when it's performed, which a tool step's with can name. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -45,6 +45,9 @@
           "$ref": "#/$defs/actorStep"
         },
         {
+          "$ref": "#/$defs/askStep"
+        },
+        {
           "$ref": "#/$defs/toolStep"
         }
       ]
@@ -84,7 +87,7 @@
     },
     "toolStep": {
       "title": "Tool step",
-      "description": "A step troupe runs itself, with no runner or worktree: it changes no files, reaches no gate, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.",
+      "description": "A step troupe runs itself, other than ask, with no runner or worktree: it changes no files, reaches no gate, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -99,9 +102,9 @@
         },
         "tool": {
           "title": "Tool",
-          "description": "The tool this step runs: one of wait, wait-until, ask and wait-for, of which this troupe has wait and wait-until.",
+          "description": "The tool this step runs: one of wait, wait-until and wait-for (ask has its own step), of which this troupe has wait and wait-until.",
           "type": "string",
-          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          "pattern": "^(?!ask$)[a-z][a-z0-9-]{0,63}$"
         },
         "with": {
           "title": "With",
@@ -172,6 +175,33 @@
           "description": "The output's name, as the step's tool declares it.",
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        }
+      }
+    },
+    "askStep": {
+      "title": "Ask step",
+      "description": "A step that asks a role a question and waits for its answer, which the next step is told. It changes no files, reaches no gate, and passes the work before it on unchanged.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool"
+      ],
+      "properties": {
+        "id": {
+          "title": "Id",
+          "description": "This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "tool": {
+          "title": "Tool",
+          "description": "ask.",
+          "const": "ask"
+        },
+        "with": {
+          "title": "With",
+          "description": "The question: its headline and answer type, a synopsis, detail or both, and optionally a recommendation and the role it's for. Checked whole when the flow is set. Absent: refused, as a question needs at least its headline and answer.",
+          "$ref": "../question.schema.json#/$defs/asked"
         }
       }
     }

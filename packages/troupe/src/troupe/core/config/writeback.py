@@ -25,12 +25,13 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from functools import cache
 from typing import TYPE_CHECKING, Any
 
-from troupe.core.config.kinds import ACTORS, FLOWS, RUNTIMES, SOURCES
+from troupe.core.config.kinds import ACTORS, FLOWS, RUNTIMES, SOURCES, THEATRE, node_of
 from troupe.core.config.projection import (
     FIELD_ORDER,
     FLOW_FIELD_ORDER,
     RUNTIME_FIELD_ORDER,
     SOURCE_FIELD_ORDER,
+    THEATRE_FIELD_ORDER,
     _sorted,
     _yaml,
 )
@@ -52,7 +53,7 @@ def write_back(path: str, data: bytes, values: Mapping[str, Any]) -> bytes:
     found = owner(path)
     if found is None:
         raise ValueError(f"{path} is no kind of config file")
-    (kind, _), holds = found
+    (kind, *_), holds = found
     if holds == "character":
         return str(values["character"]).encode("utf-8")
     text = data.decode("utf-8")
@@ -64,6 +65,7 @@ def write_back(path: str, data: bytes, values: Mapping[str, Any]) -> bytes:
         RUNTIMES: RUNTIME_FIELD_ORDER,
         FLOWS: FLOW_FIELD_ORDER,
         SOURCES: SOURCE_FIELD_ORDER,
+        THEATRE: THEATRE_FIELD_ORDER,
     }[kind]
     crlf = _crlf(text)
     splices: list[Splice] = []
@@ -307,7 +309,8 @@ def targets(
         located = owner(path)
         if data is None or path not in files or located is None:
             continue
-        (kind, name), _ = located
-        group = config.get(kind, {}).get(name, {})
-        files[path] = write_back(path, data, owned(path, group))
+        group = node_of(config, located[0])
+        files[path] = write_back(
+            path, data, owned(path, group if isinstance(group, Mapping) else {})
+        )
     return files

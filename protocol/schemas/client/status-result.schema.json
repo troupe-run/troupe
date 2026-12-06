@@ -209,30 +209,67 @@
           }
         },
         "cue": {
-          "description": "What a performance paused on a tool's cue waits for: the step, its tool, the cue's kind and the instant it's due. Present exactly when it waits on a pause; absent while it waits at a gate.",
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "step",
-            "tool",
-            "kind",
-            "until"
-          ],
-          "properties": {
-            "step": {
-              "type": "integer",
-              "minimum": 1
+          "description": "What a performance paused on a tool's cue waits for: the step and its tool, with the instant a time is due, or the role and headline of a question. Present exactly when it waits on a pause; absent while it waits at a gate.",
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "step",
+                "tool",
+                "kind",
+                "until"
+              ],
+              "properties": {
+                "step": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "tool": {
+                  "$ref": "../tool/declaration.schema.json#/properties/name"
+                },
+                "kind": {
+                  "const": "time"
+                },
+                "until": {
+                  "$ref": "../value.schema.json#/$defs/valueDatetime/properties/value"
+                }
+              },
+              "title": "Waiting for a time"
             },
-            "tool": {
-              "$ref": "../tool/declaration.schema.json#/properties/name"
-            },
-            "kind": {
-              "const": "time"
-            },
-            "until": {
-              "$ref": "../value.schema.json#/$defs/valueDatetime/properties/value"
+            {
+              "title": "Waiting for an answer",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "step",
+                "tool",
+                "kind",
+                "to",
+                "headline"
+              ],
+              "properties": {
+                "step": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "tool": {
+                  "$ref": "../tool/declaration.schema.json#/properties/name"
+                },
+                "kind": {
+                  "const": "answer"
+                },
+                "to": {
+                  "description": "The role the question is for.",
+                  "$ref": "../question.schema.json#/$defs/role"
+                },
+                "headline": {
+                  "description": "The question's headline.",
+                  "$ref": "../question.schema.json#/$defs/headline"
+                }
+              }
             }
-          }
+          ]
         }
       },
       "allOf": [

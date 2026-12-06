@@ -11,7 +11,7 @@ import zoneinfo
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from troupe.core import defaults, gates
 from troupe.core.client import messages as m
@@ -29,6 +29,9 @@ from troupe.core.workspaces import (
 )
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk import values
+
+if TYPE_CHECKING:  # the registry is loaded where a tool step is planned
+    from troupe.core.tools import Recorded
 
 ApproversSource = Literal["step", "actor", "default"]
 
@@ -249,7 +252,7 @@ class _ToolStepPlan:
     (step-references D6)."""
 
     tool: str
-    inputs: dict[str, values.Value]
+    inputs: dict[str, Recorded]
     position: StepPosition
     config: tuple[str, ...]
     """The config version the performance runs with: its run records it."""
@@ -257,6 +260,9 @@ class _ToolStepPlan:
     """Each input filled by a reference, by the input's name."""
     step_id: str | None = None
     """The step's id in its flow; None when it has none."""
+    theatre_to: str | None = None
+    """The theatre's ``questions.to`` in that config, which an ask takes when its step names no
+    role (questions design D7)."""
 
     def recorded(self) -> dict[str, Any]:
         """The step as Performance.Started records it."""
@@ -354,6 +360,7 @@ def plan_steps(
                     merged.heads,
                     refs,
                     step.get("id"),
+                    _theatre_to(merged.config),
                 )
             )
             continue
@@ -432,3 +439,11 @@ def _utc() -> values.Recording:
     from troupe.core.client.session import utc_now
 
     return values.Recording(utc_now(), zoneinfo.ZoneInfo("UTC"))
+
+
+def _theatre_to(config: Mapping[str, Any]) -> str | None:
+    """The theatre's ``questions.to`` in ``config``, which config has checked is a role."""
+    theatre = config.get("theatre")
+    questions = theatre.get("questions") if isinstance(theatre, Mapping) else None
+    to = questions.get("to") if isinstance(questions, Mapping) else None
+    return to if isinstance(to, str) else None

@@ -102,8 +102,9 @@ A run is recorded as its own stream of [events](../prompt-book/events.md), all s
 - **`Run.ChangesDiscarded`:** you discarded the run's changes, and its worktree was removed.
 - **`Run.ChangesRejected`:** you rejected the run's changes at its gate, and its worktree was removed.
 - **`Run.ChangesApproved`:** a [flow](flows.md)'s step before its last was let through its gate, by troupe or by your approval, so its work went on to the next step. When only tool steps follow it, it's approved to be kept when the flow ends, and lands then.
-- **`Run.Paused`:** a tool's run, such as a `wait`, paused on its cue: the instant it's due.
+- **`Run.Paused`:** a tool's run paused on its cue: for a `wait`, the instant it's due; for an `ask`, its question.
 - **`Run.Resumed`:** you carried the paused run on with `troupe resume`, on time or cut short with `--now`, and why.
+- **`Run.Answered`:** you answered the question an `ask` step's run paused on, with `troupe answer`: the answer, the role you answered in, whether it was the recommendation, and why.
 
 If an event or a notice can't be recorded, troupe stops the run, so the record never has a gap, and still records
 the end if it can, saying where recording stopped and why. The transcript is always kept.
