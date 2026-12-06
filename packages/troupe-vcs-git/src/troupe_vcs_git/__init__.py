@@ -3,10 +3,10 @@
 Every git command runs through troupe.core.commands with GIT_ENVIRONMENT, so git sees its own
 config, credentials and SSH agent, but never a hook's GIT_DIR or GIT_INDEX_FILE, and nothing else of
 troupe's environment. Only local commands run (symbolic-ref, rev-parse, ls-files, ls-tree, config,
-and for a run's worktree: worktree, status, read-tree, checkout-index, update-index, diff-files,
-add, write-tree, diff, apply, for-each-ref; for merge sides: cat-file, merge-tree; for marking a
-merged path resolved: hash-object, update-index), so git never
-starts a credential helper or ssh. The worktree operations live in troupe_vcs_git.worktrees, and
+remote get-url, and for a run's worktree: worktree, status, read-tree, checkout-index,
+update-index, diff-files, add, write-tree, diff, apply, for-each-ref; for merge sides: cat-file,
+merge-tree; for marking a merged path resolved: hash-object, update-index), so git never starts a
+credential helper or ssh. The worktree operations live in troupe_vcs_git.worktrees, and
 merge sides in troupe_vcs_git.merges.
 
 The branch and HEAD are cached behind the branch token: the stats of every file git changes when
