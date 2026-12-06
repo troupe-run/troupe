@@ -26,6 +26,8 @@ REQUIRED_TERMS = (
     "approver",
     "tool",
     "waiting",
+    "question",
+    "escalation",
 )
 
 WORDS = re.compile(r"\b(projects?|repos?|repository|repositories)\b", re.IGNORECASE)
@@ -193,9 +195,25 @@ def glossary_problems(text: str) -> list[str]:
     problems += [
         f"the glossary has no row for {term}" for term in REQUIRED_TERMS if term not in terms
     ]
-    meaning = dict(rows).get("cue", "")
+    meanings = dict(rows)
+    meaning = meanings.get("cue", "")
     if "cue" in terms and not re.search("provisional", meaning, re.IGNORECASE):
         problems.append("the glossary's cue row doesn't say the name is provisional")
+    if "cue" in terms and "carry on" not in meaning:
+        problems.append("the glossary's cue row doesn't say it lets a waiting performance carry on")
+    question = meanings.get("question", "")
+    if "question" in terms and not all(word in question for word in ("cue", "role", "brief")):
+        problems.append(
+            "the glossary's question row doesn't say it's a cue addressed to a role, carrying a "
+            "brief"
+        )
+    escalation = meanings.get("escalation", "")
+    if "escalation" in terms and "mid-step" not in escalation:
+        problems.append("the glossary's escalation row doesn't say it's an agent asking mid-step")
+    if re.search(r"research steps", escalation, re.IGNORECASE):
+        problems.append(
+            "the glossary's escalation row says troupe defines research steps: it doesn't"
+        )
     return problems
 
 
@@ -213,10 +231,12 @@ GLOSSARY_TABLE = """\
 | stage | Where an actor runs |
 | rehearsal | A dry run of a performance |
 | audition | What troupe init --audition writes: a working example actor |
-| cue | An open request to a role. The name is provisional |
+| cue | What lets a waiting performance carry on. The name is provisional |
 | approver | A role that may let a run's work through its gate |
 | tool | Something a flow's step runs instead of an actor, such as wait |
 | waiting | A performance stopped until its gate is answered, or its paused step resumed |
+| question | A cue addressed to a role, carrying a brief |
+| escalation | An agent asking a question mid-step |
 """
 
 
@@ -356,6 +376,39 @@ def test_a_cue_that_isnt_marked_provisional_is_named() -> None:
     table = GLOSSARY_TABLE.replace(". The name is provisional", "")
     assert glossary_problems(table) == [
         "the glossary's cue row doesn't say the name is provisional"
+    ]
+
+
+def test_a_glossary_with_no_question_row_is_named() -> None:
+    table = GLOSSARY_TABLE.replace(
+        "| question | A cue addressed to a role, carrying a brief |\n", ""
+    )
+    assert glossary_problems(table) == ["the glossary has no row for question"]
+
+
+def test_a_question_that_isnt_a_cue_to_a_role_with_a_brief_is_named() -> None:
+    table = GLOSSARY_TABLE.replace(
+        "A cue addressed to a role, carrying a brief", "Something a person is asked"
+    )
+    assert glossary_problems(table) == [
+        "the glossary's question row doesn't say it's a cue addressed to a role, carrying a brief"
+    ]
+
+
+def test_a_cue_that_doesnt_let_a_performance_carry_on_is_named() -> None:
+    table = GLOSSARY_TABLE.replace("What lets a waiting performance carry on", "An open request")
+    assert glossary_problems(table) == [
+        "the glossary's cue row doesn't say it lets a waiting performance carry on"
+    ]
+
+
+def test_an_escalation_with_research_steps_is_named() -> None:
+    table = GLOSSARY_TABLE.replace(
+        "An agent asking a question mid-step",
+        "An agent asking a question mid-step, after the research steps your theatre defines",
+    )
+    assert glossary_problems(table) == [
+        "the glossary's escalation row says troupe defines research steps: it doesn't"
     ]
 
 

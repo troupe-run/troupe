@@ -48,9 +48,9 @@ flow's work so far. Then:
 
 ## Tool steps
 
-A step can run a tool instead of an actor. troupe has two so far: `wait`, which waits for a duration, and
+A step can run a tool instead of an actor. troupe has three so far: `wait`, which waits for a duration,
 `wait-until`, which waits until a time of day or a timestamp ([build a flow](../stagecraft/build-a-flow.md#wait-until-a-time)
-says how each is written). A tool's step
+says how each is written), and `ask`, which asks a role a question ([below](#when-a-flow-asks)). A tool's step
 is a run with no runner and no worktree: it changes no files, reaches no gate, and passes the work before it on to
 the next step unchanged. The next step is told what it did (`Step 2, wait for 10m: succeeded.`), and its output is
 in `.troupe/performance/2-wait/output.json`.
@@ -90,6 +90,28 @@ set, so it names something that will be there and of a type that fits, and resol
 what was recorded. [Build a flow](../stagecraft/build-a-flow.md#inputs-and-references) shows how. An actor's step
 has no outputs to name yet: actors declaring outputs comes later
 ([#640](https://github.com/troupe-run/troupe/issues/640)).
+
+## When a flow asks
+
+An `ask` step asks a role a [question](escalation.md) and waits for its answer. `troupe perform` stops there with
+exit 4, and names the question and the commands that answer it:
+
+```text
+troupe: step 1/2 ask: waiting for an answer from director.
+```
+
+- **`troupe question <performance>`** shows the question whole: what it's about, what an answer is, the
+  recommendation, who it's for, and who asked and when.
+- **`troupe answer <performance> <value> --reason TEXT`** answers it, and runs the rest of the flow in your terminal,
+  as resume does, with config as it was when the flow started. The next step is told the question and the answer,
+  who gave it, in which role, and why (`Answered yes by ada@example.com, as director: looks fine.`), and the ask's
+  `question.json` and `output.json` are in `.troupe/performance/1-ask/`. `--rehearse` checks the answer and shows the
+  steps that would run.
+- **`troupe discard <performance>`** ends a flow that asks, as it ends a paused one. `troupe resume`, `approve`,
+  `reject` and `accept` are refused while it asks, naming answer and discard.
+
+A question goes to the step's `to`, else the theatre's `questions.to`, else `director`: in this troupe, `director` is
+the only role a question can go to.
 
 ## When a flow stops
 
@@ -134,9 +156,11 @@ nothing had ended it. Your files hold whatever your merge kept.
 
 - **`troupe status`** lists a flow as one line, saying where it is (`waiting at step 1/2`, `failed at step 2/3`,
   `completed`, or, paused, `step 2/3 wait: waiting until 14:32` and then `due since 14:32`, with the date when it
-  isn't today), with its runs under it. `troupe status <performance>` shows every step.
+  isn't today, or `step 1/2 ask: waiting for an answer from director`), with its runs under it. Every open question
+  is listed first, before anything else. `troupe status <performance>` shows every step.
 - **`troupe logs <performance>`** shows every step's log in order, each headed by its step, and a tool's step's
-  pause and resume: who resumed it, and why when it was cut short. With `--follow`, it goes on from step to step
+  pause and resume: who resumed it, and why when it was cut short, or the question it asked and the answer, who gave
+  it, in which role and why. With `--follow`, it goes on from step to step
   until the flow ends or waits.
 - **`troupe diff <performance>`** shows the flow's work so far as one diff.
 

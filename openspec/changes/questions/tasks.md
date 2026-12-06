@@ -94,7 +94,7 @@
 
 ## 7. Client protocol and CLI
 
-- [ ] 7.1 Client schemas, Python message types and dispatch:
+- [x] 7.1 Client schemas, Python message types and dispatch:
   - `question-request` and `-result`, `answer-request` and `-result`;
   - `status-result`'s `questions`, and a performance's `answer` cue;
   - `perform-update`'s `Paused` with either cue;
@@ -102,17 +102,17 @@
   - Verify: the messages-against-schemas tests.
   - Tests: client-protocol's "Question and answer are protocol calls" and "Status and perform's updates carry an open
     question" scenarios.
-- [ ] 7.2 `troupe question <id> [--json]`, rendering the whole brief (D13).
+- [x] 7.2 `troupe question <id> [--json]`, rendering the whole brief (D13).
   - Tests: questions' "Troupe question shows the whole brief" scenarios, through the CLI.
-- [ ] 7.3 `troupe answer <id> [value] [--choice …] [--other …] [--recommended] --reason … [--rehearse]`, with a usage
+- [x] 7.3 `troupe answer <id> [value] [--choice …] [--other …] [--recommended] --reason … [--rehearse]`, with a usage
   code for each shape: no reason, a value given two ways, no value (D10).
   - Tests: every scenario in questions' "Troupe answer records an answer checked against its type", through the CLI,
     and the lazy-loading tests for the two new commands.
-- [ ] 7.4 Status lists open questions first, and the waiting line for an answer cue. Logs and `status <run>` show
+- [x] 7.4 Status lists open questions first, and the waiting line for an answer cue. Logs and `status <run>` show
   the question and the answer (D13).
   - Tests: questions' "Status lists open questions first" and "Logs show the question and its answer" scenarios, and
     one status rendering that holds a question, a gate's cue, a wait and runs.
-- [ ] 7.5 The issue's end-to-end flow, through the CLI:
+- [x] 7.5 The issue's end-to-end flow, through the CLI:
   1. perform asks and exits 4;
   2. status lists the question;
   3. `question` shows the brief;
@@ -121,14 +121,18 @@
 
 ## 8. Docs, and closing out
 
-- [ ] 8.1 Rewrite `docs/the-company/escalation.md`: troupe defines no research steps, an agent's instructions can tell
+- [x] 8.1 Rewrite `docs/the-company/escalation.md`: troupe defines no research steps, an agent's instructions can tell
   it to research first, a question goes to a role, and `ask` is built. Update the glossary's question and escalation
   entries, and cue's to name an answer. Update `flows.md` and `build-a-flow.md` with an `ask` step, and the theatre
   layer.
   - Verify: the docs check passes, the glossary scenarios included.
-- [ ] 8.2 Regenerate the CLI reference, config schema reference and events reference.
+- [x] 8.2 Regenerate the CLI reference, config schema reference and events reference.
   - Verify: the generated-reference check passes.
-- [ ] 8.3 `protocol/CHANGELOG.md`'s next minor entry, listing every breaking change.
+- [x] 8.3 `protocol/CHANGELOG.md`'s next minor entry, listing every breaking change. release-please writes it from
+  the commits, so it isn't edited by hand: each breaking commit's `BREAKING CHANGE:` footer names what readers must
+  accept (shaped tool fields and values, the answer cue, a tool run that fails, status's question cue and its required
+  `questions`).
+  - Verify: `git log origin/main..HEAD` shows a footer on each breaking commit.
 - [ ] 8.4 Run `uv run scripts/check.py` with the full-check slot, and fix anything it finds.
 - [ ] 8.5 Open the infrastructure pull request adding the `questions` spec's Purpose to
   `oob/troupe-spec-purposes.json`, to merge after this one.

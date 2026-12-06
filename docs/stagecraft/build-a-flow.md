@@ -56,9 +56,9 @@ A tool step has:
 
 | Field | Required | What it is |
 |---|---|---|
-| `tool` | Yes | The tool the step runs: `wait` or `wait-until` |
+| `tool` | Yes | The tool the step runs: `wait`, `wait-until` or `ask` |
 | `id` | No | A name for the step, so a later step can [name its output](#inputs-and-references) |
-| `with` | Depends | The tool's inputs. `wait` needs `for`, the duration to wait. `wait-until` needs `until`, and takes `zone`. Each is written out, or [a reference](#inputs-and-references) |
+| `with` | Depends | The tool's inputs. `wait` needs `for`, the duration to wait. `wait-until` needs `until`, and takes `zone`. Each is written out, or [a reference](#inputs-and-references). `ask` needs `headline` and `answer`, and a `synopsis` or `detail`, all written out |
 
 `troupe perform review` stops at the wait with exit 4 until it's due; then `troupe resume <performance>` carries it
 on. A wait of `0s` doesn't pause.
@@ -136,14 +136,63 @@ step ends `could-not-start` with `run.reference-refused`, and the flow stops the
 Each step can also read every step before it, whatever its kind, from its worktree:
 
 - **`.troupe/performance/<n>-<name>/step.json`**: the step's number, its `id` when it has one, its kind (`actor` or
-  `tool`), the actor or tool it ran, its inputs and outputs as typed values, and its status: its outcome and, for an
-  actor's step, what was done with its changes. Its shape is
+  `tool`), the actor or tool it ran, its inputs and outputs as typed values (an ask's answer as JSON of its shape),
+  and its status: its outcome and, for an actor's step, what was done with its changes. Its shape is
   [`step.schema.json`](https://github.com/troupe-run/troupe/blob/main/protocol/schemas/performance/step.schema.json).
 - **`.troupe/performance/inputs.json`**: the performance's inputs as typed values, in every step's worktree from the
   first, when the flow has any.
 
 Each step's direction also lists the inputs, one line each, after the flow's direction. These files are never part
 of a diff.
+
+## Ask a question
+
+`ask` asks a role a [question](../the-company/escalation.md), and the flow waits for its answer:
+
+```yaml
+steps:
+  - actor: writer
+  - tool: ask
+    with:
+      headline: Ship the writer's change to reviewers?
+      synopsis: writer changed the CLI's flags.
+      detail:
+        - ref: diff
+        - path: src/cli.py
+      answer:
+        type: yes-no
+        consequences:
+          yes: reviewer is told to ship it
+          no: reviewer is told to hold it back
+      recommendation:
+        answer: yes
+        rationale: the tests pass
+  - actor: reviewer
+```
+
+| Input | Required | What it is |
+|---|---|---|
+| `headline` | Yes | The question in one line, up to 120 characters |
+| `synopsis` | One of the two | What the person answering needs to know |
+| `detail` | One of the two | Items that support it, in order: `text`, a `url`, a `path` in the work, or `ref: diff` (the flow's work so far) or `ref: performance` (its status) |
+| `answer` | Yes | What an answer is: a type, such as `yes-no`, `choice`, `number`, `date`, `time`, `datetime`, `duration`, `zone` or `text`, with its own fields, such as a choice's `options`, each a `label` with an optional `consequence` |
+| `recommendation` | No | The answer recommended, written as it would be given, and its `rationale` |
+| `to` | No | The role it's for. Without it, the theatre's `questions.to`, else `director` |
+
+A recommendation must itself be a valid answer, checked when you set the flow and again when the question is asked.
+
+`troupe perform review` stops at the ask with exit 4, and `troupe answer <performance> yes --reason "looks fine"`
+carries it on. The flow's steps run whatever the answer: the next step is told it, and acts on it as its
+instructions say. To send every question in the theatre to one role, set it once:
+
+```sh
+troupe config set theatre.questions.to=director
+```
+
+The theatre's settings are in `.troupe/theatre.yaml`. A step's `to` overrides it.
+
+A later tool step can [name](#inputs-and-references) an ask's `reason`, `by` or `role`, each text. Its
+`answer` is JSON of the question's answer type rather than a typed value, so naming it is refused.
 
 ## What a flow must hold
 
@@ -155,7 +204,8 @@ and what's wrong:
 - **Each step names an actor your config has, or a tool troupe has.** Removing an actor a flow uses is refused too,
   naming the flow.
 - **A tool step's inputs are the ones it declares, each of its type.** A missing, unknown or malformed input is
-  refused, naming the input and what it takes, never repeating the value.
+  refused, naming the input and what it takes, never repeating the value. An ask's recommendation must be a valid
+  answer, and its `to` a role a question can go to.
 - **A flow's inputs are named as actors are, each with a type declaration troupe accepts.** An input a reference
   names can't be removed while a step names it.
 - **Each step's `id` is unique in its flow.**
