@@ -1,0 +1,369 @@
+## Purpose
+
+Capability: `cap:cues`, `cap:escalation`, `cap:cli`
+
+Defines questions: the question's shape and its published schema, `ask` as a flow's tool step, who a question goes
+to, how `troupe question` shows it and `troupe answer` answers it and carries the performance on, and how status,
+logs and lineage record and show a question and its answer.
+
+## ADDED Requirements
+
+### Requirement: A question's shape is a published schema
+`protocol/schemas/question.schema.json` SHALL define a question, both as it's asked and as it's recorded:
+- a `headline`: one line of 1 to 120 characters, with no control character and no surrounding whitespace, required;
+- a `synopsis`, which is text that isn't blank;
+- `detail`, a list of one or more items, each exactly one of: `text`; a `url` (http or https); a `path` in the
+  worktree, relative, with no `..` part; or a troupe reference `ref` (`performance` or `diff`);
+- `answer`, a type declaration of one of the eight value types;
+- an optional `recommendation`, an answer plus a `rationale`;
+- `to`, the role it's for.
+
+At least one of `synopsis` and `detail` SHALL be required. The schema SHALL be strict, like every protocol schema.
+
+#### Scenario: A question validates
+- **WHEN** a question with a headline, a synopsis and a `yes-no` answer is checked against the schema
+- **THEN** it validates
+
+#### Scenario: A headline alone
+- **WHEN** a question has a headline and an answer type, but no synopsis or detail
+- **THEN** the schema refuses it
+
+#### Scenario: A headline too long
+- **WHEN** a question's headline is 121 characters
+- **THEN** the schema refuses it
+
+#### Scenario: A detail item that is two things
+- **WHEN** a detail item has both `text` and `url`
+- **THEN** the schema refuses it
+
+### Requirement: The format expresses a gate with nothing gate-specific
+A gate's decision SHALL be expressible as a question using only the format's general parts.
+
+#### Scenario: The gate test case
+- **WHEN** a question has the headline "Keep writer's changes?", a detail of the changed files, the diff's reference
+  and the reason it came here as text, and a `choice` answer with the options "Keep" (consequence "applied to your
+  working tree") and "Discard" (consequence "worktree removed")
+- **THEN** it validates against the question schema, with no field that names a gate
+
+### Requirement: An ask step is checked when the flow is set or swept
+A flow's `ask` step SHALL take its question in `with`: `headline`, `synopsis`, `detail`, `answer`, `recommendation`
+and `to`, of which `headline` and `answer` are required. When the flow is set, merged or swept, each `ask` step SHALL
+be checked whole. A field the question doesn't take, a malformed field, a step with neither synopsis nor detail, and a
+recommendation that isn't a valid answer of the question's type SHALL each be refused, naming the flow, the step, the
+field and what's valid, and never repeating the value. Nothing SHALL be recorded.
+
+#### Scenario: A flow with an ask step
+- **WHEN** a person sets the flow `review` with steps `{tool: ask, with: {headline: "Ship the writer's change to
+  reviewers?", synopsis: "writer changed the CLI's flags; see the diff.", answer: {type: yes-no}}}` and reviewer
+- **THEN** config holds the flow with two steps, the first an `ask` step
+
+#### Scenario: A headline alone in a flow
+- **WHEN** a person sets a flow whose `ask` step has a headline and an answer type, and no synopsis or detail
+- **THEN** it is refused, naming the step and that a question needs a synopsis or detail as well as its headline
+
+#### Scenario: A recommendation that isn't an option
+- **WHEN** a person sets a flow whose `ask` step's answer is a choice of "Keep" and "Discard", and its recommendation
+  is "Maybe"
+- **THEN** it is refused, naming `with.recommendation.answer` and the options Keep and Discard, without "Maybe"
+
+#### Scenario: A recommendation outside a number's bounds
+- **WHEN** a person sets a flow whose `ask` step's answer is a number with `max: 10`, and its recommendation is 12
+- **THEN** it is refused, naming `with.recommendation.answer` and the range, without 12
+
+#### Scenario: A hand edit swept
+- **WHEN** a person edits a flow's file to remove an `ask` step's headline, and runs a command that sweeps
+- **THEN** the sweep refuses it as setting it would, and config keeps the flow as it was
+
+### Requirement: Asking pauses the performance on its question
+When an `ask` step starts, its run SHALL record a pause whose cue is an answer, holding the question as asked: its
+headline, synopsis and detail, with each troupe reference resolved to the asking performance; its answer type; its
+recommendation as a typed value, when it has one; and the role it's for, with that role's source. `perform` SHALL
+then stop without running the next step, and exit 4 (`WAITING`). It SHALL write `troupe: step <k>/<n> ask: waiting
+for an answer from <role>` to standard error, and on standard output the headline and the commands that read and
+answer the question. A question SHALL wait until it's answered or its performance is discarded, with no time limit.
+
+#### Scenario: Performing a flow that asks
+- **WHEN** a person runs `troupe perform review`, whose step 1 asks "Ship the writer's change to reviewers?"
+- **THEN** step 1's run records a pause whose cue holds that question for `director`, reviewer doesn't start, perform
+  names `troupe question <performance>` and `troupe answer <performance>`, and it exits 4
+
+#### Scenario: A reference to the diff
+- **WHEN** an `ask` step's detail holds `{ref: diff}`, and the step starts in performance 01JD6…
+- **THEN** the recorded question's detail holds a reference to the diff of performance 01JD6…
+
+#### Scenario: A recommendation that no longer fits when asked
+- **WHEN** an `ask` step's answer is a date with `min: today`, its recommendation is 2026-12-10, and the step starts on
+  2026-12-11
+- **THEN** its run ends `failed` with a notice naming `recommendation.answer` and the bounds, the performance ends
+  `failed`, and perform exits 1
+
+### Requirement: A question goes to a role through config's layers
+A question's role SHALL be resolved when it's asked, from the `ask` step's `with.to`, else the theatre's
+`questions.to`, else the built-in default `director`, using config as it was at the performance's start. The recorded
+question SHALL carry the role and its source: `step`, `theatre` or `default`. In 0.6.0 the only valid role SHALL be
+`director`. A `to` that's present but names any other role SHALL be refused when it's set, naming `director`, and
+nothing SHALL be recorded.
+
+#### Scenario: No role anywhere
+- **WHEN** an `ask` step has no `to` and the theatre sets no `questions.to`
+- **THEN** its question is recorded for `director`, with source `default`
+
+#### Scenario: The theatre's role
+- **WHEN** the theatre sets `questions.to` to `director`, and an `ask` step has no `to`
+- **THEN** its question is recorded for `director`, with source `theatre`
+
+#### Scenario: The step's role
+- **WHEN** an `ask` step has `to: director`
+- **THEN** its question is recorded for `director`, with source `step`
+
+#### Scenario: A role that can't be asked
+- **WHEN** a person sets a flow whose `ask` step has `to: reviewer`
+- **THEN** it is refused, naming the step's `with.to` and that `director` is the only role that can be asked, and
+  nothing is recorded
+
+#### Scenario: The theatre's role edited while a question waits
+- **WHEN** a flow started with no theatre `questions.to`, and a person sets one before its `ask` step starts on
+  resume
+- **THEN** the question is recorded with source `default`, as config was at the performance's start
+
+### Requirement: Troupe question shows the whole brief
+`troupe question <id>`, given the performance or any of its runs by id or prefix, SHALL show the open question:
+- its headline, synopsis and detail, with links shown as links (a URL as itself, a path, a troupe reference as the
+  command that shows it);
+- its answer type, with its options and their consequences, or a yes-no's consequences, or a number's bounds and
+  unit;
+- its recommendation with its rationale;
+- the role it's for, who asked and when;
+- the command that answers it.
+
+With `--json` it SHALL print the same as data. A performance with no open question SHALL be refused with
+`performance.not-asking`, whose fix names only commands its state allows.
+
+#### Scenario: Reading a question
+- **WHEN** a person runs `troupe question 01JD6` while performance 01JD6… asks "Ship the writer's change to
+  reviewers?" with a yes-no answer
+- **THEN** it shows the headline, the synopsis, that the answer is yes or no, that it's for director, that flow
+  review's step 1 asked it and when, and `troupe answer 01JD6 <value> --reason TEXT`
+
+#### Scenario: A choice's options
+- **WHEN** the open question's answer is a choice of "Keep" (applied to your working tree) and "Discard" (worktree
+  removed), with a recommendation of Keep because "the tests pass"
+- **THEN** `troupe question` shows both options with their consequences, and the recommendation Keep with "the tests
+  pass"
+
+#### Scenario: As JSON
+- **WHEN** a person runs `troupe question 01JD6 --json`
+- **THEN** it prints the recorded question, the performance, the run, the step and when it was asked
+
+#### Scenario: Nothing open
+- **WHEN** a person runs `troupe question <performance>` for a performance paused on a wait
+- **THEN** it is refused with `performance.not-asking`, and its fix names `troupe resume <performance>`
+
+### Requirement: Troupe answer records an answer checked against its type
+`troupe answer <id> <value> --reason TEXT` SHALL parse the value by the question's answer type: a choice by an
+option's label; a number, a duration, a date, a time or a datetime in the value types' forms; `yes` or `no`; or text
+as given. `--choice LABEL`, repeatable, SHALL give several labels for a choice with `several: true`. `--other TEXT`
+SHALL give free text for a choice with `other: allowed`. `--recommended` SHALL take the recorded recommendation as
+the answer. Exactly one of a value, `--choice`, `--other` and `--recommended` SHALL be given, and `--reason` SHALL be
+given with every form. A value that's missing, malformed or refused SHALL be refused, naming what's valid, and nothing
+SHALL be recorded:
+- a value the type refuses gives `question.invalid-answer`, naming what's valid;
+- `--recommended` on a question with no recommendation gives `question.no-recommendation`;
+- a missing reason, or a value given more than one way, is a usage error.
+
+The answer SHALL be checked with the answering machine's clock and zone: a datetime without an offset, or a time
+without a declared zone, takes that zone.
+
+#### Scenario: A yes-no answered
+- **WHEN** a person runs `troupe answer 01JD6 yes --reason "looks fine"` while 01JD6… asks a yes-no question
+- **THEN** the answer `yes` is recorded, with that person, their reason and role `director`
+
+#### Scenario: Not yes or no
+- **WHEN** a person runs `troupe answer 01JD6 y --reason "ok"` on a yes-no question
+- **THEN** it is refused with `question.invalid-answer`, naming `yes` and `no`, and nothing is recorded
+
+#### Scenario: Not an option
+- **WHEN** a person runs `troupe answer 01JD6 maybe --reason "unsure"` on a choice of keep and drop
+- **THEN** it is refused with `question.invalid-answer`, naming the options keep and drop
+
+#### Scenario: Outside a number's range
+- **WHEN** a person answers `12` to a number question with `max: 10`
+- **THEN** it is refused with `question.invalid-answer`, naming the range
+
+#### Scenario: Several choices
+- **WHEN** a person runs `troupe answer 01JD6 --choice Linux --choice macOS --reason "both CIs"` on a choice with
+  `several: true`
+- **THEN** the answer records Linux and macOS, in the options' order
+
+#### Scenario: Something else
+- **WHEN** a person runs `troupe answer 01JD6 --other "wait for the release" --reason "freeze"` on a choice with
+  `other: allowed`
+- **THEN** the answer records that free text in place of an option
+
+#### Scenario: Something else not allowed
+- **WHEN** a person gives `--other` on a choice without `other: allowed`
+- **THEN** it is refused with `question.invalid-answer`, naming the options
+
+#### Scenario: Taking the recommendation
+- **WHEN** a person runs `troupe answer 01JD6 --recommended --reason "agreed"` on a question recommending Keep
+- **THEN** the answer Keep is recorded, marked as the recommendation
+
+#### Scenario: No reason
+- **WHEN** a person runs `troupe answer 01JD6 yes`
+- **THEN** it is refused as a usage error naming `--reason`, and nothing is recorded
+
+#### Scenario: A datetime without an offset
+- **WHEN** a person in Sydney answers `2026-12-24T09:00` to a datetime question
+- **THEN** the answer is recorded as `2026-12-24T09:00:00+11:00`
+
+### Requirement: Answering carries the performance on
+Once an answer is accepted, `troupe answer` SHALL record it with the ask run's end, whose output is the answer, its
+reason, who answered and in which role, then run the remaining steps in the foreground, with config as it was at the
+performance's start. It SHALL send perform's updates, print as `perform` does and exit as `perform` does (0, 1, 4 or
+130). When the ask was the last step, the performance SHALL end, landing any work that waits to be kept at the end.
+
+#### Scenario: The issue's flow
+- **WHEN** `troupe perform review` asked and exited 4, and a person runs `troupe answer 01JD6 yes --reason "looks
+  fine"`
+- **THEN** step 1's run records the answer and its end, reviewer runs and is told the answer, and answer exits as
+  perform would
+
+#### Scenario: The next step's brief
+- **WHEN** step 1 asked "Ship the writer's change to reviewers?" and ada answered yes with "looks fine"
+- **THEN** reviewer's direction says the step before asked director that question and ada answered yes, as director,
+  with "looks fine"
+
+#### Scenario: Reading the answer's output
+- **WHEN** step 2 reads `.troupe/performance/1-ask/output.json`
+- **THEN** it reads the answer as a typed value, the reason, who answered and the role, and
+  `.troupe/performance/1-ask/question.json` holds the recorded question
+
+#### Scenario: Answering the last step
+- **WHEN** a flow of writer then ask has writer's work approved to keep at the end, and the question is answered
+- **THEN** writer's work lands, the performance ends `completed`, and answer exits 0
+
+### Requirement: A question is answered once, in its home, by its role's holder
+Answering SHALL be decided from the performance's recorded events, decided again while holding the performance's
+claim, and refused:
+- with `performance.not-asking` when the performance has no open question, including one already answered;
+- outside the performance's home, and while something drives it, as approve is;
+- with `question.not-a-holder` when the answering identity's kind is `agent`, naming the role and that only a person
+  holds it until roles config.
+
+Until roles config exists, `director` SHALL be held by any person whose identity resolves in the theatre.
+
+#### Scenario: Answered twice
+- **WHEN** a question was answered, and a person runs `troupe answer <performance> no --reason "changed my mind"`
+- **THEN** it is refused with `performance.not-asking`, and nothing is recorded
+
+#### Scenario: Two answers at once
+- **WHEN** two people answer the same question at the same moment on the same clone
+- **THEN** one answer is recorded, and the other is refused with `performance.not-asking`
+
+#### Scenario: An agent answering
+- **WHEN** `TROUPE_ACTOR` is `agent:bot` and `troupe answer <performance> yes --reason "fine"` is run
+- **THEN** it is refused with `question.not-a-holder`, and the question stays open
+
+#### Scenario: Another clone
+- **WHEN** a flow asks in clone A, and a person in clone B, which pulled its events, runs `troupe answer`
+- **THEN** it is refused as approve is outside the performance's home
+
+### Requirement: The flow decider has an asking phase
+While a performance's latest run is paused on an answer cue, the performance SHALL be asking:
+- `troupe answer` is decided as above;
+- `troupe resume` is refused with `performance.asking`, its fix naming `troupe question <performance>` and `troupe
+  answer <performance>`;
+- approve, reject and accept are refused, their fix naming `troupe answer <performance>` and `troupe discard
+  <performance>`;
+- `troupe diff <performance>` shows the work so far;
+- `troupe discard <performance>` discards it as it discards a paused performance.
+
+#### Scenario: Resuming a question
+- **WHEN** a flow asks at step 1, and a person runs `troupe resume <performance>`
+- **THEN** it is refused with `performance.asking`, naming `troupe question <performance>` and `troupe answer
+  <performance>`
+
+#### Scenario: Approving a question
+- **WHEN** a flow asks at step 2, and a person runs `troupe approve <performance>`
+- **THEN** it is refused, and its fix names `troupe answer <performance>` and `troupe discard <performance>`
+
+#### Scenario: Discarding a question
+- **WHEN** writer changed `src/a.txt`, step 2 asks, and a person runs `troupe discard <performance>`
+- **THEN** writer's changes are discarded, the ask run ends `cancelled` with no answer, and the performance ends
+  `rejected`
+
+### Requirement: Answering can be rehearsed
+`troupe answer <id> <value> --reason TEXT --rehearse` SHALL make every check answering makes, the value's parse
+included, show the remaining steps as perform's rehearsal does, and record nothing.
+
+#### Scenario: Rehearsing a wrong answer
+- **WHEN** a person runs `troupe answer 01JD6 maybe --reason "x" --rehearse` on a yes-no question
+- **THEN** it is refused with `question.invalid-answer`, and nothing is recorded
+
+#### Scenario: Rehearsing a right answer
+- **WHEN** a person runs `troupe answer 01JD6 yes --reason "fine" --rehearse`
+- **THEN** it shows the remaining steps' rehearsal, the question stays open, and nothing is recorded
+
+### Requirement: Ctrl-C before an answer is recorded leaves the question open
+A Ctrl-C after `troupe answer` has started but before its answer is recorded SHALL record nothing: the question SHALL
+stay open, and `troupe answer` SHALL exit 130.
+
+#### Scenario: Interrupted before recording
+- **WHEN** a person presses Ctrl-C while `troupe answer` waits for the performance's claim
+- **THEN** nothing is recorded, the question is still open, and answer exits 130
+
+### Requirement: Status lists open questions first
+`troupe status` without a run SHALL list every open question that can be answered here, whatever the limit on runs
+listed, before the open cues and the runs, each as `<performance>  <performed>  step <k>/<n> asks <role>:
+"<headline>"`, newest first. A question whose performance's home is elsewhere SHALL NOT be listed. A performance
+waiting on a question SHALL be in state `waiting`, its line saying `step <k>/<n> ask: waiting for an answer from
+<role>`, and its summary's cue SHALL name the step, the tool `ask`, the kind `answer`, the role and the headline.
+
+#### Scenario: The issue's status
+- **WHEN** performance 01JD6… of the flow review asks "Ship the writer's change to reviewers?" at step 1 of 2, and a
+  person runs `troupe status`
+- **THEN** it lists `01JD6  review  step 1/2 asks director: "Ship the writer's change to reviewers?"` first, before
+  any open cue or run
+
+#### Scenario: Status as JSON
+- **WHEN** a person runs `troupe status --json` while a flow asks at step 1
+- **THEN** its `questions` list holds the performance, the run, the step, the role, the headline and when it was
+  asked, and the performance's state is `waiting` with an `answer` cue
+
+#### Scenario: Nothing asked
+- **WHEN** no performance asks a question
+- **THEN** `troupe status` lists no questions
+
+#### Scenario: A question whose home is elsewhere
+- **WHEN** a flow asks in clone A, and a person in clone B, which pulled its events, runs `troupe status`
+- **THEN** no question is listed for it
+
+### Requirement: Logs show the question and its answer
+An ask run's log SHALL show the question asked (its headline and role) and, once answered, the answer with who gave
+it, in which role and their reason, in the order they were recorded. `troupe status <run>` SHALL show the same for an
+ask run.
+
+#### Scenario: Logs of an answered question
+- **WHEN** a person runs `troupe logs` on an ask run that ada answered yes with "looks fine"
+- **THEN** it shows the question for director, then ada's answer yes, as director, with "looks fine", then the end
+
+### Requirement: The question and its answer are events with lineage
+The question SHALL be recorded in its run's pause, with troupe's lineage. The answer SHALL be its own event on the ask
+run, recorded with the run's end in one batch, whose lineage names who answered, via the surface they used, with
+their reason, and whose payload holds the answer as a typed value, the role they answered in, and whether it was the
+recommendation. A run SHALL record an answer only after a pause on an answer cue and before its end, and at most
+once. A run paused on an answer cue SHALL be ended only after its answer, or `cancelled` when its performance is
+discarded. Any other order SHALL be refused as out of sequence.
+
+#### Scenario: The answer's lineage
+- **WHEN** ada answers yes with `--reason "looks fine"`
+- **THEN** the answer event's lineage names ada, via cli, with reason "looks fine", and its payload holds `yes`, role
+  `director` and that it wasn't the recommendation
+
+#### Scenario: An answer to a wait
+- **WHEN** troupe would record an answer on a run paused on a time cue
+- **THEN** it is refused with `run.out-of-sequence`, and nothing is recorded
+
+#### Scenario: Ending a question unanswered
+- **WHEN** troupe would record a `succeeded` end of an ask run that wasn't answered
+- **THEN** it is refused with `run.out-of-sequence`, and nothing is recorded
