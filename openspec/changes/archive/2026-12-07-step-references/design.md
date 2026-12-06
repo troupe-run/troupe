@@ -1,7 +1,8 @@
 # Design: step references, flow inputs, and reading back every earlier step
 
 See proposal.md for why. The requirements are in `specs/step-references` (new) and the deltas to `flows`, `tools`,
-`performances`, `cli` and `client-protocol`.
+`performances` and `client-protocol`. `troupe perform`'s `--input` is stated in `step-references` ("Perform takes a
+flow's inputs by name") rather than as a delta to `cli`, whose spec was already at the size limit.
 
 ## Context
 

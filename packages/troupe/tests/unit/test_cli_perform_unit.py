@@ -196,8 +196,7 @@ def test_perform_without_a_direction_sends_none(core: StandIn) -> None:
     assert core.requests == [("perform", {"actor": "lead"})]
 
 
-# spec: cli, "Perform names an actor from config" (a flow's inputs on the command line);
-# step-references design D4
+# spec: step-references, "Perform takes a flow's inputs by name"; step-references design D4
 
 
 def test_perform_sends_a_flows_inputs_as_given_split_at_the_first_equals(core: StandIn) -> None:
