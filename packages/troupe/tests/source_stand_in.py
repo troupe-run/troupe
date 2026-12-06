@@ -14,9 +14,16 @@ Usage: python source_stand_in.py <mode>. Not collected by pytest.
 - ``never-exits`` answers shutdown and keeps running.
 - ``notifies`` sends a notification before answering the handshake.
 - ``wrong-transition`` answers a check about ``merged`` with a ``closed`` event.
-- ``second-handshake`` answers every ``initialize`` with a handshake, the second one included.
 - ``merged-twice`` names ``merged`` twice in its handshake.
 - ``record-environment`` refuses every check with a problem listing its environment's names.
+- ``chatty-stderr`` is ``conforming`` after writing more to its standard error than a pipe holds.
+- ``bad-details`` refuses every check with an error whose details its code doesn't allow.
+- ``long-line`` answers every check with a line longer than troupe reads.
+- ``split-credential-in-stderr`` writes its credential to its standard error so that the tail
+  troupe keeps starts partway through one copy, and exits.
+
+Any other mode answers every ``initialize`` with a handshake, a second one included, and every
+check as ``conforming`` does; tests name it ``second-handshake``.
 """
 
 import json

@@ -22,7 +22,8 @@ CONTEXTS_PAGE = 100
 MAX_CHECK_PAGES = 5
 """The most pages of the last commit's checks the source reads, CONTEXTS_PAGE each, one request a
 page. A commit with more is source.unavailable, never a state read from part of its checks. Five
-pages keeps a check to a few requests, inside troupe's limit for one (owner, 2026-12-06)."""
+pages keeps a check to a few requests, inside troupe's limit for one when GitHub answers promptly;
+pages slow enough to pass it end the check as source.timeout (owner, 2026-12-06)."""
 
 MISSING_REVIEW = frozenset({"REVIEW_REQUIRED", "CHANGES_REQUESTED"})
 """Review decisions that hold a merge for a review (design D5)."""
