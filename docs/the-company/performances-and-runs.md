@@ -238,7 +238,7 @@ A run's state isn't recorded: it's worked out from the events each time you read
 | State | When |
 |---|---|
 | `ended` | The run's end is recorded |
-| `waiting` | No end, and it's a tool's run paused on its cue, until you resume it |
+| `waiting` | No end, and it's a tool's run paused on its cue: until you resume a `wait`, or answer an `ask` |
 | `running` | No end yet, and the `troupe perform` running it is still going in this clone |
 | `interrupted` | No end, and the `troupe perform` that ran it in this clone stopped without recording one |
 | `unfinished-elsewhere` | No end, and it was started in another clone, which this one can't see |

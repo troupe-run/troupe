@@ -37,7 +37,8 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   when the run succeeded and nothing waits, 4 when its work waits at a gate or the flow paused at a tool step, 130
   cancelled with Ctrl-C, and 1
   otherwise, including a performance that failed though its last run succeeded, which standard output explains.
-- **`troupe status`** lists the most recent performances, newest first, each line starting with the performance's
+- **`troupe status`** lists every open question first, as `01JD6…  review  step 1/2 asks director: "<headline>"`,
+  then the most recent performances, newest first, each line starting with the performance's
   id and then its run's first 8 characters, with its cost when it has one; a flow's line says where it is
   (`waiting at step 1/2`, or, paused at a tool step, `step 2/3 wait-until: waiting until 2026-12-07 09:00` and then
   `due since 2026-12-07 09:00`, the date left off when it's today) with its runs under it. Given a flow's performance, it shows every step; given a run, it
@@ -489,6 +490,6 @@ went wrong and how to fix it.
 | 1 | `FAILURE` | The command could not complete. The error says why and what to do. |
 | 2 | `USAGE` | The command line was not understood: an unknown command or flag, or a malformed value. |
 | 3 | `WOULD_CHANGE` | A rehearsal (`--rehearse`) found that the command would succeed and change something: record a change, write a file, or start a run. A rehearsal with nothing to do exits 0, and one that would be refused exits with the refusal's own code, so CI can tell the three apart. |
-| 4 | `WAITING` | The performance waits: `troupe perform`'s run succeeded and its work waits at its gate for a role's answer (see it with `troupe diff`, then `troupe approve` or `troupe reject` it), or a flow paused at a tool step such as `wait` (carry it on with `troupe resume`). Its changes aren't in your files yet, so a script that goes on only once the work is kept can tell. |
+| 4 | `WAITING` | The performance waits: `troupe perform`'s run succeeded and its work waits at its gate for a role's answer (see it with `troupe diff`, then `troupe approve` or `troupe reject` it), or a flow paused at a tool step: a `wait` (carry it on with `troupe resume`) or an `ask` (answer it with `troupe answer`). Its changes aren't in your files yet, so a script that goes on only once the work is kept can tell. |
 | 130 | `CANCELLED` | You cancelled the command with Ctrl-C, and it stopped cleanly: `troupe perform` records the run as `cancelled`. 130 is the shell's code for an interrupt (128 + SIGINT), and troupe uses it on every platform. |
 <!-- end generated: exit-codes -->

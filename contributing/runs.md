@@ -34,7 +34,7 @@ event store ([contributing/event-store.md](event-store.md)). The runner contract
 
 ### Run events
 
-A run is its own stream, keyed by its run id. A tool's run (a flow's `wait` step, say) starts naming its tool and inputs instead of an actor, runner, stage and workspace, has no runner events, and ends with its tool's output, or `could-not-start` with an error and no output when a [reference](../docs/stagecraft/build-a-flow.md#inputs-and-references) resolved to a value its tool input refuses. Its events, in order:
+A run is its own stream, keyed by its run id. A tool's run (a flow's `wait` step, say) starts naming its tool and inputs instead of an actor, runner, stage and workspace, has no runner events, and ends with its tool's output; or `failed` with a notice and no output when the tool can't do what its step asks (an `ask` whose recommendation no longer fits); or `could-not-start` with an error and no output when a [reference](../docs/stagecraft/build-a-flow.md#inputs-and-references) resolved to a value its tool input refuses. Its events, in order:
 
 | Event | When | Actor and via |
 |---|---|---|
