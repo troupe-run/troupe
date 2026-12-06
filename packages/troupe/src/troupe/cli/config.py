@@ -83,8 +83,8 @@ def _assignments(raw: list[str]) -> list[Assignment]:
     """Each ``<path>=<value>``: the path ends at the first ``=`` outside brackets (design D4).
 
     One with no ``=`` is named by its position, never quoted: a value typed after a space instead
-    of an ``=`` is read as part of a path, so the argument can be a password (spec: config, "A
-    refused config value is repeated nowhere"; config-set-json-redacts, review of #384)."""
+    of an ``=`` is read as part of a path, so the argument can be a password (spec: config-commands,
+    "A refused config value is repeated nowhere"; config-set-json-redacts, review of #384)."""
     found: list[Assignment] = []
     for position, each in enumerate(raw, start=1):
         path, end = parse_prefix(each)

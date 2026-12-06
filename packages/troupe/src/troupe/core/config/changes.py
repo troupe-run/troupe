@@ -242,8 +242,8 @@ def _sorted(entries: Sequence[Entry | None]) -> list[Entry]:
 def _refuse_null(path: Path, value: object) -> None:
     """Refuse a null at ``path`` or anywhere inside its value. One inside a group is named by
     ``path``, the path the person typed, never by the keys inside the value that lead to it: they're
-    part of the value, which may hold a password (spec: config, "A refused config value is repeated
-    nowhere"; config-set-json-redacts design D7, review of #384)."""
+    part of the value, which may hold a password (spec: config-commands, "A refused config value is
+    repeated nowhere"; config-set-json-redacts design D7, review of #384)."""
     if value is None or (not isinstance(value, Mapping) and _holds_null(value)):
         raise TroupeError(
             "config.invalid",

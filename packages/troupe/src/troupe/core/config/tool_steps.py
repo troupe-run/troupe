@@ -12,7 +12,8 @@ from troupe.core.config.kinds import Problem
 
 TOOL_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
 """A tool's name, as the flow schema's pattern has it: only a name of this shape is repeated in a
-refusal, as it may then be one (spec: config, "A refused config value is repeated nowhere")."""
+refusal, as it may then be one (spec: config-commands, "A refused config value is repeated
+nowhere")."""
 
 
 def step_shape_problems(base: tuple[str, ...], steps: object) -> list[Problem]:
@@ -69,7 +70,7 @@ def _named(tool: object) -> str:
 def tool_step_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any]) -> list[Problem]:
     """Every way a tool step breaks its tool's declaration (spec: tools, "A tool step's inputs are
     checked when the flow is set or swept"). A refused value is named by its field and what's
-    valid, never repeated (spec: config, "A refused config value is repeated nowhere")."""
+    valid, never repeated (spec: config-commands, "A refused config value is repeated nowhere")."""
     from troupe.core import tools
     from troupe.core.client.session import utc_now
     from troupe.core.tools import running

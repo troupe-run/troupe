@@ -1,6 +1,6 @@
-"""Config paths as people type and read them (spec: config, "A config path can put any key in
-brackets", "A config path is shown in the form it is typed", "A malformed config path is refused";
-config-path-dotted-keys design D2, D3, D6).
+"""Config paths as people type and read them (spec: config-commands, "A config path can put any key
+in brackets", "A config path is shown in the form it is typed", "A malformed config path is
+refused"; config-path-dotted-keys design D2, D3, D6).
 
 The first two properties pin what the reader accepted before brackets existed: they were written
 against ``troupe.cli.values.split_path`` and passed there before the reader changed (task 1.1), so

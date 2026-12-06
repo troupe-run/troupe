@@ -1,4 +1,4 @@
-"""Config and an actor whose runner troupe knows but isn't installed here (spec: config, "A change
+"""Config and an actor whose runner troupe knows but isn't installed here (spec: actors, "A change
 to an actor on a runner that isn't installed is refused" and "Another actor's uninstalled runner
 doesn't block config"; runner-extras design D7).
 

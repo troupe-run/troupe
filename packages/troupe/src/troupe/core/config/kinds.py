@@ -95,8 +95,8 @@ class Problem:
 Typed = Collection[tuple[str, ...]] | None
 """The paths a person typed in the change being checked, or None when nothing was typed (a merge, a
 perform). A key under one of them that isn't on any of them came from inside a value: it's part of
-the value, so a rule that refuses it never repeats it (spec: config, "A refused config value is
-repeated nowhere"; config-set-json-redacts design D7)."""
+the value, so a rule that refuses it never repeats it (spec: config-commands, "A refused config
+value is repeated nowhere"; config-set-json-redacts design D7)."""
 
 
 def _in_value(path: tuple[str, ...], typed: Typed) -> bool:
@@ -114,7 +114,7 @@ def problems(
 ) -> list[Problem]:
     """Every way ``config`` breaks a rule, in path order. ``touched`` names the actors the change
     being checked sets or unsets anything under: one of them on a runner that isn't installed is
-    refused with runner.not-installed, and any other has its options left unchecked (spec: config;
+    refused with runner.not-installed, and any other has its options left unchecked (spec: actors;
     runner-extras design D7). ``typed`` are the paths the change's person typed (see ``Typed``).
     ``installed``: the runners installed here, as the caller read them (config-decider design D6);
     None asks ``interim``."""
@@ -753,7 +753,7 @@ def _in_a_map(
 ) -> Inside | None:
     """Where ``error`` broke, when its path passes a map key from inside a value the person set:
     such a key may be anything a map's key check lets through, a URL with a password included, so
-    it's never shown (spec: config, "A refused config value is repeated nowhere";
+    it's never shown (spec: config-commands, "A refused config value is repeated nowhere";
     config-set-json-redacts design D7, review of #384). None when no such key is on the path."""
     parts = [str(part) for part in error.absolute_path]
     free = _free_keys(error)
@@ -807,7 +807,7 @@ def _effect_pattern_problem(
 
 
 def _approvers_problems(base: tuple[str, ...], actor: Mapping[str, Any]) -> list[Problem]:
-    """The rules for an actor's approvers (spec: config, "An approvers list always ends with a
+    """The rules for an actor's approvers (spec: actors, "An approvers list always ends with a
     person", "An actor that works in place has no approvers"; manual-gates design D5)."""
     approvers = actor.get("approvers")
     if approvers is None:
@@ -876,7 +876,8 @@ JSON_TYPES = {
 def _rule(error: jsonschema.ValidationError, against: str) -> str:
     """What ``error`` says, in words: the schema's own description where it has one. Never the
     value refused: jsonschema's own messages start with it, and it may hold a password (spec:
-    config, "A refused config value is repeated nowhere"; config-set-json-redacts design D4)."""
+    config-commands, "A refused config value is repeated nowhere"; config-set-json-redacts design
+    D4)."""
     if error.validator == "type":
         wanted: object = error.validator_value
         if isinstance(wanted, str):

@@ -45,7 +45,7 @@ def test_no_runner_named_means_claude_code() -> None:
     assert auditions.audition(None).runner == "claude-code"
 
 
-# Requirement: Every audition's actor waits for a person (spec: config; manual-gates decision 8)
+# Requirement: Every audition's actor waits for a person (spec: auditions; manual-gates decision 8)
 
 
 @pytest.mark.parametrize("runner", sorted(interim.RUNNERS))
@@ -55,7 +55,7 @@ def test_every_auditions_actor_waits_at_a_gate_for_director(runner: str) -> None
     assert [actor["approvers"] for actor in actors.values()] == [["director"], ["director"]]
 
 
-# Requirement: The audition defines a review flow (spec: config; audition-flow design D1, D4)
+# Requirement: The audition defines a review flow (spec: auditions; audition-flow design D1, D4)
 
 
 @pytest.mark.parametrize("runner", sorted(interim.RUNNERS))
@@ -78,7 +78,7 @@ def test_the_flow_is_one_operation_setting_its_steps() -> None:
     assert flows == [(("flows", "review", "steps"), list(auditions.audition("scripted").steps))]
 
 
-# Requirement: Each runner's audition has a reviewer like its lead (spec: config; design D2)
+# Requirement: Each runner's audition has a reviewer like its lead (spec: auditions; design D2)
 
 
 @pytest.mark.parametrize("runner", sorted(set(interim.RUNNERS) - {"scripted"}))
@@ -91,7 +91,7 @@ def test_every_runners_reviewer_is_its_lead_but_for_the_reviewers_character(runn
     assert auditions.REVIEWER_CHARACTER != auditions.CHARACTER
 
 
-# Requirement: The scripted reviewer rewrites the lead's file (spec: config; design D3)
+# Requirement: The scripted reviewer rewrites the lead's file (spec: auditions; design D3)
 
 
 def test_the_scripted_reviewer_rewrites_leads_file_with_other_content() -> None:

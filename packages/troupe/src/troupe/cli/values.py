@@ -1,5 +1,5 @@
-"""Values typed on the command line by the schema at their path (spec: config, "Command-line values
-are typed by the schema"; config-model design D10).
+"""Values typed on the command line by the schema at their path (spec: config-commands,
+"Command-line values are typed by the schema"; config-model design D10).
 
 The core's requests carry JSON values, so typing a value is the CLI's job: a later surface sends
 JSON directly. A string field takes the text as given, ``3`` included; an integer, number or
@@ -12,8 +12,8 @@ anything else is the file parsed as JSON, or as YAML for ``.yaml`` and ``.yml``.
 
 A refusal never repeats the value, or any of a file's text: it names the path, what the path takes,
 and for JSON or YAML that can't be read, where and why in words that hold none of it. The value may
-hold a password, and the person has it on their own command line (spec: config, "A refused config
-value is repeated nowhere"; config-set-json-redacts design D1, D2).
+hold a password, and the person has it on their own command line (spec: config-commands, "A refused
+config value is repeated nowhere"; config-set-json-redacts design D1, D2).
 """
 
 import io

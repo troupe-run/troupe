@@ -1,4 +1,4 @@
-"""An actor's approvers, set on the command line and by hand (spec: config, "An actor's approvers
+"""An actor's approvers, set on the command line and by hand (spec: actors, "An actor's approvers
 are an ordered list of roles", "An approvers list always ends with a person", "An actor that works
 in place has no approvers"; manual-gates design D5)."""
 
