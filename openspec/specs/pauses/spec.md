@@ -18,6 +18,14 @@ paused.
 - **WHEN** a flow's step 2 is `wait` for 10m, and it starts at 14:22 in Sydney
 - **THEN** step 2's run records a pause whose cue is a time due at `2026-12-05T14:32:00+11:00`, and no end
 
+#### Scenario: A wait-until recorded
+- **WHEN** a flow's step 2 is `wait-until` `09:00`, and it starts at 10:00 on 6 December in Sydney
+- **THEN** step 2's run records a pause whose cue is a time due at `2026-12-07T09:00:00+11:00`, and no end
+
+#### Scenario: Resumed on a machine in another zone
+- **WHEN** that pause is resumed on a machine in Europe/London at 22:00 on 6 December, London time
+- **THEN** it's due, since `2026-12-07T09:00:00+11:00` is 22:00 on 6 December in London, and the flow carries on
+
 ### Requirement: Perform exits 4 at a pause
 Once a pause is recorded, `perform` SHALL stop straight away, without running the next step, and exit 4 (`WAITING`).
 It SHALL write `troupe: step <k>/<n> <tool>: waiting until <time>` to standard error, and on standard output that the
@@ -148,6 +156,11 @@ instant it's due. The CLI SHALL show it as `step <k>/<n> <tool>: waiting until <
 #### Scenario: A wait shown once it's due
 - **WHEN** a person runs `troupe status` at 14:40 for the same performance
 - **THEN** its line says `step 2/3 wait: due since 14:32`
+
+#### Scenario: A wait-until shown before tomorrow's time
+- **WHEN** a person runs `troupe status` at 10:00 on 6 December while a flow waits at step 2 of 3 on `wait-until`
+  until 09:00 on 7 December
+- **THEN** the performance's line says `step 2/3 wait-until: waiting until 2026-12-07 09:00`
 
 #### Scenario: Status as JSON
 - **WHEN** a person runs `troupe status --json` while a flow waits at step 2
