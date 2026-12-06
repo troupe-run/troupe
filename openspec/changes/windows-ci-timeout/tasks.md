@@ -12,7 +12,7 @@
 
 - [x] 2.1 `actionlint` (via `uvx --from actionlint-py actionlint`) reports nothing new for `ci.yml` against main,
   and the file still parses as YAML with the expression as `check-legs`' `timeout-minutes`.
-- [ ] 2.2 `uv run scripts/check.py` passes (with the full-check slot).
+- [x] 2.2 `uv run scripts/check.py` passes (with the full-check slot).
 - [ ] 2.3 Once the PR is marked ready, its CI run starts every `check-legs` leg (the expression is accepted on all
   six legs and the coverage leg) and every job passes.
 
