@@ -1,0 +1,165 @@
+## Purpose
+
+Capability: `cap:actors`, `cap:config`
+
+Defines the actor, config's first kind: what an actor holds, how a change to one is checked when its runner
+isn't installed, what its runs do when their context fills, and which roles approve its runs, in order.
+
+## ADDED Requirements
+
+### Requirement: An actor is defined by its runner, options, effect check and character
+An actor SHALL have a `runner` (required), `options` (an object, default empty), an optional `effects` (what its runs
+may change, spec: effects), `expect` (required: theatre-relative paths the run must create or change, where an empty
+list means no file has to change), an optional `character` (text), an optional `workspace`: `worktree` (the
+default when it's absent) or `theatre`, and optional `runtime` and `model` (spec: runtimes). Its name SHALL match
+the client protocol's actor-name pattern.
+
+#### Scenario: An actor with no effect check written
+- **WHEN** a person sets only `actors.tester.runner`
+- **THEN** it is refused, saying `expect` is required and that `[]` means no file has to change
+
+#### Scenario: An effect check path outside the theatre
+- **WHEN** a person sets `actors.tester.expect` to `["../elsewhere.txt"]`
+- **THEN** it is refused, naming the path
+
+#### Scenario: An actor name that doesn't fit
+- **WHEN** a person sets `actors.Tester.runner`
+- **THEN** it is refused, naming the name and the pattern
+
+#### Scenario: Running in place
+- **WHEN** a person runs `troupe config set actors.tester.workspace=theatre`
+- **THEN** `tester`'s runs work in the theatre
+
+#### Scenario: A workspace that doesn't exist
+- **WHEN** a person sets `actors.tester.workspace` to `sandbox`
+- **THEN** it is refused, naming the path, `sandbox`, and the accepted values `worktree` and `theatre`
+
+#### Scenario: An effect the actor schema doesn't define
+- **WHEN** a person sets `actors.tester.effects.network`
+- **THEN** it is refused, naming the path and the effects `write`, `delete` and `move`
+
+#### Scenario: An actor on a runtime
+- **WHEN** a person runs `troupe config set actors.tester.runner=scripted actors.tester.expect=[]
+  actors.tester.runtime=ollama actors.tester.model=llama3.2`
+- **THEN** `tester`'s runs use the runtime `ollama` with the model `llama3.2`
+
+### Requirement: A change to an actor on a runner that isn't installed is refused
+A change that leaves an actor on a runner that troupe knows but isn't installed, and sets or unsets anything under that
+actor, SHALL be refused with `runner.not-installed`, recording nothing, since its options can't be checked. The error
+SHALL name the actor's path, the runner and its extra. Removing the actor whole, or moving it to an installed runner,
+SHALL NOT be refused for this.
+
+#### Scenario: Defining an actor on an uninstalled runner
+- **WHEN** a person runs `troupe config set actors.lead.runner=example` and the `example` runner, whose extra is
+  `example`, isn't installed
+- **THEN** it is refused with `runner.not-installed`, naming `actors.lead.runner`, `example` and
+  `troupe-run[example]`
+- **AND** nothing is recorded
+
+#### Scenario: Changing an existing actor's character
+- **WHEN** `lead` is on the `example` runner, which isn't installed, and a person sets `actors.lead.character`
+- **THEN** it is refused with `runner.not-installed`, and nothing is recorded
+
+#### Scenario: Removing the actor
+- **WHEN** `lead` is on the `example` runner, which isn't installed, and a person runs `troupe config unset
+  actors.lead`
+- **THEN** the change is recorded
+
+#### Scenario: Moving the actor to an installed runner
+- **WHEN** `lead` is on the `example` runner, which isn't installed, and a person sets `actors.lead.runner=scripted`
+  and unsets `actors.lead.options`
+- **THEN** the change is checked against the scripted runner's options schema, and recorded when it passes
+
+### Requirement: Another actor's uninstalled runner doesn't block config
+When config is checked whole, for a change to something else or a merge, an actor whose runner troupe knows but isn't
+installed SHALL be checked against the actor schema and the effects rules, and its options SHALL be left unchecked
+rather than refused. Its options are checked when it is next changed or performed where its runner is installed.
+
+#### Scenario: Changing another actor
+- **WHEN** `lead` is on the `example` runner, which isn't installed, and a person sets `actors.tester.runner=scripted`
+- **THEN** the change is recorded
+
+#### Scenario: A merge on a machine without the runner
+- **WHEN** two branches' config streams are merged where `lead`'s `example` runner isn't installed, and one branch
+  changed `lead`'s options
+- **THEN** the merge isn't in conflict for `lead`'s options, and performing `lead` there is refused with
+  `runner.not-installed`
+
+#### Scenario: The actor's effects are still checked
+- **WHEN** `lead` is on the `example` runner, which isn't installed, one branch expects `docs/a.md` while `lead` may
+  write `docs/**`, and another narrows its writes to `out/**`, and they are merged
+- **THEN** the merge is in conflict, naming `lead` and that an `expect` item, by its position, isn't covered by any
+  effect
+
+### Requirement: An actor says what its runs do when the context fills
+An actor MAY have `onContextFull`: `fail` or `compact`. `fail`, the default when it's absent, ends a run whose
+engine's context fills. `compact` lets the run compact its conversation and carry on. Any other value SHALL be refused
+when it's set, naming the path and the accepted values, as for every value the actor schema refuses.
+
+#### Scenario: An actor that opts in
+- **WHEN** a person runs `troupe config set actors.tester.onContextFull=compact`
+- **THEN** it is recorded, and `tester`'s actor config has `onContextFull` `compact`
+
+#### Scenario: An actor that says nothing
+- **WHEN** an actor has no `onContextFull`
+- **THEN** its runs are treated as `fail`, unless policy says otherwise
+
+#### Scenario: A value that isn't one of the two
+- **WHEN** a person sets `actors.tester.onContextFull` to `summarise`
+- **THEN** it is refused, naming the path and the accepted values `fail` and `compact`
+- **AND** nothing is recorded
+
+### Requirement: An actor's approvers are an ordered list of roles
+An actor MAY have `approvers`, a list of role names, tried in order at its runs' gate (spec: gates). When it's absent,
+its runs SHALL use the built-in default, `[troupe, director]`. Until roles config exists, a name SHALL be `troupe` or
+`director`, and any other SHALL be refused, naming the path and the two, and repeating no part of the refused
+value (as for every value its shape refuses).
+
+#### Scenario: No approvers set
+- **WHEN** an actor has no `approvers`
+- **THEN** its runs' approvers are `troupe`, then `director`
+
+#### Scenario: An actor whose runs wait for a person
+- **WHEN** a person runs `troupe config set 'actors.tester.approvers=["director"]'`
+- **THEN** it is recorded, and `tester`'s actor config has approvers `director`
+
+#### Scenario: A role that doesn't exist yet
+- **WHEN** a person sets `actors.tester.approvers` to `["reviewer"]`
+- **THEN** it is refused with `config.invalid`, naming the path, `troupe` and `director`, and not `reviewer`
+- **AND** nothing is recorded
+
+### Requirement: An approvers list always ends with a person
+An approvers list SHALL end in a role a person can hold, which until roles config is `director`, and `troupe` SHALL
+come only first. An empty list, and a list naming a role twice, SHALL be refused. Each refusal SHALL name the path
+and say what a valid list is.
+
+#### Scenario: troupe alone
+- **WHEN** a person sets `actors.tester.approvers` to `["troupe"]`
+- **THEN** it is refused with `config.invalid`, saying the last approver must be a role a person can hold, such as
+  `director`
+
+#### Scenario: troupe after a person
+- **WHEN** a person sets `actors.tester.approvers` to `["director", "troupe"]`
+- **THEN** it is refused, saying `troupe` can come only first
+
+#### Scenario: An empty list
+- **WHEN** a person sets `actors.tester.approvers` to `[]`
+- **THEN** it is refused, saying a list needs a role a person can hold, and that unsetting it gives the default
+
+#### Scenario: A role twice
+- **WHEN** a person sets `actors.tester.approvers` to `["director", "director"]`
+- **THEN** it is refused, naming `director`
+
+#### Scenario: A hand edit to the same
+- **WHEN** a person writes `approvers: [troupe]` into `.troupe/actors/tester.yaml` and runs any command that uses
+  config
+- **THEN** the sweep refuses the file, naming it and the rule, and nothing is recorded
+
+### Requirement: An actor that works in place has no approvers
+An actor whose `workspace` is `theatre` SHALL NOT have `approvers`, since its work lands as it's made. Setting both
+SHALL be refused, naming both paths.
+
+#### Scenario: Approvers on an actor in place
+- **WHEN** `actors.tester.workspace` is `theatre` and a person sets `actors.tester.approvers` to `["director"]`
+- **THEN** it is refused with `config.invalid`, naming `actors.tester.approvers` and `actors.tester.workspace`
+- **AND** nothing is recorded
