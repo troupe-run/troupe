@@ -1,7 +1,8 @@
 """The step tools in the SDK's ``Tools``: ``Steps``, which reads back the earlier steps, and
 ``Output``, which sets the actor's declared outputs (spec: step-tools; agent-step-tools design D3,
-D4, D5). The ``step.json`` files here are written as troupe writes them; core's own test reads
-back the files its ``history_files`` writes (packages/troupe/tests/unit/test_steps_tool.py)."""
+D4, D5). The ``step.json`` files here are written as troupe writes them; Steps reading the files
+core's ``history_files`` writes is covered end to end in
+packages/troupe/tests/integration/test_flows_actor_outputs.py."""
 
 import json
 from pathlib import Path
