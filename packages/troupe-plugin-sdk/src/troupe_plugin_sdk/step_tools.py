@@ -7,7 +7,8 @@ agent-step-tools design D3, D4).
 outputs, checked against its type, keeping the last value set of each. Neither changes the
 workspace, so neither needs an effect.
 
-``Tools`` offers both: ``Steps`` on every run, ``Output`` when the run's declaration has outputs.
+``Tools`` offers them only when the runner took the ``step-tools`` capability (``step_tools=True``):
+then ``Steps`` on every run, and ``Output`` when the run's declaration has outputs.
 The input schemas here are the ones ``protocol/schemas/runner/step-tools.schema.json`` publishes.
 """
 
