@@ -54,7 +54,7 @@ dev = [
     "import-linter>=2.17",
     "types-jsonschema>=4.26",
     # Generates troupe.core.config.models from the config schemas (scripts/generate_models.py).
-    "datamodel-code-generator>=0.92.0,<0.93",
+    "datamodel-code-generator>=0.105.0,<0.106",
     # The eventsourcing recorder test suite imports AESCipher at module scope (design: prior art).
     "pycryptodome>=4.6.0",
     "pytest-xdist>=3.8",
