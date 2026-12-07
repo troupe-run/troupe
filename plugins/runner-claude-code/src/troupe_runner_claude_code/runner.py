@@ -74,6 +74,16 @@ def _strip_line_ending(line: bytes) -> bytes:
     return line
 
 
+def _outputs_reader(
+    declaration: Declaration, path: Path
+) -> Callable[[], dict[str, object] | None] | None:
+    """Reads the outputs the MCP server wrote to ``path``, for an actor that declares outputs;
+    None for one that declares none."""
+    if not declaration.outputs:
+        return None
+    return lambda: read_written_outputs(path)
+
+
 class Runner:
     def __init__(self, stdin: BinaryIO, stdout: BinaryIO, stderr: BinaryIO) -> None:
         self._stdin = stdin
@@ -546,13 +556,3 @@ def main() -> NoReturn:
 
 
 __all__ = ["Runner", "main"]
-
-
-def _outputs_reader(
-    declaration: Declaration, path: Path
-) -> Callable[[], dict[str, object] | None] | None:
-    """Reads the outputs the MCP server wrote to ``path``, for an actor that declares outputs;
-    None for one that declares none."""
-    if not declaration.outputs:
-        return None
-    return lambda: read_written_outputs(path)
