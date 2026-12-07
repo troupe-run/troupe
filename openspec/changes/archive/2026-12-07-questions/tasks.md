@@ -138,7 +138,7 @@
   accept (shaped tool fields and values, the answer cue, a tool run that fails, status's question cue and its required
   `questions`).
   - Verify: `git log origin/main..HEAD` shows a footer on each breaking commit.
-- [ ] 8.4 Run `uv run scripts/check.py` with the full-check slot, and fix anything it finds.
+- [x] 8.4 Run `uv run scripts/check.py` with the full-check slot, and fix anything it finds.
 - [x] 8.5 Open the infrastructure pull request adding the `questions` spec's Purpose to
   `oob/troupe-spec-purposes.json`, to merge after this one. Handed off to
   [infrastructure#515](https://github.com/troupe-run/infrastructure/issues/515), blocked by #651, so the Purpose
