@@ -385,7 +385,7 @@ def test_a_question_that_timed_out_is_never_answered() -> None:
     )
 
 
-def test_a_question_that_timed_out_still_ends_succeeded_only_with_an_answer() -> None:
+def test_a_question_that_timed_out_cant_end_succeeded() -> None:
     run = asking()
     run.notice(TIMED_OUT)
     run.collect_events()
