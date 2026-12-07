@@ -454,14 +454,14 @@ wheels = [
 
 [[package]]
 name = "eventsourcing"
-version = "9.5.6"
+version = "9.5.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/46/ad/90d954ec921942d03593704d564de72e1da0be813ade785b7ab3fbd5d501/eventsourcing-9.5.6.tar.gz", hash = "sha256:f4956cdb4f8a3c718c3131263e745583520691d0a6e9e845bcdb5f1e792f0e22", size = 109269, upload-time = "2026-10-13T22:47:54.003Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/88/a6/8a19874b93a21e9fc19598bc448dc9b4dec9b55ade150a4d239582128d79/eventsourcing-9.5.8.tar.gz", hash = "sha256:bae20c2ed29115d159265f8f12d3a8469ee57294df0d105e04d461486ba59047", size = 109663, upload-time = "2026-12-02T04:48:59.168Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5b/5b/ab79ccb60109b03d9658462655f08b4e4177a738326e499dd848edb4b867/eventsourcing-9.5.6-py3-none-any.whl", hash = "sha256:cb6ec44d6e38ede862458c1ef8dc3d2dc0fcc469a157b4386058da6757589416", size = 120984, upload-time = "2026-10-13T22:47:52.466Z" },
+    { url = "https://files.pythonhosted.org/packages/f5/de/07cd82b701a19fb652689e3fb5fe91284b8bf202ef563427da494d3a252d/eventsourcing-9.5.8-py3-none-any.whl", hash = "sha256:b3dc5774448b5d914e8e8a006874b09dd4c7df66b1bac56ab5fd6fa2a6db2a19", size = 121213, upload-time = "2026-12-02T04:48:57.809Z" },
 ]
 
 [[package]]
@@ -1736,7 +1736,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "eventsourcing", specifier = ">=9.5.6,<9.6" },
+    { name = "eventsourcing", specifier = ">=9.5.8,<9.6" },
     { name = "jsonschema", specifier = ">=4.26,<5" },
     { name = "pydantic", specifier = ">=2.14.4,<3" },
     { name = "ruamel-yaml", specifier = ">=0.19.1,<0.20" },
@@ -1951,7 +1951,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "eventsourcing", specifier = ">=9.5.6,<9.6" },
+    { name = "eventsourcing", specifier = ">=9.5.8,<9.6" },
     { name = "troupe", editable = "packages/troupe" },
 ]
 
