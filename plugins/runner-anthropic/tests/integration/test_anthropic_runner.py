@@ -128,7 +128,7 @@ def test_init_comes_first_naming_the_messages_engine_the_model_the_tools_and_che
     assert (init["seq"], init["type"], init["effects"]) == (0, "init", "checked")
     assert init["runner"]["name"] == "anthropic"
     assert init["engine"] == {"name": "messages", "model": "small-model"}
-    assert init["tools"] == Tools.names()
+    assert init["tools"] == [t.name for t in Tools.definitions()]
     assert [e["seq"] for e in events] == list(range(len(events)))
     session.validate_all()
 
@@ -753,3 +753,36 @@ def test_an_in_process_credential_ending_fails_when_the_runner_masks_nothing(
     finally:
         for session in started:
             session.kill()
+
+
+# Requirement: troupe's own runners offer the step tools through the SDK (spec: step-tools)
+
+
+def test_offered_step_tools_it_accepts_offers_steps_and_output_and_sends_the_output_set(
+    sessions: list[Session], workspace: Path
+) -> None:
+    output = ("c1", "Output", {"name": "pr", "value": 12})
+    with FakeEndpoint([tool_reply([output]), text_reply("Done.")]) as fake:
+        session = _in_process(sessions, workspace, capabilities=["transcript-kinds", "step-tools"])
+        session.start(fake.endpoint, outputs={"pr": {"type": "number"}})
+        events = _events(session.until_result())
+        offered = [tool["name"] for tool in fake.requests[0].json()["tools"]]
+    assert _handshake(session)["result"]["capabilities"] == ["transcript-kinds", "step-tools"]
+    assert events[0]["tools"][-2:] == ["Steps", "Output"]
+    assert offered[-2:] == ["Steps", "Output"]
+    result = events[-1]
+    assert (result["type"], result["status"]) == ("result", "ok")
+    assert result["outputs"] == {"pr": {"type": "number", "value": 12}}
+    session.validate_all()
+
+
+def test_not_offered_step_tools_it_offers_neither_and_sends_no_outputs(
+    sessions: list[Session], workspace: Path
+) -> None:
+    with FakeEndpoint([text_reply("Done.")]) as fake:
+        session = _in_process(sessions, workspace, capabilities=["transcript-kinds"])
+        session.start(fake.endpoint)
+        events = _events(session.until_result())
+        offered = [tool["name"] for tool in fake.requests[0].json()["tools"]]
+    assert "Steps" not in offered
+    assert "outputs" not in events[-1]

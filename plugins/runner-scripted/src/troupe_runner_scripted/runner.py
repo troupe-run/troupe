@@ -58,6 +58,9 @@ class Runner:
     ) -> None:
         self._transcript_kinds = transcript_kinds
         """Accept transcript-kinds when troupe offers it (--transcript-kinds; design D7)."""
+        self._step_tools = False
+        """Whether troupe offered step-tools, which this runner always accepts: a tool step can
+        call Steps, and Output when run/start carries outputs (agent-step-tools design D7)."""
         self._stdin = stdin
         self._stdout = stdout
         self._stderr = stderr
@@ -189,13 +192,14 @@ class Runner:
         self._initialized = True
         chosen = max(v for v in offered if v in PROTOCOL_VERSIONS)
         capabilities = params.get("capabilities")
-        accepted: list[p.Capability] = (
-            [p.TRANSCRIPT_KINDS_CAPABILITY]
-            if self._transcript_kinds
-            and isinstance(capabilities, list)
-            and p.TRANSCRIPT_KINDS_CAPABILITY in capabilities
-            else []
-        )
+        offered_capabilities = capabilities if isinstance(capabilities, list) else []
+        accepted: list[p.Capability] = []
+        if self._transcript_kinds and p.TRANSCRIPT_KINDS_CAPABILITY in offered_capabilities:
+            accepted.append(p.TRANSCRIPT_KINDS_CAPABILITY)
+        # A tool step runs through the SDK's tools, which offer Steps and Output (design D7).
+        self._step_tools = p.STEP_TOOLS_CAPABILITY in offered_capabilities
+        if self._step_tools:
+            accepted.append(p.STEP_TOOLS_CAPABILITY)
         self._result(
             id_,
             p.InitializeResult(
@@ -325,6 +329,11 @@ class Runner:
             if event.get("type") == "init":
                 # It checks every tool step's call with the SDK's tools (declared-effects D9).
                 event.setdefault("effects", "checked")
+            if event.get("type") == "result" and "outputs" not in event and self._tools is not None:
+                # What the tool steps set with Output, as a runner sends it (design D7).
+                outputs = self._tools.outputs_data()
+                if outputs is not None:
+                    event["outputs"] = outputs
             self._event(event)
         elif kind == "transcript":
             if isinstance(value, dict):
@@ -384,7 +393,8 @@ class Runner:
     def _tools_for_run(self) -> Tools:
         if self._tools is None:
             self._tools = Tools.for_declaration(
-                Declaration.from_run_start(p.RunStartParams.from_data(self._params))
+                Declaration.from_run_start(p.RunStartParams.from_data(self._params)),
+                step_tools=self._step_tools,
             )
         return self._tools
 

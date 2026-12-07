@@ -16,6 +16,7 @@ import queue
 import shutil
 import sys
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, BinaryIO, NoReturn
 
@@ -30,7 +31,7 @@ from troupe_runner_claude_code.command import (
     make_private_directory,
 )
 from troupe_runner_claude_code.defaults import CLAUDE_EXIT_WAIT_SECONDS, CLAUDE_STOP_GRACE_SECONDS
-from troupe_runner_claude_code.effects_server import write_config
+from troupe_runner_claude_code.effects_server import read_written_outputs, write_config
 from troupe_runner_claude_code.mapping import (
     Event,
     Mapper,
@@ -90,6 +91,9 @@ class Runner:
         self._engine_done = False
         self._private: Path | None = None
         self._cancelled = False
+        self._step_tools = False
+        """Whether troupe offered step-tools, which this runner then accepts: its MCP server
+        offers Steps, and Output when the actor declares outputs."""
 
     # Output
 
@@ -251,12 +255,16 @@ class Runner:
             return
         self._initialized = True
         chosen = max(v for v in offered if v in PROTOCOL_VERSIONS)
+        capabilities = params.get("capabilities") if isinstance(params, dict) else None
+        self._step_tools = (
+            isinstance(capabilities, list) and p.STEP_TOOLS_CAPABILITY in capabilities
+        )
         self._result(
             id_,
             {
                 "protocolVersion": chosen,
                 "runner": {"name": NAME, "version": __version__},
-                "capabilities": [],
+                "capabilities": [p.STEP_TOOLS_CAPABILITY] if self._step_tools else [],
             },
         )
 
@@ -306,7 +314,9 @@ class Runner:
             asked = p.RunStartParams.from_data(params)
             declaration = Declaration.from_run_start(asked)
             on_context_full = asked.on_context_full
-            rules = ClaudeCodePermissions(options).translate(declaration)
+            rules = ClaudeCodePermissions(options).translate(
+                declaration, step_tools=self._step_tools
+            )
         except (OptionsError, EffectsRefusedError) as error:
             self._error(
                 id_,
@@ -360,7 +370,10 @@ class Runner:
         self._private = private
         self._run_id = run_id
         self._numbering = EventNumbering(run_id, limit, send_context=self._send_context)
-        self._mapper = Mapper(__version__, limit)
+        outputs_file = private / "outputs.json"
+        self._mapper = Mapper(
+            __version__, limit, outputs=_outputs_reader(declaration, outputs_file)
+        )
         self._mapper.hold_warnings(rules.warnings)
         self._result(id_, {"runId": run_id})
         server: list[str] | None = None
@@ -372,6 +385,7 @@ class Runner:
                 declaration=declaration,
                 tools=rules.mcp_tools,
                 event_max_bytes=limit,
+                outputs_file=outputs_file,
             )
             server = [sys.executable, "-m", "troupe_runner_claude_code.effects_server", str(config)]
         launch = build(
@@ -532,3 +546,13 @@ def main() -> NoReturn:
 
 
 __all__ = ["Runner", "main"]
+
+
+def _outputs_reader(
+    declaration: Declaration, path: Path
+) -> Callable[[], dict[str, object] | None] | None:
+    """Reads the outputs the MCP server wrote to ``path``, for an actor that declares outputs;
+    None for one that declares none."""
+    if not declaration.outputs:
+        return None
+    return lambda: read_written_outputs(path)

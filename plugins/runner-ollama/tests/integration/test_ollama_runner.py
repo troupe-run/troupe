@@ -686,3 +686,8 @@ def test_a_lone_surrogate_from_ollama_is_recorded_in_a_context_event(
         events = _events(session.until_result())
     context = _replacement_recorded(events)
     assert f"1 lone surrogate in {where} was replaced" in context["message"]
+
+
+def test_offered_step_tools_it_accepts_them_beside_transcript_kinds(workspace: Path) -> None:
+    accepted, _ = _transcript(["transcript-kinds", "step-tools"], workspace)
+    assert accepted == ["transcript-kinds", "step-tools"]

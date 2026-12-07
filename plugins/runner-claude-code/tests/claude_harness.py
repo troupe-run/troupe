@@ -52,6 +52,7 @@ def _registry() -> Registry[Any]:
         *sorted((SCHEMAS / "error").glob("*.schema.json")),
         SCHEMAS / "effects.schema.json",
         SCHEMAS / "runtime.schema.json",
+        SCHEMAS / "value.schema.json",
         *sorted((SCHEMAS / "runner").glob("*.schema.json")),
         *sorted(RUNNER_SCHEMAS.glob("*.schema.json")),
     ]
@@ -273,13 +274,15 @@ class Session:
                 return message
             self._passed.append(message)
 
-    def initialize(self, versions: list[int] | None = None) -> dict[str, Any]:
+    def initialize(
+        self, versions: list[int] | None = None, capabilities: list[str] | None = None
+    ) -> dict[str, Any]:
         return self.request(
             "initialize",
             {
                 "protocolVersions": [0] if versions is None else versions,
                 "host": {"name": "test", "version": "1"},
-                "capabilities": [],
+                "capabilities": capabilities or [],
             },
         )
 
@@ -293,10 +296,13 @@ class Session:
         event_max_bytes: int = EVENT_MAX_BYTES,
         effects: dict[str, list[str]] | None = None,
         on_context_full: str = "fail",
+        capabilities: list[str] | None = None,
+        outputs: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Initialize, then send run/start. ``valid=False`` marks options the runner must refuse,
-        which the runner's options schema must refuse as well."""
-        self.initialize()
+        """Initialize offering ``capabilities``, then send run/start, with ``outputs`` and a zone
+        when given. ``valid=False`` marks options the runner must refuse, which the runner's
+        options schema must refuse as well."""
+        self.initialize(capabilities=capabilities)
         if not valid:
             self.refused.add(self._next_id)
         params: dict[str, Any] = {
@@ -311,6 +317,9 @@ class Session:
         }
         if character is not None:
             params["character"] = character
+        if outputs is not None:
+            params["outputs"] = outputs
+            params["zone"] = "Australia/Sydney"
         return self.request("run/start", params)
 
     def scratch(self) -> Path:

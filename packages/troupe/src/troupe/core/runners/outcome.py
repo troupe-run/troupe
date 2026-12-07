@@ -173,6 +173,10 @@ class RunFacts:
     """Checked only when the result's status is ok: the expected files' verdict with the audit's.
     The audit's findings for any other result never reach the outcome (failed-run-audit design
     D1)."""
+    outputs: TroupeError | None = None
+    """Checked only when the result's status is ok, after the effect check: why the outputs it
+    carries don't fit the actor's declared ones (run.output-missing or run.output-refused), or
+    None when they do or it declares none (agent-step-tools design D8)."""
 
     def __post_init__(self) -> None:
         if (self.exit_code is None) != (self.ending is Ending.NEVER_STARTED):
@@ -214,6 +218,8 @@ def derive_outcome(facts: RunFacts) -> tuple[Outcome, TroupeError | None]:
             raise ValueError("a run with an ok result needs its effect verdict")
         if not facts.effect.passed:
             return Outcome.FAILED, facts.effect.error
+        if facts.outputs is not None:
+            return Outcome.FAILED, facts.outputs
         if facts.ending is not Ending.EXITED or facts.exit_code != 0:
             ended = (
                 "had to be killed after it didn't exit"

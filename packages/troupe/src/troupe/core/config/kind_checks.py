@@ -117,7 +117,9 @@ def flow_problems(
 
             for rule in gates.approvers_problems(step["approvers"], workspace=None):
                 found.append(Problem(at, f"{where}'s approvers: {rule.rule}", rule.fix))
-    found += references.reference_problems(base, fields)
+    found += references.reference_problems(
+        base, fields, actor_outputs=references.actor_outputs(actors)
+    )
     return sorted(found, key=lambda problem: problem.path)
 
 

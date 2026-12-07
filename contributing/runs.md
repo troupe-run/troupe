@@ -261,7 +261,11 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `performance.asking` | `resume` named a performance that asks a question with no limit, or before its deadline (`--now` included): its fix names `troupe question` and `troupe answer`, and its details the deadline when there is one |
 | `performance.not-asking` | `answer` or `question` named a performance with no open question, including one already answered (its fix names what its state allows) |
 | `performance.input-refused` | `perform` was given an input its flow doesn't declare, given one twice, missed one, gave one a value its type refuses or one outside a tool's bounds where a step names it, or gave an actor inputs; nothing is recorded, and the value is never repeated |
-| `run.reference-refused` | A tool step's reference resolved, when the step started, to an earlier step's output outside the tool input's bounds: the run ends `could-not-start` with it, and the flow stops |
+| `run.reference-refused` | A tool step's reference resolved, when the step started, to an earlier step's output outside the tool input's bounds, or to an actor's optional output its run didn't set: the run ends `could-not-start` with it, and the flow stops |
+| `performance.runner-lacks-step-tools` | `perform` (or `--rehearse`) reached a step whose actor declares outputs, on a runner that doesn't offer the step tools; it names the actor and the runner, and nothing is recorded |
+| `run.step-tools-unsupported` | An actor that declares outputs ran on a runner that didn't take the `step-tools` capability at the handshake: the run ends `could-not-start`, naming the runner |
+| `run.output-missing` | An actor's run ended ok without setting a required output: the run fails, naming the actor, the output and its type |
+| `run.output-refused` | An actor's run ended ok with an output its actor doesn't declare, or a value its declaration refuses: the run fails, naming the actor and the output, never the value |
 | `performance.settled-whole` | `accept` or `discard` named a run of a performance of more than one step: a flow's work is settled whole, by naming the performance |
 | `performance.split` | `approve`, `reject` or `accept` named a split performance (branches that each carried it on were merged): troupe picks none of what they left, and only `diff` and a `discard` of everything they left are let through |
 | `performance.out-of-sequence` | A performance's end was recorded after it had already ended: a fault, never retried |

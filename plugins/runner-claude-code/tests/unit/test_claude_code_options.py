@@ -186,7 +186,17 @@ def test_a_mode_that_approves_without_a_rule_is_refused_by_the_code_and_the_sche
 
 
 @pytest.mark.parametrize(
-    "rule", ["Edit", "Edit(src/**)", "Write", "NotebookEdit(x)", "MultiEdit", "mcp__troupe__Delete"]
+    "rule",
+    [
+        "Edit",
+        "Edit(src/**)",
+        "Write",
+        "NotebookEdit(x)",
+        "MultiEdit",
+        "mcp__troupe__Delete",
+        "mcp__troupe__Steps",
+        "mcp__troupe__Output",
+    ],
 )
 def test_an_allow_rule_for_an_editing_tool_is_refused_naming_it(rule: str) -> None:
     with pytest.raises(OptionsError) as caught:

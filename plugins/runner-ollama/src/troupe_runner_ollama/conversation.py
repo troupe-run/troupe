@@ -198,6 +198,7 @@ class Conversation:
         client: Client,
         sink: Sink,
         clock: Callable[[], float] = time.monotonic,
+        step_tools: bool = False,
     ) -> None:
         self._start = start
         self._options = options
@@ -216,7 +217,9 @@ class Conversation:
             send_context=self._send_context,
         )
         self._budget = tool_budget(window)
-        self._tools = Tools.for_declaration(Declaration.from_run_start(start), tool_limits(window))
+        self._tools = Tools.for_declaration(
+            Declaration.from_run_start(start), tool_limits(window), step_tools=step_tools
+        )
         self._messages: list[bytes] = []
         self._results: list[_ToolResult] = []
         self._turn = 0
@@ -315,7 +318,7 @@ class Conversation:
                     "version": self._engine_version,
                     "model": self._model,
                 },
-                "tools": Tools.names(),
+                "tools": self._tools.names(),
                 "effects": self._tools.mode,
             }
         )
@@ -614,5 +617,8 @@ class Conversation:
         }
         if usage:
             data["usage"] = usage
+        outputs = self._tools.outputs_data()
+        if outputs is not None:
+            data["outputs"] = outputs
         self._event(data, summary="message")
         self._ended = True

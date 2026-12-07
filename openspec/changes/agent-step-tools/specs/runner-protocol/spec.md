@@ -32,16 +32,17 @@ SHALL NOT accept it.
 
 ### Requirement: Run start carries the actor's declared outputs
 Run start MAY carry `outputs`: the actor's declared outputs, by name, each a value type declaration with `required`
-and an optional `description`. troupe SHALL send it exactly when the actor declares outputs and the runner accepted
-`step-tools`.
+and an optional `description`, and with them `zone`, the recording machine's zone, which `Output` reads values in.
+troupe SHALL send both exactly when the actor declares outputs and the runner accepted `step-tools`.
 
 #### Scenario: An actor with outputs
 - **WHEN** writer declares `pr`, a number, and its run starts on a runner that accepted `step-tools`
-- **THEN** run start's `outputs` holds `pr` with type `number` and `required` true
+- **THEN** run start's `outputs` holds `pr` with type `number` and `required` true, and its `zone` names the
+  machine's zone
 
 #### Scenario: An actor with none
 - **WHEN** an actor that declares no outputs starts a run
-- **THEN** run start has no `outputs`
+- **THEN** run start has no `outputs` and no `zone`
 
 ### Requirement: A result carries the outputs set
 A result event MAY carry `outputs`: each output the agent set, by name, as a recorded typed value. A runner SHALL

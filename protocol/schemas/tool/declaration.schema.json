@@ -62,9 +62,8 @@
     },
     "fieldName": {
       "title": "Field name",
-      "description": "An input's or an output's name: lowercase letters, digits and -, starting with a letter, at most 64.",
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      "description": "An input's or an output's name: value.schema.json's field name rule.",
+      "$ref": "../value.schema.json#/$defs/fieldName"
     },
     "typedField": {
       "title": "Typed field",

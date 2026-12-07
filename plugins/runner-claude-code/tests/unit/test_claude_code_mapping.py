@@ -741,3 +741,20 @@ def test_a_line_nested_deeper_than_a_python_walk_goes_is_mapped_without_raising(
     outs = mapper.feed(tool_use.encode())  # mustn't raise
     assert outs
     assert mapper.take_replaced() in (0, 1)  # read and replaced, or warned about unread
+
+
+# The step tools: a result carries the outputs the server wrote (spec: step-tools; design D6)
+
+
+def test_a_result_carries_the_outputs_read_when_it_arrives() -> None:
+    written: list[dict[str, object] | None] = [None]
+    mapper = Mapper("1.0", LIMIT, outputs=lambda: written[0])
+    written[0] = {"pr": {"type": "number", "value": 12}}
+    (result,) = [e for e in _feed(INIT, _result(), mapper=mapper) if e["type"] == "result"]
+    assert result["outputs"] == {"pr": {"type": "number", "value": 12}}
+
+
+def test_a_result_with_no_outputs_set_carries_none() -> None:
+    mapper = Mapper("1.0", LIMIT, outputs=lambda: None)
+    (result,) = [e for e in _feed(INIT, _result(), mapper=mapper) if e["type"] == "result"]
+    assert "outputs" not in result

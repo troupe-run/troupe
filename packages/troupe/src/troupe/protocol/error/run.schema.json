@@ -589,12 +589,120 @@
                 "problem": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "What's wrong with the value it resolved to, never repeating the value."
+                  "description": "What's wrong with the value it resolved to, or that the actor's optional output it names wasn't set, never repeating the value."
                 },
                 "valid": {
                   "type": "string",
                   "minLength": 1,
                   "description": "What the tool input takes."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.step-tools-unsupported"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "actor",
+                "runner"
+              ],
+              "properties": {
+                "actor": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The actor, which declares outputs."
+                },
+                "runner": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The runner, as its handshake named it."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.output-missing"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "actor",
+                "output",
+                "type"
+              ],
+              "properties": {
+                "actor": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The actor that declares the output."
+                },
+                "output": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The required output no Output call set."
+                },
+                "type": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The output's declared type."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.output-refused"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "actor",
+                "output",
+                "problem",
+                "valid"
+              ],
+              "properties": {
+                "actor": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The actor whose run sent the output."
+                },
+                "output": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The output, by the name the result gave it."
+                },
+                "problem": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What's wrong with it: not declared, or a value its declaration refuses; never repeating the value."
+                },
+                "valid": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What the output takes, or the outputs the actor declares."
                 }
               }
             }

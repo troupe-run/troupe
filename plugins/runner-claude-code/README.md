@@ -50,7 +50,12 @@ The runner applies the actor's declared effects by translating them into Claude 
   matches a command's text, not the paths it touches. So when an actor declares either, the runner starts Claude Code
   with an MCP server of its own (`python -m troupe_runner_claude_code.effects_server`), whose `Delete` and `Move` are
   carried out by the plugin SDK, checked against the declaration on each call, and allowed as
-  `mcp__troupe__Delete` and `mcp__troupe__Move`. With neither declared, there's no MCP server.
+  `mcp__troupe__Delete` and `mcp__troupe__Move`.
+- **troupe's step tools come through the same server.** When troupe offers the `step-tools` capability, the runner
+  takes it and the server also has `Steps`, which reads every earlier step of the performance, and, for an actor that
+  declares outputs, `Output`, which sets them. Each is allowed as `mcp__troupe__Steps` or `mcp__troupe__Output`. The
+  server writes each output set to the run's private directory, and the run's `result` carries them. With no
+  `delete` or `move` declared and no step tools, there's no MCP server.
 - **A `write` pattern holding `[`, `]`, `(`, `)`, a backslash or a leading `!`,** or a workspace or scratch path
   holding one of those or `*` or `?`, is refused with `claude-code.untranslatable-pattern`: Claude Code's rule syntax
   reads them differently, so no rule would mean what's declared.

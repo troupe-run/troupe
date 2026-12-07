@@ -31,15 +31,18 @@ from troupe.core.runners.effects import Audit, AuditFindings, EffectCheck, Effec
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import (
     Ending,
+    Outcome,
     RunFacts,
     RunOutcome,
     StopReason,
     TranscriptFormat,
     derive_outcome,
 )
+from troupe.core.runners.outputs import output_error
 from troupe.platform import processes
 from troupe.platform.errors import CommandNotFoundError, LineTooLongError
 from troupe_plugin_sdk import runner as p
+from troupe_plugin_sdk.outputs import read_outputs
 
 EventCallback = Callable[[p.RunEvent], Awaitable[None]]
 """Receives each run event (or the oversized event standing in for one), in seq order."""
@@ -91,6 +94,17 @@ class RunRequest:
     credential: str | None = field(default=None, repr=False)
     """The runtime's credential, which the runner's environment holds: never sent in run/start,
     and masked in everything kept from the run (runtimes design D6)."""
+    outputs: Mapping[str, Mapping[str, object]] | None = None
+    """The actor's declared outputs, in their JSON form, sent in run/start when the runner takes
+    the step-tools capability; None when it declares none (agent-step-tools design D2)."""
+    zone: str | None = None
+    """The recording machine's zone, sent with ``outputs``: Output reads a value in it."""
+    actor: str | None = None
+    """The actor's name, for a refusal that names it."""
+
+    def __post_init__(self) -> None:
+        if (self.outputs is None) != (self.zone is None):
+            raise ValueError("a run request carries outputs and a zone together, or neither")
 
 
 class _Violation(Exception):  # noqa: N818 - it carries the protocol error, not a Python failure
@@ -267,6 +281,8 @@ class _Run:
         self.asked_model: str | None = None
         self.served_models: set[str] = set()
         self.result: p.ResultEvent | None = None
+        self.outputs_sent = False
+        """Whether run/start carried outputs: a result may carry outputs only then."""
         self.runner_name: str | None = None
         """The runner's name, from its init event, for notices about it."""
         self.violation: TroupeError | None = None
@@ -362,6 +378,13 @@ class _Run:
             )
         self.served_models.add(model)
 
+    def _check_outputs(self, event: p.RunEvent) -> None:
+        """A result may carry outputs only when run/start carried them (design D8)."""
+        if isinstance(event, p.ResultEvent) and event.outputs is not None and not self.outputs_sent:
+            raise _violation(
+                "its result carried outputs, but run/start carried none", self.line_number
+            )
+
     async def event(self, params: object, line: bytes) -> None:
         try:
             event = p.parse_event(params)
@@ -385,6 +408,7 @@ class _Run:
             self._served(event.model)
         if isinstance(event, p.ToolCallEvent):
             self.tool_calls.add(event.call_id)
+        self._check_outputs(event)
         if isinstance(event, p.ToolResultEvent) and event.call_id not in self.tool_calls:
             raise _violation(
                 f"a tool_result named call {event.call_id!r}, which no earlier tool_call did",
@@ -721,11 +745,19 @@ async def _run_actor(
     # "Every run's changes are audited against its declaration"; failed-run-audit design D1).
     findings: AuditFindings | None = audit.after()
     verdict: EffectVerdict | None = None
+    outputs_error: TroupeError | None = None
     if run.result is not None and run.result.status == "ok" and start_error is None:
         verdict = combined(
             effect.after(),
             findings.verdict if findings is not None else EffectVerdict(passed=True),
         )
+        if request.outputs:
+            outputs_error = output_error(
+                request.actor or "the actor",
+                read_outputs(request.outputs, field="outputs"),
+                run.result.outputs,
+                request.zone,
+            )
     outcome, outcome_error = derive_outcome(
         RunFacts(
             limits=limits,
@@ -736,13 +768,18 @@ async def _run_actor(
             stop=run.stop,
             result=run.result if start_error is None else None,
             effect=verdict,
+            outputs=outputs_error,
         )
     )
+    result = run.result
+    if result is not None and result.outputs is not None and outcome is not Outcome.SUCCEEDED:
+        # Only a succeeded run records its outputs (spec: step-tools; design D8).
+        result = replace(result, outputs=None)
     return RunOutcome(
         request.run_id,
         outcome,
         outcome_error,
-        run.result,
+        result,
         exit_code,
         ending,
         transcript_ref,
@@ -831,6 +868,19 @@ async def _start(run: _Run) -> TroupeError | None:
         )
     if p.TRANSCRIPT_KINDS_CAPABILITY in result.capabilities:
         run.transcript_format = TranscriptFormat.KINDS
+    outputs = run.request.outputs
+    if outputs and p.STEP_TOOLS_CAPABILITY not in result.capabilities:
+        actor = run.request.actor or "the actor"
+        return _start_error(
+            "run.step-tools-unsupported",
+            f"{actor} declares outputs, but its runner, {result.runner.name}, doesn't offer the "
+            "step tools, so nothing could set them.",
+            f"Run {actor} on a runner that takes the step-tools capability (troupe's own runners "
+            "all do), or remove its outputs.",
+            actor=actor,
+            runner=result.runner.name,
+        )
+    run.outputs_sent = bool(outputs)
     id_ = await run.send(
         "run/start",
         p.RunStartParams(
@@ -844,6 +894,8 @@ async def _start(run: _Run) -> TroupeError | None:
             on_context_full=run.request.on_context_full,
             character=run.request.character,
             runtime=run.request.runtime,
+            outputs={name: dict(output) for name, output in outputs.items()} if outputs else None,
+            zone=run.request.zone if outputs else None,
         ),
     )
     answer = await _await_response(run, id_)

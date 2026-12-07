@@ -59,6 +59,10 @@ def value_validator() -> jsonschema.Draft202012Validator:
     return _validator("value")
 
 
+def output_validator() -> jsonschema.Draft202012Validator:
+    return _validator("output")
+
+
 # Strategies
 
 labels = st.from_regex(r"\A[A-Za-z0-9][A-Za-z0-9 ,.'-]{0,18}[A-Za-z0-9]\Z|\A[A-Za-z0-9]\Z")

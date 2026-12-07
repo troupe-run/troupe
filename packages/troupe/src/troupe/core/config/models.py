@@ -137,6 +137,17 @@ class Actor(StrictModel):
     """
     What this actor's runs may change: write, delete and move, each a list of patterns relative to the theatre's root. Absent declares nothing, so the actor is read-only. Every path in expect must match a write or move pattern. After each run, troupe audits every change in the workspace against it. Not enforcement: only a stage that enforces effects contains a run.
     """
+    outputs: Annotated[
+        dict[
+            Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,63}$")],
+            dict[str, Any],
+        ]
+        | None,
+        Field(min_length=1, title="Outputs"),
+    ] = None
+    """
+    What this actor's runs hand on to later steps, by name: each a type declaration, required unless it says required: false, with an optional description. The agent sets each with troupe's Output tool, checked against its type, and the run fails if a required one isn't set. A later step's with can name one ({step: <id>, output: <name>}). Needs a runner that offers the step tools. Absent: the actor declares none.
+    """
     workspace: Annotated[Literal["worktree", "theatre"] | None, Field(title="Workspace")] = None
     """
     Where a run works. worktree, the default when absent: the run's own git worktree at HEAD, under .troupe/local/worktrees/, whose changes reach the theatre only when they're kept at its gate (see approvers) or accepted. theatre: the theatre itself, so what the run writes lands among your files at once.
@@ -337,7 +348,7 @@ class FlowInputReference(StrictModel):
 
 class FlowStepReference(StrictModel):
     """
-    The whole value of one output of an earlier tool step, as its run's end recorded it.
+    The whole value of one output of an earlier step, a tool's or one its actor declares, as its run's end recorded it.
     """
 
     model_config = ConfigDict(
@@ -349,7 +360,7 @@ class FlowStepReference(StrictModel):
     """
     output: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Output")]
     """
-    The output's name, as the step's tool declares it.
+    The output's name, as the step's tool or actor declares it.
     """
 
 

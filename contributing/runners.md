@@ -57,8 +57,8 @@ A run goes like this:
 1. troupe sends `initialize` with the protocol versions it supports (version 0 today: the draft contract, which changes in place with no
    compatibility promise until troupe commits to version 1) and the capability names
    it supports. The runner answers with one of the offered versions, its name and version, and the capabilities
-   it will use, each one from the offer. The contract defines one capability, `transcript-kinds` (see
-   [Record kinds](#record-kinds)), and troupe offers it. In the runner's answer, a capability the contract doesn't
+   it will use, each one from the offer. The contract defines two capabilities, `transcript-kinds` (see
+   [Record kinds](#record-kinds)) and `step-tools` (see [The step tools](#the-step-tools)), and troupe offers both. In the runner's answer, a capability the contract doesn't
    define, or one troupe didn't offer, is a protocol violation. Capability names are a closed list in the schemas,
    so a new capability is a change to the contract, released as a protocol release, like any other. If the runner supports none of the offered
    versions, it answers with an error whose `details` name the versions it does support, and troupe starts no
@@ -81,6 +81,8 @@ keeps inline: summarise below it. `effects` and `scratch` are covered in [Applyi
 `runtime` is covered in [The runtime and its credential](#the-runtime-and-its-credential).
 `onContextFull`, `fail` or `compact`, is what the run does when its engine's context fills, as troupe worked it out
 from the actor and policy. It's covered in [Lost content](#lost-content).
+`outputs` and `zone` come only to a runner that accepted `step-tools`, for an actor that declares outputs: they're
+covered in [The step tools](#the-step-tools).
 
 ### The runtime and its credential
 
@@ -177,6 +179,30 @@ class MyEngineRules:  # an EffectsTranslation
 
 Neither way is enforcement. troupe audits every run's changes in its workspace afterwards, whatever the runner did,
 and lineage records the local stage's effects as `unenforced`.
+
+### The step tools
+
+A runner that accepts `step-tools` offers its agent two troupe tools beside its own. Their names, descriptions' gist
+and closed input schemas are published in `protocol/schemas/runner/step-tools.schema.json`, and the plugin SDK's
+`Tools` carries out both, so a runner that gives its calls to `Tools` gets them with nothing more to do.
+
+- **`Steps`**, on every run: it reads back every earlier step of the performance from the workspace's
+  `.troupe/performance/<n>-<name>/step.json` files, which troupe writes before the run starts, and shows each step's
+  id, kind, name, outcome, and typed inputs and outputs. `Steps(step: "<id>")` or `"#<n>"` shows one in full. Large
+  values are cut by named limits (`ToolLimits`), saying which file holds them whole.
+- **`Output`**, when `run/start` carries `outputs`: the actor's declared outputs, each a type declaration
+  (`value.schema.json#/$defs/output`), with `zone`, the zone troupe's machine is in, which a value with no zone or
+  offset is read in. Each call is checked against the output's type, and a refused one is an error result the agent
+  can fix. The last value set wins.
+
+The runner sends the outputs set, each as a recorded typed value, in its `result` event's `outputs`
+(`tools.outputs_data()`). troupe checks them again when the run ends, as it checks `expect`: a required output
+missing, or a value its declaration refuses, fails the run. Outputs in a result when `run/start` carried none are a
+protocol violation.
+
+A runner whose engine can't be given troupe's tools doesn't accept `step-tools`. Its actors can't declare outputs:
+troupe refuses to perform or rehearse one on it, and a run that reaches it anyway can't start. The Claude Code runner
+offers them through its own MCP server, and the scripted runner through its `tool` steps.
 
 ### Cost: reported or estimated
 

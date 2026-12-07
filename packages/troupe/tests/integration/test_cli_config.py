@@ -87,6 +87,7 @@ def test_an_actors_file_holds_every_field_config_sets_in_the_schemas_order(repo:
         "actors.tester.onContextFull=compact",
         "actors.tester.runtime=ollama",
         "actors.tester.model=llama3.2",
+        "actors.tester.outputs.pr.type=number",
     )
     assert code == 0, err
     text = (repo.path / ".troupe" / "actors" / "tester.yaml").read_text(encoding="utf-8")
@@ -99,6 +100,7 @@ def test_an_actors_file_holds_every_field_config_sets_in_the_schemas_order(repo:
     assert data["onContextFull"] == "compact"
     assert data["runtime"] == "ollama"
     assert data["model"] == "llama3.2"
+    assert data["outputs"] == {"pr": {"type": "number"}}
     ACTOR_FILE.validate(data)
 
 

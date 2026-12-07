@@ -44,12 +44,13 @@ from troupe.core.client.dispatch import Send
 from troupe.core.client.session import Session
 from troupe.core.config.kinds import check_actor
 from troupe.core.config.merge import Merged
+from troupe.core.config_paths import shown
 from troupe.core.errors import TroupeError
 from troupe.core.events import Command, EventStore
 from troupe.core.events.lineage import Actor
 from troupe.core.files import directory_lock, replace_file
 from troupe.core.identity import Identity
-from troupe.core.interim import runner_command, runner_environment
+from troupe.core.interim import installed_runner, runner_command, runner_environment
 from troupe.core.notices import Notice
 from troupe.core.policy import read_policy
 from troupe.core.runners.effects import (
@@ -118,11 +119,12 @@ from troupe.core.workspaces import (
     worktree_base,
     worktree_path,
 )
-from troupe.core.zones import zone_of
+from troupe.core.zones import machine_zone, zone_of
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk import values
 from troupe_plugin_sdk.credential import CREDENTIAL_VARIABLE
 from troupe_plugin_sdk.effects import Effects
+from troupe_plugin_sdk.outputs import outputs_data
 
 
 def expected_files_for(what: _What, workspace: Path) -> EffectCheck:
@@ -220,6 +222,9 @@ class _Ready:
     argv: list[str]
     context_full: ContextFull
     runtime: RunRuntime | None
+    zone: str | None = None
+    """The machine's zone, for an actor that declares outputs: run/start sends it, and Output
+    reads a value in it (agent-step-tools design D4). None when the actor declares none."""
 
 
 Ready = _Ready | _ToolStepPlan
@@ -459,7 +464,13 @@ async def _drive(
         position = ready.step.position
         done.append(
             await asyncio.to_thread(
-                _earlier, store, artifacts, position.index, ready.step.what.actor, view
+                _earlier,
+                store,
+                artifacts,
+                position.index,
+                ready.step.what.actor,
+                view,
+                declares_outputs=bool(ready.step.what.outputs),
             )
         )
         built_on = _BuiltOn(view.run_id, _so_far(changes, built_on))
@@ -507,9 +518,16 @@ def _so_far(changes: dict[str, Any], built_on: _BuiltOn | None) -> str | None:
 
 
 def _earlier(
-    store: EventStore, artifacts: ArtifactStore, index: int, actor: str, view: RunView
+    store: EventStore,
+    artifacts: ArtifactStore,
+    index: int,
+    actor: str,
+    view: RunView,
+    *,
+    declares_outputs: bool = False,
 ) -> Earlier:
-    """The step that just ran, as later steps are told about it and read its history."""
+    """The step that just ran, as later steps are told about it and read its history. An actor
+    that ``declares_outputs`` has the outputs its run's end recorded (agent-step-tools D10)."""
     [logged] = fold_runs(store.history(UUID(view.run_id)), keep_log=True).values()
     step_id = _step_id(store, view, index)
     if view.tool is not None:
@@ -541,7 +559,16 @@ def _earlier(
         tuple(logged.log),
         step_id=step_id,
         changes=str(changes["state"]) if "state" in changes else None,
+        outputs=_recorded_outputs(view) if declares_outputs else None,
     )
+
+
+def _recorded_outputs(view: RunView) -> dict[str, Any]:
+    """The outputs an actor's run's end recorded in its result, by name; empty when it set none
+    (only a succeeded run records them: agent-step-tools D8)."""
+    result = ((view.ended or {}).get("outcome") or {}).get("result") or {}
+    outputs = result.get("outputs") if isinstance(result, dict) else None
+    return dict(outputs) if isinstance(outputs, dict) else {}
 
 
 def _step_id(store: EventStore, view: RunView, index: int) -> str | None:
@@ -574,7 +601,28 @@ def _ready(prepared: _Prepared, step: _StepPlan, merged: Merged) -> _Ready:
         if what.runtime is not None
         else None
     )
-    return _Ready(step, list(argv), context_full, runtime)
+    zone = _outputs_zone(prepared.session, what) if what.outputs else None
+    return _Ready(step, list(argv), context_full, runtime, zone)
+
+
+def _outputs_zone(session: Session, what: _What) -> str:
+    """For an actor that declares outputs: refused unless its runner offers the step tools, and
+    the machine's zone, which run/start sends (agent-step-tools design D4, D9)."""
+    if not installed_runner(what.runner).step_tools:
+        raise TroupeError(
+            "performance.runner-lacks-step-tools",
+            problem=f"The actor {what.actor} declares outputs, which its agent sets with the "
+            f"Output tool, but its runner, {what.runner}, doesn't offer the step tools.",
+            fix=f"Run {what.actor} on a runner that offers them (troupe config set "
+            f"{shown(('actors', what.actor, 'runner'))}=<runner>), or remove its outputs.",
+            details={"actor": what.actor, "runner": what.runner},
+        )
+    return str(machine_zone(session).key)
+
+
+def _declared_outputs(what: _What) -> dict[str, dict[str, object]] | None:
+    """The actor's declared outputs as run/start sends them; None when it declares none."""
+    return outputs_data(what.outputs) if what.outputs else None
 
 
 async def _run_step(
@@ -712,6 +760,9 @@ async def _run_step(
                     ),
                     credential=runtime.value if runtime is not None else None,
                     on_context_full=context_full.value,
+                    outputs=_declared_outputs(what),
+                    zone=ready.zone,
+                    actor=what.actor,
                 ),
                 store=artifacts,
                 effect=expected_files_for(what, workspace),

@@ -172,6 +172,7 @@ def _registry() -> Registry[Any]:
         *sorted((SCHEMAS / "error").glob("*.schema.json")),
         SCHEMAS / "effects.schema.json",
         SCHEMAS / "runtime.schema.json",
+        SCHEMAS / "value.schema.json",
         *sorted((SCHEMAS / "runner").glob("*.schema.json")),
         *sorted(RUNNER_SCHEMAS.glob("*.schema.json")),
     ]

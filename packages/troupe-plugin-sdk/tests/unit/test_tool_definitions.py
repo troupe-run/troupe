@@ -3,13 +3,15 @@ are file tools, with no shell", "Each tool's input", "Results are capped by name
 runner-sdk design D5, D10)."""
 
 from dataclasses import fields
+from pathlib import Path
 from typing import Any
 
 import jsonschema
 import pytest
 
-from troupe_plugin_sdk import defaults
+from troupe_plugin_sdk import defaults, values
 from troupe_plugin_sdk.defaults import ToolLimits
+from troupe_plugin_sdk.outputs import Output
 from troupe_plugin_sdk.tools import Tools
 
 
@@ -21,13 +23,34 @@ def _closed(schema: dict[str, Any]) -> bool:
     return True
 
 
-def test_there_are_exactly_the_seven_file_tools_and_no_shell() -> None:
+FILE_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "Delete", "Move"]
+OUTPUTS = {"pr": Output(values.Number()), "summary": Output(values.Text(), required=False)}
+
+
+def test_there_are_exactly_the_seven_file_tools_and_no_shell(tmp_path: Path) -> None:
     names = [definition.name for definition in Tools.definitions()]
-    assert names == ["Read", "Write", "Edit", "Glob", "Grep", "Delete", "Move"]
-    assert Tools.names() == names
+    assert names == FILE_TOOLS
+    assert Tools(tmp_path).names() == names
 
 
-@pytest.mark.parametrize("definition", Tools.definitions(), ids=lambda d: d.name)
+def test_the_step_tools_come_with_the_capability_and_output_with_outputs(tmp_path: Path) -> None:
+    assert Tools(tmp_path, step_tools=True).names() == [*FILE_TOOLS, "Steps"]
+    tools = Tools(tmp_path, outputs=OUTPUTS, zone="UTC", step_tools=True)
+    assert tools.names() == [*FILE_TOOLS, "Steps", "Output"]
+    [output] = [d for d in tools.offered() if d.name == "Output"]
+    assert "pr (number, required)" in output.description
+    assert "summary (text, optional)" in output.description
+
+
+def test_the_scratch_note_is_on_the_file_tools_only() -> None:
+    definitions = Tools.definitions("/scratch", OUTPUTS, step_tools=True)
+    for definition in definitions:
+        assert ("/scratch" in definition.description) == (definition.name in FILE_TOOLS)
+
+
+@pytest.mark.parametrize(
+    "definition", Tools.definitions(outputs=OUTPUTS, step_tools=True), ids=lambda d: d.name
+)
 def test_each_definition_has_a_description_and_a_closed_valid_input_schema(definition: Any) -> None:  # noqa: ANN401
     assert definition.description
     jsonschema.Draft202012Validator.check_schema(definition.input_schema)
@@ -46,6 +69,12 @@ EXAMPLES = [
     ("Grep", {"pattern": "x", "path": "src"}),
     ("Delete", {"file_path": "out/old.txt"}),
     ("Move", {"source": "drafts/a.md", "destination": "drafts/old/a.md"}),
+    ("Steps", {}),
+    ("Steps", {"step": "write"}),
+    ("Steps", {"step": "#1"}),
+    ("Output", {"name": "pr", "value": 12}),
+    ("Output", {"name": "pr", "value": "12"}),
+    ("Output", {"name": "labels", "value": ["bug", "docs"]}),
 ]
 
 
@@ -53,7 +82,11 @@ EXAMPLES = [
 def test_the_specs_example_inputs_validate_against_their_tools_schema(
     name: str, data: dict[str, Any]
 ) -> None:
-    [schema] = [d.input_schema for d in Tools.definitions() if d.name == name]
+    [schema] = [
+        d.input_schema
+        for d in Tools.definitions(outputs=OUTPUTS, step_tools=True)
+        if d.name == name
+    ]
     jsonschema.validate(data, schema)
 
 

@@ -94,6 +94,9 @@ class Runner:
         self._mask = Mask(None)
         self._kinds = False
         """Whether troupe offered transcript-kinds, which this runner then accepts."""
+        self._step_tools = False
+        """Whether troupe offered step-tools, which this runner then accepts: its tools offer
+        Steps and Output."""
         self._initialized = False
         self._run_id: str | None = None
         self._worker: threading.Thread | None = None
@@ -297,12 +300,19 @@ class Runner:
         self._kinds = isinstance(offered_capabilities, list) and (
             p.TRANSCRIPT_KINDS_CAPABILITY in offered_capabilities
         )
+        # Steps and Output are the SDK's tools, so this runner offers them whenever troupe does.
+        accepted = [
+            capability
+            for capability in (p.TRANSCRIPT_KINDS_CAPABILITY, p.STEP_TOOLS_CAPABILITY)
+            if isinstance(offered_capabilities, list) and capability in offered_capabilities
+        ]
+        self._step_tools = p.STEP_TOOLS_CAPABILITY in accepted
         self._result(
             id_,
             {
                 "protocolVersion": chosen,
                 "runner": {"name": NAME, "version": __version__},
-                "capabilities": [p.TRANSCRIPT_KINDS_CAPABILITY] if self._kinds else [],
+                "capabilities": accepted,
             },
         )
 
@@ -354,7 +364,9 @@ class Runner:
         try:
             # Made before run/start is answered: it checks the workspace and scratch directory, so
             # a run it can't make is refused, never acknowledged and then dropped.
-            tools = Tools.for_declaration(Declaration.from_run_start(start))
+            tools = Tools.for_declaration(
+                Declaration.from_run_start(start), step_tools=self._step_tools
+            )
         except (OSError, ValueError) as error:
             self._error(
                 id_,

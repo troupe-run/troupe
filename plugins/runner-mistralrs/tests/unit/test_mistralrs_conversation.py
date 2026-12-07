@@ -31,6 +31,7 @@ def _start(
     write: list[str] | None = None,
     on_context_full: str = "fail",
     event_max_bytes: int = 65536,
+    outputs: dict[str, Any] | None = None,
 ) -> p.RunStartParams:
     workspace, scratch = tmp_path / "w", tmp_path / "s"
     workspace.mkdir(exist_ok=True)
@@ -48,6 +49,9 @@ def _start(
     }
     if character is not None:
         data["character"] = character
+    if outputs is not None:
+        data["outputs"] = outputs
+        data["zone"] = "Australia/Sydney"
     return p.RunStartParams.from_data(data)
 
 
@@ -57,6 +61,7 @@ def converse(
     *,
     options: dict[str, Any] | None = None,
     load_timeout: float = 30.0,
+    step_tools: bool = False,
     **start: Any,  # noqa: ANN401
 ) -> tuple[Sink, StandIn]:
     stand_in = StandIn(script)
@@ -70,6 +75,7 @@ def converse(
         loader=stand_in.load,
         sink=sink,
         load_timeout=load_timeout,
+        step_tools=step_tools,
     ).run()
     return sink, stand_in
 
@@ -91,6 +97,31 @@ def test_init_names_the_runner_the_engine_and_the_model_then_says_it_loads(tmp_p
     assert init["effects"] == "checked"
     assert loading["type"] == "log"
     assert "Loading the model /m.gguf" in loading["message"]
+
+
+# Requirement: troupe's own runners offer the step tools through the SDK (spec: step-tools)
+
+
+def test_a_run_with_the_capability_and_outputs_offers_both_step_tools_and_sends_the_output(
+    tmp_path: Path,
+) -> None:
+    script = {
+        "responses": [
+            response(calls=[("o1", "Output", {"name": "pr", "value": 12})]),
+            response("Done."),
+        ]
+    }
+    sink, stand_in = converse(tmp_path, script, step_tools=True, outputs={"pr": {"type": "number"}})
+    assert sink.events[0]["tools"][-2:] == ["Steps", "Output"]
+    names = [tool["function"]["name"] for tool in requests(stand_in)[0].tools]
+    assert names[-2:] == ["Steps", "Output"]
+    assert sink.result["status"] == "ok"
+    assert sink.result["outputs"] == {"pr": {"type": "number", "value": 12}}
+
+
+def test_a_run_without_the_capability_sends_no_outputs(tmp_path: Path) -> None:
+    sink, _ = converse(tmp_path, {"responses": [response("Hi.")]})
+    assert "outputs" not in sink.result
 
 
 # Requirement: The model loads after the run is acknowledged, within a named limit

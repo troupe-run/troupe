@@ -78,6 +78,7 @@ FIELD_ORDER = (
     "options",
     "expect",
     "effects",
+    "outputs",
     "workspace",
     "approvers",
     "onContextFull",

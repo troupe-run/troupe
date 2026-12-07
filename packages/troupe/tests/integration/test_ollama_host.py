@@ -16,6 +16,7 @@ import ollama_stand_in
 from runner_schemas import validate
 from troupe.core.artifacts import MemoryArtifactStore
 from troupe.core.interim import runner_command
+from troupe.core.runners import host
 from troupe.core.runners.effects import NoAudit, NoEffectExpected
 from troupe.core.runners.host import RunnerCommand, RunRequest, run_actor
 from troupe.core.runners.limits import RunLimits
@@ -39,6 +40,14 @@ FILES = {
 }
 """The files each fixture's workspace starts with, as plugins/runner-ollama's capture tool made
 them (its fixture_replay.FILES, which its tests check against the tool)."""
+
+
+@pytest.fixture(autouse=True)
+def _as_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """troupe offers what the fixtures were recorded under: transcript kinds, not the step tools.
+    Taking step-tools adds Steps to every request the runner sends, which the recorded requests
+    predate (agent-step-tools design D2); the runner's own tests cover the step tools."""
+    monkeypatch.setattr(host, "OFFERED_CAPABILITIES", (p.TRANSCRIPT_KINDS_CAPABILITY,))
 
 
 def _workspace(tmp_path: Path, name: str) -> Path:

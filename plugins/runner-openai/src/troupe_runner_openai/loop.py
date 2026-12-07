@@ -467,6 +467,9 @@ class Loop:
             estimated = estimate(usage, self.runtime.price)
             if estimated is not None:
                 data["estimatedCostUsd"] = estimated
+        outputs = self.tools.outputs_data()
+        if outputs is not None:
+            data["outputs"] = outputs
         return ResultEvent.from_data(self._fit(data, "message"))
 
     def _fit(self, body: dict[str, Any], key: str) -> dict[str, Any]:

@@ -389,6 +389,36 @@
           "required": [
             "details"
           ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "performance.runner-lacks-step-tools"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "actor",
+                "runner"
+              ],
+              "properties": {
+                "actor": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The actor, which declares outputs."
+                },
+                "runner": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The actor's runner, which doesn't offer the step tools."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
         }
       ]
     }

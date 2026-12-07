@@ -51,8 +51,8 @@ server loop.
 
 ## Tools
 
-A runner offers its model these tools, and gives each call the model makes to `Tools.run`. They're file tools only.
-There's no shell, because nothing on the local stage would contain it.
+A runner offers its model these tools, and gives each call the model makes to `Tools.run`. They're file tools and the
+two step tools. There's no shell, because nothing on the local stage would contain it.
 
 <!-- The table is checked against the tool definitions by tests/unit/test_readme.py. -->
 
@@ -65,8 +65,18 @@ There's no shell, because nothing on the local stage would contain it.
 | `Grep` | `pattern`, `path`, `glob` | Returns the lines matching a regular expression, as `path:line:text` | none |
 | `Delete` | `file_path` | Deletes one file | `delete` |
 | `Move` | `source`, `destination` | Moves one file; the destination must not exist | `move`, for both |
+| `Steps` | `step` | Reads back the performance's earlier steps: each one's outcome, and its inputs and outputs with their types and values; with `step`, one step in full | none |
+| `Output` | `name`, `value` | Sets one of the actor's declared outputs, checked against its type; the last value set wins. Offered only when run start carries `outputs` | none |
 
-`Read`, `Write`, `Edit`, `Glob` and `Grep` are named as Claude Code names them. `Delete` and `Move` are troupe's own.
+`Read`, `Write`, `Edit`, `Glob` and `Grep` are named as Claude Code names them. `Delete`, `Move`, `Steps` and `Output`
+are troupe's own.
+
+`Steps` reads the `step.json` files troupe writes under the workspace's `.troupe/performance/` before the run starts,
+so it needs nothing from the runner. `Output` reads a value with no zone or offset in it in run start's `zone`.
+A runner that uses `Tools` takes the `step-tools` capability when troupe offers it, and says so with
+`Tools.for_declaration(declaration, step_tools=True)`: without it, neither step tool is offered. `tools.names()` gives
+the tools this run offers, for the `init` event, and `tools.outputs_data()` the outputs set, for the result event's
+`outputs` (None when none was set).
 
 Every path is relative to the workspace, with `/` between its parts, and the same rules apply on every platform. A
 path that's absolute, uses `..`, a `\`, a `:` or a reserved Windows name, leads into `.git`, or leads out of the
@@ -284,3 +294,6 @@ never waited on silently.
 | `grep_max_matches` | 500 | The lines `Grep` returns |
 | `grep_file_max_bytes` | 1 MiB | The largest file `Grep` searches |
 | `summary_max_bytes` | 4096 | Each run event's `inputSummary` or `outputSummary` |
+| `steps_list_value_max_bytes` | 200 | Each value `Steps()` shows; a longer one is cut, naming the `step.json` that holds it |
+| `steps_value_max_bytes` | 8 KiB | Each value `Steps(step: ...)` shows |
+| `steps_max_bytes` | 64 KiB | The whole of what `Steps` returns in one call |

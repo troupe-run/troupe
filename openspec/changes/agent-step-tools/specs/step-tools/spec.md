@@ -77,7 +77,7 @@ SHALL need no effect.
 
 ### Requirement: Output checks a value against its type when it's set
 `Output(name, value)` SHALL take the value in its type's written form, or a JSON number for a number and a list of
-labels for a choice of several, and check it against the output's declaration. A refused value, or a name the actor
+labels for a choice of several, read in run start's zone, and check it against the output's declaration. A refused value, or a name the actor
 doesn't declare, SHALL be an error result naming the output and what's valid, and the run SHALL go on.
 
 #### Scenario: The wrong type
@@ -133,6 +133,14 @@ be refused before anything is recorded, naming the actor and the runner.
 - **WHEN** an actor that declares outputs is on a runner that doesn't offer the step tools, and a person runs
   `troupe perform <it> --rehearse`
 - **THEN** it is refused, naming the actor and the runner, and nothing is recorded
+
+### Requirement: An actor with outputs needs a machine whose zone can be named
+A perform of a step whose actor declares outputs SHALL be refused with `environment.zone-unknown` before anything is
+recorded when the machine's zone can't be named, since `Output` reads a value with no zone or offset in it.
+
+#### Scenario: TZ set to something that isn't a zone
+- **WHEN** `TZ` is `Mars/Olympus` and a person performs an actor that declares outputs
+- **THEN** it is refused with `environment.zone-unknown`, and nothing is recorded
 
 ### Requirement: A runner that doesn't take the capability gets no outputs
 When a run's runner doesn't take the `step-tools` capability at the handshake, run start SHALL carry no outputs, and

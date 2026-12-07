@@ -6,8 +6,12 @@ effects, carries it out, and returns what happened: the ``tool_call`` and ``tool
 send, and the text to give the model. Nothing a model can get wrong ends the run: an unknown tool,
 malformed input, a refused path or effect, or a call that fails is an error result saying why.
 
-The tools are file tools only: ``Read``, ``Write``, ``Edit``, ``Glob`` and ``Grep``, named as
-Claude Code names them, and troupe's own ``Delete`` and ``Move``. There's no shell (#239).
+The tools are file tools: ``Read``, ``Write``, ``Edit``, ``Glob`` and ``Grep``, named as Claude
+Code names them, and troupe's own ``Delete`` and ``Move``. There's no shell (#239). With them come
+the step tools (spec: step-tools), offered when the runner took the ``step-tools`` capability at
+the handshake (``step_tools=True``): ``Steps``, which reads back the performance's earlier steps,
+and ``Output``, when the run's actor declares outputs, which sets one; ``outputs_data()`` gives what
+was set, for the result event.
 
 ::
 
@@ -31,9 +35,11 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Literal
 
+from troupe_plugin_sdk import step_tools as agent_steps
 from troupe_plugin_sdk.defaults import ToolLimits
 from troupe_plugin_sdk.effects import READ_ONLY, Effect, Effects, PatternError, pattern_regex
 from troupe_plugin_sdk.events import EventNumbering, fit, utf8_size
+from troupe_plugin_sdk.outputs import Output
 from troupe_plugin_sdk.paths import GIT, PathRefusedError, Workspace, WorkspacePath, is_troupe
 from troupe_plugin_sdk.runner import ToolCallEvent, ToolResultEvent, unicode_text_counted
 
@@ -43,7 +49,9 @@ if TYPE_CHECKING:
 # Each tool's input: its fields, their types, and whether they're required. The input schemas the
 # model sees and the checks a call goes through are both made from this, so they can't disagree.
 
-FieldType = Literal["string", "integer", "boolean"]
+FieldType = Literal["string", "integer", "boolean", "value"]
+"""A field's type. ``value`` is ``Output``'s value: a string, a JSON number, or a list of
+strings."""
 
 
 @dataclass(frozen=True)
@@ -123,16 +131,46 @@ _TOOLS: dict[str, tuple[str, tuple[Field, ...]]] = {
             Field("destination", "string", "Where it goes, relative to the workspace."),
         ),
     ),
+    agent_steps.STEPS: (
+        agent_steps.STEPS_DESCRIPTION,
+        (
+            Field(
+                "step",
+                "string",
+                agent_steps.STEPS_SCHEMA["properties"]["step"]["description"],
+                False,
+            ),
+        ),
+    ),
+    agent_steps.OUTPUT: (
+        # Replaced by agent_steps.output_description, which lists the run's outputs.
+        "Set one of this actor's outputs.",
+        (
+            Field("name", "string", agent_steps.OUTPUT_SCHEMA["properties"]["name"]["description"]),
+            Field(
+                "value", "value", agent_steps.OUTPUT_SCHEMA["properties"]["value"]["description"]
+            ),
+        ),
+    ),
 }
 
 NAMES: tuple[str, ...] = tuple(_TOOLS)
-"""The tools, in the order they're offered."""
+"""Every tool, in the order they're offered. The step tools are offered only with the capability,
+and ``Output`` only to a run with outputs."""
+
+FILE_TOOLS: tuple[str, ...] = NAMES[: NAMES.index(agent_steps.STEPS)]
+"""The file tools, which check paths and effects."""
 
 
 def _schema(fields: tuple[Field, ...]) -> dict[str, Any]:
     properties: dict[str, Any] = {}
     for field in fields:
-        prop: dict[str, Any] = {"type": field.type, "description": field.description}
+        prop: dict[str, Any] = (
+            {"type": ["string", "number", "array"], "items": {"type": "string"}}
+            if field.type == "value"
+            else {"type": field.type}
+        )
+        prop["description"] = field.description
         if field.minimum is not None:
             prop["minimum"] = field.minimum
         properties[field.name] = prop
@@ -189,6 +227,12 @@ def _check_input(name: str, fields: tuple[Field, ...], raw: object) -> dict[str,
         value = data[field.name]
         if field.type == "string":
             ok = isinstance(value, str)
+        elif field.type == "value":
+            ok = _is_value(value)
+            if not ok:
+                raise _CallError(
+                    f"{name}'s {field.name} must be a string, a JSON number or a list of strings."
+                )
         elif field.type == "boolean":
             ok = isinstance(value, bool)
         else:
@@ -199,6 +243,14 @@ def _check_input(name: str, fields: tuple[Field, ...], raw: object) -> dict[str,
             article = "an" if field.type == "integer" else "a"
             raise _CallError(f"{name}'s {field.name} must be {article} {field.type}.")
     return dict(data)
+
+
+def _is_value(value: object) -> bool:
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, str | int | float):
+        return True
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
 
 def _summary(raw: Mapping[str, object] | str) -> str:
@@ -263,9 +315,10 @@ def _is_link(path: Path) -> bool:
 
 
 class Tools:
-    """The seven tools, for one workspace and one actor's declared effects, and optionally the
-    run's scratch directory. It's the SDK's ``checked`` way of applying a declaration: each call
-    is checked against it before it's carried out."""
+    """The tools for one workspace and one actor's declared effects and outputs, and optionally
+    the run's scratch directory: the seven file tools and, with ``step_tools``, ``Steps``, and
+    ``Output`` when there are outputs. It's the SDK's ``checked`` way of applying a declaration:
+    each call is checked against it before it's carried out."""
 
     mode: Mode = "checked"
 
@@ -275,8 +328,15 @@ class Tools:
         effects: Effects = READ_ONLY,
         limits: ToolLimits | None = None,
         scratch: Path | None = None,
+        outputs: Mapping[str, Output] | None = None,
+        zone: str | None = None,
+        *,
+        step_tools: bool = False,
     ) -> None:
         self.workspace = Workspace(workspace, scratch)
+        self.step_tools = step_tools
+        """Whether the runner took the step-tools capability, so offers ``Steps`` and ``Output``."""
+        self.outputs = agent_steps.Outputs(outputs or {}, zone)
         self.scratch = None if scratch is None else Path(scratch)
         self.effects = effects
         self.limits = limits if limits is not None else ToolLimits()
@@ -288,44 +348,77 @@ class Tools:
             "Grep": self._grep,
             "Delete": self._delete,
             "Move": self._move,
+            agent_steps.STEPS: self._steps,
+            agent_steps.OUTPUT: self.outputs.set,
         }
 
     @classmethod
-    def for_declaration(cls, declaration: Declaration, limits: ToolLimits | None = None) -> Tools:
-        """The tools for a run's declaration: its workspace, effects and scratch directory."""
+    def for_declaration(
+        cls, declaration: Declaration, limits: ToolLimits | None = None, *, step_tools: bool = False
+    ) -> Tools:
+        """The tools for a run's declaration: its workspace, effects, outputs and scratch
+        directory, and the zone run start names. ``step_tools``: the runner took the step-tools
+        capability at the handshake."""
         scratch = None if declaration.scratch is None else Path(declaration.scratch)
-        return cls(Path(declaration.workspace), declaration.effects, limits, scratch)
+        return cls(
+            Path(declaration.workspace),
+            declaration.effects,
+            limits,
+            scratch,
+            declaration.outputs,
+            declaration.zone,
+            step_tools=step_tools,
+        )
 
     def translate(self, declaration: Declaration) -> Tools:
         """The ``EffectsTranslation`` form: the tools that check each call against
         ``declaration``."""
-        return Tools.for_declaration(declaration, self.limits)
+        return Tools.for_declaration(declaration, self.limits, step_tools=self.step_tools)
 
     @staticmethod
-    def definitions(scratch: Path | str | None = None) -> tuple[ToolDefinition, ...]:
-        """Each tool's name, description and closed input schema, to offer the model. With
-        ``scratch``, each description names the scratch directory as the place for temporary
-        files."""
+    def definitions(
+        scratch: Path | str | None = None,
+        outputs: Mapping[str, Output] | None = None,
+        *,
+        step_tools: bool = False,
+    ) -> tuple[ToolDefinition, ...]:
+        """Each tool's name, description and closed input schema, to offer the model: the file
+        tools, and with ``step_tools`` ``Steps``, and ``Output`` when there are ``outputs``, its
+        description listing them. With ``scratch``, each file tool's description names the
+        scratch directory as the place for temporary files."""
         note = (
             ""
             if scratch is None
             else f" Temporary files go in the scratch directory, {scratch}, by absolute path: "
             "they need no effect, and are removed when the run ends."
         )
-        return tuple(
-            ToolDefinition(name, description + note, _schema(fields))
-            for name, (description, fields) in _TOOLS.items()
-        )
+        found = []
+        for name, (description, fields) in _TOOLS.items():
+            if name not in FILE_TOOLS and not step_tools:
+                continue
+            if name == agent_steps.OUTPUT:
+                if not outputs:
+                    continue
+                description = agent_steps.output_description(outputs)
+            elif name in FILE_TOOLS:
+                description += note
+            found.append(ToolDefinition(name, description, _schema(fields)))
+        return tuple(found)
 
     def offered(self) -> tuple[ToolDefinition, ...]:
         """The definitions to offer this run's model, naming its scratch directory if it has
-        one."""
-        return Tools.definitions(self.scratch)
+        one, with the step tools when the runner took them, ``Output`` when its actor declares
+        outputs."""
+        return Tools.definitions(self.scratch, self.outputs.declared, step_tools=self.step_tools)
 
-    @staticmethod
-    def names() -> list[str]:
-        """The tools' names, for the init event's ``tools``."""
-        return list(NAMES)
+    def names(self) -> list[str]:
+        """The names of the tools offered, for the init event's ``tools``."""
+        return [definition.name for definition in self.offered()]
+
+    def outputs_data(self) -> dict[str, object] | None:
+        """The outputs set, each its last value as a recorded typed value, for the result
+        event's ``outputs``; None when none was set, so the result carries none."""
+        return self.outputs.data() or None
 
     def run(
         self,
@@ -350,9 +443,10 @@ class Tools:
         call_id, replaced = unicode_text_counted(call_id)
         numbering.lost(f"the id of a {name!r} tool call", replaced)
         try:
-            if name not in _TOOLS:
+            offered = self.names()
+            if name not in offered:
                 raise _CallError(
-                    f"There's no tool named {name!r}. The tools are {', '.join(NAMES)}."
+                    f"There's no tool named {name!r}. The tools are {', '.join(offered)}."
                 )
             data = _check_input(name, _TOOLS[name][1], arguments)
             # Input sent as JSON text holds an escaped lone surrogate only once it's parsed: make
@@ -360,7 +454,7 @@ class Tools:
             data, escaped = unicode_text_counted(data)
             numbering.lost(f"the input of a {name!r} tool call", escaped)
             output, is_error = self._run[name](data), False
-        except _CallError as error:
+        except (_CallError, agent_steps.StepToolError) as error:
             output, is_error = error.output, True
         except PathRefusedError as error:
             output, is_error = error.problem, True
@@ -686,3 +780,6 @@ class Tools:
         except OSError as error:
             raise self._failed("Move", source, error) from error
         return f"Moved {source.relative} to {destination.relative}."
+
+    def _steps(self, data: dict[str, Any]) -> str:
+        return agent_steps.steps(self.workspace, self.limits, data)

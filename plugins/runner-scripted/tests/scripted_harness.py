@@ -42,6 +42,7 @@ def _registry() -> Registry[Any]:
         *sorted((SCHEMAS / "error").glob("*.schema.json")),
         SCHEMAS / "effects.schema.json",
         SCHEMAS / "runtime.schema.json",
+        SCHEMAS / "value.schema.json",
         *sorted((SCHEMAS / "runner").glob("*.schema.json")),
         *sorted(RUNNER_SCHEMAS.glob("*.schema.json")),
     ]
@@ -183,11 +184,13 @@ class Session:
         effects: dict[str, list[str]] | None = None,
         runtime: dict[str, Any] | None = None,
         on_context_full: str = "fail",
+        capabilities: list[str] | None = None,
+        outputs: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Initialize, then send run/start with ``options`` (and ``character``, when given).
-        ``valid=False`` marks options the runner must refuse, which the runner's options schema
-        must refuse as well."""
-        self.initialize()
+        """Initialize offering ``capabilities``, then send run/start with ``options`` (and
+        ``character``, and ``outputs`` with a zone, when given). ``valid=False`` marks options the
+        runner must refuse, which the runner's options schema must refuse as well."""
+        self.initialize(capabilities)
         if not valid:
             self.refused.add(self._next_id)
         params: dict[str, Any] = {
@@ -204,6 +207,9 @@ class Session:
             params["character"] = character
         if runtime is not None:
             params["runtime"] = runtime
+        if outputs is not None:
+            params["outputs"] = outputs
+            params["zone"] = "Australia/Sydney"
         return self.request("run/start", params)
 
     def play(
@@ -215,6 +221,8 @@ class Session:
         effects: dict[str, list[str]] | None = None,
         runtime: dict[str, Any] | None = None,
         on_context_full: str = "fail",
+        capabilities: list[str] | None = None,
+        outputs: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         return self.start(
             {"script": script},
@@ -223,6 +231,8 @@ class Session:
             effects=effects,
             runtime=runtime,
             on_context_full=on_context_full,
+            capabilities=capabilities,
+            outputs=outputs,
         )
 
     def notifications(self, count: int) -> list[dict[str, Any]]:

@@ -12,13 +12,17 @@ view, so two runners can't disagree about what a pattern means on a platform.
     rules = MyEngineRules().translate(declaration)
 """
 
-from dataclasses import dataclass
+import zoneinfo
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path, PurePath, PureWindowsPath
 from typing import Literal, Protocol, TypeVar
 
 from troupe_plugin_sdk.effects import EFFECTS, Effect, Effects, PatternError
 from troupe_plugin_sdk.messages import ProtocolError
+from troupe_plugin_sdk.outputs import Output, read_outputs
 from troupe_plugin_sdk.runner import RunStartParams
+from troupe_plugin_sdk.values import Refused
 
 Mode = Literal["checked", "translated"]
 """How a runner applies the declaration, as its ``init`` event reports it."""
@@ -49,6 +53,12 @@ class Declaration:
     effects: Effects
     workspace: PurePath
     scratch: PurePath | None = None
+    outputs: Mapping[str, Output] = field(default_factory=dict)
+    """The actor's declared outputs, by name: what ``Output`` sets (spec: step-tools). Empty when
+    run/start carried none."""
+    zone: str | None = None
+    """The recording machine's zone, an IANA name, which ``Output`` reads a value in: set exactly
+    when ``outputs`` isn't empty."""
 
     @classmethod
     def from_run_start(cls, params: RunStartParams) -> Declaration:
@@ -63,7 +73,20 @@ class Declaration:
             )
         except PatternError as error:
             raise ProtocolError(f"run/start effects: {error}") from error
-        return cls(effects, Path(params.workspace), Path(params.scratch))
+        try:
+            outputs = read_outputs(params.outputs or {}, field="outputs")
+        except Refused as error:
+            raise ProtocolError(f"run/start {error.field}: {error.problem}") from error
+        if params.zone is not None:
+            # Output reads values in it, so a zone this machine can't load is refused here,
+            # before the run starts, not at the agent's first call.
+            try:
+                zoneinfo.ZoneInfo(params.zone)
+            except (zoneinfo.ZoneInfoNotFoundError, ValueError) as error:
+                raise ProtocolError(
+                    f"run/start zone: {params.zone!r} isn't a zone this machine's zone database has"
+                ) from error
+        return cls(effects, Path(params.workspace), Path(params.scratch), outputs, params.zone)
 
     def absolute(self, effect: Effect) -> tuple[str, ...]:
         """Each ``effect`` pattern rooted at the workspace, in ``posix_absolute`` form."""
