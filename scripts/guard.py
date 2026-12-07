@@ -98,7 +98,12 @@ refs/heads/dependabot/**/* was shown to reserve. A name of another shape, such a
 isn't trusted even under the prefix: GitHub wasn't shown to reserve it (dependabot-exemption
 task 1.3)."""
 DEPENDABOT_REPOSITORIES = frozenset(
-    {"troupe-run/troupe", "troupe-run/website", "troupe-run/infrastructure"}
+    {
+        "troupe-run/troupe",
+        "troupe-run/website",
+        "troupe-run/infrastructure",
+        "troupe-run/claude-plugins",
+    }
 )
 """Where a ruleset lets only Dependabot create or update dependabot/ branches
 (tofu/dependabot.tf). There, as for release-please's, the name is proof of who wrote the branch;
