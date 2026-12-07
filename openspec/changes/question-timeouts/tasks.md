@@ -32,11 +32,11 @@
   `asked` and read by `read`. A limit that takes a recommendation the question doesn't have raises.
   - Tests: a round trip through `to_data` and `read`, with and without a limit, validated against the schema; the
     raise.
-- [x] 2.2 `_ToolStepPlan.theatre_to` becomes the `questions` settings record (the theatre's three, plus the step's
-  two), and `ToolContext` carries it (D4). `ask.start` resolves the limit and computes `until` from `now` and the
-  machine's zone, asked for only when there's a limit.
+- [x] 2.2 `_ToolStepPlan` keeps `theatre_to` and gains `limits`, the step's two settings and the theatre's two, and
+  `ToolContext` carries it (D4). `ask.start` resolves the limit and computes `until` from `now` and the machine's
+  zone, which it already reads for every question's recommendation (#651).
   - Tests: "A limit recorded" (2d from 09:00 Sydney gives `2026-12-07T09:00:00+11:00`), the theatre's limit edited
-    while a flow runs (config at the performance's start), and a question with no limit asking no zone.
+    while a flow runs (config at the performance's start), and a question with no limit recording none.
 
 ## 3. Resume on a question, by its limit
 

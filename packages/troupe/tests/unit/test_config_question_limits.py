@@ -62,6 +62,7 @@ def test_a_steps_timeout_that_isnt_a_duration_is_refused_naming_the_form_and_nev
     assert "a duration such as 90s, 10m, 1h30m or 2d" in found.rule
     assert "or never for no limit" in found.rule
     assert f" {timeout}" not in found.rule.split(": it takes")[0]
+    assert timeout not in found.fix.replace("90s", "")
 
 
 def test_a_steps_on_timeout_it_doesnt_take_is_refused_naming_both() -> None:
@@ -70,12 +71,16 @@ def test_a_steps_on_timeout_it_doesnt_take_is_refused_naming_both() -> None:
     assert "ignore" not in found.rule
 
 
+THEATRE_FORM = "a duration such as 90s, 10m, 1h30m or 2d, longer than zero"
+
+
 @pytest.mark.parametrize(
     ("timeout", "problem"),
     [
         ("soon", "it isn't a duration"),
         ("0s", "it isn't longer than zero"),
         ("never", "it can't be never"),
+        ("10 miles", "it isn't a duration"),
     ],
 )
 def test_a_theatre_timeout_that_isnt_a_duration_is_refused_naming_its_path(
@@ -85,6 +90,10 @@ def test_a_theatre_timeout_that_isnt_a_duration_is_refused_naming_its_path(
     assert found.path == ("theatre", "questions", "timeout")
     assert found.rule.startswith(problem)
     assert "or unset it for no limit" in found.fix
+    if timeout != "never":  # never is a keyword the rule names, not a value it repeats
+        # The form's own examples (90s contains 0s) aside, neither message repeats the value.
+        for said in (found.rule, found.fix):
+            assert timeout not in said.replace(THEATRE_FORM, "")
 
 
 def test_a_theatre_on_timeout_it_doesnt_take_is_refused_naming_both() -> None:

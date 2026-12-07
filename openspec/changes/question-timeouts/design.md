@@ -71,8 +71,8 @@ def resolve(step_timeout, step_on_timeout, theatre_timeout, theatre_on_timeout) 
 A question with no limit records no `limit`. Its `onTimeout` is irrelevant and isn't recorded.
 
 `Limit` is `Settings` plus `until`, the deadline as an aware instant (when it was asked plus `timeout`), with the
-asking machine's offset as a time cue's `until` has it. The asking machine's zone is asked for only when there is a
-limit, as `wait-until` asks for it only when it reads one.
+asking machine's offset as a time cue's `until` has it. The deadline uses the asking machine's zone, which `ask` already
+asks for on every question to read its recommendation (#651), so a limit adds no new ask for it.
 
 ### D3. The cross-check: a limit that takes a recommendation needs one
 
