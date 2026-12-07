@@ -131,6 +131,19 @@ before it SHALL wait for `troupe accept` or `troupe discard`, as after any faile
 - **THEN** the ask run records the notice `question.timed-out` and ends `failed`, the performance ends `failed`,
   writer's changes are unsettled, and resume exits 1
 
+### Requirement: A recommendation that no longer fits after the deadline fails the step
+After the deadline of a question whose limit takes the recommendation, `troupe resume` SHALL first check the
+recommendation against the answer type with the resuming machine's clock and zone, as `troupe answer --recommended`
+does. One that no longer fits, such as a date a `today` bound has passed, SHALL NOT be recorded: resume SHALL fail the
+step as a limit that fails does, its `question.timed-out` notice saying the recommendation no longer fits. Only this
+check asks for the zone.
+
+#### Scenario: A date recommendation that has passed
+- **WHEN** a question whose answer is a date from today, recommending 2026-12-06, with `onTimeout: recommendation`,
+  passed its deadline, and ada runs `troupe resume <performance>` on 2026-12-08
+- **THEN** no answer is recorded, a `question.timed-out` notice says the recommendation no longer fits, the step and
+  the performance fail, and the work waits for `troupe accept` or `troupe discard`
+
 ### Requirement: An answer given after the deadline still wins
 `troupe answer` SHALL be decided as it is without a limit, before and after the deadline, until the question is
 answered or resumed.
