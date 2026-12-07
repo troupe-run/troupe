@@ -268,7 +268,8 @@ def read_config(root: Path) -> Config:
     except FileNotFoundError:
         raise GateError(
             f"{CONFIG_NAME} is missing at {root}. Fix: add it, declaring [complexity] and "
-            "[audit], and [coverage] if the repository measures it (docs/development-workflow.md)."
+            '[audit], and [coverage] if the repository measures it ("The merge gates" in '
+            "docs/pull-requests.md)."
         ) from None
     return parse_config(text)
 
