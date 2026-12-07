@@ -50,7 +50,7 @@ dev = [
     "ruff>=0.17.6",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
-    "hypothesis>=6.170.17",
+    "hypothesis>=6.170.28",
     "import-linter>=2.17",
     "types-jsonschema>=4.26",
     # Generates troupe.core.config.models from the config schemas (scripts/generate_models.py).
