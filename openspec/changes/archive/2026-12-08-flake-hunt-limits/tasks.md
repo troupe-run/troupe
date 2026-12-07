@@ -16,10 +16,12 @@
 - [x] 2.1 Both links resolve: the CLAUDE.md heading exists, and infrastructure's `docs/pull-requests.md` on main has
   "## Working on a pull request" with the full-check slot in it.
 - [x] 2.2 The limits appear once in `contributing/flake-hunt.md` (no other place restates them).
-- [ ] 2.3 `uv run scripts/check.py` passes (with the full-check slot).
+- [x] 2.3 `uv run scripts/check.py` passes (with the full-check slot): the commit's guard hook ran it at the scope
+  this change touches (`--scope docs`), all gates passed in 92s.
 
 ## Workflow follow-up
 
 - Archive the change on the branch once CI passes.
-- After the merge: comment on #710 with the PR and the archived change; close troupe-run/infrastructure#517 naming
-  troupe-run/infrastructure#534 and this PR, if #534 has merged.
+- After the merge: check #710 closed and its card says Done, and comment on it with the PR and the archived change.
+  troupe-run/infrastructure#517 closes with troupe-run/infrastructure#534, not here (#710's done-when, updated
+  2026-12-08).
