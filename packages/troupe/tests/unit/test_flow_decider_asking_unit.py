@@ -385,10 +385,6 @@ def resuming(at: datetime) -> Resume:
     return Resume(perf(), at, recording=lambda: values.Recording(at, SYDNEY))
 
 
-def _no_zone() -> values.Recording:
-    raise AssertionError("asked for the zone")
-
-
 @pytest.mark.parametrize("on_timeout", ["recommendation", "fail"])
 @pytest.mark.parametrize("now", [False, True])
 def test_resume_a_second_before_the_deadline_is_refused_naming_it(
@@ -501,11 +497,23 @@ def test_a_recommendation_that_still_fits_is_taken() -> None:
 
 
 @pytest.mark.parametrize(
-    ("on_timeout", "at"), [("fail", UNTIL), ("recommendation", UNTIL - timedelta(seconds=1))]
+    ("on_timeout", "at", "asks"),
+    [
+        ("fail", UNTIL, 0),
+        ("recommendation", UNTIL - timedelta(seconds=1), 0),
+        ("recommendation", UNTIL, 1),
+    ],
 )
 def test_resume_asks_for_the_zone_only_to_check_a_recommendation_it_takes(
-    on_timeout: str, at: datetime
+    on_timeout: str, at: datetime, asks: int
 ) -> None:
     folded, _ = limited(on_timeout)
-    # Failing the step, or refusing before the deadline, never asks; only taking one does.
-    flow.decide(folded, Resume(perf(), at, recording=_no_zone))
+    asked: list[datetime] = []
+
+    def recording() -> values.Recording:
+        asked.append(at)
+        return values.Recording(at, SYDNEY)
+
+    # Failing the step, or refusing before the deadline, never asks; taking one asks once.
+    flow.decide(folded, Resume(perf(), at, recording=recording))
+    assert len(asked) == asks
