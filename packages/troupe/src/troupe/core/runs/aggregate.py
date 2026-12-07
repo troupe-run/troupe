@@ -68,6 +68,7 @@ from eventsourcing.domain import Aggregate, event
 
 from troupe.core import gates
 from troupe.core.errors import TroupeError
+from troupe.core.notices import QUESTION_TIMED_OUT
 
 
 def _out_of_sequence(run_id: str, problem: str, **details: object) -> TroupeError:
@@ -112,6 +113,9 @@ class Run(Aggregate):
         """The kind of cue a pause waits for: ``time`` or ``answer``; None before a pause."""
         self.resumed = False
         self.answered = False
+        self.timed_out = False
+        """Its question's deadline passed and its limit failed the step: a ``question.timed-out``
+        notice came after its pause on an answer (question-timeouts design D8)."""
         self.at_end = False
         """The changes were approved to be kept at the flow's end (pause-and-resume D13)."""
         self.step = step
@@ -180,7 +184,8 @@ class Run(Aggregate):
 
     @event("Noticed")
     def _noticed(self, notice: dict[str, Any]) -> None:
-        pass
+        if notice.get("code") == QUESTION_TIMED_OUT and self.waiting_for == "answer":
+            self.timed_out = True
 
     def end(
         self,
@@ -207,7 +212,10 @@ class Run(Aggregate):
         if self.ended:
             raise _out_of_sequence(self.run_id, "the run's end is already recorded.")
         cancelled = outcome.get("outcome") == "cancelled"
-        if self.paused and not (self.resumed or self.answered) and not cancelled:
+        # A question whose limit failed the step ends failed, with no answer (question-timeouts
+        # D8): only after its timed-out notice.
+        timed_out = self.timed_out and not self.answered and outcome.get("outcome") == "failed"
+        if self.paused and not (self.resumed or self.answered) and not (cancelled or timed_out):
             raise _out_of_sequence(
                 self.run_id, "it ended while still paused, with no resume or answer."
             )
@@ -257,9 +265,10 @@ class Run(Aggregate):
         """Record that the question the run paused on was answered with ``answer`` (a typed value's
         data), in ``role``. Once, only after a pause on an answer cue and before the end
         (questions D6)."""
-        if self.waiting_for != "answer" or self.answered or self.ended:
+        if self.waiting_for != "answer" or self.answered or self.timed_out or self.ended:
             raise _out_of_sequence(
-                self.run_id, "an answer came with no question asked, twice or late."
+                self.run_id,
+                "an answer came with no question asked, twice, after it timed out, or late.",
             )
         self._answered(answer=answer, role=role, recommended=recommended)
 

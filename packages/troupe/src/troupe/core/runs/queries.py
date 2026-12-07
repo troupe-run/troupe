@@ -733,7 +733,7 @@ def _status(request: m.StatusRequest, session: Session, backends: Backends) -> m
         # lists open questions first").
         from troupe.core.runs.questions import open_questions
 
-        questions = open_questions(store, runs, session.theatre)
+        questions = open_questions(store, runs, session.theatre, session.clock())
     names = _names(store)
     summaries = [_summary(view, session.theatre, notices, names) for view in chosen]
     performances = _performances_of(store, chosen, runs, session.theatre)

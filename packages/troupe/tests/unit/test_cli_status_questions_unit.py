@@ -1,10 +1,13 @@
 """Status, ``status <run>`` and logs showing questions, through the CLI against a stand-in core:
 open questions listed first, before open cues and runs, a waiting performance's line naming who
 it waits for, and an ask run's question then its answer (spec: questions, "Status lists open
-questions first", "Logs show the question and its answer"; questions design D13)."""
+questions first", "Logs show the question and its answer", "Status shows an open question's
+limit", "Logs show a question that timed out"; questions design D13; question-timeouts D9)."""
 
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -199,3 +202,57 @@ def test_logs_of_an_answered_question_show_it_then_the_answer(core: StandIn) -> 
     out = core.run("logs", ASK_RUN_ID[:8]).out
     asked = out.index(f'  asked director: "{HEADLINE}" at {AT}')
     assert out[asked + 1].startswith("  answered yes by ada@example.com, as director, at ")
+
+
+# Requirement: Status shows an open question's limit (question-timeouts design D9)
+
+SYDNEY_10 = datetime(2026, 12, 7, 10, 0, tzinfo=ZoneInfo("Australia/Sydney"))
+DEADLINE = "2026-12-07T09:00:00+11:00"
+
+
+def _limited(on_timeout: str, *, overdue: bool) -> dict[str, Any]:
+    return {**OPEN_QUESTION, "until": DEADLINE, "onTimeout": on_timeout, "overdue": overdue}
+
+
+def test_an_overdue_question_ends_its_line_with_what_resume_does() -> None:
+    line = render_question(_limited("recommendation", overdue=True), SYDNEY_10)
+    assert line.endswith(" (overdue since 09:00: resume takes the recommendation)")
+    assert line.startswith(f'{ASKING[:8]}  review  step 1/2 asks director: "{HEADLINE}" (')
+
+
+def test_a_question_before_its_deadline_ends_its_line_with_until_and_then() -> None:
+    at_8 = SYDNEY_10 - timedelta(hours=2)
+    line = render_question(_limited("recommendation", overdue=False), at_8)
+    assert line.endswith(" (until 09:00, then takes the recommendation)")
+    assert render_question(_limited("fail", overdue=False), at_8).endswith(
+        " (until 09:00, then fails the step)"
+    )
+
+
+def test_a_deadline_on_another_day_is_shown_with_its_date() -> None:
+    line = render_question(_limited("fail", overdue=True), SYDNEY_10 + timedelta(days=1))
+    assert line.endswith(" (overdue since 2026-12-07 09:00: resume fails the step)")
+
+
+def test_status_prints_the_limit_on_the_questions_line(core: StandIn) -> None:
+    core.reply("status", _status([_limited("fail", overdue=True)]))
+    [first, *_] = core.run("status").out
+    assert first.endswith(": resume fails the step)")
+    assert "(overdue since " in first
+
+
+# Requirement: Logs show a question that timed out
+
+
+def test_troupes_answer_is_shown_with_its_reason_and_the_recommendation() -> None:
+    troupe = {
+        **ANSWERED,
+        "by": {"kind": "system", "id": "core@studio"},
+        "recommended": True,
+        "reason": "no answer by 2026-12-07 09:00+11:00; took the recommendation",
+    }
+    answered = {**ASK_RUN, "pause": {**ASK_RUN["pause"], "answered": troupe}}
+    assert render_pause(answered)[1] == (
+        f"  answered yes by core@studio, as director, the recommendation, at {ANSWERED_AT}: "
+        "no answer by 2026-12-07 09:00+11:00; took the recommendation"
+    )

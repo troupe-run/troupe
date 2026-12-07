@@ -8,12 +8,13 @@ design D5). Later kinds (an outside event) add their own classes here.
 
 import zoneinfo
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
 from troupe.core.notices import Notice
 from troupe.core.questions import record
+from troupe.core.questions.limits import Layers
 from troupe.core.tools import Recorded
 from troupe_plugin_sdk import values
 
@@ -107,6 +108,9 @@ class ToolContext:
     machine: Callable[[], zoneinfo.ZoneInfo]
     theatre_to: str | None
     performance: str
+    limits: Layers = field(default_factory=Layers)
+    """The step's and the theatre's time-limit settings, which an ask resolves when it starts
+    (question-timeouts design D4)."""
 
     @property
     def recording(self) -> values.Recording:

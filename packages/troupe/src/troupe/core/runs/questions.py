@@ -9,6 +9,7 @@ shows it wherever its events are, since reading it changes nothing.
 """
 
 import asyncio
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ from troupe.core.client import messages as m
 from troupe.core.client.dispatch import Send
 from troupe.core.client.session import Session
 from troupe.core.events import EventStore
+from troupe.core.questions.limits import Limit
 from troupe.core.runs import flow_asking
 from troupe.core.runs.backends import Backends
 from troupe.core.runs.flow import step_of
@@ -68,11 +70,17 @@ def _cue(view: RunView) -> dict[str, Any]:
     return dict((view.pause or {}).get("cue") or {})
 
 
+def _limit(question: dict[str, Any]) -> dict[str, Any] | None:
+    limit = question.get("limit")
+    return dict(limit) if isinstance(limit, dict) else None
+
+
 def open_questions(
-    store: EventStore, runs: dict[str, RunView], theatre: Path
+    store: EventStore, runs: dict[str, RunView], theatre: Path, now: datetime
 ) -> list[m.OpenQuestion]:
     """Every open question that can be answered here, newest first: each open performance whose
-    latest step's run waits on an answer, in its home."""
+    latest step's run waits on an answer, in its home, with its limit as of ``now`` when it has
+    one (question-timeouts design D9)."""
     found: list[m.OpenQuestion] = []
     for performance, view in read_performances(store).items():
         if view.outcome is not None:
@@ -87,6 +95,7 @@ def open_questions(
         if not home_here(mine, theatre):
             continue
         question = cue["question"]
+        limit = _limit(question)
         found.append(
             m.OpenQuestion(
                 performance=performance,
@@ -97,6 +106,9 @@ def open_questions(
                 to=question["to"],
                 headline=question["headline"],
                 asked_at=str((latest.pause or {})["pausedAt"]),
+                until=limit["until"] if limit else None,
+                on_timeout=limit["onTimeout"] if limit else None,
+                overdue=Limit.read(limit).overdue(now) if limit else None,
             )
         )
     return sorted(found, key=lambda open_: open_.asked_at, reverse=True)

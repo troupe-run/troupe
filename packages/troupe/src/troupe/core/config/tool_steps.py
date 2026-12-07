@@ -79,6 +79,36 @@ def without_questions(flow: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+_LIMIT_FIELDS = ("with.timeout", "with.onTimeout")
+_LIMIT_HINT = (
+    " (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)"
+)
+"""A time limit written inside the question: the question doesn't take it, as an agent's call
+can't set it, and the refusal says where it goes (question-timeouts design D1)."""
+
+
+def limit_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any]) -> list[Problem]:
+    """An ask step's ``timeout`` that isn't a duration longer than zero or ``never`` (spec:
+    questions, "A question's time limit is set only in config"). ``onTimeout``'s enum is the
+    schema's. Named by the step and what's valid, never repeated."""
+    from troupe.core.questions import limits
+
+    if "timeout" not in step:
+        return []
+    try:
+        limits.seconds(step["timeout"], never=True)
+    except limits.Malformed as malformed:
+        return [
+            Problem(
+                at,
+                f"step {index} (ask)'s timeout {malformed.problem}: it takes {malformed.valid}",
+                f"Set step {index}'s timeout to {malformed.valid}, or take it off for the "
+                "theatre's limit.",
+            )
+        ]
+    return []
+
+
 def _named(tool: object) -> str:
     """`` (wait)`` for a tool named as names are; nothing for a value that isn't one."""
     return f" ({tool})" if isinstance(tool, str) and TOOL_NAME.match(tool) else ""
@@ -113,10 +143,11 @@ def tool_step_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any])
     recording = running.recording(name, given, utc_now(), lambda: zoneinfo.ZoneInfo("UTC"))
     whole = tools.checker(name)
     if whole is not None:
-        return [
+        return limit_problems(at, index, step) + [
             Problem(
                 at,
-                f"{where}'s {found.field} {found.problem}: it takes {found.valid}",
+                f"{where}'s {found.field} {found.problem}: it takes {found.valid}"
+                f"{_LIMIT_HINT if found.field in _LIMIT_FIELDS else ''}",
                 f"Set step {index}'s {found.field} to {found.valid}.",
             )
             for found in whole(given, recording)

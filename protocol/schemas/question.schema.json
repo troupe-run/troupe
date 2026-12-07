@@ -53,7 +53,7 @@
     },
     "recorded": {
       "title": "A question as recorded",
-      "description": "A question once asked: its role resolved, with where that came from, each troupe reference resolved to the asking performance, and its recommendation as a typed value checked against the answer type when it was asked.",
+      "description": "A question once asked: its role resolved, with where that came from, each troupe reference resolved to the asking performance, its recommendation as a typed value checked against the answer type when it was asked, and its time limit, resolved when it was asked.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -118,6 +118,61 @@
         "toSource": {
           "title": "Role's source",
           "description": "Where the role came from: the step's with.to, the theatre's questions.to, or the built-in default.",
+          "enum": [
+            "step",
+            "theatre",
+            "default"
+          ]
+        },
+        "limit": {
+          "description": "Its time limit, as resolved when it was asked. Absent: it has no limit, and waits until it's answered or its performance is discarded.",
+          "$ref": "#/$defs/limit"
+        }
+      }
+    },
+    "limit": {
+      "title": "Time limit",
+      "description": "How long the question waits for an answer, resolved through config's layers when it was asked: after its deadline, troupe resume does what onTimeout says. Absent: it has no limit, and waits until it's answered or its performance is discarded.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timeout",
+        "timeoutSource",
+        "until",
+        "onTimeout",
+        "onTimeoutSource"
+      ],
+      "properties": {
+        "timeout": {
+          "title": "Timeout",
+          "description": "How long it waits, in whole seconds.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "timeoutSource": {
+          "title": "Timeout's source",
+          "description": "Where the timeout came from: the step's timeout, or the theatre's questions.timeout.",
+          "enum": [
+            "step",
+            "theatre"
+          ]
+        },
+        "until": {
+          "title": "Deadline",
+          "description": "The instant it was asked plus its timeout, with seconds and the asking machine's offset.",
+          "$ref": "value.schema.json#/$defs/valueDatetime/properties/value"
+        },
+        "onTimeout": {
+          "title": "On timeout",
+          "description": "What troupe resume does after the deadline: recommendation takes the recommendation as the answer, which the question then has; fail fails the step.",
+          "enum": [
+            "recommendation",
+            "fail"
+          ]
+        },
+        "onTimeoutSource": {
+          "title": "On timeout's source",
+          "description": "Where onTimeout came from: the step's onTimeout, the theatre's questions.onTimeout, or the built-in default, fail.",
           "enum": [
             "step",
             "theatre",

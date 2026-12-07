@@ -13,8 +13,9 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, TextIO
 
-from troupe.cli.render import when_text
+from troupe.cli.render import ON_TIMEOUT_SAID, when_text
 from troupe.core.exit_codes import ExitCode
+from troupe.core.value_text import duration_text
 
 SOURCES = {
     "step": "the step's with.to",
@@ -122,11 +123,26 @@ def question_lines(result: Mapping[str, Any], now: datetime | None = None) -> li
         f"For: {question['to']} ({SOURCES[question['toSource']]})",
         f"Asked by: {performed['kind']} {performed['name']}, step {result['step']}/"
         f"{result['steps']}, at {when_text(str(result['askedAt']), now)}",
+    ]
+    if "limit" in question:
+        lines.append(_limit_line(question["limit"], now))
+    lines += [
         "",
         "Answer it:",
     ]
     lines += [f"  {command}" for command in answer_commands(short, question)]
     return lines
+
+
+def _limit_line(limit: Mapping[str, Any], now: datetime | None) -> str:
+    """A question's time limit as ``troupe question`` shows it: ``Time limit: 2d, until 09:00;
+    then resume takes the recommendation``, or ``Overdue since 09:00: resume fails the step``
+    once the deadline has passed (spec: questions, "Troupe question shows the limit")."""
+    until = str(limit["until"])
+    when, action = when_text(until, now), ON_TIMEOUT_SAID[str(limit["onTimeout"])]
+    if datetime.fromisoformat(until) <= (now or datetime.now().astimezone()):
+        return f"Overdue since {when}: resume {action}"
+    return f"Time limit: {duration_text(int(limit['timeout']))}, until {when}; then resume {action}"
 
 
 def _item(item: Mapping[str, Any]) -> str:

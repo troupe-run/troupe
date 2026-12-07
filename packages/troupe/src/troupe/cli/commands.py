@@ -38,7 +38,7 @@ from troupe.core.client.messages import SPLIT, lines_said, split_fix, split_said
 from troupe.core.client.session import CancelSignal, Session
 from troupe.core.errors import TroupeError
 from troupe.core.exit_codes import ExitCode
-from troupe.core.notices import Notice
+from troupe.core.notices import QUESTION_TIMED_OUT, Notice
 from troupe.core.theatre import find_theatre
 from troupe.platform.interrupts import on_interrupt
 
@@ -766,9 +766,15 @@ def run_resume(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
     if arguments.now:
         params["now"] = True
     steps = {"total": 1}
-    result = _call(
-        "resume", params, _session(), _perform_updates(stderr, steps), _on_cancel(stderr)
-    )
+    codes: list[str] = []
+    shown = _perform_updates(stderr, steps)
+
+    def on_update(update: dict[str, Any]) -> None:
+        if update["kind"] == "notice":
+            codes.append(str(update["notice"]["code"]))
+        shown(update)
+
+    result = _call("resume", params, _session(), on_update, _on_cancel(stderr))
     carried = result["carriedOn"]
     run = carried.get("run") or {}
     if not result["rehearsed"] and run.get("runId") == result["run"] and run["state"] == "waiting":
@@ -778,6 +784,15 @@ def run_resume(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
             file=stderr,
         )
         return ExitCode.CANCELLED
+    if result["rehearsed"] and QUESTION_TIMED_OUT in codes:
+        # Its question's limit would fail the step: the notice above says so (question-timeouts
+        # D7).
+        print(
+            f"resuming run {result['run']} would fail its step and its performance; the notice "
+            "above says why.",
+            file=stdout,
+        )
+        return ExitCode.WOULD_CHANGE
     if result["rehearsed"]:
         print(f"resuming run {result['run']} would carry its performance on:", file=stdout)
         if "rehearsal" not in carried:

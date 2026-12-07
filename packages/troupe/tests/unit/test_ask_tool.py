@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from troupe.core import schemas, tools
+from troupe.core.questions import limits
 from troupe.core.tools import ask, cues, running
 from troupe_plugin_sdk import values
 
@@ -87,3 +88,44 @@ def test_a_recommendation_that_no_longer_fits_fails_with_a_notice_naming_field_a
 def test_an_ask_whose_inputs_arent_shaped_is_a_fault() -> None:
     with pytest.raises(TypeError, match="shaped"):
         ask.question_of({"headline": values.TextValue("Ship it?")})
+
+
+# question-timeouts: the limit, resolved when it's asked (design D4, D5)
+
+SYDNEY = zoneinfo.ZoneInfo("Australia/Sydney")
+
+
+def _asked_with(layers: limits.Layers, zone: zoneinfo.ZoneInfo = SYDNEY) -> dict[str, Any]:
+    at = datetime(2026, 12, 4, 22, 0, 0, 123456, tzinfo=UTC)  # 09:00 on 5 Dec in Sydney
+    inputs = tools.inputs("ask", SHIP, at, lambda: zone)
+    started = running.start(
+        "ask", inputs, cues.ToolContext(at, lambda: zone, None, PERFORMANCE, layers)
+    )
+    assert isinstance(started, cues.Pause)
+    assert isinstance(started.cue, cues.AnswerCue)
+    return started.cue.question.to_data()
+
+
+def test_a_limit_two_days_from_nine_in_sydney_is_recorded_with_its_sources() -> None:
+    asked = _asked_with(limits.Layers(limits.Layer("2d")))
+    assert asked["limit"] == {
+        "timeout": 172800,
+        "timeoutSource": "step",
+        "until": "2026-12-07T09:00:00+11:00",
+        "onTimeout": "fail",
+        "onTimeoutSource": "default",
+    }
+
+
+def test_the_theatres_limit_is_recorded_from_the_theatre() -> None:
+    asked = _asked_with(limits.Layers(theatre=limits.Layer("1h", "fail")))
+    assert asked["limit"]["timeoutSource"] == "theatre"
+    assert asked["limit"]["onTimeoutSource"] == "theatre"
+
+
+def test_a_question_with_no_limit_records_none() -> None:
+    assert "limit" not in _asked_with(limits.Layers())
+
+
+def test_a_step_that_opts_out_records_no_limit() -> None:
+    assert "limit" not in _asked_with(limits.Layers(limits.Layer("never"), limits.Layer("1h")))

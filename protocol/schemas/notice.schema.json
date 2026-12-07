@@ -1127,6 +1127,29 @@
           }
         }
       }
+    },
+    {
+      "required": [
+        "details"
+      ],
+      "properties": {
+        "code": {
+          "const": "question.timed-out"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "until"
+          ],
+          "properties": {
+            "until": {
+              "description": "The question's deadline, which passed unanswered: its limit failed the step, or took a recommendation that no longer fit.",
+              "$ref": "value.schema.json#/$defs/valueDatetime/properties/value"
+            }
+          }
+        }
+      }
     }
   ],
   "$defs": {

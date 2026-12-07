@@ -166,8 +166,15 @@ def problems(
 
         named = actors if isinstance(actors, Mapping) else {}
         for name, flow in sorted(flows.items()):
-            found += flow_problems(name, flow, named, typed)
+            found += flow_problems(name, flow, named, typed, _theatre_of(config))
     return sorted(found, key=lambda problem: problem.path)
+
+
+def _theatre_of(config: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The theatre's settings in ``config``, or none: a flow's checks read its question defaults
+    (question-timeouts design D3)."""
+    theatre = config.get(THEATRE)
+    return theatre if isinstance(theatre, Mapping) else {}
 
 
 Shapes = Mapping[str, "runtimes.Resolved | None"]

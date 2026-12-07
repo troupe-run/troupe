@@ -25,7 +25,11 @@ from troupe.core.config_paths import shown
 
 
 def flow_problems(
-    name: str, flow: object, actors: Mapping[str, Any], typed: Typed = None
+    name: str,
+    flow: object,
+    actors: Mapping[str, Any],
+    typed: Typed = None,
+    theatre: Mapping[str, Any] | None = None,
 ) -> list[Problem]:
     """Every way the flow ``name`` breaks a rule (spec: flows, "A flow's steps must be
     performable", "Flows and actors share one namespace"). Each rule that spans an actor names it
@@ -83,6 +87,7 @@ def flow_problems(
     for index, step in enumerate(fields["steps"], start=1):
         if "tool" in step:
             found += tool_step_problems(at, index, step)
+            found += _recommendation_problems(at, index, step, theatre or {})
             continue
         actor = step["actor"]
         where = f"step {index} ({actor})"
@@ -116,6 +121,54 @@ def flow_problems(
     return sorted(found, key=lambda problem: problem.path)
 
 
+def _recommendation_problems(
+    at: tuple[str, ...], index: int, step: Mapping[str, Any], theatre: Mapping[str, Any]
+) -> list[Problem]:
+    """An ask step with no recommendation whose limit, resolved through the layers, takes the
+    recommendation (spec: questions, "A limit that takes a recommendation needs one";
+    question-timeouts design D3). It names the settings that made the limit, and in ``related``
+    the theatre's that took part, so a change to either side is refused, and a merge of the two
+    is a conflict. A malformed setting is refused by its own check, and isn't judged here."""
+    from troupe.core.questions import limits
+
+    if step.get("tool") != "ask":
+        return []
+    given = step.get("with")
+    if not isinstance(given, Mapping) or "recommendation" in given:
+        return []
+    questions = theatre.get("questions")
+    step_layer, theatre_layer = limits.Layer.of(step), limits.Layer.of(questions)
+    try:
+        resolved = limits.resolve(step_layer, theatre_layer)
+    except limits.Malformed:
+        return []
+    if resolved is None or resolved.on_timeout != "recommendation":
+        return []
+    theatre_path = (THEATRE, "questions")
+    made: list[str] = []
+    related: list[tuple[str, ...]] = []
+    for setting, source in (
+        ("timeout", resolved.timeout_source),
+        ("onTimeout", resolved.on_timeout_source),
+    ):
+        if source == "theatre":
+            path = (*theatre_path, setting)
+            made.append(shown(path))
+            related.append(path)
+        else:
+            made.append(f"the step's {setting}")
+    return [
+        Problem(
+            at,
+            f"step {index} (ask) has a time limit that takes the recommendation (from "
+            f"{' and '.join(made)}), but its question has no recommendation to take",
+            f"Give step {index} a recommendation in with, set its onTimeout to fail, or its "
+            "timeout to never.",
+            related=tuple(related),
+        )
+    ]
+
+
 def theatre_problems(theatre: Mapping[str, Any], typed: Typed = None) -> list[Problem]:
     """Every way the theatre's settings break its schema (spec: config, "The theatre holds
     theatre-wide settings"). A role a question can't be for is named by its path and what's valid,
@@ -144,6 +197,25 @@ def theatre_problems(theatre: Mapping[str, Any], typed: Typed = None) -> list[Pr
                 )
             )
             fields = {**fields, "questions": {k: v for k, v in questions.items() if k != "to"}}
+    questions = fields.get("questions")
+    if isinstance(questions, Mapping) and isinstance(questions.get("timeout"), str):
+        from troupe.core.questions import limits
+
+        try:
+            limits.seconds(questions["timeout"], never=False)
+        except limits.Malformed as malformed:
+            path = (*base, "questions", "timeout")
+            found.append(
+                Problem(
+                    path,
+                    f"it {malformed.problem}: it takes {malformed.valid}",
+                    f"Set {shown(path)} to {malformed.valid}, or unset it for no limit.",
+                )
+            )
+            fields = {
+                **fields,
+                "questions": {k: v for k, v in questions.items() if k != "timeout"},
+            }
     found += _schema_problems(
         base, fields, schemas.validator(THEATRE_SCHEMA), against="theatre", typed=typed
     )

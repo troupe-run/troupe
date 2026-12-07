@@ -936,6 +936,16 @@ class OpenQuestion(Message):
     to: Literal["director"] = json_field("to")
     headline: str = json_field("headline", min_length=1)
     asked_at: str = json_field("askedAt", pattern=TIME)
+    until: str | None = json_field("until", default=None, pattern=INSTANT)
+    """Its deadline, when it has a time limit (question-timeouts design D9)."""
+    on_timeout: Literal["recommendation", "fail"] | None = json_field("onTimeout", default=None)
+    overdue: bool | None = json_field("overdue", default=None)
+    """Whether the deadline had passed when status was asked."""
+
+    def _check(self, where: str) -> None:
+        given = [self.until is not None, self.on_timeout is not None, self.overdue is not None]
+        if any(given) and not all(given):
+            raise fail(where, "a question's until, onTimeout and overdue come together")
 
 
 @dataclass(frozen=True)

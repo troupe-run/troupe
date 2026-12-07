@@ -17,6 +17,7 @@ import functools
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from troupe.core.client import messages as m
 from troupe.core.client.dispatch import Send
@@ -29,9 +30,9 @@ from troupe.core.events.decider import (
     run_checks,
     run_effects,
 )
-from troupe.core.events.service import EventStore
+from troupe.core.events.service import Command, EventStore
 from troupe.core.identity import Identity
-from troupe.core.runs import flow
+from troupe.core.runs import flow, gate
 from troupe.core.runs.backends import Backends
 from troupe.core.runs.carry_on import _steps_so_far, remaining
 from troupe.core.runs.changes import landing, view_of
@@ -58,6 +59,7 @@ from troupe.core.runs.plan import Performed
 from troupe.core.runs.projections import RunView
 from troupe.core.runs.queries import claim_performance, landing_summary, summarise_performance
 from troupe.core.runs.rehearsals import rehearsed
+from troupe.core.tools.context import machine_recording
 
 
 async def resume(
@@ -66,7 +68,12 @@ async def resume(
     """Carry on the paused performance ``request.run`` names, once its cue is due, or now."""
 
     def command(ref: Ref, _: Identity | None) -> flow.Command:
-        return flow.Resume(ref, at=session.clock(), now=bool(request.now))
+        return flow.Resume(
+            ref,
+            at=session.clock(),
+            now=bool(request.now),
+            recording=lambda: machine_recording(session),
+        )
 
     done = await carry_on_paused(
         Paused(request.run, "resume", command, request.reason, bool(request.rehearse)),
@@ -127,9 +134,13 @@ async def carry_on_paused(
     name, rest, direction = left.name, left.steps, left.direction
     base = await _base_of(prepared, state, rest)
     if given.rehearse:
-        command = prepared.store.command(via="cli", actor=prepared.person, reason=given.reason)
-        recordable(prepared.store, decided.emits, command.in_performance(state.performance))
-        if not rest:
+        recordable(prepared.store, decided.emits, _commands(prepared, state, decided, given.reason))
+        if decided.result.get("failed"):
+            # The question's limit fails the step: its notice says so, unrecorded, and nothing
+            # after it would run (question-timeouts D7).
+            _send_notice(prepared, decided.result["notice"])
+            carried = await _nothing_after(prepared, paused, state.performance)
+        elif not rest:
             carried = await _nothing_after(prepared, paused, state.performance)
         else:
             carried = m.PerformResult(
@@ -160,7 +171,12 @@ async def carry_on_paused(
             )
         await asyncio.to_thread(_record, prepared, fresh, again, given.reason)
         carried_on = await asyncio.to_thread(view_of, prepared.store, paused.run_id)
-        if not rest:
+        if again.result.get("failed"):
+            # Its limit failed the step and the performance: nothing more runs, and the work
+            # so far waits for accept or discard, as after any failed step (question-timeouts D7).
+            _send_notice(prepared, again.result["notice"])
+            summary = carried_on.summary("ended")
+        elif not rest:
             # Its last step: land what waits to be kept at the end (D13).
             await asyncio.to_thread(land_at_end, prepared, state.performance)
             summary = carried_on.summary("ended")
@@ -244,17 +260,39 @@ def _built_on(state: FlowState) -> _BuiltOn | None:
     return _BuiltOn(holder.run_id, work)
 
 
+def _commands(
+    prepared: _Prepared, state: FlowState, decided: Allowed, reason: str | None
+) -> dict[str, Command]:
+    """Who records the batch: the person carrying the performance on, with their reason, and
+    troupe, with its own, for what it decided by itself (a question's limit taken after its
+    deadline, question-timeouts D6, D7)."""
+    person = prepared.store.command(via="cli", actor=prepared.person, reason=reason)
+    person = person.in_performance(state.performance)
+    troupes = decided.result.get("troupeReason")
+    return {
+        "command": person,
+        "troupe": gate.troupe_command(
+            prepared.store, person, str(troupes) if troupes is not None else None
+        ),
+    }
+
+
 def _record(prepared: _Prepared, state: FlowState, decided: Allowed, reason: str | None) -> None:
-    """Record the batch as the person carrying the performance on, with their reason."""
+    """Record the batch as the person carrying the performance on, with their reason, and what
+    troupe decided by itself with troupe's lineage."""
     store, session = prepared.store, prepared.session
-    command = store.command(via="cli", actor=prepared.person, reason=reason).in_performance(
-        state.performance
-    )
+    commands = _commands(prepared, state, decided, reason)
+    command = commands["command"]
     effects = Effects(
         store, session.theatre, session, prepared.backends, state, lambda _: None, command
     )
-    ready, write = checked_record(store, decided.emits, command)
+    ready, write = checked_record(store, decided.emits, commands)
     run_effects(decided, effects.do, write, effects.notice, ready=ready)
+
+
+def _send_notice(prepared: _Prepared, notice: dict[str, Any]) -> None:
+    """The notice a question's limit failing its step records, shown as it's decided."""
+    prepared.send(m.NoticeUpdate(notice=m.NoticeData.from_data(notice)))
 
 
 async def _nothing_after(

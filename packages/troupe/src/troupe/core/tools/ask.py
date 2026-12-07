@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from troupe.core.notices import Notice
-from troupe.core.questions import record
+from troupe.core.questions import limits, record
 from troupe.core.tools import Shaped, cues
 
 NO_LONGER_FITS = "question.no-longer-fits"
@@ -31,13 +31,23 @@ def question_of(inputs: Mapping[str, object]) -> dict[str, Any]:
 
 
 def start(inputs: Mapping[str, object], context: cues.ToolContext) -> cues.Pause | cues.Failed:
-    """A pause on the question, or a failure when its recommendation no longer fits."""
+    """A pause on the question, or a failure when its recommendation no longer fits. Its time
+    limit, when the layers give it one, runs from now in the machine's zone (question-timeouts
+    design D4)."""
+    settings = context.limits.resolve()
+    recording = context.recording
+    limit = None
+    if settings is not None:
+        # In the asking machine's zone, to the second, as a wait's due instant is.
+        asked_at = recording.now.astimezone(recording.zone).replace(microsecond=0)
+        limit = limits.Limit.starting(settings, asked_at)
     try:
         asked = record.asked(
             question_of(inputs),
             theatre_to=context.theatre_to,
             performance=context.performance,
-            recording=context.recording,
+            recording=recording,
+            limit=limit,
         )
     except record.NoLongerFits as stale:
         problem = stale.problem

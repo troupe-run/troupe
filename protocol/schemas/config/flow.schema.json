@@ -198,6 +198,21 @@
           "description": "ask.",
           "const": "ask"
         },
+        "timeout": {
+          "title": "Timeout",
+          "description": "How long the question waits for an answer before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit whatever the theatre sets. An agent's call can't set it. Absent: the theatre's questions.timeout, else no limit.",
+          "type": "string",
+          "minLength": 1
+        },
+        "onTimeout": {
+          "title": "On timeout",
+          "description": "What troupe resume does once the question's deadline has passed unanswered. recommendation: troupe takes the question's recommendation as the answer, which the question must then have; fail: the step fails, and the performance with it. Absent: the theatre's questions.onTimeout, else fail.",
+          "type": "string",
+          "enum": [
+            "recommendation",
+            "fail"
+          ]
+        },
         "with": {
           "title": "With",
           "description": "The question: its headline and answer type, a synopsis, detail or both, and optionally a recommendation and the role it's for. Checked whole when the flow is set. Absent: refused, as a question needs at least its headline and answer.",
