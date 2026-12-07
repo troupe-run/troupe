@@ -194,6 +194,35 @@ The theatre's settings are in `.troupe/theatre.yaml`. A step's `to` overrides it
 A later tool step can [name](#inputs-and-references) an ask's `reason`, `by` or `role`, each text. Its
 `answer` is JSON of the question's answer type rather than a typed value, so naming it is refused.
 
+### Give a question a time limit
+
+A question waits for its answer for as long as it takes. To let an unattended flow carry on, or stop cleanly, set a
+time limit on the step, beside `tool:` rather than in `with`, because `with` is the question itself:
+
+```yaml
+  - tool: ask
+    timeout: 2d
+    onTimeout: recommendation
+    with:
+      headline: Ship the writer's change to reviewers?
+      ...
+```
+
+| Setting | What it is |
+|---|---|
+| `timeout` | How long the question waits, as a duration such as `90m` or `2d`, or `never` for no limit even when the theatre sets one |
+| `onTimeout` | What `troupe resume` does after the deadline: `recommendation` takes the recommendation as the answer, `fail` fails the step. Without one, `fail` |
+
+To give every question in the theatre a limit, set it once. A step's own settings override it, each on its own:
+
+```sh
+troupe config set theatre.questions.timeout=1d theatre.questions.onTimeout=fail
+```
+
+A limit that would take a recommendation the question doesn't have is refused, whether you set the flow or the
+theatre. [Escalation](../the-company/escalation.md#when-nobody-answers-in-time) says what resume does at and after
+the deadline.
+
 ## What a flow must hold
 
 troupe refuses a flow it couldn't perform, when you set it or when it sweeps a hand edit, naming the flow, the step

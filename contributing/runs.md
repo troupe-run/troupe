@@ -258,7 +258,7 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `performance.not-due` | `resume` named a performance whose pause isn't due yet, with no `--now` (its details name the instant) |
 | `performance.not-paused` | `resume` named a performance that isn't paused (its fix names what its state allows) |
 | `performance.waiting` | `accept` named a performance paused on a tool step's cue: resume or answer it, or discard it (its details name the instant only for a pause on a time) |
-| `performance.asking` | `resume` named a performance that asks a question: its fix names `troupe question` and `troupe answer` |
+| `performance.asking` | `resume` named a performance that asks a question with no limit, or before its deadline (`--now` included): its fix names `troupe question` and `troupe answer`, and its details the deadline when there is one |
 | `performance.not-asking` | `answer` or `question` named a performance with no open question, including one already answered (its fix names what its state allows) |
 | `performance.input-refused` | `perform` was given an input its flow doesn't declare, given one twice, missed one, gave one a value its type refuses or one outside a tool's bounds where a step names it, or gave an actor inputs; nothing is recorded, and the value is never repeated |
 | `run.reference-refused` | A tool step's reference resolved, when the step started, to an earlier step's output outside the tool input's bounds: the run ends `could-not-start` with it, and the flow stops |
@@ -278,6 +278,7 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `question.not-a-holder` | An agent identity tried to answer a question for `director`, which only a person holds until roles config |
 | `question.no-recommendation` | `troupe answer --recommended` named a question that has no recommendation |
 | `question.no-longer-fits` | (notice) An ask step's recommendation fitted when the flow was set but not when it was asked (a `today` bound moved past it), so the step failed; its details name the field and what's valid, never the value |
+| `question.timed-out` | (notice) A question's deadline passed unanswered and its limit fails the step, or takes a recommendation that no longer fits, so `troupe resume` failed it; its details name the deadline |
 | `workspace.no-head` | A worktree run needs a commit to start from, and the theatre has none yet |
 | `workspace.diff-too-large` | A run's changes make a diff larger than `GIT_DIFF_MAX_BYTES`, so they weren't captured |
 | `workspace.waiting` | (notice) Making, filling, capturing or removing a run's worktree has taken longer than `WORKSPACE_ANNOUNCE_AFTER_SECONDS`; at most once per operation |

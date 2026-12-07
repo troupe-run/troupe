@@ -6,7 +6,7 @@ design D9, D10). decide is pure, so these need no theatre and no git. Each refus
 error, which the protocol guard checks against the error catalogue."""
 
 import zoneinfo
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -350,3 +350,162 @@ def test_answering_a_performance_that_asks_nothing_is_refused_with_its_states_fi
     if names is not None:
         assert names in refusal.fix
     assert "troupe answer" not in refusal.fix
+
+
+# Resume by a question's limit (spec: questions, "Resume before a question's deadline is refused",
+# "After the deadline, resume can take the recommendation", "After the deadline, resume can fail
+# the step"; question-timeouts design D6)
+
+UNTIL = datetime(2026, 12, 7, 9, 0, tzinfo=SYDNEY)
+RECOMMEND_YES = {"answer": {"type": "yes-no", "value": "yes"}, "rationale": "the tests pass"}
+
+
+def limited(
+    on_timeout: str,
+    *,
+    steps: int = 3,
+    answer: dict[str, Any] = YES_NO,
+    recommendation: dict[str, Any] = RECOMMEND_YES,
+) -> tuple[FlowState, RunView]:
+    """writer let go on, then an ask with a limit until UNTIL, with reviewer to come."""
+    asked = question(answer, recommendation)
+    asked["limit"] = {
+        "timeout": 172800,
+        "timeoutSource": "step",
+        "until": "2026-12-07T09:00:00+11:00",
+        "onTimeout": on_timeout,
+        "onTimeoutSource": "step",
+    }
+    ask = ask_run(2, asked)
+    return state([actor_run(1, settled="approved"), ask], steps=steps), ask
+
+
+def resuming(at: datetime) -> Resume:
+    """resume at ``at``, its recording that instant in Sydney."""
+    return Resume(perf(), at, recording=lambda: values.Recording(at, SYDNEY))
+
+
+def _no_zone() -> values.Recording:
+    raise AssertionError("asked for the zone")
+
+
+@pytest.mark.parametrize("on_timeout", ["recommendation", "fail"])
+@pytest.mark.parametrize("now", [False, True])
+def test_resume_a_second_before_the_deadline_is_refused_naming_it(
+    on_timeout: str, now: bool
+) -> None:
+    folded, ask = limited(on_timeout)
+    at = UNTIL - timedelta(seconds=1)
+    refusal = refusal_of(flow.decide(folded, Resume(perf(), at, now=now)))
+    assert refusal.code == "performance.asking"
+    assert "until its deadline, 2026-12-07 09:00+11:00" in refusal.problem
+    assert ("--now doesn't cut a question short" in refusal.problem) is now
+    assert refusal.details == {
+        "performance": PERF,
+        "run": ask.run_id,
+        "until": "2026-12-07T09:00:00+11:00",
+    }
+
+
+@pytest.mark.parametrize("late", [timedelta(0), timedelta(days=3)])
+def test_resume_from_the_deadline_on_takes_the_recommendation_as_troupe(late: timedelta) -> None:
+    folded, ask = limited("recommendation")
+    decision = allowed(flow.decide(folded, resuming(UNTIL + late)))
+    assert [(e.method, e.lineage) for e in decision.emits] == [
+        ("answer", "troupe"),
+        ("end_tool", "command"),
+    ]
+    assert answered(decision) == {
+        "answer": {"type": "yes-no", "value": "yes"},
+        "role": "director",
+        "recommended": True,
+    }
+    reason = "no answer by 2026-12-07 09:00+11:00; took the recommendation"
+    assert decision.result["troupeReason"] == reason
+    [_, (_, _, ended)] = emitted(decision)
+    output = ended["output"]
+    assert output["reason"] == {"type": "text", "value": reason}
+    assert output["by"]["value"].startswith("system:core@")
+    assert decision.then == Continue("carry-on", {"run": ask.run_id})
+
+
+def test_taking_the_recommendation_at_the_last_step_ends_the_performance() -> None:
+    folded, _ = limited("recommendation", steps=2)
+    decision = allowed(flow.decide(folded, resuming(UNTIL)))
+    assert [e.method for e in decision.emits] == ["answer", "end_tool", "end"]
+
+
+def test_resume_after_the_deadline_with_fail_fails_the_step_and_the_performance() -> None:
+    folded, _ = limited("fail")
+    decision = allowed(flow.decide(folded, Resume(perf(), UNTIL)))
+    assert [(e.method, e.lineage) for e in decision.emits] == [
+        ("notice", "troupe"),
+        ("end_tool", "command"),
+        ("end", "command"),
+    ]
+    [(_, _, noticed), (_, _, ended), (stream, _, over)] = emitted(decision)
+    assert noticed["notice"]["code"] == "question.timed-out"
+    assert noticed["notice"]["details"] == {"until": "2026-12-07T09:00:00+11:00"}
+    assert f"troupe accept {SHORT}" in noticed["notice"]["fix"]
+    assert f"troupe discard {SHORT}" in noticed["notice"]["fix"]
+    assert ended == {"outcome": {"outcome": "failed"}, "output": None}
+    assert (stream, over) == (PERF, {"outcome": "failed"})
+    assert decision.then is None
+    assert decision.result["failed"] is True
+
+
+def test_an_answer_after_the_deadline_is_still_the_persons() -> None:
+    folded, _ = limited("fail")
+    decision = allowed(flow.decide(folded, answer("no")))
+    first, *_ = decision.emits
+    assert (first.method, first.lineage) == ("answer", "command")
+    assert "troupeReason" not in decision.result
+
+
+# A recommendation that no longer fits after the deadline fails the step (owner, 2026-12-08)
+
+STALE_DATE = {"answer": {"type": "date", "value": "2026-12-06"}, "rationale": "before the freeze"}
+
+
+def test_a_recommendation_a_today_bound_has_passed_fails_the_step_as_fail_would() -> None:
+    folded, _ = limited(
+        "recommendation", answer={"type": "date", "min": "today"}, recommendation=STALE_DATE
+    )
+    decision = allowed(flow.decide(folded, resuming(UNTIL + timedelta(days=1))))
+    assert [(e.method, e.lineage) for e in decision.emits] == [
+        ("notice", "troupe"),
+        ("end_tool", "command"),
+        ("end", "command"),
+    ]
+    [(_, _, noticed), (_, _, ended), (_, _, over)] = emitted(decision)
+    notice = noticed["notice"]
+    assert notice["code"] == "question.timed-out"
+    assert "takes the recommendation, but the recommendation " in notice["problem"]
+    assert "2026-12-08" in notice["problem"]  # what it takes now, as of the resume
+    assert f"troupe accept {SHORT}" in notice["fix"]
+    assert ended == {"outcome": {"outcome": "failed"}, "output": None}
+    assert over == {"outcome": "failed"}
+    assert decision.result["troupeReason"] == (
+        "no answer by 2026-12-07 09:00+11:00; the recommendation no longer fits, so the time "
+        "limit failed the step"
+    )
+
+
+def test_a_recommendation_that_still_fits_is_taken() -> None:
+    fits = {"answer": {"type": "date", "value": "2026-12-20"}, "rationale": "after the freeze"}
+    folded, _ = limited(
+        "recommendation", answer={"type": "date", "min": "today"}, recommendation=fits
+    )
+    decision = allowed(flow.decide(folded, resuming(UNTIL + timedelta(days=1))))
+    assert [e.method for e in decision.emits] == ["answer", "end_tool"]
+
+
+@pytest.mark.parametrize(
+    ("on_timeout", "at"), [("fail", UNTIL), ("recommendation", UNTIL - timedelta(seconds=1))]
+)
+def test_resume_asks_for_the_zone_only_to_check_a_recommendation_it_takes(
+    on_timeout: str, at: datetime
+) -> None:
+    folded, _ = limited(on_timeout)
+    # Failing the step, or refusing before the deadline, never asks; only taking one does.
+    flow.decide(folded, Resume(perf(), at, recording=_no_zone))

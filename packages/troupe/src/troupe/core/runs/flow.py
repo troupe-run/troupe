@@ -14,7 +14,7 @@ A flow's state is written over one position for a sequence: the step it's at and
 phase. Later flow kinds (fork/join, loops, swarms) add positions and phases, not checks.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
@@ -136,6 +136,7 @@ class Resume:
     ref: Ref
     at: datetime
     now: bool = False
+    recording: Callable[[], values.Recording] | None = None
 
 
 @dataclass(frozen=True)

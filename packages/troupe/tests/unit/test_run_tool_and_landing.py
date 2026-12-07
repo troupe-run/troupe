@@ -341,3 +341,54 @@ def test_an_ask_still_waiting_for_its_answer_doesnt_end_but_is_cancelled() -> No
     )
     run.end_tool(outcome("cancelled"), None)
     assert names(run) == ["Run.Ended"]
+
+
+# spec: questions, "An answer comes after its question, at most once"; pauses, "A paused run
+# records its pause and its resume"; question-timeouts design D8
+
+TIMED_OUT = {
+    "code": "question.timed-out",
+    "problem": "No answer by its deadline.",
+    "fix": "Accept or discard the work.",
+    "details": {"until": "2026-12-07T09:00:00+11:00"},
+}
+
+
+def test_a_question_that_timed_out_ends_failed_after_its_notice_with_no_answer() -> None:
+    run = asking()
+    run.notice(TIMED_OUT)
+    run.end_tool(outcome("failed"), None)
+    assert names(run) == ["Run.Noticed", "Run.Ended"]
+
+
+def test_a_question_ending_failed_with_no_timed_out_notice_is_refused() -> None:
+    run = asking()
+    assert refused(lambda: run.end_tool(outcome("failed"), None)) == "run.out-of-sequence"
+    assert names(run) == []
+
+
+def test_a_wait_ending_failed_with_no_resume_is_refused_even_after_a_timed_out_notice() -> None:
+    run = wait_run()
+    run.pause(CUE)
+    run.notice(TIMED_OUT)
+    run.collect_events()
+    assert refused(lambda: run.end_tool(outcome("failed"), None)) == "run.out-of-sequence"
+    assert names(run) == []
+
+
+def test_a_question_that_timed_out_is_never_answered() -> None:
+    run = asking()
+    run.notice(TIMED_OUT)
+    run.collect_events()
+    assert refused(lambda: run.answer(YES, "director", recommended=False)) == (
+        "run.out-of-sequence"
+    )
+
+
+def test_a_question_that_timed_out_still_ends_succeeded_only_with_an_answer() -> None:
+    run = asking()
+    run.notice(TIMED_OUT)
+    run.collect_events()
+    assert refused(lambda: run.end_tool(outcome("succeeded"), ASK_OUTPUT)) == (
+        "run.out-of-sequence"
+    )

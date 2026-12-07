@@ -8,6 +8,10 @@ both the same way. Each code is declared once, in CODES.
 from dataclasses import dataclass, field
 from typing import Any
 
+QUESTION_TIMED_OUT = "question.timed-out"
+"""The notice recorded when resume fails a step whose question's deadline passed unanswered
+(question-timeouts design D6)."""
+
 CODES: dict[str, str] = {
     "run.silent": "A run has sent no event for the silence threshold.",
     "run.retrying": "A runner reported that its engine is retrying.",
@@ -29,6 +33,8 @@ CODES: dict[str, str] = {
     "run.scratch-not-removed": "A run's scratch directory couldn't be removed when it ended.",
     "question.no-longer-fits": "An ask step's recommendation fitted its answer type when the flow "
     "was set, but not when the question was asked (a today bound moved past it): the step failed.",
+    QUESTION_TIMED_OUT: "A question's deadline passed unanswered, and its limit fails the step, "
+    "or takes a recommendation that no longer fits: troupe resume failed it.",
     "performance.split": "A performance's history isn't one line: branches that each carried "
     "it on were merged, and troupe picks none of what they left.",
     "run.forked": "A run's own history forked: branches that each settled it differently were "

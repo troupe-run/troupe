@@ -369,6 +369,14 @@ class FlowAskStep(StrictModel):
     """
     ask.
     """
+    timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
+    """
+    How long the question waits for an answer before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit whatever the theatre sets. An agent's call can't set it. Absent: the theatre's questions.timeout, else no limit.
+    """
+    onTimeout: Annotated[Literal["recommendation", "fail"] | None, Field(title="On timeout")] = None
+    """
+    What troupe resume does once the question's deadline has passed unanswered. recommendation: troupe takes the question's recommendation as the answer, which the question must then have; fail: the step fails, and the performance with it. Absent: the theatre's questions.onTimeout, else fail.
+    """
     with_: Annotated[dict[str, Any] | None, Field(alias="with", title="With")] = None
     """
     The question: its headline and answer type, a synopsis, detail or both, and optionally a recommendation and the role it's for. Checked whole when the flow is set. Absent: refused, as a question needs at least its headline and answer.
@@ -449,6 +457,14 @@ class Questions(StrictModel):
     to: Annotated[Literal["director"] | None, Field(title="To")] = None
     """
     The role a question goes to when its step doesn't name one: in this troupe only director can be asked. Absent: director, troupe's built-in default.
+    """
+    timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
+    """
+    How long a question waits for an answer when its step doesn't say, before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. A step's own timeout wins, never included. Absent: no limit.
+    """
+    onTimeout: Annotated[Literal["recommendation", "fail"] | None, Field(title="On timeout")] = None
+    """
+    What troupe resume does once a question's deadline has passed unanswered, when its step doesn't say. recommendation: troupe takes the question's recommendation as the answer, so every ask step this leaves with a limit must have one; fail: the step fails. Absent: fail.
     """
 
 

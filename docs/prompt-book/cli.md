@@ -283,7 +283,7 @@ troupe reject <run> [--reason <reason>] [--rehearse]
 
 ### `troupe resume`
 
-Carry on a performance paused at a tool step, once its cue is due, or now with a reason, running its remaining steps.
+Carry on a performance paused at a tool step, once its cue is due, or now with a reason, running its remaining steps. A question is carried on once its time limit has passed, taking its recommendation or failing the step, as the limit says.
 
 ```text
 troupe resume <run> [--reason <reason>] [--rehearse] [--now]
@@ -294,7 +294,7 @@ troupe resume <run> [--reason <reason>] [--rehearse] [--now]
 | `<run>` | Yes | A run's id, or its performance's, or at least the first 8 characters of either |
 | `--reason <reason>` | No | Why, recorded in the lineage |
 | `--rehearse` | No | Check it may go on, and show the steps that would run, recording nothing |
-| `--now` | No | Carry it on before its cue is due, cutting the wait short (needs --reason) |
+| `--now` | No | Carry it on before its cue is due, cutting the wait short (needs --reason); a question isn't cut short: answer it |
 
 ### `troupe question`
 

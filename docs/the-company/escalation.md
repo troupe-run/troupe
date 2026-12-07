@@ -47,6 +47,36 @@ A question is answered once, in the flow's home, and only by a person while `dir
 discard <performance>` ends a flow that asks instead. A recommendation is checked when the flow is set and again
 when the question is asked: one that no longer fits, such as a date that has passed, fails the step.
 
+## When nobody answers in time
+
+A question waits for its answer, however long that takes, unless config gives it a time limit. Only config can: an
+agent can't give itself an answer by setting one. The limit has two settings, each set on the ask step or for the
+whole theatre, and each resolved on its own, the step's first:
+
+- **`timeout`,** how long the question waits, as a duration such as `2d`. A step's `timeout: never` means no limit,
+  even when the theatre sets one.
+- **`onTimeout`,** what `troupe resume` does once the deadline has passed: `recommendation` takes the recommendation
+  as the answer, and `fail` fails the step. Without a setting it's `fail`.
+
+The question records its limit when it's asked: the deadline, what happens then, and where each setting came from.
+Config changed later doesn't move it. `troupe status` ends the question's line with
+`(until 09:00, then takes the recommendation)`, or `(overdue since 09:00: resume fails the step)` once it has
+passed, and `troupe question` shows the same.
+
+Nothing happens at the deadline by itself. Someone runs `troupe resume <performance>`:
+
+- **Before the deadline,** resume is refused, naming the deadline and `troupe answer`. `--now` doesn't cut a question
+  short.
+- **After it, with `recommendation`,** troupe records the recommendation as the answer, in its own name and with its
+  reason (`no answer by 2026-12-07 09:00+11:00; took the recommendation`), and the flow carries on. The next step is
+  told troupe answered. A recommendation that no longer fits, such as a date that has since passed, isn't taken: the
+  step fails as it would with `fail`.
+- **After it, with `fail`,** troupe records a `question.timed-out` notice, the step and the performance fail, and
+  resume exits 1. The work so far waits for `troupe accept` or `troupe discard`, as after any failed step.
+
+An answer given after the deadline still wins, until someone resumes. A limit that would take a recommendation the
+question doesn't have is refused when the flow or the theatre's setting is set.
+
 ## Research first
 
 troupe defines no research steps. An agent's instructions, in its [character](../prompt-book/glossary.md) or a

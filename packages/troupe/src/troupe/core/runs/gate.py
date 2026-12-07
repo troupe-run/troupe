@@ -92,14 +92,15 @@ def brief(
     return data
 
 
-def troupe_command(store: EventStore, person: Command) -> Command:
+def troupe_command(store: EventStore, person: Command, reason: str | None = None) -> Command:
     """troupe acting by itself within ``person``'s command: the same change id and performance,
-    no stage."""
+    no stage, and ``reason`` when troupe gives one (a question's recommendation taken after its
+    deadline, question-timeouts design D7)."""
     return Command(
         store,
         actor=gates.troupe_actor(),
         via="cli",
-        reason=None,
+        reason=reason,
         change=person.change,
         performance=person.performance,
     )

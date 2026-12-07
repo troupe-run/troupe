@@ -60,7 +60,7 @@ def paused(state: FlowState, command: Command) -> Allowed | Refusal:
     approve, reject and accept are refused, naming resume and discard (D8)."""
     paused = state.latest
     match command:
-        case Resume(_, at, now):
+        case Resume(_, at, now, _):
             return _resume(state, paused, at, now=now)
         case Approve(ref) | Reject(ref):
             view = _named(state, ref)

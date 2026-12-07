@@ -107,11 +107,18 @@ troupe: step 1/2 ask: waiting for an answer from director.
   who gave it, in which role, and why (`Answered yes by ada@example.com, as director: looks fine.`), and the ask's
   `question.json` and `output.json` are in `.troupe/performance/1-ask/`. `--rehearse` checks the answer and shows the
   steps that would run.
-- **`troupe discard <performance>`** ends a flow that asks, as it ends a paused one. `troupe resume`, `approve`,
-  `reject` and `accept` are refused while it asks, naming answer and discard.
+- **`troupe discard <performance>`** ends a flow that asks, as it ends a paused one. `troupe approve`, `reject` and
+  `accept` are refused while it asks, naming answer and discard, and so is `troupe resume`, unless the question's
+  time limit has passed (below).
 
 A question goes to the step's `to`, else the theatre's `questions.to`, else `director`: in this troupe, `director` is
 the only role a question can go to.
+
+A question can have a time limit, set in config on the step or the theatre
+([build a flow](../stagecraft/build-a-flow.md#give-a-question-a-time-limit)). Before its deadline `troupe resume` is
+still refused. After it, resume takes the recommendation as troupe's answer, or fails the step, as the limit says,
+and an answer given after the deadline still wins until someone resumes
+([escalation](escalation.md#when-nobody-answers-in-time)).
 
 ## When a flow stops
 

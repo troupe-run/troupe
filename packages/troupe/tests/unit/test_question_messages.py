@@ -1,7 +1,7 @@
 """The question query's messages, and status's open question: the schema and the message agree on
 each, and a result whose question isn't a recorded question is refused (spec: client-protocol,
-"Question and answer are protocol calls", "Status and perform's updates carry an open question";
-questions design D13)."""
+"Question and answer are protocol calls", "Status and perform's updates carry an open question",
+"Status's open question carries its limit"; questions design D13; question-timeouts design D9)."""
 
 from typing import Any
 
@@ -69,6 +69,56 @@ def test_statuss_open_question_validates_and_round_trips() -> None:
     data = {"runs": [], "questions": [listed], "cues": [], "notices": [], "performances": []}
     check(data, "status-result.schema.json")
     assert m.StatusResult.from_data(data).to_data() == data
+
+
+LISTED: dict[str, Any] = {
+    "performance": PERFORMANCE,
+    "run": RUN,
+    "performed": {"kind": "flow", "name": "review"},
+    "step": 1,
+    "steps": 2,
+    "to": "director",
+    "headline": QUESTION["headline"],
+    "askedAt": "2026-12-11T09:00:00.000Z",
+}
+LIMIT = {"until": "2026-12-11T21:00:00+11:00", "onTimeout": "fail", "overdue": False}
+
+
+def _status(*questions: dict[str, Any]) -> dict[str, Any]:
+    return {"runs": [], "questions": list(questions), "cues": [], "notices": [], "performances": []}
+
+
+def test_an_open_question_with_a_limit_carries_its_deadline_action_and_overdue() -> None:
+    data = _status({**LISTED, **LIMIT})
+    check(data, "status-result.schema.json")
+    [question] = m.StatusResult.from_data(data).questions
+    assert (question.until, question.on_timeout, question.overdue) == (
+        "2026-12-11T21:00:00+11:00",
+        "fail",
+        False,
+    )
+    assert m.StatusResult.from_data(data).to_data() == data
+
+
+def test_an_open_question_with_no_limit_carries_none_of_them() -> None:
+    [question] = m.StatusResult.from_data(_status(LISTED)).questions
+    assert (question.until, question.on_timeout, question.overdue) == (None, None, None)
+    assert not {"until", "onTimeout", "overdue"} & set(question.to_data())
+
+
+@pytest.mark.parametrize("dropped", ["until", "onTimeout", "overdue"])
+def test_a_limit_missing_one_of_its_three_is_refused_by_both(dropped: str) -> None:
+    partial = {**LISTED, **{k: v for k, v in LIMIT.items() if k != dropped}}
+    assert not is_valid(_status(partial), "status-result.schema.json")
+    with pytest.raises(ProtocolError):
+        m.StatusResult.from_data(_status(partial))
+
+
+def test_an_unknown_on_timeout_is_refused_by_both() -> None:
+    wrong = _status({**LISTED, **LIMIT, "onTimeout": "skip"})
+    assert not is_valid(wrong, "status-result.schema.json")
+    with pytest.raises(ProtocolError):
+        m.StatusResult.from_data(wrong)
 
 
 def test_a_status_result_without_questions_is_refused_by_both() -> None:

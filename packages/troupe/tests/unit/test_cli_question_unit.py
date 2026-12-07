@@ -1,11 +1,13 @@
 """``troupe question`` through the CLI against a stand-in core: the whole brief in the order a
 person answering reads it, each answer type in words, and ``--json`` (spec: questions, "Troupe
-question shows the whole brief"; questions design D13)."""
+question shows the whole brief", "Troupe question shows the limit"; questions design D13;
+question-timeouts design D9)."""
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -175,3 +177,48 @@ def test_as_json_it_prints_the_result(core: StandIn) -> None:
     ran = core.run("question", SHORT, "--json")
     assert ran.code == ExitCode.OK
     assert json.loads(ran.stdout) == _result(SHIP)
+
+
+# Requirement: Troupe question shows the limit (question-timeouts design D9)
+
+SYDNEY_8 = datetime(2026, 12, 7, 8, 0, tzinfo=ZoneInfo("Australia/Sydney"))
+
+
+def _limit(on_timeout: str) -> dict[str, Any]:
+    return {
+        "timeout": 7200,
+        "timeoutSource": "step",
+        "until": "2026-12-07T09:00:00+11:00",
+        "onTimeout": on_timeout,
+        "onTimeoutSource": "theatre",
+    }
+
+
+def test_a_question_with_a_limit_shows_its_deadline_and_what_resume_does_after() -> None:
+    lines = question_lines(_result({**SHIP, "limit": _limit("recommendation")}), SYDNEY_8)
+    asked = next(i for i, line in enumerate(lines) if line.startswith("Asked by: "))
+    assert lines[asked + 1] == ("Time limit: 2h, until 09:00; then resume takes the recommendation")
+
+
+def test_an_overdue_question_says_so_and_what_resume_does() -> None:
+    later = SYDNEY_8 + timedelta(hours=2)
+    lines = question_lines(_result({**SHIP, "limit": _limit("fail")}), later)
+    assert "Overdue since 09:00: resume fails the step" in lines
+    assert not any(line.startswith("Time limit: ") for line in lines)
+
+
+def test_the_deadline_itself_counts_as_overdue() -> None:
+    at = SYDNEY_8 + timedelta(hours=1)
+    lines = question_lines(_result({**SHIP, "limit": _limit("fail")}), at)
+    assert "Overdue since 09:00: resume fails the step" in lines
+
+
+def test_a_question_with_no_limit_shows_no_limit_line() -> None:
+    lines = question_lines(_result(SHIP), SYDNEY_8)
+    assert not any(line.startswith(("Time limit: ", "Overdue since ")) for line in lines)
+
+
+def test_question_json_carries_the_recorded_limit(core: StandIn) -> None:
+    core.reply("question", QuestionResult.from_data(_result({**SHIP, "limit": _limit("fail")})))
+    printed = json.loads("\n".join(core.run("question", SHORT, "--json").out))
+    assert printed["question"]["limit"] == _limit("fail")

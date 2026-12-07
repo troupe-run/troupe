@@ -266,13 +266,32 @@ def _question_and_answer(pause: Mapping[str, Any]) -> list[str]:
     return lines
 
 
-def render_question(question: Mapping[str, Any]) -> str:
+ON_TIMEOUT_SAID = {"recommendation": "takes the recommendation", "fail": "fails the step"}
+"""What resume does after a question's deadline, as the CLI says it (question-timeouts D9)."""
+
+
+def limit_said(until: str, on_timeout: str, *, overdue: bool, now: datetime | None = None) -> str:
+    """A question's limit as status ends its line: ``until 09:00, then fails the step`` before the
+    deadline, ``overdue since 09:00: resume takes the recommendation`` after it, the time read as
+    a wait's is (spec: questions, "Status shows an open question's limit")."""
+    when, action = when_text(until, now), ON_TIMEOUT_SAID[on_timeout]
+    return f"overdue since {when}: resume {action}" if overdue else f"until {when}, then {action}"
+
+
+def render_question(question: Mapping[str, Any], now: datetime | None = None) -> str:
     """An open question as status lists it: ``<performance>  <performed>  step <k>/<n> asks
-    <role>: "<headline>"`` (spec: questions, "Status lists open questions first")."""
-    return (
+    <role>: "<headline>"`` (spec: questions, "Status lists open questions first"), ending with its
+    limit when it has one, overdue as status's clock saw it."""
+    line = (
         f"{str(question['performance'])[:8]}  {question['performed']['name']}  step "
         f'{question["step"]}/{question["steps"]} asks {question["to"]}: "{question["headline"]}"'
     )
+    if "until" in question:
+        said = limit_said(
+            str(question["until"]), str(question["onTimeout"]), overdue=question["overdue"], now=now
+        )
+        line += f" ({said})"
+    return line
 
 
 def render_run(run: Mapping[str, Any]) -> list[str]:

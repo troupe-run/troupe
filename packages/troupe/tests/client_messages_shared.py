@@ -48,7 +48,7 @@ def open_questions(
 ) -> st.SearchStrategy[dict[str, Any]]:
     """Status's open question (spec: client-protocol, "Status and perform's updates carry an open
     question")."""
-    return st.fixed_dictionaries(
+    asked = st.fixed_dictionaries(
         {
             "performance": ids,
             "run": ids,
@@ -60,3 +60,19 @@ def open_questions(
             "askedAt": times,
         }
     )
+    # A question with a time limit carries its deadline, what happens then, and whether it's
+    # overdue, all three together (spec: client-protocol, "Status's open question carries its
+    # limit").
+    limit: st.SearchStrategy[dict[str, Any]] = st.one_of(
+        st.just({}),
+        st.fixed_dictionaries(
+            {
+                "until": st.sampled_from(
+                    ["2026-12-11T21:00:00+11:00", "2026-12-10T22:00:00+00:00"]
+                ),
+                "onTimeout": st.sampled_from(["recommendation", "fail"]),
+                "overdue": st.booleans(),
+            }
+        ),
+    )
+    return st.builds(lambda a, b: {**a, **b}, asked, limit)

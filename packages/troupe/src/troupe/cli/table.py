@@ -197,7 +197,8 @@ def _configure_resume(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--now",
         action="store_true",
-        help="carry it on before its cue is due, cutting the wait short (needs --reason)",
+        help="carry it on before its cue is due, cutting the wait short (needs --reason); a "
+        "question isn't cut short: answer it",
     )
 
 
@@ -209,7 +210,8 @@ def _run_resume(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
 
 RESUME_HELP = (
     "Carry on a performance paused at a tool step, once its cue is due, or now with a reason, "
-    "running its remaining steps."
+    "running its remaining steps. A question is carried on once its time limit has passed, "
+    "taking its recommendation or failing the step, as the limit says."
 )
 
 

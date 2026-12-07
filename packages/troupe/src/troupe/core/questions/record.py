@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from troupe.core.questions import DEFAULT_ROLE, RECORDED, shape
+from troupe.core.questions.limits import Limit
 from troupe_plugin_sdk import values
 
 Source = Literal["step", "theatre", "default"]
@@ -37,6 +38,9 @@ class Question:
     recommendation: Recommendation | None
     to: str
     to_source: Source
+    limit: Limit | None = None
+    """Its time limit, resolved when it was asked; None when it has none (question-timeouts
+    design D5)."""
 
     def to_data(self) -> dict[str, Any]:
         data: dict[str, Any] = {"headline": self.headline}
@@ -52,6 +56,8 @@ class Question:
             }
         data["to"] = self.to
         data["toSource"] = self.to_source
+        if self.limit is not None:
+            data["limit"] = self.limit.to_data()
         return data
 
 
@@ -80,10 +86,20 @@ def asked(
     theatre_to: str | None,
     performance: str,
     recording: values.Recording,
+    limit: Limit | None = None,
 ) -> Question:
-    """``question`` as a flow's step wrote it, recorded as it's asked now. Config checked its
-    shape when the flow was set; ``NoLongerFits`` when its recommendation has since fallen outside
-    the answer type's bounds (a ``today`` bound moved past it)."""
+    """``question`` as a flow's step wrote it, recorded as it's asked now, with ``limit``, its time
+    limit resolved through the layers. Config checked its shape when the flow was set, and that a
+    limit taking the recommendation has one (question-timeouts design D3): a limit that would take
+    one it doesn't have raises ``ValueError``, a bug, rather than record a question resume can't
+    act on. ``NoLongerFits`` when its recommendation has since fallen outside the answer type's
+    bounds (a ``today`` bound moved past it)."""
+    if (
+        limit is not None
+        and limit.settings.on_timeout == "recommendation"
+        and "recommendation" not in question
+    ):
+        raise ValueError("a time limit takes the recommendation of a question that has none")
     declaration = values.read_declaration(question["answer"], field="answer")
     recommendation: Recommendation | None = None
     if "recommendation" in question:
@@ -113,6 +129,7 @@ def asked(
         recommendation=recommendation,
         to=to,
         to_source=source,
+        limit=limit,
     )
 
 
@@ -143,4 +160,5 @@ def read(data: Mapping[str, Any]) -> Question:
         ),
         to=str(data["to"]),
         to_source=data["toSource"],
+        limit=Limit.read(data["limit"]) if "limit" in data else None,
     )

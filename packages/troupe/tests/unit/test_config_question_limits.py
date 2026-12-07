@@ -1,0 +1,147 @@
+"""A question's time limit in config: the ask step's and the theatre's settings, and the check that
+a limit taking the recommendation has one to take (spec: questions, "A question's time limit is set
+only in config", "A limit that takes a recommendation needs one"; config, "The theatre sets a
+question's default time limit"; question-timeouts design D1, D3)."""
+
+from typing import Any
+
+import pytest
+
+from troupe.core.config.kinds import Problem, problems
+
+SHIP: dict[str, Any] = {
+    "headline": "Ship the writer's change to reviewers?",
+    "synopsis": "writer changed the CLI's flags; see the diff.",
+    "answer": {"type": "yes-no"},
+}
+RECOMMENDED: dict[str, Any] = {**SHIP, "recommendation": {"answer": "yes", "rationale": "green"}}
+
+
+def _config(*steps: dict[str, Any], theatre: dict[str, Any] | None = None) -> dict[str, Any]:
+    whole: dict[str, Any] = {"flows": {"review": {"steps": list(steps)}}}
+    if theatre is not None:
+        whole["theatre"] = {"questions": theatre}
+    return whole
+
+
+def _ask(question: dict[str, Any] = SHIP, **limit: str) -> dict[str, Any]:
+    return {"tool": "ask", **limit, "with": question}
+
+
+def _found(config: dict[str, Any]) -> list[Problem]:
+    return problems(config, touched=())
+
+
+# Requirement: A question's time limit is set only in config
+
+
+def test_an_ask_step_with_a_limit_and_a_recommendation_is_valid() -> None:
+    assert _found(_config(_ask(RECOMMENDED, timeout="2d", onTimeout="recommendation"))) == []
+
+
+def test_an_ask_step_with_never_is_valid() -> None:
+    assert _found(_config(_ask(timeout="never"), theatre={"timeout": "1h"})) == []
+
+
+def test_a_limit_inside_the_question_is_refused_saying_it_goes_on_the_step() -> None:
+    [found] = _found(_config(_ask({**SHIP, "timeout": "2d"})))
+    assert found.rule.startswith("step 1 (ask)'s with.timeout isn't a field a question has")
+    assert "set on the step itself, beside tool: timeout and onTimeout" in found.rule
+
+
+@pytest.mark.parametrize(
+    ("timeout", "problem"),
+    [("soon", "isn't a duration"), ("0s", "isn't longer than zero"), ("10 miles", "isn't a")],
+)
+def test_a_steps_timeout_that_isnt_a_duration_is_refused_naming_the_form_and_never(
+    timeout: str, problem: str
+) -> None:
+    [found] = _found(_config(_ask(timeout=timeout)))
+    assert found.path == ("flows", "review", "steps")
+    assert found.rule.startswith(f"step 1 (ask)'s timeout {problem}")
+    assert "a duration such as 90s, 10m, 1h30m or 2d" in found.rule
+    assert "or never for no limit" in found.rule
+    assert f" {timeout}" not in found.rule.split(": it takes")[0]
+
+
+def test_a_steps_on_timeout_it_doesnt_take_is_refused_naming_both() -> None:
+    [found] = _found(_config(_ask(onTimeout="ignore")))
+    assert "'recommendation', 'fail'" in found.rule
+    assert "ignore" not in found.rule
+
+
+@pytest.mark.parametrize(
+    ("timeout", "problem"),
+    [
+        ("soon", "it isn't a duration"),
+        ("0s", "it isn't longer than zero"),
+        ("never", "it can't be never"),
+    ],
+)
+def test_a_theatre_timeout_that_isnt_a_duration_is_refused_naming_its_path(
+    timeout: str, problem: str
+) -> None:
+    [found] = _found({"theatre": {"questions": {"timeout": timeout}}})
+    assert found.path == ("theatre", "questions", "timeout")
+    assert found.rule.startswith(problem)
+    assert "or unset it for no limit" in found.fix
+
+
+def test_a_theatre_on_timeout_it_doesnt_take_is_refused_naming_both() -> None:
+    [found] = _found({"theatre": {"questions": {"onTimeout": "ignore"}}})
+    assert found.path == ("theatre", "questions", "onTimeout")
+    assert "'recommendation', 'fail'" in found.rule
+    assert "ignore" not in found.rule
+
+
+def test_the_theatres_limit_and_choice_are_valid_alone() -> None:
+    theatre = {"questions": {"timeout": "2d", "onTimeout": "recommendation", "to": "director"}}
+    assert _found({"theatre": theatre}) == []
+
+
+# Requirement: A limit that takes a recommendation needs one
+
+
+def test_the_steps_own_settings_taking_a_recommendation_it_doesnt_have_are_refused() -> None:
+    [found] = _found(_config(_ask(timeout="1h", onTimeout="recommendation")))
+    assert found.path == ("flows", "review", "steps")
+    assert found.rule == (
+        "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout "
+        "and the step's onTimeout), but its question has no recommendation to take"
+    )
+    assert found.related == ()
+
+
+def test_the_theatres_on_timeout_leaving_such_a_step_names_it_in_related() -> None:
+    [found] = _found(_config(_ask(timeout="1h"), theatre={"onTimeout": "recommendation"}))
+    assert "theatre.questions.onTimeout" in found.rule
+    assert found.related == (("theatre", "questions", "onTimeout"),)
+
+
+def test_a_flow_under_the_theatres_settings_names_both() -> None:
+    theatre = {"timeout": "1h", "onTimeout": "recommendation"}
+    [found] = _found(_config(_ask(), theatre=theatre))
+    assert "from theatre.questions.timeout and theatre.questions.onTimeout" in found.rule
+    assert found.related == (
+        ("theatre", "questions", "timeout"),
+        ("theatre", "questions", "onTimeout"),
+    )
+
+
+def test_no_limit_needs_no_recommendation() -> None:
+    assert _found(_config(_ask(), theatre={"onTimeout": "recommendation"})) == []
+
+
+def test_a_step_that_opts_out_needs_no_recommendation() -> None:
+    theatre = {"timeout": "1h", "onTimeout": "recommendation"}
+    assert _found(_config(_ask(timeout="never"), theatre=theatre)) == []
+
+
+def test_a_step_that_fails_needs_no_recommendation() -> None:
+    theatre = {"timeout": "1h", "onTimeout": "recommendation"}
+    assert _found(_config(_ask(onTimeout="fail"), theatre=theatre)) == []
+
+
+def test_a_malformed_timeout_is_refused_once_and_isnt_judged_for_a_recommendation() -> None:
+    [found] = _found(_config(_ask(timeout="soon", onTimeout="recommendation")))
+    assert "timeout isn't a duration" in found.rule

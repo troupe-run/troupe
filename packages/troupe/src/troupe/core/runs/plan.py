@@ -21,6 +21,7 @@ from troupe.core.config.references import Reference, reference
 from troupe.core.config_paths import shown
 from troupe.core.errors import TroupeError
 from troupe.core.policy import PolicyCompaction, env_name
+from troupe.core.questions.limits import Layer, Layers
 from troupe.core.runs import inputs
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
@@ -263,6 +264,9 @@ class _ToolStepPlan:
     theatre_to: str | None = None
     """The theatre's ``questions.to`` in that config, which an ask takes when its step names no
     role (questions design D7)."""
+    limits: Layers = field(default_factory=Layers)
+    """The step's own ``timeout`` and ``onTimeout``, and the theatre's in that config, which an
+    ask resolves when it starts (question-timeouts design D4)."""
 
     def recorded(self) -> dict[str, Any]:
         """The step as Performance.Started records it."""
@@ -361,6 +365,7 @@ def plan_steps(
                     refs,
                     step.get("id"),
                     _theatre_to(merged.config),
+                    Layers(Layer.of(step), Layer.of(_theatre_questions(merged.config))),
                 )
             )
             continue
@@ -439,6 +444,12 @@ def _utc() -> values.Recording:
     from troupe.core.client.session import utc_now
 
     return values.Recording(utc_now(), zoneinfo.ZoneInfo("UTC"))
+
+
+def _theatre_questions(config: Mapping[str, Any]) -> object:
+    """The theatre's ``questions`` group in ``config``, if it has one."""
+    theatre = config.get("theatre")
+    return theatre.get("questions") if isinstance(theatre, Mapping) else None
 
 
 def _theatre_to(config: Mapping[str, Any]) -> str | None:

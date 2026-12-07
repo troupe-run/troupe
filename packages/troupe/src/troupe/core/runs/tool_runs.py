@@ -91,7 +91,7 @@ async def run_tool_step(
             [refused] = fold_runs(recorded).values()
             return refused
         context = running.ToolContext(
-            session.clock(), zone_of(session), step.theatre_to, performance_id
+            session.clock(), zone_of(session), step.theatre_to, performance_id, step.limits
         )
         done = running.start(step.tool, step.inputs, context)
         await asyncio.to_thread(

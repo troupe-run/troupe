@@ -357,6 +357,7 @@ END_SITES = {
     "decide_advance": {"cancelled"},
     "ends_with": {"completed"},
     "discard_paused": {"rejected"},
+    "_fails": {"failed"},
 }
 """Each function in the flow decider (``flow``, ``flow_paused``, ``flow_asking`` and ``flow_turns``)
 that emits a performance's ``end``, and the outcomes it can end it with; each is a row of
