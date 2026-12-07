@@ -82,6 +82,7 @@ FIELD_ORDER = (
     "workspace",
     "approvers",
     "onContextFull",
+    "tools",
     "runtime",
     "model",
 )

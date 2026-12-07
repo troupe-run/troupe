@@ -23,7 +23,7 @@ which runners can carry a conversation on, and how a run is started again from o
   the tools that can.
 - **Only a runner that can resume is offered them.** Listing a tool for an actor whose runner can't resume (in this
   slice, Claude Code) fails `perform` and `perform --rehearse` before anything starts, naming the runner and the tool.
-- **The runner contract** (protocol version 0, changed in place, with a CHANGELOG entry) gains:
+- **The runner contract** (protocol version 0, changed in place) gains:
   - a `resume` capability in the handshake, which troupe offers and a runner that can carry a conversation on
     accepts;
   - in run start, `pausing`: the pausing tools offered, each with its name, description and mid-step inputs, and the
@@ -81,7 +81,7 @@ None.
 
 - `protocol/`: `runner/initialize`, `runner/run-start`, `runner/run-event` (the result), `events/run-paused` and
   `events/run-resumed` (an actor run's pause), `config/actor` and `config/flow` (`tools`), `client/run`,
-  `client/status-result` and `client/perform-update` (a mid-step pause), `CHANGELOG.md`.
+  `client/status-result` and `client/perform-update` (a mid-step pause).
 - `packages/troupe-plugin-sdk`: `runner.py` (types), `tools.py` (pausing tools), a small module for writing and reading
   a conversation file.
 - `packages/troupe`: `core/runners/host.py` (offering `resume`, the paused result, a resumed run's start, the

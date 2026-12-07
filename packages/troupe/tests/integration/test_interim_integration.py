@@ -12,6 +12,7 @@ from troupe.core.runners.limits import RunLimits
 
 INIT = {"type": "init", "runner": {"name": "scripted", "version": "0.0.1"}, "tools": []}
 OK = {"type": "result", "status": "ok", "message": "done"}
+WAIT = {"tool": {"name": "wait", "input": {"for": "1s"}, "callId": "c1"}}
 
 
 def test_scripted_resolves_to_a_runner_that_passes_every_conformance_check(tmp_path: Path) -> None:
@@ -23,6 +24,9 @@ def test_scripted_resolves_to_a_runner_that_passes_every_conformance_check(tmp_p
             options,
             workspace=tmp_path,
             limits=RunLimits(start_timeout=10.0, cancel_grace=3.0, run_timeout=10.0),
+            resume_options={
+                "script": {"steps": [{"event": {**INIT, "tools": ["wait"]}}, WAIT, {"event": OK}]}
+            },
         )
     )
     assert {r.name: r.problem for r in results if not r.passed} == {}

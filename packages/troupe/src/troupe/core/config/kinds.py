@@ -89,6 +89,8 @@ def theatre_schema_url() -> str:
 
 ACTOR_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
 CHARACTER = "character"
+TOOLS = "tools"
+"""An actor's, or a flow's actor step's, pausing tools (runner-resume design D3)."""
 WRITTEN_BY_TROUPE = ("$schema",)
 
 
@@ -260,6 +262,18 @@ def runtime_problems(name: str, runtime: object, typed: Typed = None) -> list[Pr
     return sorted(found, key=lambda problem: problem.path)
 
 
+def tools_problems(at: tuple[str, ...], names: object) -> list[Problem]:
+    """Each way the tools list at ``at`` breaks a rule, as ``tools.mid_step_problems`` words it,
+    each with the fix (runner-resume design D3)."""
+    from troupe.core import tools
+
+    can = ", ".join(tools.mid_step())
+    return [
+        Problem(at, rule, f"Set {shown(at)} to a list of tools from {can}, each once.")
+        for rule in tools.mid_step_problems(names)
+    ]
+
+
 def actor_problems(
     name: str,
     actor: object,
@@ -310,6 +324,10 @@ def actor_problems(
         *((OUTPUTS,) if isinstance(outputs, Mapping) else ()),
     )
     fields = {k: v for k, v in actor.items() if k not in own}
+    if isinstance(fields.get(TOOLS), list):
+        # A list is checked by the tools' own rules, which name each tool; the schema would say
+        # only that an item fails (runner-resume design D3).
+        found += tools_problems((*base, TOOLS), fields.pop(TOOLS))
     schema_problems = _schema_problems(base, fields, schemas.validator(ACTOR_SCHEMA), typed=typed)
     if isinstance(outputs, Mapping):
         from troupe.core.config.actor_outputs import output_problems

@@ -136,6 +136,9 @@ class Outcome(StrEnum):
     TIMED_OUT = "timed-out"
     CRASHED = "crashed"
     COULD_NOT_START = "could-not-start"
+    PAUSED = "paused"
+    """The runner paused the run on a pausing tool's call: this process's part ended cleanly and
+    the run waits, to be carried on. Never a run's end (runner-resume design D8)."""
 
 
 class Ending(StrEnum):
@@ -213,6 +216,10 @@ def derive_outcome(facts: RunFacts) -> tuple[Outcome, TroupeError | None]:
     result = facts.result
     if result is not None and result.status == "error":
         return Outcome.FAILED, error_result(result)
+    if result is not None and result.status == "paused":
+        if facts.ending is not Ending.EXITED or facts.exit_code != 0:
+            return Outcome.FAILED, _unclean("paused the run", facts)
+        return Outcome.PAUSED, None
     if result is not None:
         if facts.effect is None:
             raise ValueError("a run with an ok result needs its effect verdict")
@@ -221,18 +228,7 @@ def derive_outcome(facts: RunFacts) -> tuple[Outcome, TroupeError | None]:
         if facts.outputs is not None:
             return Outcome.FAILED, facts.outputs
         if facts.ending is not Ending.EXITED or facts.exit_code != 0:
-            ended = (
-                "had to be killed after it didn't exit"
-                if facts.ending is not Ending.EXITED
-                else f"exited with code {facts.exit_code}"
-            )
-            return Outcome.FAILED, TroupeError(
-                "run.unclean-exit",
-                problem=f"The runner reported success but {ended}, so the run's state is "
-                "uncertain.",
-                fix="Check the run's effects and transcript before relying on them.",
-                details=_exit_details(facts),
-            )
+            return Outcome.FAILED, _unclean("reported success", facts)
         return Outcome.SUCCEEDED, None
     if facts.stop is StopReason.RUN_TIMEOUT:
         timeout = facts.limits.run_timeout
@@ -249,6 +245,20 @@ def derive_outcome(facts: RunFacts) -> tuple[Outcome, TroupeError | None]:
         problem="The runner stopped without reporting a result"
         + (f" (exit code {facts.exit_code})." if facts.exit_code is not None else "."),
         fix="Check the run's standard error and transcript for why it stopped.",
+        details=_exit_details(facts),
+    )
+
+
+def _unclean(said: str, facts: RunFacts) -> TroupeError:
+    ended = (
+        "had to be killed after it didn't exit"
+        if facts.ending is not Ending.EXITED
+        else f"exited with code {facts.exit_code}"
+    )
+    return TroupeError(
+        "run.unclean-exit",
+        problem=f"The runner {said} but {ended}, so the run's state is uncertain.",
+        fix="Check the run's effects and transcript before relying on them.",
         details=_exit_details(facts),
     )
 
@@ -282,12 +292,23 @@ class RunOutcome:
     """What the audit of the run's changes found; None exactly when the runner never started, or
     the caller had no workspace to audit (NoAudit). perform always audits, so a recorded end whose
     runner started always has one (require-always-written-fields design D4)."""
+    conversation: str | None = None
+    """For a paused run, the artifact reference of the conversation its runner wrote, masked; None
+    otherwise (runner-resume design D7)."""
+    scratch: str | None = None
+    """For a paused run, its scratch directory, kept for the part that carries it on; None
+    otherwise."""
+    active_ms: int | None = None
+    """How long the runner process ran, from its start to its end; None when it never started.
+    A paused part's is recorded, and a run carried on has the rest of its timeout (design D9)."""
 
     def __post_init__(self) -> None:
         if (self.transcript is None) != (self.transcript_format is None):
             raise ValueError(
                 "a run outcome has a transcript format exactly when it has a transcript"
             )
+        if (self.conversation is not None) and self.outcome is not Outcome.PAUSED:
+            raise ValueError("only a paused run outcome has a conversation")
 
     def to_data(self) -> dict[str, Any]:
         """The outcome as recorded, leaving out what didn't happen: no error, no result, and for

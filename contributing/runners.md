@@ -46,7 +46,7 @@ mistral.rs's `mistralrs`, with troupe's own tool loop ([#414](https://github.com
 | Method | Direction | Kind | Params | Result |
 |---|---|---|---|---|
 | `initialize` | troupe → runner | request | `protocolVersions`, `host {name, version}`, `capabilities` | `protocolVersion`, `runner {name, version}`, `capabilities` |
-| `run/start` | troupe → runner | request | `runId`, `direction`, `character` (optional), `workspace`, `effects {write, delete, move}`, `scratch`, `options`, `onContextFull`, `runtime {name, endpoint (only when the runtime has one), model, credential, price, engine}` (optional, and `price` and `engine` within it), `limits {eventMaxBytes}` | `runId` |
+| `run/start` | troupe → runner | request | `runId`, `direction`, `character` (optional), `workspace`, `effects {write, delete, move}`, `scratch`, `options`, `onContextFull`, `runtime {name, endpoint (only when the runtime has one), model, credential, price, engine}` (optional, and `price` and `engine` within it), `limits {eventMaxBytes}`, `pausing {tools, conversation}` and `resume {conversation, call, result, seq}` (both optional, and only to a runner that accepted `resume`) | `runId` |
 | `run/event` | runner → troupe | notification | one run event | — |
 | `run/transcript` | runner → troupe | notification | `runId`, `record`, `encoding` (optional), `kind` (exactly when the runner accepted `transcript-kinds`) | — |
 | `run/cancel` | troupe → runner | request | `runId` | `{}` |
@@ -57,8 +57,10 @@ A run goes like this:
 1. troupe sends `initialize` with the protocol versions it supports (version 0 today: the draft contract, which changes in place with no
    compatibility promise until troupe commits to version 1) and the capability names
    it supports. The runner answers with one of the offered versions, its name and version, and the capabilities
-   it will use, each one from the offer. The contract defines two capabilities, `transcript-kinds` (see
-   [Record kinds](#record-kinds)) and `step-tools` (see [The step tools](#the-step-tools)), and troupe offers both. In the runner's answer, a capability the contract doesn't
+    it will use, each one from the offer. The contract defines three capabilities, all of which troupe offers:
+    `transcript-kinds` (see [Record kinds](#record-kinds)), `step-tools` (see [The step tools](#the-step-tools)),
+    and `resume`, for a runner that can pause a run on a pausing tool's call and carry it on from its conversation
+    (see [Pausing mid-step](#pausing-mid-step)). In the runner's answer, a capability the contract doesn't
    define, or one troupe didn't offer, is a protocol violation. Capability names are a closed list in the schemas,
    so a new capability is a change to the contract, released as a protocol release, like any other. If the runner supports none of the offered
    versions, it answers with an error whose `details` name the versions it does support, and troupe starts no
@@ -321,6 +323,31 @@ closed, with one value:
   The mistralrs runner doesn't retry. None of troupe's runners sends `notRetried`; the scripted runner can, for tests.
 - **troupe's outcome carries it,** and its fix says to review the run's changes before performing the actor again
   (see [Outcomes](#outcomes)).
+
+### Pausing mid-step
+
+An actor can be offered pausing tools, such as `wait` and `wait-until`, which stop its run until a cue is due and
+then carry it on with its context. Only a runner that accepted `resume` is offered them. Its `run/start` then has
+`pausing`: each tool's `name`, `description` and `inputs` (typed fields, as a tool declaration's `midStep` gives
+them), and `conversation`, the absolute path of a file in a directory troupe made for the run.
+
+- Offer the pausing tools to the model beside the file tools, and list them in `init`'s `tools`. The SDK does both:
+  `Tools.for_run_start(params)`, `tools.offered()` and `tools.offered_names()`.
+- Check a pausing call's inputs against its declared types before pausing. A malformed call gets an error result
+  naming the input and its form, and the run goes on. `Tools.call` checks it, and returns a `PauseStep` for a valid
+  one: send its `tool_call` event, and no `tool_result`.
+- Take one pausing call per answer. Run the answer's other calls first, in order; a second pausing call gets an
+  error result. `PendingPause` holds the first.
+- Then write the conversation to `pausing.conversation`, whole or not at all, in a form only your runner needs to
+  read (`troupe_plugin_sdk.conversation.write`), and end with a `result` whose `status` is `paused` and whose `pause`
+  names the call: `callId`, `tool` and `input`, the inputs as written. It has no `reason`, and keeps `turns`,
+  `durationMs`, `usage` and cost for this part of the run.
+
+When the cue is due, troupe starts a new process for the same run, with `run/start`'s `resume`: the `conversation`
+it stored, the `call` (`callId` and `tool`), its `result` (`content`, the tool's outputs as compact JSON, and
+`isError`), and `seq`, the number the run's events carry on from. Read the conversation back, send `init` with that
+`seq`, then the call's `tool_result`, then give the model the result as the call's output and carry on, as if the
+run had never stopped. A run can pause again later.
 
 ### Lost content
 
@@ -712,17 +739,20 @@ callback and a cancel signal.
 ### Outcomes
 
 Every run attempt ends with exactly one outcome, returned as data with an error (in the protocol's error shape)
-for every outcome but `succeeded` and `cancelled`. The first row that matches wins.
+for every outcome but `succeeded`, `paused` and `cancelled`. The first row that matches wins.
 
 | Outcome | When | Error code |
 |---|---|---|
 | `could-not-start` | The runner couldn't be started, or refused or timed out the handshake or `run/start` | `runner.start-failed`, `runner.incompatible`, `runner.start-timeout` |
-| `crashed` | The runner broke the contract | `runner.protocol` |
+| `could-not-start` | The run offers pausing tools or carries a paused run on, and the runner didn't accept `resume` | `runner.cannot-resume` |
+| `crashed` | The runner broke the contract, including a `paused` result that names a call it didn't make, or comes without its conversation written | `runner.protocol` |
 | `failed` | The run was stopped because authentication failed | `run.authentication` |
 | `failed` | The transcript passed `RUN_TRANSCRIPT_MAX_BYTES` | `run.transcript-too-large` |
 | `failed` | The `result` had status `error`. The error's details carry its `reason`, its `notRetried` when it had one, and its message, and its fix says what to do for that reason, after saying to review the run's changes when a retry wasn't safe | `run.error-result` |
 | `failed` | The `result` was `ok`, but the effect check failed: an expected file wasn't made or changed, the run changed a file its actor's effects don't declare, or both | `run.effect-missing`, `effects.outside-declared`, `effects.check-failed` |
 | `failed` | The `result` was `ok` and the effect check passed, but the runner exited non-zero or had to be killed: the run's state is uncertain | `run.unclean-exit` |
+| `failed` | The `result` was `paused`, but the runner exited non-zero or had to be killed | `run.unclean-exit` |
+| `paused` | The `result` was `paused` and the runner exited with code 0. The run isn't over: it waits, its scratch directory is kept, and the outcome names the conversation troupe stored. Never a run's end: [Pausing mid-step](#pausing-mid-step) | — |
 | `succeeded` | The `result` was `ok`, the effect check passed, and the runner exited with code 0 | — |
 | `timed-out` | No `result` by `RUN_TIMEOUT_SECONDS` | `run.timeout` |
 | `cancelled` | No `result`, and the caller cancelled the run | — |
@@ -841,8 +871,16 @@ that succeeds:
 ```console
 TROUPE_CONFORMANCE_RUNNER='["python", "-m", "troupe_runner_scripted"]' \
 TROUPE_CONFORMANCE_OPTIONS='{"script": {"steps": [{"event": {"type": "init", "runner": {"name": "scripted", "version": "0"}, "tools": []}}, {"event": {"type": "result", "status": "ok", "message": "done"}}]}}' \
+TROUPE_CONFORMANCE_RESUME_OPTIONS='{"script": {"steps": [{"event": {"type": "init", "runner": {"name": "scripted", "version": "0"}, "tools": ["wait"]}}, {"tool": {"name": "wait", "input": {"for": "1s"}, "callId": "c1"}}, {"event": {"type": "result", "status": "ok", "message": "done"}}]}}' \
 uv run pytest packages/troupe/tests/integration/test_runner_conformance_integration.py -k environment
 ```
+
+A runner that accepts `resume` gets three more checks, each on a run offered `wait` whose direction asks for a call to
+it: it pauses on that call, with a `paused` result, and writes its conversation; carried on from that conversation, it
+starts with `init` at `resume.seq` and then the call's `tool_result`; and it refuses, at `run/start`, a conversation
+another runner wrote. Their run uses `TROUPE_CONFORMANCE_RESUME_OPTIONS`, a JSON object, or the options when it's
+unset. A runner whose model follows the direction needs nothing more; one that doesn't, such as the scripted runner,
+needs options that make it call `wait`, as above.
 
 A runner that talks to a service needs a runtime. Give it one in `TROUPE_CONFORMANCE_RUNTIME`: a JSON object holding
 the runtime's `name` and the fields a runtime has in config (`endpoint`, `model`, `credential`, `prices`). The check
@@ -865,5 +903,5 @@ For a built-in runtime, its name and a model are enough: `{"name": "openai", "mo
 built-in endpoint and reads the key from `OPENAI_API_KEY`, and `TROUPE_RUNTIME_OPENAI_ENDPOINT` points it at a test
 service. A variable that's set but malformed is refused, naming it; an unset or empty one is absent.
 
-The same checks are available to code as `troupe.core.runners.conformance.check_runner`, which takes the `runtime`
-and `credential` for its run directly.
+The same checks are available to code as `troupe.core.runners.conformance.check_runner`, which takes the `runtime`,
+`credential` and `resume_options` for its run directly.

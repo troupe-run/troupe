@@ -67,9 +67,9 @@ def flow_problems(
     fields = {k: v for k, v in flow.items() if k not in WRITTEN_BY_TROUPE}
     from troupe.core.config import references
     from troupe.core.config.tool_steps import (
+        for_the_schema,
         step_shape_problems,
         tool_step_problems,
-        without_questions,
     )
 
     shape = step_shape_problems(base, fields.get("steps")) + references.shape_problems(base, fields)
@@ -79,7 +79,7 @@ def flow_problems(
     # field and what's valid; the schema would say the same as an alternative's failure
     # (questions design D3).
     schema = _schema_problems(
-        base, without_questions(fields), schemas.validator(FLOW_SCHEMA), against="flow", typed=typed
+        base, for_the_schema(fields), schemas.validator(FLOW_SCHEMA), against="flow", typed=typed
     )
     if schema:
         return sorted(found + schema, key=lambda problem: problem.path)

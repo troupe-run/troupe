@@ -8,7 +8,8 @@ import zoneinfo
 from collections.abc import Mapping
 from typing import Any
 
-from troupe.core.config.kinds import Problem
+from troupe.core import tools
+from troupe.core.config.kinds import TOOLS, Problem
 
 TOOL_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
 """A tool's name, as the flow schema's pattern has it: only a name of this shape is repeated in a
@@ -49,6 +50,8 @@ def step_shape_problems(base: tuple[str, ...], steps: object) -> list[Problem]:
             why = {
                 "direction": "a tool step is told nothing: its inputs go in with",
                 "approvers": "a tool step changes no files, so it reaches no gate",
+                "tools": "a tool step takes no tools: an actor step's tools are what its agent "
+                "can call mid-step",
             }
             for key, rule in why.items():
                 if key in step:
@@ -59,24 +62,39 @@ def step_shape_problems(base: tuple[str, ...], steps: object) -> list[Problem]:
                             f"Take {key} off step {index}.",
                         )
                     )
+        elif isinstance(step.get(TOOLS), list):
+            where = f"step {index}{_named(step['actor'])}'s tools"
+            can = ", ".join(tools.mid_step())
+            found.extend(
+                Problem(
+                    at,
+                    f"{where}: {rule}",
+                    f"Give step {index}'s tools only tools from {can}, each once.",
+                )
+                for rule in tools.mid_step_problems(step[TOOLS])
+            )
     return found
 
 
-def without_questions(flow: Mapping[str, Any]) -> dict[str, Any]:
-    """``flow`` with each ask step's ``with`` left out, for the schema's check: the question is
-    checked whole by ``tool_step_problems``, in the question's own words (questions design D3)."""
+def for_the_schema(flow: Mapping[str, Any]) -> dict[str, Any]:
+    """``flow`` with each ask step's ``with`` left out, and each actor step's list of tools, for
+    the schema's check: the question is checked whole by ``tool_step_problems``, in the question's
+    own words (questions design D3), and the tools by ``step_shape_problems``, naming each tool
+    (runner-resume design D3)."""
     steps = flow.get("steps")
     if not isinstance(steps, list):
         return dict(flow)
-    return {
-        **flow,
-        "steps": [
-            {k: v for k, v in step.items() if k != "with"}
-            if isinstance(step, Mapping) and step.get("tool") == "ask"
-            else step
-            for step in steps
-        ],
-    }
+
+    def checked(step: object) -> object:
+        if not isinstance(step, Mapping):
+            return step
+        if step.get("tool") == "ask":
+            return {k: v for k, v in step.items() if k != "with"}
+        if "actor" in step and "tool" not in step and isinstance(step.get(TOOLS), list):
+            return {k: v for k, v in step.items() if k != TOOLS}
+        return step
+
+    return {**flow, "steps": [checked(step) for step in steps]}
 
 
 _LIMIT_FIELDS = ("with.timeout", "with.onTimeout")

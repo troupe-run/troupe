@@ -81,6 +81,16 @@
         "compact"
       ]
     },
+    "tools": {
+      "title": "Tools",
+      "description": "The tools this actor's runs are offered to call mid-step, each a tool's name, listed once: calling one pauses the run until the tool's time, and troupe resume carries the same run on with the tool's result. In this release wait and wait-until can be listed. Absent: none. Only for a runner that can resume a run; perform refuses the actor otherwise. A flow's tool steps don't need it.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      }
+    },
     "runtime": {
       "title": "Runtime",
       "description": "The runtime this actor's runs talk to, by name: one of troupe's built-in runtimes or one in config. Only for a runner that takes a runtime; required by one that needs it.",

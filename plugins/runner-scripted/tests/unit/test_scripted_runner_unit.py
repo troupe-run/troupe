@@ -13,9 +13,12 @@ import threading
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from scripted_runner_shared import INIT, OK, _events
 from troupe_plugin_sdk import runner as p
 from troupe_runner_scripted.runner import Runner
+from troupe_runner_scripted.script import ScriptError, parse_options
 
 # Requirement: A script is a list of steps played in order
 
@@ -218,3 +221,34 @@ def test_a_lone_surrogate_in_a_message_is_written_as_the_replacement_character()
     assert message["params"] == {"x\ufffd": "a\ufffdb"}
     assert p.lone_surrogate(message) is None
     assert b"2 lone surrogates in a run/event message were written as U+FFFD" in stderr.getvalue()
+
+
+# A tool step's resumed: the outputs the call's result must hold when the run is carried on
+# (runner-resume design D6). Anything else is refused, naming where.
+
+
+@pytest.mark.parametrize(
+    ("resumed", "where", "problem"),
+    [
+        ({}, "script.steps[0].tool.resumed", "must be an object"),
+        ("early", "script.steps[0].tool.resumed", "must be an object"),
+        ({"early": True}, "script.steps[0].tool.resumed.early", "a string or a number"),
+        ({"due": {"value": "x"}}, "script.steps[0].tool.resumed.due", "a string or a number"),
+    ],
+    ids=["empty", "not an object", "a bool", "a nested value"],
+)
+def test_a_resumed_that_isn_t_outputs_as_written_is_refused_naming_where(
+    resumed: object, where: str, problem: str
+) -> None:
+    wait = {"name": "wait", "input": {"for": "1m"}, "callId": "c7", "resumed": resumed}
+    with pytest.raises(ScriptError) as refused:
+        parse_options({"script": {"steps": [{"tool": wait}]}}, Path("."))
+    assert refused.value.code == "scripted.invalid-script"
+    assert refused.value.where == where
+    assert problem in refused.value.problem
+
+
+def test_a_resumed_of_strings_and_numbers_is_accepted() -> None:
+    resumed = {"early": "no", "for": 60}
+    wait = {"name": "wait", "input": {"for": "1m"}, "callId": "c7", "resumed": resumed}
+    parse_options({"script": {"steps": [{"tool": wait}]}}, Path("."))

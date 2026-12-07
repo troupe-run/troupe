@@ -179,6 +179,30 @@ def test_approvers_on_a_tool_step_are_refused_as_a_tool_step_reaches_no_gate() -
     ]
 
 
+def test_an_actor_steps_tools_name_each_problem_with_the_step() -> None:
+    assert _rules({"actor": "writer", "tools": ["wait", "ask", "wait", "run", "wait"]}) == [
+        "step 1 (writer)'s tools: ask can't be called mid-step yet; wait, wait-until can",
+        "step 1 (writer)'s tools: wait is listed twice; list each tool once",
+        "step 1 (writer)'s tools: no tool named run; tools an agent can be offered are wait, "
+        "wait-until",
+    ]
+
+
+def test_an_actor_step_with_tools_it_can_be_offered_is_valid() -> None:
+    check(
+        config(
+            {"actor": "writer", "tools": ["wait-until", "wait"]}, {"actor": "reviewer", "tools": []}
+        )
+    )
+
+
+def test_tools_on_a_tool_step_are_refused_as_a_tool_step_takes_none() -> None:
+    assert _rules({**WAIT_10M, "tools": ["wait"]}) == [
+        "step 1 (wait) is a tool step with tools: a tool step takes no tools: an actor step's "
+        "tools are what its agent can call mid-step"
+    ]
+
+
 @pytest.mark.parametrize("tool", ["API KEY sk-123", {"name": "wait"}])
 def test_a_tool_step_refusal_never_repeats_a_tool_value_that_isnt_a_name(tool: object) -> None:
     # Checked before the schema's pattern: a value not shaped like a name may be anything, a

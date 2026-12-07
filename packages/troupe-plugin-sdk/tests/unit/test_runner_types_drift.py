@@ -33,6 +33,8 @@ TYPES: list[tuple[type[Message], str]] = [
     (p.RunStartParams, "run-start.schema.json#/properties/params"),
     (p.RunStartResult, "run-start.schema.json#/$defs/result"),
     (p.RunCancelParams, "run-cancel.schema.json#/properties/params"),
+    (p.Pausing, "run-start.schema.json#/$defs/pausing"),
+    (p.Resume, "run-start.schema.json#/$defs/resume"),
     *(
         (cls, f"run-event.schema.json#/$defs/{cls.TYPE}")
         for cls in vars(p).values()
@@ -50,10 +52,19 @@ def _load(uri: str) -> Any:  # noqa: ANN401 - JSON
 
 
 def _resolve(node: Any, base: str) -> tuple[Any, str]:  # noqa: ANN401 - JSON
-    """``node`` with any `$ref` chain followed, and the URI it now lives at."""
-    while isinstance(node, dict) and "$ref" in node and "properties" not in node:
-        base = urljoin(base, node["$ref"])
-        node = _load(base)
+    """``node`` with any `$ref` chain followed, and the URI it now lives at. An array or a map of
+    one kind of object resolves to that object: a list or dict of a message type is checked
+    against its items."""
+    while isinstance(node, dict) and "properties" not in node:
+        if "$ref" in node:
+            base = urljoin(base, node["$ref"])
+            node = _load(base)
+        elif isinstance(node.get("items"), dict):
+            node = node["items"]
+        elif isinstance(node.get("additionalProperties"), dict):
+            node = node["additionalProperties"]
+        else:
+            break
     return node, base
 
 
@@ -218,3 +229,9 @@ def test_an_engine_the_schema_gains_is_named_with_the_type() -> None:
     assert _values_differences("RuntimeEngine", p.RUNTIME_ENGINES, [*schema["enum"], "vllm"]) == [
         "RuntimeEngine lacks 'vllm', which the schema lists"
     ]
+
+
+def test_the_capabilities_are_exactly_the_schemas() -> None:
+    schema = _load(urljoin(BASE, "initialize.schema.json#/$defs/capability"))
+    assert _values_differences("Capability", p.CAPABILITIES, schema["enum"]) == []
+    assert set(p.CAPABILITIES) == set(typing.get_args(p.Capability))

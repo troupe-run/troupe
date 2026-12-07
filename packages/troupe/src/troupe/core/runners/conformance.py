@@ -7,23 +7,33 @@ run/start; when it has a credential, the command's environment holds it as
 TROUPE_RUNTIME_CREDENTIAL, as perform's does, and ``credential`` is that value, masked in the whole
 run as perform masks it, and in every check's problem (conformance-runtime design D4). A check
 passes or fails with a problem naming what the runner did.
+
+A runner that accepts ``resume`` is also checked pausing and carrying on (runner-resume design D13):
+a run offered ``wait``, with ``resume_options`` (its options unless given), must pause on a call to
+it and write its conversation; carried on from that conversation, it must start with ``init`` at
+``resume.seq`` and then the call's ``tool_result``; and it must refuse a conversation another runner
+wrote. A runner whose engine follows a direction is told to call ``wait``; a scripted runner's
+``resume_options`` call it.
 """
 
 import asyncio
 import contextlib
 import json
 import uuid
+import zoneinfo
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 
-from troupe.core import defaults
+from troupe.core import defaults, tools
 from troupe.core.artifacts import MemoryArtifactStore
 from troupe.core.masking import Masker
 from troupe.core.runners.effects import NoAudit, NoEffectExpected
 from troupe.core.runners.host import (
     OFFERED_CAPABILITIES,
+    EventCallback,
     RunnerCommand,
     RunRequest,
     make_scratch,
@@ -31,13 +41,30 @@ from troupe.core.runners.host import (
     run_actor,
 )
 from troupe.core.runners.limits import RunLimits
-from troupe.core.runners.outcome import Outcome
+from troupe.core.runners.outcome import Outcome, RunOutcome
+from troupe.core.runners.pausing import Resumption
+from troupe.core.tools import running
+from troupe.core.tools.cues import TimeCue
 from troupe.platform import processes
 from troupe_plugin_sdk import runner as p
 
 UNKNOWN_OPTION = "troupeConformanceUnknownOption"
 """An option key no runner defines: a runner refuses a key outside its options schema, never
 ignoring it (spec: runner-protocol; strict-schemas design D3)."""
+
+RESUME_DIRECTION = "Call the wait tool with for set to 1s. Once it has returned, say done."
+"""The direction of the resume checks' run, for a runner whose engine follows one."""
+
+PAUSED_CHECK = "a pause on wait: a paused result, its conversation written"
+CARRIED_ON_CHECK = "carried on: init at resume.seq, then the call's tool_result"
+FOREIGN_CHECK = "a conversation another runner wrote refused"
+RESUME_CHECKS = (PAUSED_CHECK, CARRIED_ON_CHECK, FOREIGN_CHECK)
+"""The checks a runner that accepts resume is given, in order."""
+
+FOREIGN_CONVERSATION = json.dumps(
+    {"runner": "troupe-conformance-other", "format": 1, "data": {}}
+).encode()
+"""A conversation file in the SDK's envelope, written by a runner that isn't the one checked."""
 
 
 @dataclass(frozen=True)
@@ -166,8 +193,11 @@ async def check_runner(
     limits: RunLimits | None = None,
     runtime: p.RunStartRuntime | None = None,
     credential: str | None = None,
+    resume_options: Mapping[str, object] | None = None,
 ) -> list[CheckResult]:
-    """Run every conformance check against the runner ``command``."""
+    """Run every conformance check against the runner ``command``. ``resume_options`` are the
+    options of the resume checks' run, for a runner that accepts resume; ``options`` when not
+    given."""
     limits = limits or RunLimits(run_timeout=120.0)
     masker = Masker(credential)
 
@@ -311,4 +341,144 @@ async def check_runner(
             masker.text(whole_run) if whole_run is not None else None,
         )
     )
+    if await _accepts_resume(command, limits, runtime):
+        checked = await _resume_checks(
+            command,
+            resume_options if resume_options is not None else options,
+            workspace=workspace,
+            limits=limits,
+            runtime=runtime,
+            credential=credential,
+        )
+        results.extend(
+            CheckResult(name, problem is None, None if problem is None else masker.text(problem))
+            for name, problem in zip(RESUME_CHECKS, checked, strict=True)
+        )
     return results
+
+
+async def _accepts_resume(
+    command: RunnerCommand, limits: RunLimits, runtime: p.RunStartRuntime | None
+) -> bool:
+    """Whether the runner names ``resume`` when offered troupe's capabilities. A runner whose
+    handshake breaks doesn't: the handshake check already says why."""
+    accepted: list[p.Capability] = []
+
+    async def body(driver: _Driver) -> None:
+        answer = await driver.initialize([p.PROTOCOL_VERSION], list(OFFERED_CAPABILITIES))
+        if answer.error is None:
+            accepted.extend(p.InitializeResult.from_data(answer.result).capabilities)
+
+    try:
+        await _with_runner(command, limits, body, runtime)
+    except _Failed, TimeoutError, OSError, p.ProtocolError:
+        return False
+    return p.RESUME_CAPABILITY in accepted
+
+
+def _ended(outcome: RunOutcome) -> str:
+    said = f"ended {outcome.outcome}"
+    return said if outcome.error is None else f"{said}: {outcome.error.problem}"
+
+
+def _waited(pause: p.PauseCall) -> str:
+    """A result for the wait the run paused on, as troupe gives it when carrying the run on once
+    it's due: the tool's output, from the call's inputs as troupe reads them (runner-resume D4,
+    D10). The machine's zone is never asked: nothing mid-step reads it (D2)."""
+    inputs = tools.mid_step_inputs(pause.tool, pause.input)
+    now = datetime.now(UTC)
+    context = running.ToolContext(now, lambda: zoneinfo.ZoneInfo("UTC"), None, str(uuid.uuid4()))
+    started = running.start(pause.tool, inputs, context)
+    if isinstance(started, running.Done):
+        output = started.output
+    elif isinstance(started, running.Pause) and isinstance(started.cue, TimeCue):
+        output = running.resume(pause.tool, inputs, started.cue, started.cue.until, early=False)
+    else:
+        raise TypeError(f"{pause.tool} pauses on a time mid-step")
+    return json.dumps(running.output_data(output), separators=(",", ":"))
+
+
+async def _resume_checks(
+    command: RunnerCommand,
+    options: Mapping[str, object],
+    *,
+    workspace: Path,
+    limits: RunLimits,
+    runtime: p.RunStartRuntime | None,
+    credential: str | None,
+) -> tuple[str | None, str | None, str | None]:
+    """Each resume check's problem, in RESUME_CHECKS' order, or None for one that passed."""
+    store = MemoryArtifactStore()
+    run_id = str(uuid.uuid4())
+    pausing = (tools.pausing_tool("wait"),)
+
+    async def run(
+        resume: Resumption | None, scratch: Path | None, on_event: EventCallback | None = None
+    ) -> RunOutcome:
+        request = RunRequest(
+            run_id,
+            RESUME_DIRECTION,
+            workspace,
+            options,
+            scratch=scratch,
+            runtime=runtime,
+            credential=credential,
+            pausing=pausing,
+            resume=resume,
+        )
+        return await run_actor(
+            command,
+            request,
+            store=store,
+            effect=NoEffectExpected(),
+            audit=NoAudit(),
+            limits=limits,
+            on_event=on_event,
+        )
+
+    paused = await run(None, None)
+    scratch = None if paused.scratch is None else Path(paused.scratch)
+    try:
+        ended_on = paused.result
+        pause = None if ended_on is None else ended_on.pause
+        if (
+            paused.outcome is not Outcome.PAUSED
+            or paused.conversation is None
+            or ended_on is None
+            or pause is None
+        ):
+            problem = f"the run offered wait {_ended(paused)}, not paused on a call to wait"
+            unpaused = "it didn't pause, so there was nothing to carry on"
+            return problem, unpaused, unpaused
+        seq = ended_on.seq + 1
+        call = p.ResumedCall(call_id=pause.call_id, tool=pause.tool)
+        result = p.CallResult(content=_waited(pause), is_error=False)
+        events: list[p.RunEvent] = []
+
+        async def collect(event: p.RunEvent) -> None:
+            events.append(event)
+
+        conversation = store.read(paused.conversation)
+        carried = await run(Resumption(conversation, call, result, seq), scratch, collect)
+        carried_on: str | None = None
+        if carried.outcome not in {Outcome.SUCCEEDED, Outcome.PAUSED}:
+            carried_on = f"the run carried on {_ended(carried)}"
+        elif len(events) < 2 or not (
+            isinstance(events[1], p.ToolResultEvent) and events[1].call_id == pause.call_id
+        ):
+            sent = ", ".join(str(event.TYPE) for event in events[:2]) or "nothing"
+            carried_on = (
+                f"carried on, it sent {sent}, not init then the tool_result for call "
+                f"{pause.call_id!r}"
+            )
+        foreign = await run(Resumption(FOREIGN_CONVERSATION, call, result, seq), scratch)
+        refused: str | None = None
+        if foreign.outcome is not Outcome.COULD_NOT_START:
+            refused = (
+                f"given a conversation another runner wrote, the run {_ended(foreign)}, not "
+                "refused at run/start"
+            )
+        return None, carried_on, refused
+    finally:
+        if scratch is not None:
+            remove_scratch(scratch)

@@ -7,13 +7,14 @@ refuses the whole performance. The driver in troupe.core.runs.perform then runs 
 given index, which is how approve carries a waiting flow on.
 """
 
+import dataclasses
 import zoneinfo
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
 
-from troupe.core import defaults, gates
+from troupe.core import defaults, gates, interim
 from troupe.core.client import messages as m
 from troupe.core.config import references
 from troupe.core.config.merge import Merged
@@ -138,6 +139,9 @@ class _What:
     """The actor's own approvers; None when it doesn't set any."""
     outputs: Mapping[str, Output] = field(default_factory=dict)
     """The actor's declared outputs, which its agent sets with Output (spec: step-tools)."""
+    tools: tuple[str, ...] = ()
+    """The pausing tools its runs are offered mid-step: the actor's ``tools``, or its flow step's
+    when the step lists them (runner-resume design D3). Empty: none."""
 
     def resolved_approvers(self) -> gates.Approvers | None:
         """The approvers its runs' gate tries: None for a run in the theatre, which has none."""
@@ -216,6 +220,7 @@ def _from_config(merged: Merged, name: str, *, performed: bool = False) -> _What
         approvers=tuple(actor["approvers"]) if "approvers" in actor else None,
         # Checked when config was set or read, so reading them again can't be refused.
         outputs=read_outputs(actor.get("outputs") or {}, field=shown(("actors", name, "outputs"))),
+        tools=tuple(actor.get("tools") or ()),
     )
 
 
@@ -328,6 +333,38 @@ def _unknown(merged: Merged, name: str, known: list[str], performed: bool) -> Tr
     return TroupeError("config.unknown-actor", problem=problem, fix=fix, details=details)
 
 
+def _refuse_cannot_pause(what: _What, step: int | None = None, flow: str = "") -> None:
+    """Refuse an actor offered pausing tools whose runner can't pause a run and carry it on, with
+    actor.cannot-pause: at planning, which perform and perform --rehearse share, so nothing is
+    recorded (spec: actors, "An actor offered tools runs on a runner that can resume"; runner-resume
+    design D1, D3). A runner troupe doesn't know is refused elsewhere, as runner.unknown."""
+    entry = interim.RUNNERS.get(what.runner)
+    if not what.tools or entry is None or entry.resumes:
+        return
+    listed = ", ".join(what.tools)
+    can = ", ".join(sorted(name for name, runner in interim.RUNNERS.items() if runner.resumes))
+    where = f"step {step}'s actor {what.actor!r}" if step is not None else f"{what.actor!r}"
+    take_off = (
+        f"set step {step}'s tools to [] in {shown(('flows', flow, 'steps'))}"
+        if step is not None
+        else f"unset {shown(('actors', what.actor, 'tools'))}"
+    )
+    details: dict[str, object] = {
+        "actor": what.actor,
+        "runner": what.runner,
+        "tools": list(what.tools),
+    }
+    if step is not None:
+        details["step"] = step
+    raise TroupeError(
+        "actor.cannot-pause",
+        problem=f"{where} is offered {listed} mid-step, but its runner, {what.runner}, can't pause "
+        "a run and carry it on.",
+        fix=f"Run it on a runner that can ({can}), or {take_off}.",
+        details=details,
+    )
+
+
 def plan_steps(
     merged: Merged,
     name: str,
@@ -345,7 +382,9 @@ def plan_steps(
     flows = merged.config.get("flows", {})
     flow = flows.get(name) if isinstance(flows, dict) else None
     if not isinstance(flow, dict):
-        return Performed("actor", name), [_StepPlan(_from_config(merged, name, performed=True))]
+        what = _from_config(merged, name, performed=True)
+        _refuse_cannot_pause(what)
+        return Performed("actor", name), [_StepPlan(what)]
     steps = list(flow["steps"])
     actors = [index for index, step in enumerate(steps, start=1) if "actor" in step]
     landing = actors[-1] if actors else None
@@ -374,9 +413,14 @@ def plan_steps(
                 )
             )
             continue
+        what = _from_config(merged, str(step["actor"]))
+        if "tools" in step:
+            # A step's own list replaces its actor's, so [] offers nothing (#640 Q4).
+            what = dataclasses.replace(what, tools=tuple(step["tools"]))
+        _refuse_cannot_pause(what, index, name)
         planned.append(
             _StepPlan(
-                _from_config(merged, str(step["actor"])),
+                what,
                 position,
                 tuple(step["approvers"]) if "approvers" in step else None,
                 step.get("direction"),

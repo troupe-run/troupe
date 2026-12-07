@@ -13,6 +13,7 @@ the others are refused as not available yet, and a later slice adds its JSON fil
 """
 
 import json
+import re
 import zoneinfo
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -21,6 +22,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from troupe_plugin_sdk import runner as protocol
 from troupe_plugin_sdk import value_lists, values
 
 NAMES = ("wait", "wait-until", "ask", "wait-for")
@@ -68,6 +70,9 @@ class Declaration:
     pauses: bool
     inputs: Mapping[str, Field]
     outputs: Mapping[str, Field]
+    mid_step: Mapping[str, Field] | None = None
+    """The inputs an agent gives when it calls the tool mid-step; None when it can't be called
+    mid-step (runner-resume design D2)."""
 
 
 def available() -> tuple[str, ...]:
@@ -86,6 +91,57 @@ def problem(name: str) -> str | None:
     if name not in available():
         return f"{name} isn't available yet: this troupe has {_listed(available())}"
     return None
+
+
+def mid_step() -> tuple[str, ...]:
+    """The tools an agent can be offered mid-step: the available ones whose declaration has
+    ``midStep``, in ``NAMES``' order (runner-resume design D2, D3)."""
+    return tuple(name for name in available() if declaration(name).mid_step is not None)
+
+
+def mid_step_problem(name: str) -> str | None:
+    """Why ``name`` can't be listed in an actor's or a step's tools, or None when it can."""
+    can = _listed(mid_step())
+    if name not in NAMES:
+        return f"no tool named {name}; tools an agent can be offered are {can}"
+    if name not in mid_step():
+        return f"{name} can't be called mid-step yet; {can} can"
+    return None
+
+
+TOOL_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
+"""A tool's name, as the config schemas' pattern has it: only a value of this shape is repeated in a
+refusal, as it may then be one (spec: config-commands, "A refused config value is repeated
+nowhere")."""
+
+
+def mid_step_problems(names: object) -> list[str]:
+    """Each way ``names``, an actor's or an actor step's ``tools``, breaks a rule: an entry that
+    isn't a tool's name, a name troupe has no tool for or whose tool can't be called mid-step
+    (``mid_step_problem``'s wording, naming the tools that can be listed), and a name listed twice,
+    named once. Empty when it keeps them all. A value that isn't a list is the schema's to refuse
+    (runner-resume design D3)."""
+    if not isinstance(names, list):
+        return []
+    found: list[str] = []
+    seen: set[str] = set()
+    twice: set[str] = set()
+    for given in names:
+        if not isinstance(given, str) or not TOOL_NAME.match(given):
+            found.append(
+                f"an entry isn't a tool's name; tools an agent can be offered are "
+                f"{_listed(mid_step())}"
+            )
+        elif given in seen:
+            if given not in twice:
+                twice.add(given)
+                found.append(f"{given} is listed twice; list each tool once")
+        else:
+            seen.add(given)
+            refused = mid_step_problem(given)
+            if refused is not None:
+                found.append(refused)
+    return found
 
 
 def read_declaration(data: object, *, where: str) -> Declaration:
@@ -109,15 +165,19 @@ def read_declaration(data: object, *, where: str) -> Declaration:
             value=value_lists.read_one_of(spec["value"], field=f"{kind}.{name}.value"),
         )
 
-    def fields(kind: str) -> dict[str, Field]:
-        return {name: field(kind, name, spec) for name, spec in checked[kind].items()}
+    def fields(kind: str, given: Mapping[str, Any]) -> dict[str, Field]:
+        return {name: field(kind, name, spec) for name, spec in given.items()}
 
+    mid_step = checked.get("midStep")
     return Declaration(
         name=str(checked["name"]),
         description=str(checked["description"]),
         pauses=bool(checked["pauses"]),
-        inputs=fields("inputs"),
-        outputs=fields("outputs"),
+        inputs=fields("inputs", checked["inputs"]),
+        outputs=fields("outputs", checked["outputs"]),
+        mid_step=(
+            fields("midStep.inputs", mid_step["inputs"]) if isinstance(mid_step, dict) else None
+        ),
     )
 
 
@@ -145,6 +205,21 @@ def declaration(name: str) -> Declaration:
     if found.name != name:
         raise ValueError(f"{path.name} declares the tool {found.name!r}, not {name!r}")
     return found
+
+
+@cache
+def pausing_tool(name: str) -> protocol.PausingTool:
+    """The tool ``name`` in its mid-step form, as run/start's ``pausing`` offers it: its name, what
+    it does, and its ``midStep`` inputs, read from its declaration. ``ValueError``, with
+    ``mid_step_problem``'s wording, for a tool that can't be called mid-step (runner-resume design
+    D2, D4)."""
+    refused = mid_step_problem(name)
+    if refused is not None:
+        raise ValueError(refused)
+    data = json.loads((_HERE / f"{name}.json").read_text(encoding="utf-8"))
+    return protocol.PausingTool.from_data(
+        {"name": name, "description": data["description"], "inputs": data["midStep"]["inputs"]}
+    )
 
 
 @dataclass(frozen=True)
@@ -210,6 +285,37 @@ def inputs(
                 )
             except values.Refused as refusal:
                 raise ValueError(f"{name}'s with.{key} {refusal.problem}") from refusal
+    return parsed
+
+
+def mid_step_inputs(name: str, given: Mapping[str, object]) -> dict[str, values.Value]:
+    """A pausing call's input, as its runner sent it (each value as written), as recorded values:
+    each parsed by its mid-step type. Nothing mid-step reads the clock or the machine's zone: a
+    ``wait-until`` mid-step names its offset (runner-resume design D2). ``ValueError`` names an
+    input that's unknown, missing or doesn't parse: a runner that paused on a call it hadn't
+    checked (design D4)."""
+    declared = declaration(name).mid_step
+    if declared is None:
+        raise ValueError(f"{name} can't be called mid-step")
+    unknown = sorted(set(given) - set(declared))
+    if unknown:
+        raise ValueError(f"{name} doesn't take {', '.join(unknown)} mid-step")
+    recording = values.Recording(datetime.now(zoneinfo.ZoneInfo("UTC")), zoneinfo.ZoneInfo("UTC"))
+    parsed: dict[str, values.Value] = {}
+    for key, field in declared.items():
+        if key not in given:
+            if field.required:
+                raise ValueError(f"{name}'s {key} is missing")
+            continue
+        written = given[key]
+        if isinstance(written, bool) or not isinstance(written, str | int | float):
+            raise ValueError(f"{name}'s {key} isn't written as a string or a number")
+        try:
+            parsed[key] = value_lists.parse_one_of(
+                field.value, written, field=key, recording=recording
+            )
+        except values.Refused as refusal:
+            raise ValueError(f"{name}'s {key} {refusal.problem}") from refusal
     return parsed
 
 

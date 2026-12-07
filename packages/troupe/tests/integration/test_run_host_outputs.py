@@ -42,7 +42,7 @@ def test_an_actor_with_outputs_offers_step_tools_and_sends_outputs_and_zone(
 ) -> None:
     ran = _run(tmp_path, {"steps": [{"event": INIT}, _output("pr", 12), _ok()]}, outputs=PR)
     assert "step-tools" in ran.sent[0]["params"]["capabilities"]
-    assert ran.received[0]["result"]["capabilities"] == ["step-tools"]
+    assert "step-tools" in ran.received[0]["result"]["capabilities"]
     start = _start(ran.sent)
     assert (start["outputs"], start["zone"]) == (PR, "Australia/Sydney")
     assert (ran.outcome.outcome, ran.outcome.error) == (Outcome.SUCCEEDED, None)

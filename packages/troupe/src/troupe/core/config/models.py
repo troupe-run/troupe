@@ -101,6 +101,10 @@ class Effects(StrictModel):
     """
 
 
+class Tool(RootModel[str]):
+    root: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$")]
+
+
 class Actor(StrictModel):
     """
     One actor's config file, .troupe/actors/<name>.yaml. The file's name is the actor's name. Its character, when it has one, is the whole of .troupe/actors/<name>.md. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
@@ -163,6 +167,10 @@ class Actor(StrictModel):
     ] = None
     """
     What this actor's runs do when their engine's context fills. fail, the default when absent: the run ends with reason context-length, and nothing it was told is lost. compact: the run compacts its conversation and carries on, which changes what the model sees; each compaction is recorded with the run's events. Policy can turn compaction on for every actor that doesn't say fail (TROUPE_POLICY_COMPACTION=all), or forbid it (none).
+    """
+    tools: Annotated[list[Tool] | None, Field(title="Tools")] = None
+    """
+    The tools this actor's runs are offered to call mid-step, each a tool's name, listed once: calling one pauses the run until the tool's time, and troupe resume carries the same run on with the tool's result. In this release wait and wait-until can be listed. Absent: none. Only for a runner that can resume a run; perform refuses the actor otherwise. A flow's tool steps don't need it.
     """
     runtime: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Runtime")] = None
     """
@@ -329,6 +337,10 @@ class FlowActorStep(StrictModel):
     )
     """
     Who may let this step's work through, by the same rules as an actor's approvers. Absent: the actor's approvers, else troupe, then director.
+    """
+    tools: Annotated[list[Tool] | None, Field(title="Tools")] = None
+    """
+    The tools this step's run is offered to call mid-step, by the same rules as an actor's tools. Present: exactly these, whatever the actor lists, so [] offers none. Absent: the actor's tools.
     """
 
 

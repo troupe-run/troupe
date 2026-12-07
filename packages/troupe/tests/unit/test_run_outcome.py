@@ -34,6 +34,7 @@ from troupe_plugin_sdk.runner import (
     RETRY_REASONS,
     FailureReason,
     NotRetried,
+    PauseCall,
     ResultEvent,
     RetryReason,
 )
@@ -42,6 +43,9 @@ RUN = "0f8fad5b-d9cb-469f-a165-70867728950e"
 LIMITS = RunLimits()
 OK = ResultEvent(RUN, 5, "ok", "done")
 ERROR = ResultEvent(RUN, 5, "error", "API Error: 401", reason="authentication")
+PAUSED = ResultEvent(
+    RUN, 5, "paused", "waiting", pause=PauseCall("call-1", "wait", {"seconds": 60})
+)
 PASSED = EffectVerdict(passed=True)
 MISSING = EffectVerdict(
     passed=False, error=TroupeError("run.effect-missing", problem="p", fix="f", path="/w/out")
@@ -266,6 +270,66 @@ def test_an_ok_result_without_its_effect_verdict_is_a_bug_not_a_guess() -> None:
 # Every combination of facts
 
 
+# Requirement: a paused result ends the process's part, not the run (runner-resume design D7)
+
+
+def test_a_paused_result_and_a_clean_exit_is_paused_with_no_error() -> None:
+    assert derive_outcome(_facts(result=PAUSED, exit_code=0)) == (Outcome.PAUSED, None)
+
+
+def test_a_paused_result_needs_no_effect_verdict() -> None:
+    # The step isn't over, so its declared effects aren't checked yet.
+    assert derive_outcome(_facts(result=PAUSED, effect=MISSING)) == (Outcome.PAUSED, None)
+
+
+@pytest.mark.parametrize(
+    ("ending", "exit_code", "said"),
+    [(Ending.EXITED, 3, "exited with code 3"), (Ending.KILLED, -9, "killed")],
+)
+def test_a_paused_result_then_an_unclean_exit_is_failed_as_uncertain(
+    ending: Ending, exit_code: int, said: str
+) -> None:
+    outcome, error = derive_outcome(_facts(result=PAUSED, ending=ending, exit_code=exit_code))
+    assert outcome is Outcome.FAILED
+    assert error is not None
+    check_error(error.to_data())
+    assert error.code == "run.unclean-exit"
+    assert "paused the run but" in error.problem
+    assert said in error.problem
+
+
+def test_a_protocol_violation_is_crashed_even_after_a_paused_result() -> None:
+    assert _derive(violation=VIOLATION, result=PAUSED) == (Outcome.CRASHED, "runner.protocol")
+
+
+def test_a_paused_result_wins_over_a_later_timeout_or_cancel() -> None:
+    for stop in (StopReason.RUN_TIMEOUT, StopReason.CALLER):
+        assert _derive(stop=stop, result=PAUSED) == (Outcome.PAUSED, None)
+
+
+def _record(outcome: Outcome, conversation: str | None) -> RunOutcome:
+    return RunOutcome(
+        run_id=RUN,
+        outcome=outcome,
+        error=None,
+        result=PAUSED,
+        exit_code=0,
+        ending=Ending.EXITED,
+        transcript=None,
+        transcript_format=None,
+        stderr=None,
+        limits=LIMITS,
+        conversation=conversation,
+    )
+
+
+def test_only_a_paused_run_outcome_has_a_conversation() -> None:
+    reference = "sha256:" + "2" * 64
+    assert _record(Outcome.PAUSED, reference).conversation == reference
+    with pytest.raises(ValueError, match="only a paused run outcome has a conversation"):
+        _record(Outcome.SUCCEEDED, reference)
+
+
 @settings(max_examples=500, deadline=None)
 @given(
     ending=st.sampled_from(Ending),
@@ -273,7 +337,7 @@ def test_an_ok_result_without_its_effect_verdict_is_a_bug_not_a_guess() -> None:
     start_error=st.none() | st.just(START_ERROR),
     violation=st.none() | st.just(VIOLATION),
     stop=st.none() | st.sampled_from(StopReason),
-    result=st.none() | st.sampled_from([OK, ERROR]),
+    result=st.none() | st.sampled_from([OK, ERROR, PAUSED]),
     effect=st.sampled_from([PASSED, MISSING]),
 )
 def test_every_combination_of_facts_yields_one_outcome_and_success_needs_all_three_signals(
@@ -290,7 +354,7 @@ def test_every_combination_of_facts_yields_one_outcome_and_success_needs_all_thr
     facts = RunFacts(LIMITS, ending, code, start_error, violation, stop, result, effect)
     outcome, error = derive_outcome(facts)
     assert outcome in Outcome
-    assert (error is None) == (outcome in {Outcome.SUCCEEDED, Outcome.CANCELLED})
+    assert (error is None) == (outcome in {Outcome.SUCCEEDED, Outcome.PAUSED, Outcome.CANCELLED})
     if error is not None:
         check_error(error.to_data())
     if outcome is Outcome.SUCCEEDED:
@@ -298,8 +362,12 @@ def test_every_combination_of_facts_yields_one_outcome_and_success_needs_all_thr
         assert effect.passed
         assert code == 0
         assert ending is Ending.EXITED
+    if outcome is Outcome.PAUSED:
+        assert result is PAUSED
+        assert code == 0
+        assert ending is Ending.EXITED
     if result is None:
-        assert outcome is not Outcome.SUCCEEDED
+        assert outcome not in {Outcome.SUCCEEDED, Outcome.PAUSED}
 
 
 @settings(max_examples=500, deadline=None)

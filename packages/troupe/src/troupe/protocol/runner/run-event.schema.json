@@ -46,13 +46,13 @@
     "seq": {"type": "integer", "minimum": 0},
     "init": {
       "title": "init",
-      "description": "Always seq 0: what the actor runs with.",
+      "description": "The process's first event, seq 0, or for a run carried on after a pause, run/start's resume.seq: what the actor runs with.",
       "type": "object",
       "additionalProperties": false,
       "required": ["runId", "seq", "type", "runner", "effects", "tools"],
       "properties": {
         "runId": {"$ref": "jsonrpc.schema.json#/$defs/runId"},
-        "seq": {"const": 0},
+        "seq": {"description": "0, or for a run carried on after a pause, run/start's resume.seq: the host checks which.", "$ref": "#/$defs/seq"},
         "type": {"const": "init"},
         "runner": {"$ref": "jsonrpc.schema.json#/$defs/named"},
         "effects": {
@@ -192,7 +192,7 @@
     },
     "result": {
       "title": "result",
-      "description": "What the runner saw at the end. status is error whenever the engine reported an error, whatever else it reported alongside it. An error result says why in reason; an ok result has none. An error result whose reason a retry can name says in notRetried when the runner held back from retrying it. It carries a reported cost or an estimate, never both.",
+      "description": "What the runner saw at the end. status is error whenever the engine reported an error, whatever else it reported alongside it. An error result says why in reason; an ok result has none. A paused result ends this runner process's part of the run on a pausing tool's call, which pause names, after the runner wrote its conversation; it has no reason, and its counts and cost are this part's. An error result whose reason a retry can name says in notRetried when the runner held back from retrying it. It carries a reported cost or an estimate, never both.",
       "type": "object",
       "additionalProperties": false,
       "required": ["runId", "seq", "type", "status", "message"],
@@ -202,11 +202,19 @@
       "dependentSchemas": {
         "notRetried": {"required": ["reason"], "properties": {"status": {"const": "error"}, "reason": {"$ref": "#/$defs/retryReason"}}}
       },
+      "allOf": [
+        {
+          "if": {"properties": {"status": {"const": "paused"}}},
+          "then": {"required": ["pause"]},
+          "else": {"not": {"required": ["pause"]}}
+        }
+      ],
       "properties": {
         "runId": {"$ref": "jsonrpc.schema.json#/$defs/runId"},
         "seq": {"$ref": "#/$defs/seq"},
         "type": {"const": "result"},
-        "status": {"enum": ["ok", "error"]},
+        "status": {"enum": ["ok", "error", "paused"]},
+        "pause": {"description": "The pausing tool's call this part of the run paused on: present exactly when status is paused.", "$ref": "#/$defs/pause"},
         "reason": {"description": "Why the run failed. Present exactly when status is error. Absent: status is ok.", "$ref": "#/$defs/failureReason"},
         "notRetried": {"description": "Why the runner didn't retry a failure it would otherwise have retried. Only on an error result whose reason is one a retry can name. Absent: the runner retried the failure until its attempts ran out, or doesn't retry that failure, or the run didn't fail.", "$ref": "#/$defs/notRetried"},
         "message": {"type": "string"},
@@ -228,6 +236,23 @@
         "outputs": {"description": "Each output the agent set, by name, its last value, as a recorded typed value. Only when run/start carried outputs. Absent: none was set, or run/start carried none.", "type": "object", "propertyNames": {"$ref": "../value.schema.json#/$defs/fieldName"}, "additionalProperties": {"$ref": "../value.schema.json#/$defs/value"}}
       },
       "not": {"required": ["costUsd", "estimatedCostUsd"]}
+    },
+    "pause": {
+      "title": "Pause",
+      "description": "The call a run paused on: one to a tool run/start's pausing offered, whose input the runner found valid and whose tool_call event it sent.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["callId", "tool", "input"],
+      "properties": {
+        "callId": {"description": "The call's id, as its tool_call event named it.", "type": "string", "minLength": 1},
+        "tool": {"description": "The pausing tool called, one run/start's pausing offered.", "$ref": "../tool/declaration.schema.json#/properties/name"},
+        "input": {
+          "description": "The call's inputs by name, each as written (a string such as 15m, or a number), as a flow step's with gives a tool's: the runner sends a paused result only for a call whose inputs it has checked against the tool's midStep inputs.",
+          "type": "object",
+          "propertyNames": {"pattern": "^[a-z][a-z0-9-]{0,63}$"},
+          "additionalProperties": {"type": ["string", "number"]}
+        }
+      }
     },
     "failureReason": {
       "title": "Failure reason",

@@ -25,6 +25,9 @@
       "$ref": "error/runner.schema.json#/$defs/codes"
     },
     {
+      "$ref": "error/actor.schema.json#/$defs/codes"
+    },
+    {
       "$ref": "error/run.schema.json#/$defs/codes"
     },
     {

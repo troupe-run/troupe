@@ -24,7 +24,14 @@ from runner_conformance_shared import (
     SCRIPTED,
     conformance_target,
 )
-from troupe.core.runners.conformance import CheckResult, check_runner
+from troupe.core.runners.conformance import (
+    CARRIED_ON_CHECK,
+    FOREIGN_CHECK,
+    PAUSED_CHECK,
+    RESUME_CHECKS,
+    CheckResult,
+    check_runner,
+)
 from troupe.core.runners.host import RunnerCommand
 from troupe.core.runners.limits import RunLimits
 from troupe_plugin_sdk.runner import RunStartRuntime
@@ -59,6 +66,7 @@ def _check(
     env: dict[str, str] | None = None,
     runtime: RunStartRuntime | None = None,
     credential: str | None = None,
+    resume_options: dict[str, Any] | None = None,
 ) -> dict[str, CheckResult]:
     results = asyncio.run(
         check_runner(
@@ -68,6 +76,7 @@ def _check(
             limits=limits,
             runtime=runtime,
             credential=credential,
+            resume_options=resume_options,
         )
     )
     return {result.name: result for result in results}
@@ -86,6 +95,7 @@ def _check_environment(
         target.env,
         target.runtime,
         target.credential,
+        target.resume_options,
     )
 
 
@@ -93,14 +103,66 @@ def _script(*steps: dict[str, Any]) -> dict[str, Any]:
     return {"script": {"steps": list(steps)}}
 
 
+WAITS = _script(
+    {"event": {**INIT, "tools": ["wait"]}},
+    {"tool": {"name": "wait", "input": {"for": "1s"}, "callId": "c1"}},
+    {"event": OK},
+)
+"""A script that calls wait, then ends ok: the resume checks' options for the scripted runner."""
+
+
 def test_the_scripted_runner_passes_every_conformance_check(tmp_path: Path) -> None:
     results = _check(
-        SCRIPTED, _script({"event": INIT}, {"wait": {"ms": 200}}, {"event": OK}), tmp_path
+        SCRIPTED,
+        _script({"event": INIT}, {"wait": {"ms": 200}}, {"event": OK}),
+        tmp_path,
+        resume_options=WAITS,
     )
     failed = {name: r.problem for name, r in results.items() if not r.passed}
     assert failed == {}
-    assert len(results) == 9
+    assert len(results) == 12
     assert "run/start with a character accepted" in results
+    assert set(RESUME_CHECKS) <= set(results)
+
+
+# Requirement: a runner that accepts resume is checked pausing and carrying on (runner-resume D13)
+
+
+def test_a_runner_that_accepts_resume_but_doesnt_call_wait_fails_every_resume_check(
+    tmp_path: Path,
+) -> None:
+    # No resume options: the resume checks run with its options, whose script never calls wait.
+    results = _check(SCRIPTED, _script({"event": INIT}, {"event": OK}), tmp_path)
+    problems = {name: results[name].problem for name in RESUME_CHECKS}
+    assert not any(results[name].passed for name in RESUME_CHECKS)
+    paused = problems[PAUSED_CHECK]
+    assert paused is not None
+    assert "ended succeeded, not paused on a call to wait" in paused
+    assert problems[CARRIED_ON_CHECK] == "it didn't pause, so there was nothing to carry on"
+
+
+def test_a_runner_that_carries_on_without_the_result_or_its_conversation_fails_those_checks(
+    tmp_path: Path,
+) -> None:
+    results = _check([sys.executable, str(FAKE), "careless-resume"], {}, tmp_path)
+    assert results[PAUSED_CHECK].passed
+    carried = results[CARRIED_ON_CHECK]
+    assert not carried.passed
+    assert (
+        carried.problem
+        == "carried on, it sent init, result, not init then the tool_result for call 'c1'"
+    )
+    foreign = results[FOREIGN_CHECK]
+    assert not foreign.passed
+    assert foreign.problem is not None
+    assert (
+        "another runner wrote, the run ended succeeded, not refused at run/start" in foreign.problem
+    )
+
+
+def test_a_runner_that_doesnt_accept_resume_gets_no_resume_checks(tmp_path: Path) -> None:
+    results = _check([sys.executable, str(FAKE), "ignore-options"], {}, tmp_path)
+    assert not set(RESUME_CHECKS) & set(results)
 
 
 def test_a_runner_whose_run_has_no_init_fails_the_whole_run_check(tmp_path: Path) -> None:

@@ -25,6 +25,8 @@ from troupe_plugin_sdk.effects import PatternError, pattern_regex
 from troupe_plugin_sdk.messages import Message as Message
 from troupe_plugin_sdk.messages import ProtocolError as ProtocolError
 from troupe_plugin_sdk.messages import fail, json_field
+from troupe_plugin_sdk.value_lists import read_one_of
+from troupe_plugin_sdk.values import Declaration, DeclarationRefused
 
 PROTOCOL_VERSION = 0
 """The protocol version this troupe speaks. Version 0 is the draft contract: it changes in place,
@@ -50,8 +52,11 @@ ENDPOINT_ACCEPTED = (
 """What an endpoint must be, in words: a refusal says this, never the value (runtime-checks design
 D8)."""
 MODEL_PATTERN = re.compile(r"\A[^\x00-\x1f\x7f]{1,256}\Z")
+NAME_PATTERN = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
+"""A tool's name, and an input's: lowercase letters, digits and -, starting with a letter, at most
+64 (tool/declaration.schema.json's ``name`` and ``fieldName``)."""
 
-Capability = Literal["transcript-kinds", "step-tools"]
+Capability = Literal["transcript-kinds", "step-tools", "resume"]
 """A capability of the contract (initialize.schema.json's ``capability``)."""
 TRANSCRIPT_KINDS_CAPABILITY: Capability = "transcript-kinds"
 """Every transcript record of the run says what kind it is, and troupe stores each with its kind."""
@@ -59,7 +64,15 @@ STEP_TOOLS_CAPABILITY: Capability = "step-tools"
 """The runner offers its agent troupe's step tools, and ``Tools`` offers them only when the runner
 took this capability: Steps on every run, and Output when run/start carries outputs. Its result
 carries the outputs set (spec: step-tools)."""
-CAPABILITIES: tuple[Capability, ...] = (TRANSCRIPT_KINDS_CAPABILITY, STEP_TOOLS_CAPABILITY)
+RESUME_CAPABILITY: Capability = "resume"
+"""The runner can pause a run on a pausing tool's call and carry it on from its conversation: it
+takes run start's ``pausing`` and ``resume``, and may end part of a run with a ``paused``
+result."""
+CAPABILITIES: tuple[Capability, ...] = (
+    TRANSCRIPT_KINDS_CAPABILITY,
+    STEP_TOOLS_CAPABILITY,
+    RESUME_CAPABILITY,
+)
 """Every capability the contract defines; a name not listed here is refused."""
 TranscriptKind = Literal["sent", "received", "note"]
 """What kind of record a transcript record is (run-transcript.schema.json's ``kind``)."""
@@ -198,6 +211,84 @@ carry on, reporting each compaction with a ``context`` event (compaction-opt-in 
 
 
 @dataclass(frozen=True)
+class PausingInput(Message):
+    """One input of a pausing tool, as its declaration's ``midStep`` gives it: a typed field."""
+
+    description: str = json_field("description", min_length=1)
+    required: bool = json_field("required")
+    value: object = json_field("value")
+    """Its type: one declaration, or a list of two or more (``value_lists.read_one_of``)."""
+
+    def _check(self, where: str) -> None:
+        self.declared(where)
+
+    def declared(self, where: str = "PausingInput") -> tuple[Declaration, ...]:
+        """The input's type, read: one declaration, or the several its value may be one of."""
+        try:
+            return read_one_of(self.value, field="value")
+        except DeclarationRefused as refused:
+            problem = f"{refused.problem}; valid: {refused.valid}"
+            raise fail(f"{where}.{refused.field}", problem) from None
+
+
+@dataclass(frozen=True)
+class PausingTool(Message):
+    """A pausing tool the actor is offered mid-step, in its mid-step form."""
+
+    name: str = json_field("name", pattern=NAME_PATTERN)
+    description: str = json_field("description", min_length=1)
+    inputs: dict[str, PausingInput] = json_field("inputs")
+
+    def _check(self, where: str) -> None:
+        for name in self.inputs:
+            if not NAME_PATTERN.match(name):
+                raise fail(f"{where}.inputs", f"{name!r} doesn't match {NAME_PATTERN.pattern}")
+
+
+@dataclass(frozen=True)
+class Pausing(Message):
+    """The pausing tools a run offers, and the file its runner writes its conversation to when it
+    pauses. Only for a runner that accepted ``resume``."""
+
+    tools: list[PausingTool] = json_field("tools", min_items=1)
+    conversation: str = json_field("conversation", min_length=1)
+
+    def _check(self, where: str) -> None:
+        names = [tool.name for tool in self.tools]
+        repeated = sorted({name for name in names if names.count(name) > 1})
+        if repeated:
+            raise fail(f"{where}.tools", f"offers {', '.join(repeated)} more than once")
+
+
+@dataclass(frozen=True)
+class ResumedCall(Message):
+    """The call a run paused on."""
+
+    call_id: str = json_field("callId", min_length=1)
+    tool: str = json_field("tool", pattern=NAME_PATTERN)
+
+
+@dataclass(frozen=True)
+class CallResult(Message):
+    """A paused call's result, which the runner gives the model as the call's output."""
+
+    content: str = json_field("content")
+    """The result as text: for a tool that ended, its outputs as compact JSON."""
+    is_error: bool = json_field("isError")
+
+
+@dataclass(frozen=True)
+class Resume(Message):
+    """What a run carried on after a pause starts from: the conversation the runner wrote, the
+    call it paused on and its result, and the seq its events carry on from (init has it)."""
+
+    conversation: str = json_field("conversation", min_length=1)
+    call: ResumedCall = json_field("call")
+    result: CallResult = json_field("result")
+    seq: int = json_field("seq", minimum=1)
+
+
+@dataclass(frozen=True)
 class RunStartParams(Message):
     run_id: str = json_field("runId", pattern=RUN_ID_PATTERN)
     direction: str = json_field("direction")
@@ -216,6 +307,10 @@ class RunStartParams(Message):
     zone: str | None = json_field("zone", default=None, min_length=1)
     """The recording machine's zone, an IANA name, which Output reads a value in: present exactly
     when ``outputs`` is."""
+    pausing: Pausing | None = json_field("pausing", default=None)
+    """The pausing tools the actor is offered. None: the run offers none, and never pauses."""
+    resume: Resume | None = json_field("resume", default=None)
+    """Present when troupe carries a paused run on. None: the run starts from its direction."""
 
     def _check(self, where: str) -> None:
         if (self.outputs is None) != (self.zone is None):
@@ -284,8 +379,8 @@ class InitEvent(RunEvent):
     engine: Engine | None = json_field("engine", default=None)
 
     def _check(self, where: str) -> None:
-        if self.seq != 0:
-            raise fail(where, f"an init event's seq is always 0, not {self.seq}")
+        # Its seq is 0, or a carried-on run's resume.seq: the host checks which (runner-resume
+        # design D4).
         if any(not tool for tool in self.tools):
             raise fail(where, "tool names must not be empty")
 
@@ -404,9 +499,32 @@ class ServedModelEvent(RunEvent):
 
 
 @dataclass(frozen=True)
+class PauseCall(Message):
+    """The pausing call a ``paused`` result stopped on: its id, as its ``tool_call`` named it, the
+    tool, and its inputs as written, each a string or a number, already checked against the tool's
+    inputs."""
+
+    call_id: str = json_field("callId", min_length=1)
+    tool: str = json_field("tool", pattern=NAME_PATTERN)
+    input: dict[str, object] = json_field("input")
+
+    def _check(self, where: str) -> None:
+        for name, given in self.input.items():
+            if not NAME_PATTERN.match(name):
+                raise fail(f"{where}.input", f"{name!r} doesn't match {NAME_PATTERN.pattern}")
+            if isinstance(given, bool) or not isinstance(given, str | int | float):
+                raise fail(f"{where}.input.{name}", "must be a string or a number, as written")
+
+
+ResultStatus = Literal["ok", "error", "paused"]
+"""How a run's part ended: ``ok`` and ``error`` end the run, ``paused`` stops it on a pausing
+call, to be carried on."""
+
+
+@dataclass(frozen=True)
 class ResultEvent(RunEvent):
     TYPE: ClassVar[str | None] = "result"
-    status: Literal["ok", "error"] = json_field("status")
+    status: ResultStatus = json_field("status")
     message: str = json_field("message")
     reason: FailureReason | None = json_field("reason", default=None)
     """Why the run failed: present exactly when status is error, wherever a result appears."""
@@ -424,12 +542,24 @@ class ResultEvent(RunEvent):
     """Each output the agent set, by name, as a recorded typed value
     (value.schema.json#/$defs/value; ``Tools.outputs_data()`` gives them). Only when run/start
     carried outputs."""
+    pause: PauseCall | None = json_field("pause", default=None)
+    """The call the run paused on: present exactly when status is paused."""
 
     def _check(self, where: str) -> None:
         if self.cost_usd is not None and self.estimated_cost_usd is not None:
             raise fail(where, "a result carries costUsd or estimatedCostUsd, never both")
 
     def __post_init__(self) -> None:
+        if self.status == "paused" and self.pause is None:
+            raise fail("ResultEvent", "a paused result needs a pause, naming the call")
+        if self.status != "paused" and self.pause is not None:
+            raise fail("ResultEvent", f"only a paused result has a pause, not an {self.status} one")
+        if self.status == "paused" and self.reason is not None:
+            raise fail("ResultEvent", f"a paused result has no reason, not {self.reason!r}")
+        if self.status == "paused" and self.not_retried is not None:
+            raise fail(
+                "ResultEvent", f"a paused result has no notRetried, not {self.not_retried!r}"
+            )
         if self.status == "error" and self.reason is None:
             raise fail("ResultEvent", "an error result needs a reason")
         if self.status == "ok" and self.reason is not None:

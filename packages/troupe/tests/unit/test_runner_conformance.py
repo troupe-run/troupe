@@ -19,6 +19,7 @@ from hypothesis import strategies as st
 from runner_conformance_shared import (
     KEY,
     OPTIONS_VARIABLE,
+    RESUME_OPTIONS_VARIABLE,
     RUNNER_VARIABLE,
     RUNTIME_VARIABLE,
     SCRIPTED,
@@ -169,6 +170,32 @@ def test_options_that_arent_a_json_object_are_refused_naming_the_variable(option
     with pytest.raises(ConformanceSetupError) as raised:
         conformance_target({**SCRIPTED_ENV, OPTIONS_VARIABLE: options})
     assert OPTIONS_VARIABLE in str(raised.value)
+    assert "a JSON object" in str(raised.value)
+
+
+@pytest.mark.parametrize("resume_options", [None, ""])
+def test_resume_options_unset_or_empty_leave_the_resume_checks_the_options(
+    resume_options: str | None,
+) -> None:
+    env = dict(SCRIPTED_ENV)
+    if resume_options is not None:
+        env[RESUME_OPTIONS_VARIABLE] = resume_options
+    assert conformance_target(env).resume_options is None
+
+
+def test_resume_options_set_to_a_json_object_are_read_as_json_reads_them() -> None:
+    options: dict[str, Any] = {"script": {"steps": []}}
+    env = {**SCRIPTED_ENV, RESUME_OPTIONS_VARIABLE: json.dumps(options)}
+    assert conformance_target(env).resume_options == options
+
+
+@pytest.mark.parametrize("options", ["[]", '"x"', "{"])
+def test_resume_options_that_arent_a_json_object_are_refused_naming_the_variable(
+    options: str,
+) -> None:
+    with pytest.raises(ConformanceSetupError) as raised:
+        conformance_target({**SCRIPTED_ENV, RESUME_OPTIONS_VARIABLE: options})
+    assert RESUME_OPTIONS_VARIABLE in str(raised.value)
     assert "a JSON object" in str(raised.value)
 
 

@@ -167,6 +167,93 @@ def test_asks_inputs_are_the_questions_fields_shaped_by_the_question_schema() ->
     assert tuple(ask.inputs) == FIELDS
 
 
+# Requirement: A declaration says whether a tool can be called mid-step
+
+
+def test_wait_mid_step_takes_one_required_duration_for() -> None:
+    mid = tools.declaration("wait").mid_step
+    assert mid is not None
+    assert list(mid) == ["for"]
+    assert mid["for"].required
+    assert mid["for"].value == (values.Duration(),)
+
+
+def test_wait_until_mid_step_takes_only_until_a_datetime_with_an_offset_required() -> None:
+    mid = tools.declaration("wait-until").mid_step
+    assert mid is not None
+    assert list(mid) == ["until"]
+    assert mid["until"].required
+    assert mid["until"].value == (values.DateTime(offset="required"),)
+
+
+def test_ask_isnt_callable_mid_step_yet() -> None:
+    assert tools.declaration("ask").mid_step is None
+    assert tools.mid_step() == ("wait", "wait-until")
+
+
+@pytest.mark.parametrize("name", ["wait", "wait-until"])
+def test_a_pausing_tool_is_offered_with_its_mid_step_inputs_as_declared(name: str) -> None:
+    offered = tools.pausing_tool(name)
+    declared = tools.declaration(name)
+    assert (offered.name, offered.description) == (name, declared.description)
+    assert declared.mid_step is not None
+    assert {key: (given.description, given.required) for key, given in offered.inputs.items()} == {
+        key: (field.description, field.required) for key, field in declared.mid_step.items()
+    }
+    assert {key: given.declared() for key, given in offered.inputs.items()} == {
+        key: field.value for key, field in declared.mid_step.items()
+    }
+
+
+def test_a_tool_that_cant_be_called_mid_step_has_no_pausing_form() -> None:
+    with pytest.raises(ValueError, match="ask can't be called mid-step yet; wait, wait-until can"):
+        tools.pausing_tool("ask")
+
+
+@pytest.mark.parametrize(
+    ("names", "said"),
+    [
+        ([], []),
+        (["wait", "wait-until"], []),
+        (["wait", "wait", "wait"], ["wait is listed twice; list each tool once"]),
+        (["ask"], ["ask can't be called mid-step yet; wait, wait-until can"]),
+        (["run"], ["no tool named run; tools an agent can be offered are wait, wait-until"]),
+        (
+            ["Not A Name", 3],
+            ["an entry isn't a tool's name; tools an agent can be offered are wait, wait-until"]
+            * 2,
+        ),
+        ("wait", []),  # not a list: the schema's to refuse
+    ],
+)
+def test_a_tools_list_is_checked_naming_each_tool(names: object, said: list[str]) -> None:
+    assert tools.mid_step_problems(names) == said
+
+
+def test_the_schema_refuses_mid_step_on_a_tool_that_doesnt_pause() -> None:
+    data = json.loads(WAIT_JSON.read_text(encoding="utf-8"))
+    data["pauses"] = False
+    assert list(schemas.validator(tools.DECLARATION_SCHEMA).iter_errors(data))
+    del data["midStep"]
+    assert not list(schemas.validator(tools.DECLARATION_SCHEMA).iter_errors(data))
+
+
+@pytest.mark.parametrize(
+    ("name", "said"),
+    [
+        ("run", "no tool named run; tools an agent can be offered are wait, wait-until"),
+        ("ask", "ask can't be called mid-step yet; wait, wait-until can"),
+        ("wait-for", "wait-for can't be called mid-step yet; wait, wait-until can"),
+        ("wait", None),
+        ("wait-until", None),
+    ],
+)
+def test_a_name_that_cant_be_offered_mid_step_says_why_and_names_those_that_can(
+    name: str, said: str | None
+) -> None:
+    assert tools.mid_step_problem(name) == said
+
+
 # Requirement: wait waits for a duration
 
 

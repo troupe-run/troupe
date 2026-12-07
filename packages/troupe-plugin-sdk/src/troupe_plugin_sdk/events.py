@@ -12,6 +12,10 @@ model other than init's is reported as it answers"; served-model design D2 to D4
 ``context_event`` builds the event a runner sends when content of the conversation is lost and the
 run carries on (spec: plugin-sdk, "The SDK builds a context event fitted to the run's limits";
 context-event design D7).
+
+``ResumedNumbering`` numbers a run carried on after a pause from run start's ``resume.seq``, and
+makes the paused call's ``tool_result`` (spec: plugin-sdk, "The SDK builds a resumed run's first
+events"; runner-resume design D5).
 """
 
 import json
@@ -26,6 +30,8 @@ from troupe_plugin_sdk.runner import (
     ContextBy,
     ContextEvent,
     ContextKind,
+    Resume,
+    ToolResultEvent,
     surrogate_paths,
     unicode_text_counted,
 )
@@ -104,6 +110,52 @@ class EventNumbering:
                 f"in {where} {'were' if many else 'was'} replaced with U+FFFD."
             )
             self.send_context(context_event(self, "other", "runner", message))
+
+
+class ResumedNumbering(EventNumbering):
+    """The numbering of a run carried on after a pause: its ``init`` takes ``resume.seq``, and the
+    paused call's ``tool_result``, sent next, the one after."""
+
+    def __init__(
+        self,
+        run_id: str,
+        event_max_bytes: int,
+        resume: Resume,
+        summary_max_bytes: int = SUMMARY_MAX_BYTES,
+        *,
+        send_context: Callable[[ContextEvent], None],
+    ) -> None:
+        super().__init__(
+            run_id,
+            event_max_bytes,
+            resume.seq,
+            summary_max_bytes,
+            send_context=send_context,
+        )
+        self.resume = resume
+
+    def tool_result(self, summary_max_bytes: int = SUMMARY_MAX_BYTES) -> ToolResultEvent:
+        """The paused call's ``tool_result`` event, numbered: send it after ``init``. Its
+        ``content`` is summarised as ``Tools`` summarises any call's output, to the lesser of
+        ``summary_max_bytes`` and this numbering's limit, and to the event's maximum size."""
+        result = self.resume.result
+        content, replaced = unicode_text_counted(result.content)
+        self.lost(f"the result of the paused {self.resume.call.tool!r} call", replaced)
+        event = fit(
+            self.numbered(
+                {
+                    "type": "tool_result",
+                    "callId": self.resume.call.call_id,
+                    "isError": result.is_error,
+                    "outputSummary": content,
+                    "outputBytes": utf8_size(content),
+                }
+            ),
+            "outputSummary",
+            min(self.summary_max_bytes, summary_max_bytes),
+            self.event_max_bytes,
+        )
+        return ToolResultEvent.from_data(event)
 
 
 def utf8_size(text: str) -> int:

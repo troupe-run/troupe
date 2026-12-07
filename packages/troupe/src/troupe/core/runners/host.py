@@ -5,6 +5,10 @@ the run, and supervises it: every message is checked against the contract (desig
 to the caller in order as they arrive, the transcript and standard error are streamed into the
 artifact store, silences and retries are announced as notices, and every limit is enforced. It
 always returns one RunOutcome, derived by troupe.core.runners.outcome; a failed run is not raised.
+
+A run offered pausing tools gets a state directory beside its scratch directory, where its runner
+writes its conversation when it pauses; the host stores it, masked, and a run carried on gets it
+back there (runner-resume design D4, D7).
 """
 
 import asyncio
@@ -39,6 +43,14 @@ from troupe.core.runners.outcome import (
     derive_outcome,
 )
 from troupe.core.runners.outputs import output_error
+from troupe.core.runners.pausing import (
+    CONVERSATION_FILE,
+    RESUMED_FILE,
+    Resumption,
+    make_state,
+    pause_problem,
+    start_fields,
+)
 from troupe.platform import processes
 from troupe.platform.errors import CommandNotFoundError, LineTooLongError
 from troupe_plugin_sdk import runner as p
@@ -101,6 +113,12 @@ class RunRequest:
     """The recording machine's zone, sent with ``outputs``: Output reads a value in it."""
     actor: str | None = None
     """The actor's name, for a refusal that names it."""
+    pausing: tuple[p.PausingTool, ...] = ()
+    """The pausing tools the actor is offered mid-step, in their mid-step form. Empty: none. Only
+    a runner that accepts resume is started with any (runner-resume design D4)."""
+    resume: Resumption | None = None
+    """Present when the run is carried on after a pause; only a runner that accepts resume is
+    started with one. None: the run starts from its direction."""
 
     def __post_init__(self) -> None:
         if (self.outputs is None) != (self.zone is None):
@@ -276,8 +294,18 @@ class _Run:
         self.next_id = 1
         self.pending: dict[int, str] = {}
         self.responses: dict[int, asyncio.Future[p.Incoming]] = {}
-        self.next_seq = 0
-        self.tool_calls: set[str] = set()
+        self.first_seq = 0 if request.resume is None else request.resume.seq
+        """The seq of the run's init: 0, or for a run carried on, the one resume names."""
+        self.next_seq = self.first_seq
+        self.calls: dict[str, str] = {}
+        """Each tool_call's id in this process, and the tool it named."""
+        self.resumed_call = None if request.resume is None else request.resume.call.call_id
+        """The call a carried-on run paused on: its tool_result is the run's, with no tool_call in
+        this process."""
+        self.resumes = False
+        """Whether the runner accepted resume at the handshake."""
+        self.state: Path | None = None
+        """The directory its conversation is written to, when the run offers pausing tools."""
         self.asked_model: str | None = None
         self.served_models: set[str] = set()
         self.result: p.ResultEvent | None = None
@@ -385,6 +413,24 @@ class _Run:
                 "its result carried outputs, but run/start carried none", self.line_number
             )
 
+    def check_calls(self, event: p.RunEvent) -> None:
+        """Track this process's tool calls: a tool_result names a call a tool_call made, or the
+        call a resumed run carries on from, and a paused result names one it may pause on
+        (runner-resume design D4)."""
+        if isinstance(event, p.ToolCallEvent):
+            self.calls[event.call_id] = event.tool
+        if (
+            isinstance(event, p.ToolResultEvent)
+            and event.call_id not in self.calls
+            and event.call_id != self.resumed_call
+        ):
+            raise _violation(
+                f"a tool_result named call {event.call_id!r}, which no earlier tool_call did",
+                self.line_number,
+            )
+        if isinstance(event, p.ResultEvent) and event.pause is not None:
+            self.check_pause(event.pause)
+
     async def event(self, params: object, line: bytes) -> None:
         try:
             event = p.parse_event(params)
@@ -400,20 +446,20 @@ class _Run:
             raise _violation(
                 f"event seq {event.seq} should have been {self.next_seq}", self.line_number
             )
-        if self.next_seq == 0 and not isinstance(event, p.InitEvent):
+        if self.next_seq == self.first_seq and not isinstance(event, p.InitEvent):
             raise _violation(f"its first event was {event.TYPE!r}, not 'init'", self.line_number)
+        if self.next_seq != self.first_seq and isinstance(event, p.InitEvent):
+            raise _violation(
+                f"it sent an init at seq {event.seq}: a run's init comes once, first, at seq "
+                f"{self.first_seq}",
+                self.line_number,
+            )
         if isinstance(event, p.InitEvent) and event.engine is not None:
             self.asked_model = event.engine.model
         if isinstance(event, p.ServedModelEvent):
             self._served(event.model)
-        if isinstance(event, p.ToolCallEvent):
-            self.tool_calls.add(event.call_id)
+        self.check_calls(event)
         self._check_outputs(event)
-        if isinstance(event, p.ToolResultEvent) and event.call_id not in self.tool_calls:
-            raise _violation(
-                f"a tool_result named call {event.call_id!r}, which no earlier tool_call did",
-                self.line_number,
-            )
         self.next_seq += 1
         self.last_event = time.monotonic()
         self.silence_announced = False
@@ -436,6 +482,13 @@ class _Run:
             self.announce_retry(event)
             if event.reason == "authentication" and self.limits.fail_fast_on_auth_retry:
                 await self.request_stop(StopReason.AUTHENTICATION)
+
+    def check_pause(self, pause: p.PauseCall) -> None:
+        """A paused result names a call to a pausing tool run/start offered, made in this process
+        (runner-resume design D4)."""
+        problem = pause_problem(pause, self.request.pausing, self.calls)
+        if problem is not None:
+            raise _violation(problem, self.line_number)
 
     def drop_estimate(self, event: p.ResultEvent) -> tuple[p.ResultEvent, object, bytes]:
         """``event`` without its estimate, which troupe gave no price for, as an event, its JSON
@@ -609,7 +662,9 @@ async def run_actor(
     """Run one actor through a runner and return the run's one outcome.
 
     Unless the request names one, the run gets a scratch directory, made under ``scratch_root``
-    (default: the platform's temporary directory) and removed when the run ends.
+    (default: the platform's temporary directory) and removed when the run ends, or kept, and
+    named in the outcome, when it pauses (runner-resume design D7). A run offered pausing tools
+    also gets a state directory there for its conversation, always removed.
 
     Set ``cancel`` to cancel the run. The effect check and the audit have no default: a run with
     nothing to check passes NoEffectExpected, and one with no workspace to audit NoAudit.
@@ -628,10 +683,12 @@ async def run_actor(
             on_announce,
             on_message,
             cancel,
+            scratch_root,
         )
     scratch = await asyncio.to_thread(make_scratch, scratch_root)
+    outcome: RunOutcome | None = None
     try:
-        return await _run_actor(
+        outcome = await _run_actor(
             command,
             replace(request, scratch=scratch),
             store,
@@ -642,11 +699,14 @@ async def run_actor(
             on_announce,
             on_message,
             cancel,
+            scratch_root,
         )
+        return outcome
     finally:
-        notice = await asyncio.to_thread(remove_scratch, scratch)
-        if notice is not None and on_announce is not None:
-            on_announce(notice)
+        if outcome is None or outcome.outcome is not Outcome.PAUSED:
+            notice = await asyncio.to_thread(remove_scratch, scratch)
+            if notice is not None and on_announce is not None:
+                on_announce(notice)
 
 
 def make_scratch(root: Path | None = None) -> Path:
@@ -686,11 +746,33 @@ async def _run_actor(
     on_announce: AnnounceCallback | None,
     on_message: MessageCallback | None,
     cancel: asyncio.Event | None,
+    scratch_root: Path | None = None,
 ) -> RunOutcome:
     limits = limits or RunLimits()
     run = _Run(command, request, store, effect, limits, on_event, on_announce, on_message, cancel)
+    if request.pausing or request.resume is not None:
+        run.state = await asyncio.to_thread(make_state, scratch_root)
+    try:
+        return await _supervised(run, request, store, effect, audit, limits)
+    finally:
+        if run.state is not None:
+            await asyncio.to_thread(shutil.rmtree, run.state, True)
+
+
+async def _supervised(
+    run: _Run,
+    request: RunRequest,
+    store: ArtifactStore,
+    effect: EffectCheck,
+    audit: Audit,
+    limits: RunLimits,
+) -> RunOutcome:
+    command = run.command
+    if run.state is not None and request.resume is not None:
+        await asyncio.to_thread((run.state / RESUMED_FILE).write_bytes, request.resume.conversation)
     effect.before()
     audit.before()
+    started = time.monotonic()
     try:
         run.child = await processes.start(
             command.argv,
@@ -740,7 +822,9 @@ async def _run_actor(
         transcript_ref = run.transcript.finish()
         stderr_ref = run.stderr.finish()
         run._child().release()
+    active_ms = round((time.monotonic() - started) * 1000)
     ending = Ending.KILLED if run._child().ended_by_kill(exit_code) else Ending.EXITED
+    conversation_ref = _stored_conversation(run, store, start_error)
     # The runner started, so whatever the outcome, the audit says what it changed (spec: effects,
     # "Every run's changes are audited against its declaration"; failed-run-audit design D1).
     findings: AuditFindings | None = audit.after()
@@ -775,6 +859,7 @@ async def _run_actor(
     if result is not None and result.outputs is not None and outcome is not Outcome.SUCCEEDED:
         # Only a succeeded run records its outputs (spec: step-tools; design D8).
         result = replace(result, outputs=None)
+    paused = outcome is Outcome.PAUSED
     return RunOutcome(
         request.run_id,
         outcome,
@@ -787,7 +872,33 @@ async def _run_actor(
         stderr_ref,
         limits,
         findings,
+        conversation=conversation_ref if paused else None,
+        scratch=str(request.scratch) if paused and request.scratch is not None else None,
+        active_ms=active_ms,
     )
+
+
+def _stored_conversation(
+    run: _Run, store: ArtifactStore, start_error: TroupeError | None
+) -> str | None:
+    """A paused run's conversation, masked as a transcript record is and put in the store, or
+    None for a run that didn't pause. A runner that paused without writing it, or wrote it
+    empty, broke the contract (runner-resume design D4)."""
+    if run.result is None or run.result.status != "paused":
+        return None
+    if start_error is not None or run.violation is not None or run.state is None:
+        return None
+    path = run.state / CONVERSATION_FILE
+    try:
+        data = path.read_bytes()
+    except OSError:
+        data = b""
+    if not data:
+        run.violation = _violation(
+            f"it sent a paused result without writing its conversation to {path}"
+        ).error
+        return None
+    return store.put(run.mask.record_bytes(data))
 
 
 def not_started(run_id: str, limits: RunLimits | None, error: TroupeError) -> RunOutcome:
@@ -868,36 +979,10 @@ async def _start(run: _Run) -> TroupeError | None:
         )
     if p.TRANSCRIPT_KINDS_CAPABILITY in result.capabilities:
         run.transcript_format = TranscriptFormat.KINDS
-    outputs = run.request.outputs
-    if outputs and p.STEP_TOOLS_CAPABILITY not in result.capabilities:
-        actor = run.request.actor or "the actor"
-        return _start_error(
-            "run.step-tools-unsupported",
-            f"{actor} declares outputs, but its runner, {result.runner.name}, doesn't offer the "
-            "step tools, so nothing could set them.",
-            f"Run {actor} on a runner that takes the step-tools capability (troupe's own runners "
-            "all do), or remove its outputs.",
-            actor=actor,
-            runner=result.runner.name,
-        )
-    run.outputs_sent = bool(outputs)
-    id_ = await run.send(
-        "run/start",
-        p.RunStartParams(
-            run_id=run.request.run_id,
-            direction=run.request.direction,
-            workspace=str(run.request.workspace),
-            options=dict(run.request.options),
-            limits=p.StartLimits(run.limits.event_max_bytes),
-            effects=run.request.effects,
-            scratch=str(run.request.scratch),
-            on_context_full=run.request.on_context_full,
-            character=run.request.character,
-            runtime=run.request.runtime,
-            outputs={name: dict(output) for name, output in outputs.items()} if outputs else None,
-            zone=run.request.zone if outputs else None,
-        ),
-    )
+    refused = _capabilities_refusal(run, result)
+    if refused is not None:
+        return refused
+    id_ = await run.send("run/start", _run_start_params(run))
     answer = await _await_response(run, id_)
     if answer is None:
         return _start_error(
@@ -922,6 +1007,60 @@ async def _start(run: _Run) -> TroupeError | None:
             f"it answered run/start for run {started.run_id}, not this run", run.line_number
         )
     return None
+
+
+def _capabilities_refusal(run: _Run, result: p.InitializeResult) -> TroupeError | None:
+    """The error that keeps a run from starting when its runner didn't take a capability the run
+    needs: the step tools for outputs, resume for pausing tools or a carried-on run. Records what
+    it took."""
+    request = run.request
+    if request.outputs and p.STEP_TOOLS_CAPABILITY not in result.capabilities:
+        actor = request.actor or "the actor"
+        return _start_error(
+            "run.step-tools-unsupported",
+            f"{actor} declares outputs, but its runner, {result.runner.name}, doesn't offer the "
+            "step tools, so nothing could set them.",
+            f"Run {actor} on a runner that takes the step-tools capability (troupe's own runners "
+            "all do), or remove its outputs.",
+            actor=actor,
+            runner=result.runner.name,
+        )
+    run.outputs_sent = bool(request.outputs)
+    run.resumes = p.RESUME_CAPABILITY in result.capabilities
+    if (request.pausing or request.resume is not None) and not run.resumes:
+        offered = ", ".join(tool.name for tool in request.pausing)
+        return _start_error(
+            "runner.cannot-resume",
+            f"The runner {result.runner.name!r} doesn't accept resume, so it can't be offered "
+            f"pausing tools ({offered or 'none'}) or carry a paused run on.",
+            "Give the actor a runner that accepts resume, such as troupe's ollama, openai, "
+            "anthropic, mistralrs or scripted runner, or take the pausing tools off its tools.",
+            runner=result.runner.name,
+        )
+    return None
+
+
+def _run_start_params(run: _Run) -> p.RunStartParams:
+    """run/start's params for the run's request, once the handshake has decided what it carries."""
+    request = run.request
+    outputs = request.outputs
+    pausing, resume = start_fields(run.state, request.pausing, request.resume)
+    return p.RunStartParams(
+        run_id=request.run_id,
+        direction=request.direction,
+        workspace=str(request.workspace),
+        options=dict(request.options),
+        limits=p.StartLimits(run.limits.event_max_bytes),
+        effects=request.effects,
+        scratch=str(request.scratch),
+        on_context_full=request.on_context_full,
+        character=request.character,
+        runtime=request.runtime,
+        outputs={name: dict(output) for name, output in outputs.items()} if outputs else None,
+        zone=request.zone if outputs else None,
+        pausing=pausing,
+        resume=resume,
+    )
 
 
 async def _supervise(run: _Run) -> None:

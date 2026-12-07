@@ -103,6 +103,14 @@
         "zone": {
           "description": "The recording machine's zone, an IANA name: what Output reads a value in when it gives no zone or offset, and what today means. Present exactly when outputs is.",
           "$ref": "../value.schema.json#/$defs/zone"
+        },
+        "pausing": {
+          "description": "The pausing tools the actor is offered mid-step, and where the runner writes its conversation when it pauses. Present only when the runner accepted resume and the actor is offered at least one. Absent: the run offers no pausing tool.",
+          "$ref": "#/$defs/pausing"
+        },
+        "resume": {
+          "description": "Present when troupe carries a paused run on: the same run id, workspace and scratch directory as the run's start, with the conversation the runner wrote and the paused call's result. Sent only to a runner that accepted resume. Absent: the run starts from its direction.",
+          "$ref": "#/$defs/resume"
         }
       },
       "dependentRequired": {
@@ -169,6 +177,119 @@
         "price": {
           "description": "The price troupe has for the run's model, from the runtime's prices in config. Absent: nothing prices the model, and the runner sends no estimate.",
           "$ref": "../runtime.schema.json#/$defs/price"
+        }
+      }
+    },
+    "pausing": {
+      "title": "Pausing tools",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tools",
+        "conversation"
+      ],
+      "properties": {
+        "tools": {
+          "description": "Each pausing tool offered, by its declaration's mid-step form.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/pausingTool"
+          }
+        },
+        "conversation": {
+          "description": "The absolute path of the file the runner writes its conversation to when it pauses, in a directory troupe made for it, outside the workspace and the scratch directory. Its format is the runner's own; troupe stores it unread and gives it back on resume.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "pausingTool": {
+      "title": "Pausing tool",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "description",
+        "inputs"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "../tool/declaration.schema.json#/properties/name"
+        },
+        "description": {
+          "description": "What the tool does, for the model.",
+          "type": "string",
+          "minLength": 1
+        },
+        "inputs": {
+          "description": "What a call gives the tool, by input name: the declaration's midStep inputs, each a typed field. The runner offers them to its model, and checks each call against them.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "../tool/declaration.schema.json#/$defs/fieldName"
+          },
+          "additionalProperties": {
+            "$ref": "../tool/declaration.schema.json#/$defs/typedField"
+          }
+        }
+      }
+    },
+    "resume": {
+      "title": "Resume",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "conversation",
+        "call",
+        "result",
+        "seq"
+      ],
+      "properties": {
+        "conversation": {
+          "description": "The absolute path of the conversation the runner wrote when the run paused, as troupe stored it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "call": {
+          "description": "The call the run paused on.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "callId",
+            "tool"
+          ],
+          "properties": {
+            "callId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tool": {
+              "$ref": "../tool/declaration.schema.json#/properties/name"
+            }
+          }
+        },
+        "result": {
+          "description": "The call's result, which the runner gives the model as the call's output, and sends as the call's tool_result event.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "content",
+            "isError"
+          ],
+          "properties": {
+            "content": {
+              "description": "The result as text: for a tool that ended, its outputs as compact JSON.",
+              "type": "string"
+            },
+            "isError": {
+              "type": "boolean"
+            }
+          }
+        },
+        "seq": {
+          "description": "The seq the run's events carry on from: the first event, init, has it.",
+          "type": "integer",
+          "minimum": 1
         }
       }
     }

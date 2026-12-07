@@ -13,15 +13,16 @@ import queue
 import sys
 import threading
 import time
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, BinaryIO, Literal, NoReturn
 
+from troupe_plugin_sdk import conversation
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.credential import CredentialError, runtime_credential
-from troupe_plugin_sdk.declaration import Declaration
-from troupe_plugin_sdk.events import EventNumbering
+from troupe_plugin_sdk.events import EventNumbering, ResumedNumbering
 from troupe_plugin_sdk.process import exit_now
-from troupe_plugin_sdk.tools import Tools
+from troupe_plugin_sdk.tools import PauseStep, Tools
 from troupe_runner_scripted import NAME, __version__
 from troupe_runner_scripted.script import (
     Options,
@@ -77,6 +78,11 @@ class Runner:
         self._next_seq = 0
         self._numbered: EventNumbering | None = None
         self._cancel_ignored = False
+        self._step_index = 0
+        """The index of the step playing, which a pause writes as its place in the script."""
+        self._resume: p.Resume | None = None
+        self._start_at = 0
+        """The step a resumed run plays from: the one after the tool step it paused on."""
 
     # Output
 
@@ -200,6 +206,8 @@ class Runner:
         self._step_tools = p.STEP_TOOLS_CAPABILITY in offered_capabilities
         if self._step_tools:
             accepted.append(p.STEP_TOOLS_CAPABILITY)
+        if p.RESUME_CAPABILITY in offered_capabilities:
+            accepted.append(p.RESUME_CAPABILITY)
         self._result(
             id_,
             p.InitializeResult(
@@ -230,7 +238,9 @@ class Runner:
             return
         workspace = Path(str(params.get("workspace", "")))
         try:
-            self._options = parse_options(params.get("options"), workspace)
+            # Kept local until run/start is accepted: serve() waits for run/start while
+            # _options is None, so a refused one must leave it unset.
+            options = parse_options(params.get("options"), workspace)
         except ScriptError as error:
             self._error(
                 id_,
@@ -241,12 +251,51 @@ class Runner:
                 {"where": error.where},
             )
             return
+        resume = None
+        start_at = 0
+        if params.get("resume") is not None:
+            try:
+                resume = p.Resume.from_data(params["resume"])
+                start_at = self._place(
+                    conversation.read(resume.conversation, NAME), options.script.steps
+                )
+            except (p.ProtocolError, conversation.ConversationError) as error:
+                problem = (
+                    error.problem
+                    if isinstance(error, conversation.ConversationError)
+                    else str(error)
+                )
+                self._error(
+                    id_,
+                    INVALID_PARAMS,
+                    "runner.invalid-params",
+                    problem,
+                    "Send the conversation this runner wrote when the run paused.",
+                )
+                return
+        self._options, self._resume, self._start_at = options, resume, start_at
         self._run_id = params["runId"]
         self._workspace = workspace
         character = params.get("character")
         self._character = character if isinstance(character, str) else None
         self._params = params
         self._result(id_, p.RunStartResult(run_id=self._run_id))
+
+    def _place(self, data: object, steps: Sequence[object]) -> int:
+        """The step a conversation says to play from, checked against the script's ``steps``."""
+        place = data.get("next") if isinstance(data, dict) else None
+        if (
+            not isinstance(data, dict)
+            or set(data) != {"next"}
+            or not isinstance(place, int)
+            or isinstance(place, bool)
+            or not 0 < place <= len(steps)
+        ):
+            raise conversation.ConversationError(
+                f"The scripted runner's conversation is {data!r}; it holds only next, the index "
+                f"of a step of this script after its first (1 to {len(steps)})."
+            )
+        return place
 
     def _cancel(self, id_: object) -> None:
         self._result(id_, p.Empty())
@@ -373,12 +422,15 @@ class Runner:
     def _tool(self, value: dict[str, Any]) -> None:
         """Carry out one call with the SDK's tools for run/start's declaration, send its two
         events, and end the run with an error result when it was to be (or not be) an error
-        (declared-effects design D9)."""
+        (declared-effects design D9). A valid call to a pausing tool pauses the run instead
+        (runner-resume design D6)."""
         self._tool_steps += 1
         tools = self._tools_for_run()
         numbering = self._numbering(self._next_seq)
         call_id = value.get("callId", f"tool-{self._tool_steps}")
-        step = tools.run(call_id, value["name"], value["input"], numbering)
+        step = tools.call(call_id, value["name"], value["input"], numbering)
+        if isinstance(step, PauseStep):
+            self._paused(step, value.get("isError") is True)
         for event in step.events:
             self._event(event.to_data())
         wanted = value.get("isError")
@@ -390,11 +442,94 @@ class Runner:
             )
             raise _Exit(0)
 
+    def _paused(self, step: PauseStep, error_wanted: bool) -> NoReturn:
+        """Pause on ``step``: send its tool_call, write the place after this step as the
+        conversation, send the paused result, and wait for troupe to shut the runner down."""
+        if error_wanted:
+            self._result_event(
+                f"tool step {self._tool_steps} ({step.pause.tool}, call {step.pause.call_id}): it "
+                "paused the run, and the script expected an error result"
+            )
+            raise _Exit(0)
+        self._event(step.call.to_data())
+        pausing = p.RunStartParams.from_data(self._params).pausing
+        if pausing is None:  # Tools.call pauses only on a tool pausing offers
+            raise RuntimeError("a pause with no pausing in run/start")
+        conversation.write(pausing.conversation, NAME, {"next": self._step_index + 1})
+        seq, self._next_seq = self._next_seq, self._next_seq + 1
+        event = p.ResultEvent(
+            run_id=self._started_run(),
+            seq=seq,
+            status="paused",
+            message=f"paused on {step.pause.tool}",
+            pause=step.pause,
+        )
+        self._send(p.notification("run/event", event))
+        while True:
+            self._handle(self._next(None))
+
+    def _carry_on(self, resume: p.Resume) -> None:
+        """A resumed run's first events: init, as the script's first init step, or one naming the
+        offered tools, then the paused call's tool_result; and the paused step's ``resumed``
+        check."""
+        limits = self._params.get("limits", {})
+        self._numbered = ResumedNumbering(
+            self._started_run(),
+            int(limits.get("eventMaxBytes", 65536)),
+            resume,
+            send_context=lambda event: self._send(p.notification("run/event", event)),
+        )
+        self._next_seq = resume.seq
+        steps = self._started()[0].script.steps
+        init = next(
+            (
+                dict(step.value)
+                for step in steps
+                if step.kind == "event" and step.value.get("type") == "init"
+            ),
+            {
+                "type": "init",
+                "runner": {"name": NAME, "version": __version__},
+                "tools": self._tools_for_run().names(),
+            },
+        )
+        init.setdefault("effects", "checked")
+        init.pop("seq", None)
+        self._event(init)
+        result = self._numbered.tool_result()
+        self._next_seq = self._numbered.next_seq
+        self._send(p.notification("run/event", result))
+        paused = steps[self._start_at - 1]
+        # The tool steps played before the pause, so the next is numbered (and its default call
+        # id given) as in a run that never paused.
+        self._tool_steps = sum(1 for step in steps[: self._start_at] if step.kind == "tool")
+        wanted = paused.value.get("resumed") if paused.kind == "tool" else None
+        if wanted:
+            self._check_resumed(self._tool_steps, wanted, resume.result.content)
+
+    def _check_resumed(self, number: int, wanted: dict[str, Any], content: str) -> None:
+        """End the run with an error result unless the call's result holds each output wanted:
+        a recorded value's ``value``, or the output itself when it has none. ``number`` counts
+        tool steps, as the runner's other messages do."""
+        try:
+            outputs = json.loads(content)
+        except json.JSONDecodeError:
+            outputs = None
+        for field, value in wanted.items():
+            got = outputs.get(field) if isinstance(outputs, dict) else None
+            if isinstance(got, dict) and "value" in got:
+                got = got["value"]
+            if got != value:
+                self._result_event(
+                    f"tool step {number}: the result it was carried on with holds {field} "
+                    f"{got!r}; the script expected {value!r}"
+                )
+                raise _Exit(0)
+
     def _tools_for_run(self) -> Tools:
         if self._tools is None:
-            self._tools = Tools.for_declaration(
-                Declaration.from_run_start(p.RunStartParams.from_data(self._params)),
-                step_tools=self._step_tools,
+            self._tools = Tools.for_run_start(
+                p.RunStartParams.from_data(self._params), step_tools=self._step_tools
             )
         return self._tools
 
@@ -513,8 +648,12 @@ class Runner:
             # Steps that don't wait play back to back. Troupe's messages are answered where a step
             # waits (a wait, a replay's delays, a hang) and after the last step, so a script plays
             # the same way whenever they arrive (spec: scripted-runner).
-            for step in self._options.script.steps:
-                self._play(step)
+            if self._resume is not None:
+                self._carry_on(self._resume)
+            steps = self._options.script.steps
+            for index in range(self._start_at, len(steps)):
+                self._step_index = index
+                self._play(steps[index])
             while True:
                 self._handle(self._next(None))
         except _Exit as done:

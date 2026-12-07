@@ -50,6 +50,9 @@ be outside the theatre."""
 
 RUN_SCRATCH_PREFIX = "troupe-scratch-"
 """How a run's scratch directory's name starts, so a person can tell what made it."""
+RUN_STATE_PREFIX = "troupe-state-"
+"""How a run's state directory's name starts: where a runner offered pausing tools writes its
+conversation (runner-resume design D7)."""
 
 
 def run_scratch_root() -> Path:

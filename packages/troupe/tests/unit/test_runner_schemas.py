@@ -128,7 +128,7 @@ EXAMPLES: list[tuple[str, object, object]] = [
             "run/event",
             {
                 "runId": RUN_ID,
-                "seq": 1,
+                "seq": -1,  # an init carries 0, or resume.seq: never below 0
                 "type": "init",
                 "runner": {"name": "s", "version": "1"},
                 "effects": "checked",
@@ -188,6 +188,20 @@ def test_an_initialize_answer_naming_transcript_kinds_validates() -> None:
     validate(
         {**result, "capabilities": ["transcript-kinds"]}, "initialize.schema.json#/$defs/result"
     )
+
+
+def test_an_initialize_offer_and_answer_naming_resume_validate() -> None:
+    result = {"protocolVersion": 0, "runner": {"name": "s", "version": "1"}}
+    validate(
+        {**result, "capabilities": ["transcript-kinds", "resume"]},
+        "initialize.schema.json#/$defs/result",
+    )
+    offer = {
+        "protocolVersions": [0],
+        "host": {"name": "troupe", "version": "1"},
+        "capabilities": ["transcript-kinds", "resume"],
+    }
+    validate(_request("initialize", offer), "initialize.schema.json")
 
 
 def test_a_capability_the_contract_doesnt_define_does_not_validate_offered_or_answered() -> None:
@@ -422,6 +436,105 @@ def test_a_result_breaking_the_reason_rule_is_refused_wherever_it_appears(
     assert not is_valid(result, ref)
 
 
+# Requirement: A paused result names the call it paused on
+
+PAUSE = {"callId": "c7", "tool": "wait", "input": {"for": "15m"}}
+
+
+@pytest.mark.parametrize("ref", RESULT_WHEREVER_IT_APPEARS[:2])
+def test_a_paused_result_naming_its_call_validates_as_a_runner_event(ref: str) -> None:
+    validate(_bare_result(status="paused", pause=PAUSE), ref)
+
+
+@pytest.mark.parametrize("ref", RESULT_WHEREVER_IT_APPEARS)
+@pytest.mark.parametrize(
+    "result",
+    [
+        _bare_result(status="paused"),
+        _bare_result(status="paused", pause=PAUSE, reason="other"),
+        _bare_result(status="ok", pause=PAUSE),
+        _bare_result(status="error", reason="other", pause=PAUSE),
+        _bare_result(status="paused", pause={**PAUSE, "tool": "Wait"}),
+        _bare_result(status="paused", pause={"callId": "c7", "tool": "wait"}),
+        _bare_result(status="paused", pause={**PAUSE, "input": {"for": {"minutes": 15}}}),
+    ],
+    ids=[
+        "paused without a pause",
+        "paused with a reason",
+        "ok with a pause",
+        "error with a pause",
+        "a tool name off the pattern",
+        "a pause without its input",
+        "an input that isn't as written",
+    ],
+)
+def test_a_result_breaking_the_pause_rule_is_refused_wherever_it_appears(
+    ref: str, result: dict[str, Any]
+) -> None:
+    assert not is_valid(result, ref)
+
+
+def test_a_runs_end_never_records_a_paused_result() -> None:
+    ref = RESULT_WHEREVER_IT_APPEARS[2]
+    assert not is_valid(_bare_result(status="paused", pause=PAUSE), ref)
+
+
+# Requirement: Run start offers pausing tools only to a runner that accepted resume
+
+PAUSING = {
+    "tools": [
+        {
+            "name": "wait",
+            "description": "Wait for a length of time.",
+            "inputs": {
+                "for": {"description": "How long.", "required": True, "value": {"type": "duration"}}
+            },
+        }
+    ],
+    "conversation": "/state/conversation.json",
+}
+RESUME = {
+    "conversation": "/state/conversation.json",
+    "call": {"callId": "c7", "tool": "wait"},
+    "result": {"content": "{}", "isError": False},
+    "seq": 12,
+}
+
+
+def test_a_run_start_with_pausing_tools_validates() -> None:
+    validate(_request("run/start", {**START, "pausing": PAUSING}), "run-start.schema.json")
+
+
+def test_a_run_start_carrying_a_run_on_validates() -> None:
+    validate(
+        _request("run/start", {**START, "pausing": PAUSING, "resume": RESUME}),
+        "run-start.schema.json",
+    )
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {**START, "pausing": {**PAUSING, "tools": []}},
+        {**START, "pausing": {"tools": PAUSING["tools"]}},
+        {**START, "resume": {**RESUME, "seq": 0}},
+        {**START, "resume": {key: value for key, value in RESUME.items() if key != "result"}},
+        {**START, "resume": {**RESUME, "result": {"content": "{}"}}},
+    ],
+    ids=[
+        "no tools",
+        "no conversation path",
+        "seq 0",
+        "no result",
+        "a result without isError",
+    ],
+)
+def test_a_run_start_with_a_malformed_pausing_or_resume_does_not_validate(
+    params: dict[str, Any],
+) -> None:
+    assert not is_valid(_request("run/start", params), "run-start.schema.json")
+
+
 def test_an_error_result_without_a_reason_is_refused_as_a_runner_message() -> None:
     message = _notification("run/event", _bare_result(status="error"))
     assert not is_valid(message, "message.schema.json#/$defs/fromRunner")
@@ -615,16 +728,19 @@ def _minimal_events() -> st.SearchStrategy[dict[str, Any]]:
                 field: _strategy(schema["properties"][field])
                 for field in _sent_required(name, schema)
             }
-        ).flatmap(_with_reason_when_failed)
+        ).flatmap(_with_what_its_status_requires)
         for name, schema in _event_defs().items()
     ]
     return st.one_of(choices)
 
 
-def _with_reason_when_failed(event: dict[str, Any]) -> st.SearchStrategy[dict[str, Any]]:
-    """An error result's reason is required by its status, not by the def's required list."""
-    if event.get("type") != "result" or event["status"] != "error":
+def _with_what_its_status_requires(event: dict[str, Any]) -> st.SearchStrategy[dict[str, Any]]:
+    """An error result's reason, and a paused result's pause, are required by its status, not by
+    the def's required list."""
+    if event.get("type") != "result" or event["status"] == "ok":
         return st.just(event)
+    if event["status"] == "paused":
+        return st.just({**event, "pause": PAUSE})
     return st.sampled_from(FAILURE_REASONS).map(lambda reason: {**event, "reason": reason})
 
 

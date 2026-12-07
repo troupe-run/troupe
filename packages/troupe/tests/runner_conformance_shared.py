@@ -15,8 +15,13 @@ SCRIPTED = [sys.executable, "-m", "troupe_runner_scripted"]
 RUNNER_VARIABLE = "TROUPE_CONFORMANCE_RUNNER"
 OPTIONS_VARIABLE = "TROUPE_CONFORMANCE_OPTIONS"
 RUNTIME_VARIABLE = "TROUPE_CONFORMANCE_RUNTIME"
+RESUME_OPTIONS_VARIABLE = "TROUPE_CONFORMANCE_RESUME_OPTIONS"
 RUNNER_ACCEPTED = "a JSON array of strings, the runner's command line, whose first isn't empty"
 OPTIONS_ACCEPTED = "a JSON object, the run/start options for a short run that succeeds"
+RESUME_OPTIONS_ACCEPTED = (
+    "a JSON object, the run/start options for a run that calls wait, for a runner that accepts "
+    "resume"
+)
 RUNTIME_ACCEPTED = (
     'a JSON object holding the runtime\'s "name" and the fields a runtime has in config '
     '("endpoint", "model", "credential": {"env": <variable>}, "prices")'
@@ -41,6 +46,8 @@ class Target:
     options: dict[str, Any]
     runtime: RunStartRuntime | None = None
     credential: str | None = field(default=None, repr=False)
+    resume_options: dict[str, Any] | None = None
+    """The resume checks' options; None: ``options`` (runner-resume design D13)."""
 
     @property
     def env(self) -> dict[str, str]:
@@ -113,8 +120,13 @@ def conformance_target(env: Mapping[str, str]) -> Target:
         options = {}
     if not isinstance(options, dict):
         raise ConformanceSetupError(OPTIONS_VARIABLE, "isn't a JSON object", OPTIONS_ACCEPTED)
+    resume_options = _json(env, RESUME_OPTIONS_VARIABLE, RESUME_OPTIONS_ACCEPTED)
+    if resume_options is not None and not isinstance(resume_options, dict):
+        raise ConformanceSetupError(
+            RESUME_OPTIONS_VARIABLE, "isn't a JSON object", RESUME_OPTIONS_ACCEPTED
+        )
     runtime, credential = _runtime(env)
-    return Target(argv, options, runtime, credential)
+    return Target(argv, options, runtime, credential, resume_options)
 
 
 KEY = "sk-conformance-env-0123456789"

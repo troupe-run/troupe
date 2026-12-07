@@ -85,11 +85,12 @@ existing declaration has it.
 ### D3. The tools list is config: `tools` on an actor, and on a flow's actor step
 
 `config/actor.schema.json` and `config/flow.schema.json`'s `actorStep` gain `tools: {type: array, items: tool name,
-uniqueItems}`. `actor_problems` and the flow's step checks call one helper, `core/tools.mid_step_problems(names,
-path)`. It refuses an unknown name, naming the tools that can be listed, and a known one without `midStep` ("ask can't
-be called mid-step yet; wait and wait-until can"). A duplicate fails `uniqueItems`, and the message names the tool. A
-tool step with `tools` is refused by the closed `toolStep` shape, with the step-shape check's wording ("a tool step
-takes no tools").
+uniqueItems}`. `actor_problems` and the flow's step-shape check call one helper, `core/tools.mid_step_problems(names)`,
+and give each rule it returns the path and a fix. It refuses an entry that isn't a tool's name, an unknown name, naming
+the tools that can be listed, and a known one without `midStep` ("ask can't be called mid-step yet; wait, wait-until
+can"). A duplicate is named once ("wait is listed twice"). A list is checked by the helper rather than the schema,
+whose `uniqueItems` would only say that an item fails, so `tools` is left out of the schema's check when it's a list.
+A tool step with `tools` is refused by the step-shape check ("a tool step takes no tools").
 
 `_What` gains `tools: tuple[str, ...]`. In `plan_steps`, a step's own `tools` replaces the actor's when present
 (#640 Q4's "on an actor, or on a flow's step"). `[]` on a step offers nothing, as the spec's scenario shows.
@@ -105,15 +106,17 @@ a Claude Code actor ahead of #655.
 `run-start.schema.json` gains two optional params:
 
 - `pausing: {tools: [{name, description, inputs}], conversation: <absolute path>}`. `inputs` is `midStep.inputs` from
-  the declaration, as a map of `{description, required, value}`. `conversation` is a file in a directory troupe makes
+  the declaration, as a map of typed fields, `{description, required, value}` (a shaped field can't be given
+  mid-step). `conversation` is a file in a directory troupe makes
   for the run (D7). It's outside the workspace and the scratch directory, so the SDK's tools can't reach it.
 - `resume: {conversation: <absolute path>, call: {callId, tool}, result: {content, isError}, seq}`. `content` is the
   tool's output as compact JSON text (`running.output_data`). `isError` is false for a carried-on wait. It's in the
   contract for the cues to come: a question answered by `fail` on a timeout (#652) is an error.
 
 `run-event.schema.json`'s `result` gains status `paused` and `pause: {callId, tool, input}`, where `input` is the
-JSON object as the model gave it. The schema ties them together: `pause` is required exactly with `paused`, and
-`reason` and `notRetried` are absent with it. A paused result keeps `message` (for example "paused on wait"),
+call's inputs by name, each as written (a string or a number), the same shape as a flow step's `with`: the runner
+pauses only on a call it has checked, so a nested or other-typed value can't reach the host. The schema ties them
+together: `pause` is required exactly with `paused`, and `reason` and `notRetried` are absent with it. A paused result keeps `message` (for example "paused on wait"),
 `turns`, `durationMs`, `usage` and cost for its part of the run.
 
 The host's checks (protocol violations, D6 of host-robustness):
@@ -125,7 +128,7 @@ The host's checks (protocol violations, D6 of host-robustness):
 On a resumed start, the host's `next_seq` starts at `resume.seq`. It requires `init` first, as for any start, and
 accepts a `tool_result` for `resume.call.callId` as if its `tool_call` were in this process.
 
-Protocol version 0 changes in place (`protocol/CHANGELOG.md` gets an entry). It's additive for a runner that accepts
+Protocol version 0 changes in place (release-please writes the protocol CHANGELOG from the commits). It's additive for a runner that accepts
 nothing new.
 
 ### D5. The SDK: pausing tools in `Tools`, a `Pause` step, and the conversation file
@@ -134,17 +137,20 @@ nothing new.
   status, with the checks in D4. They're tested against the schemas, as every SDK type is.
 - **`tools.py`**: `Tools.for_run_start(params, limits)` takes `pausing` as well as the declaration. `offered()`
   appends each pausing tool, whose input schema the SDK makes from its declared inputs (a closed object, each
-  property the given form's JSON Schema from `value_forms`, `required` as declared). `run()` keeps its signature. For a
-  pausing tool it parses each input with `values.parse(declaration, given, field=name, recording=...)` (a `Recording`
-  in UTC: with `offset: required` and durations, no zone is read). A refusal becomes an error result naming the field
-  and the form, the same path a malformed file-tool call takes. A valid call returns `PauseStep(call_event, pause)`:
-  the `tool_call` event and a `PauseCall`, with no result. `Tools.names()` stays the file tools for `init`. `init`'s
-  `tools` lists what's offered, so runners pass `tools.offered_names()`.
-- **The turn rule** (runner-tools): the SDK gives runners `PendingPause`, which holds the first pause of an answer. A
-  second pausing call in the same answer gets the error result "only one pausing call is taken per turn; this one
-  wasn't run". Runners run every call of the answer through `Tools.run`, in order, holding the pause, and pause once
-  the answer's calls are done. The conversation then holds the assistant message and every other call's result, and
-  the paused call's result is added on resume.
+  property described with the form its value is written in, from `value_lists.given_schema`, and `required` as
+  declared). `run()` stays the file tools' path, returning a `ToolStep` as before, so the runners and tests that call
+  it don't change; a pausing tool's name there is the runner's mistake (`ValueError`). `call()` takes any offered tool:
+  a file tool's call goes to `run()`, and a pausing tool's is parsed input by input with `value_lists.parse_one_of`
+  (a `Recording` in UTC: with `offset: required` and durations, no zone is read). A refusal becomes an error result
+  naming the input and its form, the same path a malformed file-tool call takes. A valid call returns
+  `PauseStep(call, pause)`: the `tool_call` event and a `PauseCall` holding the inputs as written, with no result.
+  `Tools.names()` stays the file tools; `init`'s `tools` lists what's offered, so runners pass
+  `tools.offered_names()`.
+- **The turn rule** (runner-tools): the SDK gives runners `PendingPause`, made per answer, whose `call()` runs each
+  call through `Tools.call` in order and holds the first pause. A second pausing call in the same answer gets the
+  error result `ONE_PAUSE_PER_TURN` ("Only one pausing call is taken per turn; this one wasn't run…"). Runners pause
+  once the answer's calls are done. The conversation then holds the assistant message and every other call's result,
+  and the paused call's result is added on resume.
 - **`conversation.py`** (new): `write(path, runner, data)` writes `{"runner": name, "format": 1, "data": data}` as
   JSON, atomically (a temporary file and a replace), and `read(path, runner)` refuses another runner's file or another
   format, naming it. Each runner chooses `data`. A `ResumedNumbering` (built on `EventNumbering`) starts at
@@ -279,8 +285,8 @@ on without its conversation, or with the wrong baseline, would mis-attribute cha
 
 - **Error codes**:
   - `runner.cannot-resume` (error/runner);
-  - `actor.cannot-pause`, added to error/config, beside the other perform-time actor refusals (`runner.not-installed`
-    lives in error/runner, and this one is about the actor's config, so it joins config's codes);
+  - `actor.cannot-pause`, in a new family file, error/actor (each family file holds only its own family's codes, so it
+    can't join error/config; `runner.not-installed` lives in error/runner);
   - `run.cannot-carry-on` (error/run);
   - the notice `run.scratch-lost`.
 - **`client/run.schema.json`**: an actor run's summary gains `pause` (as a tool run's has: `cue`, `pausedAt`,

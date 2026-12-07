@@ -47,6 +47,10 @@ _DATETIME_FORM = (
     "(Z or +HH:MM), such as 2026-12-24T09:00+11:00"
 )
 _OFFSET_FIX = "the same datetime with an offset, such as 2026-12-24T09:00+11:00"
+_DATETIME_OFFSET_FORM = (
+    "a datetime with an offset, in the form YYYY-MM-DDTHH:MM with optional :SS and then Z or "
+    "+HH:MM, such as 2026-12-24T09:00+11:00"
+)
 _ZONE_FORM = "an IANA zone name, such as Europe/London or UTC"
 _UNKNOWN_ZONE = "isn't a known zone (names are case-sensitive)"
 """One wording for an unknown zone, whether loading it fails or the database doesn't list it."""

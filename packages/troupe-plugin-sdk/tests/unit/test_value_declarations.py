@@ -10,6 +10,7 @@ import pytest
 from hypothesis import given
 
 from sdk_values import declaration_validator, declarations
+from troupe_plugin_sdk import value_zones
 from troupe_plugin_sdk import values as v
 from troupe_plugin_sdk.values import (
     TYPES,
@@ -143,6 +144,8 @@ def test_a_field_the_type_doesnt_take_is_refused_by_the_sdk_and_by_the_schema(
         {"type": "time", "max": "24:00"},
         {"type": "time", "zone": "../etc/passwd"},
         {"type": "datetime", "min": "2026-12-24 09:00"},
+        {"type": "datetime", "offset": "optional"},
+        {"type": "datetime", "offset": True},
         {"type": "yes-no", "consequences": {}},
         {"type": "yes-no", "consequences": {"maybe": "waits"}},
         {"type": "yes-no", "consequences": {"yes": ""}},
@@ -306,7 +309,7 @@ def test_a_zone_the_filesystem_cant_find_is_refused_as_unknown_as_on_linux(
 def test_a_zone_the_filesystem_loads_but_the_database_doesnt_list_is_refused_as_on_macos(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(v, "_known_zones", lambda: frozenset({"Europe/London"}))
+    monkeypatch.setattr(value_zones, "known_zones", lambda: frozenset({"Europe/London"}))
     refusal = _refused({"type": "time", "zone": "UTC"})
     assert refusal.problem == "isn't a known zone (names are case-sensitive)"
 

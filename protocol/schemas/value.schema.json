@@ -596,6 +596,10 @@
               "$ref": "#/$defs/today"
             }
           ]
+        },
+        "offset": {
+          "description": "required: a value given without an offset is refused, rather than read in the recording machine's zone. Absent: a value may leave its offset out.",
+          "const": "required"
         }
       }
     },

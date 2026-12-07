@@ -298,7 +298,8 @@ def test_a_runner_that_keeps_the_contract_passes_every_check(stage: Stage) -> No
 
 def test_each_check_starts_the_runner_afresh_and_kills_it_after(stage: Stage) -> None:
     _check(stage)
-    assert len(stage.children) == 8
+    # The eight checks, then the handshake that asks whether it accepts resume.
+    assert len(stage.children) == 9
     for child in stage.children:
         assert child.calls[-2:] == ["kill_tree", "release"]
     assert stage.children[7].calls == ["close_stdin", "kill_tree", "release"]
@@ -326,6 +327,7 @@ def test_what_each_check_offers_in_initialize(stage: Stage) -> None:
         [plain],
         [plain],
         [plain],
+        [([p.PROTOCOL_VERSION], list(OFFERED_CAPABILITIES))],
     ]
     host = stage.children[0].initializes()[0]["host"]
     assert host["name"] == "troupe-conformance"
@@ -335,7 +337,7 @@ def test_what_each_check_offers_in_initialize(stage: Stage) -> None:
 def test_what_each_run_start_asks_for(stage: Stage) -> None:
     _check(stage, runtime=RUNTIME)
     starts = [c.starts() for c in stage.children]
-    assert [len(s) for s in starts] == [0, 0, 1, 2, 1, 1, 1, 1]
+    assert [len(s) for s in starts] == [0, 0, 1, 2, 1, 1, 1, 1, 0]
     every = [s for c in starts for s in c]
     for start in every:
         assert start["direction"] == "conformance check"
