@@ -243,6 +243,18 @@ def test_after_the_deadline_resume_fails_the_step_and_leaves_the_work_unsettled(
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "written\n"
 
 
+def test_after_a_timed_out_failure_discard_throws_the_work_away(repo: Repo) -> None:
+    from troupe.core.runs.changes import discard
+
+    made, performance, _ = _asked(repo, FAILS)
+    made.now = NOW + timedelta(days=1)
+    _resume(made, performance)
+    settle(made, discard, m.DiscardRequest.from_data({"run": performance}))
+    writer, _ = runs_of(made, performance)
+    assert _topics(made, writer)[-1] == "Run.ChangesDiscarded"
+    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "one\n"
+
+
 def test_answering_a_question_that_timed_out_and_failed_is_refused_not_asking(
     repo: Repo,
 ) -> None:
