@@ -34,6 +34,7 @@ from troupe.core.config.projection import (
     RUNTIME_FIELD_ORDER,
     WRITTEN,
     Action,
+    Plan,
     Resolved,
     execute,
     file_hash,
@@ -45,6 +46,7 @@ from troupe.core.config.projection import (
     render,
     render_actor,
     stage,
+    still,
     written_by_flush,
 )
 from troupe.core.errors import TroupeError
@@ -438,7 +440,7 @@ def test_a_merged_file_already_a_version_troupe_wrote_is_replaced_with_no_copy(
     assert execute(troupe_dir, planned) == {}
 
 
-def test_a_merged_file_this_command_may_not_resolve_is_refused_naming_flush_and_left_alone(
+def test_a_merged_file_this_command_may_not_resolve_is_refused_naming_troupe_sync_and_left_alone(
     tmp_path: Path,
 ) -> None:
     theatre = _theatre(tmp_path)
@@ -447,10 +449,30 @@ def test_a_merged_file_this_command_may_not_resolve_is_refused_naming_flush_and_
         flush(theatre, MERGED_CONFIG, _recorded(OURS, THEIRS), vcs=_Reports(merged))
     assert caught.value.code == "config.file-not-troupes"
     assert "git merged it from versions troupe wrote" in caught.value.problem
-    assert "Run troupe sync" in caught.value.fix
+    assert caught.value.fix == (
+        "Run troupe sync to write it from the merged config. troupe keeps a copy of what it holds "
+        "now. Then git add it and commit the merge."
+    )
     check_error(caught.value.to_data())
     assert _actor_file(theatre).read_bytes() == MARKERS
     assert not (theatre / ".troupe" / "local" / "artifacts").exists()
+
+
+@pytest.mark.parametrize("staged", [False, True])
+def test_still_refuses_a_planned_write_or_finish_whose_file_changed_after_the_sweep(
+    tmp_path: Path, staged: bool
+) -> None:
+    troupe_dir = _theatre(tmp_path) / ".troupe"
+    (troupe_dir / "actors").mkdir(parents=True, exist_ok=True)
+    (troupe_dir / YAML_FILE).write_bytes(b"changed")
+    path = staged_name(YAML_FILE) if staged else YAML_FILE
+    planned = Plan((Action(path, "finish" if staged else "write", "new", b"new"),))
+    still(troupe_dir, planned, {})
+    with pytest.raises(TroupeError) as caught:
+        still(troupe_dir, planned, {YAML_FILE: b"as the sweep read it"})
+    assert caught.value.code == "config.file-changing"
+    assert caught.value.details == {"file": f".troupe/{YAML_FILE}"}
+    still(troupe_dir, planned, {YAML_FILE: b"changed"})
 
 
 def test_a_staged_write_finished_over_a_merged_file_keeps_the_files_bytes_first(

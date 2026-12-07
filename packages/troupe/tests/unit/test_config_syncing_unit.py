@@ -6,7 +6,7 @@ Its tests that use a git theatre are in integration/test_config_sync.py. Conflic
 from two clones' event segments put side by side, as a merge of their branches does."""
 
 import shutil
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +16,7 @@ from configtesting import TESTER
 from storetesting import ADA, files_service
 from troupe.core.config import aggregate
 from troupe.core.config.changes import Rename
+from troupe.core.config.projection import Resolved
 from troupe.core.config.stream import read
 from troupe.core.config.syncing import Request, Synced, file_notices, sync_config
 from troupe.core.errors import TroupeError
@@ -481,6 +482,16 @@ def test_config_get_leaves_a_hand_edit_unrecorded_while_it_leaves_conflicts(
     }
 
 
+def test_config_get_that_leaves_a_hand_edit_unrecorded_answers_config_as_it_stands(
+    theatre: Path, tmp_path: Path
+) -> None:
+    _conflicted(theatre, tmp_path)
+    _append(theatre, "onContextFull: fail")
+    synced = _sync(theatre, query=True)
+    assert synced.merged == read(_store(theatre))
+    assert synced.edits == ()
+
+
 def test_a_hand_edit_that_resolves_a_conflict_is_recorded_and_says_so(
     theatre: Path, tmp_path: Path
 ) -> None:
@@ -523,6 +534,18 @@ def test_config_get_records_a_hand_edit_that_resolves_every_conflict(
     assert "it unset it, over the changes" in resolved.problem
     assert resolved.details["unset"] is True
     assert "value" not in resolved.details
+
+
+def test_config_gets_recorded_resolution_says_it_resolved_not_would(
+    theatre: Path, tmp_path: Path
+) -> None:
+    _conflicted(theatre, tmp_path)
+    _file(theatre, MD).unlink()
+    _file(theatre).unlink()
+    resolved = _sync(theatre, query=True).notices[-1]
+    assert resolved.code == "config.conflict-resolved"
+    assert " resolved the conflict on " in resolved.problem
+    assert "rehearsal" not in resolved.details
 
 
 def test_a_rehearsed_resolution_would_resolve(theatre: Path, tmp_path: Path) -> None:
@@ -616,6 +639,140 @@ def test_a_failed_recording_leaves_no_staged_file(
     assert _events(theatre) == []
     assert sorted(p.name for p in (theatre / ".troupe").rglob("*.troupe~")) == []
     assert not _file(theatre).exists()
+
+
+def _raises(error: BaseException) -> Callable[..., Any]:
+    def fail(*_: object, **__: object) -> None:
+        raise error
+
+    return fail
+
+
+def test_a_failed_record_whose_staged_file_has_gone_raises_the_records_error(
+    theatre: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from troupe.core.config import deciding, syncing
+
+    staged: list[str] = []
+    monkeypatch.setattr(syncing, "stage", lambda troupe_dir, path, data: staged.append(path))
+    monkeypatch.setattr(deciding, "record", _raises(OSError("the disk is full")))
+    with pytest.raises(OSError, match="the disk is full") as caught:
+        _tester(theatre)
+    assert caught.type is OSError
+    assert staged == [MD, YAML]
+
+
+def test_the_record_is_given_the_plan_the_store_checked_before_any_effect(
+    theatre: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from troupe.core.config import deciding
+    from troupe.core.events.port import BatchPlan
+
+    record = deciding.record
+    checked: list[object] = []
+
+    def spy(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
+        checked.append(kwargs.get("checked"))
+        return record(*args, **kwargs)
+
+    monkeypatch.setattr(deciding, "record", spy)
+    _tester(theatre)
+    assert checked == [BatchPlan(((aggregate.STREAM, 1, None),))]
+
+
+# An after effect that fails: the change stands (config-decider design D5)
+
+
+def _unwritten(theatre: Path, monkeypatch: pytest.MonkeyPatch) -> TroupeError:
+    from troupe.core.config import syncing
+
+    error = TroupeError(
+        "config.unknown-file",
+        problem="the disk said no.",
+        fix="Try again.",
+        details={"paths": [".troupe/x"]},
+    )
+    monkeypatch.setattr(syncing, "execute", _raises(error))
+    return error
+
+
+def test_a_write_that_fails_after_the_record_is_a_notice_naming_the_change(
+    theatre: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _unwritten(theatre, monkeypatch)
+    synced = _tester(theatre)
+    (event,) = _events(theatre)
+    assert synced.change == _change_of(event)
+    (notice,) = synced.notices
+    assert notice.code == "config.write-unfinished"
+    assert notice.problem == (
+        f"troupe recorded the change {synced.change}, but didn't finish writing config files: "
+        "the disk said no."
+    )
+    assert notice.fix == "Try again."
+    assert notice.details == {"cause": "config.unknown-file", "change": synced.change}
+    assert synced.actions == ()
+    assert synced.kept == {}
+    assert synced.resolved == Resolved({})
+
+
+def test_a_write_that_fails_after_a_sync_recorded_nothing_says_nothing_new_was_recorded(
+    theatre: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _unwritten(theatre, monkeypatch)
+    (notice,) = _sync(theatre).notices
+    assert notice.problem == (
+        "troupe recorded nothing new, but didn't finish writing config files: the disk said no."
+    )
+    assert notice.details == {"cause": "config.unknown-file"}
+
+
+def test_what_marking_did_is_the_syncs_resolved(
+    theatre: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from troupe.core.config import syncing
+
+    marks = Resolved({YAML: None})
+    monkeypatch.setattr(syncing, "mark_resolved", lambda *_, **__: marks)
+    assert _tester(theatre).resolved is marks
+
+
+def test_a_marking_that_fails_leaves_nothing_resolved_and_is_a_notice(
+    theatre: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from troupe.core.config import syncing
+
+    error = TroupeError(
+        "config.unknown-file",
+        problem="git said no.",
+        fix="Try again.",
+        details={"paths": [".troupe/x"]},
+    )
+    monkeypatch.setattr(syncing, "mark_resolved", _raises(error))
+    synced = _tester(theatre)
+    assert synced.resolved == Resolved({})
+    assert [n.code for n in synced.notices] == ["config.write-unfinished"]
+    assert synced.actions != ()
+
+
+def test_troupe_sync_reminds_of_round_trips_with_its_sweeps_change(
+    theatre: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from troupe.core.config import abandoned
+
+    _tester(theatre)
+    _append(theatre, "workspace: theatre")
+    reminded: list[tuple[Any, ...]] = []
+
+    def remind(*args: Any) -> list[Any]:  # noqa: ANN401
+        reminded.append(args)
+        return []
+
+    monkeypatch.setattr(abandoned, "remind", remind)
+    synced = _sync(theatre, resolve_all=True)
+    assert synced.sweep_change is not None
+    ((_, _, change),) = reminded
+    assert change == synced.sweep_change
 
 
 def test_a_resolved_value_is_shown_as_written(theatre: Path, tmp_path: Path) -> None:

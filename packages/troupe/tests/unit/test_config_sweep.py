@@ -363,3 +363,22 @@ def test_a_new_character_file_and_a_yaml_edit_together_keep_the_character(tmp_pa
     after = apply(current.config, swept.entries)
     assert after["actors"]["tester"]["character"] == "New."
     assert after["actors"]["tester"]["workspace"] == "theatre"
+
+
+# A hand move's old files (config-handler-tests design D3)
+
+
+@pytest.mark.parametrize("actor", [TESTER, FIELDS], ids=["with-character", "no-character"])
+def test_every_file_a_hand_move_renames_from_was_seen_gone(
+    tmp_path: Path, actor: dict[str, Any]
+) -> None:
+    from troupe.core.config.moves import moved_files
+
+    service, troupe_dir = _theatre(tmp_path, {"actors": {"tester": actor}})
+    actors = troupe_dir / "actors"
+    for old in sorted(actors.glob("tester.*")):
+        old.rename(actors / old.name.replace("tester", "qa"))
+    swept = _sweep(service, troupe_dir)
+    moved = moved_files(swept.entries)
+    assert moved["actors/qa.yaml"] == "actors/tester.yaml"
+    assert all(swept.seen.get(old) is None for old in moved.values())
