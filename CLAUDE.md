@@ -52,11 +52,18 @@ can take several minutes, so an agent runs it with `run_in_background`.
 
 ## Several worktrees at once
 
-When an orchestrator session runs this worktree, it's how you reach the owner: questions, "ready to merge", blockers
-and commands only the owner can run go to it, first line `#<n> needs: ...` (or `question:`, `status:`). It also hands
-out the one slot for a full check, a guard commit included, across every worktree on the machine: send
-`#<n> slot: request`, wait for its go, keep the slot until the commit lands, then send `#<n> slot: done`. Don't start
-on a quiet-looking machine without the go.
+When an orchestrator session runs this worktree, it's how you reach the owner. Messages between you follow the
+coordination contract in troupe-run/claude-plugins,
+[plugins/troupe-coordination/contract/](https://github.com/troupe-run/claude-plugins/tree/main/plugins/troupe-coordination/contract):
+its `events.json` is the one place the events are spelled, and its README says what each line looks like. A decision
+for the owner is `#<n> question: ...`; something only the owner can do (a command the guard refuses, a merge, a close
+and reopen, a resolve) is `#<n> blocked: ...`, with the exact command and a link; a pull request ready to land is
+`#<n> ready to queue: ...`.
+
+The orchestrator also hands out the one slot for a full check, a guard commit included, across every worktree on the
+machine: send `#<n> slot: request`, wait for `#<n> slot: go`, keep the slot until the commit lands, then send
+`#<n> slot: done`. Don't start on a quiet-looking machine without the go. If it sends `#<n> slot: withdrawn`, stop the
+run (or don't start it) and reply `#<n> slot: done`; if you still need the slot, send a new `slot: request`.
 
 Traps that cost a retry, and recipes that worked, are in
 [contributing/working-on-a-pr.md](contributing/working-on-a-pr.md) (issues, commits, CI, review, the merge queue,
