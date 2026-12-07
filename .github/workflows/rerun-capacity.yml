@@ -18,8 +18,8 @@ name: rerun-capacity
 # re-run would be refused, and that run is re-run by hand. Both actors are tested, since a person's
 # re-run changes only the triggering one (design, Risks).
 #
-# Delivered to troupe and website with the guard's files (tofu/guard_delivery.tf), and run here as
-# the source. scripts/tests/test_rerun_capacity_workflow.py pins the rest.
+# Delivered with the guard's files to each repository in `guard_targets` (tofu/guard_delivery.tf),
+# and run here as the source. scripts/tests/test_rerun_capacity_workflow.py pins the rest.
 on:
   workflow_run:
     workflows: ["*"]
