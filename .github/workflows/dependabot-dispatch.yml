@@ -14,9 +14,9 @@ name: dependabot-dispatch
 # read or passed on: every dependabot-issues run reads everything it needs itself. The token can
 # start infrastructure's workflows and write nothing there (spec: dependabot-dispatch-credentials).
 #
-# Delivered to troupe and website with the guard's files (tofu/guard_delivery.tf). infrastructure
-# holds it as the source, and its own dependabot-issues.yml runs on Dependabot's runs directly, so
-# the job is skipped there. scripts/tests/test_dependabot_dispatch_workflow.py pins the rest.
+# Delivered with the guard's files to each repository in `guard_targets` (tofu/guard_delivery.tf).
+# infrastructure holds it as the source, and its own dependabot-issues.yml runs on Dependabot's runs
+# directly, so the job is skipped there. scripts/tests/test_dependabot_dispatch_workflow.py pins the rest.
 #
 # It also starts infrastructure's auto-merge.yml when a pull request's state changes here: CI, guard
 # or the review completes, or a pull request's labels change (spec: dependency-updates, "The
