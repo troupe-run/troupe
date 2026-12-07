@@ -60,7 +60,7 @@ dev = [
     "pytest-xdist>=3.8",
     # scripts/tests/unit/test_ci_workflow.py reads CI's triggers and job conditions (ci-on-merge-queue design D2).
     "pyyaml>=6.0.4",
-    "types-pyyaml>=6.0.12",
+    "types-pyyaml>=6.0.12.20261122",
     "coverage>=7.17.5",
     "pytest-cov>=7.1.0",
     "lizard>=1.26.1",
