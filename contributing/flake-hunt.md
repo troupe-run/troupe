@@ -11,6 +11,23 @@ commit. The repository's `.hypothesis/` is left alone.
 
 It doesn't run in PR CI. Its own tests do, on all three platforms.
 
+## On a shared machine
+
+When several worktrees share one machine, as troupe's agent sessions do, a hunt keeps to these limits. They're
+stated here and nowhere else:
+
+- **`--load 2`, never more than 4.**
+- **One hunt at a time** across troupe's worktrees. A campaign counts as one.
+- **Only while holding the full-check slot**, the one heavy run allowed at a time on the machine. How to ask for it
+  is in [CLAUDE.md, "Several worktrees at once"](../CLAUDE.md#several-worktrees-at-once); the slot itself is
+  described in infrastructure's
+  [pull-requests.md, "Working on a pull request"](https://github.com/troupe-run/infrastructure/blob/main/docs/pull-requests.md#working-on-a-pull-request).
+- **Never make load by hand**: no busy loops, and no loops of parallel processes to stress a test. The hunt's
+  `--load` is the only way, because it stops its load when the hunt ends, however it ends.
+
+**Why:** on 2026-11-12 one worker made its own load, twenty busy loops, which pushed the machine's load to 214, and
+every other session's guard hooks timed out.
+
 ## The campaign: the agreed hunt, in one command
 
 `scripts/flake_campaign.py` runs the hunt #100 agreed as "done", one hunt after another: `--workers auto` × 10
@@ -49,6 +66,9 @@ containers.
 
 Options: `--workers`, `--rounds`, `--loads 0,2` and `--pythons <version>,<version>` change the plan. Change it only to
 try something out. The agreed campaign is the default.
+
+The campaign keeps to the [limits on a shared machine](#on-a-shared-machine) as it is: its hunts run one after
+another, and its loads are 0 and 2. Run it under the full-check slot, and keep any `--loads` you pass to 4 or less.
 
 ## Options
 
