@@ -121,7 +121,7 @@ refuses that (D3), so reaching it is a bug. It raises, rather than recording a q
 
 ### D6. Resume on a question, in `flow_asking`
 
-`Resume(_, at, now)` on an asking performance:
+`Resume(_, at, now, recording)` on an asking performance:
 
 1. **No limit, or `at` before `until`:** refused with `performance.asking`. With a limit, the problem says it
    "waits for an answer until <until>". The fix names `troupe question` and `troupe answer`. `--now` changes
@@ -134,6 +134,15 @@ refuses that (D3), so reaching it is a bug. It raises, rather than recording a q
    - then `ends_with(state, asked)`, and `Continue("carry-on")`.
 
    `ends_with` and the output are factored so `_answer` and this share them.
+
+   First, the recommendation is checked against the answer type with `values.check`, as `troupe answer
+   --recommended` does, with the resuming machine's clock and zone. One that no longer fits, such as a date a
+   `today` bound has passed since it was asked, isn't taken: the step fails as in 3, the notice saying the
+   recommendation no longer fits (owner, 2026-12-08, on
+   [#709](https://github.com/troupe-run/troupe/pull/709#discussion_r4827393320); options were fail, refuse and leave
+   it open, or record it anyway). `Resume` carries `recording`, a callable the handler builds as `answer` builds its
+   recording, called only for this check, so a resume that doesn't take a recommendation (a wait's included) never
+   asks for the zone, and can't be refused `environment.zone-unknown`.
 3. **Overdue, `fail`:**
    - `Emit(run, "notice", question.timed-out, lineage="troupe")`;
    - `Emit(run, "end_tool", {outcome: failed}, output=None)`;
