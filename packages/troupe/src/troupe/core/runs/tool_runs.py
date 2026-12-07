@@ -50,8 +50,9 @@ async def run_tool_step(
         step.tool,
         step.references,
         given,
-        {e.step_id: e.tool.output for e in earlier if e.step_id is not None and e.tool is not None},
+        _recorded_outputs(earlier),
         lambda: machine_recording(session),
+        {e.step_id: e.actor for e in earlier if e.step_id is not None and e.tool is None},
     )
     step = dataclasses.replace(step, inputs={**step.inputs, **resolved})
     run_id = str(uuid4())
@@ -175,6 +176,17 @@ def _tool_outcome(
     command.record([*events, *(over or [])])
 
 
+def _recorded_outputs(earlier: Sequence[Earlier]) -> dict[str, Mapping[str, Any]]:
+    """Each earlier step's outputs as its run's end recorded them, by the step's id: a tool's, or
+    an actor's that declares outputs (agent-step-tools design D11)."""
+    found: dict[str, Mapping[str, Any]] = {}
+    for step in earlier:
+        outputs = step.tool.output if step.tool is not None else step.outputs
+        if step.step_id is not None and outputs is not None:
+            found[step.step_id] = outputs
+    return found
+
+
 def _tool_not_started(
     store: EventStore,
     person: Command,
@@ -190,12 +202,26 @@ def _tool_not_started(
     loaded = store.load(UUID(run_id))
     if not isinstance(loaded, Run):
         raise TypeError(f"run {run_id}'s stream doesn't hold a run")
+    where = f"Step {step.position.index} ({step.tool})'s with.{refusal.input}"
+    if refusal.unset:
+        problem = (
+            f"{where} is {_shown_reference(refusal)}, which {refusal.problem}, so the step "
+            "couldn't start."
+        )
+        fix = (
+            "Have that step's actor set the output with the Output tool, make it required, or "
+            "write the value in place."
+        )
+    else:
+        problem = (
+            f"{where} is {_shown_reference(refusal)}, which resolved to a value that "
+            f"{refusal.problem}: it takes {refusal.valid}."
+        )
+        fix = "Change the step the reference names so its output fits, or the flow's reference."
     error = TroupeError(
         "run.reference-refused",
-        problem=f"Step {step.position.index} ({step.tool})'s with.{refusal.input} is "
-        f"{_shown_reference(refusal)}, which resolved to a value that {refusal.problem}: it "
-        f"takes {refusal.valid}.",
-        fix="Change the step the reference names so its output fits, or the flow's reference.",
+        problem=problem,
+        fix=fix,
         details={
             "step": step.position.index,
             "input": refusal.input,

@@ -55,9 +55,10 @@
   },
   "$defs": {
     "capability": {
-      "description": "A capability of the contract. transcript-kinds: every transcript record of the run says what kind it is (sent, received or note), and troupe stores each with its kind.",
+      "description": "A capability of the contract. transcript-kinds: every transcript record of the run says what kind it is (sent, received or note), and troupe stores each with its kind. step-tools: the runner offers its agent troupe's step tools, Steps on every run and Output when run/start carries outputs, and its result carries the outputs set.",
       "enum": [
-        "transcript-kinds"
+        "transcript-kinds",
+        "step-tools"
       ]
     },
     "result": {

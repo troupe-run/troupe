@@ -53,10 +53,15 @@ builds a change, and the store records it with its lineage (spec: lineage)."""
 RUNNER_OPTIONS = "#runnerOptions"
 """The extension point a runner's published options schema fills (spec: runner-protocol)."""
 
-CHECKED_ELSEWHERE = ("value.schema.json#/$defs/declaration", "question.schema.json#/$defs/asked")
+CHECKED_ELSEWHERE = (
+    "value.schema.json#/$defs/declaration",
+    "value.schema.json#/$defs/output",
+    "question.schema.json#/$defs/asked",
+)
 """References the models type as a JSON object, because troupe reads what they hold with code of
-its own: a type declaration, which the SDK reads whole (spec: value-types), and an ask step's
-question, checked whole by the question checker in its own words (questions design D3). Copied in,
+its own: a type declaration and an actor's output declaration, which the SDK reads whole (spec:
+value-types; agent-step-tools design D1), and an ask step's question, checked whole by the question
+checker in its own words (questions design D3). Copied in,
 the question's answer types would more than double the models."""
 
 HEADER = f'''"""Config's models, generated from protocol/schemas/ by scripts/generate_models.py.

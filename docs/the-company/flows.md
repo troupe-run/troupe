@@ -87,9 +87,9 @@ A flow can declare inputs, each with a [type](../stagecraft/build-a-flow.md#inpu
 them in `.troupe/performance/inputs.json`. A tool step's input can name a flow input, `{input: delay}`, or an earlier
 step's output, `{step: first, output: for}`, instead of a written value. troupe checks a reference when the flow is
 set, so it names something that will be there and of a type that fits, and resolves it when its step starts, from
-what was recorded. [Build a flow](../stagecraft/build-a-flow.md#inputs-and-references) shows how. An actor's step
-has no outputs to name yet: actors declaring outputs comes later
-([#640](https://github.com/troupe-run/troupe/issues/640)).
+what was recorded. [Build a flow](../stagecraft/build-a-flow.md#inputs-and-references) shows how. An actor can
+declare outputs too, which its agent sets with the Output tool, and a later step names them the same way
+([An actor's outputs](../stagecraft/build-a-flow.md#an-actors-outputs)).
 
 ## When a flow asks
 

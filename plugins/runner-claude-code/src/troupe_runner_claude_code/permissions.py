@@ -11,7 +11,9 @@ workspace in one form on every platform, and gives Claude Code:
 - **deny rules for the workspace's .git and .troupe,** which win over any allow;
 - **the scratch directory** as a working directory, and as its temporary directory;
 - **troupe's own Delete and Move,** as tools of the runner's MCP server, when the actor declares
-  them: Claude Code has no tool for either, and shell rules match a command's text, not its paths.
+  them: Claude Code has no tool for either, and shell rules match a command's text, not its paths;
+- **the step tools, Steps and Output** (Output only when the actor declares outputs), as tools of
+  the same server, when troupe offered the step-tools capability (spec: step-tools).
 
 Options that would let Claude Code change more than the declaration says are refused when they're
 parsed (troupe_runner_claude_code.options); a pattern or path that Claude Code's rule syntax would
@@ -31,6 +33,10 @@ SHELL_TOOLS = ("Bash", "PowerShell")
 
 MCP_TOOLS = {"delete": "Delete", "move": "Move"}
 """troupe's tools the MCP server offers, by the effect each needs."""
+
+STEP_TOOLS = ("Steps", "Output")
+"""The step tools the MCP server offers with the step-tools capability: Output only to an actor
+that declares outputs."""
 
 UNTRANSLATABLE = "[]()*?\\"
 """Characters a path troupe roots its rules at can't hold: Claude Code reads them as pattern syntax
@@ -65,7 +71,7 @@ class Rules:
     env: dict[str, str]
     mcp_tools: tuple[str, ...]
     """troupe's tools to offer through the MCP server: none, so no server, when neither delete nor
-    move is declared."""
+    move is declared and the runner didn't take the step tools."""
     warnings: tuple[str, ...] = field(default=())
 
 
@@ -111,7 +117,9 @@ class ClaudeCodePermissions:
     def __init__(self, options: Options) -> None:
         self.options = options
 
-    def translate(self, declaration: Declaration) -> Rules:
+    def translate(self, declaration: Declaration, *, step_tools: bool = False) -> Rules:
+        """The rules for ``declaration``. ``step_tools``: the runner took the step-tools
+        capability, so the server offers Steps, and Output when outputs are declared."""
         # Only write patterns become rules: delete and move go to troupe's own tools, which read
         # troupe's patterns as they are.
         for pattern in declaration.effects.declared("write"):
@@ -142,6 +150,8 @@ class ClaudeCodePermissions:
             for effect in ("delete", "move")
             if declaration.effects.declared(effect)
         )
+        if step_tools:
+            offered += STEP_TOOLS if declaration.outputs else STEP_TOOLS[:1]
         allow += [f"mcp__{MCP_SERVER}__{tool}" for tool in offered]
         return Rules(
             mode="plan" if self.options.permission_mode == "plan" else "dontAsk",
@@ -170,4 +180,4 @@ class ClaudeCodePermissions:
         return tuple(found)
 
 
-__all__ = ["MCP_TOOLS", "ClaudeCodePermissions", "EffectsRefusedError", "Rules"]
+__all__ = ["MCP_TOOLS", "STEP_TOOLS", "ClaudeCodePermissions", "EffectsRefusedError", "Rules"]

@@ -33,6 +33,18 @@ SUMMARY_MAX_BYTES = 4096
 before run/start's ``eventMaxBytes`` cuts it further. The Claude Code runner's limit too."""
 
 
+STEPS_LIST_VALUE_MAX_BYTES = 200
+"""The UTF-8 bytes of one value ``Steps()`` shows in its list of every earlier step. A longer value
+is cut, naming the ``step.json`` that holds it whole (spec: step-tools)."""
+
+STEPS_VALUE_MAX_BYTES = 8 * 1024
+"""The UTF-8 bytes of one value ``Steps(step: ...)`` shows of one earlier step."""
+
+STEPS_MAX_BYTES = 64 * 1024
+"""The UTF-8 bytes of one ``Steps`` result. Steps past it are left out, saying how many and how to
+read one."""
+
+
 @dataclass(frozen=True)
 class ToolLimits:
     """The limits one ``Tools`` applies. Each defaults to its named default, and may be lowered."""
@@ -44,6 +56,9 @@ class ToolLimits:
     grep_max_matches: int = GREP_MAX_MATCHES
     grep_file_max_bytes: int = GREP_FILE_MAX_BYTES
     summary_max_bytes: int = SUMMARY_MAX_BYTES
+    steps_list_value_max_bytes: int = STEPS_LIST_VALUE_MAX_BYTES
+    steps_value_max_bytes: int = STEPS_VALUE_MAX_BYTES
+    steps_max_bytes: int = STEPS_MAX_BYTES
 
     def __post_init__(self) -> None:
         for field in fields(self):

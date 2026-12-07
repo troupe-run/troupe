@@ -429,3 +429,36 @@ def test_an_error_body_holding_a_lone_surrogate_ends_with_its_own_reason_and_is_
     assert (events[-1]["status"], events[-1]["reason"]) == ("error", "authentication")
     context = _replacement_recorded(events)
     assert "1 lone surrogate in the Responses API's error was replaced" in context["message"]
+
+
+# Requirement: troupe's own runners offer the step tools through the SDK (spec: step-tools)
+
+
+def test_offered_step_tools_it_accepts_offers_steps_and_output_and_sends_the_output_set(
+    sessions: list[Session], workspace: Path
+) -> None:
+    output = ("c1", "Output", {"name": "pr", "value": 12})
+    with FakeEndpoint([tool_reply([output]), text_reply("Done.")]) as fake:
+        session = _session(sessions, workspace, capabilities=["transcript-kinds", "step-tools"])
+        session.start(fake.endpoint, outputs={"pr": {"type": "number"}})
+        events = _events(session.until_result())
+        offered = [tool["name"] for tool in fake.requests[0].json()["tools"]]
+    assert _handshake(session)["result"]["capabilities"] == ["transcript-kinds", "step-tools"]
+    assert events[0]["tools"][-2:] == ["Steps", "Output"]
+    assert offered[-2:] == ["Steps", "Output"]
+    result = events[-1]
+    assert (result["type"], result["status"]) == ("result", "ok")
+    assert result["outputs"] == {"pr": {"type": "number", "value": 12}}
+    session.validate_all()
+
+
+def test_not_offered_step_tools_it_offers_neither_and_sends_no_outputs(
+    sessions: list[Session], workspace: Path
+) -> None:
+    with FakeEndpoint([text_reply("Done.")]) as fake:
+        session = _session(sessions, workspace, capabilities=["transcript-kinds"])
+        session.start(fake.endpoint)
+        events = _events(session.until_result())
+        offered = [tool["name"] for tool in fake.requests[0].json()["tools"]]
+    assert "Steps" not in offered
+    assert "outputs" not in events[-1]

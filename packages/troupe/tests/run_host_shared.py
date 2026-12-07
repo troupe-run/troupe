@@ -77,10 +77,12 @@ def _run(
     scratch_root: Path | None = None,
     runtime: p.RunStartRuntime | None = None,
     credential: str | None = None,
+    outputs: dict[str, dict[str, Any]] | None = None,
 ) -> Ran:
     """Run the scripted runner (or ``argv``) and check every message troupe sent against the
     contract, with the scripted runner's schemas bound. ``valid_options=False`` marks options the
-    runner must refuse, which its options schema must refuse too."""
+    runner must refuse, which its options schema must refuse too. ``outputs``: the actor
+    ``tester``'s declared outputs, sent with the zone Australia/Sydney."""
     store = store if store is not None else MemoryArtifactStore()
     command = RunnerCommand(
         argv or [sys.executable, "-m", "troupe_runner_scripted"], cwd=tmp_path, env=env or {}
@@ -94,6 +96,9 @@ def _run(
         effects=effects,
         runtime=runtime,
         credential=credential,
+        outputs=outputs,
+        zone="Australia/Sydney" if outputs is not None else None,
+        actor="tester",
     )
     ran: dict[str, Any] = {"events": [], "notices": [], "sent": [], "received": [], "times": []}
 

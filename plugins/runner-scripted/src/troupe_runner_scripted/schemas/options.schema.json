@@ -293,7 +293,7 @@
               ],
               "properties": {
                 "name": {
-                  "description": "The tool, as the SDK names it: Read, Write, Edit, Glob, Grep, Delete or Move. Any other name is the SDK's error result, as for a model.",
+                  "description": "The tool, as the SDK names it: Read, Write, Edit, Glob, Grep, Delete or Move, or, when the run took the step-tools capability, Steps, and Output when run/start carries outputs. Any other name is the SDK's error result, as for a model.",
                   "type": "string",
                   "minLength": 1
                 },
@@ -756,6 +756,10 @@
         },
         "status": {
           "$ref": "https://troupe.run/protocol/runner/run-event.schema.json#/$defs/result/properties/status"
+        },
+        "outputs": {
+          "description": "The outputs to send, as written, whatever the run's actor declares, so a test can check troupe's end-of-run check. Absent: the outputs the run's tool steps set with Output, as a runner sends them, or none.",
+          "$ref": "https://troupe.run/protocol/runner/run-event.schema.json#/$defs/result/properties/outputs"
         },
         "reason": {
           "description": "Why the run failed. Present exactly when status is error. Absent: status is ok.",

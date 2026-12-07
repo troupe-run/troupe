@@ -1,5 +1,6 @@
-"""troupe's Delete and Move, as an MCP server Claude Code can call (spec: claude-code-runner,
-"Delete and move effects are troupe's own tools"; declared-effects design D8).
+"""troupe's Delete and Move, and the step tools Steps and Output, as an MCP server Claude Code can
+call (spec: claude-code-runner, "Delete and move effects are troupe's own tools"; declared-effects
+design D8; spec: step-tools, agent-step-tools design D6).
 
 Claude Code has no tool for deleting or moving a file, only its shell, and a shell rule matches a
 command's text, not the paths it touches. So when an actor declares delete or move, the runner
@@ -9,12 +10,17 @@ tools, checked against the declaration exactly as in troupe's own runners.
 Usage: ``python -m troupe_runner_claude_code.effects_server <config.json>``, as Claude Code starts
 it from the MCP config the runner writes. The config, in the runner's private directory, holds the
 run id, the workspace, the scratch directory, the effects, the tools to offer and the event limit,
-so nothing from config is on a command line. The server speaks MCP's stdio transport: one JSON-RPC
-2.0 message per line. Standard library only.
+so nothing from config is on a command line. With the step tools it also holds the actor's
+outputs, run start's zone and the outputs file: after each Output call that sets a value, the
+server rewrites that file, atomically, with every output set, and the runner reads it into its
+result. The server speaks MCP's stdio transport: one JSON-RPC 2.0 message per line. Standard
+library only.
 """
 
 import json
+import os
 import sys
+import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -23,6 +29,7 @@ from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.declaration import Declaration
 from troupe_plugin_sdk.effects import Effects
 from troupe_plugin_sdk.events import EventNumbering
+from troupe_plugin_sdk.outputs import outputs_data, read_outputs
 from troupe_plugin_sdk.tools import Tools
 from troupe_runner_claude_code import __version__
 from troupe_runner_claude_code.options import MCP_SERVER
@@ -42,10 +49,12 @@ def write_config(
     declaration: Declaration,
     tools: tuple[str, ...],
     event_max_bytes: int,
+    outputs_file: Path | None = None,
 ) -> None:
-    """Write the server's config for one run to ``path``."""
+    """Write the server's config for one run to ``path``. ``outputs_file``: where Output's values
+    go, when the server offers it."""
     effects = declaration.effects
-    data = {
+    data: dict[str, object] = {
         "runId": run_id,
         "workspace": str(declaration.workspace),
         "scratch": None if declaration.scratch is None else str(declaration.scratch),
@@ -57,6 +66,10 @@ def write_config(
         "tools": list(tools),
         "eventMaxBytes": event_max_bytes,
     }
+    if declaration.outputs:
+        data["outputs"] = outputs_data(declaration.outputs)
+        data["zone"] = declaration.zone
+        data["outputsFile"] = None if outputs_file is None else str(outputs_file)
     path.write_bytes(json.dumps(data, ensure_ascii=False).encode("utf-8"))
 
 
@@ -74,8 +87,13 @@ class Server:
                 move=tuple(declared["move"]),
             ),
             scratch=None if scratch is None else Path(scratch),
+            outputs=read_outputs(config.get("outputs") or {}, field="outputs"),
+            zone=config.get("zone"),
+            step_tools="Steps" in config["tools"],
         )
         self.offered = tuple(config["tools"])
+        outputs_file = config.get("outputsFile")
+        self.outputs_file = None if outputs_file is None else Path(outputs_file)
         self.stderr = stderr if stderr is not None else sys.stderr.buffer
         # The server's events go nowhere: Claude Code gets only each call's result. A lone
         # surrogate replaced in a call's input is noted on standard error; the run records it from
@@ -130,9 +148,33 @@ class Server:
         self.calls += 1
         arguments = params.get("arguments", {})
         step = self.tools.run(f"mcp-{self.calls}", name, arguments, self.numbering)
+        if name == "Output" and not step.is_error and self.outputs_file is not None:
+            write_outputs(self.outputs_file, self.tools.outputs_data() or {})
         return _ok(
             id_, {"content": [{"type": "text", "text": step.output}], "isError": step.is_error}
         )
+
+
+def write_outputs(path: Path, outputs: Mapping[str, object]) -> None:
+    """Replace ``path`` with ``outputs`` as JSON, never leaving it half written."""
+    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=".outputs-")
+    try:
+        with os.fdopen(handle, "wb") as file:
+            file.write(json.dumps(outputs, ensure_ascii=False).encode("utf-8"))
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+
+
+def read_written_outputs(path: Path) -> dict[str, object] | None:
+    """The outputs the server wrote to ``path``: None when it wrote none, or the file isn't an
+    object (troupe's end-of-run check then reports a required output as missing)."""
+    try:
+        data = json.loads(path.read_bytes())
+    except OSError, ValueError:
+        return None
+    return data if isinstance(data, dict) and data else None
 
 
 def _ok(id_: object, result: dict[str, Any]) -> dict[str, Any]:

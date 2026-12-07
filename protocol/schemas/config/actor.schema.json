@@ -39,6 +39,18 @@
       "description": "What this actor's runs may change: write, delete and move, each a list of patterns relative to the theatre's root. Absent declares nothing, so the actor is read-only. Every path in expect must match a write or move pattern. After each run, troupe audits every change in the workspace against it. Not enforcement: only a stage that enforces effects contains a run.",
       "$ref": "../effects.schema.json#/$defs/effects"
     },
+    "outputs": {
+      "title": "Outputs",
+      "description": "What this actor's runs hand on to later steps, by name: each a type declaration, required unless it says required: false, with an optional description. The agent sets each with troupe's Output tool, checked against its type, and the run fails if a required one isn't set. A later step's with can name one ({step: <id>, output: <name>}). Needs a runner that offers the step tools. Absent: the actor declares none.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "../tool/declaration.schema.json#/$defs/fieldName"
+      },
+      "additionalProperties": {
+        "$ref": "../value.schema.json#/$defs/output"
+      }
+    },
     "workspace": {
       "title": "Workspace",
       "description": "Where a run works. worktree, the default when absent: the run's own git worktree at HEAD, under .troupe/local/worktrees/, whose changes reach the theatre only when they're kept at its gate (see approvers) or accepted. theatre: the theatre itself, so what the run writes lands among your files at once.",

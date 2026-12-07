@@ -37,7 +37,7 @@
       "pattern": "^[a-z][a-z0-9-]{0,63}$"
     },
     "inputs": {
-      "description": "The step's inputs, by name, each a typed or shaped value, as its run's start recorded them, references resolved. An actor's step has none yet.",
+      "description": "The step's inputs, by name, each a typed or shaped value, as its run's start recorded them, references resolved. An actor's step has none.",
       "type": "object",
       "propertyNames": {
         "$ref": "../tool/declaration.schema.json#/$defs/fieldName"
@@ -47,7 +47,7 @@
       }
     },
     "outputs": {
-      "description": "The step's outputs, by name, each a typed or shaped value, as its run's end recorded them. Empty when the step had none: an actor's step, or a tool that didn't succeed.",
+      "description": "The step's outputs, by name, each a typed or shaped value, as its run's end recorded them: a tool's, or the outputs an actor's run set. Empty when the step had none: an actor that declares none, or a step that didn't succeed.",
       "type": "object",
       "propertyNames": {
         "$ref": "../tool/declaration.schema.json#/$defs/fieldName"
@@ -102,10 +102,6 @@
   "else": {
     "properties": {
       "inputs": {
-        "type": "object",
-        "additionalProperties": false
-      },
-      "outputs": {
         "type": "object",
         "additionalProperties": false
       }

@@ -96,3 +96,48 @@ def test_two_runners_see_the_same_normalised_declaration(tmp_path: Path) -> None
     assert tools.effects == declaration.effects
     assert tools.workspace.root == (tmp_path / "w").resolve()
     assert tools.scratch == tmp_path / "s"
+
+
+def _with_outputs(outputs: object, zone: object = "Australia/Sydney") -> p.RunStartParams:
+    return p.RunStartParams.from_data({**_start({}), "outputs": outputs, "zone": zone})
+
+
+def test_run_starts_outputs_and_zone_reach_the_declaration_and_the_tools() -> None:
+    params = _with_outputs(
+        {"pr": {"type": "number"}, "summary": {"type": "text", "required": False}}
+    )
+    declaration = Declaration.from_run_start(params)
+    assert list(declaration.outputs) == ["pr", "summary"]
+    assert declaration.outputs["pr"].required
+    assert not declaration.outputs["summary"].required
+    assert declaration.zone == "Australia/Sydney"
+    assert "Output" in [
+        d.name for d in Tools.definitions(outputs=declaration.outputs, step_tools=True)
+    ]
+
+
+def test_a_run_start_without_outputs_declares_none_and_offers_no_output() -> None:
+    declaration = Declaration.from_run_start(p.RunStartParams.from_data(_start({})))
+    assert declaration.outputs == {}
+    assert declaration.zone is None
+    assert "Output" not in [
+        d.name for d in Tools.definitions(outputs=declaration.outputs, step_tools=True)
+    ]
+
+
+def test_a_malformed_output_in_run_start_is_a_protocol_error_naming_it() -> None:
+    with pytest.raises(p.ProtocolError, match=r"outputs\.pr"):
+        Declaration.from_run_start(_with_outputs({"pr": {"type": "integer"}}))
+
+
+def test_a_zone_this_machine_cant_load_is_a_protocol_error() -> None:
+    with pytest.raises(p.ProtocolError, match=r"zone"):
+        Declaration.from_run_start(_with_outputs({"pr": {"type": "number"}}, "Mars/Olympus"))
+
+
+@pytest.mark.parametrize("missing", ["outputs", "zone"])
+def test_outputs_and_zone_come_together(missing: str) -> None:
+    data = {**_start({}), "outputs": {"pr": {"type": "number"}}, "zone": "UTC"}
+    del data[missing]
+    with pytest.raises(p.ProtocolError):
+        p.RunStartParams.from_data(data)

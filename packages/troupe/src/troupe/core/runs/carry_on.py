@@ -9,7 +9,9 @@ started. At the last step, or for a single run, approve keeps the work as it alw
 
 import asyncio
 import functools
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 from troupe.core.client import messages as m
@@ -238,10 +240,13 @@ def _let_go_on(prepared: _Prepared, ref: Ref, command: Command) -> None:
 
 
 def _steps_so_far(prepared: _Prepared, view: RunView, through: int) -> list[Earlier]:
-    """The performance's steps up to ``through``, as the steps after them are told about them."""
+    """The performance's steps up to ``through``, as the steps after them are told about them:
+    an actor that declares outputs, in config as at the performance's start, with the outputs its
+    run recorded (agent-step-tools design D10, D11)."""
     store = prepared.store
     artifacts = prepared.backends.artifact_store(prepared.session)
     mine = performance_of(view)
+    actors = config_at(store, _performance(store, mine).config).config.get("actors", {})
     runs = sorted(
         (
             other
@@ -257,6 +262,12 @@ def _steps_so_far(prepared: _Prepared, view: RunView, through: int) -> list[Earl
             int((other.started or {})["step"]),
             other.name,
             other,
+            declares_outputs=other.tool is None and _declares_outputs(actors, other.name),
         )
         for other in runs
     ]
+
+
+def _declares_outputs(actors: Mapping[str, Any], name: str) -> bool:
+    actor = actors.get(name)
+    return isinstance(actor, Mapping) and bool(actor.get("outputs"))

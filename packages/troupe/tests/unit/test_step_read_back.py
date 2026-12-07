@@ -23,7 +23,7 @@ WAIT_OUTPUT = {
 PR = {"pr": {"type": "number", "value": 12}}
 
 
-def _writer(changes: str | None = "approved") -> Earlier:
+def _writer(changes: str | None = "approved", outputs: dict[str, Any] | None = None) -> Earlier:
     return Earlier(
         1,
         "writer",
@@ -33,6 +33,7 @@ def _writer(changes: str | None = "approved") -> Earlier:
         b"diff --git a/x b/x\n",
         (),
         changes=changes,
+        outputs=outputs,
     )
 
 
@@ -87,6 +88,36 @@ def test_a_tool_step_reads_back_its_id_tool_typed_inputs_outputs_and_outcome() -
     }
 
 
+def test_an_actor_steps_outputs_read_back_in_step_json_and_output_json() -> None:
+    files = history_files([_writer(outputs=PR)])
+    assert _read(files, "1-writer/step.json")["outputs"] == PR
+    assert _read(files, "1-writer/output.json") == PR
+
+
+def test_an_actor_that_declares_outputs_but_set_none_has_an_empty_output_json() -> None:
+    files = history_files([_writer(outputs={})])
+    assert _read(files, "1-writer/step.json")["outputs"] == {}
+    assert _read(files, "1-writer/output.json") == {}
+
+
+def test_an_actor_that_declares_no_outputs_has_no_output_json() -> None:
+    assert f"{HISTORY}/1-writer/output.json" not in history_files([_writer()])
+
+
+def test_an_actor_steps_brief_lists_its_outputs_after_what_it_said_last() -> None:
+    summary = {"type": "text", "value": "Adds the parser."}
+    brief = _writer(outputs={**PR, "summary": summary}).brief()
+    assert brief.splitlines()[-2:] == [
+        "What it said last: done",
+        "Outputs: pr: 12, summary: Adds the parser.",
+    ]
+
+
+@pytest.mark.parametrize("outputs", [None, {}])
+def test_an_actor_step_with_no_outputs_has_no_outputs_line(outputs: dict[str, Any] | None) -> None:
+    assert "Outputs:" not in _writer(outputs=outputs).brief()
+
+
 def test_the_performances_inputs_are_written_as_recorded() -> None:
     files = history_files([], PR)
     assert sorted(files) == [f"{HISTORY}/inputs.json"]
@@ -113,13 +144,13 @@ def test_no_inputs_no_file(inputs: dict[str, Any] | None) -> None:
             },
         ),
         (
-            "an actor step with outputs",
+            "an actor step with inputs",
             {
                 "step": 1,
                 "kind": "actor",
                 "name": "writer",
-                "inputs": {},
-                "outputs": {"for": {"type": "duration", "value": 0}},
+                "inputs": {"for": {"type": "duration", "value": 0}},
+                "outputs": {},
                 "status": {"outcome": "succeeded"},
             },
         ),

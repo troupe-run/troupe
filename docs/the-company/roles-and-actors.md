@@ -23,6 +23,29 @@ character, is the actor `tester`. The file holds everything config sets for it: 
 check and effects, its workspace, what it does when its context fills (`onContextFull`), and its runtime and model,
 so a change to any of them shows in its diff.
 
+An actor can declare **outputs**: typed values its runs hand on to later steps, such as the number of the pull
+request it opened. Each is a type declaration, as a flow's inputs are, required unless it says `required: false`:
+
+```yaml
+outputs:
+  pr:
+    type: number
+    description: The pull request it opened.
+  summary:
+    type: text
+    required: false
+```
+
+Its agent sets each with the **Output** tool, which checks the value against its type as it's set, so the agent can
+fix a mistake. troupe checks them again at the run's end: a required output that isn't set, or a value its
+declaration refuses, fails the run, naming the output. Only a run that succeeds keeps its outputs. A later step reads
+them back, and a later tool step's input can name one ([Build a flow](../stagecraft/build-a-flow.md#an-actors-outputs)).
+
+Every agent also gets the **Steps** tool, which reads back every earlier step of its performance: each one's kind,
+name, outcome, and typed inputs and outputs, or one step in full by its `id` or `#n`. Steps and Output come through
+a runner that offers troupe's step tools. Every runner that comes with troupe does; `troupe perform` refuses an actor
+that declares outputs on one that doesn't, before anything is recorded (`performance.runner-lacks-step-tools`).
+
 An actor whose runner needs a runtime names one. Usually that's a service, defined once in config, with its
 endpoint, its model and the variable its key is in, never the key. The `mistralrs` runner's runtime is in-process
 instead: a model file on your machine, with no endpoint. See [Point actors at a service](../stagecraft/runtimes.md).

@@ -3,6 +3,7 @@ the run's declared effects (spec: scripted-runner, "A tool step runs a call thro
 tools", "A tool step can expect an error" and "A write step is still a raw write";
 declared-effects design D9)."""
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -103,3 +104,63 @@ def test_a_malformed_tool_step_is_refused_naming_its_field(
 ) -> None:
     answer = session.play({"steps": [step]}, valid=False)
     assert named in answer["error"]["data"]["problem"]
+
+
+# The step tools (spec: step-tools, scripted-runner delta; agent-step-tools design D7)
+
+PR = {"pr": {"type": "number"}}
+
+
+def test_offered_the_step_tools_it_accepts_them(session: Session) -> None:
+    answer = session.initialize(["step-tools"])
+    assert answer["result"]["capabilities"] == ["step-tools"]
+
+
+def test_a_tool_step_sets_an_output_and_the_result_carries_it(session: Session) -> None:
+    step = _tool("Output", {"name": "pr", "value": 12})
+    session.play(
+        {"steps": [{"event": INIT}, step, {"event": OK}]},
+        capabilities=["step-tools"],
+        outputs=PR,
+    )
+    _, _, result, end = _events(session, 4)
+    assert (result["isError"], result["outputSummary"]) == (False, "Set pr to 12.")
+    assert end["outputs"] == {"pr": {"type": "number", "value": 12}}
+
+
+def test_a_scripts_own_outputs_are_sent_as_written(session: Session) -> None:
+    written = {"url": {"type": "text", "value": "https://x"}}
+    session.play(
+        {"steps": [{"event": INIT}, {"event": {**OK, "outputs": written}}]},
+        capabilities=["step-tools"],
+        outputs=PR,
+    )
+    _, end = _events(session, 2)
+    assert end["outputs"] == written
+
+
+def test_a_tool_step_reads_back_the_earlier_steps(session: Session) -> None:
+    folder = session.workspace / ".troupe" / "performance" / "1-writer"
+    folder.mkdir(parents=True)
+    record = {
+        "step": 1,
+        "kind": "actor",
+        "name": "writer",
+        "inputs": {},
+        "outputs": {"pr": {"type": "number", "value": 12}},
+        "status": {"outcome": "succeeded"},
+    }
+    (folder / "step.json").write_text(json.dumps(record), encoding="utf-8")
+    session.play(
+        {"steps": [{"event": INIT}, _tool("Steps", {}), {"event": OK}]},
+        capabilities=["step-tools"],
+    )
+    _, _, result, _ = _events(session, 4)
+    assert result["outputSummary"] == "#1: actor writer, succeeded\n  output pr (number): 12"
+
+
+def test_without_the_capability_a_tool_step_has_no_steps_tool(session: Session) -> None:
+    session.play({"steps": [{"event": INIT}, _tool("Steps", {}, isError=True), {"event": OK}]})
+    _, _, result, end = _events(session, 4)
+    assert result["outputSummary"].startswith("There's no tool named 'Steps'.")
+    assert end["status"] == "ok"

@@ -82,6 +82,11 @@ class Runner:
     fit: RuntimeFit = RuntimeFit()
     """What runtime it can use, for a runner that takes one (runtime-checks design D1)."""
 
+    step_tools: bool = False
+    """Whether it offers the step tools, Steps and Output: an actor that declares outputs runs
+    only on a runner that does, which perform and rehearse check before recording anything
+    (agent-step-tools design D9). The handshake decides at run time."""
+
 
 CLAUDE_CODE_ENVIRONMENT: tuple[str, ...] = (
     # Find claude, and run its tools.
@@ -147,6 +152,7 @@ RUNNERS: dict[str, Runner] = {
     "anthropic": Runner(
         command=(sys.executable, "-m", "troupe_runner_anthropic"),
         package="troupe_runner_anthropic",
+        step_tools=True,
         # The same as the OpenAI runner: the proxy and certificate variables its HTTP client
         # reads, and nothing else, so none of the anthropic package's own ANTHROPIC_* variables
         # reach it. Its endpoint and model are its runtime's, in run/start, and its credential
@@ -164,11 +170,13 @@ RUNNERS: dict[str, Runner] = {
     "claude-code": Runner(
         command=(sys.executable, "-m", "troupe_runner_claude_code"),
         package="troupe_runner_claude_code",
+        step_tools=True,
         environment=CLAUDE_CODE_ENVIRONMENT,
     ),
     "mistralrs": Runner(
         command=(sys.executable, "-m", "troupe_runner_mistralrs"),
         package="troupe_runner_mistralrs",
+        step_tools=True,
         # No variables: its model is its runtime's, in run/start, and it talks to no service.
         runtime="required",
         # mistral.rs's Python package, mistralrs, comes with troupe-run[mistralrs], not the base
@@ -184,6 +192,7 @@ RUNNERS: dict[str, Runner] = {
     "ollama": Runner(
         command=(sys.executable, "-m", "troupe_runner_ollama"),
         package="troupe_runner_ollama",
+        step_tools=True,
         # No variables: the runner reads none, not even OLLAMA_HOST. Its endpoint and model are
         # its runtime's, which reach it in run/start (ollama-uses-runtime design D1).
         runtime="required",
@@ -196,6 +205,7 @@ RUNNERS: dict[str, Runner] = {
     "openai": Runner(
         command=(sys.executable, "-m", "troupe_runner_openai"),
         package="troupe_runner_openai",
+        step_tools=True,
         environment=OPENAI_ENVIRONMENT,
         runtime="required",
         # The openai package comes with troupe-run[openai], not the base install
@@ -208,6 +218,7 @@ RUNNERS: dict[str, Runner] = {
     "scripted": Runner(
         command=(sys.executable, "-m", "troupe_runner_scripted"),
         package="troupe_runner_scripted",
+        step_tools=True,
         runtime="optional",
     ),
 }

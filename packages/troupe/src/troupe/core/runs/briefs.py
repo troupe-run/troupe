@@ -124,6 +124,10 @@ class Earlier:
     changes: str | None = None
     """What has been done with an actor step's changes (its changes' state); None for a tool's
     step, or an actor's step in the theatre."""
+    outputs: Mapping[str, Any] | None = None
+    """An actor's step's outputs, by name, as its run's end recorded them, empty when its run set
+    none or didn't succeed; None when the actor declares none, or for a tool's step
+    (agent-step-tools design D10)."""
 
     def read_back(self) -> dict[str, Any]:
         """Its ``step.json``: the shape every kind of step reads back in
@@ -138,7 +142,7 @@ class Earlier:
             "kind": "tool" if self.tool is not None else "actor",
             "name": self.actor,
             "inputs": dict(self.tool.inputs) if self.tool is not None else {},
-            "outputs": dict(self.tool.output) if self.tool is not None else {},
+            "outputs": dict(self.tool.output if self.tool is not None else self.outputs or {}),
             "status": status,
         }
         return data
@@ -164,6 +168,9 @@ class Earlier:
         ]
         if self.message:
             lines.append(f"What it said last: {self.message}")
+        if self.outputs:
+            said = ", ".join(f"{key}: {value_text(value)}" for key, value in self.outputs.items())
+            lines.append(f"Outputs: {said}")
         return "\n".join(lines)
 
     def line(self) -> str:
@@ -285,7 +292,8 @@ def history_files(
     earlier: Sequence[Earlier], inputs: Mapping[str, Any] | None = None
 ) -> dict[str, bytes]:
     """The history files a step's worktree holds, by path relative to the theatre's place in
-    it: each earlier step's ``step.json``, brief, diff (when it had one), output (a tool's),
+    it: each earlier step's ``step.json``, brief, diff (when it had one), output (a tool's, or
+    an actor's that declares outputs),
     question (an ask's: questions D12) and log, and the performance's ``inputs.json`` (its inputs
     as recorded) when it has any (step-references design D8)."""
     files: dict[str, bytes] = {}
@@ -298,6 +306,8 @@ def history_files(
             files[f"{step.folder}/changes.diff"] = step.diff
         if step.tool is not None:
             files[f"{step.folder}/output.json"] = _json(step.tool.output)
+        elif step.outputs is not None:
+            files[f"{step.folder}/output.json"] = _json(step.outputs)
         if step.tool is not None and step.tool.question is not None:
             files[f"{step.folder}/question.json"] = _json(step.tool.question)
         files[f"{step.folder}/log.md"] = log_text(step.log).encode("utf-8")

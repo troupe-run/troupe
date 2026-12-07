@@ -9,8 +9,10 @@ from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 
 import pytest
 
+from troupe_plugin_sdk import values
 from troupe_plugin_sdk.declaration import Declaration, posix_absolute
 from troupe_plugin_sdk.effects import Effects
+from troupe_plugin_sdk.outputs import Output
 from troupe_runner_claude_code.options import parse_options
 from troupe_runner_claude_code.permissions import (
     ClaudeCodePermissions,
@@ -155,3 +157,27 @@ def test_a_workspace_reached_through_a_link_gets_rules_for_both_forms(tmp_path: 
     assert rules.allow == (f"Edit(/{given}/out/**)", f"Edit(/{resolved}/out/**)")
     assert f"Edit(/{resolved}/.troupe/**)" in rules.deny
     assert f"Edit(/{given}/.git/**)" in rules.deny
+
+
+# The step tools (spec: step-tools; agent-step-tools design D6)
+
+
+@pytest.mark.parametrize(
+    ("outputs", "tools"),
+    [({}, ("Steps",)), ({"pr": Output(values.Number())}, ("Steps", "Output"))],
+)
+def test_with_the_capability_the_server_offers_steps_and_output_only_with_outputs(
+    outputs: dict[str, Output], tools: tuple[str, ...]
+) -> None:
+    declaration = Declaration(Effects(), WORKSPACE, SCRATCH, outputs, "UTC" if outputs else None)
+    rules = ClaudeCodePermissions(parse_options({})).translate(declaration, step_tools=True)
+    assert rules.mcp_tools == tools
+    assert [rule for rule in rules.allow if rule.startswith("mcp__")] == [
+        f"mcp__troupe__{tool}" for tool in tools
+    ]
+
+
+def test_without_the_capability_no_step_tool_is_offered_even_with_outputs() -> None:
+    outputs = {"pr": Output(values.Number())}
+    declaration = Declaration(Effects(), WORKSPACE, SCRATCH, outputs, "UTC")
+    assert ClaudeCodePermissions(parse_options({})).translate(declaration).mcp_tools == ()

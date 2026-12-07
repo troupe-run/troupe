@@ -52,9 +52,15 @@ flat form, and it's how flow inputs are written.
 
 - **Capability `step-tools`** (initialize's closed list gains it; troupe offers both). Accepting it means: the
   runner offers `Steps` on every run, `Output` when run start carries `outputs`, and sends the outputs set with its
-  result.
+  result. A runner that didn't take it offers neither: the SDK's `Tools` offers them only with
+  `step_tools=True`, which each SDK runner passes from its handshake. Offering `Steps` regardless would change every
+  recorded runner fixture (the request's tools and its token counts) for runs that can't use it.
+- **The field-name rule** moves into `value.schema.json` (`$defs/fieldName`), and `tool/declaration.schema.json`'s
+  `fieldName` refers to it, so the runner contract's schemas reach `value.schema.json` but not `tool/` or
+  `question.schema.json`.
 - **Run start's `outputs`**: a map of `value.schema.json#/$defs/output`, sent only when the actor declares outputs
   and the runner accepted `step-tools`.
+- **Run start's `zone`**: the recording machine's zone, an IANA name, sent exactly with `outputs` (D4).
 - **The result event's `outputs`**: a map from name to a recorded typed value (`value.schema.json#/$defs/value`).
   The host refuses it as a protocol violation when run start carried none.
 - **`protocol/schemas/runner/step-tools.schema.json`**: the two tools' names, descriptions and input schemas as
@@ -79,7 +85,7 @@ still use the rest.
 - **`Steps(step: ...)`** takes an id or `#<n>`, and writes the same block with each value up to the larger limit,
   its declared type in full (bounds, options), and the folder's other files listed by name.
 - **Limits** (`ToolLimits`, defaults in `defaults.py`): `steps_list_value_max_bytes` (200), `steps_value_max_bytes`
-  (8 KiB) and the whole result at `read_max_bytes`. A cut value ends with `[cut at N bytes: the whole value is in
+  (8 KiB) and the whole result, `steps_max_bytes` (64 KiB); a list cut there ends by naming how to read the rest. A cut value ends with `[cut at N bytes: the whole value is in
   .troupe/performance/1-writer/step.json]`.
 
 Input schema: `{step?: string}`, closed.
@@ -92,8 +98,12 @@ for `value`, whose schema is that union.
 - `name` not declared: error naming it and the declared names.
 - A string is parsed with `values.parse` as written text; a JSON number only for a `number` (as its decimal text); a
   list of strings only for a choice of several. Any other mix is an error naming the output and its form.
-- The parse's `Recording` is the call's clock and the runner's zone (`machine_zone` in the SDK, the one core's
-  zones seam uses), so a datetime without an offset or `today` means what it means on that machine.
+- The parse's `Recording` is the call's clock and the zone run start's `zone` names: the machine's zone, which
+  core finds with its zones seam (`machine_zone`) when the actor declares outputs, as it does for a flow's inputs
+  (step-references D4), so a datetime without an offset, a time with no declared zone and `today` mean what they
+  mean where troupe runs. The SDK has no zone lookup of its own, since finding the OS's zone is platform code. A
+  machine whose zone can't be named refuses the perform with `environment.zone-unknown` before anything is
+  recorded.
 - Accepted: kept in the `Tools` object (`tools.outputs()`), replacing an earlier value; the result says
   `Set pr to 12.`
 
@@ -131,14 +141,16 @@ and check troupe's end-of-run check.
 `RunFacts` gains `outputs: OutputVerdict | None`, judged only for an ok result, after the effect check: the
 result's outputs read with `read_value` and checked with `values.check` against the actor's declarations, then each
 required one present. A failure is `failed` with `run.output-missing` ("writer didn't set output pr", details
-`{actor, output, type}`) or `run.output-refused` (`{actor, output, problem, valid}`, never the value). A succeeded run
-of an actor with outputs records them as `Run.Ended`'s `output` (the schema's condition widens from tool runs to
-these), `{}` when none of its optional ones was set.
+`{actor, output, type}`) or `run.output-refused` (`{actor, output, problem, valid}`, never the value). A succeeded run's
+outputs are recorded as its `Run.Ended` already records its result: `outcome.result.outputs`, which this check has
+passed for a run that succeeded. `Run.Ended`'s own `output` stays a tool's: widening its schema's condition to
+succeeded actor runs would need a condition on a nested outcome the strict-schema rules don't allow, and would
+record the same values twice.
 
 ### D9. A runner that can't offer the tools
 
 The interim runner table gains `step_tools: bool`, true for all six runners here. Preparing a perform or rehearsal
-refuses a step whose actor declares outputs on a runner without it: `perform.runner-lacks-step-tools`, naming the
+refuses a step whose actor declares outputs on a runner without it: `performance.runner-lacks-step-tools`, naming the
 actor and the runner, before anything is recorded. At run time, a runner that didn't accept the capability while its
 actor declares outputs ends the run `could-not-start` with `run.step-tools-unsupported`, since the table only says
 what a runner should do.
@@ -154,7 +166,7 @@ The brief adds `Outputs: pr: 12, summary: …` after "What it said last".
 
 `references.reference_problems` looks up the step: for an actor step, the actor's declared outputs (from the same
 config being checked), with the same fit rules as a tool's output (step-references D3). Resolution reads the actor
-run's recorded `output`; an optional output not set ends the referring step `could-not-start` with
+run's recorded result's `outputs` (D8); an optional output not set ends the referring step `could-not-start` with
 `run.reference-refused`, its problem naming the output as not set.
 
 ## Risks / Trade-offs

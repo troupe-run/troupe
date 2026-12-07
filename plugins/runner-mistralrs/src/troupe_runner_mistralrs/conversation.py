@@ -193,6 +193,7 @@ class Conversation:
         sink: Sink,
         load_timeout: float = LOAD_TIMEOUT_SECONDS,
         clock: Callable[[], float] = time.monotonic,
+        step_tools: bool = False,
     ) -> None:
         self._start = start
         self._options = options
@@ -213,7 +214,8 @@ class Conversation:
         # Made here, before run/start is answered, so a declaration the SDK can't use is refused;
         # the limits are lowered to the window once the model is loaded.
         self._declaration = Declaration.from_run_start(start)
-        self._tools = Tools.for_declaration(self._declaration)
+        self._step_tools = step_tools
+        self._tools = Tools.for_declaration(self._declaration, step_tools=step_tools)
         self._engine: Engine | None = None
         self._window = 0
         self._budget = 0
@@ -274,7 +276,7 @@ class Conversation:
                     "version": self._engine_version,
                     "model": self._model,
                 },
-                "tools": Tools.names(),
+                "tools": self._tools.names(),
                 "effects": self._tools.mode,
             }
         )
@@ -338,7 +340,9 @@ class Conversation:
     def _prepare(self) -> None:
         """Lower the tools' limits to the window, and count the tool definitions once."""
         self._budget = tool_budget(self._window)
-        self._tools = Tools.for_declaration(self._declaration, tool_limits(self._window))
+        self._tools = Tools.for_declaration(
+            self._declaration, tool_limits(self._window), step_tools=self._step_tools
+        )
         self._tool_definitions = [
             {
                 "type": "function",
@@ -612,5 +616,8 @@ class Conversation:
         }
         if usage:
             data["usage"] = usage
+        outputs = self._tools.outputs_data()
+        if outputs is not None:
+            data["outputs"] = outputs
         self._event(data, summary="message")
         self._ended = True

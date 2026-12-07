@@ -121,7 +121,8 @@ troupe perform pause-twice --input delay=0s
 
 - **`{input: <name>}`** is the flow's input of that name, as `--input` gave it.
 - **`{step: <id>, output: <name>}`** is the named output of the earlier step with that `id`, as its run recorded it.
-  `wait`'s outputs are `for`, `due`, `resumed` and `early`.
+  `wait`'s outputs are `for`, `due`, `resumed` and `early`. An actor's step's outputs are the ones its actor
+  declares ([below](#an-actors-outputs)).
 
 A reference is a whole value: it can't sit inside text. troupe resolves it when its step starts, so a step-output
 reference after a pause takes what the step recorded, and the step's run records the value it got.
@@ -139,11 +140,34 @@ Each step can also read every step before it, whatever its kind, from its worktr
   `tool`), the actor or tool it ran, its inputs and outputs as typed values (an ask's answer as JSON of its shape),
   and its status: its outcome and, for an actor's step, what was done with its changes. Its shape is
   [`step.schema.json`](https://github.com/troupe-run/troupe/blob/main/protocol/schemas/performance/step.schema.json).
+  Beside it, `output.json` holds a tool's output, or the outputs of an actor that declares them.
 - **`.troupe/performance/inputs.json`**: the performance's inputs as typed values, in every step's worktree from the
   first, when the flow has any.
 
 Each step's direction also lists the inputs, one line each, after the flow's direction. These files are never part
-of a diff.
+of a diff. An agent reads the same with the `Steps` tool: every earlier step in a few lines each, or one in full.
+
+### An actor's outputs
+
+An actor that [declares outputs](../the-company/roles-and-actors.md#actors-today) hands them on: its agent sets each
+with the `Output` tool, and its run's end records them. A later tool step can name one, as it names a tool's. With
+`deployer` declaring `settle`, a duration, set to how long its change needs before it's checked, in
+`.troupe/flows/deploy-and-check.yaml`:
+
+```yaml
+steps:
+  - id: deploy
+    actor: deployer
+  - tool: wait
+    with:
+      for: {step: deploy, output: settle}
+  - actor: checker
+```
+
+troupe checks the reference when the flow is set: `deployer` must declare `settle`, and a duration must fit `for`.
+It resolves it when the step starts, from what `deployer`'s run recorded. An optional output the run didn't set ends
+the step `could-not-start` with `run.reference-refused`, naming the reference, and the flow stops there. The next
+step's brief lists the outputs too, such as `Outputs: settle: 10m`.
 
 ## Ask a question
 
@@ -238,8 +262,8 @@ and what's wrong:
 - **A flow's inputs are named as actors are, each with a type declaration troupe accepts.** An input a reference
   names can't be removed while a step names it.
 - **Each step's `id` is unique in its flow.**
-- **A reference names something that will be there**: an input the flow declares, or an output the tool of an earlier
-  step with that `id` declares. An actor's step has no outputs to name yet, so naming one is refused.
+- **A reference names something that will be there**: an input the flow declares, or an output the tool or actor of
+  an earlier step with that `id` declares.
 - **A reference's type fits the input it fills.** A duration fills a duration, and a choice fills a choice whose
   labels include all of its own. Bounds are checked on the value, when the step runs.
 - **Each step's actor works in its own worktree.** A flow's steps build on each other away from your files, so an

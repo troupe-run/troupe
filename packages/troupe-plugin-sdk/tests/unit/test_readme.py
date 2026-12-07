@@ -10,6 +10,7 @@ from pathlib import Path
 from troupe_plugin_sdk import defaults, values
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.defaults import ToolLimits
+from troupe_plugin_sdk.outputs import Output
 from troupe_plugin_sdk.tools import Tools
 
 TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "tests")
@@ -35,7 +36,9 @@ def test_the_tools_table_lists_each_tool_once_in_order_with_exactly_its_input_fi
     documented = [(_names(row[0])[0], _names(row[1])) for row in rows]
     defined = [
         (definition.name, list(definition.input_schema["properties"]))
-        for definition in Tools.definitions()
+        for definition in Tools.definitions(
+            outputs={"pr": Output(values.Number())}, step_tools=True
+        )
     ]
     assert documented == defined
 

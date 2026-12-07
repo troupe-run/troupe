@@ -317,3 +317,25 @@ def test_a_second_initialize_after_run_start_is_refused(dirs: tuple[Path, Path])
     assert "result" in _answer(messages)
     answer = next(m for m in messages if m.get("id") == 3)
     assert answer["error"]["data"]["code"] == "runner.already-initialized"
+
+
+# Requirement: troupe's own runners offer the step tools through the SDK (spec: step-tools)
+
+
+@pytest.mark.parametrize(
+    ("offered", "accepted"),
+    [
+        (["transcript-kinds", "step-tools"], ["transcript-kinds", "step-tools"]),
+        (["step-tools"], ["step-tools"]),
+        ([], []),
+    ],
+)
+def test_it_accepts_the_step_tools_when_offered(offered: list[str], accepted: list[str]) -> None:
+    hello = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {"protocolVersions": [0], "capabilities": offered},
+    }
+    (answer, *_) = drive([hello])
+    assert answer["result"]["capabilities"] == accepted

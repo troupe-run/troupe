@@ -116,6 +116,15 @@ def test_the_handshake_names_claude_code_its_version_and_no_capabilities(
     session.validate_all()
 
 
+def test_offered_the_step_tools_it_accepts_them_and_nothing_else(
+    tmp_path: Path, workspace: Path, record: Path, sessions: list[Session]
+) -> None:
+    session = _session(sessions, workspace, _env(tmp_path, record))
+    answer = session.initialize(capabilities=["transcript-kinds", "step-tools"])
+    assert answer["result"]["capabilities"] == ["step-tools"]
+    session.validate_all()
+
+
 def test_a_handshake_offering_no_supported_version_is_refused_naming_version_0(
     tmp_path: Path, workspace: Path, record: Path, sessions: list[Session]
 ) -> None:
@@ -610,6 +619,42 @@ def test_declaring_delete_starts_claude_with_troupes_mcp_server(
     config = Path(argv[argv.index("--mcp-config") + 1])
     assert config.name == "mcp.json"
     assert not config.resolve().is_relative_to(workspace.resolve())
+
+
+# Requirement: troupe's own runners offer the step tools (spec: step-tools; design D6)
+
+
+def test_with_the_step_tools_an_output_claude_sets_through_the_server_is_in_the_result(
+    tmp_path: Path, workspace: Path, record: Path, sessions: list[Session]
+) -> None:
+    calls = json.dumps([["Output", {"name": "pr", "value": 12}], ["Steps", {}]])
+    session = _session(
+        sessions,
+        workspace,
+        _env(tmp_path, record, fixture=_fixture("success-with-tools"), mcp_calls=calls),
+    )
+    session.start(capabilities=["step-tools"], outputs={"pr": {"type": "number"}})
+    messages = session.until_result()
+    seen = wait_for_record(record, "mcpResults")
+    assert [result["isError"] for result in seen["mcpResults"]] == [False, False]
+    settings = json.loads(seen["files"]["--settings"])
+    allowed = settings["permissions"]["allow"]
+    assert "mcp__troupe__Steps" in allowed
+    assert "mcp__troupe__Output" in allowed
+    events = [m["params"] for m in messages if m.get("method") == "run/event"]
+    assert events[-1]["outputs"] == {"pr": {"type": "number", "value": 12}}
+    session.validate_all()
+
+
+def test_without_the_step_tools_and_nothing_to_delete_or_move_no_server_starts(
+    tmp_path: Path, workspace: Path, record: Path, sessions: list[Session]
+) -> None:
+    session = _session(
+        sessions, workspace, _env(tmp_path, record, fixture=_fixture("success-with-tools"))
+    )
+    session.start()
+    session.until_result()
+    assert "--mcp-config" not in wait_for_record(record, "argv")["argv"]
 
 
 # The check the sessions fixture runs (reap-fake-claude design D2)

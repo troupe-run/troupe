@@ -18,6 +18,8 @@ prerelease: false
 | flow | Steps in order, each an actor or a tool, kept in config: performing one runs its steps one after another, each actor built on the work before it |
 | step | One place in a performance, run as one run: an actor's performance has one, a flow's has one per actor or tool it names |
 | tool | Something a flow's step runs instead of an actor, built into troupe: `wait` waits for a duration, `wait-until` until a time, and `ask` asks a role a question. A tool's step changes no files; it passes the work before it on |
+| output | A typed value a step hands on to later steps, by name: a tool's, or one its actor declares and its agent sets with the Output tool. A later tool step's input can name one, `{step: <id>, output: <name>}` |
+| step tools | The tools troupe gives an agent besides its file tools, through a runner that offers them: `Steps` reads every earlier step of its performance, and `Output` sets its actor's declared outputs |
 | rehearsal | A dry run: any command that changes something, run with --rehearse, checks everything, shows what it would do, and changes nothing |
 | audition | What troupe init --audition writes: working example actors and a flow, Claude Code by default, ready to perform or edit. Not a rehearsal, which is a dry run (--rehearse) |
 | stage | Where an actor runs: on the host, in a container, or elsewhere |

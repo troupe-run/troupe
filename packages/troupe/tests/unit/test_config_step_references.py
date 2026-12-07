@@ -192,12 +192,58 @@ def test_a_reference_to_its_own_step_is_refused() -> None:
     assert "self is step 1, and a reference names an earlier step" in rule
 
 
-def test_a_reference_to_an_actor_step_is_refused_as_having_no_outputs_yet() -> None:
-    [rule] = rules({"actor": "writer", "id": "write"}, wait({"step": "write", "output": "pr"}))
-    assert rule == (
-        "step 2 (wait)'s with.for: write is an actor's step, and an actor's step has no outputs "
-        "to name yet"
+def _declaring(outputs: dict[str, Any]) -> dict[str, Any]:
+    """Config whose writer declares ``outputs``, with no flow yet."""
+    return {"actors": {"writer": {**WRITER, "outputs": outputs}}}
+
+
+def actor_rules(outputs: dict[str, Any], *steps: dict[str, Any]) -> list[Problem]:
+    return problems({**_declaring(outputs), "flows": {"release": {"steps": list(steps)}}})
+
+
+PR_OUTPUT = {"pr": {"type": "number"}}
+WRITE = {"actor": "writer", "id": "write"}
+
+
+def test_a_reference_to_an_actor_steps_declared_output_of_the_right_type_is_valid() -> None:
+    delay = {"delay": {"type": "duration", "required": False}}
+    assert actor_rules(delay, WRITE, wait({"step": "write", "output": "delay"})) == []
+
+
+def test_an_output_the_actor_doesnt_declare_is_refused_naming_its_outputs() -> None:
+    [problem] = actor_rules(PR_OUTPUT, WRITE, wait({"step": "write", "output": "url"}))
+    assert problem.rule == "step 2 (wait)'s with.for: writer has no output url (its outputs: pr)"
+    assert "troupe config set actors.writer.outputs.url.type=<type>" in problem.fix
+    assert problem.related == (("actors", "writer", "outputs"),)
+
+
+def test_a_reference_to_an_actor_that_declares_no_outputs_is_refused_naming_none() -> None:
+    [rule] = rules(WRITE, wait({"step": "write", "output": "pr"}))
+    assert rule == "step 2 (wait)'s with.for: writer has no output pr (its outputs: none)"
+
+
+def test_an_actor_steps_output_of_the_wrong_type_is_refused_naming_both_types() -> None:
+    [problem] = actor_rules(PR_OUTPUT, WRITE, wait({"step": "write", "output": "pr"}))
+    assert problem.rule == (
+        "step 2 (wait)'s with.for: {step: write, output: pr} gives a number, and it takes a "
+        "duration"
     )
+    assert problem.related == (("actors", "writer", "outputs", "pr"),)
+
+
+def test_a_reference_to_an_actor_config_doesnt_have_is_refused_once_as_a_missing_actor() -> None:
+    steps = [{"actor": "ghost", "id": "write"}, wait({"step": "write", "output": "pr"})]
+    found = problems({"actors": {"writer": WRITER}, "flows": {"release": {"steps": steps}}})
+    assert [p.rule for p in found] == ["step 1 (ghost) names an actor config doesn't have"]
+
+
+def test_changing_the_actors_output_type_leaves_the_flow_invalid() -> None:
+    flow = {"steps": [WRITE, wait({"step": "write", "output": "pr"})]}
+    duration = {"pr": {"type": "duration"}}
+    check({**_declaring(duration), "flows": {"release": flow}})
+    with pytest.raises(TroupeError) as caught:
+        check({**_declaring(PR_OUTPUT), "flows": {"release": flow}})
+    assert "gives a number, and it takes a duration" in caught.value.problem
 
 
 def test_an_output_the_tool_doesnt_declare_is_refused_naming_its_outputs() -> None:

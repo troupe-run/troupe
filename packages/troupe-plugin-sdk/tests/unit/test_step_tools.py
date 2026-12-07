@@ -1,0 +1,303 @@
+"""The step tools in the SDK's ``Tools``: ``Steps``, which reads back the earlier steps, and
+``Output``, which sets the actor's declared outputs (spec: step-tools; agent-step-tools design D3,
+D4, D5). The ``step.json`` files here are written as troupe writes them; core's own test reads
+back the files its ``history_files`` writes (packages/troupe/tests/unit/test_steps_tool.py)."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from sdk_tools import call, workspace
+from sdk_values import RECORDING, SCHEMA_PATH, declarations, labels, value_validator
+from troupe_plugin_sdk import values
+from troupe_plugin_sdk.defaults import ToolLimits
+from troupe_plugin_sdk.outputs import Output
+from troupe_plugin_sdk.step_tools import HISTORY, Outputs, StepToolError
+from troupe_plugin_sdk.tools import Tools
+
+PR = {"pr": Output(values.Number(precision=0))}
+STEP_TOOLS_SCHEMA = SCHEMA_PATH.parent / "runner" / "step-tools.schema.json"
+
+WRITER = {
+    "step": 1,
+    "id": "write",
+    "kind": "actor",
+    "name": "writer",
+    "inputs": {},
+    "outputs": {"pr": {"type": "number", "value": 12}},
+    "status": {"outcome": "succeeded", "changes": "approved"},
+}
+PAUSE = {
+    "step": 2,
+    "kind": "tool",
+    "name": "wait",
+    "inputs": {"for": {"type": "duration", "value": 5400}},
+    "outputs": {"early": {"type": "yes-no", "value": "no"}},
+    "status": {"outcome": "succeeded"},
+}
+
+
+def _history(
+    tmp_path: Path, *records: dict[str, Any], extra: dict[str, bytes] | None = None
+) -> Path:
+    files = {
+        f"{HISTORY}/{record['step']}-{record['name']}/step.json": json.dumps(record).encode()
+        for record in records
+    }
+    return workspace(tmp_path, {**files, **(extra or {})})
+
+
+# Steps
+
+
+def test_steps_lists_each_earlier_step_with_its_outcome_and_typed_values(tmp_path: Path) -> None:
+    tools = Tools(_history(tmp_path, WRITER, PAUSE), step_tools=True)
+    step = call(tools, "Steps", {})
+    assert not step.is_error
+    assert step.output == (
+        "#1 write: actor writer, succeeded, changes approved\n"
+        "  output pr (number): 12\n"
+        "#2: tool wait, succeeded\n"
+        "  input for (duration): 1h30m\n"
+        "  output early (yes-no): no"
+    )
+
+
+def test_steps_in_a_performances_first_step_says_there_are_none_and_isnt_an_error(
+    tmp_path: Path,
+) -> None:
+    step = call(Tools(workspace(tmp_path), step_tools=True), "Steps", {})
+    assert not step.is_error
+    assert step.output == "There are no earlier steps: this is the performance's first."
+
+
+def test_steps_orders_by_the_step_number_not_the_folders_text(tmp_path: Path) -> None:
+    records = [{**PAUSE, "step": n, "name": f"wait{n}"} for n in (10, 2, 1)]
+    output = call(Tools(_history(tmp_path, *records), step_tools=True), "Steps", {}).output
+    headings = [line for line in output.splitlines() if line.startswith("#")]
+    assert headings == [f"#{n}: tool wait{n}, succeeded" for n in (1, 2, 10)]
+
+
+@pytest.mark.parametrize("wanted", ["write", "#1"])
+def test_steps_reads_one_step_in_full_by_id_or_number(tmp_path: Path, wanted: str) -> None:
+    root = _history(tmp_path, WRITER, extra={f"{HISTORY}/1-writer/diff.patch": b"diff\n"})
+    step = call(Tools(root, step_tools=True), "Steps", {"step": wanted})
+    assert not step.is_error
+    assert step.output == (
+        "#1 write: actor writer, succeeded, changes approved\n"
+        "  output pr (number): 12\n"
+        f"  files in {HISTORY}/1-writer/: diff.patch, step.json"
+    )
+
+
+def test_a_step_that_isnt_earlier_is_an_error_listing_the_earlier_ones(tmp_path: Path) -> None:
+    step = call(Tools(_history(tmp_path, WRITER, PAUSE), step_tools=True), "Steps", {"step": "#3"})
+    assert step.is_error
+    assert step.output == "There's no earlier step '#3'. The earlier steps are: write (#1), #2."
+
+
+def test_a_step_asked_for_in_the_first_step_is_an_error_saying_there_are_none(
+    tmp_path: Path,
+) -> None:
+    step = call(Tools(workspace(tmp_path), step_tools=True), "Steps", {"step": "write"})
+    assert step.is_error
+    assert "this is the performance's first" in step.output
+
+
+def test_a_long_value_is_cut_naming_the_step_json_that_holds_it(tmp_path: Path) -> None:
+    summary = "x" * 500
+    record = {**WRITER, "outputs": {"summary": {"type": "text", "value": summary}}}
+    tools = Tools(_history(tmp_path, record), step_tools=True)
+    listed = call(tools, "Steps", {}).output
+    assert (
+        f"{'x' * 200} [cut at 200 bytes: the whole value is in {HISTORY}/1-writer/step.json]"
+        in listed
+    )
+    assert summary in call(tools, "Steps", {"step": "write"}).output
+
+
+def test_the_value_limits_are_the_named_ones_and_a_runner_can_lower_them(tmp_path: Path) -> None:
+    record = {**WRITER, "outputs": {"summary": {"type": "text", "value": "abcdefghij"}}}
+    tools = Tools(
+        _history(tmp_path, record), limits=ToolLimits(steps_value_max_bytes=4), step_tools=True
+    )
+    assert "abcd [cut at 4 bytes" in call(tools, "Steps", {"step": "#1"}).output
+
+
+def test_the_whole_list_is_capped_saying_how_to_read_the_rest(tmp_path: Path) -> None:
+    records = [{**PAUSE, "step": n, "name": f"wait{n}"} for n in range(1, 6)]
+    first = len(
+        "#1: tool wait1, succeeded\n  input for (duration): 1h30m\n  output early (yes-no): no\n"
+    )
+    tools = Tools(
+        _history(tmp_path, *records), limits=ToolLimits(steps_max_bytes=first * 2), step_tools=True
+    )
+    output = call(tools, "Steps", {}).output
+    assert output.endswith('[3 more steps not shown: read one with Steps(step: "#3").]')
+    assert output.count("tool wait") == 2
+
+
+def test_an_unreadable_step_json_is_left_out_with_a_note(tmp_path: Path) -> None:
+    root = _history(tmp_path, WRITER, extra={f"{HISTORY}/2-tester/step.json": b"{not json"})
+    step = call(Tools(root, step_tools=True), "Steps", {})
+    assert not step.is_error
+    assert step.output.splitlines()[-1] == (
+        f"[{HISTORY}/2-tester/step.json couldn't be read as a step, so it's left out.]"
+    )
+    assert "#1 write" in step.output
+
+
+def test_steps_changes_nothing_and_needs_no_effect(tmp_path: Path) -> None:
+    root = _history(tmp_path, WRITER)
+    before = sorted((p.relative_to(root), p.read_bytes()) for p in root.rglob("*") if p.is_file())
+    call(Tools(root, step_tools=True), "Steps", {})
+    after = sorted((p.relative_to(root), p.read_bytes()) for p in root.rglob("*") if p.is_file())
+    assert after == before
+
+
+def test_steps_takes_only_step(tmp_path: Path) -> None:
+    step = call(Tools(workspace(tmp_path), step_tools=True), "Steps", {"id": "write"})
+    assert step.is_error
+    assert step.output == "Steps doesn't take id. It takes step."
+
+
+def test_a_runner_without_the_capability_offers_no_step_tools(tmp_path: Path) -> None:
+    tools = Tools(_history(tmp_path, WRITER), outputs=PR, zone="UTC")
+    assert "Steps" not in tools.names()
+    assert "Output" not in tools.names()
+    step = call(tools, "Steps", {})
+    assert step.is_error
+    assert step.output.startswith("There's no tool named 'Steps'.")
+
+
+# Output
+
+
+def _tools(tmp_path: Path, outputs: dict[str, Output] = PR) -> Tools:
+    return Tools(workspace(tmp_path), outputs=outputs, zone="Australia/Sydney", step_tools=True)
+
+
+@pytest.mark.parametrize("value", [12, "12"])
+def test_output_sets_a_number_from_its_text_or_a_json_number(tmp_path: Path, value: object) -> None:
+    tools = _tools(tmp_path)
+    step = call(tools, "Output", {"name": "pr", "value": value})
+    assert not step.is_error, step.output
+    assert step.output == "Set pr to 12."
+    assert tools.outputs_data() == {"pr": {"type": "number", "value": 12}}
+
+
+def test_output_sets_a_choice_of_several_from_a_list(tmp_path: Path) -> None:
+    labels_ = values.Choice(
+        options=(values.Option("bug", None), values.Option("docs", None)), several=True
+    )
+    tools = _tools(tmp_path, {"labels": Output(labels_)})
+    step = call(tools, "Output", {"name": "labels", "value": ["docs", "bug"]})
+    assert not step.is_error, step.output
+    assert tools.outputs_data() == {"labels": {"type": "choice", "value": ["bug", "docs"]}}
+
+
+def test_a_datetime_without_an_offset_is_read_in_run_starts_zone(tmp_path: Path) -> None:
+    tools = _tools(tmp_path, {"due": Output(values.DateTime())})
+    assert not call(tools, "Output", {"name": "due", "value": "2026-12-24T09:00"}).is_error
+    assert tools.outputs_data() == {
+        "due": {"type": "datetime", "value": "2026-12-24T09:00:00+11:00"}
+    }
+
+
+def test_the_wrong_type_is_an_error_naming_the_output_and_its_form(tmp_path: Path) -> None:
+    tools = _tools(tmp_path)
+    step = call(tools, "Output", {"name": "pr", "value": "twelve"})
+    assert step.is_error
+    assert step.output.startswith(
+        "pr wasn't set: it's a number, and the value isn't a bare number."
+    )
+    assert tools.outputs_data() is None
+
+
+def test_an_output_not_declared_is_an_error_naming_it_and_the_declared_ones(
+    tmp_path: Path,
+) -> None:
+    step = call(_tools(tmp_path), "Output", {"name": "url", "value": "https://x"})
+    assert step.is_error
+    assert (
+        step.output == "This actor declares no output 'url', so it wasn't set. Its outputs are: pr."
+    )
+
+
+def test_the_last_value_accepted_wins_and_a_refused_one_changes_nothing(tmp_path: Path) -> None:
+    tools = _tools(tmp_path)
+    assert not call(tools, "Output", {"name": "pr", "value": 12}).is_error
+    second = call(tools, "Output", {"name": "pr", "value": 13})
+    assert second.output == "Set pr to 13. It replaces 12."
+    assert call(tools, "Output", {"name": "pr", "value": "x"}).is_error
+    assert tools.outputs_data() == {"pr": {"type": "number", "value": 13}}
+
+
+@pytest.mark.parametrize("value", [True, None, {"a": 1}, [1, 2]])
+def test_a_value_that_isnt_a_string_number_or_list_of_strings_is_an_input_error(
+    tmp_path: Path, value: object
+) -> None:
+    step = call(_tools(tmp_path), "Output", {"name": "pr", "value": value})
+    assert step.is_error
+    assert step.output == "Output's value must be a string, a JSON number or a list of strings."
+
+
+def test_an_actor_with_no_outputs_has_no_output_tool(tmp_path: Path) -> None:
+    tools = Tools(workspace(tmp_path), step_tools=True)
+    step = call(tools, "Output", {"name": "pr", "value": 12})
+    assert step.is_error
+    assert step.output == (
+        "There's no tool named 'Output'. The tools are Read, Write, Edit, Glob, Grep, Delete, "
+        "Move, Steps."
+    )
+    assert tools.outputs_data() is None
+
+
+def test_outputs_keep_the_declarations_order(tmp_path: Path) -> None:
+    tools = _tools(
+        tmp_path, {"a": Output(values.Text()), "b": Output(values.Text(), required=False)}
+    )
+    call(tools, "Output", {"name": "b", "value": "two"})
+    call(tools, "Output", {"name": "a", "value": "one"})
+    assert list(tools.outputs_data() or {}) == ["a", "b"]
+
+
+givens = st.one_of(
+    st.text(max_size=30),
+    labels,
+    st.integers(min_value=-(10**6), max_value=10**6),
+    st.floats(allow_nan=False, allow_infinity=False),
+    st.lists(labels, max_size=3),
+    st.sampled_from(["12", "1h30m", "2026-12-24", "12:00", "2026-12-24T09:00", "yes", "UTC"]),
+)
+
+
+@settings(max_examples=300)
+@given(declaration=declarations, value=givens)
+def test_an_accepted_value_reads_back_and_passes_its_declarations_check(
+    declaration: values.Declaration, value: object
+) -> None:
+    outputs = Outputs({"out": Output(declaration)}, RECORDING.zone_name)
+    outputs.recording = lambda: RECORDING  # type: ignore[method-assign]
+    try:
+        outputs.set({"name": "out", "value": value})
+    except StepToolError:
+        assert outputs.data() == {}
+        return
+    data = outputs.data()["out"]
+    assert list(value_validator().iter_errors(data)) == []
+    read = values.read_value(data, field="out")
+    values.check(declaration, read, field="out", recording=RECORDING)
+
+
+def test_the_sdks_definitions_are_the_ones_the_contract_publishes(tmp_path: Path) -> None:
+    published = json.loads((STEP_TOOLS_SCHEMA).read_text(encoding="utf-8"))["$defs"]
+    offered = {d.name: d.input_schema for d in _tools(tmp_path).offered()}
+    for name, schema in published.items():
+        assert offered[name] == {key: value for key, value in schema.items() if key != "title"}, (
+            name
+        )

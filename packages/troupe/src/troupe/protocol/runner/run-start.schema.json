@@ -88,7 +88,30 @@
         "runtime": {
           "description": "The service this run talks to, as troupe resolved it from its defaults, the theatre's config and the person's environment. Absent: the actor names no runtime. The credential's value is never here: when credential is true, it is in the runner's environment as TROUPE_RUNTIME_CREDENTIAL, and the runner sends it only to the endpoint.",
           "$ref": "#/$defs/runtime"
+        },
+        "outputs": {
+          "description": "The actor's declared outputs, by name, each a type declaration with whether the run must set it. Present exactly when the actor declares outputs and the runner accepted step-tools: the runner then offers Output, and sends the outputs set with its result.",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "../value.schema.json#/$defs/fieldName"
+          },
+          "additionalProperties": {
+            "$ref": "../value.schema.json#/$defs/output"
+          }
+        },
+        "zone": {
+          "description": "The recording machine's zone, an IANA name: what Output reads a value in when it gives no zone or offset, and what today means. Present exactly when outputs is.",
+          "$ref": "../value.schema.json#/$defs/zone"
         }
+      },
+      "dependentRequired": {
+        "outputs": [
+          "zone"
+        ],
+        "zone": [
+          "outputs"
+        ]
       }
     }
   },

@@ -362,7 +362,7 @@ def test_a_message_over_the_maximum_size_is_a_violation_naming_the_limit(tmp_pat
     ("mode", "expected"),
     [
         ("wrong-version", "protocol version 1"),
-        ("capability", "must be one of 'transcript-kinds', not 'resume'"),
+        ("capability", "must be one of 'transcript-kinds', 'step-tools', not 'resume'"),
         ("wrong-run-id", "not this run"),
         ("unsent-id", "never sent"),
     ],
@@ -389,7 +389,7 @@ def test_a_runner_that_never_answers_the_handshake_could_not_start(tmp_path: Pat
 def test_a_compatible_runner_is_offered_version_1_and_answers_it(tmp_path: Path) -> None:
     ran = _run(tmp_path, {"steps": [{"event": INIT}, {"event": OK}]})
     assert ran.sent[0]["params"]["protocolVersions"] == [0]
-    assert ran.sent[0]["params"]["capabilities"] == ["transcript-kinds"]
+    assert ran.sent[0]["params"]["capabilities"] == ["transcript-kinds", "step-tools"]
     assert ran.received[0]["result"]["protocolVersion"] == 0
 
 
@@ -1015,8 +1015,8 @@ def test_troupe_offers_transcript_kinds_and_a_runner_that_accepts_it_uses_kinds(
     tmp_path: Path,
 ) -> None:
     ran = _run(tmp_path, {"steps": [{"event": INIT}, {"event": OK}]}, argv=KINDS)
-    assert ran.sent[0]["params"]["capabilities"] == ["transcript-kinds"]
-    assert ran.received[0]["result"]["capabilities"] == ["transcript-kinds"]
+    assert ran.sent[0]["params"]["capabilities"] == ["transcript-kinds", "step-tools"]
+    assert ran.received[0]["result"]["capabilities"] == ["transcript-kinds", "step-tools"]
     assert ran.outcome.transcript_format is TranscriptFormat.KINDS
 
 
@@ -1024,7 +1024,7 @@ def test_a_runner_that_doesnt_accept_transcript_kinds_has_its_records_stored_unf
     tmp_path: Path,
 ) -> None:
     ran = _run(tmp_path, {"steps": [{"event": INIT}, {"transcript": '{"a":1}'}, {"event": OK}]})
-    assert ran.received[0]["result"]["capabilities"] == []
+    assert "transcript-kinds" not in ran.received[0]["result"]["capabilities"]
     assert ran.outcome.transcript_format is TranscriptFormat.NATIVE
     assert ran.transcript() == b'{"a":1}\n'
 

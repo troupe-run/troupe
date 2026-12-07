@@ -13,7 +13,7 @@ lines that aren't JSON, and summaries cut to fit the event limit.
 import base64
 import json
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any, TypeGuard
 
@@ -177,8 +177,11 @@ class Mapper:
         runner_version: str,
         event_max_bytes: int,
         summary_max_bytes: int = SUMMARY_MAX_BYTES,
+        outputs: Callable[[], dict[str, object] | None] | None = None,
     ) -> None:
         self._runner_version = runner_version
+        self._outputs = outputs
+        """Reads the outputs the run's Output calls set, for its result (spec: step-tools)."""
         self._replaced = 0
         self._event_max_bytes = event_max_bytes
         self._summary_max_bytes = summary_max_bytes
@@ -500,6 +503,12 @@ class Mapper:
             return []
         return self._served.note(model)
 
+    def _add_outputs(self, event: dict[str, Any]) -> None:
+        """The outputs the run's Output calls set, on its result, when it set any."""
+        outputs = None if self._outputs is None else self._outputs()
+        if outputs:
+            event["outputs"] = outputs
+
     def _result(self, record: dict[str, Any]) -> list[dict[str, Any]]:
         is_error, subtype = record.get("is_error"), record.get("subtype")
         if not isinstance(is_error, bool) or not isinstance(subtype, str):
@@ -551,6 +560,7 @@ class Mapper:
         cost = record.get("total_cost_usd")
         if _is_number(cost) and cost >= 0:
             event["costUsd"] = cost
+        self._add_outputs(event)
         events.append(event)
         return events
 

@@ -30,6 +30,7 @@ from troupe.core.workspaces import (
 )
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk import values
+from troupe_plugin_sdk.outputs import Output, read_outputs
 
 if TYPE_CHECKING:  # the registry is loaded where a tool step is planned
     from troupe.core.tools import Recorded
@@ -135,6 +136,8 @@ class _What:
     """The actor's own onContextFull; None when it doesn't set one."""
     approvers: tuple[str, ...] | None = None
     """The actor's own approvers; None when it doesn't set any."""
+    outputs: Mapping[str, Output] = field(default_factory=dict)
+    """The actor's declared outputs, which its agent sets with Output (spec: step-tools)."""
 
     def resolved_approvers(self) -> gates.Approvers | None:
         """The approvers its runs' gate tries: None for a run in the theatre, which has none."""
@@ -211,6 +214,8 @@ def _from_config(merged: Merged, name: str, *, performed: bool = False) -> _What
         model=actor.get("model"),
         on_context_full=actor.get("onContextFull"),
         approvers=tuple(actor["approvers"]) if "approvers" in actor else None,
+        # Checked when config was set or read, so reading them again can't be refused.
+        outputs=read_outputs(actor.get("outputs") or {}, field=shown(("actors", name, "outputs"))),
     )
 
 

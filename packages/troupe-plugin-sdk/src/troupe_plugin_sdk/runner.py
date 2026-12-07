@@ -51,11 +51,14 @@ ENDPOINT_ACCEPTED = (
 D8)."""
 MODEL_PATTERN = re.compile(r"\A[^\x00-\x1f\x7f]{1,256}\Z")
 
-Capability = Literal["transcript-kinds"]
+Capability = Literal["transcript-kinds", "step-tools"]
 """A capability of the contract (initialize.schema.json's ``capability``)."""
 TRANSCRIPT_KINDS_CAPABILITY: Capability = "transcript-kinds"
 """Every transcript record of the run says what kind it is, and troupe stores each with its kind."""
-CAPABILITIES: tuple[Capability, ...] = (TRANSCRIPT_KINDS_CAPABILITY,)
+STEP_TOOLS_CAPABILITY: Capability = "step-tools"
+"""The runner offers its agent troupe's step tools, Steps on every run and Output when run/start
+carries outputs, and its result carries the outputs set (spec: step-tools)."""
+CAPABILITIES: tuple[Capability, ...] = (TRANSCRIPT_KINDS_CAPABILITY, STEP_TOOLS_CAPABILITY)
 """Every capability the contract defines; a name not listed here is refused."""
 TranscriptKind = Literal["sent", "received", "note"]
 """What kind of record a transcript record is (run-transcript.schema.json's ``kind``)."""
@@ -205,6 +208,19 @@ class RunStartParams(Message):
     on_context_full: OnContextFull = json_field("onContextFull")
     character: str | None = json_field("character", default=None)
     runtime: RunStartRuntime | None = json_field("runtime", default=None)
+    outputs: dict[str, object] | None = json_field("outputs", default=None)
+    """The actor's declared outputs, by name (value.schema.json#/$defs/output; read them with
+    ``troupe_plugin_sdk.outputs.read_outputs``). Only to a runner that accepted step-tools, for an
+    actor that declares outputs; None otherwise."""
+    zone: str | None = json_field("zone", default=None, min_length=1)
+    """The recording machine's zone, an IANA name, which Output reads a value in: present exactly
+    when ``outputs`` is."""
+
+    def _check(self, where: str) -> None:
+        if (self.outputs is None) != (self.zone is None):
+            raise fail(where, "outputs and zone come together: one without the other")
+        if self.outputs is not None and not self.outputs:
+            raise fail(where, "outputs, when present, names at least one output")
 
 
 @dataclass(frozen=True)
@@ -403,6 +419,10 @@ class ResultEvent(RunEvent):
     """What the engine or its service reported. Never a number the runner worked out."""
     estimated_cost_usd: float | None = json_field("estimatedCostUsd", default=None, minimum=0)
     """An estimate from run/start's price, sent only when nothing reported a cost."""
+    outputs: dict[str, object] | None = json_field("outputs", default=None)
+    """Each output the agent set, by name, as a recorded typed value
+    (value.schema.json#/$defs/value; ``Tools.outputs_data()`` gives them). Only when run/start
+    carried outputs."""
 
     def _check(self, where: str) -> None:
         if self.cost_usd is not None and self.estimated_cost_usd is not None:

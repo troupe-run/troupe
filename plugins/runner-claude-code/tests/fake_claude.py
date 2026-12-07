@@ -15,6 +15,9 @@ own environment on):
   mid-run.
 - ``FAKE_CLAUDE_WRITE``: ``path=content``, a file to write under its working directory, as an
   agent's tool would.
+- ``FAKE_CLAUDE_MCP_CALLS``: a JSON list of ``[tool, arguments]`` calls to make, in order, to
+  troupe's MCP server, which it starts from ``--mcp-config`` as Claude Code would, before writing
+  its lines. Each call's result goes in the record, as ``mcpResults``.
 - ``FAKE_CLAUDE_HANG``: ``1`` to wait, after writing its lines, until it is stopped.
 - ``FAKE_CLAUDE_EXIT``: the exit code, 0 by default.
 
@@ -25,6 +28,7 @@ import json
 import os
 import shlex
 import signal
+import subprocess
 import sys
 import time
 from collections.abc import Mapping
@@ -88,6 +92,32 @@ def _named_files(argv: list[str]) -> dict[str, str]:
     return files
 
 
+def _mcp_calls(argv: list[str], calls: list[list[object]]) -> list[object]:
+    """Start the server ``--mcp-config`` names, initialize it, make ``calls`` and return each
+    call's result."""
+    config = json.loads(Path(argv[argv.index("--mcp-config") + 1]).read_text(encoding="utf-8"))
+    server = config["mcpServers"]["troupe"]
+    messages = [
+        {"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        *(
+            {
+                "jsonrpc": "2.0",
+                "id": index,
+                "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            }
+            for index, (name, arguments) in enumerate(calls, start=1)
+        ),
+    ]
+    sent = "".join(json.dumps(message) + "\n" for message in messages).encode("utf-8")
+    done = subprocess.run(
+        [server["command"], *server["args"]], input=sent, capture_output=True, check=True
+    )
+    answers = [json.loads(line) for line in done.stdout.splitlines() if line.strip()]
+    return [answer["result"] for answer in answers if answer.get("id") not in (None, 0)]
+
+
 def main() -> None:
     signal.signal(signal.SIGTERM, lambda *_: os._exit(143))
     record_path = os.environ.get("FAKE_CLAUDE_RECORD")
@@ -114,6 +144,10 @@ def main() -> None:
         target = Path.cwd() / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
+    if calls := os.environ.get("FAKE_CLAUDE_MCP_CALLS"):
+        record["mcpResults"] = _mcp_calls(sys.argv[1:], json.loads(calls))
+        if record_path:
+            _write_record(record_path, record)
     time.sleep(int(os.environ.get("FAKE_CLAUDE_WAIT_MS", "0")) / 1000)
     if fixture := os.environ.get("FAKE_CLAUDE_FIXTURE"):
         out = sys.stdout.buffer

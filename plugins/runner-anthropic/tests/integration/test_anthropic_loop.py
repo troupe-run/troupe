@@ -201,7 +201,7 @@ def test_each_request_offers_the_sdks_tools_in_order_with_their_definitions_unch
         for t in Tools.definitions(tmp_path / "scratch")
     ]
     assert ran.bodies[0]["tools"] == expected
-    assert [t["name"] for t in expected] == Tools.names()
+    assert [t["name"] for t in expected] == [t.name for t in Tools.definitions()]
 
 
 # Requirement: The runner applies the effects by checking each call
@@ -286,7 +286,7 @@ def test_a_tool_the_sdk_doesnt_have_is_an_error_naming_the_tools_and_the_run_goe
     ran = run(tmp_path, [tool_reply([("t1", "Bash", {"command": "ls"})]), text_reply("ok")])
     (result,) = ran.of("tool_result")
     assert result["isError"] is True
-    assert all(name in result["outputSummary"] for name in Tools.names())
+    assert all(name in result["outputSummary"] for name in [t.name for t in Tools.definitions()])
     (sent,) = _tool_results(ran.bodies[1]["messages"][-1])
     assert (sent["tool_use_id"], sent["is_error"]) == ("t1", True)
     assert _result(ran)["status"] == "ok"

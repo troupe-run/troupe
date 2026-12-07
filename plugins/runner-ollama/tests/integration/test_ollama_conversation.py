@@ -46,6 +46,7 @@ def _start(
     effects: dict[str, list[str]] | None = None,
     event_max_bytes: int = 65536,
     on_context_full: p.OnContextFull = "fail",
+    outputs: dict[str, object] | None = None,
 ) -> p.RunStartParams:
     scratch = workspace.parent / f"{workspace.name}-scratch"
     scratch.mkdir(exist_ok=True)
@@ -63,6 +64,8 @@ def _start(
         scratch=str(scratch),
         on_context_full=on_context_full,
         character=character,
+        outputs=outputs,
+        zone=None if outputs is None else "Australia/Sydney",
     )
 
 
@@ -74,6 +77,7 @@ def _run(
     model: str = "fake",
     window: int = WINDOW,
     idle_timeout: float = 30.0,
+    step_tools: bool = False,
     **start: Any,  # noqa: ANN401 - _start's keywords
 ) -> tuple[Recorder, FakeOllama]:
     workspace = tmp_path / "workspace"
@@ -88,6 +92,7 @@ def _run(
             engine_version="0.40.14",
             client=Client(fake.url, idle_timeout=idle_timeout),
             sink=sink,
+            step_tools=step_tools,
         ).run()
     return sink, fake
 
@@ -109,6 +114,38 @@ def test_init_names_the_runner_the_engine_the_tools_and_checked_effects(tmp_path
     assert init.engine == p.Engine(name="ollama", version="0.40.14", model="qwen3:4b")
     assert init.tools == ["Read", "Write", "Edit", "Glob", "Grep", "Delete", "Move"]
     assert init.effects == "checked"
+
+
+# Requirement: troupe's own runners offer the step tools through the SDK (spec: step-tools)
+
+
+def test_an_ollama_run_with_outputs_lists_steps_and_output_and_its_result_carries_pr(
+    tmp_path: Path,
+) -> None:
+    sink, fake = _run(
+        tmp_path,
+        [calls(tool_call("Output", {"name": "pr", "value": 12})), final("done")],
+        step_tools=True,
+        outputs={"pr": {"type": "number"}},
+    )
+    init = sink.events[0]
+    assert isinstance(init, p.InitEvent)
+    assert init.tools[-2:] == ["Steps", "Output"]
+    offered = [tool["function"]["name"] for tool in fake.chats()[0]["tools"]]
+    assert offered[-2:] == ["Steps", "Output"]
+    (result,) = sink.of(p.ResultEvent)
+    assert result.status == "ok"
+    assert result.outputs == {"pr": {"type": "number", "value": 12}}
+
+
+def test_a_run_without_the_capability_offers_no_step_tools_and_sends_no_outputs(
+    tmp_path: Path,
+) -> None:
+    sink, fake = _run(tmp_path, [final("done")])
+    offered = [tool["function"]["name"] for tool in fake.chats()[0]["tools"]]
+    assert "Steps" not in offered
+    (result,) = sink.of(p.ResultEvent)
+    assert result.outputs is None
 
 
 # Requirement: The character and the direction start the conversation

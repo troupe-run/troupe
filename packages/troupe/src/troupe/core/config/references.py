@@ -4,8 +4,8 @@ flow check calls ``shape_problems`` before the schema and ``reference_problems``
 perform and resume resolve references with ``resolve``.
 
 A reference takes a whole value: ``{input: <name>}`` for one of the flow's inputs, or
-``{step: <id>, output: <name>}`` for an earlier tool step's output. A string is never read as a
-template.
+``{step: <id>, output: <name>}`` for an earlier step's output, a tool's or one its actor declares
+(agent-step-tools design D11). A string is never read as a template.
 """
 
 import re
@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from troupe.core.config.kinds import Problem
+from troupe.core.config.kinds import ACTORS, Problem
 from troupe.core.config_paths import shown
 from troupe_plugin_sdk import values
 
@@ -38,7 +38,8 @@ class InputRef:
 
 @dataclass(frozen=True)
 class StepRef:
-    """The whole value of one output of an earlier tool step, named by its id."""
+    """The whole value of one output of an earlier step, a tool's or an actor's, named by its
+    id."""
 
     step: str
     output: str
@@ -170,6 +171,27 @@ type Outputs = Callable[[str], Mapping[str, Types] | None]
 type Inputs = Callable[[str], Mapping[str, Types] | None]
 """A tool's inputs by name, from its declaration; None for a tool this troupe doesn't have."""
 
+type ActorOutputs = Callable[[str], Mapping[str, Types] | None]
+"""An actor's declared outputs by name; None for an actor config doesn't have, or whose outputs
+don't read (the actor's own check names why)."""
+
+
+def actor_outputs(actors: Mapping[str, Any]) -> ActorOutputs:
+    """The declared outputs of the actors in ``actors``, as config holds them."""
+    from troupe_plugin_sdk.outputs import read_outputs
+
+    def outputs(name: str) -> Mapping[str, Types] | None:
+        actor = actors.get(name)
+        if not isinstance(actor, Mapping):
+            return None
+        try:
+            read = read_outputs(actor.get("outputs") or {}, field=shown((ACTORS, name, "outputs")))
+        except values.Refused:
+            return None
+        return {key: (output.declaration,) for key, output in read.items()}
+
+    return outputs
+
 
 def _tool_fields(kind: str) -> Callable[[str], Mapping[str, Types] | None]:
     def fields(name: str) -> Mapping[str, Types] | None:
@@ -190,14 +212,17 @@ def reference_problems(
     *,
     tool_inputs: Inputs | None = None,
     tool_outputs: Outputs | None = None,
+    actor_outputs: ActorOutputs | None = None,
 ) -> list[Problem]:
     """Every step id used twice, and every reference that names nothing that will be there or
     whose type doesn't fit the input it fills (spec: step-references, "A step may have an id", "A
     reference must name something that will be there", "A reference's type must fit the input it
     fills"). The flow has passed its schema and its shape rules. ``tool_inputs`` and
-    ``tool_outputs`` read a tool's declaration; the defaults read this troupe's tools."""
+    ``tool_outputs`` read a tool's declaration; the defaults read this troupe's tools.
+    ``actor_outputs`` reads an actor's declared outputs; without it, no actor has any."""
     inputs_of = tool_inputs or _tool_fields("inputs")
     outputs_of = tool_outputs or _tool_fields("outputs")
+    actors_of: ActorOutputs = actor_outputs or (lambda _: {})
     at = (*base, "steps")
     steps: list[Mapping[str, Any]] = list(flow["steps"])
     found: list[Problem] = []
@@ -226,7 +251,9 @@ def reference_problems(
             if ref is None:
                 continue
             where = f"{_where(index, step)}'s with.{key}"
-            source = _source(ref, where, index, steps, first, declared, outputs_of, at, found)
+            source = _source(
+                ref, where, index, steps, first, declared, (outputs_of, actors_of), at, found
+            )
             target = takes.get(key)
             if source is None or target is None:
                 continue
@@ -237,9 +264,23 @@ def reference_problems(
                         at,
                         f"{where}: {ref.shown()} {unfit}",
                         f"Name a value that is {_kinds(target)}, or write {key} in place.",
+                        related=_actor_output(ref, steps, first),
                     )
                 )
     return found
+
+
+def _actor_output(
+    ref: Reference, steps: list[Mapping[str, Any]], ids: Mapping[str, int]
+) -> tuple[tuple[str, ...], ...]:
+    """The actor's output declaration ``ref`` names, when it names an actor step's: a merge that
+    changes it changes what the reference fits."""
+    if not isinstance(ref, StepRef) or ref.step not in ids:
+        return ()
+    source = steps[ids[ref.step] - 1]
+    if "actor" not in source:
+        return ()
+    return ((ACTORS, str(source["actor"]), "outputs", ref.output),)
 
 
 def _source(
@@ -249,7 +290,7 @@ def _source(
     steps: list[Mapping[str, Any]],
     ids: Mapping[str, int],
     declared: Mapping[str, values.Declaration],
-    outputs_of: Outputs,
+    readers: tuple[Outputs, ActorOutputs],
     at: tuple[str, ...],
     found: list[Problem],
 ) -> Types | None:
@@ -287,25 +328,32 @@ def _source(
         )
         return None
     source = steps[named - 1]
-    if "tool" not in source:
-        found.append(
-            Problem(
-                at,
-                f"{where}: {ref.step} is an actor's step, and an actor's step has no outputs to "
-                "name yet",
-                "Name an earlier tool step's output.",
-            )
+    tools_of, actors_of = readers
+    if "tool" in source:
+        tool = str(source["tool"])
+        outputs = tools_of(tool) or {}
+        related: tuple[tuple[str, ...], ...] = ()
+        fix = f"Name one of {tool}'s outputs."
+    else:
+        tool = str(source["actor"])
+        read = actors_of(tool)
+        if read is None:
+            # An actor config doesn't have, or whose outputs don't read: its own check says so.
+            return None
+        outputs = read
+        related = ((ACTORS, tool, "outputs"),)
+        fix = (
+            f"Name one of {tool}'s outputs, or declare {ref.output}: troupe config set "
+            f"{shown((ACTORS, tool, 'outputs', ref.output, 'type'))}=<type>"
         )
-        return None
-    tool = str(source["tool"])
-    outputs = outputs_of(tool) or {}
     if ref.output not in outputs:
         found.append(
             Problem(
                 at,
                 f"{where}: {tool} has no output {ref.output} (its outputs: "
                 f"{', '.join(outputs) or 'none'})",
-                f"Name one of {tool}'s outputs.",
+                fix,
+                related=related,
             )
         )
         return None
@@ -391,12 +439,15 @@ def _checked(
 @dataclass(frozen=True)
 class Refusal:
     """A reference whose value, once resolved, the tool input it fills refuses: by its bounds,
-    since its type was checked when the flow was set (design D6)."""
+    since its type was checked when the flow was set (design D6); or one naming an actor's
+    optional output its run didn't set, so there's no value (agent-step-tools design D11)."""
 
     input: str
     reference: Reference
     problem: str
     valid: str
+    unset: bool = False
+    """It names an output the step's run didn't set: ``problem`` says so."""
 
     def reference_data(self) -> dict[str, str]:
         """The reference as the flow writes it."""
@@ -411,13 +462,16 @@ def resolve(
     inputs: Mapping[str, values.Value],
     outputs: Mapping[str, Mapping[str, Any]],
     recording: Callable[[], values.Recording],
+    setters: Mapping[str, str] | None = None,
 ) -> tuple[dict[str, values.Value], Refusal | None]:
     """Each of a tool step's references as a typed value: an ``{input}`` from the performance's
-    recorded ``inputs``, a ``{step}`` from ``outputs``, each earlier tool step's output as its
-    run's end recorded it, by the step's id (design D6). Each value is checked against the tool
+    recorded ``inputs``, a ``{step}`` from ``outputs``, each earlier step's outputs as its run's
+    end recorded them, by the step's id (design D6). Each value is checked against the tool
     input's declaration; the first it refuses is returned with the values, so its run's start can
     still record what they resolved to. ``recording`` is asked for only when there's a value to
-    check. A reference with nothing recorded to resolve it is a fault: config checked it."""
+    check. ``setters`` names the actor of each earlier actor step, by id: an output its run
+    didn't set (an optional one) is a refusal naming that actor (agent-step-tools design D11).
+    Any other reference with nothing recorded to resolve it is a fault: config checked it."""
     from troupe.core import tools
 
     declared = tools.declaration(tool).inputs
@@ -430,6 +484,17 @@ def resolve(
             value = inputs[ref.input]
         else:
             recorded = (outputs.get(ref.step) or {}).get(ref.output)
+            actor = (setters or {}).get(ref.step)
+            if recorded is None and actor is not None and ref.step in outputs:
+                if refusal is None:
+                    refusal = Refusal(
+                        key,
+                        ref,
+                        f"isn't set: {actor} didn't set {ref.output}",
+                        _kinds(declared[key].value),
+                        unset=True,
+                    )
+                continue
             if recorded is None:
                 raise ValueError(f"{ref.shown()}: no earlier step recorded that output")
             value = values.read_value(recorded, field=f"{ref.step}.{ref.output}")
