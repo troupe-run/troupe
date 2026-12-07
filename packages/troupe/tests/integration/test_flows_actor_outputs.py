@@ -314,5 +314,33 @@ def test_a_runner_without_step_tools_is_refused_before_anything_is_recorded(
     assert [u for u in made.updates if u.get("kind") == "started"] == []
 
 
+# Requirement: an actor with outputs needs a machine whose zone can be named
+
+
+@pytest.mark.parametrize("rehearse", [False, True])
+def test_an_actor_with_outputs_on_a_machine_whose_zone_cant_be_named_is_refused_before_starting(
+    repo: Repo, rehearse: bool
+) -> None:
+    made = Harness(repo)
+    actor(made, "writer", INIT, OK, outputs=PR)
+    made.env = {**made.env, "TZ": "Mars/Olympus"}
+    parsed = m.PerformRequest.from_data({"actor": "writer", "rehearse": rehearse})
+    with pytest.raises(TroupeError) as caught:
+        perform_now(made, parsed)
+    assert caught.value.code == "environment.zone-unknown"
+    assert caught.value.details == {"reason": "tz-not-a-zone", "tz": "Mars/Olympus"}
+    assert [u for u in made.updates if u.get("kind") == "started"] == []
+
+
+def test_an_actor_without_outputs_performs_on_a_machine_whose_zone_cant_be_named(
+    repo: Repo,
+) -> None:
+    made = Harness(repo)
+    actor(made, "plain", INIT, OK)
+    made.env = {**made.env, "TZ": "Mars/Olympus"}
+    perform_now(made, m.PerformRequest.from_data({"actor": "plain"}))
+    assert [u for u in made.updates if u.get("kind") == "started"] != []
+
+
 def perform_now(made: Harness, parsed: m.PerformRequest) -> m.PerformResult:
     return asyncio.run(perform(parsed, made.session(), made.send, backends=made.backends()))
