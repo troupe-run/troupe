@@ -86,7 +86,7 @@ DELIVERY_LIST = ".github/guard-delivery.json"
 DELIVERY_AUTHOR_EMAIL = "340938853+troupe-run-infrastructure[bot]@users.noreply.github.com"
 """The infrastructure App's bot account, which makes every delivery commit."""
 RELEASE_BRANCH_PREFIX = "release-please--"
-RELEASE_REPOSITORIES = frozenset({"troupe-run/troupe"})
+RELEASE_REPOSITORIES = frozenset({"troupe-run/troupe", "troupe-run/claude-plugins"})
 """Where a ruleset lets only the release App create or update release-please--* branches
 (tofu/release.tf). There, GitHub enforces who writes such a branch, so its name is proof; anywhere
 else, a fork included, anyone can use the name (open-release-exemption design D1;
