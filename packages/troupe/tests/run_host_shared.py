@@ -22,6 +22,7 @@ from troupe.core.runners.effects import (
 from troupe.core.runners.host import RunnerCommand, RunRequest, run_actor
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import RunOutcome
+from troupe.core.runners.pausing import Resumption
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.effects import Effects
 
@@ -78,6 +79,10 @@ def _run(
     runtime: p.RunStartRuntime | None = None,
     credential: str | None = None,
     outputs: dict[str, dict[str, Any]] | None = None,
+    pausing: tuple[p.PausingTool, ...] = (),
+    resume: Resumption | None = None,
+    scratch: Path | None = None,
+    run_id: str | None = None,
 ) -> Ran:
     """Run the scripted runner (or ``argv``) and check every message troupe sent against the
     contract, with the scripted runner's schemas bound. ``valid_options=False`` marks options the
@@ -88,7 +93,7 @@ def _run(
         argv or [sys.executable, "-m", "troupe_runner_scripted"], cwd=tmp_path, env=env or {}
     )
     request = RunRequest(
-        str(uuid.uuid4()),
+        run_id or str(uuid.uuid4()),
         direction,
         tmp_path,
         options if options is not None else {"script": script or {"steps": []}},
@@ -99,6 +104,9 @@ def _run(
         outputs=outputs,
         zone="Australia/Sydney" if outputs is not None else None,
         actor="tester",
+        pausing=pausing,
+        resume=resume,
+        scratch=scratch,
     )
     ran: dict[str, Any] = {"events": [], "notices": [], "sent": [], "received": [], "times": []}
 

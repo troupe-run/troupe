@@ -11,7 +11,9 @@ Code names them, and troupe's own ``Delete`` and ``Move``. There's no shell (#23
 the step tools (spec: step-tools), offered when the runner took the ``step-tools`` capability at
 the handshake (``step_tools=True``): ``Steps``, which reads back the performance's earlier steps,
 and ``Output``, when the run's actor declares outputs, which sets one; ``outputs_data()`` gives what
-was set, for the result event.
+was set, for the result event. A run start's ``pausing`` adds the pausing tools it offers
+(``wait``, ``wait-until``): ``Tools.call`` checks a call to one and returns a ``PauseStep`` rather
+than carrying it out (runner-resume design D5).
 
 ::
 
@@ -21,6 +23,12 @@ was set, for the result event.
     step = tools.run(call_id, name, arguments, numbering)
     step.events           # (ToolCallEvent, ToolResultEvent): send them
     step.output           # give this to the model
+
+    # A runner that accepted resume:
+    tools = Tools.for_run_start(params)
+    pending = PendingPause(tools)   # one per answer
+    step = pending.call(call_id, name, arguments, numbering)   # a ToolStep or a PauseStep
+    pending.pause         # the answer's pause, once its calls are done
 
 The SDK sends nothing and does no I/O except on the workspace.
 """
@@ -32,8 +40,10 @@ import stat
 import tempfile
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Literal
+from zoneinfo import ZoneInfo
 
 from troupe_plugin_sdk import step_tools as agent_steps
 from troupe_plugin_sdk.defaults import ToolLimits
@@ -41,7 +51,17 @@ from troupe_plugin_sdk.effects import READ_ONLY, Effect, Effects, PatternError, 
 from troupe_plugin_sdk.events import EventNumbering, fit, utf8_size
 from troupe_plugin_sdk.outputs import Output
 from troupe_plugin_sdk.paths import GIT, PathRefusedError, Workspace, WorkspacePath, is_troupe
-from troupe_plugin_sdk.runner import ToolCallEvent, ToolResultEvent, unicode_text_counted
+from troupe_plugin_sdk.runner import (
+    PauseCall,
+    Pausing,
+    PausingTool,
+    RunStartParams,
+    ToolCallEvent,
+    ToolResultEvent,
+    unicode_text_counted,
+)
+from troupe_plugin_sdk.value_lists import given_schema, parse_one_of
+from troupe_plugin_sdk.values import Recording, ValueRefused
 
 if TYPE_CHECKING:
     from troupe_plugin_sdk.declaration import Declaration, Mode
@@ -203,9 +223,9 @@ def _no_constant(constant: str) -> Any:  # noqa: ANN401 - json's parse_constant 
     raise _CallError(f"The input has {constant}, which isn't a JSON number.")
 
 
-def _check_input(name: str, fields: tuple[Field, ...], raw: object) -> dict[str, Any]:
-    """The call's input as an object that fits the tool's fields, or a _CallError naming the
-    problem and the field."""
+def _input_object(name: str, raw: object) -> Mapping[str, Any]:
+    """The call's input as an object, parsed when it's JSON text, or a _CallError saying why it
+    isn't one."""
     data: object = raw
     if isinstance(raw, str):
         try:
@@ -214,6 +234,13 @@ def _check_input(name: str, fields: tuple[Field, ...], raw: object) -> dict[str,
             raise _CallError(f"{name}'s input isn't valid JSON: {error.msg}.") from error
     if not isinstance(data, Mapping):
         raise _CallError(f"{name}'s input must be a JSON object.")
+    return data
+
+
+def _check_input(name: str, fields: tuple[Field, ...], raw: object) -> dict[str, Any]:
+    """The call's input as an object that fits the tool's fields, or a _CallError naming the
+    problem and the field."""
+    data = _input_object(name, raw)
     known = {field.name: field for field in fields}
     unknown = sorted(str(key) for key in data if key not in known)
     if unknown:
@@ -253,6 +280,70 @@ def _is_value(value: object) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
 
+def _check_pausing(tool: PausingTool, raw: object, recording: Recording) -> dict[str, object]:
+    """A pausing call's input, each value as written, once every one parses as its declared type,
+    or a _CallError naming the input and the form it's written in."""
+    data = _input_object(tool.name, raw)
+    unknown = sorted(str(key) for key in data if key not in tool.inputs)
+    if unknown:
+        takes = ", ".join(tool.inputs) or "no input"
+        raise _CallError(f"{tool.name} doesn't take {', '.join(unknown)}. It takes {takes}.")
+    given: dict[str, object] = {}
+    for name, field in tool.inputs.items():
+        if name not in data:
+            if field.required:
+                raise _CallError(f"{tool.name} needs {name}.")
+            continue
+        value = data[name]
+        declared = field.declared()
+        if isinstance(value, bool) or not isinstance(value, str | int | float):
+            raise _CallError(
+                f"{tool.name}'s {name} must be written as a string or a number: "
+                f"{given_schema(declared, '')['description'].strip()}"
+            )
+        try:
+            parse_one_of(declared, value, field=name, recording=recording)
+        except ValueRefused as refused:
+            raise _CallError(
+                f"{tool.name}'s {refused.field} {json.dumps(value, ensure_ascii=False)} "
+                f"{refused.problem}. Write it as {refused.valid}."
+            ) from None
+        given[name] = value
+    return given
+
+
+def _pausing_definition(tool: PausingTool) -> ToolDefinition:
+    """What a model is told about a pausing tool: its inputs as a closed object, each described
+    with the form its value is written in."""
+    return ToolDefinition(
+        tool.name,
+        tool.description,
+        {
+            "type": "object",
+            "additionalProperties": False,
+            "required": [name for name, field in tool.inputs.items() if field.required],
+            "properties": {
+                name: given_schema(field.declared(), field.description)
+                for name, field in tool.inputs.items()
+            },
+        },
+    )
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+_UTC = ZoneInfo("UTC")
+
+ONE_PAUSE_PER_TURN = (
+    "Only one pausing call is taken per turn; this one wasn't run. Call it again once this "
+    "turn's other calls are done, if it's still needed."
+)
+"""The result of a second pausing call in one answer (spec: runner-tools, "A pausing call pauses
+after the rest of its turn")."""
+
+
 def _summary(raw: Mapping[str, object] | str) -> str:
     if isinstance(raw, str):
         return raw
@@ -274,6 +365,19 @@ class ToolStep:
     @property
     def events(self) -> tuple[ToolCallEvent, ToolResultEvent]:
         return (self.call, self.result)
+
+
+@dataclass(frozen=True)
+class PauseStep:
+    """A valid call to a pausing tool: its ``tool_call`` event to send, and the call the run
+    pauses on, for the ``paused`` result. It has no result: troupe gives it one on resume."""
+
+    call: ToolCallEvent
+    pause: PauseCall
+
+    @property
+    def events(self) -> tuple[ToolCallEvent]:
+        return (self.call,)
 
 
 def _lines(text: str) -> list[str]:
@@ -332,6 +436,8 @@ class Tools:
         zone: str | None = None,
         *,
         step_tools: bool = False,
+        pausing: Pausing | None = None,
+        clock: Callable[[], datetime] = _utc_now,
     ) -> None:
         self.workspace = Workspace(workspace, scratch)
         self.step_tools = step_tools
@@ -340,6 +446,11 @@ class Tools:
         self.scratch = None if scratch is None else Path(scratch)
         self.effects = effects
         self.limits = limits if limits is not None else ToolLimits()
+        self.pausing: Pausing | None = pausing
+        self._pausing: dict[str, PausingTool] = (
+            {} if pausing is None else {tool.name: tool for tool in pausing.tools}
+        )
+        self._clock = clock
         self._run: dict[str, Callable[[dict[str, Any]], str]] = {
             "Read": self._read,
             "Write": self._write,
@@ -370,10 +481,49 @@ class Tools:
             step_tools=step_tools,
         )
 
+    @classmethod
+    def for_run_start(
+        cls,
+        params: RunStartParams,
+        limits: ToolLimits | None = None,
+        clock: Callable[[], datetime] = _utc_now,
+        *,
+        step_tools: bool = False,
+    ) -> Tools:
+        """The tools a run start offers: the file tools for its declaration, and the pausing
+        tools its ``pausing`` names. Raises ProtocolError as ``Declaration.from_run_start``
+        does."""
+        from troupe_plugin_sdk.declaration import Declaration as Declared
+
+        declaration = Declared.from_run_start(params)
+        scratch = None if declaration.scratch is None else Path(declaration.scratch)
+        return cls(
+            Path(declaration.workspace),
+            declaration.effects,
+            limits,
+            scratch,
+            declaration.outputs,
+            declaration.zone,
+            step_tools=step_tools,
+            pausing=params.pausing,
+            clock=clock,
+        )
+
     def translate(self, declaration: Declaration) -> Tools:
         """The ``EffectsTranslation`` form: the tools that check each call against
-        ``declaration``."""
-        return Tools.for_declaration(declaration, self.limits, step_tools=self.step_tools)
+        ``declaration``, offering the same step and pausing tools."""
+        scratch = None if declaration.scratch is None else Path(declaration.scratch)
+        return Tools(
+            Path(declaration.workspace),
+            declaration.effects,
+            self.limits,
+            scratch,
+            declaration.outputs,
+            declaration.zone,
+            step_tools=self.step_tools,
+            pausing=self.pausing,
+            clock=self._clock,
+        )
 
     @staticmethod
     def definitions(
@@ -408,17 +558,82 @@ class Tools:
     def offered(self) -> tuple[ToolDefinition, ...]:
         """The definitions to offer this run's model, naming its scratch directory if it has
         one, with the step tools when the runner took them, ``Output`` when its actor declares
-        outputs."""
-        return Tools.definitions(self.scratch, self.outputs.declared, step_tools=self.step_tools)
+        outputs, then each pausing tool the run offers."""
+        pausing = tuple(_pausing_definition(tool) for tool in self._pausing.values())
+        steps = Tools.definitions(self.scratch, self.outputs.declared, step_tools=self.step_tools)
+        return steps + pausing
 
     def names(self) -> list[str]:
-        """The names of the tools offered, for the init event's ``tools``."""
+        """The names of the tools offered, the pausing ones last, for the init event's
+        ``tools``."""
         return [definition.name for definition in self.offered()]
 
     def outputs_data(self) -> dict[str, object] | None:
         """The outputs set, each its last value as a recorded typed value, for the result
         event's ``outputs``; None when none was set, so the result carries none."""
         return self.outputs.data() or None
+
+    def pauses(self, name: str) -> bool:
+        """Whether ``name`` is a pausing tool this run offers."""
+        return name in self._pausing
+
+    def call(
+        self,
+        call_id: str,
+        name: str,
+        arguments: Mapping[str, object] | str,
+        numbering: EventNumbering,
+    ) -> ToolStep | PauseStep:
+        """``run`` for any tool the run offers: a pausing tool's call is checked, each input
+        parsed as its declared type, and a valid one comes back as a ``PauseStep``, with its
+        ``tool_call`` event numbered and no result. A malformed one is an error result naming
+        the input and its form, and nothing pauses."""
+        tool = self._pausing.get(name)
+        if tool is None:
+            return self.run(call_id, name, arguments, numbering)
+        call_id, arguments = self._clean(call_id, name, arguments, numbering)
+        recording = Recording(now=self._clock(), zone=_UTC)
+        try:
+            given = _check_pausing(tool, arguments, recording)
+        except _CallError as error:
+            return self._step(call_id, name, arguments, error.output, True, numbering)
+        return PauseStep(
+            self._call_event(call_id, name, arguments, numbering),
+            PauseCall(call_id=call_id, tool=name, input=given),
+        )
+
+    def refused(
+        self,
+        call_id: str,
+        name: str,
+        arguments: Mapping[str, object] | str,
+        output: str,
+        numbering: EventNumbering,
+    ) -> ToolStep:
+        """A call that isn't run, with ``output`` as its error result."""
+        call_id, arguments = self._clean(call_id, name, arguments, numbering)
+        return self._step(call_id, name, arguments, output, True, numbering)
+
+    def _clean(
+        self,
+        call_id: str,
+        name: str,
+        arguments: Mapping[str, object] | str,
+        numbering: EventNumbering,
+    ) -> tuple[str, Mapping[str, object] | str]:
+        """The call's id and input as Unicode text, each replacement recorded before either
+        event is numbered, so its context event comes before both (host-robustness design
+        D3b). Both events carry the id: cleaned once here, so the record of it comes before both
+        (review of #437)."""
+        if not call_id:
+            raise ValueError(
+                "a tool call needs a non-empty call id; make one up if the engine gave none"
+            )
+        arguments, replaced = unicode_text_counted(arguments)
+        numbering.lost(f"the input of a {name!r} tool call", replaced)
+        call_id, replaced = unicode_text_counted(call_id)
+        numbering.lost(f"the id of a {name!r} tool call", replaced)
+        return call_id, arguments
 
     def run(
         self,
@@ -427,21 +642,13 @@ class Tools:
         arguments: Mapping[str, object] | str,
         numbering: EventNumbering,
     ) -> ToolStep:
-        """Check and carry out one call, and number its two events. ``arguments`` is the input as
-        an object, or as the JSON text of one. An empty ``call_id`` is the runner's mistake, so
-        it's a ValueError; everything else is the result."""
-        if not call_id:
-            raise ValueError(
-                "a tool call needs a non-empty call id; make one up if the engine gave none"
-            )
-        # The engine's input as Unicode text, each replacement recorded before either event is
-        # numbered, so its context event comes before both (host-robustness design D3b).
-        arguments, replaced = unicode_text_counted(arguments)
-        numbering.lost(f"the input of a {name!r} tool call", replaced)
-        # Both events carry the id: cleaned once here, so the record of it comes before both
-        # (review of #437).
-        call_id, replaced = unicode_text_counted(call_id)
-        numbering.lost(f"the id of a {name!r} tool call", replaced)
+        """Check and carry out one file tool's call, and number its two events. ``arguments`` is
+        the input as an object, or as the JSON text of one. An empty ``call_id`` is the runner's
+        mistake, so it's a ValueError, as is a pausing tool's call, which only ``call`` takes;
+        everything else is the result."""
+        if name in self._pausing:
+            raise ValueError(f"{name} is a pausing tool: run its call with Tools.call")
+        call_id, arguments = self._clean(call_id, name, arguments, numbering)
         try:
             offered = self.names()
             if name not in offered:
@@ -458,8 +665,15 @@ class Tools:
             output, is_error = error.output, True
         except PathRefusedError as error:
             output, is_error = error.problem, True
-        output, replaced = unicode_text_counted(output)
-        numbering.lost(f"the output of a {name!r} tool call", replaced)
+        return self._step(call_id, name, arguments, output, is_error, numbering)
+
+    def _call_event(
+        self,
+        call_id: str,
+        name: str,
+        arguments: Mapping[str, object] | str,
+        numbering: EventNumbering,
+    ) -> ToolCallEvent:
         call = fit(
             numbering.numbered(
                 {
@@ -473,6 +687,21 @@ class Tools:
             min(numbering.summary_max_bytes, self.limits.summary_max_bytes),
             numbering.event_max_bytes,
         )
+        return ToolCallEvent.from_data(call)
+
+    def _step(
+        self,
+        call_id: str,
+        name: str,
+        arguments: Mapping[str, object] | str,
+        output: str,
+        is_error: bool,
+        numbering: EventNumbering,
+    ) -> ToolStep:
+        """A call's two events, numbered, and its output, as Unicode text."""
+        output, replaced = unicode_text_counted(output)
+        numbering.lost(f"the output of a {name!r} tool call", replaced)
+        call = self._call_event(call_id, name, arguments, numbering)
         result = fit(
             numbering.numbered(
                 {
@@ -487,9 +716,7 @@ class Tools:
             min(numbering.summary_max_bytes, self.limits.summary_max_bytes),
             numbering.event_max_bytes,
         )
-        return ToolStep(
-            ToolCallEvent.from_data(call), ToolResultEvent.from_data(result), output, is_error
-        )
+        return ToolStep(call, ToolResultEvent.from_data(result), output, is_error)
 
     # Checks shared by the tools
 
@@ -783,3 +1010,28 @@ class Tools:
 
     def _steps(self, data: dict[str, Any]) -> str:
         return agent_steps.steps(self.workspace, self.limits, data)
+
+
+class PendingPause:
+    """One answer's calls, run in order through ``Tools.call``, holding its first pausing call.
+    A second pausing call in the same answer isn't run: its result is an error saying so. Once
+    every call of the answer has run, a runner pauses on ``pause`` if there is one (spec:
+    runner-tools, "A pausing call pauses after the rest of its turn"). Make one per answer."""
+
+    def __init__(self, tools: Tools) -> None:
+        self.tools = tools
+        self.pause: PauseStep | None = None
+
+    def call(
+        self,
+        call_id: str,
+        name: str,
+        arguments: Mapping[str, object] | str,
+        numbering: EventNumbering,
+    ) -> ToolStep | PauseStep:
+        if self.pause is not None and self.tools.pauses(name):
+            return self.tools.refused(call_id, name, arguments, ONE_PAUSE_PER_TURN, numbering)
+        step = self.tools.call(call_id, name, arguments, numbering)
+        if isinstance(step, PauseStep):
+            self.pause = step
+        return step

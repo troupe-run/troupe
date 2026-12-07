@@ -55,10 +55,11 @@
   },
   "$defs": {
     "capability": {
-      "description": "A capability of the contract. transcript-kinds: every transcript record of the run says what kind it is (sent, received or note), and troupe stores each with its kind. step-tools: the runner offers its agent troupe's step tools, Steps on every run and Output when run/start carries outputs, and its result carries the outputs set.",
+      "description": "A capability of the contract. transcript-kinds: every transcript record of the run says what kind it is (sent, received or note), and troupe stores each with its kind. step-tools: the runner offers its agent troupe's step tools, Steps on every run and Output when run/start carries outputs, and its result carries the outputs set. resume: the runner can pause a run on a pausing tool's call, writing its conversation to the file run/start's pausing names, and carry the same run on when run/start's resume gives that conversation back with the call's result. troupe offers pausing tools only to a runner that accepted it.",
       "enum": [
         "transcript-kinds",
-        "step-tools"
+        "step-tools",
+        "resume"
       ]
     },
     "result": {

@@ -3,26 +3,32 @@ takes a value of any of them"; owner, 2026-12-06, troupe#648 A1): ``wait-until``
 time of day or a datetime.
 
 - ``read_one_of`` reads a place's type: one declaration, or a list of two or more;
-- ``parse_one_of`` parses a value as given as the one listed type whose form it's written in.
+- ``parse_one_of`` parses a value as given as the one listed type whose form it's written in;
+- ``given_schema`` is the JSON Schema a model is offered for an input of those types (runner-resume
+  design D5).
 """
 
 from collections.abc import Sequence
+from typing import Any
 
 from troupe_plugin_sdk.value_forms import (
     _DATE,
     _DATE_FORM,
     _DATETIME,
     _DATETIME_FORM,
+    _DATETIME_OFFSET_FORM,
     _DURATION,
     _DURATION_FORM,
     _NUMBER,
     _NUMBER_FORM,
     _TIME,
     _TIME_FORM,
+    _ZONE_FORM,
     _json_number,
     _labels_text,
 )
 from troupe_plugin_sdk.values import (
+    Choice,
     Date,
     DateTime,
     Declaration,
@@ -122,3 +128,38 @@ def parse_one_of(
             return parse(declaration, given, field=field, recording=recording)
     forms = ", or ".join(_ONE_OF_FORMS[declaration.TYPE] for declaration in declarations)
     raise ValueRefused(field, _shown_given(given), "isn't in any of the forms it takes", forms)
+
+
+def given_form(declaration: Declaration) -> str:
+    """How a value of ``declaration``'s type is written, in the words a refusal uses."""
+    match declaration:
+        case DateTime(offset="required"):
+            return _DATETIME_OFFSET_FORM
+        case Number() | Duration() | Date() | Time() | DateTime() | YesNo():
+            return _ONE_OF_FORMS[declaration.TYPE]
+        case Choice():
+            return f"one of {_labels_text(declaration.labels)}"
+        case _ if declaration.TYPE == "zone":
+            return _ZONE_FORM
+        case _:
+            return "text"
+
+
+def given_schema(declarations: Sequence[Declaration], description: str) -> dict[str, Any]:
+    """The JSON Schema of a value given for a place of ``declarations``' type, as a model is
+    offered it: a number for a number, else a string, described with ``description`` and the
+    form it's written in. A choice of one option offers its labels. Each value is still parsed
+    with ``parse_one_of``: the schema guides the model, it doesn't check the call."""
+    forms = "; or ".join(given_form(declaration) for declaration in declarations)
+    schema: dict[str, Any] = {"description": f"{description} Written as {forms}."}
+    numbers = [d for d in declarations if isinstance(d, Number)]
+    if numbers and len(numbers) == len(declarations):
+        schema["type"] = "number"
+    elif numbers:
+        schema["type"] = ["number", "string"]
+    else:
+        schema["type"] = "string"
+    match declarations:
+        case [Choice(several=several, other=other) as choice] if not several and other is None:
+            schema["enum"] = list(choice.labels)
+    return schema

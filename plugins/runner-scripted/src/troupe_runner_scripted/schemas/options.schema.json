@@ -293,7 +293,7 @@
               ],
               "properties": {
                 "name": {
-                  "description": "The tool, as the SDK names it: Read, Write, Edit, Glob, Grep, Delete or Move, or, when the run took the step-tools capability, Steps, and Output when run/start carries outputs. Any other name is the SDK's error result, as for a model.",
+                  "description": "The tool, as the SDK names it: Read, Write, Edit, Glob, Grep, Delete or Move; when the run took the step-tools capability, Steps, and Output when run/start carries outputs; or a pausing tool run/start's pausing offers, such as wait. Any other name is the SDK's error result, as for a model.",
                   "type": "string",
                   "minLength": 1
                 },
@@ -322,6 +322,13 @@
                 "isError": {
                   "description": "Whether the result must be an error. Absent: either is fine.",
                   "type": "boolean"
+                },
+                "resumed": {
+                  "description": "For a call to a pausing tool, which pauses the run: the outputs the result it's carried on with must hold, each as written (the recorded value's value, such as yes for a yes-no). One it doesn't hold ends the run with an error result naming the step and the output. Absent: any result is fine.",
+                  "type": "object",
+                  "minProperties": 1,
+                  "propertyNames": {"pattern": "^[a-z][a-z0-9-]{0,63}$"},
+                  "additionalProperties": {"type": ["string", "number"]}
                 }
               }
             }
@@ -739,6 +746,13 @@
       "if": {"properties": {"status": {"const": "error"}}},
       "then": {"required": ["reason"]},
       "else": {"not": {"required": ["reason"]}},
+      "allOf": [
+        {
+          "if": {"properties": {"status": {"const": "paused"}}, "required": ["status"]},
+          "then": {"required": ["pause"]},
+          "else": {"not": {"required": ["pause"]}}
+        }
+      ],
       "dependentSchemas": {
         "notRetried": {"required": ["reason"], "properties": {"status": {"const": "error"}, "reason": {"$ref": "https://troupe.run/protocol/runner/run-event.schema.json#/$defs/retryReason"}}}
       },
@@ -762,8 +776,12 @@
           "$ref": "https://troupe.run/protocol/runner/run-event.schema.json#/$defs/result/properties/outputs"
         },
         "reason": {
-          "description": "Why the run failed. Present exactly when status is error. Absent: status is ok.",
+          "description": "Why the run failed. Present exactly when status is error. Absent: status is ok or paused.",
           "$ref": "https://troupe.run/protocol/runner/run-event.schema.json#/$defs/failureReason"
+        },
+        "pause": {
+          "description": "The pausing call the run stopped on. Present exactly when status is paused. A tool step that pauses sends its own; an event step sends one only to test how the host handles it.",
+          "$ref": "https://troupe.run/protocol/runner/run-event.schema.json#/$defs/pause"
         },
         "notRetried": {
           "description": "Why the runner didn't retry the failure. Only on an error result whose reason a retry can name. Absent: the result doesn't say.",

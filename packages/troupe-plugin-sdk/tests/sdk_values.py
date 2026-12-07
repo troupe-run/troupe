@@ -154,9 +154,11 @@ def times(draw: st.DrawFn) -> Time:
 
 @st.composite
 def datetimes_declared(draw: st.DrawFn) -> DateTime:
-    kind = draw(st.sampled_from(["none", "instants", "today", "min-today"]))
+    kind = draw(st.sampled_from(["none", "offset", "instants", "today", "min-today"]))
     if kind == "none":
         return DateTime()
+    if kind == "offset":
+        return DateTime(offset="required")
     if kind == "today":
         low, high = sorted(draw(st.lists(st.integers(-30, 30), min_size=2, max_size=2)))
         return DateTime(min=_today_text(low), max=_today_text(high))

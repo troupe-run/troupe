@@ -30,5 +30,14 @@
       "required": true,
       "value": {"type": "yes-no"}
     }
+  },
+  "midStep": {
+    "inputs": {
+      "for": {
+        "description": "How long to wait, such as 90s, 10m, 1h30m or 2d.",
+        "required": true,
+        "value": {"type": "duration"}
+      }
+    }
   }
 }

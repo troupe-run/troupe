@@ -352,6 +352,28 @@ def test_a_value_that_isnt_a_datetime_is_refused_naming_the_form(bad: str) -> No
     assert "YYYY-MM-DDTHH:MM" in _refused(DateTime(), bad).valid
 
 
+# Requirement: A datetime declaration can require an offset
+
+
+def test_a_datetime_with_an_offset_where_one_is_required_is_that_instant() -> None:
+    parsed = _parse(DateTime(offset="required"), "2026-12-08T09:00+11:00")
+    assert parsed == DateTimeValue(datetime(2026, 12, 7, 22, 0, tzinfo=UTC))
+
+
+def test_a_datetime_without_an_offset_where_one_is_required_names_the_same_time_with_one() -> None:
+    refusal = _refused(DateTime(offset="required"), "2026-12-08T09:00")
+    assert refusal.problem == "has no offset"
+    assert "2026-12-08T09:00+11:00" in refusal.valid
+
+
+@pytest.mark.parametrize("bad", ["09:00", "2026-12-08", "soon"])
+def test_a_value_that_isnt_a_datetime_where_an_offset_is_required_names_the_offset_form(
+    bad: str,
+) -> None:
+    refusal = _refused(DateTime(offset="required"), bad)
+    assert refusal.valid.startswith("a datetime with an offset")
+
+
 # Requirement: A local datetime in a clock change is resolved as RFC 5545 does
 
 

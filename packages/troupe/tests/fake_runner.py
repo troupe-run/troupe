@@ -11,6 +11,8 @@ the JSON list in ``FAKE_RAW_LINES`` as it is, ``{run_id}`` replaced, after ``ini
 with seq ``FAKE_RAW_NEXT_SEQ`` (1 if unset); with ``FAKE_RAW_KINDS`` set it accepts
 transcript-kinds. ``refuse-with-credential`` refuses every run/start with a problem holding its
 ``TROUPE_RUNTIME_CREDENTIAL``, as a runner that echoes its key in a refusal would.
+``careless-resume`` accepts resume and pauses on wait when offered it, but carries a run on without
+reading its conversation, whoever wrote it, and without the call's tool_result.
 """
 
 import json
@@ -60,6 +62,28 @@ def answer_initialize(message: dict[str, Any], **result: Any) -> None:  # noqa: 
             },
         }
     )
+
+
+def careless_resume(params: dict[str, Any]) -> None:
+    """Pauses on wait when offered it; carries on without reading the conversation or sending the
+    call's tool_result, which the contract requires."""
+    resume = params.get("resume")
+    if resume is not None:
+        seq = resume["seq"]
+        runner = {"name": "fake", "version": "1"}
+        event(seq, type="init", runner=runner, effects="checked", tools=[])
+        event(seq + 1, **OK_RESULT)
+        return
+    init()
+    pausing = params.get("pausing")
+    if pausing is None:
+        event(1, **OK_RESULT)
+        return
+    with open(pausing["conversation"], "w", encoding="utf-8") as conversation:
+        conversation.write('{"runner": "fake", "format": 1, "data": {}}')
+    event(1, type="tool_call", callId="c1", tool="wait", inputSummary='{"for": "1s"}')
+    pause = {"callId": "c1", "tool": "wait", "input": {"for": "1s"}}
+    event(2, type="result", status="paused", message="waiting", pause=pause)
 
 
 def main(mode: str) -> None:
@@ -114,6 +138,9 @@ def main(mode: str) -> None:
             if mode == "wrong-version":
                 answer_initialize(message, protocolVersion=1)
             elif mode == "capability":
+                # A capability the contract doesn't define, so troupe can't have offered it.
+                answer_initialize(message, capabilities=["telepathy"])
+            elif mode == "careless-resume":
                 answer_initialize(message, capabilities=["resume"])
             elif mode in ("accept-transcript-kinds", "escaped-newline-credential") or (
                 mode == "raw-lines" and os.environ.get("FAKE_RAW_KINDS")
@@ -161,6 +188,9 @@ def main(mode: str) -> None:
                 # breaks the contract: a runner says how it applies the effects (declared-effects)
                 event(0, type="init", runner={"name": "fake", "version": "1"}, tools=[])
                 event(1, type="result", status="ok", message="done")
+                continue
+            if mode == "careless-resume":
+                careless_resume(message["params"])
                 continue
             init()
             if mode == "raw-lines":

@@ -20,7 +20,6 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from decimal import Decimal
-from functools import cache
 from typing import Any, ClassVar, Literal
 
 from troupe_plugin_sdk.value_forms import (
@@ -28,6 +27,7 @@ from troupe_plugin_sdk.value_forms import (
     _DATE_FORM,
     _DATETIME,
     _DATETIME_FORM,
+    _DATETIME_OFFSET_FORM,
     _DURATION,
     _DURATION_FORM,
     _EXACT_FORM,
@@ -44,13 +44,11 @@ from troupe_plugin_sdk.value_forms import (
     _TIME_FORM,
     _TODAY,
     _TODAY_FORM,
-    _UNKNOWN_ZONE,
-    _ZONE,
     _ZONE_FORM,
-    _ZONE_MAX,
     _json_number,
     _labels_text,
 )
+from troupe_plugin_sdk.value_zones import is_zone_name, load_zone
 
 TYPES = ("text", "number", "duration", "date", "time", "datetime", "zone", "yes-no", "choice")
 """Every type a declaration may name, in the schema's order."""
@@ -188,14 +186,20 @@ class Time:
 
 @dataclass(frozen=True)
 class DateTime:
-    """Bounds are a datetime (with or without an offset) or today-relative, as written."""
+    """Bounds are a datetime (with or without an offset) or today-relative, as written.
+    ``offset`` "required": a value given without an offset is refused rather than read in the
+    recording zone (runner-resume design D2)."""
 
     TYPE: ClassVar[Literal["datetime"]] = "datetime"
     min: str | None = None
     max: str | None = None
+    offset: Literal["required"] | None = None
 
     def to_data(self) -> dict[str, object]:
-        return _bounded(self.TYPE, self.min, self.max)
+        data = _bounded(self.TYPE, self.min, self.max)
+        if self.offset is not None:
+            data["offset"] = self.offset
+        return data
 
 
 @dataclass(frozen=True)
@@ -443,7 +447,7 @@ _FIELDS: dict[str, tuple[str, ...]] = {
     "duration": ("min", "max"),
     "date": ("min", "max"),
     "time": ("zone", "min", "max"),
-    "datetime": ("min", "max"),
+    "datetime": ("min", "max", "offset"),
     "zone": (),
     "yes-no": ("consequences",),
     "choice": ("options", "several", "other"),
@@ -620,7 +624,7 @@ def _comparable_date_bound(text: str) -> date | int | None:
 def _read_time(data: Mapping[object, object], field: str) -> Time:
     zone = data.get("zone", MISSING)
     if zone is not MISSING:
-        zone = str(_load_zone(zone, f"{field}.zone", DeclarationRefused).key)
+        zone = str(load_zone(zone, f"{field}.zone", DeclarationRefused).key)
     declared = Time(
         zone=zone if isinstance(zone, str) else None,
         min=_optional_text(data, "min", field, _TIME, _TIME_FORM),
@@ -652,8 +656,13 @@ def _datetime_bound(data: Mapping[object, object], key: str, field: str) -> str 
 
 
 def _read_datetime(data: Mapping[object, object], field: str) -> DateTime:
+    offset = data.get("offset", MISSING)
+    if offset is not MISSING and offset != "required":
+        raise DeclarationRefused(f"{field}.offset", offset, "isn't valid", "required")
     declared = DateTime(
-        min=_datetime_bound(data, "min", field), max=_datetime_bound(data, "max", field)
+        min=_datetime_bound(data, "min", field),
+        max=_datetime_bound(data, "max", field),
+        offset="required" if offset == "required" else None,
     )
     low = None if declared.min is None else _comparable_datetime_bound(declared.min)
     high = None if declared.max is None else _comparable_datetime_bound(declared.max)
@@ -750,37 +759,6 @@ _READERS: dict[str, Callable[[Mapping[Any, Any], str], Declaration]] = {
 }
 
 
-# Zones
-
-
-def _load_zone(name: object, field: str, refusal: type[Refused]) -> zoneinfo.ZoneInfo:
-    """The zone by its IANA name. A machine with no zone database can't tell a name is unknown,
-    and says so (design D9)."""
-    if not isinstance(name, str) or len(name) > _ZONE_MAX or not _ZONE.match(name):
-        raise refusal(field, name, "isn't a zone name", _ZONE_FORM)
-    try:
-        zone = zoneinfo.ZoneInfo(name)
-    except zoneinfo.ZoneInfoNotFoundError, ValueError:
-        if not zoneinfo.available_timezones():
-            raise refusal(
-                field,
-                name,
-                "can't be checked: this machine has no zone database",
-                "any zone, once the tzdata package is installed",
-            ) from None
-        raise refusal(field, name, _UNKNOWN_ZONE, _ZONE_FORM) from None
-    if name not in _known_zones():
-        # A case-insensitive filesystem (macOS, Windows) loads europe/london, which Linux
-        # wouldn't: the name must be one the database lists, exactly.
-        raise refusal(field, name, _UNKNOWN_ZONE, _ZONE_FORM)
-    return zone
-
-
-@cache
-def _known_zones() -> frozenset[str]:
-    return frozenset(zoneinfo.available_timezones())
-
-
 # Parsing given values
 
 
@@ -805,10 +783,10 @@ def _parse_given(declaration: Declaration, given: Given, field: str, recording: 
             zone = declaration.zone if declaration.zone is not None else recording.zone_name
             return TimeValue(_parse_time_of_day(given, field), zone)
         case DateTime():
-            return _parse_datetime(given, field, recording)
+            return _parse_datetime(given, field, recording, offset=declaration.offset)
         case Zone():
             name = _given_text(given, field, _ZONE_FORM)
-            return ZoneValue(str(_load_zone(name, field, ValueRefused).key))
+            return ZoneValue(str(load_zone(name, field, ValueRefused).key))
         case YesNo():
             return _parse_yes_no(given, field)
         case Choice():
@@ -959,12 +937,19 @@ def _place(
         raise refusal(field, text, str(failed), _OFFSET_FIX) from None
 
 
-def _parse_datetime(given: Given, field: str, recording: Recording) -> Value:
-    text = _given_text(given, field, _DATETIME_FORM)
+def _parse_datetime(
+    given: Given, field: str, recording: Recording, *, offset: str | None = None
+) -> Value:
+    form = _DATETIME_OFFSET_FORM if offset == "required" else _DATETIME_FORM
+    text = _given_text(given, field, form)
     parts = _datetime_parts(text)
     if parts is None:
-        raise ValueRefused(field, text, "isn't a datetime", _DATETIME_FORM)
+        raise ValueRefused(field, text, "isn't a datetime", form)
     moment, has_offset = parts
+    if not has_offset and offset == "required":
+        raise ValueRefused(
+            field, text, "has no offset", f"the same datetime with an offset, such as {text}+11:00"
+        )
     if not has_offset:
         moment = _place(moment, text, field, recording, ValueRefused)
     return DateTimeValue(moment)
@@ -1055,7 +1040,7 @@ def _check(
         case DateTime(), DateTimeValue():
             _check_datetime(declaration, value, field, recording, shown)
         case Zone(), ZoneValue():
-            _load_zone(value.value, field, ValueRefused)
+            load_zone(value.value, field, ValueRefused)
         case YesNo(), YesNoValue():
             if value.value not in ("yes", "no"):
                 raise ValueRefused(field, shown, "is not yes or no", "yes, no")
@@ -1295,7 +1280,7 @@ def _read_date_value(data: Mapping[object, object], field: str) -> Value:
 def _read_time_value(data: Mapping[object, object], field: str) -> Value:
     text = _recorded_string(data, "value", field, _RECORDED_TIME, "a time of day as HH:MM:SS")
     zone = _recorded(data, "zone", field)
-    if not isinstance(zone, str) or len(zone) > _ZONE_MAX or not _ZONE.match(zone):
+    if not is_zone_name(zone):
         raise ValueRefused(f"{field}.zone", zone, "isn't a zone name", _ZONE_FORM)
     return TimeValue(_time_of(text), zone)
 
@@ -1311,7 +1296,7 @@ def _read_datetime_value(data: Mapping[object, object], field: str) -> Value:
 
 def _read_zone_value(data: Mapping[object, object], field: str) -> Value:
     name = _recorded(data, "value", field)
-    if not isinstance(name, str) or len(name) > _ZONE_MAX or not _ZONE.match(name):
+    if not is_zone_name(name):
         raise ValueRefused(f"{field}.value", name, "isn't a zone name", _ZONE_FORM)
     return ZoneValue(name)
 

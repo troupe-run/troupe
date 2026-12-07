@@ -50,8 +50,24 @@
           "$ref": "../error.schema.json"
         },
         "result": {
-          "description": "The result event the runner sent. Absent: it sent none, or never started.",
-          "$ref": "../runner/run-event.schema.json#/$defs/result"
+          "description": "The result event the runner sent: never a paused one, which Run.Paused records instead. Absent: it sent none, or never started.",
+          "allOf": [
+            {
+              "$ref": "../runner/run-event.schema.json#/$defs/result"
+            },
+            {
+              "not": {
+                "properties": {
+                  "status": {
+                    "const": "paused"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          ]
         },
         "exitCode": {
           "description": "The runner process's exit code. Present exactly when the runner started (ending isn't never-started).",

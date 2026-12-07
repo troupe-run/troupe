@@ -175,6 +175,19 @@ def _check_runtime_step(value: Any, here: str) -> None:  # noqa: ANN401
             raise _invalid("must be sha256: and 64 lowercase hex digits", f"{here}.credentialHash")
 
 
+def _check_resumed(step: dict[str, Any], where: str) -> None:
+    """A tool step's ``resumed``, when it has one: the outputs, each as written, that the call's
+    result must hold when the run is carried on (runner-resume design D6)."""
+    if "resumed" not in step:
+        return
+    resumed = step["resumed"]
+    if not isinstance(resumed, dict) or not resumed:
+        raise _invalid("must be an object of the outputs the call's result holds", where)
+    for field, inner in resumed.items():
+        if not isinstance(inner, str | int | float) or isinstance(inner, bool):
+            raise _invalid("must be a value as written: a string or a number", f"{where}.{field}")
+
+
 def _step(data: Any, where: str) -> Step:  # noqa: ANN401
     if not isinstance(data, dict) or len(data) != 1:
         raise _invalid("a step is an object with exactly one key, the step's kind", where)
@@ -230,7 +243,7 @@ def _step(data: Any, where: str) -> Step:  # noqa: ANN401
         if value is not True:
             raise _invalid('an echoCredential step is {"echoCredential": true}', here)
     elif kind == "tool":
-        _require_keys(value, here, {"name", "input"}, {"callId", "isError"})
+        _require_keys(value, here, {"name", "input"}, {"callId", "isError", "resumed"})
         if not _str(value["name"], f"{here}.name"):
             raise _invalid("must not be empty", f"{here}.name")
         given = value["input"]
@@ -246,6 +259,7 @@ def _step(data: Any, where: str) -> Step:  # noqa: ANN401
             raise _invalid("must not be empty", f"{here}.callId")
         if "isError" in value and not isinstance(value["isError"], bool):
             raise _invalid("must be true or false", f"{here}.isError")
+        _check_resumed(value, f"{here}.resumed")
     else:
         raise _invalid(f"unknown step {kind!r}", where)
     return Step(kind, value)

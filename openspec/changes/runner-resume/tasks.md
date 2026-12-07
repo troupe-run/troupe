@@ -2,31 +2,31 @@
 
 ## 1. Value types and the tool contract
 
-- [ ] 1.1 `value.schema.json`: `declarationDatetime` gains `offset: {const: "required"}`. In the SDK, `DateTime`
+- [x] 1.1 `value.schema.json`: `declarationDatetime` gains `offset: {const: "required"}`. In the SDK, `DateTime`
   reads `offset` and refuses a datetime given without one, naming the field and `_OFFSET_FIX` (design D2).
   - Tests: value-types' "A datetime declaration can require an offset" scenarios, the schema refusing
     `offset: optional`, and the SDK's declaration-reader test against the schema.
-- [ ] 1.2 `tool/declaration.schema.json` gains `midStep: {inputs}`, allowed only with `pauses: true`. `wait.json` and
+- [x] 1.2 `tool/declaration.schema.json` gains `midStep: {inputs}`, allowed only with `pauses: true`. `wait.json` and
   `wait-until.json` get their `midStep` inputs, and `ask.json` none. The registry exposes `mid_step(name)` (D2).
   - Tests: tools' "A declaration says whether a tool can be called mid-step" scenarios, and the declaration files
     validating against the schema.
 
 ## 2. The runner contract and the SDK
 
-- [ ] 2.1 Protocol schemas: the `resume` capability (`initialize`), `pausing` and `resume` (`run-start`), and the
-  `paused` result with `pause` (`run-event`). Also a `protocol/CHANGELOG.md` entry and the protocol README rows (D4).
+- [x] 2.1 Protocol schemas: the `resume` capability (`initialize`), `pausing` and `resume` (`run-start`), and the
+  `paused` result with `pause` (`run-event`). Also the protocol README rows (D4). The protocol's CHANGELOG comes from the commits, by release-please.
   - Tests: runner-protocol's schema scenarios (a paused result with a reason, an ok result with a pause, an unknown
     capability), in the protocol strictness tests.
-- [ ] 2.2 SDK `runner.py` types for 2.1, with their checks and the schema cross-check (D5).
+- [x] 2.2 SDK `runner.py` types for 2.1, with their checks and the schema cross-check (D5).
   - Tests: plugin-sdk's "The SDK's types carry the resume contract" scenarios, and the types-against-schemas test.
-- [ ] 2.3 SDK `tools.py`: `Tools.for_run_start` with pausing tools, input schemas made from declared inputs, parsing a
+- [x] 2.3 SDK `tools.py`: `Tools.for_run_start` with pausing tools, input schemas made from declared inputs, parsing a
   call with `values.parse`, and `PauseStep`. Also `PendingPause` (one pausing call per turn) and `offered_names()`
   (D5).
   - Tests: runner-tools' "A pausing tool's call is checked before it pauses" and "A pausing call pauses after the rest
     of its turn", and plugin-sdk's "The SDK's tools take the pausing tools from run start".
   - A hypothesis test that an agent's `wait`/`wait-until` input and the same value in a flow step's `with` parse
     alike, apart from `offset: required`.
-- [ ] 2.4 SDK `conversation.py` (envelope, atomic write, read refusing another runner or format) and
+- [x] 2.4 SDK `conversation.py` (envelope, atomic write, read refusing another runner or format) and
   `ResumedNumbering` with the resumed call's `tool_result` (D5).
   - Tests: plugin-sdk's "The SDK writes and reads a runner's conversation file" and "The SDK builds a resumed run's
     first events".
@@ -34,28 +34,28 @@
 
 ## 3. Core's runner host
 
-- [ ] 3.1 `host.py`: offer `resume`; send `pausing` and the state directory when a request has pausing tools; check
+- [x] 3.1 `host.py`: offer `resume`; send `pausing` and the state directory when a request has pausing tools; check
   the answer (`runner.cannot-resume`, before `run/start`); accept the `paused` result with D4's violations; read,
   mask and store the conversation; keep the scratch directory when told to; start a resumed run from `resume.seq`
   with the pending `tool_result`; use the reduced `run_timeout` (D4, D7, D9).
   - Tests: host tests with the scripted runner covering each violation, a runner that drops `resume`, the
     conversation stored masked, the timeout of a resumed part, and the scratch directory kept.
   - `error/runner.schema.json` gains `runner.cannot-resume`.
-- [ ] 3.2 `interim.Runner.resumes`, with a test that runs each installed runner's handshake and holds the table to its
+- [x] 3.2 `interim.Runner.resumes`, with a test that runs each installed runner's handshake and holds the table to its
   answer (D1).
-- [ ] 3.3 `conformance.py`: the resume checks for a runner that accepts `resume`. `contributing/runners.md` says how to
+- [x] 3.3 `conformance.py`: the resume checks for a runner that accepts `resume`. `contributing/runners.md` says how to
   drive them (D13).
   - Verify: the conformance integration test passes for the scripted runner with resume options.
 
 ## 4. Config: the tools list
 
-- [ ] 4.1 `config/actor.schema.json` and `config/flow.schema.json`'s actor step gain `tools`. `mid_step_problems` is
+- [x] 4.1 `config/actor.schema.json` and `config/flow.schema.json`'s actor step gain `tools`. `mid_step_problems` is
   called from the actor and flow checks, and a tool step with `tools` is refused by its shape check. The generated
   config types are updated (D3).
   - Tests: actors' "An actor lists the pausing tools…" and "…is checked when it's set" scenarios, and flows' "An actor
     step can list…" and "Flow steps use every tool…" scenarios, through `troupe config set`.
-- [ ] 4.2 `_What.tools`, a step's list replacing the actor's in `plan_steps`, and the planning check
-  `actor.cannot-pause` (added to `error/config.schema.json`) for perform and `--rehearse` (D3, D12).
+- [x] 4.2 `_What.tools`, a step's list replacing the actor's in `plan_steps`, and the planning check
+  `actor.cannot-pause` (in a new `error/actor.schema.json`) for perform and `--rehearse` (D3, D12).
   - Tests: actors' "An actor offered tools runs on a runner that can resume" scenarios.
 
 ## 5. Recording a mid-step pause

@@ -86,6 +86,10 @@ class Runner:
     """Whether it offers the step tools, Steps and Output: an actor that declares outputs runs
     only on a runner that does, which perform and rehearse check before recording anything
     (agent-step-tools design D9). The handshake decides at run time."""
+    resumes: bool = False
+    """Whether it accepts the ``resume`` capability: it pauses a run on a pausing tool's call and
+    carries it on from its own conversation. ``perform --rehearse`` decides from it, since it
+    starts no runner; the run host still checks the handshake (runner-resume design D1)."""
 
 
 CLAUDE_CODE_ENVIRONMENT: tuple[str, ...] = (
@@ -220,6 +224,7 @@ RUNNERS: dict[str, Runner] = {
         package="troupe_runner_scripted",
         step_tools=True,
         runtime="optional",
+        resumes=True,
     ),
 }
 """Each runner troupe knows, by name."""

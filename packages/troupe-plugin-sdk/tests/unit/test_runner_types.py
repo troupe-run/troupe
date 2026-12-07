@@ -11,6 +11,7 @@ from hypothesis import strategies as st
 
 from runner_schemas import is_valid, validate
 from troupe_plugin_sdk import runner as p
+from troupe_plugin_sdk.values import DateTime
 
 RUN_IDS = st.uuids().map(str)
 RUN = "0f8fad5b-d9cb-469f-a165-70867728950e"
@@ -73,6 +74,61 @@ def _with_reason_when_failed(data: dict[str, Any]) -> st.SearchStrategy[Any]:
     )
 
 
+INPUT_NAMES = st.from_regex(r"\A[a-z][a-z0-9-]{0,10}\Z")
+PAUSING_INPUT = st.fixed_dictionaries(
+    {
+        "description": NAME,
+        "required": st.booleans(),
+        "value": st.sampled_from(
+            [
+                {"type": "duration"},
+                {"type": "datetime", "offset": "required"},
+                {"type": "number", "precision": 0},
+                [{"type": "time"}, {"type": "datetime"}],
+            ]
+        ),
+    }
+)
+PAUSING = st.fixed_dictionaries(
+    {
+        "tools": st.lists(
+            st.fixed_dictionaries(
+                {
+                    "name": st.sampled_from(["wait", "wait-until", "later"]),
+                    "description": NAME,
+                    "inputs": st.dictionaries(INPUT_NAMES, PAUSING_INPUT, max_size=2),
+                }
+            ),
+            min_size=1,
+            max_size=3,
+            unique_by=lambda tool: str(tool["name"]),  # type: ignore[index]
+        ),
+        "conversation": NAME,
+    }
+)
+RESUME = st.fixed_dictionaries(
+    {
+        "conversation": NAME,
+        "call": st.fixed_dictionaries(
+            {"callId": NAME, "tool": st.sampled_from(["wait", "wait-until"])}
+        ),
+        "result": st.fixed_dictionaries({"content": TEXT, "isError": st.booleans()}),
+        "seq": SEQ,
+    }
+)
+PAUSE = st.fixed_dictionaries(
+    {
+        "callId": NAME,
+        "tool": st.sampled_from(["wait", "wait-until"]),
+        "input": st.dictionaries(
+            INPUT_NAMES,
+            TEXT | st.integers(-(10**6), 10**6) | st.floats(-1e6, 1e6, allow_nan=False),
+            max_size=2,
+        ),
+    }
+)
+
+
 # (type, schema reference, strategy for valid JSON data of that type)
 CASES: list[tuple[type[p.Message], str, st.SearchStrategy[Any]]] = [
     (
@@ -119,9 +175,13 @@ CASES: list[tuple[type[p.Message], str, st.SearchStrategy[Any]]] = [
                 ),
                 "scratch": NAME,
                 "onContextFull": st.sampled_from(["fail", "compact"]),
-            }
+            },
+            optional={"pausing": PAUSING, "resume": RESUME},
         ),
     ),
+    (p.Pausing, "run-start.schema.json#/$defs/pausing", PAUSING),
+    (p.Resume, "run-start.schema.json#/$defs/resume", RESUME),
+    (p.PauseCall, "run-event.schema.json#/$defs/pause", PAUSE),
     (
         p.RunStartRuntime,
         "run-start.schema.json#/$defs/runtime",
@@ -265,7 +325,13 @@ CASES: list[tuple[type[p.Message], str, st.SearchStrategy[Any]]] = [
             SEQ,
             required={"status": st.sampled_from(["ok", "error"]), "message": TEXT},
             optional={**RESULT_FIELDS, "estimatedCostUsd": COST},
-        ).flatmap(_with_reason_when_failed),
+        ).flatmap(_with_reason_when_failed)
+        | _event(
+            "result",
+            SEQ,
+            required={"status": st.just("paused"), "message": TEXT, "pause": PAUSE},
+            optional={**RESULT_FIELDS, "costUsd": COST},
+        ),
     ),
     (
         p.OversizedEvent,
@@ -382,6 +448,9 @@ CONTEXT = {
     "message": "m",
 }
 
+_RESULT: dict[str, Any] = {"runId": RUN, "seq": 3, "type": "result", "message": "paused on wait"}
+_PAUSE: dict[str, Any] = {"callId": "c7", "tool": "wait", "input": {"for": "15m"}}
+
 REFUSED: list[tuple[str, type[p.Message], dict[str, Any], str]] = [
     ("unknown field", p.InitEvent, {**INIT, "colour": "red"}, "unknown field"),
     (
@@ -419,7 +488,6 @@ REFUSED: list[tuple[str, type[p.Message], dict[str, Any], str]] = [
     ),
     ("missing field", p.InitEvent, {k: v for k, v in INIT.items() if k != "tools"}, "missing"),
     ("wrong type", p.InitEvent, {**INIT, "tools": "Write"}, "must be an array"),
-    ("init not first", p.InitEvent, {**INIT, "seq": 3}, "seq is always 0"),
     ("bad run id", p.InitEvent, {**INIT, "runId": "has space"}, "doesn't match"),
     ("uppercase uuid", p.InitEvent, {**INIT, "runId": RUN.upper()}, "doesn't match"),
     (
@@ -568,6 +636,98 @@ REFUSED: list[tuple[str, type[p.Message], dict[str, Any], str]] = [
         {"runId": RUN, "record": "x", "kind": "request"},
         "kind",
     ),
+    (
+        "paused result with a reason",
+        p.ResultEvent,
+        {**_RESULT, "status": "paused", "pause": _PAUSE, "reason": "other"},
+        "reason",
+    ),
+    (
+        "paused result that wasn't retried",
+        p.ResultEvent,
+        {**_RESULT, "status": "paused", "pause": _PAUSE, "notRetried": "side-effect"},
+        "notRetried",
+    ),
+    ("paused result without a pause", p.ResultEvent, {**_RESULT, "status": "paused"}, "pause"),
+    (
+        "ok result with a pause",
+        p.ResultEvent,
+        {**_RESULT, "status": "ok", "pause": _PAUSE},
+        "pause",
+    ),
+    (
+        "pause input that isn't as written",
+        p.ResultEvent,
+        {**_RESULT, "status": "paused", "pause": {**_PAUSE, "input": {"for": ["15m"]}}},
+        "input",
+    ),
+    (
+        "pause input that's a yes or no",
+        p.ResultEvent,
+        {**_RESULT, "status": "paused", "pause": {**_PAUSE, "input": {"for": True}}},
+        "input",
+    ),
+    ("pausing with no tools", p.Pausing, {"tools": [], "conversation": "/c"}, "tools"),
+    (
+        "pausing tool with a shaped input",
+        p.Pausing,
+        {
+            "tools": [
+                {
+                    "name": "wait",
+                    "description": "Wait.",
+                    "inputs": {"for": {"description": "x", "required": True, "shape": "a"}},
+                }
+            ],
+            "conversation": "/c",
+        },
+        "shape",
+    ),
+    (
+        "pausing tool whose input's type is malformed",
+        p.Pausing,
+        {
+            "tools": [
+                {
+                    "name": "wait",
+                    "description": "Wait.",
+                    "inputs": {
+                        "for": {"description": "x", "required": True, "value": {"type": "hours"}}
+                    },
+                }
+            ],
+            "conversation": "/c",
+        },
+        r"value\.type",
+    ),
+    (
+        "pausing tool with an input name off the pattern",
+        p.Pausing,
+        {
+            "tools": [
+                {
+                    "name": "wait",
+                    "description": "Wait.",
+                    "inputs": {
+                        "For": {"description": "x", "required": True, "value": {"type": "duration"}}
+                    },
+                }
+            ],
+            "conversation": "/c",
+        },
+        "For",
+    ),
+    (
+        "resume from seq 0",
+        p.Resume,
+        {
+            "conversation": "/c",
+            "call": {"callId": "c7", "tool": "wait"},
+            "result": {"content": "{}", "isError": False},
+            "seq": 0,
+        },
+        "seq",
+    ),
 ]
 
 
@@ -587,6 +747,8 @@ def test_from_data_refuses_what_the_schema_refuses(
         p.InitializeParams: "initialize.schema.json#/properties/params",
         p.InitializeResult: "initialize.schema.json#/$defs/result",
         p.TranscriptRecord: "run-transcript.schema.json#/properties/params",
+        p.Pausing: "run-start.schema.json#/$defs/pausing",
+        p.Resume: "run-start.schema.json#/$defs/resume",
     }[cls]
     assert not is_valid(data, ref)
     with pytest.raises(p.ProtocolError, match=match):
@@ -961,3 +1123,80 @@ def test_unicode_text_keeps_the_order_and_shape_of_what_it_cleans() -> None:
     assert clean == {"b": [1, "x�", {"z": None, "a�": True}], "a": 2.5}
     assert list(clean) == ["b", "a"]
     assert list(clean["b"][2]) == ["z", "a�"]
+
+
+# Requirement: The SDK's types carry the resume contract
+
+
+def test_a_runner_cant_build_a_paused_result_with_a_reason() -> None:
+    pause = p.PauseCall(call_id="c7", tool="wait", input={"for": "15m"})
+    with pytest.raises(p.ProtocolError, match=r"ResultEvent: a paused result has no reason"):
+        p.ResultEvent(
+            run_id=RUN, seq=3, status="paused", message="paused", pause=pause, reason="other"
+        )
+
+
+def test_a_runner_cant_build_an_ok_result_with_a_pause() -> None:
+    pause = p.PauseCall(call_id="c7", tool="wait", input={"for": "15m"})
+    with pytest.raises(p.ProtocolError, match=r"ResultEvent: only a paused result has a pause"):
+        p.ResultEvent(run_id=RUN, seq=3, status="ok", message="done", pause=pause)
+
+
+def test_a_paused_result_round_trips_with_its_pause() -> None:
+    event = p.ResultEvent(
+        run_id=RUN,
+        seq=3,
+        status="paused",
+        message="paused on wait",
+        pause=p.PauseCall(call_id="c7", tool="wait", input={"for": "15m"}),
+    )
+    data = event.to_data()
+    validate(data, "run-event.schema.json#/$defs/result")
+    assert data["pause"] == {"callId": "c7", "tool": "wait", "input": {"for": "15m"}}
+    assert p.parse_event(data) == event
+
+
+def test_resume_is_a_capability_the_contract_defines() -> None:
+    assert p.RESUME_CAPABILITY == "resume"
+    assert p.RESUME_CAPABILITY in p.CAPABILITIES
+    answer = p.InitializeResult(
+        protocol_version=0,
+        runner=p.Named(name="scripted", version="1"),
+        capabilities=[p.TRANSCRIPT_KINDS_CAPABILITY, p.RESUME_CAPABILITY],
+    )
+    validate(answer.to_data(), "initialize.schema.json#/$defs/result")
+
+
+def test_a_pausing_tools_inputs_are_read_as_declared_types() -> None:
+    pausing = p.Pausing.from_data(
+        {
+            "tools": [
+                {
+                    "name": "wait-until",
+                    "description": "Wait until a datetime.",
+                    "inputs": {
+                        "until": {
+                            "description": "When.",
+                            "required": True,
+                            "value": {"type": "datetime", "offset": "required"},
+                        }
+                    },
+                }
+            ],
+            "conversation": "/state/conversation.json",
+        }
+    )
+    (declared,) = pausing.tools[0].inputs["until"].declared()
+    assert declared.TYPE == "datetime"
+    assert isinstance(declared, DateTime)
+    assert declared.offset == "required"
+
+
+def test_pausing_that_offers_one_tool_twice_is_refused_naming_it() -> None:
+    tool = {
+        "name": "wait",
+        "description": "Wait.",
+        "inputs": {"for": {"description": "x", "required": True, "value": {"type": "duration"}}},
+    }
+    with pytest.raises(p.ProtocolError, match=r"Pausing\.tools: offers wait more than once"):
+        p.Pausing.from_data({"tools": [tool, tool], "conversation": "/c"})

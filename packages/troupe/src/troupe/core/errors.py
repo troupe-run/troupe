@@ -31,6 +31,7 @@ CODES: dict[str, ExitCode] = {
     "runner.start-failed": ExitCode.FAILURE,
     "runner.incompatible": ExitCode.FAILURE,
     "runner.start-timeout": ExitCode.FAILURE,
+    "runner.cannot-resume": ExitCode.FAILURE,
     "runner.protocol": ExitCode.FAILURE,
     "runner.crashed": ExitCode.FAILURE,
     "run.error-result": ExitCode.FAILURE,
@@ -177,6 +178,7 @@ CODES: dict[str, ExitCode] = {
     "config.no-round-trip": ExitCode.FAILURE,
     "config.round-trip-kept": ExitCode.FAILURE,
     "config.unknown-actor": ExitCode.FAILURE,
+    "actor.cannot-pause": ExitCode.FAILURE,
     # Renaming an actor, runtime or flow (config-mv design D5, D6).
     "config.move-not-entity": ExitCode.FAILURE,
     "config.move-built-in": ExitCode.FAILURE,

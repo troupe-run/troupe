@@ -82,6 +82,11 @@
           "title": "Approvers",
           "description": "Who may let this step's work through, by the same rules as an actor's approvers. Absent: the actor's approvers, else troupe, then director.",
           "$ref": "actor.schema.json#/properties/approvers"
+        },
+        "tools": {
+          "title": "Tools",
+          "description": "The tools this step's run is offered to call mid-step, by the same rules as an actor's tools. Present: exactly these, whatever the actor lists, so [] offers none. Absent: the actor's tools.",
+          "$ref": "actor.schema.json#/properties/tools"
         }
       }
     },

@@ -35,5 +35,14 @@
       "required": true,
       "value": {"type": "yes-no"}
     }
+  },
+  "midStep": {
+    "inputs": {
+      "until": {
+        "description": "When to carry on: a timestamp with an offset, such as 2026-12-12T09:00+11:00. A timestamp already past carries on straight away.",
+        "required": true,
+        "value": {"type": "datetime", "offset": "required"}
+      }
+    }
   }
 }

@@ -34,6 +34,33 @@
     "outputs": {
       "description": "What the tool's run records as its output when it ends, by output name. Empty: it records none.",
       "$ref": "#/$defs/fields"
+    },
+    "midStep": {
+      "description": "Present when an agent can call the tool in the middle of its own step, offered by its actor's tools list: the inputs the agent gives, by input name. Its result is the tool's outputs. Only a tool that pauses has it. Absent: the tool can't be called mid-step.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inputs"
+      ],
+      "properties": {
+        "inputs": {
+          "$ref": "#/$defs/fields"
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "pauses": {
+        "const": false
+      }
+    }
+  },
+  "then": {
+    "not": {
+      "required": [
+        "midStep"
+      ]
     }
   },
   "$defs": {

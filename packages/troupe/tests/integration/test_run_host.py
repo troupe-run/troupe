@@ -146,6 +146,9 @@ before its id is read."""
         ([{"event": INIT}, {"event": {**OK, "seq": 3}}, {"hang": True}], "should have been 1"),
         ([{"event": INIT}, {"event": {**OK, "seq": 0}}, {"hang": True}], "should have been 1"),
         ([{"event": {**OK, "seq": 0}}, {"hang": True}], "not 'init'"),
+        # A run's init is its first event, at seq 0, and comes once (runner-resume D4).
+        ([{"event": {**INIT, "seq": 3}}, {"hang": True}], "should have been 0"),
+        ([{"event": INIT}, {"event": INIT}, {"hang": True}], "an init at seq 1"),
         ([{"event": {**CONTEXT, "seq": 0}}, {"hang": True}], "not 'init'"),
         (
             [
@@ -226,6 +229,8 @@ before its id is read."""
         "seq gap",
         "seq repeat",
         "before init",
+        "init not at 0",
+        "init twice",
         "context before init",
         "context kind of its own",
         "unknown method",
@@ -362,7 +367,10 @@ def test_a_message_over_the_maximum_size_is_a_violation_naming_the_limit(tmp_pat
     ("mode", "expected"),
     [
         ("wrong-version", "protocol version 1"),
-        ("capability", "must be one of 'transcript-kinds', 'step-tools', not 'resume'"),
+        (
+            "capability",
+            "must be one of 'transcript-kinds', 'step-tools', 'resume', not 'telepathy'",
+        ),
         ("wrong-run-id", "not this run"),
         ("unsent-id", "never sent"),
     ],
@@ -389,7 +397,7 @@ def test_a_runner_that_never_answers_the_handshake_could_not_start(tmp_path: Pat
 def test_a_compatible_runner_is_offered_version_1_and_answers_it(tmp_path: Path) -> None:
     ran = _run(tmp_path, {"steps": [{"event": INIT}, {"event": OK}]})
     assert ran.sent[0]["params"]["protocolVersions"] == [0]
-    assert ran.sent[0]["params"]["capabilities"] == ["transcript-kinds", "step-tools"]
+    assert ran.sent[0]["params"]["capabilities"] == ["transcript-kinds", "step-tools", "resume"]
     assert ran.received[0]["result"]["protocolVersion"] == 0
 
 
@@ -1015,8 +1023,8 @@ def test_troupe_offers_transcript_kinds_and_a_runner_that_accepts_it_uses_kinds(
     tmp_path: Path,
 ) -> None:
     ran = _run(tmp_path, {"steps": [{"event": INIT}, {"event": OK}]}, argv=KINDS)
-    assert ran.sent[0]["params"]["capabilities"] == ["transcript-kinds", "step-tools"]
-    assert ran.received[0]["result"]["capabilities"] == ["transcript-kinds", "step-tools"]
+    assert ran.sent[0]["params"]["capabilities"] == ["transcript-kinds", "step-tools", "resume"]
+    assert "transcript-kinds" in ran.received[0]["result"]["capabilities"]
     assert ran.outcome.transcript_format is TranscriptFormat.KINDS
 
 

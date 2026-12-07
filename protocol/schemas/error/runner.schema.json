@@ -56,6 +56,30 @@
         {
           "properties": {
             "code": {
+              "const": "runner.cannot-resume"
+            },
+            "details": {
+              "description": "The runner, by its name in the handshake, that didn't accept resume.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "runner"
+              ],
+              "properties": {
+                "runner": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
               "const": "runner.start-timeout"
             },
             "details": {

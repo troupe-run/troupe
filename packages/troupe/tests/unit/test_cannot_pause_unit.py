@@ -1,0 +1,57 @@
+"""actor.cannot-pause, as planning raises it: valid against the error schema, with its details
+(runner-resume design D3, D12). Its command-line scenarios are in
+integration/test_actor_cannot_pause.py."""
+
+import pytest
+
+from protocol_schemas import check_error
+from troupe.core.client import messages as m
+from troupe.core.errors import TroupeError
+from troupe.core.runs import plan
+
+
+def _what(runner: str, tools: tuple[str, ...]) -> plan._What:
+    return plan._What(
+        actor="reviewer",
+        runner=runner,
+        options={},
+        effect_check=m.NoEffectCheck(),
+        character=None,
+        config=(),
+        workspace="worktree",
+        tools=tools,
+    )
+
+
+@pytest.mark.parametrize(
+    ("step", "details"),
+    [
+        (None, {"actor": "reviewer", "runner": "claude-code", "tools": ["wait", "wait-until"]}),
+        (
+            2,
+            {
+                "actor": "reviewer",
+                "runner": "claude-code",
+                "tools": ["wait", "wait-until"],
+                "step": 2,
+            },
+        ),
+    ],
+)
+def test_an_actor_offered_tools_on_a_runner_that_cant_resume_is_refused_with_its_details(
+    step: int | None, details: dict[str, object]
+) -> None:
+    with pytest.raises(TroupeError) as caught:
+        plan._refuse_cannot_pause(_what("claude-code", ("wait", "wait-until")), step, "review")
+    check_error(caught.value.to_data())
+    assert caught.value.code == "actor.cannot-pause"
+    assert caught.value.details == details
+
+
+@pytest.mark.parametrize(
+    ("runner", "tools"),
+    [("claude-code", ()), ("scripted", ("wait",)), ("no-such-runner", ("wait",))],
+    ids=["offered nothing", "a runner that can resume", "a runner refused elsewhere"],
+)
+def test_an_actor_that_can_run_as_planned_isnt_refused(runner: str, tools: tuple[str, ...]) -> None:
+    plan._refuse_cannot_pause(_what(runner, tools))
