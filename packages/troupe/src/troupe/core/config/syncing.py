@@ -292,7 +292,8 @@ class _Run:
             [
                 *swept.notices,
                 *_edit_notices(swept.edits, sweep_change),
-                *_resolved_notices(state.merged, swept, rehearse=False),
+                # rehearse=None would read the same: it's only ever a truth value (#671).
+                *_resolved_notices(state.merged, swept, rehearse=False),  # pragma: no mutate
                 *trips,
                 *self.after,
             ],
@@ -314,7 +315,8 @@ class _Run:
             notices=[
                 *swept.notices,
                 *_edit_notices(swept.edits, sweep_change),
-                *_resolved_notices(merged, swept, rehearse=False),
+                # rehearse=None would read the same: it's only ever a truth value (#671).
+                *_resolved_notices(merged, swept, rehearse=False),  # pragma: no mutate
                 *trips,
             ],
         )

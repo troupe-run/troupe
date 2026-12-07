@@ -257,7 +257,8 @@ def _work(
         if data is not None:
             vouched[path] = vouched.get(path, frozenset()) | {file_hash(data)}
     moved = moved_files([*swept.entries, *entries])
-    before_files = targets(after_edits, swept.seen, readable, moved_files(swept.entries))
+    # No moves here: a hand move's old files are gone, so none is written back from (#671).
+    before_files = targets(after_edits, swept.seen, readable)
     files = targets(after, swept.seen, readable, moved)
     changed = {p for p in before_files.keys() | files.keys() if before_files.get(p) != files.get(p)}
     # With no entries of its own, ``after`` is ``after_edits`` and nothing differs.

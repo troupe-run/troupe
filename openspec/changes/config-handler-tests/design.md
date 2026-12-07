@@ -45,6 +45,12 @@ The guards for a state the handler never reaches through the real decider (a `st
 files plan, `_write` with none) are tested on `_Run` directly, as the method's own contract: removing them would
 leave each method depending on the order `Handler` calls them in.
 
+`_notice`, the notice an `after` effect's failure becomes, wasn't on #671's list (its lines predate #669), but the
+first local run showed 27 of its mutants surviving for the same reason: only integration tests make a file change after
+the record. It's the handler too, so it's tested here, on `_Run`: a file changing (its own problem and fix), another
+failure that names a file, and the problem losing only its full stop. One mutant can't be caught: `file` taken from the
+details even when it isn't a string, since every error that has a `file` detail gives a string.
+
 ### D2. `refuse`'s merged fix and `still` are tested in projection's own tests
 
 The merged-file refusal test asserted only that its fix contains "Run troupe sync". It now asserts the whole fix, and
