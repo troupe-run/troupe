@@ -177,11 +177,10 @@ merge, answer and resolve nits rather than pushing again.
 
 ## The local machine
 
-- **Load.** Many sessions share the owner's machine. Never start busy loops by hand to load it. Use
-  `scripts/flake_hunt.py --load N` with N of 2 to 4, one hunt at a time, only when the 1-minute load is under about
-  40 (see [hunting flaky tests](flake-hunt.md)). Ask before any run that saturates the CPU. Verify a timing fix by a
-  mutation check (the bound fails against a broken implementation) and CI reruns on the affected platform: local
-  stress under load measures the machine (#81).
+- **Load.** Many sessions share the owner's machine. Load it only with the flake hunt, within its [limits on a shared
+  machine](flake-hunt.md#on-a-shared-machine). Ask before any run that saturates the CPU. Verify a timing fix by a
+  mutation check (the bound fails against a broken implementation) and CI reruns on the affected platform: local stress
+  under load measures the machine (#81).
 - **A stray `pyproject.toml` in `$TMPDIR`** makes every `uv run` in a sample repository under pytest's temporary
   directories resolve that project. Look there first when tests fail locally but not on CI, and check `lsof` before
   deleting it.
