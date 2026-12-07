@@ -56,8 +56,9 @@ Capability = Literal["transcript-kinds", "step-tools"]
 TRANSCRIPT_KINDS_CAPABILITY: Capability = "transcript-kinds"
 """Every transcript record of the run says what kind it is, and troupe stores each with its kind."""
 STEP_TOOLS_CAPABILITY: Capability = "step-tools"
-"""The runner offers its agent troupe's step tools, Steps on every run and Output when run/start
-carries outputs, and its result carries the outputs set (spec: step-tools)."""
+"""The runner offers its agent troupe's step tools, and ``Tools`` offers them only when the runner
+took this capability: Steps on every run, and Output when run/start carries outputs. Its result
+carries the outputs set (spec: step-tools)."""
 CAPABILITIES: tuple[Capability, ...] = (TRANSCRIPT_KINDS_CAPABILITY, STEP_TOOLS_CAPABILITY)
 """Every capability the contract defines; a name not listed here is refused."""
 TranscriptKind = Literal["sent", "received", "note"]
