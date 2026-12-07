@@ -1,0 +1,214 @@
+## MODIFIED Requirements
+
+### Requirement: A pause is recorded with its cue
+A tool that pauses, as a step or called by an agent mid-step, SHALL record a pause on its run, with its cue, which is
+one of two kinds:
+- a time: the absolute instant it's due, with the offset of the machine that recorded it, so it holds on any machine
+  that reads it;
+- an answer: the question as asked (spec: questions).
+
+The run SHALL have no end while it's paused.
+
+#### Scenario: A wait recorded
+- **WHEN** a flow's step 2 is `wait` for 10m, and it starts at 14:22 in Sydney
+- **THEN** step 2's run records a pause whose cue is a time due at `2026-12-05T14:32:00+11:00`, and no end
+
+#### Scenario: A wait-until recorded
+- **WHEN** a flow's step 2 is `wait-until` `09:00`, and it starts at 10:00 on 6 December in Sydney
+- **THEN** step 2's run records a pause whose cue is a time due at `2026-12-07T09:00:00+11:00`, and no end
+
+#### Scenario: Resumed on a machine in another zone
+- **WHEN** that pause is resumed on a machine in Europe/London at 22:00 on 6 December, London time
+- **THEN** it's due, since `2026-12-07T09:00:00+11:00` is 22:00 on 6 December in London, and the flow carries on
+
+#### Scenario: A question recorded
+- **WHEN** a flow's step 1 is `ask` with the headline "Ship it?"
+- **THEN** step 1's run records a pause whose cue is an answer holding that question, and no end
+
+#### Scenario: A mid-step wait recorded
+- **WHEN** tester, offered `wait`, calls `wait` with `{"for": "15m"}` at 14:32 in Sydney
+- **THEN** tester's own run records a pause whose cue is a time due at `2026-12-07T14:47:00+11:00`, and no end
+
+### Requirement: Perform exits 4 at a pause
+Once a pause is recorded, `perform` SHALL stop straight away, without running the next step, and exit 4 (`WAITING`).
+It SHALL write `troupe: step <k>/<n> <tool>: waiting until <time>` to standard error for a tool step, and `troupe:
+step <k>/<n> <actor> called <tool>: waiting until <time>` for a mid-step pause, and on standard output that the
+performance waits and the command that carries it on.
+
+#### Scenario: Performing a flow that waits
+- **WHEN** a person performs the flow writer, wait 10m, reviewer, and writer succeeds
+- **THEN** writer's work goes on, step 2 records its pause, reviewer doesn't start, perform says to run `troupe resume
+  <performance>` and exits 4, and the performance has no end
+
+#### Scenario: Performing an actor that waits mid-step
+- **WHEN** a person performs tester, which calls `wait` for 15m halfway through
+- **THEN** perform writes `troupe: step 1/1 tester called wait: waiting until 14:47`, says to run `troupe resume
+  <performance>`, and exits 4, and tester's run has no end and reaches no gate
+
+### Requirement: A paused run records its pause and its resume
+A tool's run SHALL record at most one pause and an actor's run any number, one at a time, before its end. A pause on
+a time SHALL end with a resume, and on an answer with an answer (spec: questions), once, before the next pause or the
+end, never both. A paused run SHALL end only after its last pause's resume or answer, or `cancelled` on discard. Any
+other order SHALL be refused as out of sequence.
+
+#### Scenario: A resume with no pause
+- **WHEN** troupe would record a resume on a run that never paused
+- **THEN** it is refused with `run.out-of-sequence`, and nothing is recorded
+
+#### Scenario: A resume of a question
+- **WHEN** troupe would record a resume on a run paused on an answer cue
+- **THEN** it is refused with `run.out-of-sequence`, and nothing is recorded
+
+#### Scenario: Ending a run still paused
+- **WHEN** troupe would record a `succeeded` end of a tool's run that paused and wasn't resumed
+- **THEN** it is refused with `run.out-of-sequence`, and nothing is recorded
+
+#### Scenario: Cancelling a paused run
+- **WHEN** a paused performance is discarded
+- **THEN** its paused run's end is recorded `cancelled`, with no resume
+
+#### Scenario: An agent that waits twice
+- **WHEN** tester calls `wait`, is resumed, and later calls `wait` again
+- **THEN** its run records a pause, a resume, then a second pause, and is still open
+
+#### Scenario: A second pause before the first is resumed
+- **WHEN** troupe would record a pause on an actor's run whose last pause has no resume
+- **THEN** it is refused with `run.out-of-sequence`, and nothing is recorded
+
+### Requirement: Status shows what a waiting performance waits for
+A paused performance's state SHALL be `waiting`, and its summary SHALL carry its cue: the step, the tool, the actor
+when an agent paused mid-step, and the instant it's due. The CLI SHALL show it as `step <k>/<n> <tool>: waiting until
+<time>` for a tool step, and `step <k>/<n> <actor> called <tool>: waiting until <time>` for a mid-step pause, before
+it's due, and `due since <time>` once it is: the time of day alone when it's today in the reader's zone, else with its
+date.
+
+#### Scenario: A wait shown before it's due
+- **WHEN** a person runs `troupe status` at 14:25 while a flow waits at step 2 of 3 until 14:32 today
+- **THEN** the performance's line says `step 2/3 wait: waiting until 14:32`
+
+#### Scenario: A wait shown once it's due
+- **WHEN** a person runs `troupe status` at 14:40 for the same performance
+- **THEN** its line says `step 2/3 wait: due since 14:32`
+
+#### Scenario: A wait-until shown before tomorrow's time
+- **WHEN** a person runs `troupe status` at 10:00 on 6 December while a flow waits at step 2 of 3 on `wait-until`
+  until 09:00 on 7 December
+- **THEN** the performance's line says `step 2/3 wait-until: waiting until 2026-12-07 09:00`
+
+#### Scenario: Status as JSON
+- **WHEN** a person runs `troupe status --json` while a flow waits at step 2
+- **THEN** the performance's state is `waiting`, and its cue names step 2, `wait` and the instant it's due
+
+#### Scenario: A mid-step wait shown
+- **WHEN** a person runs `troupe status` at 14:35 while tester, step 1 of 2, waits mid-step until 14:47 today
+- **THEN** the performance's line says `step 1/2 tester called wait: waiting until 14:47`, and its JSON cue names
+  step 1, `tester`, `wait` and the instant
+
+### Requirement: Logs show the pause and the resume
+A run's log SHALL show each pause, with its cue, and its resume, with who resumed it and, when it was early, that it
+was cut short and why, in the order they were recorded among the run's events.
+
+#### Scenario: Logs of a wait cut short
+- **WHEN** a person runs `troupe logs` on a wait run resumed with `--now --reason "the build is green"`
+- **THEN** it shows the pause until its due time, then the early resume by that person with that reason, then the end
+
+#### Scenario: Logs of a mid-step wait
+- **WHEN** a person runs `troupe logs` on tester's run, which called `wait`, was resumed, and finished
+- **THEN** it shows tester's events up to the `wait` call, the pause until its due time, the resume, the call's
+  result, tester's later events and the end
+
+## ADDED Requirements
+
+### Requirement: An agent's pausing call pauses its own run
+When an agent's runner pauses on a pausing tool's call, troupe SHALL record a pause on the agent's own run, by the
+agent, holding the cue, the call (its id, the tool and the input), the conversation's reference, and what the part of
+the run before it used: its transcript, standard error, result, active time, audit and shared-state findings.
+
+#### Scenario: What tester's pause holds
+- **WHEN** tester calls `wait` as call `c7` and its runner pauses
+- **THEN** its run's pause names `c7`, `wait` and `{"for": "15m"}`, the conversation's `sha256:` reference, and the
+  paused part's transcript, standard error and result
+
+#### Scenario: A malformed call doesn't pause
+- **WHEN** tester calls `wait-until` with `{"until": "09:00"}`
+- **THEN** the call's result is an error naming the form, tester goes on, and nothing is paused
+
+### Requirement: Resume carries an agent's run on as the same run
+Resuming a performance paused mid-step SHALL record the resume, then start the actor's runner again for the same run,
+with config as it was at the performance's start, the conversation, and the call's result: the tool's outputs. The
+run's events SHALL carry on its numbering. When the run ends, its gate and the flow's later steps SHALL follow as if it
+had never paused.
+
+#### Scenario: tester carries on
+- **WHEN** a person runs `troupe resume <performance>` once tester's 15-minute wait is due
+- **THEN** the resume is recorded by that person, tester's runner gets its conversation and the wait's output as the
+  call's result, tester carries on, and its run ends with its own outcome
+
+#### Scenario: Cut short
+- **WHEN** a person runs `troupe resume <performance> --now --reason "build is green"` five minutes into tester's wait
+- **THEN** the resume is recorded as early, with that reason, and the call's result says `early` `yes`
+
+#### Scenario: The gate after the run
+- **WHEN** tester's resumed run ends having changed `src/a.txt`, and tester's approvers are `[director]`
+- **THEN** the run waits at its gate for director, with every change tester made before and after the pause
+
+### Requirement: Time paused doesn't count against a run's timeout
+A run carried on after a pause SHALL have, as its time limit, the run's timeout less the active time its earlier parts
+used.
+
+#### Scenario: A resumed run near its limit
+- **WHEN** the run timeout is 60 minutes, tester ran 50 minutes, waited two days, and was resumed
+- **THEN** its resumed part is stopped with `timed-out` after 10 more minutes
+
+### Requirement: A waiting run keeps its workspace and scratch directory
+While an actor's run waits mid-step, its worktree and its scratch directory SHALL be kept, and the resumed run SHALL
+work in the same paths. A scratch directory removed while it waited SHALL be made again, empty, with a notice saying
+its files were lost.
+
+#### Scenario: Notes in scratch
+- **WHEN** tester writes `notes.md` in its scratch directory, waits and is resumed
+- **THEN** the resumed run's scratch directory is the same path, and `notes.md` is still there
+
+#### Scenario: Scratch removed while it waited
+- **WHEN** the machine restarted while tester waited, and its scratch directory is gone
+- **THEN** resume makes it again, empty, and the run's log has a notice saying its scratch files were lost
+
+### Requirement: A resumed run's changes and audit cover the whole run
+An actor's run that paused SHALL, when it ends, record its changes against the workspace it started from, and its
+audit and shared-state findings SHALL include every part of the run. Changes made in the theatre's shared state while
+it waited SHALL NOT be blamed on the run.
+
+#### Scenario: Changes either side of a pause
+- **WHEN** tester changes `src/a.txt`, waits, is resumed and changes `src/b.txt`
+- **THEN** its run's changes hold both files
+
+#### Scenario: A branch made while it waited
+- **WHEN** a person makes a branch in the theatre while tester waits
+- **THEN** tester's run's shared-state findings don't name it
+
+### Requirement: Resume refuses what it can't carry on
+Resuming an actor's run SHALL be refused, recording nothing, with `run.cannot-carry-on` naming what's missing and that
+`troupe discard <performance>` ends it, when its conversation isn't in the artifact store, its worktree is gone, or the
+VCS no longer has the tree it started from.
+
+#### Scenario: The conversation is gone
+- **WHEN** a person clears the artifact store while tester waits, then runs `troupe resume <performance>`
+- **THEN** it is refused with `run.cannot-carry-on`, naming the conversation's reference and `troupe discard`, and
+  tester still waits
+
+### Requirement: A mid-step pause already due carries on in the same command
+When the cue of a mid-step pause is already due as it's recorded, troupe SHALL record its resume, as on time and by
+troupe, and carry the run on in the same command, without exiting 4.
+
+#### Scenario: A zero wait
+- **WHEN** tester calls `wait` with `{"for": "0s"}`
+- **THEN** its run records the pause and the resume, tester carries on with the wait's output, and perform goes on
+
+### Requirement: Discarding a run waiting mid-step removes its work
+Discarding a performance whose actor's run waits mid-step SHALL end that run `cancelled`, discard the work so far,
+including that run's worktree, remove its scratch directory, and end the performance `rejected`.
+
+#### Scenario: Discarding a waiting tester
+- **WHEN** tester changed `src/a.txt` and waits mid-step, and a person runs `troupe discard <performance>`
+- **THEN** tester's run ends `cancelled`, its worktree and scratch directory are removed, the performance ends
+  `rejected`, and the theatre's files are unchanged
