@@ -107,7 +107,8 @@ SHALL show the work so far.
   `troupe reject <performance>`
 
 #### Scenario: Resuming a flow that asks
-- **WHEN** a flow asks a question at step 1, and a person runs `troupe resume <performance>`
+- **WHEN** a flow asks a question at step 1, with no limit or before its deadline, and a person runs
+  `troupe resume <performance>`
 - **THEN** it is refused with `performance.asking`, whose fix names `troupe question <performance>` and
   `troupe answer <performance>`
 
