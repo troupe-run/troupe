@@ -39,7 +39,7 @@
 - [x] 5.1 With the orchestrator's slot, a local mutation run of `syncing`, then `projection` and `deciding`, limited
   to the functions #671 lists: none of #671's survivors survives. Verify: the run's survivors, filtered to those
   names' lines, are empty, and the result is recorded on the PR.
-- [ ] 5.2 With the slot, `uv run scripts/check.py` passes.
+- [x] 5.2 With the slot, `uv run scripts/check.py` passes.
 
 ## Workflow follow-up
 
