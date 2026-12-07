@@ -47,6 +47,9 @@
 
   Shared output and end helpers with `_answer`. The notice code and its fix go in the catalogue.
   Tests: decider-level tests of each branch at `until - 1s`, `until` and later, with the emits' lineage roles.
+  After the review of #709 (owner, 2026-12-08): a recommendation that no longer fits after the deadline fails the
+  step instead, and `Resume` asks for the zone only for that check. Tests: the stale date, one that still fits, and
+  no zone asked for a fail or a refusal; in process, through resume.
 - [x] 3.2 The aggregate's guard (D8): a `failed` end of an unanswered answer-paused run is allowed only after a
   `question.timed-out` notice, and `answer` after that notice is refused.
   - Tests: the pauses and questions out-of-sequence scenarios, "Failing a wait" and "Failing a question that timed
