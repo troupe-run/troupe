@@ -92,8 +92,8 @@ Input schema: `{step?: string}`, closed.
 
 ### D4. `Output` checks with the SDK's parser
 
-Input schema: `{name: string, value: string | number | array of strings}`, closed. `Field` gains a `json` type
-for `value`, whose schema is that union.
+Input schema: `{name: string, value: string | number | array of strings}`, closed. `Field` gains a `value` type
+for the `value` field, whose schema is that union.
 
 - `name` not declared: error naming it and the declared names.
 - A string is parsed with `values.parse` as written text; a JSON number only for a `number` (as its decimal text); a
