@@ -34,7 +34,7 @@ event store ([contributing/event-store.md](event-store.md)). The runner contract
 
 ### Run events
 
-A run is its own stream, keyed by its run id. A tool's run (a flow's `wait` step, say) starts naming its tool and inputs instead of an actor, runner, stage and workspace, has no runner events, and ends with its tool's output; or `failed` with a notice and no output when the tool can't do what its step asks (an `ask` whose recommendation no longer fits); or `could-not-start` with an error and no output when a [reference](../docs/stagecraft/build-a-flow.md#inputs-and-references) resolved to a value its tool input refuses. Its events, in order:
+A run is its own stream, keyed by its run id. A tool's run (a flow's `wait` step, say) starts naming its tool and inputs instead of an actor, runner, stage and workspace, has no runner events, and ends with its tool's output; or `failed` with a notice and no output when the tool can't do what its step asks (an `ask` whose recommendation no longer fits), or when `troupe resume` finds an `ask`'s question past its deadline and its limit fails the step (a `question.timed-out` notice, and no answer); or `could-not-start` with an error and no output when a [reference](../docs/stagecraft/build-a-flow.md#inputs-and-references) resolved to a value its tool input refuses. Its events, in order:
 
 | Event | When | Actor and via |
 |---|---|---|
@@ -51,7 +51,7 @@ A run is its own stream, keyed by its run id. A tool's run (a flow's `wait` step
 | `Run.ChangesApproved` | When a flow's step before its last is let through its gate, so its work goes on to the next step: by troupe, in the end's batch, or by a person's approve. It holds the role, and its lineage carries the approval. Marked `atEnd`, it's the flow's last actor step, with tool steps after it, approved to be kept when the flow ends: then its landing (a pass and cue, an acceptance or a rejection) or a whole discard still follows | troupe, or you, through `cli`, with no `stage` |
 | `Run.Paused` | When a tool's run pauses on its cue, such as `wait`'s due instant, with the recording machine's offset. At most one, before the end. `perform` stops here | troupe (`system`), through `cli` |
 | `Run.Resumed` | When a person carries a paused run on with `troupe resume`, in the same batch as the run's end. It holds whether it was cut short (`--now`), and its lineage carries the reason | You, through `cli` |
-| `Run.Answered` | When a person answers the question an `ask` step's run paused on, with `troupe answer`, in the same batch as the run's end. It holds the typed answer, the role it was answered in and whether it was the recommendation, and its lineage carries the reason | You, through `cli` |
+| `Run.Answered` | When a person answers the question an `ask` step's run paused on, with `troupe answer`, or troupe takes its recommendation when `troupe resume` finds the question past its deadline, in the same batch as the run's end. It holds the typed answer, the role it was answered in and whether it was the recommendation, and its lineage carries the reason (troupe's: `no answer by …; took the recommendation`) | You, or troupe (`system`) on resume, through `cli` |
 
 All of a run's events share one change id, and every one names the run's performance in its lineage. `seq` is the
 runner's numbering, kept in the payload; it isn't the stream's version, which counts `Run.Started` too. Recording a
