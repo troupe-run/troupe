@@ -43,6 +43,11 @@
   - Tests: config-files' "The theatre's settings are projected to their own file" and "Files in config directories
     are known kinds" scenarios.
 
+- [x] 3.4 Beside step-references (merged first): an `ask` step's `with` is never read as references, a
+  reference to its shaped `answer` is refused, every step kind may carry an `id`, and `step.json` reads back shaped
+  values as `declaration.schema.json`'s `recorded`. Unit tests in `test_config_step_references.py` and
+  `test_tool_briefs.py`.
+
 ## 4. Recording a question and an answer
 
 - [x] 4.1 `cues.py`'s `AnswerCue`, and `run-paused`'s `answer` branch (D5).

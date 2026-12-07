@@ -77,6 +77,20 @@ detail, or a recommendation that isn't a valid answer of the question's type.
 - **WHEN** a person sets a flow whose `ask` step's answer is a number with `max: 10`, and its recommendation is 12
 - **THEN** it is refused, naming `with.recommendation.answer` and the range, without 12
 
+### Requirement: An ask step's question holds no references, and its answer is never referenced
+An `ask` step's `with` SHALL be read as its question only, never as step-references' references. A later tool step's
+reference to an `ask` step's `answer` output SHALL be refused when the flow is set, merged or swept: the answer is JSON
+of a shape, not a typed value, and a reference takes a typed value. Its text outputs, such as `reason`, MAY be named.
+
+#### Scenario: An ask step beside a flow's inputs
+- **WHEN** a person sets a flow with an input `delay`, an `ask` step whose answer is `{type: yes-no}`, and a `wait`
+  whose `for` is `{input: delay}`
+- **THEN** config holds the flow, and doesn't read the ask's `answer` as a reference
+
+#### Scenario: A reference to an ask's answer
+- **WHEN** a person sets a flow whose `wait` step's `for` is `{step: ship, output: answer}`, naming an `ask` step
+- **THEN** it is refused, naming the step, `with.for` and that the answer is JSON of a shape, not a typed value
+
 ### Requirement: Asking pauses the performance on its question
 When an `ask` step starts, its run SHALL record a pause whose cue is an answer, holding the question as asked: its
 headline, synopsis and detail, with each troupe reference resolved to the asking performance; its answer type; its
