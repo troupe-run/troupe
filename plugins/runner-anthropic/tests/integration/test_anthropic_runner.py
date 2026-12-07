@@ -779,10 +779,15 @@ def test_offered_step_tools_it_accepts_offers_steps_and_output_and_sends_the_out
 def test_not_offered_step_tools_it_offers_neither_and_sends_no_outputs(
     sessions: list[Session], workspace: Path
 ) -> None:
-    with FakeEndpoint([text_reply("Done.")]) as fake:
+    output = ("c1", "Output", {"name": "pr", "value": 12})
+    with FakeEndpoint([tool_reply([output]), text_reply("Done.")]) as fake:
         session = _in_process(sessions, workspace, capabilities=["transcript-kinds"])
-        session.start(fake.endpoint)
+        session.start(fake.endpoint, outputs={"pr": {"type": "number"}})
         events = _events(session.until_result())
         offered = [tool["name"] for tool in fake.requests[0].json()["tools"]]
     assert "Steps" not in offered
+    assert "Output" not in offered
+    assert not {"Steps", "Output"} & set(events[0]["tools"])
+    [refused] = [event for event in events if event["type"] == "tool_result"]
+    assert refused["isError"] is True
     assert "outputs" not in events[-1]
