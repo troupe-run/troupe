@@ -37,4 +37,4 @@ sets `skip_specs: true`.
 ## Impact
 
 - `contributing/flake-hunt.md` and `contributing/working-on-a-pr.md`. No code: `scripts/flake_campaign.py`'s `LOADS = (0, 2)` is within the limits.
-- After the merge, troupe-run/infrastructure#517 can close once troupe-run/infrastructure#534 has merged too.
+- troupe-run/infrastructure#517 closes with troupe-run/infrastructure#534, which hands this item here.
