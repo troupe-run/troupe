@@ -2214,8 +2214,16 @@ GH_MUTATIONS_CONDITIONAL = frozenset({"resolveReviewThread"})
 GH_MUTATION_EQUIVALENTS: dict[str, tuple[str, ...]] = {
     "updateIssue": ("gh issue edit <n>", "gh issue close <n>", "gh issue reopen <n>"),
     "updateIssueIssueType": ("gh issue edit <n> --type <name>",),
-    "addBlockedBy": ("gh issue edit <n> --add-blocked-by <m>",),
-    "removeBlockedBy": ("gh issue edit <n> --remove-blocked-by <m>",),
+    # A blocker in another repository is named by its issue URL; gh refuses owner/repo#m
+    # (xrepo-blocked-by design D2).
+    "addBlockedBy": (
+        "gh issue edit <n> --add-blocked-by <m>",
+        "gh issue edit <n> -R <owner>/<repo> --add-blocked-by <issue URL>",
+    ),
+    "removeBlockedBy": (
+        "gh issue edit <n> --remove-blocked-by <m>",
+        "gh issue edit <n> -R <owner>/<repo> --remove-blocked-by <issue URL>",
+    ),
     "addSubIssue": ("gh issue edit <n> --add-sub-issue <m>",),
     "removeSubIssue": ("gh issue edit <n> --remove-sub-issue <m>",),
     "addComment": ("gh issue comment <n>", "gh pr comment <n>"),
@@ -2261,6 +2269,19 @@ GH_API_EQUIVALENTS = tuple(
             {"POST"},
             "gh api -X POST repos/{owner}/{repo}/pulls/{n}/comments -F in_reply_to={comment_id} "
             "-f body=<text>",
+        ),
+        # The REST dependencies write names the blocker by its internal id, so the fix can't
+        # fill in its URL (xrepo-blocked-by design D2).
+        (
+            rf"repos/(?P<owner>{_SEG})/(?P<repo>{_SEG})/issues/(?P<n>{_SEG})/dependencies/blocked_by",
+            {"POST"},
+            "gh issue edit {n} -R {owner}/{repo} --add-blocked-by <issue URL>",
+        ),
+        (
+            rf"repos/(?P<owner>{_SEG})/(?P<repo>{_SEG})/issues/(?P<n>{_SEG})/dependencies/"
+            rf"blocked_by/{_SEG}",
+            {"DELETE"},
+            "gh issue edit {n} -R {owner}/{repo} --remove-blocked-by <issue URL>",
         ),
     )
 )
@@ -3015,7 +3036,7 @@ def guard_tamper(words: Sequence[str]) -> Decision:
     return ALLOW
 
 
-# --- force-pushes (spec: development-workflow; worker-force-push design D1-D5) -----------------
+# --- force-pushes (spec: pull-requests; worker-force-push design D1-D5) ----------------------
 
 FORCE_RULE = "force-push"
 """Refuses an agent's force-push but one lease on its own pull request's branch (#452)."""
@@ -3378,7 +3399,7 @@ def _github_refusal(repository: str | None, branch: str, expected: str) -> Decis
 
 def judge_force_push(words: Sequence[str], cwd: Path) -> tuple[Decision, bool]:
     """A git push that can rewrite a remote branch: allowed only as a lease on the full tip of the
-    checked-out branch's own open pull request (spec: development-workflow; design D1-D4). The
+    checked-out branch's own open pull request (spec: pull-requests; design D1-D4). The
     second value is True only for that allowed shape, which may be granted (design D5)."""
     program, args = _program(words)
     globals_, sub, rest = _git_subcommand(args)
