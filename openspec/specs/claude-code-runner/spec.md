@@ -389,7 +389,7 @@ outside the scratch directory, where Claude Code can't edit them.
 When the actor declares `delete` or `move`, the runner SHALL offer Claude Code troupe's `Delete` and `Move` tools,
 carried out by the SDK and checked against the declaration on each call, through an MCP server of its own named only
 by `--mcp-config`, and allow them by rule. Their calls and results SHALL be reported as the runner reports other tool
-calls. With neither declared, the runner SHALL offer no MCP server.
+calls. With neither declared, the server SHALL offer neither.
 
 #### Scenario: A declared delete
 - **WHEN** the actor declares `delete` for `drafts/**` and Claude Code calls troupe's `Delete` on `drafts/a.md`
@@ -402,7 +402,7 @@ calls. With neither declared, the runner SHALL offer no MCP server.
 
 #### Scenario: Nothing to delete or move
 - **WHEN** the actor declares only `write`
-- **THEN** Claude Code is given no `--mcp-config`
+- **THEN** the MCP server offers no `Delete` or `Move`
 
 ### Requirement: Options can't widen the effects
 `run/start` SHALL be refused with `claude-code.widens-effects`, naming the option and the effect to declare
@@ -652,3 +652,24 @@ unless it saw a `compact_boundary` record.
 #### Scenario: No compaction seen
 - **WHEN** a compaction capture ends without a `compact_boundary` record
 - **THEN** the tool writes no fixture, and says compaction wasn't seen
+
+### Requirement: The step tools are troupe's own tools too
+The runner SHALL take the `step-tools` capability, and offer Claude Code `Steps`, and `Output` when run start carries
+outputs, through the same MCP server, allowed by rule. The server SHALL start whenever any troupe tool is offered, so
+with `step-tools` it always starts.
+
+#### Scenario: A read-only actor
+- **WHEN** an actor that declares no effects and no outputs starts a run on the claude-code runner
+- **THEN** Claude Code is given `--mcp-config` for troupe's server, which lists `Steps` only
+
+#### Scenario: An actor with outputs
+- **WHEN** writer declares `pr`, a number
+- **THEN** the server lists `Steps` and `Output`, and both are allowed by rule
+
+### Requirement: Outputs set through the server reach the result
+Each output Claude Code sets through troupe's `Output` SHALL reach the runner, and the runner SHALL send the outputs
+set, the last value of each, with its result.
+
+#### Scenario: An output set mid-run
+- **WHEN** Claude Code calls `Output` with `pr` and 12, and its run ends ok
+- **THEN** the runner's result carries `pr` as 12

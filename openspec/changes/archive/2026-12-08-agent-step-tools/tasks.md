@@ -66,7 +66,7 @@
 
 ## 6. Verify
 
-- [ ] 6.1 `openspec validate agent-step-tools --strict` passes, and the full `uv run scripts/check.py` passes (run
+- [x] 6.1 `openspec validate agent-step-tools --strict` passes, and the full `uv run scripts/check.py` passes (run
   with the orchestrator's slot).
 
 ## Workflow follow-up

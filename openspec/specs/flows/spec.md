@@ -374,12 +374,12 @@ value, after the performance's direction and before the step's own direction.
 ### Requirement: Every earlier step reads back the same way, whatever its kind
 Each earlier step's history folder SHALL also hold `step.json`: its step number, its id when it has one, its kind
 (`actor` or `tool`), its actor's or tool's name, its inputs and outputs as typed values as recorded, and its status:
-its run's outcome and, for an actor step, its changes' state. An actor step's inputs and outputs SHALL be empty until
-actors declare outputs.
+its run's outcome and, for an actor step, its changes' state. An actor step's inputs SHALL be empty, and its outputs
+SHALL be those its run recorded (spec: step-tools).
 
 #### Scenario: An actor step read back
-- **WHEN** reviewer, step 2, reads `.troupe/performance/1-writer/step.json` after writer succeeded with changes and
-  was approved
+- **WHEN** reviewer, step 2, reads `.troupe/performance/1-writer/step.json` after writer, which declares no outputs,
+  succeeded with changes and was approved
 - **THEN** it reads step 1, kind `actor`, actor `writer`, empty inputs and outputs, outcome `succeeded` and changes
   `approved`
 
@@ -405,3 +405,11 @@ change it, and it SHALL NOT be part of any diff.
 #### Scenario: No inputs, no file
 - **WHEN** a flow that declares no inputs is performed
 - **THEN** no step's worktree holds `.troupe/performance/inputs.json`
+
+### Requirement: An actor step with outputs reads back its outputs
+An earlier actor step whose actor declares outputs SHALL read back with them: its `step.json`'s outputs hold what its
+run recorded, and its folder holds `output.json`, those outputs as typed values.
+
+#### Scenario: Writer's PR read back
+- **WHEN** reviewer, step 2, reads `.troupe/performance/1-writer/` after writer set `pr` to 12 and succeeded
+- **THEN** `step.json`'s outputs and `output.json` both hold `pr` as `{"type": "number", "value": 12}`
