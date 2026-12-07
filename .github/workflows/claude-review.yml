@@ -25,10 +25,10 @@ name: claude review
 # (claude-pr-review design D1). Bots' and forks' pull requests are skipped (D2); a fork's run gets
 # no secrets anyway.
 #
-# Delivered to troupe and website with the guard's files (tofu/guard_delivery.tf). Each copy also
-# runs under its repository's own checks, so whenever this file changes, run website's
-# `npx vitest run tests/unit/workflow-node-version.test.ts` and troupe's `uv run scripts/check.py`
-# with it in place before it's delivered (design D6, #155). scripts/tests/test_claude_review_workflow.py
+# Delivered with the guard's files to each repository in `guard_targets` (tofu/guard_delivery.tf).
+# Each copy also runs under its repository's own checks, which CI's delivery preview runs with it in
+# place before it's delivered; website's `npx vitest run tests/unit/workflow-node-version.test.ts`
+# is the one most likely to refuse it (design D6, #155). scripts/tests/test_claude_review_workflow.py
 # pins the rest.
 on:
   pull_request:
@@ -779,7 +779,7 @@ jobs:
         continue-on-error: true
         with:
           github_token: ${{ steps.app-token.outputs.token }}
-          # An org secret visible to troupe, infrastructure and website, set by hand (oob/README.md).
+          # An org secret visible to the repositories the review runs in, set by hand (oob/README.md).
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Read the pull request and the checkout, and comment inline; nothing else (design D4).
           # Its summary, and what to resolve or re-tier, come back as structured output
