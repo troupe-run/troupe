@@ -141,9 +141,16 @@ def test_an_ollama_run_with_outputs_lists_steps_and_output_and_its_result_carrie
 def test_a_run_without_the_capability_offers_no_step_tools_and_sends_no_outputs(
     tmp_path: Path,
 ) -> None:
-    sink, fake = _run(tmp_path, [final("done")])
+    sink, fake = _run(
+        tmp_path,
+        [calls(tool_call("Output", {"name": "pr", "value": 12})), final("done")],
+        outputs={"pr": {"type": "number"}},
+    )
     offered = [tool["function"]["name"] for tool in fake.chats()[0]["tools"]]
     assert "Steps" not in offered
+    assert "Output" not in offered
+    (refused,) = sink.of(p.ToolResultEvent)
+    assert refused.is_error is True
     (result,) = sink.of(p.ResultEvent)
     assert result.outputs is None
 

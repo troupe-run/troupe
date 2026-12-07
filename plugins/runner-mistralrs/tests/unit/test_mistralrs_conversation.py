@@ -119,8 +119,26 @@ def test_a_run_with_the_capability_and_outputs_offers_both_step_tools_and_sends_
     assert sink.result["outputs"] == {"pr": {"type": "number", "value": 12}}
 
 
-def test_a_run_without_the_capability_sends_no_outputs(tmp_path: Path) -> None:
-    sink, _ = converse(tmp_path, {"responses": [response("Hi.")]})
+def test_without_the_capability_an_actor_with_outputs_gets_no_step_tools_and_sends_none(
+    tmp_path: Path,
+) -> None:
+    script = {
+        "responses": [
+            response(calls=[("o1", "Output", {"name": "pr", "value": 12})]),
+            response("Done."),
+        ]
+    }
+    sink, stand_in = converse(
+        tmp_path, script, step_tools=False, outputs={"pr": {"type": "number"}}
+    )
+    names = [tool["function"]["name"] for tool in requests(stand_in)[0].tools]
+    assert "Steps" not in names
+    assert "Output" not in names
+    assert "Steps" not in sink.events[0]["tools"]
+    assert "Output" not in sink.events[0]["tools"]
+    [refused] = [e for e in sink.events if e["type"] == "tool_result"]
+    assert refused["isError"] is True
+    assert refused["outputSummary"].startswith("There's no tool named 'Output'.")
     assert "outputs" not in sink.result
 
 
