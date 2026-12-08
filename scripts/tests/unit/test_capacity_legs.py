@@ -128,20 +128,16 @@ def test_a_pull_requests_lost_leg_is_named_and_its_run_re_run(
     ]
 
 
-def test_a_merge_groups_lost_leg_gives_the_re_queue_command_in_either_wording_and_its_pr_is_told(
+def test_a_merge_groups_lost_leg_gives_the_re_queue_command_and_its_pr_is_told(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    # Two wordings while troupe-run/infrastructure#539 is delivered: the one before it, and
-    # the one that says auto-merge re-queues the pull request. Drop the first once #539's
-    # runner_capacity.py is on main (troupe#720).
     fake = FakeGh("merge_group", QUEUE_BRANCH)
     printed = legs_line(fake, MERGE_GROUP, capsys)
     command = f"gh pr merge 608 -R {REPOSITORY} --auto --rebase"
-    assert printed in {
-        f"::error::{CAPACITY}the merge queue drops this entry: re-queue with {command}\n",
+    assert printed == (
         f"::error::{CAPACITY}the merge queue drops this entry, and auto-merge re-queues #608; "
-        f"if it says it didn't, re-queue with {command}\n",
-    }
+        f"if it says it didn't, re-queue with {command}\n"
+    )
     annotate_check(fake, printed)
     assert runner_capacity.rerun(fake, REPOSITORY, RUN_ID, 1) == 0
     [comment] = fake.writes
