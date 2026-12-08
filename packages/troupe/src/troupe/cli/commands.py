@@ -26,6 +26,7 @@ from troupe.cli.render import (
     render_gate,
     render_log_entry,
     render_notice,
+    render_parts,
     render_pause,
     render_performance_line,
     render_question,
@@ -627,7 +628,7 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
         nonlocal shown
         if arguments.json:
             print(json.dumps(update, ensure_ascii=False), file=stdout, flush=True)
-        elif update["kind"] in ("event", "run-notice"):
+        elif update["kind"] in ("event", "run-notice", "run-paused", "run-resumed"):
             # Both are the run's history: standard output, in the order they were recorded.
             print(render_log_entry(update), file=stdout, flush=True)
             shown += 1
@@ -654,10 +655,13 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
             print(f"  actor: {actor_shown(run)}", file=stdout)
         for line in render_audit(run):
             print(line, file=stdout)
+        for line in render_parts(run):
+            print(line, file=stdout)
         for line in render_gate(run):
             print(line, file=stdout)
-        for line in render_pause(run):
-            # A tool's run: its pause and resume, after its start (pause-and-resume D11).
+        for line in [] if "tool" not in run else render_pause(run):
+            # A tool's run: its pause and resume, after its start (pause-and-resume D11). An
+            # actor's are among its events (runner-resume D12).
             print(line, file=stdout)
     return ExitCode.CANCELLED if session.cancel.requested else ExitCode.OK
 

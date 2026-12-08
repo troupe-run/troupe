@@ -153,9 +153,29 @@ def render_logged_notice(logged: Mapping[str, Any]) -> str:
     return f"  {'':>4} {logged['at']} notice {notice['code']}: {_first_line(notice['problem'])}"
 
 
+def render_logged_pause(logged: Mapping[str, Any]) -> str:
+    """One line for an actor's run's pause or resume, among its events (runner-resume D12): its
+    seq column is blank, since neither has one. ``paused on wait c7 until ...``; ``resumed by
+    ada@example.com, cut short: the build is done``."""
+    if logged["kind"] == "run-paused":
+        call = logged["call"]
+        said = f"paused on {call['tool']} {call['callId']} until {logged['cue']['until']}"
+    else:
+        by = logged["by"].get("id", logged["by"]["kind"])
+        early = ", cut short" if logged["early"] else ""
+        reason = f": {logged['reason']}" if "reason" in logged else ""
+        said = f"resumed by {by}{early}{reason}"
+    return f"  {'':>4} {logged['at']} {said}"
+
+
 def render_log_entry(entry: Mapping[str, Any]) -> str:
-    """One line for an entry of a run's log: a run event or a recorded notice."""
-    return render_logged_notice(entry) if entry["kind"] == "run-notice" else render_event(entry)
+    """One line for an entry of a run's log: a run event, a recorded notice, or an actor's run's
+    pause or resume."""
+    if entry["kind"] == "run-notice":
+        return render_logged_notice(entry)
+    if entry["kind"] in ("run-paused", "run-resumed"):
+        return render_logged_pause(entry)
+    return render_event(entry)
 
 
 def _notices(run: Mapping[str, Any]) -> list[str]:
@@ -320,11 +340,14 @@ def render_run(run: Mapping[str, Any]) -> list[str]:
     lines.extend(render_audit(run))
     if "endedAt" in run:
         lines.append(f"  ended: {run['endedAt']}")
-    if "transcript" in run:
-        kinds = " (kinds)" if run.get("transcriptFormat") == "kinds" else ""
-        lines.append(f"  transcript: {run['transcript']}{kinds}")
-    if "stderr" in run:
-        lines.append(f"  stderr: {run['stderr']}")
+    if "parts" in run:
+        lines.extend(render_parts(run))
+    else:
+        if "transcript" in run:
+            kinds = " (kinds)" if run.get("transcriptFormat") == "kinds" else ""
+            lines.append(f"  transcript: {run['transcript']}{kinds}")
+        if "stderr" in run:
+            lines.append(f"  stderr: {run['stderr']}")
     if "recording" in run:
         failed = run["recording"]
         at = f"event {failed['failedAt']}" if "failedAt" in failed else f"notice {failed['notice']}"
@@ -333,6 +356,22 @@ def render_run(run: Mapping[str, Any]) -> list[str]:
         lines.extend(_changes(run["changes"]))
     lines.extend(render_gate(run))
     lines.extend(_notices(run))
+    return lines
+
+
+def render_parts(run: Mapping[str, Any]) -> list[str]:
+    """An actor's run that paused: each runner process's transcript and stderr, under ``part 1 of
+    2`` and on, for its summary and its logs (runner-resume D9; owner, 2026-12-09). None for a
+    run that never paused."""
+    parts = run.get("parts") or []
+    lines: list[str] = []
+    for number, part in enumerate(parts, 1):
+        kinds = " (kinds)" if part["transcriptFormat"] == "kinds" else ""
+        lines += [
+            f"  part {number} of {len(parts)}:",
+            f"    transcript: {part['transcript']}{kinds}",
+            f"    stderr: {part['stderr']}",
+        ]
     return lines
 
 
@@ -444,7 +483,8 @@ def render_performance_line(performance: Mapping[str, Any], now: datetime | None
     state = performance["state"]
     cue = performance.get("cue")
     if cue is not None:
-        where = f"{at} {cue['tool']}: {cue_said(cue, now)}"
+        called = f"{cue['actor']} called {cue['tool']}" if "actor" in cue else cue["tool"]
+        where = f"{at} {called}: {cue_said(cue, now)}"
     elif state == "ended":
         outcome = performance["outcome"]
         where = "completed" if outcome == "completed" else f"{outcome} at {at}"

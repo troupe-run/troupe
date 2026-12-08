@@ -4,9 +4,11 @@ carry on (spec: pauses, "Resume carries an agent's run on as the same run", "An 
 twice", "Resume refuses what it can't carry on"; runner-resume task 6.2)."""
 
 import json
+from datetime import datetime
 from typing import Any
 
 from cli_runs_shared import cli, repo_fixture  # noqa: F401
+from client_schemas import check
 from gitrepo import Repo
 from storetesting import git_service
 from troupe.core.exit_codes import ExitCode
@@ -69,6 +71,93 @@ def test_resume_now_carries_tester_on_as_the_same_run_and_ends_it(repo: Repo) ->
     [(_, ended)] = [(t, s) for t, s in history if t == "Run.Ended"]
     assert ended["outcome"]["outcome"] == "succeeded"
     assert "succeeded" in out
+
+
+def test_status_shows_tester_called_wait_and_its_cue_names_the_actor(repo: Repo) -> None:
+    # Spec: pauses, "A mid-step wait shown" (runner-resume D12).
+    _tester(repo, INIT, _wait(), OK)
+    short = _perform(repo)
+    code, out, err = cli("status", "--json")
+    assert code == ExitCode.OK, err
+    result = json.loads(out)
+    check(result, "status-result.schema.json")
+    [performance] = [p for p in result["performances"] if p["performanceId"].startswith(short)]
+    cue = performance["cue"]
+    assert {key: cue[key] for key in ("step", "actor", "tool", "kind")} == {
+        "step": 1,
+        "actor": "tester",
+        "tool": "wait",
+        "kind": "time",
+    }
+    until = datetime.fromisoformat(cue["until"]).astimezone().strftime("%H:%M")
+    code, out, err = cli("status")
+    assert code == ExitCode.OK, err
+    assert f"step 1/1 tester called wait: waiting until {until}" in out
+
+
+def test_logs_show_the_pause_and_resume_among_tester_s_events(repo: Repo) -> None:
+    # Spec: pauses, "Logs of a mid-step wait" (runner-resume D12).
+    _tester(repo, INIT, _wait(), OK)
+    short = _perform(repo)
+    code, _, err = cli("resume", short, "--now", "--reason", "the build is done")
+    assert code == ExitCode.OK, err
+    code, out, err = cli("logs", short, "--json")
+    assert code == ExitCode.OK, err
+    result = json.loads(out)
+    check(result, "logs-result.schema.json")
+    kinds = [
+        entry["event"]["type"] if entry["kind"] == "event" else entry["kind"]
+        for entry in result["log"]
+    ]
+    assert kinds == [
+        "init",
+        "tool_call",
+        "result",  # the paused part's
+        "run-paused",
+        "run-resumed",
+        "init",  # the resumed part's
+        "tool_result",  # the wait's output, the call's result
+        "result",
+    ]
+    code, out, err = cli("logs", short)
+    assert code == ExitCode.OK, err
+    lines = out.splitlines()
+    paused = next(i for i, line in enumerate(lines) if " paused on wait c7 until " in line)
+    assert "tool_call: wait" in lines[paused - 2]
+    assert lines[paused + 1].endswith("resumed by ada@example.com, cut short: the build is done")
+    assert "init: scripted" in lines[paused + 2]
+    assert sum(" paused on wait c7 " in line for line in lines) == 1  # not again after the events
+
+
+def test_a_resumed_run_s_summary_lists_each_part_s_transcript_and_stderr(repo: Repo) -> None:
+    # runner-resume D9 (owner, 2026-12-09): no --transcript flag; the run's summary, in status
+    # and logs' closing lines, names each runner process's files under "part 1 of 2" and on.
+    _tester(repo, INIT, _wait(), OK)
+    short = _perform(repo)
+    code, out, err = cli("status", short, "--json")
+    assert code == ExitCode.OK, err
+    [waiting] = json.loads(out)["runs"]
+    assert len(waiting["parts"]) == 1  # the part before the pause
+    code, _, err = cli("resume", short, "--now", "--reason", "now")
+    assert code == ExitCode.OK, err
+    code, out, err = cli("status", short, "--json")
+    assert code == ExitCode.OK, err
+    result = json.loads(out)
+    check(result, "status-result.schema.json")
+    [run] = result["runs"]
+    [first, last] = run["parts"]
+    assert first == waiting["parts"][0]
+    assert (last["transcript"], last["stderr"]) == (run["transcript"], run["stderr"])
+    for command in (("status", run["runId"]), ("logs", short)):
+        code, out, err = cli(*command)
+        assert code == ExitCode.OK, err
+        lines = out.splitlines()
+        at = lines.index("  part 1 of 2:")
+        assert lines[at + 1].startswith(f"    transcript: {first['transcript']}")
+        assert lines[at + 2] == f"    stderr: {first['stderr']}"
+        assert lines[at + 3] == "  part 2 of 2:"
+        assert lines[at + 4].startswith(f"    transcript: {last['transcript']}")
+        assert not any(line.startswith("  transcript:") for line in lines)
 
 
 def test_resume_before_the_wait_is_due_is_refused_and_tester_still_waits(repo: Repo) -> None:

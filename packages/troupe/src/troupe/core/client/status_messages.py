@@ -1,0 +1,197 @@
+"""The client protocol's status query: its request, and the runs, cues, questions and
+performances its result lists (spec: client-protocol). Split from ``messages``, which re-exports
+every name here, so a caller still reads them as ``messages.X``; a module of its own only to keep
+each small enough to review in one read."""
+
+from dataclasses import dataclass
+from typing import ClassVar, Literal
+
+from troupe.core.client.messages import (
+    ACTOR_NAME,
+    INSTANT,
+    RUN_REF,
+    STATUS_LIMIT_MAX,
+    TIME,
+    EndOutcome,
+    GateRole,
+    NoticeData,
+    PerformanceOutcome,
+    PerformanceState,
+    Performed,
+    RunSummary,
+    Tagged,
+)
+from troupe_plugin_sdk import runner as p
+from troupe_plugin_sdk.messages import Message, fail, json_field
+
+
+@dataclass(frozen=True)
+class StatusRequest(Message):
+    run: str | None = json_field("run", default=None, pattern=RUN_REF)
+    limit: int | None = json_field("limit", default=None, minimum=1)
+
+    def _check(self, where: str) -> None:
+        if self.run is not None and self.limit is not None:
+            raise fail(where, "give a run or a limit, not both: a limit is for a list")
+        if self.limit is not None and self.limit > STATUS_LIMIT_MAX:
+            raise fail(f"{where}.limit", f"must be at most {STATUS_LIMIT_MAX}")
+
+
+@dataclass(frozen=True)
+class OpenCue(Message):
+    """A run whose changes wait at its gate, as status lists it."""
+
+    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
+    actor: str = json_field("actor", pattern=ACTOR_NAME)
+    role: GateRole = json_field("role")
+    raised_at: str = json_field("raisedAt", pattern=TIME)
+
+
+@dataclass(frozen=True, kw_only=True)
+class OpenQuestion(Message):
+    """A performance waiting on a question's answer, as status lists it (questions design D13)."""
+
+    performance: str = json_field("performance", pattern=p.RUN_ID_PATTERN)
+    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
+    performed: Performed = json_field("performed")
+    step: int = json_field("step", minimum=1)
+    steps: int = json_field("steps", minimum=1)
+    to: Literal["director"] = json_field("to")
+    headline: str = json_field("headline", min_length=1)
+    asked_at: str = json_field("askedAt", pattern=TIME)
+    until: str | None = json_field("until", default=None, pattern=INSTANT)
+    """Its deadline, when it has a time limit (question-timeouts design D9)."""
+    on_timeout: Literal["recommendation", "fail"] | None = json_field("onTimeout", default=None)
+    overdue: bool | None = json_field("overdue", default=None)
+    """Whether the deadline had passed when status was asked."""
+
+    def _check(self, where: str) -> None:
+        given = [self.until is not None, self.on_timeout is not None, self.overdue is not None]
+        if any(given) and not all(given):
+            raise fail(where, "a question's until, onTimeout and overdue come together")
+
+
+@dataclass(frozen=True)
+class PerformanceEnd(Message):
+    """One end of a performance ended differently on more than one branch (owner, 2026-11-30)."""
+
+    outcome: EndOutcome = json_field("outcome")
+    at: str = json_field("at", min_length=1)
+    file: str = json_field("file", min_length=1)
+    branch: str | None = json_field("branch", default=None, min_length=1)
+
+
+@dataclass(frozen=True)
+class OpenRun(Message):
+    """A run a split performance's branches left open: its step, and its changes' state, or how
+    this clone reads it when it has no end (owner, 2026-11-30; #553 review r5)."""
+
+    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
+    step: int = json_field("step", minimum=1)
+    state: Literal[
+        "waiting",
+        "pending",
+        "none",
+        "uncaptured",
+        "running",
+        "interrupted",
+        "unfinished-elsewhere",
+    ] = json_field("state")
+
+
+BranchPhase = Literal[
+    "in-step",
+    "waiting",
+    "gone-on",
+    "pending-last",
+    "ended-unsettled",
+    "nothing-kept",
+    "settled",
+    "paused",
+    "asking",
+    "landing",
+]
+
+
+@dataclass(frozen=True)
+class PerformanceCue(Tagged):
+    """What a performance paused on a tool's cue waits for: a time (pause-and-resume D10), with
+    the actor that called the tool mid-step (runner-resume D12)."""
+
+    TYPE: ClassVar[str | None] = "time"
+    step: int = json_field("step", minimum=1)
+    tool: str = json_field("tool", pattern=ACTOR_NAME)
+    until: str = json_field("until", pattern=INSTANT)
+    actor: str | None = json_field("actor", pattern=ACTOR_NAME, default=None)
+
+
+@dataclass(frozen=True)
+class PerformanceQuestion(Tagged):
+    """What a performance paused on a question waits for: an answer from its role (questions
+    D13)."""
+
+    TYPE: ClassVar[str | None] = "answer"
+    step: int = json_field("step", minimum=1)
+    tool: str = json_field("tool", pattern=ACTOR_NAME)
+    to: Literal["director"] = json_field("to")
+    headline: str = json_field("headline", min_length=1)
+
+
+@dataclass(frozen=True)
+class BranchLine(Message):
+    """One branch of a split performance, as that branch alone reads it (#553 review r8)."""
+
+    phase: BranchPhase = json_field("phase")
+    step: int = json_field("step", minimum=1)
+    outcome: EndOutcome | None = json_field("outcome", default=None)
+
+
+@dataclass(frozen=True)
+class PerformanceSummary(Message):
+    """A performance as status shows it: what it performed, its steps, where it is, and its runs
+    (actor-sequences design D10)."""
+
+    performance_id: str = json_field("performanceId", pattern=p.RUN_ID_PATTERN)
+    performed: Performed = json_field("performed")
+    steps: int = json_field("steps", minimum=1)
+    state: PerformanceState = json_field("state")
+    step: int = json_field("step", minimum=1)
+    runs: list[str] = json_field("runs", min_items=1)
+    outcome: PerformanceOutcome | None = json_field("outcome", default=None)
+    """How it ended; None until it has."""
+    settle: list[Literal["accept", "discard"]] | None = json_field("settle", default=None)
+    """What settles its work so far, once only a person's accept or discard is left: both when
+    it holds work, only discard when it holds nothing (#553 review r1, R1-7)."""
+    ends: list[PerformanceEnd] | None = json_field("ends", default=None, min_items=2)
+    """Every end of a performance ended differently on more than one branch; None unless its
+    outcome is split."""
+    open: list[OpenRun] | None = json_field("open", default=None)
+    """The runs a split performance's branches left open; None unless its state is split."""
+    lines: list[BranchLine] | None = json_field("lines", default=None)
+    """Each branch of a split performance, as it alone reads; None unless its state is split."""
+    cue: PerformanceCue | PerformanceQuestion | None = json_field("cue", default=None)
+    """What it waits for when paused on a tool's cue; None otherwise."""
+
+    def _check(self, where: str) -> None:
+        if self.cue is not None and self.state != "waiting":
+            raise fail(where, "cue is present only when the performance is waiting")
+        if self.state == "ended" and self.outcome is None:
+            raise fail(where, "an ended performance has its outcome")
+        if self.state not in ("ended", "split") and self.outcome is not None:
+            raise fail(where, "outcome is present only when the performance ended or is split")
+        if (self.outcome == "split") != (self.ends is not None):
+            raise fail(where, "ends is present exactly when the outcome is split")
+        if self.outcome == "split" and self.state != "split":
+            raise fail(where, "a performance with more than one end is split")
+        if (self.state == "split") != (self.open is not None):
+            raise fail(where, "open is present exactly when the performance is split")
+
+
+@dataclass(frozen=True)
+class StatusResult(Message):
+    runs: list[RunSummary] = json_field("runs")
+    questions: list[OpenQuestion] = json_field("questions")
+    cues: list[OpenCue] = json_field("cues")
+    notices: list[NoticeData] = json_field("notices")
+    performances: list[PerformanceSummary] = json_field("performances")
+    """The performances the runs are steps of, newest first."""

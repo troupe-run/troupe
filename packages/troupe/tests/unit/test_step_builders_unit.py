@@ -115,6 +115,35 @@ def test_the_history_files_are_each_steps_read_back_brief_diff_when_it_had_one_a
     assert files[f"{HISTORY}/2-idle/log.md"] == b""
 
 
+def test_a_later_step_reads_an_earlier_step_s_pause_and_resume_in_its_log() -> None:
+    # An actor's run's pause and resume are among its log's entries (runner-resume D12).
+    run = "0f8fad5b-d9cb-469f-a165-70867728950e"
+    paused = m.LoggedPause.from_data(
+        {
+            "kind": "run-paused",
+            "runId": run,
+            "at": "2026-12-08T10:00:00.000Z",
+            "cue": {"kind": "time", "until": "2026-12-08T21:15:00+11:00"},
+            "call": {"callId": "c7", "tool": "wait"},
+        }
+    )
+    resumed = m.LoggedResume.from_data(
+        {
+            "kind": "run-resumed",
+            "runId": run,
+            "by": {"kind": "human", "id": "ada@example.com", "source": "env"},
+            "at": "2026-12-08T10:15:00.000Z",
+            "early": False,
+        }
+    )
+    lines = log_text([paused, resumed]).splitlines()
+    assert lines[0].startswith("2026-12-08T10:00:00.000Z paused on wait c7: ")
+    assert "2026-12-08T21:15:00+11:00" in lines[0]
+    assert lines[1].startswith("2026-12-08T10:15:00.000Z resumed by ")
+    assert "ada@example.com" in lines[1]
+    assert lines[1].endswith("early: False")
+
+
 # gate: whether a run's end reaches one, and what its cue shows
 
 

@@ -65,6 +65,7 @@ None.
 
 - `pauses`: an actor's run pauses mid-step on a pausing tool's call and is carried on by `troupe resume` as the same
   run; its timeout, status line, log and discard.
+- `client-protocol`: the `logs` result's entries gain an actor's run's pause and resume, as kinds of their own.
 - `runner-protocol`: the `resume` capability, run start's `pausing` and `resume`, and the `paused` result.
 - `runner-tools`: the pausing tools offered beside the file tools, how a call is checked, and what a pausing call
   does to the turn it's in.

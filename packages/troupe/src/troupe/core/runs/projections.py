@@ -70,6 +70,10 @@ def _at(recording: Recording) -> str:
     return at
 
 
+_PART_FILES = ("transcript", "transcriptFormat", "stderr")
+"""What a run summary's part holds of each runner process (runner-resume D9)."""
+
+
 @dataclass
 class RunView:
     """What the runs projection knows about one run."""
@@ -119,6 +123,8 @@ class RunView:
     part_shared: list[dict[str, Any]] = field(default_factory=list)
     """Each paused part's shared-state changes, in recorded order: the run's end composes them
     with its own (D10)."""
+    parts: list[dict[str, Any]] = field(default_factory=list)
+    """Each paused part's transcript, its format and stderr, in recorded order (D9)."""
     performance: str | None = None
     """The performance the run is a step of, from its start's lineage (spec: performances). Never
     None for a run recorded now: the store refuses recording a run event without one, and refuses
@@ -174,6 +180,8 @@ class RunView:
             )
         elif recording.topic in (PAUSED, RESUMED, ANSWERED):
             self._pause_event(recording, state)
+            if keep_log:
+                self._log_pause(recording.topic)
         elif recording.topic == CUE_RAISED:
             if self.settled == "approved" and self.at_end:
                 # The landing's cue, after an approval to keep at the end: the changes wait
@@ -209,6 +217,8 @@ class RunView:
             if "call" in state:
                 pause["call"] = {"callId": state["call"]["callId"], "tool": state["call"]["tool"]}
                 self.paused_active_ms += state["part"]["activeMs"]
+                part = state["part"]
+                self.parts.append({key: part[key] for key in _PART_FILES})
                 if "audit" in state["part"]:
                     self.part_audits.append(state["part"]["audit"])
                 if "shared" in state["part"]:
@@ -241,6 +251,26 @@ class RunView:
                     "reason": lineage.get("reason"),
                     "recommended": state["recommended"],
                 }
+            )
+
+    def _log_pause(self, topic: str) -> None:
+        """An actor's run's pause or resume, in its place among the run's events (runner-resume
+        D12). A tool's run has no events: its summary shows its pause."""
+        pause = self.pause
+        if pause is None or "call" not in pause:
+            return
+        if topic == PAUSED:
+            self.log.append(
+                m.LoggedPause.from_data(
+                    {"kind": "run-paused", "runId": self.run_id, "at": pause["pausedAt"]}
+                    | {"cue": pause["cue"], "call": pause["call"]}
+                )
+            )
+        elif topic == RESUMED:
+            self.log.append(
+                m.LoggedResume.from_data(
+                    {"kind": "run-resumed", "runId": self.run_id, **pause["resumed"]}
+                )
             )
 
     def _answered(self, recording: Recording, state: dict[str, Any]) -> None:
@@ -406,6 +436,7 @@ class RunView:
             "transcript": outcome.get("transcript"),
             "transcriptFormat": outcome.get("transcriptFormat"),
             "stderr": outcome.get("stderr"),
+            "parts": self._parts(outcome),
             "recording": (self.ended or {}).get("recording"),
             "notices": [notice.to_data() for notice in self.notices] or None,
             "changes": self.changes(),
@@ -416,6 +447,14 @@ class RunView:
             "pause": self.pause,
         }
         return m.RunSummary.from_data(_present(summary))
+
+    def _parts(self, outcome: dict[str, Any]) -> list[dict[str, Any]] | None:
+        """Each runner process's transcript and stderr, for an actor's run that paused: the parts
+        before each pause, then the last, once its end records one (runner-resume D9)."""
+        if not self.parts:
+            return None
+        last = {key: outcome.get(key) for key in _PART_FILES}
+        return [*self.parts, last] if last["transcript"] is not None else list(self.parts)
 
     def _tool_summary(self, state: m.State, outcome: dict[str, Any]) -> dict[str, Any]:
         return {
