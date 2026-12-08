@@ -102,12 +102,14 @@
 
 ## 7. Status, logs and protocol shapes for clients
 
-- [ ] 7.1 `client/run.schema.json` (an actor run's `pause` and `call`), `client/status-result.schema.json` (the cue's
+- [x] 7.1 `client/run.schema.json` (an actor run's `pause` and `call`), `client/status-result.schema.json` (the cue's
   `actor`), `queries._open_state`, and `render_performance_line` and `cue_said` for `<actor> called <tool>` (D12).
   - Tests: pauses' "A mid-step wait shown" in the CLI rendering and JSON tests.
-- [ ] 7.2 Logs render each pause and resume among the run's events, and `--transcript` shows each part under its
-  heading (D9, D12).
-  - Tests: pauses' "Logs of a mid-step wait".
+- [x] 7.2 Logs render each pause and resume among the run's events (as `run-paused` and `run-resumed` log entries),
+  and a paused run's summary lists each part's transcript and stderr under `part 1 of 2` … in `troupe status <run>`
+  and logs' closing lines (D9, D12; owner, 2026-12-09: no `--transcript` flag).
+  - Tests: pauses' "Logs of a mid-step wait", client-protocol's "A log with a mid-step pause", and a resumed run's
+    parts in status and logs.
 
 ## 8. troupe's runners
 

@@ -11,7 +11,13 @@ import pytest
 
 from cli_core_stand_in import StandIn, stand_in
 from troupe.cli.render import cue_said, render_performance_line, when_text
-from troupe.core.client.messages import Paused, PerformResult, ResumeResult, Started
+from troupe.core.client.messages import (
+    Paused,
+    PerformanceSummary,
+    PerformResult,
+    ResumeResult,
+    Started,
+)
 from troupe.core.exit_codes import ExitCode
 
 RUN_ID = "5e1c2a3b-0000-4000-8000-00000000000a"
@@ -252,6 +258,21 @@ def test_a_paused_performances_line_names_the_step_tool_and_time() -> None:
     assert line == f"{PERFORMANCE}  review  step 2/3 wait: waiting until 14:32"
     later = now + timedelta(minutes=15)
     assert render_performance_line(PERFORMANCE_WAITING, later).endswith("due since 14:32")
+
+
+def test_a_performance_paused_mid_step_names_the_actor_that_called_the_tool() -> None:
+    # Spec: pauses, "A mid-step wait shown" (runner-resume D12).
+    now = datetime.fromisoformat("2026-12-05T14:25:00+11:00")
+    tester = {
+        **PERFORMANCE_WAITING,
+        "performed": {"kind": "actor", "name": "tester"},
+        "steps": 2,
+        "step": 1,
+        "cue": {"step": 1, "actor": "tester", "tool": "wait", **CUE},
+    }
+    PerformanceSummary.from_data(tester)
+    line = render_performance_line(tester, now)
+    assert line == f"{PERFORMANCE}  tester  step 1/2 tester called wait: waiting until 14:32"
 
 
 def test_status_of_a_paused_one_step_flow_says_what_it_waits_for(core: StandIn) -> None:

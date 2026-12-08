@@ -550,6 +550,11 @@ def _open_state(
                 "to": question["to"],
                 "headline": question["headline"],
             }
+        elif latest.tool is None:
+            # An actor's run paused mid-step: the actor, and the tool it called (runner-resume
+            # D12).
+            call = latest.pause["call"]  # type: ignore[index]
+            cue = {"step": step, "actor": latest.name, "tool": call["tool"], **recorded}
         else:
             cue = {"step": step, "tool": latest.name, **recorded}
         return "waiting", step, cue

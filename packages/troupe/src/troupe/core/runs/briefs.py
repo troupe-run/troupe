@@ -269,8 +269,8 @@ def direction_for(
 
 
 def log_text(log: Sequence[m.LogEntry]) -> str:
-    """A run's log as plain text, one line per event or notice, as it was recorded (credentials
-    already masked when it was)."""
+    """A run's log as plain text, one line per event, notice, pause or resume, as it was recorded
+    (credentials already masked when it was)."""
     lines: list[str] = []
     for entry in log:
         data = entry.to_data()
@@ -278,6 +278,11 @@ def log_text(log: Sequence[m.LogEntry]) -> str:
             event = data["event"]
             detail = {k: v for k, v in event.items() if k not in ("runId", "seq", "type")}
             lines.append(f"{data['at']} {event.get('type')}: {detail}")
+        elif data.get("kind") == "run-paused":
+            call = data["call"]
+            lines.append(f"{data['at']} paused on {call['tool']} {call['callId']}: {data['cue']}")
+        elif data.get("kind") == "run-resumed":
+            lines.append(f"{data['at']} resumed by {data['by']}, early: {data['early']}")
         else:
             notice = data.get("notice", {})
             lines.append(f"{data.get('at')} notice {notice.get('code')}: {notice.get('problem')}")

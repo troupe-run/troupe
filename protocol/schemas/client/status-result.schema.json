@@ -291,7 +291,7 @@
           }
         },
         "cue": {
-          "description": "What a performance paused on a tool's cue waits for: the step and its tool, with the instant a time is due, or the role and headline of a question. Present exactly when it waits on a pause; absent while it waits at a gate.",
+          "description": "What a performance paused on a tool's cue waits for: the step and its tool (with the actor that called it, for a pause mid-step), with the instant a time is due, or the role and headline of a question. Present exactly when it waits on a pause; absent while it waits at a gate.",
           "oneOf": [
             {
               "type": "object",
@@ -306,6 +306,10 @@
                 "step": {
                   "type": "integer",
                   "minimum": 1
+                },
+                "actor": {
+                  "description": "The actor whose run called the tool mid-step. Absent: the step is the tool's own.",
+                  "$ref": "run.schema.json#/$defs/actorName"
                 },
                 "tool": {
                   "$ref": "../tool/declaration.schema.json#/properties/name"

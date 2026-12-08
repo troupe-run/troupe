@@ -384,9 +384,11 @@ def test_logs_hold_a_runs_events_and_its_notices_in_recorded_order(tmp_path: Pat
     harness = Harness(theatre(tmp_path))
     run_id = harness.perform(request(script(INIT, RETRY, OK))).run.run_id
     result = harness.logs(run=run_id)
+    log = [entry for entry in result.log if isinstance(entry, m.LoggedEvent | m.LoggedNotice)]
+    assert log == result.log  # no pause: nothing else
     assert [
         (entry.TYPE, entry.event.TYPE if isinstance(entry, m.LoggedEvent) else entry.notice.code)
-        for entry in result.log
+        for entry in log
     ] == [
         ("event", "init"),
         ("event", "retry"),

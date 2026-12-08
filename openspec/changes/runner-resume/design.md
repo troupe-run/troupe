@@ -240,9 +240,12 @@ recorder's `pause(...)`, which drains the event queue first, so the pause comes 
 - **Usage and cost**: `RunView` sums the `usage` and cost of each part's `paused` result with the final `result`.
   Today it reads the `result` run event, and a paused result is a `result` event too.
 - **Turns and duration**: summed in the same way. A summary's `durationMs` is active time, never the time paused.
-- **Transcript and stderr**: each part has its own artifacts. `troupe logs --transcript` shows the parts in order,
-  each under a heading naming its process (`part 1 of 2`). The final `Run.Ended` keeps its single `transcript` and
-  `stderr` (the last part's), and `Run.Paused.part` holds the earlier ones.
+- **Transcript and stderr**: each part has its own artifacts. The final `Run.Ended` keeps its single `transcript` and
+  `stderr` (the last part's), and `Run.Paused.part` holds the earlier ones. A paused run's summary
+  (`client/run.schema.json`) gains `parts`: each part's `transcript`, `transcriptFormat` and `stderr`, in order, the
+  last being the run's own once it has ended. `troupe status <run>` and the closing lines of `troupe logs` list them
+  under `part 1 of 2` … `part N of N`. There is no `--transcript` flag, and no follow-up issue for one (owner decision
+  2026-12-09, option A).
 - **Timeout**: the resumed process gets `RunLimits` with `run_timeout` reduced by the earlier parts' `activeMs`. If
   nothing is left, the resumed part is stopped at once as `timed-out`, the same outcome the watchdog gives.
 
@@ -313,7 +316,11 @@ on without its conversation, or with the wrong baseline, would mis-attribute cha
 - **`client/perform-update.schema.json`**: `Paused` gains an optional `actor`, and the CLI's stderr line uses it.
 - **`events/run-resumed.schema.json`**: unchanged. A resume by troupe (already due) has troupe's lineage.
 - **Logs**: `logs` renders each pause and resume in event order among the run's events. The pause sits after the
-  `tool_call` it names, and the resume before the resumed part's `init`.
+  `tool_call` it names, and the resume before the resumed part's `init`. They reach the client as log entries of
+  their own, so following sees them as they're recorded: `client/run.schema.json` gains `loggedPause` (kind
+  `run-paused`: `at`, `cue`, `call`) and `loggedResume` (kind `run-resumed`: `by`, `at`, `early`, `reason`), and
+  `logs-result` and `logs-update` take both. A tool's run has no events, so its pause stays in its summary, as
+  before. A later step's `log.md` holds them too.
 - **Discard while an actor run waits**: `discard_paused` emits the runner end `cancelled` (not `end_tool`) for an
   actor's run, with no outcome fields beyond the outcome. The worktree goes through `_discard`'s sweep as the holder's,
   and the scratch directory is removed by the sweep effect, from the path its pause recorded (D8).

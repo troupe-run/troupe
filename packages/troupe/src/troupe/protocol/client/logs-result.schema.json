@@ -15,7 +15,7 @@
       "$ref": "run.schema.json#/$defs/summary"
     },
     "log": {
-      "description": "The run's events and recorded notices, in the order they were recorded.",
+      "description": "The run's events, recorded notices, and an actor's run's pauses and resumes, in the order they were recorded.",
       "type": "array",
       "items": {
         "oneOf": [
@@ -24,6 +24,12 @@
           },
           {
             "$ref": "run.schema.json#/$defs/loggedNotice"
+          },
+          {
+            "$ref": "run.schema.json#/$defs/loggedPause"
+          },
+          {
+            "$ref": "run.schema.json#/$defs/loggedResume"
           }
         ]
       }

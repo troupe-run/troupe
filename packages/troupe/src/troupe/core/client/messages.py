@@ -24,13 +24,13 @@ from troupe.core.notices import Notice
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.messages import Message, ProtocolError, decode, fail, json_field
 
-ACTOR_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
+ACTOR_NAME: re.Pattern[str] = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
 RUNNER_NAME = ACTOR_NAME
 RUN_REF: re.Pattern[str] = re.compile(r"\A[0-9a-f]{8}[0-9a-f-]{0,28}\Z")
 THEATRE_PATH: re.Pattern[str] = re.compile(
     r"\A(?![/\\])(?![A-Za-z]:)(?!.*\\)(?!(.*/)?\.\.(/|\Z)).+\Z"
 )
-INSTANT = re.compile(
+INSTANT: re.Pattern[str] = re.compile(
     r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}\Z"
 )
 """An instant with seconds and its offset, as a typed datetime value records it."""
@@ -559,6 +559,16 @@ class PauseData(Message):
             raise fail(where, "answered comes only after an answer cue")
 
 
+@dataclass(frozen=True)
+class RunPart(Message):
+    """One runner process of a run carried on after a pause: its transcript and standard error
+    (runner-resume design D9)."""
+
+    transcript: str = json_field("transcript", pattern=p.REF_PATTERN)
+    transcript_format: Literal["native", "kinds"] = json_field("transcriptFormat")
+    stderr: str = json_field("stderr", pattern=p.REF_PATTERN)
+
+
 @dataclass(frozen=True, kw_only=True)
 class RunSummary(Message):
     """A run as status, logs and perform report it. A field with nothing to say is left out; an
@@ -590,6 +600,9 @@ class RunSummary(Message):
         "transcriptFormat", default=None
     )
     stderr: str | None = json_field("stderr", default=None, pattern=p.REF_PATTERN)
+    parts: list[RunPart] | None = json_field("parts", default=None, min_items=1)
+    """An actor's run that paused mid-step: each runner process's transcript and stderr, in
+    order (runner-resume design D9)."""
     recording: RecordingFailure | None = json_field("recording", default=None)
     notices: list[RunNotice] | None = json_field("notices", default=None, min_items=1)
     changes: ChangesData | None = json_field("changes", default=None)
@@ -620,6 +633,7 @@ class RunSummary(Message):
             "transcript": self.transcript,
             "transcriptFormat": self.transcript_format,
             "stderr": self.stderr,
+            "parts": self.parts,
             "recording": self.recording,
         }
         for name, value in from_a_runner.items():
@@ -650,6 +664,8 @@ class RunSummary(Message):
             raise fail(where, "an actor's run's pause names its call, and a tool's run's none")
         if self.state == "waiting" and self.pause is None:
             raise fail(where, "only a paused run is waiting")
+        if self.parts is not None and self.pause is None:
+            raise fail(where, "only a run that paused has parts")
 
     def _check(self, where: str) -> None:
         self._check_form(where)
@@ -794,8 +810,34 @@ class LoggedNotice(Tagged):
     notice: NoticeData = json_field("notice")
 
 
-LogEntry = LoggedEvent | LoggedNotice
-"""One entry of a run's log: a run event or a recorded notice."""
+@dataclass(frozen=True)
+class LoggedPause(Tagged):
+    """An actor's run paused mid-step, in its place among the run's events: after the tool_call
+    it names (runner-resume design D12)."""
+
+    TYPE: ClassVar[str | None] = "run-paused"
+    run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
+    at: str = json_field("at", pattern=TIME)
+    cue: TimeCueData | AnswerCueData = json_field("cue")
+    call: PausedCall = json_field("call")
+
+
+@dataclass(frozen=True, kw_only=True)
+class LoggedResume(Tagged):
+    """An actor's run paused mid-step carried on, in its place among the run's events: before
+    the resumed part's (runner-resume design D12)."""
+
+    TYPE: ClassVar[str | None] = "run-resumed"
+    run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
+    by: ActorData = json_field("by")
+    at: str = json_field("at", pattern=TIME)
+    early: bool = json_field("early")
+    reason: str | None = json_field("reason", default=None, min_length=1)
+
+
+LogEntry = LoggedEvent | LoggedNotice | LoggedPause | LoggedResume
+"""One entry of a run's log: a run event, a recorded notice, or an actor's run's pause or
+resume."""
 
 
 @dataclass(frozen=True)
@@ -805,7 +847,7 @@ class NoticeUpdate(Tagged):
 
 
 PerformUpdate = PerformanceStarted | Started | Paused | LoggedEvent | NoticeUpdate
-LogsUpdate = LoggedEvent | LoggedNotice | NoticeUpdate | Started
+LogsUpdate = LoggedEvent | LoggedNotice | LoggedPause | LoggedResume | NoticeUpdate | Started
 
 
 # Results and the queries' requests.
@@ -916,176 +958,6 @@ class PerformResult(Message):
 
 
 @dataclass(frozen=True)
-class StatusRequest(Message):
-    run: str | None = json_field("run", default=None, pattern=RUN_REF)
-    limit: int | None = json_field("limit", default=None, minimum=1)
-
-    def _check(self, where: str) -> None:
-        if self.run is not None and self.limit is not None:
-            raise fail(where, "give a run or a limit, not both: a limit is for a list")
-        if self.limit is not None and self.limit > STATUS_LIMIT_MAX:
-            raise fail(f"{where}.limit", f"must be at most {STATUS_LIMIT_MAX}")
-
-
-@dataclass(frozen=True)
-class OpenCue(Message):
-    """A run whose changes wait at its gate, as status lists it."""
-
-    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
-    actor: str = json_field("actor", pattern=ACTOR_NAME)
-    role: GateRole = json_field("role")
-    raised_at: str = json_field("raisedAt", pattern=TIME)
-
-
-@dataclass(frozen=True, kw_only=True)
-class OpenQuestion(Message):
-    """A performance waiting on a question's answer, as status lists it (questions design D13)."""
-
-    performance: str = json_field("performance", pattern=p.RUN_ID_PATTERN)
-    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
-    performed: Performed = json_field("performed")
-    step: int = json_field("step", minimum=1)
-    steps: int = json_field("steps", minimum=1)
-    to: Literal["director"] = json_field("to")
-    headline: str = json_field("headline", min_length=1)
-    asked_at: str = json_field("askedAt", pattern=TIME)
-    until: str | None = json_field("until", default=None, pattern=INSTANT)
-    """Its deadline, when it has a time limit (question-timeouts design D9)."""
-    on_timeout: Literal["recommendation", "fail"] | None = json_field("onTimeout", default=None)
-    overdue: bool | None = json_field("overdue", default=None)
-    """Whether the deadline had passed when status was asked."""
-
-    def _check(self, where: str) -> None:
-        given = [self.until is not None, self.on_timeout is not None, self.overdue is not None]
-        if any(given) and not all(given):
-            raise fail(where, "a question's until, onTimeout and overdue come together")
-
-
-@dataclass(frozen=True)
-class PerformanceEnd(Message):
-    """One end of a performance ended differently on more than one branch (owner, 2026-11-30)."""
-
-    outcome: EndOutcome = json_field("outcome")
-    at: str = json_field("at", min_length=1)
-    file: str = json_field("file", min_length=1)
-    branch: str | None = json_field("branch", default=None, min_length=1)
-
-
-@dataclass(frozen=True)
-class OpenRun(Message):
-    """A run a split performance's branches left open: its step, and its changes' state, or how
-    this clone reads it when it has no end (owner, 2026-11-30; #553 review r5)."""
-
-    run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
-    step: int = json_field("step", minimum=1)
-    state: Literal[
-        "waiting",
-        "pending",
-        "none",
-        "uncaptured",
-        "running",
-        "interrupted",
-        "unfinished-elsewhere",
-    ] = json_field("state")
-
-
-BranchPhase = Literal[
-    "in-step",
-    "waiting",
-    "gone-on",
-    "pending-last",
-    "ended-unsettled",
-    "nothing-kept",
-    "settled",
-    "paused",
-    "asking",
-    "landing",
-]
-
-
-@dataclass(frozen=True)
-class PerformanceCue(Tagged):
-    """What a performance paused on a tool's cue waits for: a time (pause-and-resume D10)."""
-
-    TYPE: ClassVar[str | None] = "time"
-    step: int = json_field("step", minimum=1)
-    tool: str = json_field("tool", pattern=ACTOR_NAME)
-    until: str = json_field("until", pattern=INSTANT)
-
-
-@dataclass(frozen=True)
-class PerformanceQuestion(Tagged):
-    """What a performance paused on a question waits for: an answer from its role (questions
-    D13)."""
-
-    TYPE: ClassVar[str | None] = "answer"
-    step: int = json_field("step", minimum=1)
-    tool: str = json_field("tool", pattern=ACTOR_NAME)
-    to: Literal["director"] = json_field("to")
-    headline: str = json_field("headline", min_length=1)
-
-
-@dataclass(frozen=True)
-class BranchLine(Message):
-    """One branch of a split performance, as that branch alone reads it (#553 review r8)."""
-
-    phase: BranchPhase = json_field("phase")
-    step: int = json_field("step", minimum=1)
-    outcome: EndOutcome | None = json_field("outcome", default=None)
-
-
-@dataclass(frozen=True)
-class PerformanceSummary(Message):
-    """A performance as status shows it: what it performed, its steps, where it is, and its runs
-    (actor-sequences design D10)."""
-
-    performance_id: str = json_field("performanceId", pattern=p.RUN_ID_PATTERN)
-    performed: Performed = json_field("performed")
-    steps: int = json_field("steps", minimum=1)
-    state: PerformanceState = json_field("state")
-    step: int = json_field("step", minimum=1)
-    runs: list[str] = json_field("runs", min_items=1)
-    outcome: PerformanceOutcome | None = json_field("outcome", default=None)
-    """How it ended; None until it has."""
-    settle: list[Literal["accept", "discard"]] | None = json_field("settle", default=None)
-    """What settles its work so far, once only a person's accept or discard is left: both when
-    it holds work, only discard when it holds nothing (#553 review r1, R1-7)."""
-    ends: list[PerformanceEnd] | None = json_field("ends", default=None, min_items=2)
-    """Every end of a performance ended differently on more than one branch; None unless its
-    outcome is split."""
-    open: list[OpenRun] | None = json_field("open", default=None)
-    """The runs a split performance's branches left open; None unless its state is split."""
-    lines: list[BranchLine] | None = json_field("lines", default=None)
-    """Each branch of a split performance, as it alone reads; None unless its state is split."""
-    cue: PerformanceCue | PerformanceQuestion | None = json_field("cue", default=None)
-    """What it waits for when paused on a tool's cue; None otherwise."""
-
-    def _check(self, where: str) -> None:
-        if self.cue is not None and self.state != "waiting":
-            raise fail(where, "cue is present only when the performance is waiting")
-        if self.state == "ended" and self.outcome is None:
-            raise fail(where, "an ended performance has its outcome")
-        if self.state not in ("ended", "split") and self.outcome is not None:
-            raise fail(where, "outcome is present only when the performance ended or is split")
-        if (self.outcome == "split") != (self.ends is not None):
-            raise fail(where, "ends is present exactly when the outcome is split")
-        if self.outcome == "split" and self.state != "split":
-            raise fail(where, "a performance with more than one end is split")
-        if (self.state == "split") != (self.open is not None):
-            raise fail(where, "open is present exactly when the performance is split")
-
-
-@dataclass(frozen=True)
-class StatusResult(Message):
-    runs: list[RunSummary] = json_field("runs")
-    questions: list[OpenQuestion] = json_field("questions")
-    cues: list[OpenCue] = json_field("cues")
-    notices: list[NoticeData] = json_field("notices")
-    performances: list[PerformanceSummary] = json_field("performances")
-    """The performances the runs are steps of, newest first."""
-
-
-@dataclass(frozen=True)
 class LogsRequest(Message):
     run: str = json_field("run", pattern=RUN_REF)
     follow: bool | None = json_field("follow", default=None)
@@ -1109,9 +981,12 @@ def parse_update(kind: object, data: object) -> Message:
     return message
 
 
-# Config and init's messages, the words a split performance is said in, and settling a run's
-# changes, in modules of their own, read here as every other message is.
+# Config and init's messages, the words a split performance is said in, settling a run's changes,
+# and status's messages, in modules of their own, read here as every other message is.
+# PerformResult's annotation names PerformanceSummary, read when it's evaluated, after this.
 from troupe.core.client.config_messages import *  # noqa: E402, F403
 from troupe.core.client.question_messages import *  # noqa: E402, F403
 from troupe.core.client.settle_messages import *  # noqa: E402, F403
 from troupe.core.client.split_words import *  # noqa: E402, F403
+from troupe.core.client.status_messages import *  # noqa: E402, F403
+from troupe.core.client.status_messages import PerformanceSummary  # noqa: E402

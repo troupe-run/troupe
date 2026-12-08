@@ -377,6 +377,14 @@
           "description": "The transcript's artifact reference, from the run's end. Only when state is ended. Absent: the run hasn't ended, or its runner never started.",
           "$ref": "#/$defs/hash"
         },
+        "parts": {
+          "description": "An actor's run that paused mid-step: each runner process's transcript and standard error, in the order they ran. The last is the run's own transcript and stderr once it has ended; while it waits, the parts before the pause. Absent: the run never paused, or is a tool's.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/runPart"
+          }
+        },
         "transcriptFormat": {
           "description": "How the transcript's lines are written, as the run's end recorded it: native (each line a record as the runner sent it) or kinds (each line a record with its kind, transcript-record.schema.json). Present exactly when transcript is.",
           "$ref": "../events/run-ended.schema.json#/$defs/transcriptFormat"
@@ -436,6 +444,9 @@
         ],
         "transcriptFormat": [
           "transcript"
+        ],
+        "parts": [
+          "pause"
         ]
       },
       "allOf": [
@@ -555,6 +566,7 @@
             "transcript": false,
             "transcriptFormat": false,
             "stderr": false,
+            "parts": false,
             "recording": false
           },
           "if": {
@@ -1053,6 +1065,94 @@
         },
         "notice": {
           "$ref": "../notice.schema.json"
+        }
+      }
+    },
+    "runPart": {
+      "title": "Run part",
+      "description": "One runner process of a run carried on after a pause: its transcript and standard error.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transcript",
+        "transcriptFormat",
+        "stderr"
+      ],
+      "properties": {
+        "transcript": {
+          "$ref": "#/$defs/hash"
+        },
+        "transcriptFormat": {
+          "$ref": "../events/run-ended.schema.json#/$defs/transcriptFormat"
+        },
+        "stderr": {
+          "$ref": "#/$defs/hash"
+        }
+      }
+    },
+    "loggedPause": {
+      "title": "Logged pause",
+      "description": "An actor's run paused mid-step, in its place among the run's events: after the tool_call it names. It has no seq: seq numbers only the runner's events.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "runId",
+        "at",
+        "cue",
+        "call"
+      ],
+      "properties": {
+        "kind": {
+          "const": "run-paused"
+        },
+        "runId": {
+          "$ref": "#/$defs/runId"
+        },
+        "at": {
+          "description": "When it paused.",
+          "$ref": "#/$defs/timestamp"
+        },
+        "cue": {
+          "description": "What the run waits for.",
+          "$ref": "../events/run-paused.schema.json#/$defs/cue"
+        },
+        "call": {
+          "$ref": "#/$defs/pause/properties/call"
+        }
+      }
+    },
+    "loggedResume": {
+      "title": "Logged resume",
+      "description": "An actor's run paused mid-step carried on, in its place among the run's events: before the resumed part's events. It has no seq: seq numbers only the runner's events.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "runId",
+        "by",
+        "at",
+        "early"
+      ],
+      "properties": {
+        "kind": {
+          "const": "run-resumed"
+        },
+        "runId": {
+          "$ref": "#/$defs/runId"
+        },
+        "by": {
+          "$ref": "#/$defs/pause/properties/resumed/properties/by"
+        },
+        "at": {
+          "$ref": "#/$defs/pause/properties/resumed/properties/at"
+        },
+        "early": {
+          "$ref": "#/$defs/pause/properties/resumed/properties/early"
+        },
+        "reason": {
+          "description": "Why, as given with --reason. Absent: none was given.",
+          "$ref": "#/$defs/pause/properties/resumed/properties/reason"
         }
       }
     },
