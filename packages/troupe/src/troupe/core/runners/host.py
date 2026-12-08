@@ -16,6 +16,7 @@ import base64
 import binascii
 import contextlib
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -733,6 +734,36 @@ def remove_scratch(scratch: Path) -> Notice | None:
             details={"scratch": str(scratch)},
         )
     return None
+
+
+def is_scratch(recorded: str) -> bool:
+    """Whether ``recorded``, a scratch directory's path as an event holds it, names one troupe
+    makes: absolute, with no ``..``, directly in the scratch root (both resolved, so a root
+    through a symlink matches), its name starting with the scratch prefix. Anything else isn't
+    troupe's to remove or to run an agent in (runner-resume D10, D12; review of 4d7cbb0d)."""
+    path = Path(recorded)
+    if not path.is_absolute() or ".." in path.parts:
+        return False
+    root = os.path.normcase(defaults.run_scratch_root().resolve())
+    return os.path.normcase(path.parent.resolve()) == root and path.name.startswith(
+        defaults.RUN_SCRATCH_PREFIX
+    )
+
+
+def remove_recorded_scratch(recorded: str) -> Notice | None:
+    """Remove the scratch directory an event recorded, as ``remove_scratch`` does, only when it
+    names one troupe makes; else leave it, with a notice naming it."""
+    if not is_scratch(recorded):
+        return Notice(
+            "run.scratch-not-removed",
+            problem=f"The run's recorded scratch directory {recorded} isn't one troupe makes (in "
+            f"{defaults.run_scratch_root()}, named {defaults.RUN_SCRATCH_PREFIX}...), so it "
+            "was left as it is.",
+            fix=f"Look at {recorded} and remove it yourself only if it holds nothing you need.",
+            path=recorded,
+            details={"scratch": recorded},
+        )
+    return remove_scratch(Path(recorded))
 
 
 async def _run_actor(

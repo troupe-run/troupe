@@ -54,8 +54,9 @@ See proposal.md for why. On main:
 runner that accepts `resume` promises to pause on a pausing call and to carry on from its own conversation.
 
 `interim.Runner` gains `resumes: bool` (default false): true for ollama, openai, anthropic, mistralrs and scripted.
-Config and `perform --rehearse` decide from it, since neither starts a runner. A test holds each entry to the
-runner's real answer, as `RuntimeFit` is held. At run time the host still checks the handshake. If a run offered
+Planning, which `perform` and `perform --rehearse` share, decides from it, since a rehearsal starts no runner. A test
+holds each entry to the runner's real answer, as `RuntimeFit` is held. At run time the host still checks the
+handshake. If a run offered
 pausing tools gets an answer without `resume`, the run ends `could-not-start` with `runner.cannot-resume` and nothing
 else is sent. On a resume, the run ends `failed` with the same code. Either way the table was wrong for this install,
 and the error names the runner.
@@ -209,11 +210,15 @@ the runner for the person, as its run events are):
   discarding it removes (local, as resume is home-only);
 - `part`: what this process used, in the same fields as `Run.Ended`'s runner outcome (`result`, `exitCode`,
   `ending`, `transcript`, `transcriptFormat`, `stderr`, `limits`, `audit`), plus `activeMs` (wall time from the
-  process's start to its end) and `shared` (the shared-state changes this part made, as `changes.shared` is written);
+  process's start to its end) and `shared` (the shared-state changes this part made, as `changes.shared` is written:
+  since the part's start or the pause before it, so each part's window is its own);
 - `workspace: {baseline, ownBaseline?}` for a worktree run: the VCS's tree ids the diff and the audit are taken from.
   They're recorded so a later process can rebuild the `Worktree` (D10). The worktree's git index still references
   them (`write-tree` leaves its cache tree pointing at them, and troupe doesn't touch that index while the run waits),
-  so git's gc keeps them. If one is gone anyway, resume refuses (D11).
+  so git's gc keeps them. If one is gone anyway, resume refuses (D11);
+- `expected` for a run whose effect check expects files: the sha256 of each expected file that existed at the run's
+  start, by configured path (one left out didn't exist). The check is taken once, at the first part, and each pause records it, so a file
+  written before a pause still counts as made or changed when a later part ends (D10).
 
 The cue is computed by core, not the runner: `core/tools/running.start(tool, inputs, context)` with the mid-step
 inputs gives the same `Pause`, with its `TimeCue`, that a step gets. For `wait` it's "the instant the call was
@@ -260,13 +265,21 @@ recorder's `pause(...)`, which drains the event queue first, so the pause comes 
 3. **Rebuild the `Worktree`** from the run's start (`workspace.path`, `base`, `prefix`) and the pause's
    `workspace.baseline` and `ownBaseline`. Take a fresh shared-state snapshot: what changed while it waited isn't the
    run's.
-4. **Audit**: a worktree run's audit is against the recorded tree, so it covers the whole run. A theatre run's audit
-   starts from a fresh snapshot at resume. The earlier parts' recorded `audit` findings are merged into the end's.
+4. **Audit and effect check**: a worktree run's audit is against the recorded tree, so it covers the whole run. A
+   theatre run's audit starts from a fresh snapshot at resume. The earlier parts' recorded `audit` findings are merged
+   into the end's, an error in any part standing for the whole run, and an ok run whose merged audit finds changes
+   outside its effects, or an error, fails as a run in one part would. The effect check is given the `expected` snapshot
+   the pause recorded (D8), so it's judged against the run's start, not the part's.
 5. **Run the runner** with `RunRequest(resume=…, scratch=<recorded>, keep_scratch=…)` and the reduced limits. If the
-   scratch directory is gone, it's made again and a `run.scratch-lost` notice is recorded.
-6. **At the result**: `paused` records another pause and ends the command with exit 4. `ok` or `error` records
-   `Run.Ended` with `changes` taken against the rebuilt worktree (the whole run's diff), `shared` as the union of
-   every part's, then `_troupes_turn` and the gate as any step's end. Then `_drive(rest)` continues, or the
+   scratch directory is gone, it's made again and a `run.scratch-lost` notice is recorded. A recorded path is used,
+   and discarding removes it, only when it's one troupe makes (absolute, directly in the scratch root, named with the
+   scratch prefix): any other is left alone, and the run gets a new scratch directory with the same notice.
+6. **What it's built on**: the re-entered step is built on the work before it, as when it started. The steps after it
+   are built on the work so far, which is the run before it when the step itself changed nothing.
+7. **At the result**: `paused` records another pause and ends the command with exit 4. `ok` or `error` records
+   `Run.Ended` with `changes` taken against the rebuilt worktree (the whole run's diff), `shared` as every part's
+   composed in order (each name added, removed or changed by whether it was there before the first part that changed
+   it and after the last, and left out when neither; a name changed and put back is still named, as changed), then `_troupes_turn` and the gate as any step's end. Then `_drive(rest)` continues, or the
    performance waits at the gate.
 
 `perform` uses the same loop: `_run_step` runs parts while the result is `paused` with a due cue (D8's
@@ -279,8 +292,9 @@ before `Run.Resumed` is recorded leaves it paused. A Ctrl-C during the part canc
 ### D11. What resume refuses: `run.cannot-carry-on`
 
 Before recording anything, resume checks that the conversation artifact exists, the worktree directory exists, and
-`vcs.has_tree(id)` (a new VCS port method; git runs `cat-file -e <id>^{tree}`, and troupe-vcs-files checks its own
-store) for each recorded tree. A missing one refuses with `run.cannot-carry-on`, naming what's missing, and the fix
+`vcs.has_tree(id)` (a new VCS port method; git runs `cat-file -t <id>` and wants `tree`, since `<id>^{tree}` would
+peel a commit to its tree; troupe-vcs-files makes no worktrees, so it refuses as its other worktree methods do) for
+each recorded tree. A missing one refuses with `run.cannot-carry-on`, naming what's missing, and the fix
 `troupe discard <performance>`. The performance still waits. This follows "refuse rather than guess": a run carried
 on without its conversation, or with the wrong baseline, would mis-attribute changes.
 
@@ -323,6 +337,23 @@ on without its conversation, or with the wrong baseline, would mis-attribute cha
 - **Property**: the SDK's pausing-tool parse against the value types, comparing an agent's call with the same value
   given in a flow step's `with`. They must agree, apart from `offset: required`
   (learned--differential-test-rewrites).
+
+### D14. An actor's outputs count only from its run's end
+
+Owner decision, 2026-12-08 (through #653's orchestrator; option A of three, the others being to record outputs set
+before a pause, or to refuse them): an actor's outputs are what its run's end carries, from a run that succeeded, as
+before this change.
+
+- A paused result may carry outputs (the runner reports what the agent set so far), but troupe doesn't record them:
+  `Run.Paused`'s `part.result` leaves `outputs` out. The run's events keep the paused result as the runner sent it,
+  as they keep every event, but nothing reads outputs from a run event: only the end's result counts.
+- A resumed part starts with no outputs set. The SDK doesn't carry the outputs an agent set across a pause, so the
+  run's outputs are what its last part set.
+- A later step that reads the outputs waits with the flow: while the run is paused, the step hasn't started.
+
+So a run whose agent set an output, paused, and finished after the resume without setting it again ends with no
+outputs. The agent sets them again if they still hold. This needs no new event and keeps one rule for where outputs
+come from.
 
 ## Risks / Trade-offs
 

@@ -31,6 +31,8 @@ CODES: dict[str, str] = {
     "run.interrupted": "A run has no recorded end, and the perform that ran it has stopped.",
     "run.unfinished-elsewhere": "A run started in another clone has no recorded end here.",
     "run.scratch-not-removed": "A run's scratch directory couldn't be removed when it ended.",
+    "run.scratch-lost": "A run carried on after a pause found its scratch directory gone, and "
+    "made it again, empty.",
     "question.no-longer-fits": "An ask step's recommendation fitted its answer type when the flow "
     "was set, but not when the question was asked (a today bound moved past it): the step failed.",
     QUESTION_TIMED_OUT: "A question's deadline passed unanswered, and its limit fails the step, "

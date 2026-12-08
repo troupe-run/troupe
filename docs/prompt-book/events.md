@@ -186,6 +186,7 @@ The payload of a run pausing (topic troupe.core.runs.aggregate:Run.Paused): the 
 | `part` | object (Run part) | No | What the actor's runner process before the pause used. Present exactly when call is. |
 | `workspace` | object | No | An actor's worktree run's trees, as its VCS names them, which its changes and audit are taken from: kept so a later process can carry the run on in the same worktree. Absent: the run is a tool's, or in the theatre. |
 | `scratch` | string | No | The absolute path of the run's scratch directory, kept while it waits: carrying it on runs in it again, and discarding it removes it. Absent: the run is a tool's. |
+| `expected` | object | No | An actor's run's expected files (its effect check's paths, as configured) that existed at the run's start, each with its sha256 in hex; one it leaves out didn't exist then. Taken once, at the run's first part, so a file written before a pause counts as made or changed at its end (runner-resume design D10). Absent: the run is a tool's, or expects no files. |
 
 ### Run.Reported
 

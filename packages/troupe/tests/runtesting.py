@@ -135,7 +135,7 @@ class Harness:
             actor["effects"] = effects
         if "character" in request:
             actor["character"] = request["character"]
-        for field_ in ("runtime", "model", "onContextFull", "approvers", "outputs"):
+        for field_ in ("runtime", "model", "onContextFull", "approvers", "outputs", "tools"):
             if field_ in request:
                 actor[field_] = request[field_]
         actor["workspace"] = request.get("workspace", "theatre")

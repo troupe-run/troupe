@@ -111,6 +111,9 @@ class FilesAdapter:
     def remove_worktree(self, path: Path) -> None:
         self._unsupported()
 
+    def has_tree(self, tree: str) -> bool:
+        self._unsupported()
+
     def shared_state(self) -> SharedState:
         return SharedState()
 

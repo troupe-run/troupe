@@ -793,10 +793,20 @@ def run_resume(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
             codes.append(str(update["notice"]["code"]))
         shown(update)
 
-    result = _call("resume", params, _session(), on_update, _on_cancel(stderr))
+    pressed: list[int] = []
+    cancelling = _on_cancel(stderr)
+
+    def on_cancel(presses: int) -> None:
+        pressed.append(presses)
+        cancelling(presses)
+
+    result = _call("resume", params, _session(), on_update, on_cancel)
     carried = result["carriedOn"]
     run = carried.get("run") or {}
-    if not result["rehearsed"] and run.get("runId") == result["run"] and run["state"] == "waiting":
+    # Still waiting after a Ctrl-C: nothing was recorded. With none, an actor's run carried on
+    # has paused again mid-step, and says so as perform does (runner-resume D12).
+    still = run.get("runId") == result["run"] and run["state"] == "waiting"
+    if not result["rehearsed"] and pressed and still:
         print(
             f"troupe: resume was cancelled before it was recorded: run {result['run']} is still "
             "paused.",

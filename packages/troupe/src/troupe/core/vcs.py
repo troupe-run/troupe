@@ -331,6 +331,12 @@ class Vcs(Protocol):
         already gone."""
         ...
 
+    def has_tree(self, tree: str) -> bool:
+        """Whether the tree ``tree`` (a baseline from fill_worktree or apply_in_worktree) is still
+        in the VCS's store: carrying a run on after a pause diffs against it (runner-resume design
+        D11)."""
+        ...
+
     def shared_state(self) -> SharedState:
         """A snapshot of what every worktree of the repository shares (design D10)."""
         ...

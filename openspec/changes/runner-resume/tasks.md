@@ -78,10 +78,10 @@
 
 ## 6. Carrying an actor's run on
 
-- [ ] 6.1 The flow decider: `_resume` for an actor's run emits `Run.Resumed` and `Continue("re-enter")` with the
+- [x] 6.1 The flow decider: `_resume` for an actor's run emits `Run.Resumed` and `Continue("re-enter")` with the
   tool's output. Discard of a waiting actor run ends it with the runner end `cancelled` (D10, D12).
   - Tests: decider tests for due, not due, `--now`, and discard while waiting.
-- [ ] 6.2 `carry_on_paused`'s re-entry, `_reenter_step`:
+- [x] 6.2 `carry_on_paused`'s re-entry, `_reenter_step`:
   - plan the step from config at the start;
   - D11's checks and `run.cannot-carry-on` (`error/run.schema.json`), with `vcs.has_tree` on the VCS port, in both VCS
     adapters;
@@ -93,8 +93,12 @@
     count…", "A waiting run keeps its workspace…", "A resumed run's changes and audit cover the whole run", "Resume
     refuses what it can't carry on" and "An agent that waits twice", plus a flow whose later step runs after the
     resumed step's gate.
-- [ ] 6.3 Discarding while an actor run waits removes its worktree and scratch directory.
+- [x] 6.3 Discarding while an actor run waits removes its worktree and scratch directory.
   - Tests: pauses' "Discarding a run waiting mid-step removes its work".
+- [x] 6.4 Outputs count only from the run's end (D14): `Run.Paused`'s part result leaves out `outputs`, and the SDK's
+  resumed part starts with none set.
+  - Tests: pauses' "Outputs set before a pause aren't kept" and "Outputs set after the resume are kept", with the
+    scripted runner.
 
 ## 7. Status, logs and protocol shapes for clients
 

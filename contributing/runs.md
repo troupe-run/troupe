@@ -73,7 +73,7 @@ performances wrote record format 1, which the event store refuses (see
 [contributing/releasing.md](releasing.md#records-an-older-troupe-wrote)).
 
 **A run's notices** are every notice `perform` raises for it from when it mints the run id until the end is recorded:
-the run host's (`run.silent`, `run.retrying`, `run.estimate-dropped`, `run.scratch-not-removed`) and the workspace
+the run host's (`run.silent`, `run.retrying`, `run.estimate-dropped`, `run.scratch-not-removed`, `run.scratch-lost`) and the workspace
 operations' (`workspace.*`). They're still sent live as they're raised; recording one doesn't delay it. Not a run's:
 the config notices `perform` raises before it mints the id, the event store's, those `status` and `logs` work out when
 they read a run (`run.interrupted`, `run.unfinished-elsewhere`), and those `accept` and `discard` raise, which their
@@ -270,6 +270,7 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `performance.split` | `approve`, `reject` or `accept` named a split performance (branches that each carried it on were merged): troupe picks none of what they left, and only `diff` and a `discard` of everything they left are let through |
 | `performance.out-of-sequence` | A performance's end was recorded after it had already ended: a fault, never retried |
 | `run.not-ended` | A run's changes can't be shown or accepted, or a running run discarded, before its end is recorded |
+| `run.cannot-carry-on` | Resume can't carry an actor's run on after a mid-step pause: its conversation, worktree or a recorded tree is gone. It names what's missing; the fix is to discard the performance |
 | `run.no-changes` | A worktree run changed nothing, so there's nothing to accept; discard removes its worktree |
 | `run.changes-uncaptured` | A worktree run's changes weren't captured (it was interrupted, or capturing failed), so they can't be accepted; it names the worktree |
 | `run.changes-conflict` | A run's diff doesn't apply cleanly to the theatre's working tree, so nothing was changed; it names the files, the diff and the worktree |
@@ -295,6 +296,7 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `performance.split` | (notice) A performance's history isn't one line: branches that each carried it on were merged, and troupe picks none of what they left |
 | `run.forked` | (notice) A run's own history forked: branches that each settled it differently were merged. Its changes read `forked`, with every end (each branch's state, time, branch and event file), and troupe picks none of them |
 | `run.scratch-not-removed` | (notice) A run's scratch directory couldn't be removed when it ended; it names the directory |
+| `run.scratch-lost` | (notice) A run carried on after a mid-step pause found its scratch directory gone, and made it again, empty; it names the directory |
 | `run.scratch-in-theatre` | `RUN_SCRATCH_ROOT` names a directory inside the theatre, so a run's scratch directory would be among the theatre's files; nothing is recorded |
 | `client.invalid-request` | A command's or query's request doesn't match its schema; it names the field. Exits 2 |
 | `client.unknown-method` | A surface called a command or query troupe doesn't offer. Exits 2 |

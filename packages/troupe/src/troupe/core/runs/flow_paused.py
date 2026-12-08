@@ -92,7 +92,18 @@ def paused(state: FlowState, command: Command) -> Allowed | Refusal:
 
 def diff_while_waiting(state: FlowState, ref: Ref, said: str, fix: str) -> Allowed | Refusal:
     """Diff while a tool step waits, on a time or an answer: a run's, or the work so far (D8;
-    questions D9). ``said``: what the performance is waiting at; ``fix``: what it allows."""
+    questions D9). ``said``: what the performance is waiting at; ``fix``: what it allows. An
+    actor's run paused mid-step has no end, so it has no changes to show yet (runner-resume
+    D10; review of 4d7cbb0d)."""
+    shown = state.run(ref.run) if ref.kind == "run" and ref.run is not None else state.holder
+    if shown is not None and shown.tool is None and shown.paused and shown.ended is None:
+        return Refusal(
+            "run.not-ended",
+            f"{said}: run {shown.run_id} paused mid-step, and its changes are captured only when "
+            "it ends.",
+            fix,
+            {"run": shown.run_id, "state": "paused"},
+        )
     if ref.kind == "run" or state.holder is not None:
         return _diff(state, ref)
     # Waiting before any step changed files: a tool's run has no base or changes to show (#676
@@ -130,11 +141,25 @@ def _resume(state: FlowState, paused: RunView, at: datetime, *, now: bool) -> Al
             f"Wait until then, or cut it short: troupe resume {short} --now --reason TEXT.",
             {"performance": state.performance, "run": paused.run_id, "until": _until(paused)},
         )
-    tool = paused.tool or {}
+    run = UUID(paused.run_id)
+    if paused.tool is None:
+        # An agent's call mid-step: only the resume is recorded here; the run's next part, given
+        # the tool's output, is run by re-entering its step (runner-resume design D10).
+        call = (paused.mid_step or {})["call"]
+        output = running.resume(
+            str(call["tool"]), read_inputs(call.get("input") or {}), cue, at, early=not due
+        )
+        return Allowed(
+            emits=(Emit(run, "resume", {"early": not due}),),
+            then=Continue(
+                "re-enter", {"run": paused.run_id, "output": running.output_data(output)}
+            ),
+            result={"run": paused.run_id, "early": not due},
+        )
+    tool = paused.tool
     output = running.resume(
         str(tool["name"]), read_inputs(tool.get("inputs") or {}), cue, at, early=not due
     )
-    run = UUID(paused.run_id)
     emits = [
         Emit(run, "resume", {"early": not due}),
         Emit(
@@ -153,9 +178,14 @@ def _resume(state: FlowState, paused: RunView, at: datetime, *, now: bool) -> Al
 
 def discard_paused(state: FlowState, paused: RunView) -> Allowed:
     """Discard while paused (owner, 2026-12-05): the work so far, discarded as ``_discard``
-    discards it, the paused run ended cancelled with no resume, the performance rejected."""
-    cancel = Emit(
-        UUID(paused.run_id), "end_tool", {"outcome": {"outcome": "cancelled"}, "output": None}
+    discards it, the paused run ended cancelled with no resume, the performance rejected. An
+    actor's run waiting mid-step ends with the runner end ``cancelled`` (runner-resume D12)."""
+    cancel = (
+        Emit(UUID(paused.run_id), "end", {"outcome": {"outcome": "cancelled"}, "recording": None})
+        if paused.tool is None
+        else Emit(
+            UUID(paused.run_id), "end_tool", {"outcome": {"outcome": "cancelled"}, "output": None}
+        )
     )
     ended = Emit(UUID(state.performance), "end", {"outcome": "rejected"})
     holder = state.holder
@@ -163,15 +193,29 @@ def discard_paused(state: FlowState, paused: RunView) -> Allowed:
     if holder is None or changes is None or changes.get("state") in FINAL:
         return Allowed(
             emits=(cancel, ended),
-            effects=(Effect("sweep", {"skip": ()}, "after"),),
+            effects=(Effect("sweep", {"skip": ()}, "after"), *_scratch_removed(paused)),
             result={"run": paused.run_id, "runs": (paused.run_id,)},
         )
     work = _discard(state, holder, changes, ends=None)
+    if holder.run_id == paused.run_id:
+        # An actor's run waiting mid-step holds its own work: it ends, then its work is
+        # discarded with its worktree and the scratch directory it kept (runner-resume D12).
+        return Allowed(
+            emits=(cancel, *work.emits, ended),
+            effects=(*work.effects, *_scratch_removed(paused)),
+            result={"run": holder.run_id, "runs": (holder.run_id, *state.later)},
+        )
     return Allowed(
         emits=(*work.emits, cancel, ended),
         effects=work.effects,
         result={"run": holder.run_id, "runs": (holder.run_id, *state.later, paused.run_id)},
     )
+
+
+def _scratch_removed(paused: RunView) -> tuple[Effect, ...]:
+    """Removing the scratch directory an actor's run kept while it waited mid-step (D12)."""
+    scratch = (paused.mid_step or {}).get("scratch")
+    return (Effect("remove-scratch", {"scratch": scratch}, "after"),) if scratch else ()
 
 
 def not_paused_refusal(state: FlowState) -> Refusal:

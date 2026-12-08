@@ -25,6 +25,7 @@ from troupe.core.client.session import Session
 from troupe.core.errors import TroupeError
 from troupe.core.events.decider import (
     Allowed,
+    Continue,
     Refusal,
     refuse_unless_allowed,
     run_checks,
@@ -58,6 +59,7 @@ from troupe.core.runs.perform import (
 from troupe.core.runs.plan import Performed
 from troupe.core.runs.projections import RunView
 from troupe.core.runs.queries import claim_performance, landing_summary, summarise_performance
+from troupe.core.runs.reentry import cannot_carry_on, reenter_step
 from troupe.core.runs.rehearsals import rehearsed
 from troupe.core.tools.context import machine_recording
 
@@ -130,22 +132,35 @@ async def carry_on_paused(
     prepared = await prepare(session, send, backends)
     paused = state.run(str(decided.result["run"]))
     step = flow.step_of(paused)
-    left = await remaining(prepared, state.performance, step)
-    name, rest, direction = left.name, left.steps, left.direction
+    # An actor's run paused mid-step is carried on as the same run: its step is planned again
+    # and re-entered, once what that needs is checked, before anything is recorded (D10, D11).
+    reentering = _reentering(decided)
+    if reentering:
+        artifacts = backends.artifact_store(session)
+        refused = await asyncio.to_thread(
+            cannot_carry_on, prepared.store, session.theatre, artifacts, paused, state.performance
+        )
+        if refused is not None:
+            raise refused
+    left = await remaining(prepared, state.performance, step - 1 if reentering else step)
+    name, direction = left.name, left.direction
+    rest = left.steps[1:] if reentering else left.steps
     base = await _base_of(prepared, state, rest)
     if given.rehearse:
         recordable(prepared.store, decided.emits, _commands(prepared, state, decided, given.reason))
+        # A re-entered step runs again, so it's rehearsed first, with the steps after it (D10).
+        runs = left.steps if reentering else rest
         if decided.result.get("failed"):
             # The question's limit fails the step: its notice says so, unrecorded, and nothing
             # after it would run (question-timeouts D7).
             _send_notice(prepared, decided.result["notice"])
             carried = await _nothing_after(prepared, paused, state.performance)
-        elif not rest:
+        elif not runs:
             carried = await _nothing_after(prepared, paused, state.performance)
         else:
             carried = m.PerformResult(
                 rehearsal=rehearsed(
-                    prepared, Performed("flow", name), rest, direction, base, left.inputs
+                    prepared, Performed("flow", name), runs, direction, base, left.inputs
                 )
             )
         return CarriedOn(paused.run_id, True, carried)
@@ -171,7 +186,20 @@ async def carry_on_paused(
             )
         await asyncio.to_thread(_record, prepared, fresh, again, given.reason)
         carried_on = await asyncio.to_thread(view_of, prepared.store, paused.run_id)
-        if again.result.get("failed"):
+        if reentering:
+            output = dict((again.then.arguments if again.then else {})["output"])
+            summary = await _drive(
+                prepared,
+                left.steps,
+                state.performance,
+                direction,
+                base,
+                earlier=await asyncio.to_thread(_steps_so_far, prepared, carried_on, step - 1),
+                built_on=_built_on_by(flow.holder_before(fresh, paused.run_id)),
+                inputs=left.inputs,
+                reenter=lambda ready, told: reenter_step(prepared, ready, carried_on, output, told),
+            )
+        elif again.result.get("failed"):
             # Its limit failed the step and the performance: nothing more runs, and the work
             # so far waits for accept or discard, as after any failed step (question-timeouts D7).
             _send_notice(prepared, again.result["notice"])
@@ -204,6 +232,11 @@ async def carry_on_paused(
         False,
         m.PerformResult(run=summary, performance=performance, landing=landed),
     )
+
+
+def _reentering(decided: Allowed) -> bool:
+    """Whether the decision carries an actor's run on mid-step, re-entering its step (D10)."""
+    return isinstance(decided.then, Continue) and decided.then.kind == "re-enter"
 
 
 def _claim(
@@ -253,7 +286,12 @@ async def _base_of(
 def _built_on(state: FlowState) -> _BuiltOn | None:
     """What the next actor step is built on: the work so far, held by the run before the pause
     (a tool step passes it on unchanged, D5)."""
-    holder = state.holder
+    return _built_on_by(state.holder)
+
+
+def _built_on_by(holder: RunView | None) -> _BuiltOn | None:
+    """The work so far that ``holder`` holds, for the step after it; None when no run holds
+    any."""
     if holder is None:
         return None
     work = landing(holder.changes() or {}, built=flow.built_on_earlier(holder))

@@ -27,6 +27,9 @@
     ],
     "scratch": [
       "call"
+    ],
+    "expected": [
+      "call"
     ]
   },
   "if": {
@@ -126,6 +129,18 @@
       "description": "The absolute path of the run's scratch directory, kept while it waits: carrying it on runs in it again, and discarding it removes it. Absent: the run is a tool's.",
       "type": "string",
       "minLength": 1
+    },
+    "expected": {
+      "description": "An actor's run's expected files (its effect check's paths, as configured) that existed at the run's start, each with its sha256 in hex; one it leaves out didn't exist then. Taken once, at the run's first part, so a file written before a pause counts as made or changed at its end (runner-resume design D10). Absent: the run is a tool's, or expects no files.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
     }
   },
   "$defs": {

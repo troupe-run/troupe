@@ -596,6 +596,25 @@ def test_applying_a_diff_inside_a_worktree_returns_the_tree_it_leaves(
     assert baseline != base
 
 
+def test_a_worktree_s_baselines_are_trees_git_still_has(repo: Repo, tmp_path: Path) -> None:
+    # resume checks each recorded tree before it carries a run on (runner-resume design D11).
+    first = _first_steps_diff(repo, tmp_path)
+    git, path, baseline = worktree(repo, tmp_path, name="second")
+    applied = git.apply_in_worktree(path, first)
+    assert git.has_tree(baseline)
+    assert git.has_tree(applied)
+
+
+def test_an_id_that_isn_t_a_tree_git_has_is_said_so(repo: Repo, tmp_path: Path) -> None:
+    git, _, _ = worktree(repo, tmp_path)
+    assert not git.has_tree("0" * 39 + "1")  # nothing git has
+    head = git.head()
+    assert head is not None
+    assert not git.has_tree(head)  # a commit, not a tree
+    # Read from an event, so an option-like id is an object name git hasn't got, never an option.
+    assert not git.has_tree("--batch-all-objects")
+
+
 def test_a_capture_against_the_applied_baseline_holds_only_the_later_change(
     repo: Repo, tmp_path: Path
 ) -> None:

@@ -33,7 +33,7 @@ import functools
 import shutil
 from collections.abc import Awaitable, Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -53,12 +53,6 @@ from troupe.core.identity import Identity
 from troupe.core.interim import installed_runner, runner_command, runner_environment
 from troupe.core.notices import Notice
 from troupe.core.policy import read_policy
-from troupe.core.runners.effects import (
-    DeclaredEffects,
-    EffectCheck,
-    ExpectedFiles,
-    NoEffectExpected,
-)
 from troupe.core.runners.host import RunnerCommand, RunRequest, not_started, run_actor
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import Outcome, RunOutcome
@@ -76,6 +70,7 @@ from troupe.core.runs.briefs import (
     history_files,
 )
 from troupe.core.runs.changes import landing, not_removed, performance_of
+from troupe.core.runs.checks import audit_for, declared_effects, expected_data, expected_files_for
 from troupe.core.runs.handling import record
 from troupe.core.runs.inputs import data as inputs_data
 from troupe.core.runs.inputs import machine_recording
@@ -107,59 +102,24 @@ from troupe.core.runs.tool_runs import pending_landing, run_tool_step
 from troupe.core.runtimes import RunRuntime
 from troupe.core.stages import load_stage
 from troupe.core.tools import running
-from troupe.core.vcs import SharedState, Vcs
+from troupe.core.vcs import SharedState
 from troupe.core.workspaces import (
     Planned,
     Worktree,
     build_on,
-    capture,
     make_worktree,
     plan_worktree,
     remove_worktree,
-    shared_changed,
     snapshot,
     worktree_base,
     worktree_path,
 )
+from troupe.core.workspaces import run_changes as _changes
 from troupe.core.zones import machine_zone, zone_of
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk import values
 from troupe_plugin_sdk.credential import CREDENTIAL_VARIABLE
-from troupe_plugin_sdk.effects import Effects
 from troupe_plugin_sdk.outputs import outputs_data
-
-
-def expected_files_for(what: _What, workspace: Path) -> EffectCheck:
-    """The run's expected files, read in its workspace: checked only for an ok result."""
-    check = what.effect_check
-    if isinstance(check, m.NoEffectCheck):
-        return NoEffectExpected()
-    return ExpectedFiles([workspace.joinpath(*PurePosixPath(path).parts) for path in check.paths])
-
-
-def audit_for(
-    what: _What, workspace: Path, vcs: Vcs, baseline: str | None = None
-) -> DeclaredEffects:
-    """The audit of every change the run makes in its workspace against its declared effects,
-    whatever its outcome (spec: effects; declared-effects design D3, D4; failed-run-audit design
-    D1). A worktree run's changes are measured from its baseline, a run in the theatre's from the
-    theatre as it was when the run started."""
-    declared = what.effects
-    effects = Effects(
-        write=tuple(declared.write), delete=tuple(declared.delete), move=tuple(declared.move)
-    )
-
-    # One reader for the start and the end: the workspace is located in its repository once
-    # (git-once-per-command design D4).
-    states = vcs.file_states_in(workspace)
-
-    def now() -> Mapping[str, str]:
-        return states()
-
-    def start() -> Mapping[str, str]:
-        return states(baseline) if baseline is not None else now()
-
-    return DeclaredEffects(what.actor, effects, start, now, in_theatre=baseline is None)
 
 
 def refuse_scratch_in_theatre(root: Path, theatre: Path) -> Path:
@@ -380,11 +340,13 @@ async def _drive(
     built_on: _BuiltOn | None = None,
     before: m.RunSummary | None = None,
     inputs: Mapping[str, values.Value] | None = None,
+    reenter: Callable[[_Ready, str], Awaitable[RunView]] | None = None,
 ) -> m.RunSummary:
     """Run ``steps`` in order, each built on the one before, until the last step's gate, a gate
     that waits, or a step that doesn't succeed; the last run's summary. ``earlier`` are the steps
     that ran before ``steps[0]``, and ``before`` the last of them, when approve carries a waiting
-    flow on: a cancel before the next step starts returns it (actor-sequences design D2, D7)."""
+    flow on: a cancel before the next step starts returns it (actor-sequences design D2, D7).
+    ``reenter`` carries ``steps[0]``'s paused run on, rather than starting it (D10)."""
     store, artifacts = prepared.store, prepared.backends.artifact_store(prepared.session)
     done: list[Earlier] = list(earlier or [])
     summary: m.RunSummary | None = before
@@ -433,15 +395,19 @@ async def _drive(
             continue  # the work so far, and what it's built on, pass through unchanged (D5)
         told = direction_for(direction, ready.step.own_direction, done, inputs_data(inputs or {}))
         try:
-            view = await _run_step(
-                prepared,
-                ready,
-                performance_id,
-                told,
-                base,
-                start=start if ready.step.position.first else None,
-                built_on=built_on,
-                history=history_files(done, inputs_data(inputs or {})),
+            view = await (
+                reenter(ready, told)
+                if reenter is not None and ready is steps[0]
+                else _run_step(
+                    prepared,
+                    ready,
+                    performance_id,
+                    told,
+                    base,
+                    start=start if ready.step.position.first else None,
+                    built_on=built_on,
+                    history=history_files(done, inputs_data(inputs or {})),
+                )
             )
         except _NotStarted as stopped:
             shutil.rmtree(stopped.lease, ignore_errors=True)
@@ -669,7 +635,7 @@ async def _run_step(
         prepared.backends,
         prepared.send,
     )
-    theatre, vcs, stage = session.theatre, store.vcs, prepared.stage
+    theatre, vcs = session.theatre, store.vcs
     step, what, runtime, context_full = (
         ready.step,
         ready.step.what,
@@ -764,82 +730,126 @@ async def _run_step(
             except Exception as error:
                 await _could_not_start(recorder, run_id, error, backends.limits)
                 raise
-            workspace = worktree.cwd if worktree is not None else stage.workspace(theatre)
-            environment = runner_environment(what.runner, session.env)
-            if runtime is not None and runtime.value is not None:
-                # After the table's variables, so one already in perform's environment never passes.
-                environment[CREDENTIAL_VARIABLE] = runtime.value
-            command = RunnerCommand(list(ready.argv), cwd=workspace, env=environment)
-            request = _run_request(run_id, direction, workspace, ready)
-
-            def part(
-                resume: Resumption | None = None, scratch: Path | None = None, active_ms: int = 0
-            ) -> Awaitable[RunOutcome]:
-                """One runner process of the run: the first, or one carrying it on (D10)."""
-                baseline = (worktree.own_baseline or worktree.baseline) if worktree else None
-                return run_actor(
-                    command,
-                    replace(request, resume=resume, scratch=scratch),
-                    store=artifacts,
-                    effect=expected_files_for(what, workspace),
-                    audit=audit_for(what, workspace, vcs, baseline),
-                    limits=parts.remaining(backends.limits, active_ms),
-                    on_event=recorder.on_event,
-                    on_announce=announce,
-                    cancel=cancel,
-                    scratch_root=prepared.scratch_root,
-                )
-
-            ran = await _run_parts(prepared, recorder, part, worktree, shared_before, artifacts)
-            if ran.waits:
-                recorded = await asyncio.to_thread(store.history, UUID(run_id))
-                return fold_runs(recorded)[run_id]
-            outcome = ran.outcome
-            data = outcome.to_data()
-            del data["runId"]
-            if ran.audits and "audit" in data:
-                data["audit"] = parts.merged_audit(ran.audits, data["audit"])
-            changes = None
-            if worktree is not None and shared_before is not None:
-                changes = await asyncio.to_thread(
-                    _changes, vcs, worktree, artifacts, shared_before, announce
-                )
-            try:
-                await recorder.end(data, changes)
-            except Exception as error:
-                raise _recording_failed(
-                    run_id, recorder.failure, outcome, ended=_as_troupe_error(error)
-                ) from error
-            if recorder.failure is not None:
-                raise _recording_failed(run_id, recorder.failure, outcome, ended=None)
-            await _troupes_turn(
-                step,
-                str(data.get("outcome")),
-                changes,
-                artifacts,
-                store,
-                theatre,
-                run_id,
-                person,
-                announce,
+            return await _carry_out(
+                prepared,
+                ready,
+                recorder,
+                direction,
+                (worktree, shared_before),
                 built=built_on is not None,
             )
-            recorded = await asyncio.to_thread(store.history, UUID(run_id))
         finally:
             recorder.stop()
-    [view] = fold_runs(recorded).values()
-    return view
+
+
+async def _carry_out(
+    prepared: _Prepared,
+    ready: _Ready,
+    recorder: _Recorder,
+    direction: str,
+    made: tuple[Worktree | None, SharedState | None],
+    *,
+    built: bool,
+    carried: parts.Carried | None = None,
+) -> RunView:
+    """A step's run from its runner's start to its gate, in parts: its first, or, carried on by
+    resume, the next (D10). ``made``: its worktree and the shared state before it. The run as
+    recorded: waiting, when a part paused on a cue that isn't due."""
+    session, store, backends = prepared.session, prepared.store, prepared.backends
+    theatre, vcs, what, run_id = session.theatre, store.vcs, ready.step.what, recorder.run_id
+    worktree, shared_before = made
+    artifacts, announce = backends.artifact_store(session), recorder.notice
+    workspace = worktree.cwd if worktree is not None else prepared.stage.workspace(theatre)
+    environment = runner_environment(what.runner, session.env)
+    if ready.runtime is not None and ready.runtime.value is not None:
+        # After the table's variables, so one already in perform's environment never passes.
+        environment[CREDENTIAL_VARIABLE] = ready.runtime.value
+    command = RunnerCommand(list(ready.argv), cwd=workspace, env=environment)
+    request = _run_request(run_id, direction, workspace, ready)
+    # One effect check for the whole run, its state before taken at the first part (D10).
+    effect = expected_files_for(what, workspace, carried.expected if carried else None)
+
+    def part(
+        resume: Resumption | None = None, scratch: Path | None = None, active_ms: int = 0
+    ) -> Awaitable[RunOutcome]:
+        """One runner process of the run: the first, or one carrying it on (D10)."""
+        baseline = (worktree.own_baseline or worktree.baseline) if worktree else None
+        return run_actor(
+            command,
+            replace(request, resume=resume, scratch=scratch),
+            store=artifacts,
+            effect=effect,
+            audit=audit_for(what, workspace, vcs, baseline),
+            limits=parts.remaining(backends.limits, active_ms),
+            on_event=recorder.on_event,
+            on_announce=announce,
+            cancel=recorder.cancel,
+            scratch_root=prepared.scratch_root,
+        )
+
+    ran = await _run_parts(
+        prepared,
+        recorder,
+        part,
+        made,
+        artifacts,
+        carried,
+        lambda: expected_data(effect, what, workspace),
+    )
+    if not ran.waits:
+        outcome = parts.judged(
+            ran.outcome,
+            ran.audits,
+            what.actor,
+            declared_effects(what),
+            in_theatre=worktree is None,
+        )
+        data = outcome.to_data()
+        del data["runId"]
+        if ran.audits and "audit" in data:
+            data["audit"] = parts.merged_audit(ran.audits, data["audit"])
+        changes = None
+        if worktree is not None and shared_before is not None:
+            # Since the last part's start, or its pause, composed with the earlier parts' (D10).
+            since = ran.shared_before or shared_before
+            changes = await asyncio.to_thread(
+                _changes, vcs, worktree, artifacts, since, ran.shared, announce
+            )
+        try:
+            await recorder.end(data, changes)
+        except Exception as error:
+            raise _recording_failed(
+                run_id, recorder.failure, outcome, ended=_as_troupe_error(error)
+            ) from error
+        if recorder.failure is not None:
+            raise _recording_failed(run_id, recorder.failure, outcome, ended=None)
+        await _troupes_turn(
+            ready.step,
+            str(data.get("outcome")),
+            changes,
+            artifacts,
+            store,
+            theatre,
+            run_id,
+            recorder.person,
+            announce,
+            built=built,
+        )
+    recorded = await asyncio.to_thread(store.history, UUID(run_id))
+    return fold_runs(recorded)[run_id]
 
 
 async def _run_parts(
     prepared: _Prepared,
     recorder: _Recorder,
     part: parts.Part,
-    worktree: Worktree | None,
-    shared_before: SharedState | None,
+    made: tuple[Worktree | None, SharedState | None],
     artifacts: ArtifactStore,
+    carried: parts.Carried | None,
+    expected: Callable[[], dict[str, str] | None],
 ) -> parts.Parts:
-    """Run the step's run in parts, telling the client of a pause it waits on (D8, D10)."""
+    """Run the step's run in parts, telling the client of a pause it waits on (D8, D10).
+    ``expected``: the expected files' state at the run's start, which each pause records."""
     session, performance_id, step = prepared.session, recorder.performance_id, recorder.step
 
     def context() -> running.ToolContext:
@@ -858,13 +868,30 @@ async def _run_parts(
             )
         )
 
+    worktree, shared_before = made
     before = (prepared.store.vcs, shared_before) if shared_before is not None else None
     ran = await parts.run_parts(
-        part, recorder, context, artifacts.read, worktree, before, recorder.notice, waiting
+        part,
+        recorder,
+        context,
+        artifacts.read,
+        worktree,
+        before,
+        recorder.notice,
+        waiting,
+        carried,
+        expected=expected,
     )
     if ran.outcome.outcome is Outcome.PAUSED and not ran.waits:
-        # Its events failed to record, so its pause isn't recorded either.
-        raise _recording_failed(recorder.run_id, recorder.failure, ran.outcome, ended=None)
+        # Its events failed to record, so its pause isn't recorded either, and it has no end:
+        # Run.Ended can't hold a paused outcome (review of 4d7cbb0d).
+        raise _recording_failed(
+            recorder.run_id,
+            recorder.failure,
+            ran.outcome,
+            ended=None,
+            paused=recorder.performance_id,
+        )
     return ran
 
 
@@ -1034,32 +1061,16 @@ async def _could_not_start(
         ) from ended
 
 
-def _changes(
-    vcs: Vcs,
-    worktree: Worktree,
-    artifacts: ArtifactStore,
-    before: SharedState,
-    announce: Callable[[Notice], None],
-) -> dict[str, Any]:
-    """A worktree run's changes, for its end: what changed in the repository's shared state,
-    announced, and the worktree's diff. A failure to read either is recorded, never raised: the
-    run's end must still be recorded, and the worktree is kept."""
-    try:
-        shared = before.compare(snapshot(vcs, announce))
-    except TroupeError as error:
-        return {"error": error.to_data()}
-    if not shared.empty:
-        announce(shared_changed(shared))
-    return capture(vcs, worktree, artifacts, shared, announce)
-
-
 def _recording_failed(
     run_id: str,
     failure: _Failure | None,
     outcome: RunOutcome,
     *,
     ended: TroupeError | None,
+    paused: str | None = None,
 ) -> TroupeError:
+    """run.recording-failed. ``paused``: the performance of a run whose part paused after its
+    recording failed, so neither its pause nor an end was recorded."""
     transcript = outcome.transcript
     first = failure.error if failure is not None else ended
     if first is None:
@@ -1070,16 +1081,19 @@ def _recording_failed(
         where = f"from run event {failure.seq} on"
     else:
         where = f"from the notice {failure.notice} on"
-    end = (
-        "Its end couldn't be recorded either, so status shows it as interrupted."
-        if ended is not None
-        else "Its end was recorded, saying where recording stopped."
-    )
+    if paused is not None:
+        end = "Its agent paused it, but neither the pause nor an end was recorded, so status "
+        end += "shows it as interrupted."
+    elif ended is not None:
+        end = "Its end couldn't be recorded either, so status shows it as interrupted."
+    else:
+        end = "Its end was recorded, saying where recording stopped."
+    settle = f" Then troupe discard {paused[:8]} removes what it left." if paused else ""
     return TroupeError(
         "run.recording-failed",
         problem=f"Run {run_id} couldn't be recorded {where}: {first.problem} The run was "
         f"stopped. {end}",
-        fix=f"{first.fix} The run's transcript is kept as {transcript or 'nothing'}.",
+        fix=f"{first.fix}{settle} The run's transcript is kept as {transcript or 'nothing'}.",
         details=_recording_details(run_id, failure, first, outcome, ended=ended),
     )
 

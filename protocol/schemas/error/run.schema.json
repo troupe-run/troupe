@@ -337,12 +337,50 @@
                   "minLength": 1
                 },
                 "state": {
-                  "description": "The run's state. Absent: it has no recorded start yet.",
+                  "description": "The run's state: paused, for an actor's run paused mid-step. Absent: it has no recorded start yet.",
                   "enum": [
                     "running",
                     "interrupted",
-                    "unfinished-elsewhere"
+                    "unfinished-elsewhere",
+                    "paused"
                   ]
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.cannot-carry-on"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "run",
+                "missing"
+              ],
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "missing": {
+                  "description": "What carrying the run on needs that's gone: its conversation, its worktree, or a recorded tree.",
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "enum": [
+                      "conversation",
+                      "worktree",
+                      "baseline",
+                      "ownBaseline"
+                    ]
+                  }
                 }
               }
             }

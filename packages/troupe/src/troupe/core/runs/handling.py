@@ -458,6 +458,17 @@ class Effects:
                     skip=set(arguments.get("skip", ())),
                 )
                 return None
+            case "remove-scratch":
+                # An actor's run discarded while it waited mid-step: its kept scratch directory,
+                # from the path its pause recorded (runner-resume D12).
+                # Only one troupe makes is removed: the path is read from an event (review of
+                # 4d7cbb0d).
+                from troupe.core.runners.host import remove_recorded_scratch
+
+                notice = remove_recorded_scratch(str(arguments["scratch"]))
+                if notice is not None:
+                    self.announce(notice)
+                return None
             case "went-on":
                 if self.command is None:
                     raise TypeError("went-on needs the command's change")
