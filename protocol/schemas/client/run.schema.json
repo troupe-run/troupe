@@ -422,7 +422,7 @@
           }
         },
         "pause": {
-          "description": "A tool's run's pause: what it waits for, when it paused, and its resume once carried on. Absent: the run never paused.",
+          "description": "The run's latest pause: what it waits for, when it paused, and its resume once carried on, with the call an actor's run paused on. Absent: the run never paused.",
           "$ref": "#/$defs/pause"
         },
         "output": {
@@ -516,7 +516,6 @@
           },
           "then": {
             "required": [
-              "tool",
               "pause"
             ]
           }
@@ -534,7 +533,6 @@
           ],
           "properties": {
             "tool": false,
-            "pause": false,
             "output": false
           }
         },
@@ -1076,7 +1074,7 @@
     },
     "pause": {
       "title": "Pause",
-      "description": "A tool's run's pause, with its resume once carried on (a time cue), or its answer once answered (an answer cue), never both.",
+      "description": "A run's pause, with its resume once carried on (a time cue), or its answer once answered (an answer cue), never both. An actor's run pauses mid-step, on a pausing tool's call, and its pause names the call.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1158,6 +1156,26 @@
             "recommended": {
               "description": "Whether they answered with the recommendation (--recommended).",
               "type": "boolean"
+            }
+          }
+        },
+        "call": {
+          "description": "The pausing tool's call an actor's run paused on. Absent: the run is a tool's.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "callId",
+            "tool"
+          ],
+          "properties": {
+            "callId": {
+              "description": "The call's id, as its tool_call event names it.",
+              "type": "string",
+              "minLength": 1
+            },
+            "tool": {
+              "description": "The pausing tool's name.",
+              "$ref": "../config/actor.schema.json#/properties/tools/items"
             }
           }
         }

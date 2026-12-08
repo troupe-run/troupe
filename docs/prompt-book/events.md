@@ -174,13 +174,18 @@ The payload of one notice troupe raised for a run (topic troupe.core.runs.aggreg
 
 ### Run.Paused
 
-The payload of a tool's run pausing (topic troupe.core.runs.aggregate:Run.Paused): the run stops with no end, and waits for its cue. At most one, after the start and before the end. Its lineage is troupe's.
+The payload of a run pausing (topic troupe.core.runs.aggregate:Run.Paused): the run stops with no end, and waits for its cue. A tool's run pauses at most once, with troupe's lineage. An actor's run pauses when its agent calls a pausing tool mid-step, any number of times, one at a time, with the agent's lineage: the pause names the call, the conversation the runner wrote, what the part of the run before it used, and for a worktree run the trees its changes are taken from (runner-resume design D8).
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
-| `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `cue` | object (Time cue) or object (Answer cue) | Yes | What the run waits for. |
+| `timestamp` | object (Library timestamp) | Yes | When troupe received the paused result: the instant the call was recorded, from which a wait's cue is due. |
+| `cue` | object (Time cue) or object (Answer cue) | Yes | What the run waits for: for an actor's run, the time its pausing tool's call waits for. |
+| `call` | object | No | The pausing tool's call an actor's run paused on. Absent: the run is a tool's. |
+| `conversation` | string | No | The artifact reference of the conversation an actor's runner wrote, which carrying the run on gives it back. Present exactly when call is. |
+| `part` | object (Run part) | No | What the actor's runner process before the pause used. Present exactly when call is. |
+| `workspace` | object | No | An actor's worktree run's trees, as its VCS names them, which its changes and audit are taken from: kept so a later process can carry the run on in the same worktree. Absent: the run is a tool's, or in the theatre. |
+| `scratch` | string | No | The absolute path of the run's scratch directory, kept while it waits: carrying it on runs in it again, and discarding it removes it. Absent: the run is a tool's. |
 
 ### Run.Reported
 
@@ -195,7 +200,7 @@ The payload of one run event (topic troupe.core.runs.aggregate:Run.Reported): th
 
 ### Run.Resumed
 
-The payload of a paused run carried on (topic troupe.core.runs.aggregate:Run.Resumed), recorded in one batch with the run's end. Its lineage names the person who resumed it, with their reason when they gave one. At most one, only after a pause.
+The payload of a paused run carried on (topic troupe.core.runs.aggregate:Run.Resumed). Its lineage names the person who resumed it, with their reason when they gave one. A tool's run's is recorded in one batch with the run's end, at most once; an actor's run's before its next part runs, once after each pause (runner-resume design D8, D10). Only after a pause.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|

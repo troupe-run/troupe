@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/events/run-paused.schema.json",
   "title": "Run.Paused",
-  "description": "The payload of a tool's run pausing (topic troupe.core.runs.aggregate:Run.Paused): the run stops with no end, and waits for its cue. At most one, after the start and before the end. Its lineage is troupe's.",
+  "description": "The payload of a run pausing (topic troupe.core.runs.aggregate:Run.Paused): the run stops with no end, and waits for its cue. A tool's run pauses at most once, with troupe's lineage. An actor's run pauses when its agent calls a pausing tool mid-step, any number of times, one at a time, with the agent's lineage: the pause names the call, the conversation the runner wrote, what the part of the run before it used, and for a worktree run the trees its changes are taken from (runner-resume design D8).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -10,6 +10,37 @@
     "timestamp",
     "cue"
   ],
+  "dependentRequired": {
+    "call": [
+      "conversation",
+      "part",
+      "scratch"
+    ],
+    "conversation": [
+      "call"
+    ],
+    "part": [
+      "call"
+    ],
+    "workspace": [
+      "call"
+    ],
+    "scratch": [
+      "call"
+    ]
+  },
+  "if": {
+    "required": [
+      "call"
+    ]
+  },
+  "then": {
+    "properties": {
+      "cue": {
+        "$ref": "#/$defs/timeCue"
+      }
+    }
+  },
   "properties": {
     "lineage": {
       "allOf": [
@@ -25,14 +56,158 @@
       "description": "Where the event came from. It names the performance the run is a step of."
     },
     "timestamp": {
-      "$ref": "../event-record.schema.json#/$defs/libraryTimestamp"
+      "$ref": "../event-record.schema.json#/$defs/libraryTimestamp",
+      "description": "When troupe received the paused result: the instant the call was recorded, from which a wait's cue is due."
     },
     "cue": {
-      "description": "What the run waits for.",
+      "description": "What the run waits for: for an actor's run, the time its pausing tool's call waits for.",
       "$ref": "#/$defs/cue"
+    },
+    "call": {
+      "description": "The pausing tool's call an actor's run paused on. Absent: the run is a tool's.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "callId",
+        "tool",
+        "input"
+      ],
+      "properties": {
+        "callId": {
+          "description": "The call's id, as its tool_call event names it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "tool": {
+          "description": "The pausing tool's name.",
+          "$ref": "../config/actor.schema.json#/properties/tools/items"
+        },
+        "input": {
+          "description": "Its mid-step inputs, by name, each a typed value, as a tool step's start records its inputs.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "../tool/declaration.schema.json#/$defs/fieldName"
+          },
+          "additionalProperties": {
+            "$ref": "../tool/declaration.schema.json#/$defs/recorded"
+          }
+        }
+      }
+    },
+    "conversation": {
+      "description": "The artifact reference of the conversation an actor's runner wrote, which carrying the run on gives it back. Present exactly when call is.",
+      "$ref": "../lineage.schema.json#/$defs/hash"
+    },
+    "part": {
+      "description": "What the actor's runner process before the pause used. Present exactly when call is.",
+      "$ref": "#/$defs/part"
+    },
+    "workspace": {
+      "description": "An actor's worktree run's trees, as its VCS names them, which its changes and audit are taken from: kept so a later process can carry the run on in the same worktree. Absent: the run is a tool's, or in the theatre.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "baseline"
+      ],
+      "properties": {
+        "baseline": {
+          "description": "The tree the run's diff is taken against.",
+          "type": "string",
+          "minLength": 1
+        },
+        "ownBaseline": {
+          "description": "The tree the run's own changes are taken against, when its step is built on earlier work. Absent: it isn't.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "scratch": {
+      "description": "The absolute path of the run's scratch directory, kept while it waits: carrying it on runs in it again, and discarding it removes it. Absent: the run is a tool's.",
+      "type": "string",
+      "minLength": 1
     }
   },
   "$defs": {
+    "part": {
+      "title": "Run part",
+      "description": "What the runner process before the pause used, in the fields Run.Ended's outcome records, with its active time and the shared-state changes it made.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "result",
+        "exitCode",
+        "ending",
+        "transcript",
+        "transcriptFormat",
+        "stderr",
+        "limits",
+        "audit",
+        "activeMs"
+      ],
+      "properties": {
+        "result": {
+          "description": "The paused result the runner sent: its counts and cost are this part's.",
+          "allOf": [
+            {
+              "$ref": "../runner/run-event.schema.json#/$defs/result"
+            },
+            {
+              "not": {
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "ok",
+                      "error"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          ]
+        },
+        "exitCode": {
+          "description": "The runner process's exit code.",
+          "type": "integer"
+        },
+        "ending": {
+          "description": "How the runner process ended: a paused part's runner exits.",
+          "const": "exited"
+        },
+        "transcript": {
+          "description": "This part's transcript's artifact reference.",
+          "$ref": "../lineage.schema.json#/$defs/hash"
+        },
+        "transcriptFormat": {
+          "description": "How this part's transcript's lines are written.",
+          "$ref": "run-ended.schema.json#/$defs/transcriptFormat"
+        },
+        "stderr": {
+          "description": "The artifact reference of this part's standard error.",
+          "$ref": "../lineage.schema.json#/$defs/hash"
+        },
+        "limits": {
+          "description": "The limits this part ran under.",
+          "$ref": "run-ended.schema.json#/properties/outcome/properties/limits"
+        },
+        "audit": {
+          "description": "What the audit of this part's changes found.",
+          "$ref": "run-ended.schema.json#/$defs/audit"
+        },
+        "activeMs": {
+          "description": "How long the runner process ran, from its start to its end: what's taken off the run's timeout when it's carried on.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "shared": {
+          "description": "What this part changed in the state the repository's worktrees share. Absent: nothing.",
+          "$ref": "run-ended.schema.json#/$defs/shared"
+        }
+      }
+    },
     "cue": {
       "title": "Cue",
       "description": "What a paused run waits for: a time, or a question's answer.",

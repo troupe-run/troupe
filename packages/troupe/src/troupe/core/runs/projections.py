@@ -83,6 +83,11 @@ class RunView:
     clones: list[str] | None = None
     usage: dict[str, Any] | None = None
     cost: dict[str, Any] | None = None
+    turns: int | None = None
+    """The turns its results counted, summed across its parts; None when none counted them."""
+    paused_active_ms: int = 0
+    """How long the runner processes before its pauses ran, summed: what's taken off its timeout
+    when it's carried on (runner-resume design D9)."""
     ended: dict[str, Any] | None = None
     ended_at: str | None = None
     settled: str | None = None
@@ -101,9 +106,10 @@ class RunView:
     6, P6-1)."""
     at_end: bool = False
     """Its changes were approved to be kept at the flow's end (pause-and-resume D13)."""
-    pause: dict[str, Any] | None = None
-    """A tool's run's pause, as the summary's pause data: its cue, when, and its resume once
-    carried on (pause-and-resume D6, D10)."""
+    pauses: list[dict[str, Any]] = field(default_factory=list)
+    """Each pause, in recorded order, as the summary's pause data: its cue, when, and its resume or
+    answer once carried on (pause-and-resume D6, D10). A tool's run has at most one; an actor's
+    run any number, each with the call it paused on (runner-resume design D8)."""
     performance: str | None = None
     """The performance the run is a step of, from its start's lineage (spec: performances). Never
     None for a run recorded now: the store refuses recording a run event without one, and refuses
@@ -129,7 +135,13 @@ class RunView:
                 runner = event["runner"]
                 self.reported = {"name": runner["name"], "version": runner["version"]}
             elif event.get("type") == "result":
-                self.usage, self.cost = _usage_and_cost(event)
+                # A paused result's counts and cost are its part's: the run's are the sum of its
+                # parts' (runner-resume design D9).
+                usage, cost = _usage_and_cost(event)
+                self.usage = _sum_usage(self.usage, usage)
+                self.cost = _sum_cost(self.cost, cost)
+                if "turns" in event:
+                    self.turns = (self.turns or 0) + event["turns"]
             if keep_log:
                 self.log.append(logged(self.run_id, state, _at(recording)))
         elif recording.topic == NOTICED:
@@ -184,10 +196,15 @@ class RunView:
         D13)."""
         lineage = recording.lineage or {}
         if recording.topic == PAUSED:
-            self.pause = {"cue": state["cue"], "pausedAt": _at(recording)}
-        elif self.pause is None:
+            pause = {"cue": state["cue"], "pausedAt": _at(recording)}
+            if "call" in state:
+                pause["call"] = {"callId": state["call"]["callId"], "tool": state["call"]["tool"]}
+                self.paused_active_ms += state["part"]["activeMs"]
+            self.pauses.append(pause)
             return
-        elif recording.topic == RESUMED:
+        if self.pause is None:
+            return
+        if recording.topic == RESUMED:
             self.pause["resumed"] = _present(
                 {
                     "by": lineage.get("actor"),
@@ -261,9 +278,17 @@ class RunView:
         return tool if isinstance(tool, dict) else None
 
     @property
+    def pause(self) -> dict[str, Any] | None:
+        """The run's latest pause, as the summary's pause data; None when it never paused."""
+        return self.pauses[-1] if self.pauses else None
+
+    @property
     def paused(self) -> bool:
-        """Whether the run is paused on its cue: a pause and no end."""
-        return self.pause is not None and self.ended is None
+        """Whether the run is paused on its cue: a pause with no end, and for an actor's run, no
+        resume of its latest pause either, since its next part then runs (runner-resume D8)."""
+        if self.pause is None or self.ended is not None:
+            return False
+        return self.tool is not None or "resumed" not in self.pause
 
     @property
     def name(self) -> str:
@@ -370,6 +395,7 @@ class RunView:
             "cost": self.cost,
             "approvers": started.get("approvers"),
             "gate": list(self.gate) or None,
+            "pause": self.pause,
         }
         return m.RunSummary.from_data(_present(summary))
 
@@ -416,6 +442,21 @@ def _usage_and_cost(
     elif "estimatedCostUsd" in result:
         cost = {"usd": result["estimatedCostUsd"], "kind": "estimated"}
     return result.get("usage"), cost
+
+
+def _sum_usage(total: dict[str, Any] | None, part: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Two parts' usage, each counter summed; a counter only one reports is that one's."""
+    if total is None or part is None:
+        return part if total is None else total
+    return {key: total.get(key, 0) + part.get(key, 0) for key in {**total, **part}}
+
+
+def _sum_cost(total: dict[str, Any] | None, part: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Two parts' cost, summed: estimated when either is."""
+    if total is None or part is None:
+        return part if total is None else total
+    kind = "reported" if total["kind"] == part["kind"] == "reported" else "estimated"
+    return {"usd": total["usd"] + part["usd"], "kind": kind}
 
 
 def _present(data: dict[str, Any]) -> dict[str, Any]:

@@ -31,13 +31,13 @@ import asyncio
 import contextlib
 import functools
 import shutil
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 from uuid import UUID, uuid4
 
-from troupe.core import defaults, gates, runtimes
+from troupe.core import defaults, gates, runtimes, tools
 from troupe.core.artifacts import ArtifactStore
 from troupe.core.client import messages as m
 from troupe.core.client.dispatch import Send
@@ -61,8 +61,9 @@ from troupe.core.runners.effects import (
 )
 from troupe.core.runners.host import RunnerCommand, RunRequest, not_started, run_actor
 from troupe.core.runners.limits import RunLimits
-from troupe.core.runners.outcome import RunOutcome
-from troupe.core.runs import flow, flow_turns, gate
+from troupe.core.runners.outcome import Outcome, RunOutcome
+from troupe.core.runners.pausing import Resumption
+from troupe.core.runs import flow, flow_turns, gate, parts
 from troupe.core.runs.backends import PERFORM_PID_FILE, performance_lease_dir, pid_file
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
@@ -105,6 +106,7 @@ from troupe.core.runs.rehearsals import rehearsed
 from troupe.core.runs.tool_runs import pending_landing, run_tool_step
 from troupe.core.runtimes import RunRuntime
 from troupe.core.stages import load_stage
+from troupe.core.tools import running
 from troupe.core.vcs import SharedState, Vcs
 from troupe.core.workspaces import (
     Planned,
@@ -447,6 +449,9 @@ async def _drive(
             if summary is None:
                 raise RuntimeError("only a later step is cancelled before it starts") from None
             return summary
+        if view.paused:
+            # Its agent's call paused it mid-step: perform stops here, at no gate (D8).
+            return view.summary("waiting")
         summary = view.summary("ended")
         changes = summary.changes.to_data() if summary.changes is not None else {}
         move = flow_turns.decide_advance(
@@ -625,6 +630,26 @@ def _declared_outputs(what: _What) -> dict[str, dict[str, object]] | None:
     return outputs_data(what.outputs) if what.outputs else None
 
 
+def _run_request(run_id: str, direction: str, workspace: Path, ready: _Ready) -> RunRequest:
+    """The run/start request for a step's run: its first part, before any resume (D10)."""
+    what, runtime = ready.step.what, ready.runtime
+    return RunRequest(
+        run_id,
+        direction,
+        workspace,
+        what.options,
+        character=what.character,
+        effects=what.effects,
+        runtime=(p.RunStartRuntime.from_data(runtime.run_start()) if runtime is not None else None),
+        credential=runtime.value if runtime is not None else None,
+        on_context_full=ready.context_full.value,
+        outputs=_declared_outputs(what),
+        zone=ready.zone,
+        actor=what.actor,
+        pausing=tuple(tools.pausing_tool(name) for name in what.tools),
+    )
+
+
 async def _run_step(
     prepared: _Prepared,
     ready: _Ready,
@@ -744,42 +769,36 @@ async def _run_step(
             if runtime is not None and runtime.value is not None:
                 # After the table's variables, so one already in perform's environment never passes.
                 environment[CREDENTIAL_VARIABLE] = runtime.value
-            outcome = await run_actor(
-                RunnerCommand(list(ready.argv), cwd=workspace, env=environment),
-                RunRequest(
-                    run_id,
-                    direction,
-                    workspace,
-                    what.options,
-                    character=what.character,
-                    effects=what.effects,
-                    runtime=(
-                        p.RunStartRuntime.from_data(runtime.run_start())
-                        if runtime is not None
-                        else None
-                    ),
-                    credential=runtime.value if runtime is not None else None,
-                    on_context_full=context_full.value,
-                    outputs=_declared_outputs(what),
-                    zone=ready.zone,
-                    actor=what.actor,
-                ),
-                store=artifacts,
-                effect=expected_files_for(what, workspace),
-                audit=audit_for(
-                    what,
-                    workspace,
-                    vcs,
-                    (worktree.own_baseline or worktree.baseline) if worktree is not None else None,
-                ),
-                limits=backends.limits,
-                on_event=recorder.on_event,
-                on_announce=announce,
-                cancel=cancel,
-                scratch_root=prepared.scratch_root,
-            )
+            command = RunnerCommand(list(ready.argv), cwd=workspace, env=environment)
+            request = _run_request(run_id, direction, workspace, ready)
+
+            def part(
+                resume: Resumption | None = None, scratch: Path | None = None, active_ms: int = 0
+            ) -> Awaitable[RunOutcome]:
+                """One runner process of the run: the first, or one carrying it on (D10)."""
+                baseline = (worktree.own_baseline or worktree.baseline) if worktree else None
+                return run_actor(
+                    command,
+                    replace(request, resume=resume, scratch=scratch),
+                    store=artifacts,
+                    effect=expected_files_for(what, workspace),
+                    audit=audit_for(what, workspace, vcs, baseline),
+                    limits=parts.remaining(backends.limits, active_ms),
+                    on_event=recorder.on_event,
+                    on_announce=announce,
+                    cancel=cancel,
+                    scratch_root=prepared.scratch_root,
+                )
+
+            ran = await _run_parts(prepared, recorder, part, worktree, shared_before, artifacts)
+            if ran.waits:
+                recorded = await asyncio.to_thread(store.history, UUID(run_id))
+                return fold_runs(recorded)[run_id]
+            outcome = ran.outcome
             data = outcome.to_data()
             del data["runId"]
+            if ran.audits and "audit" in data:
+                data["audit"] = parts.merged_audit(ran.audits, data["audit"])
             changes = None
             if worktree is not None and shared_before is not None:
                 changes = await asyncio.to_thread(
@@ -810,6 +829,43 @@ async def _run_step(
             recorder.stop()
     [view] = fold_runs(recorded).values()
     return view
+
+
+async def _run_parts(
+    prepared: _Prepared,
+    recorder: _Recorder,
+    part: parts.Part,
+    worktree: Worktree | None,
+    shared_before: SharedState | None,
+    artifacts: ArtifactStore,
+) -> parts.Parts:
+    """Run the step's run in parts, telling the client of a pause it waits on (D8, D10)."""
+    session, performance_id, step = prepared.session, recorder.performance_id, recorder.step
+
+    def context() -> running.ToolContext:
+        return running.ToolContext(session.clock(), zone_of(session), None, performance_id)
+
+    def waiting(paused: parts.MidStepPause) -> None:
+        prepared.send(
+            m.Paused(
+                run_id=recorder.run_id,
+                performance_id=performance_id,
+                step=step.position.index,
+                steps=step.position.total,
+                tool=paused.call.tool,
+                cue=m.pause_cue(paused.cue),
+                actor=recorder.what.actor,
+            )
+        )
+
+    before = (prepared.store.vcs, shared_before) if shared_before is not None else None
+    ran = await parts.run_parts(
+        part, recorder, context, artifacts.read, worktree, before, recorder.notice, waiting
+    )
+    if ran.outcome.outcome is Outcome.PAUSED and not ran.waits:
+        # Its events failed to record, so its pause isn't recorded either.
+        raise _recording_failed(recorder.run_id, recorder.failure, ran.outcome, ended=None)
+    return ran
 
 
 def land_at_end(prepared: _Prepared, performance_id: str) -> None:

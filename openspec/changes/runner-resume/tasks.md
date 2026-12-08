@@ -60,20 +60,20 @@
 
 ## 5. Recording a mid-step pause
 
-- [ ] 5.1 Events and the aggregate:
+- [x] 5.1 Events and the aggregate:
   - `run-paused.schema.json`'s actor form (`call`, `conversation`, `part`, `workspace`);
   - the aggregate allowing an actor's run any number of pauses, one at a time, and refusing its end while paused;
   - `RunView.pauses`, and totals across parts (usage, cost, turns, active duration) (D8, D9).
   - Tests: pauses' "A paused run records its pause and its resume" scenarios, at aggregate level, and the
     event-schema tests.
-- [ ] 5.2 `_run_step` split into `_run_part`. At a `paused` result:
+- [x] 5.2 `_run_step` split into `_run_part`. At a `paused` result:
   - compute the cue with `running.start` on the mid-step inputs;
   - record the pause through the recorder, after the drained events, with `part` and the worktree's trees;
   - stop with exit 4, or record the resume by troupe and run the next part when it's already due (D8, D10).
   - Tests, with the scripted runner: pauses' "A mid-step wait recorded", "Performing an actor that waits mid-step",
     "What tester's pause holds", "A malformed call doesn't pause", "A mid-step pause already due…" and tools' "A
     mid-step wait is due from when it's called".
-- [ ] 5.3 `perform-update`'s `Paused.actor`, and the CLI's stderr line and closing text for a mid-step pause.
+- [x] 5.3 `perform-update`'s `Paused.actor`, and the CLI's stderr line and closing text for a mid-step pause.
   - Verify: the end-to-end test asserts the exact stderr line.
 
 ## 6. Carrying an actor's run on

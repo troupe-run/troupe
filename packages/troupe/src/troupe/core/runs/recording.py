@@ -335,6 +335,33 @@ class _Recorder:
             self.writer.cancel()
             self.writer = None
 
+    # A mid-step pause
+
+    def _pause(self, cue: dict[str, Any], mid_step: dict[str, Any], *, due: bool) -> None:
+        if self.stale:
+            loaded = load_run(self.store, self.run_id)
+            if not isinstance(loaded, Run):
+                raise TypeError(f"run {self.run_id}'s stream doesn't hold a run")
+            self.run = loaded
+            self.stale = False
+        run = self._run()
+        run.pause(cue, mid_step)
+        self.agent.record(run.collect_events())
+        if due:
+            # Due at once: troupe carries it on, so the log shows the call paused and why it went
+            # on (runner-resume design D8).
+            run.resume(early=False)
+            gate.troupe_command(self.store, self.person).record(run.collect_events())
+
+    async def pause(self, cue: dict[str, Any], mid_step: dict[str, Any], *, due: bool) -> None:
+        """Record the run's pause on its agent's pausing call, by the agent, once every run event
+        and notice raised before it is recorded, so it comes after the call's ``tool_call``.
+        With ``due``, troupe's resume follows, and recording carries on for the next part."""
+        await self._drain()
+        await asyncio.to_thread(self._pause, cue, mid_step, due=due)
+        if due:
+            self.writer = asyncio.create_task(self._write())
+
     # The end
 
     def _end(self, outcome: dict[str, Any], changes: dict[str, Any] | None) -> None:
