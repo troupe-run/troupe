@@ -196,9 +196,11 @@ CAPABILITY_STANDARD_CHANGE = (
 """The standard change that adds a capability label, which an undeclared label's fix links (#152;
 design D5)."""
 GUARD_DIR = "troupe-guard"
-CHECK_TIMEOUT_SECONDS = 600.0
+CHECK_TIMEOUT_SECONDS = 1800.0
 """How long the pre-commit check may run before the commit is refused. The default lives here
-only; pass a different value to commit_checks to override it."""
+only; pass a different value to commit_checks to override it. 30 minutes is over twice the longest
+passing full check seen locally (troupe #650, 2026-12-07); the same for every repository, so no
+branch can raise its own (override-worktree-check-limit-535 design D5)."""
 COMMIT_TYPES = (
     "feat", "fix", "docs", "build", "ci", "test", "refactor", "perf", "style", "chore", "revert",
 )  # fmt: skip
@@ -989,7 +991,10 @@ def commit_checks(
         return Decision(
             "commit-checks",
             f"the check was still running after {timeout:.0f}s, so it was stopped.",
-            f"Run `uv run {command}` on its own to see what is slow or stuck, then commit again.",
+            f"Run `uv run {command}` on its own to see what is slow or stuck, then commit again. "
+            "If it passes on its own but takes longer than the limit, raise an issue in "
+            f"{SOURCE_REPOSITORY} to change CHECK_TIMEOUT_SECONDS in scripts/guard.py, rather "
+            "than asking for an override.",
         )
     if process.returncode != 0:
         failed = re.search(r"^check: (.+?) failed", "".join(output), re.MULTILINE)
@@ -3586,20 +3591,65 @@ def guard_is_reviewed(root: Path, running: Path = Path(__file__)) -> bool:
     return bool(here) and here == reviewed
 
 
+def _relative_on_disk(path: Path, directory: Path) -> Path | None:
+    """``path`` relative to ``directory``, or None if it isn't inside it. A path that names it in
+    another case on a case-insensitive volume (macOS's default) is inside it too: the ancestors are
+    compared as files, not as text (override-worktree-check-limit-535 design D7)."""
+    if path.is_relative_to(directory):
+        return path.relative_to(directory)
+    for ancestor in path.parents:
+        try:
+            if os.path.samefile(ancestor, directory):
+                return path.relative_to(ancestor)
+        except OSError:
+            continue  # an ancestor that doesn't exist can't be the directory
+    return None
+
+
+def _in_another_working_tree(root: Path, path: Path) -> bool:
+    """True if ``path`` is in the working tree of another of the repository's worktrees, and not in
+    its ``.git``: in a bare repository, the worktrees often lie inside its git directory."""
+    listing = git(root, "worktree", "list", "--porcelain", check=False)
+    for entry in listing.split("\n\n"):
+        lines = entry.splitlines()
+        if not lines or not lines[0].startswith("worktree ") or "bare" in lines[1:]:
+            continue
+        inside = _relative_on_disk(path, Path(lines[0].removeprefix("worktree ")).resolve())
+        if inside is not None and not any(part.lower() == ".git" for part in inside.parts):
+            return True
+    return False
+
+
+def _common_git_dir(root: Path) -> Path | None:
+    common = git(root, "rev-parse", "--git-common-dir", check=False)
+    if not common:
+        return None
+    path = Path(common)
+    return (path if path.is_absolute() else root / path).resolve()
+
+
 def edit_decision(root: Path, file_path: str, branch: str | None) -> Decision:
     target = Path(file_path)
     target = target if target.is_absolute() else root / target
     resolved = target.resolve()
-    real_root = root.resolve()
-    if not resolved.is_relative_to(real_root):
-        return ALLOW
-    if ".git" in resolved.relative_to(real_root).parts:
+    in_tree = _relative_on_disk(resolved, root.resolve())
+    # The shared git directory holds every worktree's own git directory, wherever it lies (D7).
+    # A working tree inside it (a bare repository's worktrees) is still edited as a working tree.
+    common = _common_git_dir(root)
+    in_git_dir = common is not None and _relative_on_disk(resolved, common) is not None
+    if in_git_dir and in_tree is None and _in_another_working_tree(root, resolved):
+        return ALLOW  # a sibling worktree inside a bare repository: outside this one, as before
+    if (in_git_dir and in_tree is None) or (
+        in_tree is not None and any(part.lower() == ".git" for part in in_tree.parts)
+    ):
         return Decision(
             TAMPER_RULE,
             "files under .git/ aren't edited directly; it holds the override files.",
             "Use git commands for repository state. Ask the owner for an override.",
         )
-    relative = resolved.relative_to(real_root).as_posix()
+    if in_tree is None:
+        return ALLOW
+    relative = in_tree.as_posix()
     if relative in delivered_paths(read_working_tree(root)):
         return _delivered_refusal([relative], "this file is delivered")
     if matching_change(root, branch) is None:
@@ -3614,11 +3664,32 @@ def edit_decision(root: Path, file_path: str, branch: str | None) -> Decision:
 
 
 # --- overrides -------------------------------------------------------------------------------
+# A pending override lives in the git directory of the worktree it was granted in, and records that
+# worktree and its branch; the log of uses is the repository's one shared log
+# (override-worktree-check-limit-535 design D1-D4).
 
 
-def _guard_dir(root: Path) -> Path:
-    common = Path(git(root, "rev-parse", "--git-common-dir"))
-    return (common if common.is_absolute() else root / common) / GUARD_DIR
+def _git_path(root: Path, *args: str) -> Path:
+    path = Path(git(root, "rev-parse", *args))
+    return (path if path.is_absolute() else root / path).resolve()
+
+
+def _log_dir(root: Path) -> Path:
+    """The shared directory: every worktree's uses are logged here (D4)."""
+    return _git_path(root, "--git-common-dir") / GUARD_DIR
+
+
+def _pending_dir(root: Path) -> Path:
+    """This worktree's own git directory, where its pending override is kept (D1)."""
+    return _git_path(root, "--absolute-git-dir") / GUARD_DIR
+
+
+def _worktree(root: Path) -> str:
+    return str(_git_path(root, "--show-toplevel"))
+
+
+def _same_path(a: str, b: str) -> bool:
+    return os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
 
 
 def grant_override(root: Path, rule: str, reason: str) -> Path:
@@ -3632,42 +3703,92 @@ def grant_override(root: Path, rule: str, reason: str) -> Path:
         raise SystemExit(
             "guard: no git user.email is set, so the override can't say who granted it."
         )
-    directory = _guard_dir(root)
+    branch = current_branch(root)
+    if branch is None:
+        raise SystemExit(
+            "guard: HEAD is detached (or its branch has no commits yet), so the override can't say "
+            "which branch it's for; check out the branch it's for and grant it there."
+        )
+    directory = _pending_dir(root)
     directory.mkdir(parents=True, exist_ok=True)
     record = {
         "rule": rule,
         "reason": reason.strip(),
         "granted_by": granted_by,
         "granted_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "worktree": _worktree(root),
+        "branch": branch,
     }
     path = directory / "override.json"
     path.write_text(json.dumps(record), encoding="utf-8")
     return path
 
 
-def consume_override(root: Path, decision: Decision, action: str) -> bool:
-    """Use a pending override for this refusal, if there is one. Returns True when allowed."""
+def _use_override(root: Path, decision: Decision, action: str) -> tuple[bool, str]:
+    """Use this worktree's pending override for this refusal if it matches the rule, worktree and
+    branch. Returns (allowed, note): when a pending override for the rule isn't used, the note
+    says why, for the refusal to carry (D3)."""
     if decision.rule not in OVERRIDABLE_RULES:
-        return False
-    directory = _guard_dir(root)
-    pending = directory / "override.json"
+        return False, ""
+    pending = _pending_dir(root) / "override.json"
     if not pending.is_file():
-        return False
-    record = json.loads(pending.read_text(encoding="utf-8"))
-    if record.get("rule") != decision.rule:
-        return False
-    pending.unlink()
+        return False, ""
+    unreadable = (
+        f"An override is pending in {pending.parent}, but it couldn't be read, so it wasn't "
+        "used; grant it again from the worktree it's for."
+    )
+    try:
+        record = json.loads(pending.read_text(encoding="utf-8"))
+    except ValueError, OSError:
+        return False, unreadable
+    if not isinstance(record, dict) or not isinstance(record.get("rule"), str):
+        return False, unreadable
+    if record["rule"] != decision.rule:
+        return False, ""
+    worktree, branch = record.get("worktree"), record.get("branch")
+    if worktree in (None, "") or branch in (None, ""):
+        return False, (
+            f"The pending '{decision.rule}' override doesn't say where it applies (one "
+            "granted before overrides were scoped to a worktree and branch doesn't), so it wasn't "
+            "used; "
+            "grant it again from the worktree it's for."
+        )
+    if not (isinstance(worktree, str) and isinstance(branch, str)):
+        return False, unreadable
+    here, current = _worktree(root), current_branch(root)
+    if not _same_path(worktree, here) or branch != current:
+        now = f"branch '{current}'" if current else "a detached HEAD"
+        return False, (
+            f"The pending '{decision.rule}' override was granted for branch '{branch}' in "
+            f"{worktree}, so it wasn't used here ({now} in {here})."
+        )
+    try:
+        pending.unlink()
+    except FileNotFoundError:
+        return False, ""  # another hook, running at the same moment, used it first
     record["used_at"] = datetime.now(UTC).isoformat(timespec="seconds")
     record["allowed"] = action
-    with (directory / "overrides.jsonl").open("a", encoding="utf-8") as log:
+    log_dir = _log_dir(root)
+    log_dir.mkdir(parents=True, exist_ok=True)
+    with (log_dir / "overrides.jsonl").open("a", encoding="utf-8") as log:
         log.write(json.dumps(record) + "\n")
-    return True
+    return True, ""
+
+
+def consume_override(root: Path, decision: Decision, action: str) -> bool:
+    """Use a pending override for this refusal, if there is one. Returns True when allowed."""
+    return _use_override(root, decision, action)[0]
 
 
 def first_refusal(root: Path, decisions: Iterable[Decision], action: str) -> Decision | None:
     for decision in decisions:
-        if decision.refused and not consume_override(root, decision, action):
-            return decision
+        if not decision.refused:
+            continue
+        allowed, note = _use_override(root, decision, action)
+        if not allowed:
+            if not note:
+                return decision
+            return Decision(decision.rule, f"{decision.problem} {note}", decision.fix)
     return None
 
 
@@ -5247,12 +5368,38 @@ def run_commit_msg(root: Path, message_file: Path) -> int:
     return 0
 
 
+def _names_override_dir(file_path: str, cwd: Path) -> bool:
+    """True if the path, as written or resolved, has the override directory as a part, in any
+    repository and any case, as the shell rule refuses the word anywhere (design D11)."""
+    target = Path(file_path)
+    target = target if target.is_absolute() else cwd / target
+    parts = (*target.parts, *target.resolve().parts)
+    return any(part.lower() == GUARD_DIR for part in parts)
+
+
+def _deny(out: TextIO, refusal: Decision) -> int:
+    deny = {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": refusal.text(),
+        }
+    }
+    print(json.dumps(deny), file=out)
+    return 0
+
+
 def run_claude_pre_tool_use(payload: dict[str, object], stdout: TextIO | None = None) -> int:
     out = sys.stdout if stdout is None else stdout
     tool = str(payload.get("tool_name", ""))
     tool_input = payload.get("tool_input")
     tool_input = tool_input if isinstance(tool_input, dict) else {}
     cwd = Path(str(payload.get("cwd") or os.getcwd()))
+    edited = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
+    if tool in EDIT_TOOLS and edited and _names_override_dir(edited, cwd):
+        # Before the repository is looked up: from inside a git directory there's no work tree,
+        # and the override files of any repository are off limits (design D11).
+        return _deny(out, TAMPER)
     root = repo_root(cwd) if cwd.is_dir() else None
     if root is None:
         return 0
@@ -5272,15 +5419,7 @@ def run_claude_pre_tool_use(payload: dict[str, object], stdout: TextIO | None = 
         return 0
     refusal = first_refusal(root, decisions, action)
     if refusal is not None:
-        deny = {
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "deny",
-                "permissionDecisionReason": refusal.text(),
-            }
-        }
-        print(json.dumps(deny), file=out)
-        return 0
+        return _deny(out, refusal)
     # A grant comes only after every refusal, never for an override-excused command (grantable
     # re-reads the rules), and only from the reviewed guard (design D4).
     command = str(tool_input.get("command", ""))
@@ -5430,7 +5569,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.entry == "claude-pre-tool-use":
         return run_claude_pre_tool_use(json.loads(sys.stdin.read() or "{}"))
-    start = Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    # git runs its hooks at the top of the worktree being committed or pushed, so they judge that
+    # one, and a grant is for the worktree the person is in, whatever CLAUDE_PROJECT_DIR names
+    # (override-worktree-check-limit-535 design D9).
+    here = args.entry in ("pre-commit", "commit-msg", "pre-push", "override")
+    start = Path(os.getcwd() if here else os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     root = repo_root(start)
     if root is None:
         print("guard: not inside a git repository.", file=sys.stderr)
@@ -5457,7 +5600,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.entry == "check-scope":
         return run_check_scope(root, sys.stdin.read().splitlines())
     path = grant_override(root, args.rule, args.reason)
-    print(f"guard: override granted for '{args.rule}' (one action). Recorded in {path.parent}.")
+    record = json.loads(path.read_text(encoding="utf-8"))
+    print(
+        f"guard: override granted for '{args.rule}' (one action) on branch '{record['branch']}' "
+        f"in {record['worktree']}. Recorded in {path.parent}."
+    )
     return 0
 
 
