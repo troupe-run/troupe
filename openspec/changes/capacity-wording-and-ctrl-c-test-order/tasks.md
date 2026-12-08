@@ -7,10 +7,10 @@
 
 ## 2. Ctrl-C perform test is independent of order (#723)
 
-- [ ] 2.1 Before the fix, record the failure: run the test alone (`uv run pytest -q -p no:cacheprovider "tests/integration/test_cli_runs.py::test_each_ctrl_c_during_perform_announces_cancelling_and_counts_the_presses"` in `packages/troupe`) and see `KeyError: 'notices'`
-- [ ] 2.2 In `packages/troupe/tests/integration/test_cli_runs.py`, call `configure(...)` before `monkeypatch.setattr(commands, "_call", call)`, with a comment saying why (design D2)
-- [ ] 2.3 Verify the test passes alone, in its file (`tests/integration/test_cli_runs.py`), and listed ahead of its file in one run; and that it still fails if the stand-in's notices aren't printed (one `on_cancel` call dropped in a scratch copy of the file, then removed)
+- [x] 2.1 Before the fix, record the failure: run the test alone (`uv run pytest -q -p no:cacheprovider "tests/integration/test_cli_runs.py::test_each_ctrl_c_during_perform_announces_cancelling_and_counts_the_presses"` in `packages/troupe`) and see `KeyError: 'notices'`
+- [x] 2.2 In `packages/troupe/tests/integration/test_cli_runs.py`, call `configure(...)` before `monkeypatch.setattr(commands, "_call", call)`, with a comment saying why (design D2)
+- [x] 2.3 Verify the test passes alone, in its file (`tests/integration/test_cli_runs.py`), and listed ahead of its file in one run; and that it still fails if the stand-in's notices aren't printed (one `on_cancel` call dropped in a scratch copy of the file, then removed)
 
 ## 3. Check
 
-- [ ] 3.1 `uv run scripts/check.py` passes (with the full-check slot)
+- [x] 3.1 `uv run scripts/check.py` passes (with the full-check slot)
