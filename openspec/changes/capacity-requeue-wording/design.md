@@ -29,7 +29,7 @@ widening.
 ### D2. Name it for what it checks
 
 New name:
-`test_a_merge_groups_lost_leg_gives_the_re_queue_command_in_either_wording_and_its_pull_request_is_told`. A comment
+`test_a_merge_groups_lost_leg_gives_the_re_queue_command_in_either_wording_and_its_pr_is_told`. A comment
 says why there are two wordings and that the old one goes once #539's delivery reaches `main`.
 
 ## Risks / Trade-offs
