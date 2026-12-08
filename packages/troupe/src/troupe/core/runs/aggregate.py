@@ -32,7 +32,9 @@ A run is its own stream, keyed by its run id (a UUID minted by perform). Its eve
   settle the run: its landing (a pass and cue, an acceptance or a rejection) or a whole discard
   follows (pause-and-resume design D13).
 - ``Run.Paused`` and ``Run.Resumed``: a tool's run paused on a cue, and was carried on, once each,
-  before its end (pause-and-resume design D6). Only a time cue is resumed.
+  before its end (pause-and-resume design D6). Only a time cue is resumed. An actor's run pauses
+  when its agent calls a pausing tool mid-step, any number of times, each resumed before the next
+  pause or the end, and reports no run event while it waits (runner-resume design D8).
 - ``Run.Answered``: the question a run paused on was answered, with the typed answer, the role it
   was answered in and whether it was the recommendation. Only after an answer cue, at most once,
   before the end, and never beside a resume (questions design D6).
@@ -160,6 +162,10 @@ class Run(Aggregate):
             raise _out_of_sequence(
                 self.run_id, f"run event {seq} arrived after the run ended.", seq=seq
             )
+        if self.paused and not self.resumed:
+            raise _out_of_sequence(
+                self.run_id, f"run event {seq} arrived while the run was paused.", seq=seq
+            )
         if seq != self.next_seq or run_event.get("seq") != seq:
             raise _out_of_sequence(
                 self.run_id,
@@ -198,6 +204,9 @@ class Run(Aggregate):
             raise _out_of_sequence(self.run_id, "the run's end is already recorded.")
         if self.tool is not None:
             raise _out_of_sequence(self.run_id, "a tool's run ended as an actor's run does.")
+        if self.paused and not self.resumed and outcome.get("outcome") != "cancelled":
+            # Discarding it while it waits ends it cancelled (runner-resume design D8, D12).
+            raise _out_of_sequence(self.run_id, "it ended while still paused, with no resume.")
         self._ended(outcome=outcome, recording=recording, changes=changes)
 
     def end_tool(self, outcome: dict[str, Any], output: dict[str, Any] | None) -> None:
@@ -236,16 +245,32 @@ class Run(Aggregate):
     ) -> None:
         self.ended = True
 
-    def pause(self, cue: dict[str, Any]) -> None:
-        """Record that a tool's run paused on ``cue`` (cue data, pause-and-resume D6). Once, after
-        the start and before the end."""
-        if self.tool is None or self.paused or self.ended:
-            raise _out_of_sequence(self.run_id, "a pause came for an actor's run, twice or late.")
-        self._paused(cue=cue)
+    def pause(self, cue: dict[str, Any], mid_step: dict[str, Any] | None = None) -> None:
+        """Record that the run paused on ``cue`` (cue data, pause-and-resume D6). A tool's run
+        pauses once, after the start and before the end. An actor's run pauses mid-step, with
+        ``mid_step`` (Run.Paused's actor form: ``call``, ``conversation``, ``part``, ``scratch`` and
+        a worktree run's ``workspace``), any number of times, each after the last one's resume
+        (runner-resume design D8)."""
+        if self.ended or (self.paused and not self.resumed):
+            raise _out_of_sequence(self.run_id, "a pause came while it was paused, or late.")
+        if self.tool is not None and (self.paused or mid_step is not None):
+            raise _out_of_sequence(self.run_id, "a tool's run paused twice, or mid-step.")
+        if self.tool is None and mid_step is None:
+            raise _out_of_sequence(self.run_id, "an actor's run paused other than mid-step.")
+        self._paused(cue=cue, **(mid_step or {}))
 
     @event("Paused")
-    def _paused(self, cue: dict[str, Any]) -> None:
+    def _paused(
+        self,
+        cue: dict[str, Any],
+        call: dict[str, Any] | None = None,
+        conversation: str | None = None,
+        part: dict[str, Any] | None = None,
+        workspace: dict[str, Any] | None = None,
+        scratch: str | None = None,
+    ) -> None:
         self.paused = True
+        self.resumed = False
         self.waiting_for = str(cue.get("kind"))
 
     def resume(self, *, early: bool) -> None:

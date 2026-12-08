@@ -45,7 +45,7 @@ def wait_run(step: int, *, paused: bool = True, ended: str | None = None) -> Run
         run_id,
         started={"step": step, "tool": {"name": "wait", "inputs": {"for": DURATION}}},
         ended=None if ended is None else {"outcome": {"outcome": ended}},
-        pause={"cue": {"kind": "time", "until": UNTIL}, "pausedAt": AT} if paused else None,
+        pauses=[{"cue": {"kind": "time", "until": UNTIL}, "pausedAt": AT}] if paused else [],
         performance=PERF,
     )
 

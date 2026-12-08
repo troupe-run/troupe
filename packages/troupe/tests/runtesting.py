@@ -235,6 +235,34 @@ def outcome(name: str) -> dict[str, Any]:
     }
 
 
+def mid_step(
+    call_id: str = "c7", seq: int = 1, run_id: str = "5e1c2a3b-0000-4000-8000-00000000000c"
+) -> dict[str, Any]:
+    """Run.Paused's actor form, as perform records it for a ``wait`` of 15m (runner-resume design
+    D8): the call, the conversation's reference, and the paused part."""
+    part = outcome("succeeded")
+    del part["outcome"]
+    part["result"] = {
+        "runId": run_id,
+        "seq": seq,
+        "type": "result",
+        "status": "paused",
+        "message": "waiting",
+        "pause": {"callId": call_id, "tool": "wait", "input": {"for": "15m"}},
+    }
+    part["activeMs"] = 1200
+    return {
+        "call": {
+            "callId": call_id,
+            "tool": "wait",
+            "input": {"for": {"type": "duration", "value": 900}},
+        },
+        "conversation": "sha256:" + "c" * 64,
+        "part": part,
+        "scratch": "/scratch/troupe-test",
+    }
+
+
 STAGE = {
     "name": "local",
     "effects": "unenforced",

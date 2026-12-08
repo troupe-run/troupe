@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from troupe.core import defaults
+from troupe.core import defaults, tools
 from troupe_plugin_sdk import runner as p
 
 CONVERSATION_FILE = "conversation.json"
@@ -66,7 +66,8 @@ def pause_problem(
     pause: p.PauseCall, pausing: Sequence[p.PausingTool], calls: Mapping[str, str]
 ) -> str | None:
     """What's wrong with a paused result, or None: it names a call to a pausing tool run/start
-    offered, made in this process (``calls``: each tool_call's id and its tool)."""
+    offered, made in this process (``calls``: each tool_call's id and its tool), with input that
+    tool takes mid-step."""
     offered = [tool.name for tool in pausing]
     if not offered:
         return "it sent a paused result, though run/start offered it no pausing tool"
@@ -85,4 +86,9 @@ def pause_problem(
             f"a paused result named call {pause.call_id!r} as {pause.tool!r}, but its tool_call "
             f"named {called!r}"
         )
+    try:
+        tools.mid_step_inputs(pause.tool, pause.input)
+    except ValueError as error:
+        # A runner pauses only on a call it checked (runner-resume design D4).
+        return f"a paused result's input for {pause.tool} isn't one it takes: {error}"
     return None

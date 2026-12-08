@@ -145,8 +145,12 @@
           "minimum": 1
         },
         "tool": {
-          "description": "The tool whose run paused.",
+          "description": "The tool whose run paused, or which the actor called mid-step.",
           "$ref": "../tool/declaration.schema.json#/properties/name"
+        },
+        "actor": {
+          "description": "The actor whose agent called the tool mid-step, pausing its own run. Absent: the step is the tool's.",
+          "$ref": "run.schema.json#/$defs/actorName"
         },
         "cue": {
           "description": "What the run waits for.",

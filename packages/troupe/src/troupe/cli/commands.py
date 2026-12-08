@@ -213,6 +213,14 @@ def _settle_hint(run: dict[str, Any], *, flow: bool = False) -> str | None:
     )
 
 
+def _paused_name(run: dict[str, Any]) -> str:
+    """A step's name as a pause names it: its tool, or ``<actor> called <tool>`` for an agent's
+    call mid-step (runner-resume design D12)."""
+    if "tool" in run:
+        return str(run["tool"]["name"])
+    return f"{run['actor']} called {run['pause']['call']['tool']}"
+
+
 def _tool_waits(
     run: dict[str, Any],
     performance: dict[str, Any],
@@ -220,11 +228,12 @@ def _tool_waits(
     stderr: TextIO,
     landing: dict[str, Any] | None = None,
 ) -> ExitCode | None:
-    """A flow left waiting by a tool's step: paused on its cue, or ended as the flow's last step
-    with the landing's work waiting at its gate. Exit 4 for either (pause-and-resume D11); None
-    when it isn't waiting."""
+    """A flow left waiting by a tool's step, or an actor's step whose agent called a pausing tool
+    mid-step: paused on its cue, or ended as the flow's last step with the landing's work waiting
+    at its gate. Exit 4 for either (pause-and-resume D11; runner-resume D12); None when it isn't
+    waiting."""
     short = run["performanceId"][:8]
-    at = f"step {run['step']}/{performance.get('steps', run['step'])} {run['tool']['name']}"
+    at = f"step {run['step']}/{performance.get('steps', run['step'])} {_paused_name(run)}"
     if run["state"] == "waiting" and run["pause"]["cue"]["kind"] == "answer":
         question = run["pause"]["cue"]["question"]
         print(
@@ -357,9 +366,11 @@ def _perform_updates(stderr: TextIO, steps: dict[str, int]) -> Update:
                     flush=True,
                 )
         elif update["kind"] == "paused":
-            # A tool step paused on its cue: the drive stops here (pause-and-resume D11).
+            # A tool step, or an agent's call mid-step, paused on its cue: the drive stops here
+            # (pause-and-resume D11; runner-resume D12).
+            name = f"{update['actor']} called {update['tool']}" if "actor" in update else ""
             print(
-                f"troupe: step {update['step']}/{update['steps']} {update['tool']}: "
+                f"troupe: step {update['step']}/{update['steps']} {name or update['tool']}: "
                 f"{cue_said(update['cue'])}.",
                 file=stderr,
                 flush=True,
@@ -434,6 +445,38 @@ def _performed_split(
     return ExitCode.FAILURE
 
 
+def _succeeded(
+    run: dict[str, Any], performance: dict[str, Any], stdout: TextIO, stderr: TextIO
+) -> ExitCode:
+    """A performance's last run that succeeded, shown: its exit code follows the performance's
+    outcome, cancelled between steps or failed after the run, or the run's own work."""
+    if performance.get("outcome") == "cancelled":
+        # Cancelled between a flow's steps: the next one didn't start (#553 deep review, nit).
+        short = run["performanceId"][:8]
+        # Only what settles it: discard alone when it kept nothing (#553 review r1, R1-7).
+        waits = " or ".join(f"`troupe {verb} {short}`" for verb in performance.get("settle", []))
+        print(
+            f"troupe: performance {run['performanceId']} was cancelled after step "
+            f"{run.get('step', 1)}" + (f"; its work so far waits for {waits}." if waits else "."),
+            file=stderr,
+        )
+        return ExitCode.CANCELLED
+    if performance.get("outcome") == "failed":
+        # The exit code follows the performance's outcome (owner, 2026-11-29, on #553): a run
+        # that succeeded doesn't make a failed performance a success.
+        uncaptured = (run.get("changes") or {}).get("state") == "uncaptured"
+        why = "its changes couldn't be captured" if uncaptured else "the performance stopped"
+        print(
+            f"performance {run['performanceId']}: run {run['runId']} succeeded, but {why}: "
+            "performance failed",
+            file=stdout,
+        )
+        return ExitCode.FAILURE
+    print(f"performance {run['performanceId']}: run {run['runId']} succeeded", file=stdout)
+    waiting = (run.get("changes") or {}).get("state") == "waiting"
+    return ExitCode.WAITING if waiting else ExitCode.OK
+
+
 def _performed(
     result: dict[str, Any], stdout: TextIO, stderr: TextIO, *, flow: bool = False
 ) -> ExitCode:
@@ -446,7 +489,7 @@ def _performed(
     run = result["run"]
     performance = result.get("performance") or {}
     landing = result.get("landing")
-    if "tool" in run and performance.get("state") != "split":
+    if ("tool" in run or run.get("state") == "waiting") and performance.get("state") != "split":
         paused = _tool_waits(run, performance, stdout, stderr, landing)
         if paused is not None:
             return paused
@@ -462,32 +505,8 @@ def _performed(
     hint = _settle_hint(run, flow=flow)
     if hint is not None:
         print(hint, file=stderr)
-    if run["outcome"] == "succeeded" and performance.get("outcome") == "cancelled":
-        # Cancelled between a flow's steps: the next one didn't start (#553 deep review, nit).
-        short = run["performanceId"][:8]
-        # Only what settles it: discard alone when it kept nothing (#553 review r1, R1-7).
-        waits = " or ".join(f"`troupe {verb} {short}`" for verb in performance.get("settle", []))
-        print(
-            f"troupe: performance {run['performanceId']} was cancelled after step "
-            f"{run.get('step', 1)}" + (f"; its work so far waits for {waits}." if waits else "."),
-            file=stderr,
-        )
-        return ExitCode.CANCELLED
-    if run["outcome"] == "succeeded" and performance.get("outcome") == "failed":
-        # The exit code follows the performance's outcome (owner, 2026-11-29, on #553): a run
-        # that succeeded doesn't make a failed performance a success.
-        uncaptured = (run.get("changes") or {}).get("state") == "uncaptured"
-        why = "its changes couldn't be captured" if uncaptured else "the performance stopped"
-        print(
-            f"performance {run['performanceId']}: run {run['runId']} succeeded, but {why}: "
-            "performance failed",
-            file=stdout,
-        )
-        return ExitCode.FAILURE
     if run["outcome"] == "succeeded":
-        print(f"performance {run['performanceId']}: run {run['runId']} succeeded", file=stdout)
-        waiting = (run.get("changes") or {}).get("state") == "waiting"
-        return ExitCode.WAITING if waiting else ExitCode.OK
+        return _succeeded(run, performance, stdout, stderr)
     if run["outcome"] == "cancelled":
         print(f"troupe: run {run['runId']} was cancelled.", file=stderr)
         return ExitCode.CANCELLED

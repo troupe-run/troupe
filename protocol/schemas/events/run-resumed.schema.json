@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/events/run-resumed.schema.json",
   "title": "Run.Resumed",
-  "description": "The payload of a paused run carried on (topic troupe.core.runs.aggregate:Run.Resumed), recorded in one batch with the run's end. Its lineage names the person who resumed it, with their reason when they gave one. At most one, only after a pause.",
+  "description": "The payload of a paused run carried on (topic troupe.core.runs.aggregate:Run.Resumed). Its lineage names the person who resumed it, with their reason when they gave one. A tool's run's is recorded in one batch with the run's end, at most once; an actor's run's before its next part runs, once after each pause (runner-resume design D8, D10). Only after a pause.",
   "type": "object",
   "additionalProperties": false,
   "required": [

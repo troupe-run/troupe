@@ -19,6 +19,7 @@ from runtesting import (
     Harness,
     ensure_performance,
     failing_at,
+    mid_step,
     request,
     script,
     theatre,
@@ -526,6 +527,44 @@ def test_a_paused_tool_run_cancelled_validates_with_no_output(tmp_path: Path) ->
     run.pause({"kind": "time", "until": "2026-12-05T14:32:00+11:00"})
     run.end_tool({"outcome": "cancelled"}, None)
     assert _problems(_recorded(tmp_path, run)) == []
+
+
+def _tester() -> Run:
+    return Run(
+        run_id="0f8fad5b-d9cb-469f-a165-70867728950f",
+        actor="tester",
+        runner_requested="scripted",
+        stage=STAGE,
+        effect_check={"kind": "none"},
+        direction=HASH,
+        config=[HASH],
+        workspace={**WORKTREE, "dirty": False},
+        on_context_full={"value": "fail", "source": "default"},
+        step=1,
+        approvers={"value": ["troupe", "director"], "source": "default"},
+    )
+
+
+def test_an_actor_run_paused_twice_mid_step_validates_by_topic(tmp_path: Path) -> None:
+    run = _tester()
+    cue = {"kind": "time", "until": "2026-12-07T14:47:00+11:00"}
+    run.pause(cue, {**mid_step(run_id=run.run_id, seq=0), "workspace": {"baseline": "d" * 40}})
+    run.resume(early=False)
+    run.pause(cue, mid_step("c9", seq=1, run_id=run.run_id))
+    lines = _recorded(tmp_path, run)
+    paused = [line for line in lines if str(line.get("topic")).endswith("Run.Paused")]
+    assert [line["state"]["call"]["callId"] for line in paused] == ["c7", "c9"]
+    assert _problems(lines) == []
+
+
+def test_an_actor_runs_pause_with_a_result_that_isnt_paused_is_refused(tmp_path: Path) -> None:
+    run = _tester()
+    pause = mid_step(run_id=run.run_id, seq=0)
+    pause["part"]["result"] = {**pause["part"]["result"], "status": "ok"}
+    del pause["part"]["result"]["pause"]
+    run.pause({"kind": "time", "until": "2026-12-07T14:47:00+11:00"}, pause)
+    with pytest.raises(ProtocolGuardError, match=r"Run\.Paused"):
+        _recorded(tmp_path, run)
 
 
 def test_an_approval_to_keep_at_the_end_validates(tmp_path: Path) -> None:

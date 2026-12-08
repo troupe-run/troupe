@@ -197,13 +197,16 @@ passes the recorded path as `RunRequest.scratch`.
 
 ### D8. Recording a mid-step pause: `Run.Paused` for an actor's run
 
-`run-paused.schema.json` becomes a `oneOf`. The tool form is unchanged (`{cue}`, lineage troupe). The actor form is
-`{cue, call, conversation, part, workspace?}`, with the agent's lineage (the agent acting via the runner for the
-person, as its run events are):
+`run-paused.schema.json` gains the actor's fields, which go together (`dependentRequired`), so one object still lists
+every field for the generated events page. The tool form is unchanged (`{cue}`, lineage troupe). The actor form is
+`{cue, call, conversation, part, scratch, workspace?}`, its cue a time, with the agent's lineage (the agent acting via
+the runner for the person, as its run events are):
 
 - `call: {callId, tool, input}`, where `input` is the parsed typed inputs (`to_data`), as a tool step's start records
   its inputs;
 - `conversation`: the artifact reference;
+- `scratch`: the scratch directory's absolute path, kept while the run waits, which carrying it on runs in again and
+  discarding it removes (local, as resume is home-only);
 - `part`: what this process used, in the same fields as `Run.Ended`'s runner outcome (`result`, `exitCode`,
   `ending`, `transcript`, `transcriptFormat`, `stderr`, `limits`, `audit`), plus `activeMs` (wall time from the
   process's start to its end) and `shared` (the shared-state changes this part made, as `changes.shared` is written);
@@ -215,8 +218,8 @@ person, as its run events are):
 The cue is computed by core, not the runner: `core/tools/running.start(tool, inputs, context)` with the mid-step
 inputs gives the same `Pause`, with its `TimeCue`, that a step gets. For `wait` it's "the instant the call was
 recorded plus `for`". The call's instant is the host's receipt of the `paused` result, recorded as the pause's
-`timestamp`. If `start` gives `Done` (already due: `wait 0s`, or a past `until`), troupe records the pause and its
-resume (by troupe, `early: false`) in one batch, and carries on at once (D10). That way the log still shows the call
+`timestamp`. If `start` gives `Done` (already due: `wait 0s`, or a past `until`), troupe records the pause (by the
+agent) and then its resume (by troupe, `early: false`), and carries on at once (D10). That way the log still shows the call
 paused and why it went on.
 
 The aggregate's `pause()` allows an actor's run to pause when it isn't paused and hasn't ended (any number of times,
@@ -299,7 +302,7 @@ on without its conversation, or with the wrong baseline, would mis-attribute cha
   `tool_call` it names, and the resume before the resumed part's `init`.
 - **Discard while an actor run waits**: `discard_paused` emits the runner end `cancelled` (not `end_tool`) for an
   actor's run, with no outcome fields beyond the outcome. The worktree goes through `_discard`'s sweep as the holder's,
-  and the scratch directory is removed by the sweep effect, from the path recorded in the run's start.
+  and the scratch directory is removed by the sweep effect, from the path its pause recorded (D8).
 
 ### D13. Tests
 

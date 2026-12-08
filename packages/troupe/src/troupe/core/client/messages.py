@@ -532,16 +532,25 @@ class AnsweredData(Message):
             raise fail(f"{where}.answer", refused.problem) from None
 
 
+@dataclass(frozen=True)
+class PausedCall(Message):
+    """The pausing tool's call an actor's run paused on (runner-resume design D12)."""
+
+    call_id: str = json_field("callId", min_length=1)
+    tool: str = json_field("tool", pattern=ACTOR_NAME)
+
+
 @dataclass(frozen=True, kw_only=True)
 class PauseData(Message):
-    """A tool's run's pause, with its resume once carried on (pause-and-resume D10), or its
-    answer once answered (questions D13): a resume only after a time cue, an answer only after an
-    answer cue."""
+    """A run's pause, with its resume once carried on (pause-and-resume D10), or its answer once
+    answered (questions D13): a resume only after a time cue, an answer only after an answer cue.
+    An actor's run's names the call it paused on (runner-resume design D12)."""
 
     cue: TimeCueData | AnswerCueData = json_field("cue")
     paused_at: str = json_field("pausedAt", pattern=TIME)
     resumed: ResumedData | None = json_field("resumed", default=None)
     answered: AnsweredData | None = json_field("answered", default=None)
+    call: PausedCall | None = json_field("call", default=None)
 
     def _check(self, where: str) -> None:
         if self.resumed is not None and not isinstance(self.cue, TimeCueData):
@@ -631,14 +640,16 @@ class RunSummary(Message):
             for name, value in actors.items():
                 if value is None:
                     raise fail(where, f"an actor's run has {name}")
-            if self.pause is not None or self.output is not None:
-                raise fail(where, "only a tool's run has a pause or an output")
+            if self.output is not None:
+                raise fail(where, "only a tool's run has an output")
         else:
             for name, value in {**actors, "actorNow": self.actor_now}.items():
                 if value is not None:
                     raise fail(where, f"a tool's run has no {name}")
-        if self.state == "waiting" and (self.tool is None or self.pause is None):
-            raise fail(where, "only a paused tool's run is waiting")
+        if self.pause is not None and (self.pause.call is None) != (self.tool is not None):
+            raise fail(where, "an actor's run's pause names its call, and a tool's run's none")
+        if self.state == "waiting" and self.pause is None:
+            raise fail(where, "only a paused run is waiting")
 
     def _check(self, where: str) -> None:
         self._check_form(where)
@@ -758,7 +769,8 @@ class Started(Tagged):
 
 @dataclass(frozen=True)
 class Paused(Tagged):
-    """A tool's run paused on its cue: perform stops here (pause-and-resume D10)."""
+    """A run paused on its cue: perform stops here (pause-and-resume D10). ``actor`` names the
+    actor whose agent called ``tool`` mid-step (runner-resume design D12)."""
 
     TYPE: ClassVar[str | None] = "paused"
     run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
@@ -767,6 +779,7 @@ class Paused(Tagged):
     steps: int = json_field("steps", minimum=1)
     tool: str = json_field("tool", pattern=ACTOR_NAME)
     cue: TimeCueData | AnswerCueData = json_field("cue")
+    actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
 
 
 @dataclass(frozen=True)

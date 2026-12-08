@@ -72,7 +72,7 @@ def ask_run(step: int, asked: dict[str, Any], *, ended: str | None = None) -> Ru
         run_id,
         started={"step": step, "tool": {"name": "ask", "inputs": {}}},
         ended=None if ended is None else {"outcome": {"outcome": ended}},
-        pause={"cue": {"kind": "answer", "question": asked}, "pausedAt": AT},
+        pauses=[{"cue": {"kind": "answer", "question": asked}, "pausedAt": AT}],
         performance=PERF,
     )
 
@@ -322,7 +322,7 @@ def _paused_on_a_wait() -> list[RunView]:
     wait = RunView(
         f"{2:08x}-2222-4222-8222-222222222222",
         started={"step": 2, "tool": {"name": "wait", "inputs": {}}},
-        pause={"cue": {"kind": "time", "until": "2026-12-05T14:32:00+11:00"}, "pausedAt": AT},
+        pauses=[{"cue": {"kind": "time", "until": "2026-12-05T14:32:00+11:00"}, "pausedAt": AT}],
         performance=PERF,
     )
     return [actor_run(1, settled="approved"), wait]
