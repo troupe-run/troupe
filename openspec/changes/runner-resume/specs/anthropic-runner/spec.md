@@ -25,7 +25,8 @@ across the run (requests made, for `maxTurns`) and the compaction bookkeeping it
 ### Requirement: The Anthropic runner carries a conversation on
 Started with `resume`, the anthropic runner SHALL read the conversation it wrote, refusing one it can't read, send
 `init` and the paused call's `tool_result`, then make its next request with the conversation and a `tool_result` block for the call holding the
-call's result. `maxTurns` SHALL count requests across every part of the run.
+call's result, in its place among the turn's other results. `maxTurns` SHALL count requests, and `maxTotalTokens`
+tokens, across every part of the run.
 
 #### Scenario: Carrying on after wait
 - **WHEN** the runner is started with `resume` for call `c7` with the wait's output
@@ -34,6 +35,14 @@ call's result. `maxTurns` SHALL count requests across every part of the run.
 #### Scenario: The turn limit across a pause
 - **WHEN** `maxTurns` is 3, two requests were made before the pause, and the model calls tools after the resume
 - **THEN** the run ends with an error result naming the limit after one more request
+
+#### Scenario: The token budget across a pause
+- **WHEN** `maxTotalTokens` is 45, two replies of 15 tokens each came before the pause, and the model calls tools after the resume
+- **THEN** the run ends with an error result naming the budget after one more request
+
+#### Scenario: A Read beside the wait
+- **WHEN** the paused reply called `Read`, then `wait`, then `Glob`, and the runner is started with `resume` for the wait's call
+- **THEN** its next request's last message holds the `Read`'s result, then the wait's, then the `Glob`'s
 
 #### Scenario: A conversation it can't read
 - **WHEN** the runner is started with `resume` naming a file that isn't a conversation it wrote

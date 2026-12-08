@@ -13,12 +13,12 @@ import contextlib
 import json
 import time
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any, Protocol
 
+from troupe_plugin_sdk import conversation as saved
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.compaction import Candidate, Estimate, choose, stub
-from troupe_plugin_sdk.declaration import Declaration
 from troupe_plugin_sdk.defaults import (
     BYTES_PER_TOKEN,
     COMPACT_AT_SHARE,
@@ -30,13 +30,14 @@ from troupe_plugin_sdk.defaults import (
 )
 from troupe_plugin_sdk.events import (
     EventNumbering,
+    ResumedNumbering,
     ServedModels,
     context_event,
     cut,
     fit,
     utf8_size,
 )
-from troupe_plugin_sdk.tools import Tools
+from troupe_plugin_sdk.tools import PauseStep, PendingPause, Tools
 from troupe_runner_ollama import NAME, __version__
 from troupe_runner_ollama.client import Client, EngineError, RetryableError, StoppedError
 from troupe_runner_ollama.defaults import (
@@ -100,6 +101,10 @@ class _ToolResult:
     size: int
     turn: int
     stubbed: bool = False
+
+
+class _Paused(Exception):  # noqa: N818 - a pause, not an error
+    """The run paused on a pausing call: its conversation is written and its result sent."""
 
 
 @dataclass
@@ -184,6 +189,70 @@ def _count(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
 
 
+@dataclass(frozen=True)
+class _Saved:
+    """What the runner writes as its conversation when a run pauses, and reads back to carry it
+    on (runner-resume design D6): every message as it encoded it, the requests made (``maxTurns``
+    counts across the run), the turn, and the tool results compaction may stub."""
+
+    messages: list[bytes]
+    requests: int
+    turn: int
+    results: list[_ToolResult]
+
+    def data(self) -> dict[str, Any]:
+        return {
+            "messages": [json.loads(message) for message in self.messages],
+            "requests": self.requests,
+            "turn": self.turn,
+            "results": [asdict(result) for result in self.results],
+        }
+
+    @classmethod
+    def read(cls, path: str) -> _Saved:
+        """The conversation at ``path``; raises ``ConversationError`` naming what's wrong. Each
+        message is encoded again as it was first, since ``encode`` writes one value one way."""
+        data = saved.read(path, NAME)
+        problem = _unreadable(data)
+        if problem is not None or not isinstance(data, dict):
+            raise saved.ConversationError(
+                f"The Ollama runner's conversation at {path} isn't one it wrote: {problem}."
+            )
+        return cls(
+            [encode(message) for message in data["messages"]],
+            data["requests"],
+            data["turn"],
+            [_ToolResult(**result) for result in data["results"]],
+        )
+
+
+_RESULT_FIELDS = {"index": int, "tool": str, "size": int, "turn": int, "stubbed": bool}
+
+
+def _unreadable(data: object) -> str | None:
+    """What a conversation's ``data`` lacks to be one this runner wrote; None when it's whole."""
+    if not isinstance(data, dict) or set(data) != {"messages", "requests", "turn", "results"}:
+        return "it should hold exactly messages, requests, turn and results"
+    messages, results = data["messages"], data["results"]
+    if not isinstance(messages, list) or not all(isinstance(m, dict) for m in messages):
+        return "messages isn't a list of messages"
+    if _count(data["requests"]) is None or _count(data["turn"]) is None:
+        return "requests and turn aren't counts"
+    if not isinstance(results, list) or not all(_is_result(r, len(messages)) for r in results):
+        return "results isn't a list of tool results among its messages"
+    return None
+
+
+def _is_result(result: object, messages: int) -> bool:
+    if not isinstance(result, dict) or set(result) != set(_RESULT_FIELDS):
+        return False
+    typed = all(
+        isinstance(result[key], kind) and (kind is bool or not isinstance(result[key], bool))
+        for key, kind in _RESULT_FIELDS.items()
+    )
+    return typed and 0 <= result["index"] < messages
+
+
 class Conversation:
     """One run's conversation, from its first request to its result."""
 
@@ -210,24 +279,39 @@ class Conversation:
         self._sink = sink
         self._clock = clock
         self._started = clock()
-        self._numbering = EventNumbering(
-            start.run_id,
-            start.limits.event_max_bytes,
-            summary_max_bytes=SUMMARY_MAX_BYTES,
-            send_context=self._send_context,
+        resume = start.resume
+        self._numbering = (
+            EventNumbering(
+                start.run_id,
+                start.limits.event_max_bytes,
+                summary_max_bytes=SUMMARY_MAX_BYTES,
+                send_context=self._send_context,
+            )
+            if resume is None
+            else ResumedNumbering(
+                start.run_id,
+                start.limits.event_max_bytes,
+                resume,
+                SUMMARY_MAX_BYTES,
+                send_context=self._send_context,
+            )
         )
         self._budget = tool_budget(window)
-        self._tools = Tools.for_declaration(
-            Declaration.from_run_start(start), tool_limits(window), step_tools=step_tools
-        )
-        self._messages: list[bytes] = []
-        self._results: list[_ToolResult] = []
-        self._turn = 0
+        self._tools = Tools.for_run_start(start, tool_limits(window), step_tools=step_tools)
+        # A resumed run carries on from what it wrote at its pause (runner-resume design D6); a
+        # conversation it can't read refuses run/start, before anything is sent.
+        carried = _Saved([], 0, 0, []) if resume is None else _Saved.read(resume.conversation)
+        self._messages: list[bytes] = carried.messages
+        self._results: list[_ToolResult] = carried.results
+        self._turn = carried.turn
         self._estimate = Estimate()
         self._send_whole = True
         """Whether the next request's whole body goes in the transcript: the first, and the
         first after a compaction changed messages already recorded."""
-        self._requests = 0
+        self._requests = carried.requests
+        """Requests made in the whole run, every part's: ``maxTurns`` counts them."""
+        self._requests_before = carried.requests
+        """Requests made before this part: the result's turns are this part's."""
         self._prompt_tokens: int | None = None
         self._cached_tokens = 0
         self._every_cached = True
@@ -322,15 +406,46 @@ class Conversation:
                 "effects": self._tools.mode,
             }
         )
-        if self._start.character is not None:
-            self._add({"role": "system", "content": self._start.character}, record=False)
-        self._add({"role": "user", "content": self._start.direction}, record=False)
+        if self._start.resume is not None:
+            self._carry_on(self._start.resume)
+        else:
+            if self._start.character is not None:
+                self._add({"role": "system", "content": self._start.character}, record=False)
+            self._add({"role": "user", "content": self._start.direction}, record=False)
         try:
             text = self._loop()
+        except _Paused:
+            return
         except _RunEnded as end:
             self._result("error", end.message, end.reason)
             return
         self._result("ok", text or NO_TEXT)
+
+    def _carry_on(self, resume: p.Resume) -> None:
+        """A resumed run's paused call: its ``tool_result`` event, then its ``tool`` message, after
+        every message the run had (runner-resume design D6). The first request records its whole
+        body, as a run's first does."""
+        if not isinstance(self._numbering, ResumedNumbering):
+            raise TypeError("a resumed run numbers its events from its resume")
+        result = self._numbering.tool_result(SUMMARY_MAX_BYTES)
+        if self._sink.stopping():
+            raise _Stop
+        self._sink.event(result)
+        tool = resume.call.tool
+        content = resume.result.content
+        self._results.append(_ToolResult(len(self._messages), tool, utf8_size(content), self._turn))
+        self._add({"role": "tool", "tool_name": tool, "content": content}, record=False)
+
+    def _pause(self, step: PauseStep) -> None:
+        """Pause on ``step`` once its answer's other calls are done: write the conversation to
+        run start's path, then send the ``paused`` result with this part's counts (D6)."""
+        pausing = self._start.pausing
+        if pausing is None:  # Tools.call pauses only on a tool pausing offers
+            raise RuntimeError("a pause with no pausing in run/start")
+        state = _Saved(self._messages, self._requests, self._turn, self._results)
+        saved.write(pausing.conversation, NAME, state.data())
+        self._result("paused", f"paused on {step.pause.tool}", pause=step.pause)
+        raise _Paused
 
     def _loop(self) -> str:
         while True:
@@ -550,6 +665,7 @@ class Conversation:
         message["tool_calls"] = answer.tool_calls
         self._add(message)
         self._turn += 1
+        pending = PendingPause(self._tools)
         for index, call in enumerate(answer.tool_calls):
             if self._sink.stopping():
                 raise _Stop
@@ -566,16 +682,21 @@ class Conversation:
             arguments = function.get("arguments", {})
             if not isinstance(arguments, dict | str):
                 arguments = encode(arguments).decode("utf-8")
-            step = self._tools.run(call_id, name, arguments, self._numbering)
+            step = pending.call(call_id, name, arguments, self._numbering)
             if self._sink.stopping():
                 raise _Stop
             for event in step.events:
                 self._sink.event(event)
+            if isinstance(step, PauseStep):
+                # Its result comes on resume, after the turn's other results (D6).
+                continue
             content = fit_output(step.output, self._budget)
             self._results.append(
                 _ToolResult(len(self._messages), name, utf8_size(content), self._turn)
             )
             self._add({"role": "tool", "tool_name": name, "content": content})
+        if pending.pause is not None:
+            self._pause(pending.pause)
 
     def fail(self, message: str) -> None:
         """Report the runner's own failure, ``message``, as a log error and, if the run hasn't sent
@@ -605,20 +726,32 @@ class Conversation:
             if value is not None
         }
 
-    def _result(self, status: str, message: str, reason: p.FailureReason | None = None) -> None:
+    def _result(
+        self,
+        status: str,
+        message: str,
+        reason: p.FailureReason | None = None,
+        *,
+        pause: p.PauseCall | None = None,
+    ) -> None:
+        """The run's result, or a part's: its turns, duration and usage are this process's, and
+        troupe adds a paused run's parts up (runner-resume design D9). Outputs count only at the
+        run's end (D14), so a paused result has none."""
         usage = self._usage()
         data: dict[str, Any] = {
             "type": "result",
             "status": status,
             "message": message,
-            "turns": self._requests,
+            "turns": self._requests - self._requests_before,
             **({"reason": reason} if reason is not None else {}),
             "durationMs": max(0, int((self._clock() - self._started) * 1000)),
         }
         if usage:
             data["usage"] = usage
+        if pause is not None:
+            data["pause"] = pause.to_data()
         outputs = self._tools.outputs_data()
-        if outputs is not None:
+        if outputs is not None and pause is None:
             data["outputs"] = outputs
         self._event(data, summary="message")
         self._ended = True

@@ -31,6 +31,7 @@ from collections.abc import Callable
 from typing import Any, BinaryIO, NoReturn
 
 from troupe_plugin_sdk import runner as p
+from troupe_plugin_sdk.conversation import ConversationError
 from troupe_plugin_sdk.process import exit_now
 from troupe_runner_mistralrs import NAME, __version__
 from troupe_runner_mistralrs.conversation import Conversation
@@ -323,7 +324,11 @@ class Runner:
         # Steps and Output are the SDK's tools, so this runner offers them whenever troupe does.
         accepted = [
             capability
-            for capability in (p.TRANSCRIPT_KINDS_CAPABILITY, p.STEP_TOOLS_CAPABILITY)
+            for capability in (
+                p.TRANSCRIPT_KINDS_CAPABILITY,
+                p.STEP_TOOLS_CAPABILITY,
+                p.RESUME_CAPABILITY,
+            )
             if isinstance(offered_capabilities, list) and capability in offered_capabilities
         ]
         self._step_tools = p.STEP_TOOLS_CAPABILITY in accepted
@@ -393,6 +398,13 @@ class Runner:
                 sink=self,
                 step_tools=self._step_tools,
             )
+        except ConversationError as error:
+            # A resumed run's conversation it didn't write: refused before anything is sent
+            # (runner-resume design D6).
+            self._error(
+                id_, p.JSONRPC_INVALID_PARAMS, "runner.invalid-params", error.problem, error.fix
+            )
+            return
         except (OSError, ValueError) as error:
             self._error(
                 id_,

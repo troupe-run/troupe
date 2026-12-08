@@ -84,11 +84,30 @@ The engine's work can't be interrupted, so on `run/cancel`, end of input or `shu
 nothing more, and ends its process within `STOP_GRACE_SECONDS`, abandoning whatever the engine was doing. The engine's
 log lines go to standard error, never to the protocol channel.
 
+## Pausing mid-step
+
+The runner accepts the contract's `resume` capability. When `run/start` offers pausing tools (`pausing`, for an actor
+whose `tools` lists `wait` or `wait-until`), it offers each to the model after the file tools, and `init`'s `tools`
+names them too. A call is checked against the tool's declared inputs, so `{"for": "soon"}` is an error result the model
+can correct, and nothing pauses.
+
+A valid call pauses the run once the answer's other calls have run. A second pausing call in the same answer isn't run:
+its result is an error saying only one is taken per turn. The runner then writes its conversation to `pausing`'s path
+(every message as it would send it next, each message's token count, the requests made, the turn, and the tool results
+compaction may stub), and sends a `paused` result naming the call, with this part's turns and usage and no outputs. It
+makes no further request.
+
+Started again with `resume`, it reads that conversation, refusing `run/start` with `runner.invalid-params` if it isn't
+one it wrote, before anything is sent. It sends `init` and the paused call's `tool_result`, from `resume.seq`, then
+loads the model and makes its next request: every earlier message unchanged, then a `tool` message for the call holding
+its result. `maxTurns` counts requests across both parts. See the [runner guide](../../contributing/runners.md) for the
+contract's side.
+
 ## Options
 
 | Option | |
 |---|---|
-| `maxTurns` | The requests one run may make, 1 to 1000. Default 50. |
+| `maxTurns` | The requests one run may make, counted across a pause, 1 to 1000. Default 50. |
 | `contextLength` | The context window in tokens, 2048 to 1048576, at most the model's own length. |
 | `temperature` | Sampling temperature, 0 to 2. Default: the model's own. |
 | `seed` | Sampling seed, given to the engine when it loads the model. |

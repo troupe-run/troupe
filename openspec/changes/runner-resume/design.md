@@ -165,8 +165,11 @@ Each runner writes, as `data`, exactly what its next request needs, and the coun
 - **ollama**: `messages` (each as the JSON it encoded, decoded back), `requests`, the compaction bookkeeping
   (`results`: index, name, size, turn), `turn`. On resume, `_messages` is rebuilt by encoding each message, so the
   bytes match what it would have sent (`encode` is canonical).
-- **openai**: `conversation` (the `input` items) and `requests`, plus its compaction index list.
-- **anthropic**: `messages` and `requests`, plus its compaction index list.
+- **openai**: `conversation` (the `input` items), `requests`, `tokens` (input plus output, as `maxTotalTokens`
+  counts them), `turn`, and its compaction bookkeeping (`outputs`: index, tool, size, turn, stubbed).
+- **anthropic**: `messages`, `requests`, `tokens`, `turn`, its compaction bookkeeping (`results`: message, block,
+  tool, size, turn, stubbed) and `pendingIndex`. On resume, the blocks after `pendingIndex` in the last message move
+  along by one in `results`, so compaction stubs the block it means.
 - **mistralrs**: `messages`, `counts`, `requests`, and its compaction bookkeeping.
 
 The paused call's result goes into the conversation in each runner's own form: Ollama a `tool` message, OpenAI a
@@ -175,8 +178,10 @@ and mistral.rs a `tool` message with `tool_call_id`. For Anthropic, the paused c
 message at the pause and inserted at its position on resume, since Anthropic requires every `tool_use` of a turn to
 be answered in the next user message. The runner records its place in `data` (`pendingIndex`).
 
-`maxTurns` counts requests across the run, so a pause can't reset it. Usage is per process: each `paused` or final
-result reports its own part, and troupe adds them up (D9).
+`maxTurns` counts requests across the run, so a pause can't reset it. For the same reason, a runner with a token
+budget (`maxTotalTokens`: openai and anthropic) carries the tokens spent so far in `data` and counts the budget across
+every part; otherwise each pause would hand the run a fresh budget. This was added while building 8.3. Usage is
+still per process: each `paused` or final result reports its own part, and troupe adds them up (D9).
 
 The scripted runner's `data` is `{"next": <index of the step after the tool step>}`. On resume, it reads its script
 from options as before (config at the performance's start gives the same options) and plays from `next`. A pausing

@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 from collections import deque
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -186,8 +186,16 @@ class _Server(ThreadingHTTPServer):
 class FakeOllama:
     """The fake server, on 127.0.0.1 and a free port."""
 
-    def __init__(self, answers: Sequence[Answer] = (), settings: Settings | None = None) -> None:
+    def __init__(
+        self,
+        answers: Sequence[Answer] = (),
+        settings: Settings | None = None,
+        choose: Callable[[Any], Answer | None] | None = None,
+    ) -> None:
+        """``choose``, when given, answers each chat whose decoded body it gives an answer for,
+        before the queued answers."""
         self.settings = settings if settings is not None else Settings()
+        self.choose = choose
         self.answers: deque[Answer] = deque(answers)
         self.requests: list[Request] = []
         self.closed_by_client = threading.Event()
@@ -315,8 +323,10 @@ class FakeOllama:
         if handler.path != "/api/chat":
             self._send(handler, 404, b'{"error": "not found"}')
             return
-        with self._lock:
-            answer = self.answers.popleft() if self.answers else None
+        answer = None if self.choose is None else self.choose(json.loads(body))
+        if answer is None:
+            with self._lock:
+                answer = self.answers.popleft() if self.answers else None
         if answer is None:
             self._send(handler, 500, b'{"error": "the fake has no answer left"}')
             return

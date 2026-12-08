@@ -43,10 +43,32 @@ def fake() -> ModuleType:
     return module
 
 
+WAIT_CALL = "call_wait"
+"""The id of the wait call ``calls_wait`` answers with."""
+
+
+def calls_wait(request: Any) -> Any:  # noqa: ANN401 - the fake's Request and Reply
+    """For a request offering ``wait`` that holds no result for its call, a reply calling it for
+    1s, as the conformance suite's resume checks ask; otherwise None, for the script's next
+    reply."""
+    body = request.json()
+    offered = any(tool["name"] == "wait" for tool in body.get("tools", []))
+    answered = any(
+        isinstance(block, dict) and block.get("tool_use_id") == WAIT_CALL
+        for message in body["messages"]
+        if isinstance(message.get("content"), list)
+        for block in message["content"]
+    )
+    if not offered or answered:
+        return None
+    return fake().tool_reply([(WAIT_CALL, "wait", {"for": "1s"})])
+
+
 @contextmanager
-def serving(replies: list[Any]) -> Iterator[Any]:
-    """A stand-in service answering ``replies`` in turn; its ``endpoint`` is a runtime's."""
-    with fake().FakeEndpoint(replies) as endpoint:
+def serving(replies: list[Any], *, waits: bool = False) -> Iterator[Any]:
+    """A stand-in service answering ``replies`` in turn; its ``endpoint`` is a runtime's. With
+    ``waits``, a request offering ``wait`` is answered with a call of it first (``calls_wait``)."""
+    with fake().FakeEndpoint(replies, calls_wait if waits else None) as endpoint:
         yield endpoint
 
 

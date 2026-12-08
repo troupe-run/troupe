@@ -8,6 +8,8 @@ A script says what the stand-in does:
   that request as the engine would, or ``{"sleep": seconds}`` to hold the request that long (with
   the GIL released, as the engine does) before failing it. A serialised response may hold
   ``delay``, seconds to wait before answering.
+- ``whenWaitOffered``: a serialised response calling ``wait``, given in place of the next of
+  ``responses`` to a request that offers ``wait`` and holds no ``tool`` message for that call.
 - ``maxSequenceLength``: the model's length, or null. Default 40960.
 - ``load``: ``"ok"``, ``{"error": "<words>"}``, or ``{"sleep": seconds}`` to hold the load.
 - ``check``: ``"ok"`` or ``{"error": "<words>"}``, for the platform check.
@@ -55,6 +57,14 @@ def answer_from_record(record: Mapping[str, Any]) -> Answer:
     )
 
 
+def _offers_wait(request: ChatRequest, waiting: Mapping[str, Any]) -> bool:
+    """Whether ``request`` offers ``wait`` and holds no result for the call ``waiting`` makes."""
+    (call,) = waiting["choices"][0]["message"]["tool_calls"]
+    offered = any(tool["function"]["name"] == "wait" for tool in request.tools)
+    answered = any(m.get("tool_call_id") == call["id"] for m in request.messages)
+    return offered and not answered
+
+
 class StandInEngine:
     def __init__(self, script: Mapping[str, Any], spec: LoadSpec) -> None:
         self.script = script
@@ -85,6 +95,9 @@ class StandInEngine:
 
     def chat(self, request: ChatRequest) -> Answer:
         self.requests.append(request)
+        waiting = self.script.get("whenWaitOffered")
+        if waiting is not None and _offers_wait(request, waiting):
+            return answer_from_record(waiting)
         if not self._responses:
             raise EngineFailure("the stand-in has no more responses")
         response = self._responses.pop(0)

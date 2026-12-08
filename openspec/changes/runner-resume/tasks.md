@@ -113,21 +113,23 @@
 
 ## 8. troupe's runners
 
-- [ ] 8.1 Scripted runner: accepts `resume`; pauses on a pausing `tool` step and writes `{"next": …}`; resumes from it;
+- [x] 8.1 Scripted runner: accepts `resume`; pauses on a pausing `tool` step and writes `{"next": …}`; resumes from it;
   checks `resumed`. Its options schema allows `resumed` on a tool step (D6).
   - Tests: scripted-runner's "A script can pause…" and "A script can check the result…" scenarios.
-- [ ] 8.2 Ollama runner: offers pausing tools, pauses after the answer's other calls, writes and reads its
+- [x] 8.2 Ollama runner: offers pausing tools, pauses after the answer's other calls, writes and reads its
   conversation, and counts `maxTurns` across parts (D6).
-  - Tests: ollama-runner's three new requirements' scenarios with recorded fixtures. The request after a resume is
-    byte-for-byte the one it would have sent without pausing.
-- [ ] 8.3 OpenAI runner: as 8.2.
-  - Tests: openai-runner's new scenarios.
-- [ ] 8.4 Anthropic runner: as 8.2, with the pending `tool_result` block placed at its position in the turn's user
+  - Tests: ollama-runner's three new requirements' scenarios. The request after a resume is byte-for-byte the one it
+    would have sent without pausing. They run against the fake Ollama, as the conversation's other tests do: a
+    recorded fixture of a model calling `wait` needs a live model, so none was recorded.
+- [x] 8.3 OpenAI runner: as 8.2, and `maxTotalTokens` counts tokens across parts as `maxTurns` counts requests (D6).
+  - Tests: openai-runner's new scenarios, against the fake endpoint, as 8.2's run against the fake Ollama.
+- [x] 8.4 Anthropic runner: as 8.3, with the pending `tool_result` block placed at its position in the turn's user
   message (D6).
   - Tests: anthropic-runner's new scenarios, plus a turn with a `Read` beside the `wait`.
-- [ ] 8.5 mistral.rs runner: as 8.2, with its `counts`.
-  - Tests: mistralrs-runner's new scenarios.
-- [ ] 8.6 Claude Code runner: unchanged, with a test that its handshake names no `resume`.
+- [x] 8.5 mistral.rs runner: as 8.2, with its `counts`. The paused call's `tool_result` goes straight after `init`,
+  before the model loads.
+  - Tests: mistralrs-runner's new scenarios, against the engine stand-in.
+- [x] 8.6 Claude Code runner: unchanged, with a test that its handshake names no `resume`.
   - Tests: claude-code-runner's "doesn't accept resume yet".
 
 ## 9. Docs

@@ -34,7 +34,7 @@ naming the option.
 
 | Option | Shape | Default | What it does |
 |---|---|---|---|
-| `maxTurns` | 1 to 1000 | 50 | The requests one run may make. Reaching it ends the run with an `error` result |
+| `maxTurns` | 1 to 1000 | 50 | The requests one run may make, counted across every part of a run that [paused](#pausing-mid-step). Reaching it ends the run with an `error` result |
 | `contextLength` | a whole number of tokens, at most the model's maximum | 16384, or the model's maximum if smaller | The context window, sent as Ollama's `num_ctx` on every request. See [The context window](#the-context-window) |
 | `temperature` | a number, 0 or more | Ollama's | Sent as `options.temperature` |
 | `seed` | a whole number | Ollama's | Sent as `options.seed` |
@@ -222,6 +222,24 @@ Every `error` result gives its `reason`: a 400 saying the request exceeds the av
 any other status `other`, an `error` line `engine`, `maxTurns` reached `turn-limit`, retries spent the last retry's
 reason (`network` or `server`), and the runner's own failure `runner`. A cut answer (`done_reason` `length`) is
 `output-limit`.
+
+## Pausing mid-step
+
+The runner accepts the contract's `resume` capability. When `run/start` offers pausing tools (`pausing`, for an actor
+whose `tools` lists `wait` or `wait-until`), it offers each to the model after the file tools, and `init`'s `tools`
+names them too. A call is checked against the tool's declared inputs, so `{"for": "soon"}` is an error result the model
+can correct, and nothing pauses.
+
+A valid call pauses the run once the answer's other calls have run. A second pausing call in the same answer isn't run:
+its result is an error saying only one is taken per turn. The runner then writes its conversation to `pausing`'s path
+(every message as it would send it next, the requests made, the turn, and the tool results compaction may stub), and
+sends a `paused` result naming the call, with this part's turns and usage and no outputs. It makes no further request.
+
+Started again with `resume`, it reads that conversation, refusing `run/start` with `runner.invalid-params` if it isn't
+one it wrote, before anything is sent. It sends `init` and the paused call's `tool_result`, from `resume.seq`, then
+makes its next request: every earlier message byte for byte as before, then a `tool` message naming the tool and
+holding the call's result. `maxTurns` counts requests across both parts. See the
+[runner guide](../../contributing/runners.md) for the contract's side.
 
 ## How a run ends
 

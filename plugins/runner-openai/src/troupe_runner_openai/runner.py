@@ -30,8 +30,8 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, BinaryIO, NoReturn
 
 from troupe_plugin_sdk import runner as p
-from troupe_plugin_sdk.declaration import Declaration
-from troupe_plugin_sdk.events import EventNumbering
+from troupe_plugin_sdk.conversation import ConversationError
+from troupe_plugin_sdk.events import EventNumbering, ResumedNumbering
 from troupe_plugin_sdk.process import exit_now
 from troupe_plugin_sdk.tools import Tools
 from troupe_runner_openai import NAME, __version__
@@ -41,6 +41,7 @@ from troupe_runner_openai.library import clear_library_environment, quiet_librar
 from troupe_runner_openai.loop import Loop
 from troupe_runner_openai.masking import Mask
 from troupe_runner_openai.options import OptionsError, parse_options
+from troupe_runner_openai.resumes import Carried
 from troupe_runner_openai.runtime import Runtime, RuntimeRefusedError, from_run_start
 
 if TYPE_CHECKING:
@@ -307,7 +308,11 @@ class Runner:
         # Steps and Output are the SDK's tools, so this runner offers them whenever troupe does.
         accepted = [
             capability
-            for capability in (p.TRANSCRIPT_KINDS_CAPABILITY, p.STEP_TOOLS_CAPABILITY)
+            for capability in (
+                p.TRANSCRIPT_KINDS_CAPABILITY,
+                p.STEP_TOOLS_CAPABILITY,
+                p.RESUME_CAPABILITY,
+            )
             if isinstance(offered_capabilities, list) and capability in offered_capabilities
         ]
         self._step_tools = p.STEP_TOOLS_CAPABILITY in accepted
@@ -368,9 +373,15 @@ class Runner:
         try:
             # Made before run/start is answered: it checks the workspace and scratch directory, so
             # a run it can't make is refused, never acknowledged and then dropped.
-            tools = Tools.for_declaration(
-                Declaration.from_run_start(start), step_tools=self._step_tools
+            tools = Tools.for_run_start(start, step_tools=self._step_tools)
+            # A resumed run carries on from what it wrote at its pause; one it can't read is
+            # refused here, before anything is sent (runner-resume design D6).
+            carried = None if start.resume is None else Carried.read(start.resume.conversation)
+        except ConversationError as error:
+            self._error(
+                id_, p.JSONRPC_INVALID_PARAMS, "runner.invalid-params", error.problem, error.fix
             )
+            return
         except (OSError, ValueError) as error:
             self._error(
                 id_,
@@ -381,12 +392,21 @@ class Runner:
                 "effects the contract's patterns accept.",
             )
             return
-        numbering = EventNumbering(
-            start.run_id,
-            start.limits.event_max_bytes,
-            next_seq=1,
-            summary_max_bytes=SUMMARY_MAX_BYTES,
-            send_context=self.event,
+        numbering = (
+            EventNumbering(
+                start.run_id,
+                start.limits.event_max_bytes,
+                summary_max_bytes=SUMMARY_MAX_BYTES,
+                send_context=self.event,
+            )
+            if start.resume is None
+            else ResumedNumbering(
+                start.run_id,
+                start.limits.event_max_bytes,
+                start.resume,
+                SUMMARY_MAX_BYTES,
+                send_context=self.event,
+            )
         )
         loop = Loop(
             runtime=runtime,
@@ -401,30 +421,35 @@ class Runner:
             end=self._end_request,
             stopping=self._stop.is_set,
             compact=start.on_context_full == "compact",
+            pause_to=None if start.pausing is None else start.pausing.conversation,
+            carried=carried,
         )
         self._run_id = start.run_id
         self._runtime = runtime
         self._result(id_, {"runId": start.run_id})
         self._worker = threading.Thread(
-            target=self._perform, args=(loop, start, runtime, tools), daemon=True
+            target=self._perform, args=(loop, start, runtime, numbering), daemon=True
         )
         self._worker.start()
 
     # The run
 
-    def _init(self, start: p.RunStartParams, runtime: Runtime, tools: Tools) -> p.InitEvent:
-        return p.InitEvent(
-            run_id=start.run_id,
-            seq=0,
-            runner=p.Named(name=NAME, version=__version__),
-            tools=tools.names(),
-            engine=p.Engine(name=ENGINE, model=runtime.model),
-            effects="checked",
-        )
+    def _init(self, runtime: Runtime, tools: Tools, numbering: EventNumbering) -> p.InitEvent:
+        """The init event: seq 0, or a resumed run's ``resume.seq``."""
+        body = {
+            "type": "init",
+            "runner": {"name": NAME, "version": __version__},
+            "tools": tools.names(),
+            "engine": {"name": ENGINE, "model": runtime.model},
+            "effects": "checked",
+        }
+        return p.InitEvent.from_data(numbering.numbered(body))
 
-    def _perform(self, loop: Loop, start: p.RunStartParams, runtime: Runtime, tools: Tools) -> None:
+    def _perform(
+        self, loop: Loop, start: p.RunStartParams, runtime: Runtime, numbering: EventNumbering
+    ) -> None:
         try:
-            self.event(self._init(start, runtime, tools))
+            self.event(self._init(runtime, loop.tools, numbering))
             result = loop.run(start.direction, start.character)
             if result is not None:
                 self.event(result)
