@@ -50,6 +50,7 @@ def _registry() -> Registry[Any]:
         SCHEMAS / "runtime.schema.json",
         SCHEMAS / "value.schema.json",
         *sorted((SCHEMAS / "runner").glob("*.schema.json")),
+        *sorted((SCHEMAS / "tool").glob("*.schema.json")),
         *sorted(RUNNER_SCHEMAS.glob("*.schema.json")),
     ]
     schemas = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
@@ -222,8 +223,11 @@ class Session:
         effects: dict[str, list[str]] | None = None,
         runtime: dict[str, Any] | None = None,
         on_context_full: str = "fail",
+        pausing: dict[str, Any] | None = None,
+        resume: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Initialize, then send run/start, with ``runtime`` (see ``runtime``) when given.
+        """Initialize, then send run/start, with ``runtime`` (see ``runtime``), ``pausing`` and
+        ``resume`` when given.
         ``valid=False`` marks options the runner must refuse, which the runner's options schema
         must refuse as well."""
         self.initialize()
@@ -243,6 +247,10 @@ class Session:
             params["character"] = character
         if runtime is not None:
             params["runtime"] = runtime
+        if pausing is not None:
+            params["pausing"] = pausing
+        if resume is not None:
+            params["resume"] = resume
         return self.request("run/start", params)
 
     def scratch(self) -> Path:

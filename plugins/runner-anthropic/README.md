@@ -33,8 +33,8 @@ actor's runtime, never from its options.
 
 | Option | Shape | Default | What it does |
 |---|---|---|---|
-| `maxTurns` | a whole number, 1 or more | 50 | The requests one run may make. Reaching it while the model still calls tools ends the run with an `error` result |
-| `maxTotalTokens` | a whole number, 1 or more | 1,000,000 | Input, cache and output tokens over the run, as the service reports them, checked after each reply. Spending it ends the run with an `error` result |
+| `maxTurns` | a whole number, 1 or more | 50 | The requests one run may make, counted across a pause. Reaching it while the model still calls tools ends the run with an `error` result |
+| `maxTotalTokens` | a whole number, 1 or more | 1,000,000 | Input, cache and output tokens over the run, as the service reports them, checked after each reply and counted across a pause. Spending it ends the run with an `error` result |
 | `maxOutputTokens` | a whole number, 1 or more | 16,000 | Each request's `max_tokens`, which the API requires: the most the model writes in one reply. A reply that reaches it ends the run with `output-limit` |
 | `contextWindow` | a whole number, 1 or more | none | The engine's context window, in tokens, when you know it. See [The context](#the-context) |
 
@@ -200,6 +200,27 @@ doubled each time, at most 60 s), each reported first as a `retry` event:
 | no connection, a timeout, or a stream cut short: silent for 120 s, broken, or ended before `message_stop` | `network` |
 
 Every request is the whole conversation, and tools run only after a whole reply, so a retry never runs a tool twice.
+
+## Pausing mid-step
+
+The runner accepts the contract's `resume` capability. When `run/start` offers pausing tools (`pausing`, for an actor
+whose `tools` lists `wait` or `wait-until`), it offers each to the model after the file tools, and `init`'s `tools`
+names them too. A call is checked against the tool's declared inputs, so `{"for": "soon"}` is an error result the model
+can correct, and nothing pauses.
+
+A valid call pauses the run once the reply's other calls have run. A second pausing call in the same reply isn't run:
+its result is an error saying only one is taken per turn. The runner then writes its conversation to `pausing`'s path
+(every message as it would send it next, the requests made, the tokens spent, the turn, the tool results compaction
+may stub, and where the paused call's result goes in the last message), and sends a `paused` result naming the call,
+with this part's turns and usage and no outputs. It makes no further request.
+
+Started again with `resume`, it reads that conversation, refusing `run/start` with `runner.invalid-params` if it isn't
+one it wrote, before anything is sent. It sends `init` and the paused call's `tool_result`, from `resume.seq`, then
+makes its next request: every earlier message unchanged, apart from the last, which gains a `tool_result` block for
+the call in its place among the turn's other results. The Messages API needs every `tool_use` of a turn answered in
+the next user message, so the block goes where it would have been without the pause. `maxTurns` counts requests, and
+`maxTotalTokens` tokens, across both parts. See the [runner guide](../../contributing/runners.md) for the contract's
+side.
 
 ## How a run ends
 

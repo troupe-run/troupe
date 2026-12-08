@@ -57,6 +57,7 @@ def _registry() -> Registry[Any]:
         SCHEMAS / "runtime.schema.json",
         SCHEMAS / "value.schema.json",
         *sorted((SCHEMAS / "runner").glob("*.schema.json")),
+        *sorted((SCHEMAS / "tool").glob("*.schema.json")),
         *sorted(RUNNER_SCHEMAS.glob("*.schema.json")),
     ]
     schemas = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
@@ -253,9 +254,11 @@ class Session:
         on_context_full: str = "fail",
         engine: str | None = None,
         outputs: dict[str, Any] | None = None,
+        pausing: dict[str, Any] | None = None,
+        resume: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Initialize, then send run/start with a runtime naming ``endpoint`` (None: no runtime)
-        and, when given, ``engine``, and ``outputs`` with a zone.
+        and, when given, ``engine``, ``outputs`` with a zone, ``pausing`` and ``resume``.
         ``options`` default to TEST_LIMITS. ``valid=False`` marks a run/start the runner must
         refuse, which the contract's schema must refuse as well."""
         options = dict(TEST_LIMITS) if options is None else options
@@ -287,6 +290,10 @@ class Session:
         if outputs is not None:
             params["outputs"] = outputs
             params["zone"] = "Australia/Sydney"
+        if pausing is not None:
+            params["pausing"] = pausing
+        if resume is not None:
+            params["resume"] = resume
         return self.request("run/start", params)
 
     def scratch(self) -> Path:

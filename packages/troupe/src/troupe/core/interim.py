@@ -170,6 +170,8 @@ RUNNERS: dict[str, Runner] = {
         # gateway's may, but not one ending in /v1: the library adds /v1/messages itself
         # (anthropic-runner design D3).
         fit=RuntimeFit(version=True, endpoint="required", built_in="anthropic"),
+        # It pauses on a pausing tool's call and carries the run on (runner-resume design D6).
+        resumes=True,
     ),
     "claude-code": Runner(
         command=(sys.executable, "-m", "troupe_runner_claude_code"),
@@ -192,6 +194,8 @@ RUNNERS: dict[str, Runner] = {
         # On macOS, loading its check model compiles mistral.rs's Metal kernels into macOS's
         # cache, which a first run would otherwise wait for (owner, 2026-11-14; its design D4).
         warm_up=("--warm-up",),
+        # It pauses on a pausing tool's call and carries the run on (runner-resume design D6).
+        resumes=True,
     ),
     "ollama": Runner(
         command=(sys.executable, "-m", "troupe_runner_ollama"),
@@ -205,6 +209,8 @@ RUNNERS: dict[str, Runner] = {
         in_extra=True,
         # It sends no credential, and adds /api/... to an endpoint at the root (its design D3, D4).
         fit=RuntimeFit(credential=False, path="none", endpoint="required", built_in="ollama"),
+        # It pauses on a pausing tool's call and carries the run on (runner-resume design D6).
+        resumes=True,
     ),
     "openai": Runner(
         command=(sys.executable, "-m", "troupe_runner_openai"),
@@ -218,6 +224,8 @@ RUNNERS: dict[str, Runner] = {
         # Its requests go below the endpoint, which an OpenAI-style service serves under a path
         # such as /v1 (runtime-checks design D5).
         fit=RuntimeFit(path="required", endpoint="required", built_in="openai"),
+        # It pauses on a pausing tool's call and carries the run on (runner-resume design D6).
+        resumes=True,
     ),
     "scripted": Runner(
         command=(sys.executable, "-m", "troupe_runner_scripted"),

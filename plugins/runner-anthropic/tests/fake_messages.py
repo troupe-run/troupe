@@ -18,7 +18,7 @@ import selectors
 import socket
 import threading
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -89,6 +89,8 @@ class Request:
 @dataclass
 class _State:
     script: list[Reply]
+    choose: Callable[[Request], Reply | None] | None = None
+    """Answers a request before the script does, when it gives a reply."""
     requests: list[Request] = field(default_factory=list)
     closed_by_client: threading.Event = field(default_factory=threading.Event)
     stopping: threading.Event = field(default_factory=threading.Event)
@@ -134,8 +136,12 @@ class _Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(length) if length else b""
         headers = {name.lower(): value for name, value in self.headers.items()}
         with self.state.lock:
-            self.state.requests.append(Request(self.command, self.path, headers, body))
+            request = Request(self.command, self.path, headers, body)
+            self.state.requests.append(request)
             self.state.arrived.notify_all()
+            chosen = None if self.state.choose is None else self.state.choose(request)
+            if chosen is not None:
+                return chosen
             if not self.state.script:
                 return Reply(500, body=b'{"error": {"message": "the fake has no reply left"}}')
             return self.state.script.pop(0)
@@ -212,8 +218,13 @@ class _Handler(BaseHTTPRequestHandler):
 class FakeEndpoint:
     """A fake Messages API service, answering from ``script`` in order."""
 
-    def __init__(self, script: Iterable[Reply] = ()) -> None:
-        self._state = _State(list(script))
+    def __init__(
+        self,
+        script: Iterable[Reply] = (),
+        choose: Callable[[Request], Reply | None] | None = None,
+    ) -> None:
+        """``choose``, when given, answers each request it gives a reply for, before the script."""
+        self._state = _State(list(script), choose)
         handler = type("Handler", (_Handler,), {"state": self._state})
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         self._server.daemon_threads = True

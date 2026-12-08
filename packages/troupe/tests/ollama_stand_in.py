@@ -109,15 +109,27 @@ def slow() -> Iterator[Any]:
         fake.stop()
 
 
+def _calls_wait(body: Any) -> Any:  # noqa: ANN401 - JSON, and the fake's Answer
+    """For a chat offering ``wait`` that holds no result of it, an answer calling it for 1s, as
+    the conformance suite's resume checks ask; otherwise None, for the next queued answer."""
+    module = _fake()
+    offered = any(tool["function"]["name"] == "wait" for tool in body.get("tools") or [])
+    answered = any(m.get("tool_name") == "wait" for m in body.get("messages", []))
+    if not offered or answered:
+        return None
+    return module.calls(module.tool_call("wait", {"for": "1s"}))
+
+
 @contextmanager
 def answering(count: int, delay: float) -> Iterator[Any]:
     """A stand-in Ollama for the model ``fake`` that gives ``count`` final answers, each after
-    ``delay`` seconds, for the conformance suite's runs, each started afresh."""
+    ``delay`` seconds, for the conformance suite's runs, each started afresh. A chat offering
+    ``wait`` is answered with a call of it first, for the suite's resume checks."""
     module = _fake()
     answer = module.Answer(
         [module.message("Done."), module.Line(json.dumps(module.done()).encode(), delay=delay)]
     )
-    fake = module.FakeOllama([answer] * count).start()
+    fake = module.FakeOllama([answer] * count, choose=_calls_wait).start()
     try:
         yield fake
     finally:

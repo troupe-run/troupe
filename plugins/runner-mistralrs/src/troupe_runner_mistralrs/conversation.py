@@ -11,6 +11,11 @@ conversation with the model's tokenizer and asks for at most the room left, so a
 past the window on any OS, whether or not the engine caps its KV cache. Nothing is retried: every
 failure in process is deterministic.
 
+A run offered pausing tools pauses on a call of one once the answer's other calls are done: it
+writes its conversation to run start's path and ends with a ``paused`` result. Started with
+``resume``, it reads that conversation back, sends the paused call's ``tool_result`` straight after
+``init``, and carries on from it once the model is loaded (runner-resume design D6).
+
 It starts no process. The runner runs it on a worker thread, and stops it by ending the process: an
 engine call can't be interrupted (design D2). The sink drops everything once the run is stopping.
 """
@@ -24,7 +29,6 @@ from typing import Any, Protocol
 
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.compaction import Candidate, choose, stub
-from troupe_plugin_sdk.declaration import Declaration
 from troupe_plugin_sdk.defaults import (
     BYTES_PER_TOKEN,
     COMPACT_AT_SHARE,
@@ -34,8 +38,15 @@ from troupe_plugin_sdk.defaults import (
     READ_MAX_BYTES,
     ToolLimits,
 )
-from troupe_plugin_sdk.events import EventNumbering, context_event, cut, fit, utf8_size
-from troupe_plugin_sdk.tools import Tools
+from troupe_plugin_sdk.events import (
+    EventNumbering,
+    ResumedNumbering,
+    context_event,
+    cut,
+    fit,
+    utf8_size,
+)
+from troupe_plugin_sdk.tools import PauseStep, PendingPause, Tools
 from troupe_runner_mistralrs import NAME, __version__
 from troupe_runner_mistralrs.defaults import (
     DEFAULT_CONTEXT_LENGTH,
@@ -58,6 +69,7 @@ from troupe_runner_mistralrs.port import (
     Loader,
     LoadSpec,
 )
+from troupe_runner_mistralrs.resumes import Carried, ToolResult
 
 NO_TEXT = "(no text)"
 """The ok result's message when the model's last answer had no text."""
@@ -105,16 +117,10 @@ class _Full(Exception):  # noqa: N818 - the window is full, which a run told com
 
 
 @dataclass
-class _ToolResult:
-    """A ``tool`` message in the conversation, for compaction (compaction-opt-in design D4)."""
+class _Paused(Exception):  # noqa: N818 - a pause, not an error
+    """The run pauses on ``step``: its conversation is written, and its result is ``paused``."""
 
-    index: int
-    """Its position in the conversation's messages."""
-    tool: str
-    call_id: str
-    size: int
-    turn: int
-    stubbed: bool = False
+    step: PauseStep
 
 
 def encode(value: object) -> bytes:
@@ -205,17 +211,28 @@ class Conversation:
         self._load_timeout = load_timeout
         self._clock = clock
         self._started = clock()
-        self._numbering = EventNumbering(
-            start.run_id,
-            start.limits.event_max_bytes,
-            summary_max_bytes=SUMMARY_MAX_BYTES,
-            send_context=self._send_context,
+        self._numbering = (
+            EventNumbering(
+                start.run_id,
+                start.limits.event_max_bytes,
+                summary_max_bytes=SUMMARY_MAX_BYTES,
+                send_context=self._send_context,
+            )
+            if start.resume is None
+            else ResumedNumbering(
+                start.run_id,
+                start.limits.event_max_bytes,
+                start.resume,
+                SUMMARY_MAX_BYTES,
+                send_context=self._send_context,
+            )
         )
-        # Made here, before run/start is answered, so a declaration the SDK can't use is refused;
-        # the limits are lowered to the window once the model is loaded.
-        self._declaration = Declaration.from_run_start(start)
+        # Made here, before run/start is answered, so a declaration the SDK can't use, or a
+        # conversation the runner didn't write, is refused; the limits are lowered to the window
+        # once the model is loaded.
         self._step_tools = step_tools
-        self._tools = Tools.for_declaration(self._declaration, step_tools=step_tools)
+        self._tools = Tools.for_run_start(start, step_tools=step_tools)
+        self._carried = None if start.resume is None else Carried.read(start.resume.conversation)
         self._engine: Engine | None = None
         self._window = 0
         self._budget = 0
@@ -226,9 +243,11 @@ class Conversation:
         """Each message's tokens as the tokenizer counts it, with the template's overhead."""
         self._correction = 0
         """How many tokens the engine counted beyond the runner's count, at the last request."""
-        self._results: list[_ToolResult] = []
+        self._results: list[ToolResult] = []
         self._turn = 0
         self._requests = 0
+        self._requests_before = 0
+        """The requests a resumed run's earlier parts made: ``maxTurns`` counts them too."""
         self._recorded = 0
         """How many messages the transcript holds already."""
         self._send_whole = True
@@ -280,6 +299,10 @@ class Conversation:
                 "effects": self._tools.mode,
             }
         )
+        if isinstance(self._numbering, ResumedNumbering):
+            if self._sink.stopping():
+                raise _Stop
+            self._sink.event(self._numbering.tool_result(SUMMARY_MAX_BYTES))
         try:
             self._engine = self._load()
             self._window = window_for(self._options, self._engine.max_sequence_length())
@@ -287,6 +310,9 @@ class Conversation:
             text = self._loop()
         except _RunEnded as end:
             self._result("error", end.message, end.reason)
+            return
+        except _Paused as paused:
+            self._result("paused", f"paused on {paused.step.pause.tool}", pause=paused.step.pause)
             return
         self._result("ok", text or NO_TEXT)
 
@@ -340,8 +366,8 @@ class Conversation:
     def _prepare(self) -> None:
         """Lower the tools' limits to the window, and count the tool definitions once."""
         self._budget = tool_budget(self._window)
-        self._tools = Tools.for_declaration(
-            self._declaration, tool_limits(self._window), step_tools=self._step_tools
+        self._tools = Tools.for_run_start(
+            self._start, tool_limits(self._window), step_tools=self._step_tools
         )
         self._tool_definitions = [
             {
@@ -356,9 +382,28 @@ class Conversation:
         ]
         definitions = encode(self._tool_definitions).decode("utf-8")
         self._tools_tokens = self._count(definitions) + TOOLS_OVERHEAD_TOKENS
+        if self._carried is not None:
+            self._carry_on(self._carried)
+            return
         if self._start.character is not None:
             self._add({"role": "system", "content": self._start.character})
         self._add({"role": "user", "content": self._start.direction})
+
+    def _carry_on(self, carried: Carried) -> None:
+        """A resumed run's conversation: every message it had, then a ``tool`` message for the
+        paused call holding its result (runner-resume design D6)."""
+        resume = self._start.resume
+        if resume is None:  # pragma: no cover - carried comes only with resume
+            raise RuntimeError("carried on without a resume")
+        self._messages, self._counts = list(carried.messages), list(carried.counts)
+        self._results, self._turn = list(carried.results), carried.turn
+        self._requests = self._requests_before = carried.requests
+        content = fit_output(resume.result.content, self._budget)
+        call_id, size = resume.call.call_id, utf8_size(content)
+        self._results.append(
+            ToolResult(len(self._messages), resume.call.tool, call_id, size, self._turn)
+        )
+        self._add({"role": "tool", "tool_call_id": call_id, "content": content})
 
     # The conversation
 
@@ -568,19 +613,34 @@ class Conversation:
             }
         )
         self._turn += 1
+        pending = PendingPause(self._tools)
         for call_id, name, arguments in calls:
             if self._sink.stopping():
                 raise _Stop
-            step = self._tools.run(call_id, name, arguments, self._numbering)
+            step = pending.call(call_id, name, arguments, self._numbering)
             if self._sink.stopping():
                 raise _Stop
             for event in step.events:
                 self._sink.event(event)
+            if isinstance(step, PauseStep):
+                continue  # its result comes with the resume
             content = fit_output(step.output, self._budget)
             self._results.append(
-                _ToolResult(len(self._messages), name, call_id, utf8_size(content), self._turn)
+                ToolResult(len(self._messages), name, call_id, utf8_size(content), self._turn)
             )
             self._add({"role": "tool", "tool_call_id": call_id, "content": content})
+        if pending.pause is not None:
+            self._pause(pending.pause)
+
+    def _pause(self, step: PauseStep) -> None:
+        """Write the conversation to run start's path, then end the run's part as paused (D6)."""
+        pausing = self._start.pausing
+        if pausing is None:  # Tools.call pauses only on a tool pausing offers
+            raise RuntimeError("a pause with no pausing in run/start")
+        Carried(self._messages, self._counts, self._requests, self._turn, self._results).write(
+            pausing.conversation
+        )
+        raise _Paused(step)
 
     # Ending
 
@@ -604,20 +664,32 @@ class Conversation:
             if value is not None
         }
 
-    def _result(self, status: str, message: str, reason: p.FailureReason | None = None) -> None:
+    def _result(
+        self,
+        status: str,
+        message: str,
+        reason: p.FailureReason | None = None,
+        *,
+        pause: p.PauseCall | None = None,
+    ) -> None:
+        """The run's result, or a paused part's: its turns and usage are this process's, and
+        troupe adds a paused run's parts up (runner-resume D9). Outputs count only at the run's
+        end (D14), so a paused result has none."""
         usage = self._usage()
         data: dict[str, Any] = {
             "type": "result",
             "status": status,
             "message": message,
-            "turns": self._requests,
+            "turns": self._requests - self._requests_before,
             **({"reason": reason} if reason is not None else {}),
             "durationMs": max(0, int((self._clock() - self._started) * 1000)),
         }
         if usage:
             data["usage"] = usage
+        if pause is not None:
+            data["pause"] = pause.to_data()
         outputs = self._tools.outputs_data()
-        if outputs is not None:
+        if outputs is not None and pause is None:
             data["outputs"] = outputs
         self._event(data, summary="message")
         self._ended = True

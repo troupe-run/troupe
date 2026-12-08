@@ -305,7 +305,7 @@ def test_the_ollama_runner_passes_every_check_given_a_runtime_naming_a_stand_in(
             RunStartRuntime(name="test", endpoint=fake.url, model="fake", credential=False),
         )
     assert {name: r.problem for name, r in results.items() if not r.passed} == {}
-    assert len(results) == 9
+    assert len(results) == 9 + len(RESUME_CHECKS)  # it accepts resume
 
 
 def test_the_openai_style_runner_passes_every_check_given_a_runtime_naming_a_stand_in(
@@ -315,7 +315,7 @@ def test_the_openai_style_runner_passes_every_check_given_a_runtime_naming_a_sta
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     key = "sk-conformance-0123456789"
-    with openai_stand_in.serving([openai_stand_in.text_reply("Done.")] * 20) as fake:
+    with openai_stand_in.serving([openai_stand_in.text_reply("Done.")] * 20, waits=True) as fake:
         runtime = RunStartRuntime(
             name="test", endpoint=fake.endpoint, model="fake-model", credential=True
         )
@@ -336,7 +336,7 @@ def test_the_openai_style_runner_passes_every_check_given_a_runtime_naming_a_sta
         assert fake.requests
         assert {r.headers["authorization"] for r in fake.requests} == {f"Bearer {key}"}
     assert {r.name: r.problem for r in results if not r.passed} == {}
-    assert len(results) == 9
+    assert len(results) == 9 + len(RESUME_CHECKS)  # it accepts resume
 
 
 def test_the_anthropic_runner_passes_every_check_given_a_runtime_naming_a_stand_in(
@@ -346,7 +346,9 @@ def test_the_anthropic_runner_passes_every_check_given_a_runtime_naming_a_stand_
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     key = "sk-ant-conformance-0123456789"
-    with anthropic_stand_in.serving([anthropic_stand_in.text_reply("Done.")] * 20) as fake:
+    with anthropic_stand_in.serving(
+        [anthropic_stand_in.text_reply("Done.")] * 20, waits=True
+    ) as fake:
         runtime = RunStartRuntime(
             name="test", endpoint=fake.endpoint, model="fake-model", credential=True
         )
@@ -367,7 +369,7 @@ def test_the_anthropic_runner_passes_every_check_given_a_runtime_naming_a_stand_
         assert fake.requests
         assert {r.headers["authorization"] for r in fake.requests} == {f"Bearer {key}"}
     assert {r.name: r.problem for r in results if not r.passed} == {}
-    assert len(results) == 9
+    assert len(results) == 9 + len(RESUME_CHECKS)  # it accepts resume
 
 
 def test_the_mistralrs_runner_passes_every_check_with_the_engine_stand_in(tmp_path: Path) -> None:
@@ -398,7 +400,15 @@ def test_the_mistralrs_runner_passes_every_check_with_the_engine_stand_in(tmp_pa
     calls = [answer({"role": "assistant", "content": "", "tool_calls": [glob]}, "tool_calls")]
     done = answer({"role": "assistant", "content": "Done."}, "stop")
     script = tmp_path / "script.json"
-    script.write_text(json.dumps({"responses": [*calls * 3, done]}), encoding="utf-8")
+    wait = {
+        "id": "w",
+        "type": "function",
+        "function": {"name": "wait", "arguments": '{"for": "1s"}'},
+    }
+    waits = answer({"role": "assistant", "content": "", "tool_calls": [wait]}, "tool_calls")
+    script.write_text(
+        json.dumps({"responses": [*calls * 3, done], "whenWaitOffered": waits}), encoding="utf-8"
+    )
     results = _check(
         [sys.executable, str(plugin / "tests" / "stand_in_runner.py")],
         {},
@@ -414,7 +424,7 @@ def test_the_mistralrs_runner_passes_every_check_with_the_engine_stand_in(tmp_pa
         ),
     )
     assert {name: r.problem for name, r in results.items() if not r.passed} == {}
-    assert len(results) == 9
+    assert len(results) == 9 + len(RESUME_CHECKS)  # it accepts resume
 
 
 # Requirement: Any conforming runner can be checked: init says how the runner applies the effects
@@ -438,7 +448,7 @@ def test_the_env_driven_check_passes_the_openai_runner_given_a_runtime_and_a_cre
     # #299's case: with no runtime, 6 of 9 checks fail, the runner naming no runtime (design D5).
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    with openai_stand_in.serving([openai_stand_in.text_reply("Done.")] * 20) as fake:
+    with openai_stand_in.serving([openai_stand_in.text_reply("Done.")] * 20, waits=True) as fake:
         env = {
             RUNNER_VARIABLE: json.dumps([sys.executable, "-m", "troupe_runner_openai"]),
             OPTIONS_VARIABLE: json.dumps(openai_stand_in.TEST_LIMITS),
@@ -454,4 +464,4 @@ def test_the_env_driven_check_passes_the_openai_runner_given_a_runtime_and_a_cre
         assert fake.requests
         assert {r.headers["authorization"] for r in fake.requests} == {f"Bearer {KEY}"}
     assert {name: r.problem for name, r in results.items() if not r.passed} == {}
-    assert len(results) == 9
+    assert len(results) == 9 + len(RESUME_CHECKS)  # it accepts resume

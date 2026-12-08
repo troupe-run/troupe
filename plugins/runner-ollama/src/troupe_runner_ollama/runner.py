@@ -24,6 +24,7 @@ import traceback
 from typing import Any, BinaryIO, NoReturn
 
 from troupe_plugin_sdk import runner as p
+from troupe_plugin_sdk.conversation import ConversationError
 from troupe_plugin_sdk.process import exit_now
 from troupe_runner_ollama import NAME, __version__
 from troupe_runner_ollama.client import Client, StoppedError, UnreachableError
@@ -304,10 +305,16 @@ class Runner:
         self._kinds = isinstance(offered_capabilities, list) and (
             p.TRANSCRIPT_KINDS_CAPABILITY in offered_capabilities
         )
-        # Steps and Output are the SDK's tools, so this runner offers them whenever troupe does.
+        # Steps and Output are the SDK's tools, so this runner offers them whenever troupe does;
+        # it pauses on a pausing tool's call and carries a run on when troupe offers resume
+        # (runner-resume design D6).
         accepted = [
             capability
-            for capability in (p.TRANSCRIPT_KINDS_CAPABILITY, p.STEP_TOOLS_CAPABILITY)
+            for capability in (
+                p.TRANSCRIPT_KINDS_CAPABILITY,
+                p.STEP_TOOLS_CAPABILITY,
+                p.RESUME_CAPABILITY,
+            )
             if isinstance(offered_capabilities, list) and capability in offered_capabilities
         ]
         self._step_tools = p.STEP_TOOLS_CAPABILITY in accepted
@@ -377,6 +384,11 @@ class Runner:
                 sink=self,
                 step_tools=self._step_tools,
             )
+        except ConversationError as error:
+            self._error(
+                id_, p.JSONRPC_INVALID_PARAMS, "runner.invalid-params", error.problem, error.fix
+            )
+            return
         except (OSError, ValueError) as error:
             self._error(
                 id_,

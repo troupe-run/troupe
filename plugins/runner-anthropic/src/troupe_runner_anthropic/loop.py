@@ -12,7 +12,12 @@ anthropic-runner design D2, D5, D7, D8, D11).
         messages += assistant(reply's content, unchanged), user(one tool_result per call)
         the token budget spent: error result
         the window the person named is full: context-length, or compact
+        a pausing call among them: write the conversation, paused result
     the turn limit reached: error result
+
+A resumed run starts from the conversation it wrote, with the paused call's tool_result put back in
+its place in the last user message, and counts its turns and tokens on from where they were
+(runner-resume design D6).
 
 The loop sends nothing itself: it hands each event and transcript record to the runner, which masks
 and sends them. It returns the result event, or None when the run was stopped.
@@ -26,10 +31,18 @@ from typing import Any, TypeGuard
 from troupe_plugin_sdk.compaction import Candidate, Estimate, choose, stub
 from troupe_plugin_sdk.cost import estimate
 from troupe_plugin_sdk.defaults import COMPACT_TO_SHARE
-from troupe_plugin_sdk.events import EventNumbering, ServedModels, context_event, fit, utf8_size
+from troupe_plugin_sdk.events import (
+    EventNumbering,
+    ResumedNumbering,
+    ServedModels,
+    context_event,
+    fit,
+    utf8_size,
+)
 from troupe_plugin_sdk.runner import (
     FailureReason,
     LogEvent,
+    PauseCall,
     ResultEvent,
     RetryEvent,
     RunEvent,
@@ -37,7 +50,7 @@ from troupe_plugin_sdk.runner import (
     TurnEvent,
     Usage,
 )
-from troupe_plugin_sdk.tools import Tools
+from troupe_plugin_sdk.tools import PauseStep, PendingPause, Tools
 from troupe_runner_anthropic.context import (
     CONTEXT_STOP_REASON,
     against_window,
@@ -58,6 +71,7 @@ from troupe_runner_anthropic.exchange import (
 )
 from troupe_runner_anthropic.options import Options
 from troupe_runner_anthropic.reply import Reply
+from troupe_runner_anthropic.resumes import Carried, Result
 from troupe_runner_anthropic.runtime import Runtime
 
 STOP_REASONS: dict[str, tuple[str, FailureReason]] = {
@@ -102,20 +116,6 @@ def request_params(
             for tool in tools.offered()
         ],
     }
-
-
-@dataclass
-class _Result:
-    """A tool_result in the conversation, for compaction."""
-
-    message: int
-    """The user message's position in the conversation."""
-    block: int
-    """Its position in that message's content."""
-    tool: str
-    size: int
-    turn: int
-    stubbed: bool = False
 
 
 def _count(value: object) -> TypeGuard[int]:
@@ -216,8 +216,12 @@ class Loop:
     exchange_limits: dict[str, Any] = field(default_factory=dict)
     compact: bool = False
     """Whether run/start's onContextFull is compact."""
+    pause_to: str | None = None
+    """Where the conversation is written when the run pauses: run start's ``pausing`` path."""
+    carried: Carried | None = None
+    """A resumed run's state at its pause, with ``numbering`` a ``ResumedNumbering``."""
     _warned_usage: bool = False
-    _results: list[_Result] = field(default_factory=list)
+    _results: list[Result] = field(default_factory=list)
     _turn: int = 0
     _estimate: Estimate = field(default_factory=Estimate)
     _previous_prompt: tuple[int, ...] | None = None
@@ -237,12 +241,13 @@ class Loop:
         return prompt_readings(reply.usage, self._reads)
 
     def run(self, direction: str, character: str | None) -> ResultEvent | None:
-        """Run the loop to its result. None when the run was stopped."""
+        """Run the loop to its result, or a paused part's. None when the run was stopped."""
         system = system_prompt(character)
         messages: list[dict[str, Any]] = [{"role": "user", "content": direction}]
+        before = (0, 0) if self.carried is None else self._carry_on(messages, self.carried)
         spend = self._spend
         try:
-            for turn in range(1, self.options.max_turns + 1):
+            for turn in range(before[0] + 1, self.options.max_turns + 1):
                 if self.stopping():
                     return None
                 reply = self._reply(system, messages)
@@ -252,14 +257,16 @@ class Loop:
                 ended = self._ended(reply)
                 if ended is not None:
                     return ended
-                messages += self._carry_out(reply, len(messages))
+                added, pause = self._carry_out(reply, len(messages))
+                messages += added
                 if self.stopping():
                     return None
-                if spend.usage_known and spend.tokens >= self.options.max_total_tokens:
+                tokens = before[1] + spend.tokens
+                if spend.usage_known and tokens >= self.options.max_total_tokens:
                     return self._failed(
                         "budget",
                         f"The token budget of {self.options.max_total_tokens} was spent: the run "
-                        f"used {spend.tokens} tokens over {turn} requests. Raise maxTotalTokens "
+                        f"used {tokens} tokens over {turn} requests. Raise maxTotalTokens "
                         "in the actor's options to let it go further.",
                     )
                 window = against_window(
@@ -277,6 +284,10 @@ class Loop:
                         return self._failed("context-length", said)
                     if not self._compact(messages, said):
                         return self._failed("context-length", self._nothing_left(said))
+                if pause is not None:
+                    # After the window check, as any turn: a full window ends the run, or is
+                    # compacted, before the conversation is written (review of ed3b206e).
+                    return self._pause(pause, messages, turn, tokens)
             return self._failed(
                 "turn-limit",
                 f"The turn limit of {self.options.max_turns} was reached while the model was still "
@@ -290,6 +301,49 @@ class Loop:
             return self._failed("context-length", cut.message)
         except StoppedError:
             return None
+
+    def _carry_on(self, messages: list[dict[str, Any]], carried: Carried) -> tuple[int, int]:
+        """A resumed run's paused call: its ``tool_result`` event, then its ``tool_result`` block
+        in its place in the last user message (runner-resume design D6). The requests and tokens
+        of the parts before."""
+        if not isinstance(self.numbering, ResumedNumbering):
+            raise TypeError("a resumed run numbers its events from its resume")
+        resume = self.numbering.resume
+        self.send(self.numbering.tool_result(SUMMARY_MAX_BYTES))
+        block: dict[str, Any] = {
+            "type": "tool_result",
+            "tool_use_id": resume.call.call_id,
+            "content": resume.result.content,
+        }
+        if resume.result.is_error:
+            block["is_error"] = True
+        messages[:], self._results = carried.answered(block)
+        self._turn = carried.turn
+        self._results.append(
+            Result(
+                len(messages) - 1,
+                carried.pending_index,
+                resume.call.tool,
+                utf8_size(resume.result.content),
+                self._turn,
+            )
+        )
+        return carried.requests, carried.tokens
+
+    def _pause(
+        self,
+        pending: tuple[PauseStep, int],
+        messages: list[dict[str, Any]],
+        requests: int,
+        tokens: int,
+    ) -> ResultEvent:
+        """Pause on the pending call once its reply's other calls are done: write the conversation
+        to run start's path, then the ``paused`` result with this part's counts (D6)."""
+        if self.pause_to is None:  # Tools.call pauses only on a tool pausing offers
+            raise RuntimeError("a pause with no pausing in run/start")
+        step, index = pending
+        Carried(messages, requests, tokens, self._turn, self._results, index).write(self.pause_to)
+        return self._result("paused", f"paused on {step.pause.tool}", pause=step.pause)
 
     def failure(self, message: str) -> ResultEvent:
         """An error result for a failure of the runner's own, with what the run had used."""
@@ -499,19 +553,28 @@ class Loop:
             f"The reply stopped for a reason the runner doesn't act on: {reason!r}.",
         )
 
-    def _carry_out(self, reply: Reply, at: int) -> list[dict[str, Any]]:
+    def _carry_out(
+        self, reply: Reply, at: int
+    ) -> tuple[list[dict[str, Any]], tuple[PauseStep, int] | None]:
         """Carry out the reply's calls in order; what the next request adds, from position ``at``:
-        the reply's content unchanged, then one user message holding each call's result."""
+        the reply's content unchanged, then one user message holding each call's result. A pausing
+        call has none yet: the run pauses on it once the others are done, with the place its
+        result goes (runner-resume D6)."""
         self._turn += 1
         results: list[dict[str, Any]] = []
+        pending = PendingPause(self.tools)
+        place = 0
         for use in reply.tool_uses:
             if self.stopping():
                 break  # the run is stopping: carry out no more of its calls
-            step = self.tools.run(use.call_id, use.name, use.arguments, self.numbering)
+            step = pending.call(use.call_id, use.name, use.arguments, self.numbering)
             for event in step.events:
                 self.send(event)
+            if isinstance(step, PauseStep):
+                place = len(results)
+                continue
             self._results.append(
-                _Result(at + 1, len(results), use.name, utf8_size(step.output), self._turn)
+                Result(at + 1, len(results), use.name, utf8_size(step.output), self._turn)
             )
             result: dict[str, Any] = {
                 "type": "tool_result",
@@ -521,10 +584,11 @@ class Loop:
             if step.is_error:
                 result["is_error"] = True
             results.append(result)
-        return [
+        added = [
             {"role": "assistant", "content": reply.content},
             {"role": "user", "content": results},
         ]
+        return added, None if pending.pause is None else (pending.pause, place)
 
     # Events
 
@@ -559,8 +623,16 @@ class Loop:
         return self._result("error", message, reason)
 
     def _result(
-        self, status: str, message: str, reason: FailureReason | None = None
+        self,
+        status: str,
+        message: str,
+        reason: FailureReason | None = None,
+        *,
+        pause: PauseCall | None = None,
     ) -> ResultEvent:
+        """The run's result, or a paused part's: its turns, usage and cost are this process's,
+        and troupe adds a paused run's parts up (runner-resume D9). Outputs count only at the
+        run's end (D14), so a paused result has none."""
         spend = self._spend
         data: dict[str, Any] = {
             "type": "result",
@@ -577,8 +649,10 @@ class Loop:
         estimated = estimate(usage, self.runtime.price)
         if estimated is not None:
             data["estimatedCostUsd"] = estimated
+        if pause is not None:
+            data["pause"] = pause.to_data()
         outputs = self.tools.outputs_data()
-        if outputs is not None:
+        if outputs is not None and pause is None:
             data["outputs"] = outputs
         return ResultEvent.from_data(self._fit(data, "message"))
 

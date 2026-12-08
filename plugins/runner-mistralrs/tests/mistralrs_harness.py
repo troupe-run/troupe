@@ -174,6 +174,7 @@ def _registry() -> Registry[Any]:
         SCHEMAS / "runtime.schema.json",
         SCHEMAS / "value.schema.json",
         *sorted((SCHEMAS / "runner").glob("*.schema.json")),
+        *sorted((SCHEMAS / "tool").glob("*.schema.json")),
         *sorted(RUNNER_SCHEMAS.glob("*.schema.json")),
     ]
     schemas = [json.loads(path.read_text(encoding="utf-8")) for path in paths]

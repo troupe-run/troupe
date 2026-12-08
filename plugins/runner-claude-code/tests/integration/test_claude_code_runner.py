@@ -125,6 +125,17 @@ def test_offered_the_step_tools_it_accepts_them_and_nothing_else(
     session.validate_all()
 
 
+def test_offered_resume_it_accepts_neither_it_nor_transcript_kinds(
+    tmp_path: Path, workspace: Path, record: Path, sessions: list[Session]
+) -> None:
+    # Not until it can keep and restore Claude Code's session (#655): troupe then offers its
+    # actors no pausing tool (spec: claude-code-runner, "doesn't accept resume yet").
+    session = _session(sessions, workspace, _env(tmp_path, record))
+    answer = session.initialize(capabilities=["transcript-kinds", "resume"])
+    assert answer["result"]["capabilities"] == []
+    session.validate_all()
+
+
 def test_a_handshake_offering_no_supported_version_is_refused_naming_version_0(
     tmp_path: Path, workspace: Path, record: Path, sessions: list[Session]
 ) -> None:
