@@ -36,6 +36,7 @@ Each step has:
 | `id` | No | A name for the step, so a later step can [name its output](#inputs-and-references) |
 | `direction` | No | What this step is asked to do, on top of the direction you give the whole flow |
 | `approvers` | No | Who may let this step's work through, written as an actor's [approvers](../the-company/gates-and-decisions.md) are. Without it, the step uses its actor's approvers, or troupe's default |
+| `tools` | No | The tools this step's agent may call mid-step to pause its run, such as `[wait]`. Without it, the step uses its actor's `tools`; `[]` offers none. See [Let an actor wait mid-step](#let-an-actor-wait-mid-step) |
 
 ## Wait between steps
 
@@ -93,6 +94,33 @@ flow. `troupe status` shows `step 2/3 wait-until: waiting until 2026-12-07 09:00
 
 Quote the time in YAML: `"09:00"`. YAML reads an unquoted timestamp with seconds, such as `2026-12-12T09:00:00Z`, as
 a date rather than as the text you wrote, and troupe refuses it, saying to quote it.
+
+## Let an actor wait mid-step
+
+A wait step waits between steps. An agent can also wait in the middle of its own step, when it's the one that knows
+it has to: a tester that has started a slow build, say. Give its actor `tools` (see
+[Roles and actors](../the-company/roles-and-actors.md#actors-today)), or give one step its own list:
+
+```yaml
+steps:
+  - actor: writer
+    tools: [wait]
+  - actor: tester
+    tools: []
+```
+
+A step's `tools` replaces its actor's list for that step: here `writer` may wait whatever it lists, and `tester` may
+not, whatever it lists. Without `tools`, a step uses its actor's. A tool step takes no `tools`, and runs whatever
+tools any actor lists.
+
+When the agent calls `wait`, its run pauses and the flow waits with it: `troupe perform` stops with exit 4, and
+`troupe status` shows `step 1/2 writer called wait: waiting until 14:32`. `troupe resume <performance>` carries the
+same run on once it's due, with its conversation, and the step ends as it would have without the pause, at its gate
+and then the next step. `--now --reason TEXT` cuts the wait short, and `troupe discard <performance>` ends the flow.
+
+Only a runner that can carry a conversation on can pause: `troupe perform` refuses a flow whose step offers tools to
+an actor on `claude-code`, before anything is recorded (`actor.cannot-pause`). Set that step's `tools: []` to run
+the actor without them.
 
 ## Inputs and references
 

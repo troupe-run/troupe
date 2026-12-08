@@ -46,6 +46,31 @@ name, outcome, and typed inputs and outputs, or one step in full by its `id` or 
 a runner that offers troupe's step tools. Every runner that comes with troupe does; `troupe perform` refuses an actor
 that declares outputs on one that doesn't, before anything is recorded (`performance.runner-lacks-step-tools`).
 
+An actor can list **tools** its agent may call mid-step to pause its own run. In this release they're `wait` and
+`wait-until`, the same tools a flow's [tool steps](flows.md#tool-steps) run:
+
+```yaml
+tools: [wait]
+```
+
+A tester that has started a slow build can then call `wait` with `for: 15m`. Its run pauses: `troupe perform` stops
+with exit 4, and `troupe status` shows `step 1/1 tester called wait: waiting until 14:32`. Once the wait is due,
+`troupe resume <performance>` carries the same run on, with the agent's whole conversation, and the call's result is
+the wait's outputs (`for`, `due`, `resumed` and `early`). `troupe resume <performance> --now --reason TEXT` cuts it
+short, and `troupe discard <performance>` ends it, removing the work so far. While it waits, its worktree and scratch
+directory are kept. An agent can wait as often as it needs, one wait at a time; a wait of `0s` carries straight on.
+
+The run stays one run. Its changes, audit and usage cover every part, its time limit counts only the time it was
+running, and its outputs are the ones its agent sets after its last wait. Each part is a separate runner process,
+so `troupe status <run>` lists each part's transcript and standard error (`part 1 of 2`, `part 2 of 2`), and
+`troupe logs` shows the pause and the resume among its events.
+
+With no `tools`, an agent is offered none. A name troupe has no tool for, `ask` (which can't be called mid-step yet)
+or a name listed twice is refused when it's set. Pausing needs a runner that can carry a conversation on: `ollama`,
+`openai`, `anthropic`, `mistralrs` and `scripted` can, and `claude-code` can't yet, so `troupe perform` refuses an
+actor on it that lists tools, before anything is recorded (`actor.cannot-pause`). A flow's step can give its actor
+different tools ([Build a flow](../stagecraft/build-a-flow.md#let-an-actor-wait-mid-step)).
+
 An actor whose runner needs a runtime names one. Usually that's a service, defined once in config, with its
 endpoint, its model and the variable its key is in, never the key. The `mistralrs` runner's runtime is in-process
 instead: a model file on your machine, with no endpoint. See [Point actors at a service](../stagecraft/runtimes.md).

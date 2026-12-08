@@ -77,6 +77,10 @@ without asking again. If your files changed meanwhile so that the work no longer
 `director` with a cue on the landing step's run, and resume exits 4: `troupe approve <performance>` or
 `troupe reject <performance>` answers it.
 
+An agent can wait too, in the middle of its own step, when its actor or step lists `wait` or `wait-until` in its
+`tools`. The flow then waits with its run, and `troupe resume` carries the same run on with its conversation
+([Build a flow](../stagecraft/build-a-flow.md#let-an-actor-wait-mid-step)).
+
 Resume, like every answer, works only in the flow's home, and is refused while something else drives it.
 
 ## Inputs and references
