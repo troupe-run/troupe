@@ -145,12 +145,14 @@
 
 ## 10. Integration
 
-- [ ] 10.1 #653's own example end to end with the scripted runner:
+- [x] 10.1 #653's own example end to end with the scripted runner:
   - tester, `tools: [wait]`, calls `wait(for: "15m")` halfway;
   - `perform` exits 4;
   - `troupe resume` before 15 minutes is refused, naming the time and `--now`;
   - after the time (through the test clock), the same run carries on, gets the wait's result, and finishes.
   - Verify: the test passes, and the run's stream shows one start, a pause, a resume and one end.
+  - Done in `test_mid_step_end_to_end.py`, in process with a clock the test moves on, which the command line can't;
+    perform's exit 4 and the refusal's wording on the command line are in `test_mid_step_resume.py`.
 - [ ] 10.2 The full `uv run scripts/check.py`, through the orchestrator's slot, passes.
 
 ## Workflow follow-up
