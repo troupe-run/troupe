@@ -31,8 +31,8 @@ prerelease: false
 | approver | A role that may let a run's work through its gate. An actor, or a flow's step, lists its approvers in order: troupe, which keeps clean work (or lets a flow's step go on) by itself, then director, the role whoever runs troupe holds |
 | escalation | An agent asking a question mid-step, to get a decision it can't make itself. Not built yet: a flow's ask step asks one between steps, and an agent's instructions can tell it to research before asking |
 | question | A cue addressed to a role, carrying a brief: what it's about, what an answer is, and a recommendation. A flow's ask step asks one, troupe question shows it and troupe answer answers it |
-| cue | What lets a waiting performance carry on: an open request to a role, with a brief, or the time a wait is due. A gate raises one, a question is one, and a paused tool step waits on one. The name is provisional |
-| waiting | A performance stopped until something answers it: a person at its gate (`troupe approve` or `troupe reject`), its question (`troupe answer`), or its paused tool step's cue (`troupe resume`). troupe perform exits 4 when it leaves one waiting |
+| cue | What lets a waiting performance carry on: an open request to a role, with a brief, or the time a wait is due. A gate raises one, a question is one, and a paused tool step, or an agent paused mid-step, waits on one. The name is provisional |
+| waiting | A performance stopped until something answers it: a person at its gate (`troupe approve` or `troupe reject`), its question (`troupe answer`), or its paused tool step's or agent's cue (`troupe resume`). troupe perform exits 4 when it leaves one waiting |
 | lineage | The record of who made each change, who approved it, and when |
 | guest | An installable pack that adds to troupe |
 | the house | The long-lived local process that runs troupe on your machine |

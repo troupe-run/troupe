@@ -34,20 +34,24 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   performance's id and then the run's; on success,
   standard output gets `performance <id>: run <id> succeeded`, and when a run fails, standard error gets why, with
   its id. Wherever a command takes a run, its performance's id works too. It exits by its performance's outcome: 0
-  when the run succeeded and nothing waits, 4 when its work waits at a gate or the flow paused at a tool step, 130
+  when the run succeeded and nothing waits, 4 when its work waits at a gate, the flow paused at a tool step, or an
+  agent paused its run mid-step with a pausing tool, 130
   cancelled with Ctrl-C, and 1
   otherwise, including a performance that failed though its last run succeeded, which standard output explains.
 - **`troupe status`** lists every open question first, as `01JD6…  review  step 1/2 asks director: "<headline>"`,
   then the most recent performances, newest first, each line starting with the performance's
   id and then its run's first 8 characters, with its cost when it has one; a flow's line says where it is
   (`waiting at step 1/2`, or, paused at a tool step, `step 2/3 wait-until: waiting until 2026-12-07 09:00` and then
-  `due since 2026-12-07 09:00`, the date left off when it's today) with its runs under it. Given a flow's performance, it shows every step; given a run, it
+  `due since 2026-12-07 09:00`, the date left off when it's today, or, its agent paused mid-step,
+  `step 1/1 tester called wait: waiting until 14:32`) with its runs under it. Given a flow's performance, it shows every step; given a run, it
   shows that run, with its performance,
   the tokens it used and its cost, what the audit of its changes found beside its outcome, and the notices troupe
-  raised while it went. A cost says whether the service reported it or it's estimated from the runtime's
+  raised while it went. A run that paused mid-step lists each part's transcript and standard error, as
+  `part 1 of 2` and on. A cost says whether the service reported it or it's estimated from the runtime's
   price (`~$0.0136, estimated`); a figure the runner didn't report isn't shown.
 - **`troupe logs`** shows a run's events and the notices troupe raised while it went, in order, with the tokens and
-  cost on the result's line, then its outcome and its audit; `--follow` waits for more until the run ends. Given a
+  cost on the result's line, then its outcome and its audit; a run that paused mid-step shows each pause and resume
+  among its events (`paused on wait c7 until 14:32`, then who resumed it), and each part's files at the end; `--follow` waits for more until the run ends. Given a
   flow's performance, it shows every step's log in order, each headed by its step, and `--follow` goes on from step
   to step until the flow ends or waits.
 - **A run keeps the name its actor ran under.** When the actor has been renamed since (`troupe config mv`, or its
@@ -283,7 +287,7 @@ troupe reject <run> [--reason <reason>] [--rehearse]
 
 ### `troupe resume`
 
-Carry on a performance paused at a tool step, once its cue is due, or now with a reason, running its remaining steps. A question is carried on once its time limit has passed, taking its recommendation or failing the step, as the limit says.
+Carry on a performance paused at a tool step, or by its agent mid-step, once its cue is due, or now with a reason, running the rest of its run and its remaining steps. A question is carried on once its time limit has passed, taking its recommendation or failing the step, as the limit says.
 
 ```text
 troupe resume <run> [--reason <reason>] [--rehearse] [--now]
@@ -490,6 +494,6 @@ went wrong and how to fix it.
 | 1 | `FAILURE` | The command could not complete. The error says why and what to do. |
 | 2 | `USAGE` | The command line was not understood: an unknown command or flag, or a malformed value. |
 | 3 | `WOULD_CHANGE` | A rehearsal (`--rehearse`) found that the command would succeed and change something: record a change, write a file, or start a run. A rehearsal with nothing to do exits 0, and one that would be refused exits with the refusal's own code, so CI can tell the three apart. |
-| 4 | `WAITING` | The performance waits: `troupe perform`'s run succeeded and its work waits at its gate for a role's answer (see it with `troupe diff`, then `troupe approve` or `troupe reject` it), or a flow paused at a tool step: a `wait` (carry it on with `troupe resume`) or an `ask` (answer it with `troupe answer`). Its changes aren't in your files yet, so a script that goes on only once the work is kept can tell. |
+| 4 | `WAITING` | The performance waits: `troupe perform`'s run succeeded and its work waits at its gate for a role's answer (see it with `troupe diff`, then `troupe approve` or `troupe reject` it), or a flow paused at a tool step: a `wait` (carry it on with `troupe resume`) or an `ask` (answer it with `troupe answer`), or an agent paused its run mid-step with a pausing tool (carry it on with `troupe resume`). Its changes aren't in your files yet, so a script that goes on only once the work is kept can tell. |
 | 130 | `CANCELLED` | You cancelled the command with Ctrl-C, and it stopped cleanly: `troupe perform` records the run as `cancelled`. 130 is the shell's code for an interrupt (128 + SIGINT), and troupe uses it on every platform. |
 <!-- end generated: exit-codes -->

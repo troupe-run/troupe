@@ -209,9 +209,10 @@ def _run_resume(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
 
 
 RESUME_HELP = (
-    "Carry on a performance paused at a tool step, once its cue is due, or now with a reason, "
-    "running its remaining steps. A question is carried on once its time limit has passed, "
-    "taking its recommendation or failing the step, as the limit says."
+    "Carry on a performance paused at a tool step, or by its agent mid-step, once its cue is due, "
+    "or now with a reason, running the rest of its run and its remaining steps. A question is "
+    "carried on once its time limit has passed, taking its recommendation or failing the step, as "
+    "the limit says."
 )
 
 

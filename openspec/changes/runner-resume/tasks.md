@@ -134,7 +134,7 @@
 
 ## 9. Docs
 
-- [ ] 9.1 User docs:
+- [x] 9.1 User docs:
   - `docs/stagecraft/cast-an-actor.md` (`tools`) and `build-a-flow.md` (a step's `tools`);
   - the runner contract reference and the runner guide (`contributing/runners.md`): `resume`, `pausing`, the paused
     result, the conversation file;

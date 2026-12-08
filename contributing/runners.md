@@ -349,6 +349,23 @@ it stored, the `call` (`callId` and `tool`), its `result` (`content`, the tool's
 `seq`, then the call's `tool_result`, then give the model the result as the call's output and carry on, as if the
 run had never stopped. A run can pause again later.
 
+What troupe's own runners (Ollama, OpenAI, Anthropic, mistral.rs and the scripted runner) found worth getting right:
+
+- **Write what the next request needs, and every count that spans the run.** The requests made, so `maxTurns` counts
+  across every part, and the tokens spent when the runner has a budget, so a pause can't reset either. Also any
+  bookkeeping, such as which tool results compaction may stub. A `paused` result's own `turns` and `usage` are this
+  part's: troupe adds the parts up.
+- **Leave `outputs` off a `paused` result.** An actor's outputs are the ones its run's end carries, so a part carried
+  on starts with none set.
+- **Refuse a conversation you can't read before acknowledging `run/start`**, with `runner.invalid-params`, and send no
+  event. `troupe_plugin_sdk.conversation.read` checks the envelope and that your runner wrote it, and raises
+  `ConversationError` with a `problem` and a `fix`; check the `data` inside it yourself.
+- **Number the resumed part with `ResumedNumbering`.** Its `init` takes `resume.seq`, and its `tool_result()` makes
+  the paused call's event, which goes straight after `init`, before anything else, such as loading a model.
+- **Put the result where the model expects it.** Each API has its own form, and some need every call of a turn
+  answered together: the Anthropic runner puts the paused call's `tool_result` block back in its place among the
+  turn's other results.
+
 ### Lost content
 
 An engine never loses content without the run saying so ([#279](https://github.com/troupe-run/troupe/issues/279)).
