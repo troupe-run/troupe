@@ -54,16 +54,33 @@ def _hash(path: Path) -> str | None:
 
 
 class ExpectedFiles:
-    """Each path must exist after the run with contents that differ from before it (or be new)."""
+    """Each path must exist after the run with contents that differ from before it (or be new).
+    "Before" is the run's start: a run in parts takes it once, at its first part, and a part
+    carried on by a later process is given it (``before``) as its pause recorded it, so a file
+    written before a pause counts at the end (runner-resume D10)."""
 
-    def __init__(self, paths: Sequence[Path]) -> None:
+    def __init__(
+        self, paths: Sequence[Path], before: Mapping[Path, str | None] | None = None
+    ) -> None:
         if not paths:
             raise ValueError("ExpectedFiles needs at least one path; use NoEffectExpected instead")
         self.paths = [Path(path).absolute() for path in paths]
-        self._before: dict[Path, str | None] = {}
+        self._before: dict[Path, str | None] | None = None
+        if before is not None:
+            given = {Path(path).absolute(): sha for path, sha in before.items()}
+            if given.keys() != set(self.paths):
+                raise ValueError("a carried snapshot names exactly the expected files")
+            self._before = given
 
     def before(self) -> None:
-        self._before = {path: _hash(path) for path in self.paths}
+        """Take the files' state before the run, once: a later part keeps the first's."""
+        if self._before is None:
+            self._before = {path: _hash(path) for path in self.paths}
+
+    @property
+    def taken(self) -> Mapping[Path, str | None] | None:
+        """Each file's sha256 before the run (None: it didn't exist); None until it's taken."""
+        return self._before
 
     def after(self) -> EffectVerdict:
         for path in self.paths:
@@ -79,7 +96,7 @@ class ExpectedFiles:
                         path=str(path),
                     ),
                 )
-            if now == self._before.get(path):
+            if now == (self._before or {}).get(path):
                 return EffectVerdict(
                     passed=False,
                     error=TroupeError(
@@ -116,6 +133,14 @@ class Change:
         if self.to is not None:
             data["to"] = self.to
         return data
+
+    @classmethod
+    def from_data(cls, data: Mapping[str, Any]) -> Change:
+        """A change as an audit recorded it (``to_data``)."""
+        to = data.get("to")
+        return cls(
+            str(data["path"]), data["change"], data["needs"], str(to) if to is not None else None
+        )
 
     def shown(self) -> str:
         if self.change == "moved":
@@ -278,20 +303,28 @@ class DeclaredEffects:
         )
 
     def _outside_declared(self, changes: Sequence[Change]) -> TroupeError:
-        listed = "; ".join(change.shown() for change in changes)
-        whose = (
-            " A run in the theatre counts every change made there while it ran, by anyone."
-            if self.in_theatre
-            else ""
-        )
-        return TroupeError(
-            "effects.outside-declared",
-            problem=f"The run changed {len(changes)} "
-            f"{'file' if len(changes) == 1 else 'files'} its actor doesn't declare: "
-            f"{listed}.{whose}",
-            fix=_fix(self.actor, self.effects, changes),
-            details={"actor": self.actor, "changes": [c.to_data() for c in changes]},
-        )
+        return outside_declared(self.actor, self.effects, changes, in_theatre=self.in_theatre)
+
+
+def outside_declared(
+    actor: str, effects: Effects, changes: Sequence[Change], *, in_theatre: bool
+) -> TroupeError:
+    """The effect check's error for an ok run that changed ``changes``, which ``effects``
+    doesn't allow."""
+    listed = "; ".join(change.shown() for change in changes)
+    whose = (
+        " A run in the theatre counts every change made there while it ran, by anyone."
+        if in_theatre
+        else ""
+    )
+    return TroupeError(
+        "effects.outside-declared",
+        problem=f"The run changed {len(changes)} "
+        f"{'file' if len(changes) == 1 else 'files'} its actor doesn't declare: "
+        f"{listed}.{whose}",
+        fix=_fix(actor, effects, changes),
+        details={"actor": actor, "changes": [c.to_data() for c in changes]},
+    )
 
 
 def combined(*verdicts: EffectVerdict) -> EffectVerdict:

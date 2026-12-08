@@ -544,3 +544,31 @@ def test_expected_files_fail_for_an_existing_file_left_unchanged(tmp_path: Path)
 def test_expected_files_needs_at_least_one_path() -> None:
     with pytest.raises(ValueError, match="NoEffectExpected"):
         ExpectedFiles([])
+
+
+def test_an_expected_file_s_before_is_taken_once_for_a_run_in_parts(tmp_path: Path) -> None:
+    """A run in parts calls before() at each part: the first's state is kept, so a file written
+    before a pause still counts as changed at the end (runner-resume D10)."""
+    path = tmp_path / "a.txt"
+    path.write_text("start\n", encoding="utf-8")
+    check = ExpectedFiles([path])
+    check.before()
+    path.write_text("written before the pause\n", encoding="utf-8")
+    check.before()  # the next part's start
+    assert check.after().passed
+
+
+def test_an_expected_file_s_before_carried_from_a_pause_is_used_as_given(tmp_path: Path) -> None:
+    path = tmp_path / "a.txt"
+    path.write_text("written before the pause\n", encoding="utf-8")
+    check = ExpectedFiles([path], before={path: None})  # it didn't exist at the run's start
+    check.before()
+    assert check.taken == {path.absolute(): None}
+    assert check.after().passed
+
+
+def test_a_carried_before_that_doesn_t_name_exactly_the_expected_files_is_a_fault(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ValueError, match="names exactly the expected files"):
+        ExpectedFiles([tmp_path / "a.txt"], before={tmp_path / "b.txt": None})

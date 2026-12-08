@@ -20,7 +20,7 @@ adapter's own timeouts.
 
 import contextlib
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -32,7 +32,7 @@ from troupe.core.errors import TroupeError
 from troupe.core.files import clone_file
 from troupe.core.notices import Notice
 from troupe.core.stores import local_dir
-from troupe.core.vcs import Captured, SharedChanges, SharedState, Vcs
+from troupe.core.vcs import Captured, SharedChange, SharedChanges, SharedState, Vcs
 
 Kind = Literal["worktree", "theatre"]
 Announce = Callable[[Notice], None]
@@ -235,6 +235,67 @@ def shared_data(changes: SharedChanges) -> dict[str, Any]:
         if entries:
             data[kind] = [{"name": entry.name, "change": entry.change} for entry in entries]
     return data
+
+
+def shared_from_data(data: Mapping[str, Any]) -> SharedChanges:
+    """``shared_data``'s record read back."""
+    entries = {kind: data.get(kind, []) for kind in ("refs", "config", "hooks")}
+    return SharedChanges(
+        **{
+            kind: tuple(SharedChange(entry["name"], entry["change"]) for entry in found)
+            for kind, found in entries.items()
+        }
+    )
+
+
+def composed(parts: Sequence[SharedChanges]) -> SharedChanges:
+    """The shared changes of a run in parts, each part's in order, as one (runner-resume design
+    D10). A name is added when it wasn't there before the first part that changed it and is after
+    the last, removed when the reverse, changed when it was there both times, and left out when it
+    was there neither time. The parts' windows needn't meet: what changed while the run waited
+    isn't the run's, so a name the run made, the person removed and the run made again is added."""
+    kinds: dict[str, dict[str, tuple[bool, bool]]] = {"refs": {}, "config": {}, "hooks": {}}
+    for part in parts:
+        for kind, found in kinds.items():
+            for entry in getattr(part, kind):
+                existed = found[entry.name][0] if entry.name in found else entry.change != "added"
+                found[entry.name] = (existed, entry.change != "removed")
+    return SharedChanges(
+        **{
+            kind: tuple(
+                SharedChange(name, "changed" if before else "added")
+                if after
+                else SharedChange(name, "removed")
+                for name, (before, after) in sorted(found.items())
+                if before or after
+            )
+            for kind, found in kinds.items()
+        }
+    )
+
+
+def run_changes(
+    vcs: Vcs,
+    worktree: Worktree,
+    artifacts: ArtifactStore,
+    before: SharedState,
+    earlier: Sequence[Mapping[str, Any]],
+    announce: Announce,
+) -> dict[str, Any]:
+    """A worktree run's changes, for its end: what changed in the repository's shared state,
+    announced, and the worktree's diff. ``before``: the shared state when the run's last part
+    started, or its latest pause, and ``earlier`` the shared changes its earlier parts recorded,
+    composed with the last part's so the end's cover the whole run (runner-resume design D10). A
+    failure to read either is recorded, never raised: the run's end must still be recorded, and
+    the worktree is kept."""
+    try:
+        last = before.compare(snapshot(vcs, announce))
+    except TroupeError as error:
+        return {"error": error.to_data()}
+    shared = composed([*(shared_from_data(part) for part in earlier), last])
+    if not shared.empty:
+        announce(shared_changed(shared))
+    return capture(vcs, worktree, artifacts, shared, announce)
 
 
 def snapshot(vcs: Vcs, announce: Announce) -> SharedState:

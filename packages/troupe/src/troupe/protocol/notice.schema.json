@@ -755,6 +755,30 @@
     {
       "properties": {
         "code": {
+          "const": "run.scratch-lost"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scratch"
+          ],
+          "properties": {
+            "scratch": {
+              "description": "The scratch directory made again, empty, as an absolute path on this machine.",
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "details"
+      ]
+    },
+    {
+      "properties": {
+        "code": {
           "const": "run.estimate-dropped"
         },
         "details": {

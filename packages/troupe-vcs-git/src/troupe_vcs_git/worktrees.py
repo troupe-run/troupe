@@ -282,6 +282,15 @@ class Worktrees:
         self._git(path, "add", "-A")
         return self._git(path, "write-tree").stdout.decode("ascii").strip()
 
+    def has_tree(self, tree: str) -> bool:
+        """``git cat-file -t``: a tree when git has the object and it's a tree, not a commit or a
+        blob (``<id>^{tree}`` would peel a commit to its tree); 128 when git hasn't it. The id is
+        read from an event, so it's never taken as an option."""
+        checked = self._git(
+            self.adapter.theatre, "cat-file", "-t", "--end-of-options", tree, allow=(0, 128)
+        )
+        return checked.returncode == 0 and checked.stdout.strip() == b"tree"
+
     def remove_worktree(self, path: Path) -> None:
         theatre = self.adapter.theatre
         # A git worktree add killed part-way leaves its entry locked, and prune skips a locked

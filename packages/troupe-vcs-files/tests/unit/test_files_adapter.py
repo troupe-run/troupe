@@ -74,6 +74,7 @@ WORKTREE_CALLS: dict[str, tuple[object, ...]] = {
     "apply": (Path("out.diff"), Applicability(("a.txt",), ())),
     "apply_in_worktree": (Path("wt"), Path("out.diff")),
     "remove_worktree": (Path("wt"),),
+    "has_tree": ("4b825dc642cb6eb9a060e54bf8d69288fbee4904",),
 }
 
 

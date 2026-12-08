@@ -213,6 +213,19 @@ class _Recorder:
         await asyncio.to_thread(self._start)
         self.writer = asyncio.create_task(self._write())
 
+    def _reopened(self) -> None:
+        loaded = load_run(self.store, self.run_id)
+        if not isinstance(loaded, Run):
+            raise TypeError(f"run {self.run_id}'s stream doesn't hold a run")
+        self.run = loaded
+        self.workspace = dict(loaded.workspace or {"kind": "theatre"})
+
+    async def reopen(self) -> None:
+        """Carry on recording a run whose start is recorded: an actor's run paused mid-step, which
+        resume carries on as the same run (runner-resume design D10). Records nothing itself."""
+        await asyncio.to_thread(self._reopened)
+        self.writer = asyncio.create_task(self._write())
+
     def _made(self, clones: tuple[str, ...]) -> None:
         run = self._run()
         run.made_worktree(list(clones))

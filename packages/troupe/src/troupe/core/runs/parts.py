@@ -10,13 +10,14 @@ cue is already due, carries the run on at once with the tool's output as the cal
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from troupe.core import tools
 from troupe.core.errors import TroupeError
 from troupe.core.notices import Notice
+from troupe.core.runners.effects import Change, audit_failed, outside_declared
 from troupe.core.runners.host import remove_scratch
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import Outcome, RunOutcome
@@ -28,6 +29,7 @@ from troupe.core.vcs import SharedState, Vcs
 from troupe.core.workspaces import Worktree, shared_data, snapshot
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk import values
+from troupe_plugin_sdk.effects import Effects
 
 _LEAST_SECONDS = 0.001
 """The run timeout a part gets when its earlier parts used all of it: it times out at once."""
@@ -43,6 +45,9 @@ class MidStepPause:
     mid_step: dict[str, Any]
     output: running.Output | None
     """The tool's output when it's due at once; None when the run waits."""
+    shared_now: SharedState | None = None
+    """The shared state when the pause was recorded, which the next part's changes are read
+    from; None when it isn't a worktree run's, or couldn't be read."""
 
     @property
     def due(self) -> bool:
@@ -56,28 +61,30 @@ async def record_pause(
     worktree: Worktree | None,
     shared_before: tuple[Vcs, SharedState] | None,
     announce: Callable[[Notice], None],
+    expected: dict[str, str] | None = None,
 ) -> MidStepPause:
     """Record a paused part's pause, with the shared-state changes it made when it's a worktree
-    run's (``shared_before``: the VCS and its snapshot before the run), and troupe's resume when
-    it's due at once."""
-    shared = None
+    run's (``shared_before``: the VCS and its snapshot when the part started), the expected files'
+    state at the run's start (``expected``), and troupe's resume when it's due at once."""
+    now, shared = None, None
     if shared_before is not None:
-        shared = await asyncio.to_thread(_shared_now, *shared_before, announce)
-    paused = mid_step_pause(outcome, context, worktree=worktree, shared=shared)
+        now, shared = await asyncio.to_thread(_shared_now, *shared_before, announce)
+    paused = mid_step_pause(outcome, context, worktree=worktree, shared=shared, expected=expected)
     await recorder.pause(paused.cue, paused.mid_step, due=paused.due)
-    return paused
+    return replace(paused, shared_now=now)
 
 
 def _shared_now(
     vcs: Vcs, before: SharedState, announce: Callable[[Notice], None]
-) -> dict[str, Any] | None:
-    """What changed in the shared state since ``before``; None when nothing did, or it can't be
-    read (the run's end records that)."""
+) -> tuple[SharedState | None, dict[str, Any] | None]:
+    """The shared state now, and what changed in it since ``before``: None when nothing did; both
+    None when it can't be read (the next part's changes are then read from ``before``)."""
     try:
-        changes = before.compare(snapshot(vcs, announce))
+        now = snapshot(vcs, announce)
     except TroupeError:
-        return None
-    return None if changes.empty else shared_data(changes)
+        return None, None
+    changes = before.compare(now)
+    return now, None if changes.empty else shared_data(changes)
 
 
 def mid_step_pause(
@@ -86,6 +93,7 @@ def mid_step_pause(
     *,
     worktree: Worktree | None,
     shared: dict[str, Any] | None,
+    expected: dict[str, str] | None = None,
 ) -> MidStepPause:
     """The pause a paused part records. Its cue is the tool's, at ``context.now``, the instant
     troupe received the paused result (design D8). The host has checked the call's input
@@ -111,6 +119,8 @@ def mid_step_pause(
         if worktree.own_baseline is not None:
             trees["ownBaseline"] = worktree.own_baseline
         mid_step["workspace"] = trees
+    if expected is not None:
+        mid_step["expected"] = expected
     return MidStepPause(call, cue.to_data(), mid_step, output)
 
 
@@ -124,10 +134,13 @@ def _due_at(output: running.Output) -> TimeCue:
 
 def part_data(outcome: RunOutcome, shared: dict[str, Any] | None) -> dict[str, Any]:
     """What a paused part used, as Run.Paused's ``part`` records it: Run.Ended's runner fields,
-    its active time, and the shared-state changes it made (design D8)."""
+    its active time, and the shared-state changes it made (design D8). Outputs its result carries
+    aren't kept: an actor's outputs come only from its run's end (D14)."""
     data = outcome.to_data()
     for key in ("runId", "outcome", "error"):
         data.pop(key, None)
+    if isinstance(data.get("result"), dict):
+        data["result"].pop("outputs", None)
     data["activeMs"] = outcome.active_ms or 0
     if shared:
         data["shared"] = shared
@@ -159,6 +172,39 @@ def remaining(limits: RunLimits | None, active_ms: int) -> RunLimits | None:
     return replace(limits, run_timeout=max(left, _LEAST_SECONDS))
 
 
+def judged(
+    outcome: RunOutcome,
+    earlier: list[dict[str, Any]],
+    actor: str,
+    effects: Effects,
+    *,
+    in_theatre: bool,
+) -> RunOutcome:
+    """The last part's ``outcome``, judged against the whole run's audit: a run whose last part
+    succeeded fails, as a run in one part would, when an earlier part changed a file outside its
+    effects or couldn't be audited. A theatre run's later parts start their audit afresh, so
+    only the merged audit sees an earlier part's changes (design D10; review of 4d7cbb0d)."""
+    if outcome.outcome is not Outcome.SUCCEEDED or not earlier:
+        return outcome
+    last = outcome.audit.to_data() if outcome.audit is not None else None
+    merged = merged_audit(earlier, last)
+    if "error" in merged:
+        found = merged["error"]
+        error = TroupeError(
+            str(found["code"]),
+            str(found["problem"]),
+            str(found["fix"]),
+            path=str(found["path"]) if "path" in found else None,
+            details=dict(found.get("details") or {}),
+        )
+        return replace(outcome, outcome=Outcome.FAILED, error=audit_failed(error))
+    if not merged["outside"]:
+        return outcome
+    changes = [Change.from_data(change) for change in merged["outside"]]
+    failure = outside_declared(actor, effects, changes, in_theatre=in_theatre)
+    return replace(outcome, outcome=Outcome.FAILED, error=failure)
+
+
 def merged_audit(earlier: list[dict[str, Any]], last: dict[str, Any] | None) -> dict[str, Any]:
     """The run's audit: each part's findings merged, so the end's covers the whole run (design
     D10). An error in any part stands, since the run's audit is then incomplete."""
@@ -182,11 +228,31 @@ the kept scratch directory, after earlier parts that ran for the given milliseco
 @dataclass(frozen=True)
 class Parts:
     """How a run's parts ran: the last part's outcome, whether the run now waits on a pause, and
-    each earlier part's audit, which the end merges into its own."""
+    each earlier part's audit and shared-state changes, which the end merges into its own."""
 
     outcome: RunOutcome
     waits: bool
     audits: list[dict[str, Any]]
+    shared: list[dict[str, Any]] = field(default_factory=list)
+    shared_before: SharedState | None = None
+    """The shared state the last part's changes are read from: at its latest pause; None: at the
+    run's start, or where it was carried on."""
+
+
+@dataclass(frozen=True)
+class Carried:
+    """Where a run carried on after a pause starts: the resumption, the scratch directory it
+    keeps, the active time its earlier parts ran, and their audits (design D10)."""
+
+    resume: Resumption | None = None
+    scratch: Path | None = None
+    active_ms: int = 0
+    audits: tuple[dict[str, Any], ...] = ()
+    expected: dict[str, str] | None = None
+    """The expected files' sha256 at the run's start, by configured path, leaving out those that
+    didn't exist, as its pause recorded it; None: nothing is expected."""
+    shared: tuple[dict[str, Any], ...] = ()
+    """The shared-state changes its earlier parts recorded, in order (design D10)."""
 
 
 async def run_parts(
@@ -198,29 +264,52 @@ async def run_parts(
     shared_before: tuple[Vcs, SharedState] | None,
     announce: Callable[[Notice], None],
     waiting: Callable[[MidStepPause], None],
+    carried: Carried | None = None,
+    *,
+    expected: Callable[[], dict[str, str] | None] = lambda: None,
 ) -> Parts:
     """Run the run's parts until one ends it or pauses on a cue that isn't due: each pause is
     recorded, and one due at once is carried on in a next part straight away (design D8, D10).
-    ``waiting`` is told of the pause the run then waits on. The scratch directory kept across
-    parts is removed once the run ends. A part whose events failed to record isn't paused: its
-    outcome comes back as it is, for perform to say so."""
-    outcome = await part(None, None, 0)
-    audits: list[dict[str, Any]] = []
-    active_ms = 0
-    scratch: Path | None = None
-    while outcome.outcome is Outcome.PAUSED and recorder.failure is None:
-        paused = await record_pause(recorder, outcome, context(), worktree, shared_before, announce)
-        if not paused.due:
-            waiting(paused)
-            return Parts(outcome, True, audits)
-        if outcome.audit is not None:
-            audits.append(outcome.audit.to_data())
-        active_ms += outcome.active_ms or 0
-        scratch = Path(outcome.scratch) if outcome.scratch is not None else None
-        conversation = await asyncio.to_thread(read, str(outcome.conversation))
-        outcome = await part(resumption(paused, outcome, conversation), scratch, active_ms)
-    if scratch is not None and outcome.outcome is not Outcome.PAUSED:
-        notice = await asyncio.to_thread(remove_scratch, scratch)
-        if notice is not None:
-            announce(notice)
-    return Parts(outcome, False, audits)
+    ``carried``: where a run carried on by resume starts, after its earlier parts; None for a
+    run's first part. ``waiting`` is told of the pause the run then waits on. The scratch
+    directory kept across parts is removed once the run ends, or stops any other way. A part
+    whose events failed to record isn't paused: its outcome comes back as it is, for perform to
+    say so."""
+    start = carried or Carried()
+    audits, shared = list(start.audits), list(start.shared)
+    active_ms = start.active_ms
+    kept = start.scratch
+    waits = False
+    try:
+        outcome = await part(start.resume, kept, active_ms)
+        while outcome.outcome is Outcome.PAUSED and recorder.failure is None:
+            kept = Path(outcome.scratch) if outcome.scratch is not None else kept
+            paused = await record_pause(
+                recorder, outcome, context(), worktree, shared_before, announce, expected()
+            )
+            if not paused.due:
+                waits = True
+                waiting(paused)
+                return Parts(outcome, True, audits)
+            if outcome.audit is not None:
+                audits.append(outcome.audit.to_data())
+            if "shared" in paused.mid_step["part"]:
+                shared.append(paused.mid_step["part"]["shared"])
+            if shared_before is not None and paused.shared_now is not None:
+                # Each part's shared changes are its own, so the end composes them (D10).
+                shared_before = (shared_before[0], paused.shared_now)
+            active_ms += outcome.active_ms or 0
+            conversation = await asyncio.to_thread(read, str(outcome.conversation))
+            outcome = await part(resumption(paused, outcome, conversation), kept, active_ms)
+        if outcome.outcome is Outcome.PAUSED and outcome.scratch is not None:
+            # A paused part whose events failed to record: its pause isn't, so nothing would
+            # carry the run on in the scratch directory it kept (review of 4d7cbb0d).
+            kept = Path(outcome.scratch)
+        last = shared_before[1] if shared_before is not None else None
+        return Parts(outcome, False, audits, shared, last)
+    finally:
+        # Kept only while the run waits; removed once it ends, or stops any other way.
+        if kept is not None and not waits:
+            notice = await asyncio.to_thread(remove_scratch, kept)
+            if notice is not None:
+                announce(notice)

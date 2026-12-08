@@ -67,6 +67,10 @@ other order SHALL be refused as out of sequence.
 - **WHEN** a paused performance is discarded
 - **THEN** its paused run's end is recorded `cancelled`, with no resume
 
+#### Scenario: Failing a wait
+- **WHEN** troupe would record a `failed` end of a run paused on a time cue, with no resume
+- **THEN** it is refused with `run.out-of-sequence`, and nothing is recorded
+
 #### Scenario: An agent that waits twice
 - **WHEN** tester calls `wait`, is resumed, and later calls `wait` again
 - **THEN** its run records a pause, a resume, then a second pause, and is still open
@@ -137,7 +141,7 @@ the run before it used: its transcript, standard error, result, active time, aud
 Resuming a performance paused mid-step SHALL record the resume, then start the actor's runner again for the same run,
 with config as it was at the performance's start, the conversation, and the call's result: the tool's outputs. The
 run's events SHALL carry on its numbering. When the run ends, its gate and the flow's later steps SHALL follow as if it
-had never paused.
+had never paused. Rehearsing the resume SHALL show the step it carries on, then the steps after it, and record nothing.
 
 #### Scenario: tester carries on
 - **WHEN** a person runs `troupe resume <performance>` once tester's 15-minute wait is due
@@ -152,6 +156,11 @@ had never paused.
 - **WHEN** tester's resumed run ends having changed `src/a.txt`, and tester's approvers are `[director]`
 - **THEN** the run waits at its gate for director, with every change tester made before and after the pause
 
+#### Scenario: Rehearsing the resume
+- **WHEN** a person runs `troupe resume <performance> --rehearse` once tester's wait is due, and tester is a flow's
+  last step
+- **THEN** the rehearsal shows tester's step, not that nothing more runs, and nothing is recorded
+
 ### Requirement: Time paused doesn't count against a run's timeout
 A run carried on after a pause SHALL have, as its time limit, the run's timeout less the active time its earlier parts
 used.
@@ -163,7 +172,8 @@ used.
 ### Requirement: A waiting run keeps its workspace and scratch directory
 While an actor's run waits mid-step, its worktree and its scratch directory SHALL be kept, and the resumed run SHALL
 work in the same paths. A scratch directory removed while it waited SHALL be made again, empty, with a notice saying
-its files were lost.
+its files were lost. A recorded scratch path that isn't one troupe makes SHALL never be run in or removed: the run SHALL
+get a new scratch directory, with the same notice, and discarding it SHALL leave that path, with a notice naming it.
 
 #### Scenario: Notes in scratch
 - **WHEN** tester writes `notes.md` in its scratch directory, waits and is resumed
@@ -173,18 +183,64 @@ its files were lost.
 - **WHEN** the machine restarted while tester waited, and its scratch directory is gone
 - **THEN** resume makes it again, empty, and the run's log has a notice saying its scratch files were lost
 
+#### Scenario: A recorded scratch path troupe didn't make
+- **WHEN** tester's pause names a scratch directory outside the scratch root, as an edited event could
+- **THEN** resume runs tester in a new scratch directory, with a notice, and discarding tester leaves that path as it
+  is, with a notice naming it
+
 ### Requirement: A resumed run's changes and audit cover the whole run
 An actor's run that paused SHALL, when it ends, record its changes against the workspace it started from, and its
-audit and shared-state findings SHALL include every part of the run. Changes made in the theatre's shared state while
-it waited SHALL NOT be blamed on the run.
+audit and shared-state findings SHALL include every part of the run. Its effect check SHALL be judged against the
+workspace as it was at the run's start. Changes made in the theatre's shared state while it waited SHALL NOT be blamed
+on the run.
 
 #### Scenario: Changes either side of a pause
 - **WHEN** tester changes `src/a.txt`, waits, is resumed and changes `src/b.txt`
 - **THEN** its run's changes hold both files
 
+#### Scenario: A branch made before the pause
+- **WHEN** tester makes a branch, waits, is resumed and ends without changing anything shared
+- **THEN** its run's shared-state findings name the branch as added
+
 #### Scenario: A branch made while it waited
 - **WHEN** a person makes a branch in the theatre while tester waits
 - **THEN** tester's run's shared-state findings don't name it
+
+#### Scenario: An expected file written before the pause
+- **WHEN** tester expects `report.md`, writes it, waits, is resumed and ends without touching it again
+- **THEN** its effect check passes
+
+#### Scenario: A change outside the effects before the pause
+- **WHEN** tester, in the theatre, writes `src/a.txt`, which its effects don't allow, waits, is resumed and writes only
+  files they allow
+- **THEN** its run ends `failed` with `effects.outside-declared`, naming `src/a.txt` among the changes outside its
+  effects
+
+### Requirement: A flow's step carried on keeps what it's built on
+A flow's step carried on after a pause SHALL be built on the steps before it, and the steps after it on the work so
+far, whether the carried-on step changed anything or not, as if it had never paused.
+
+#### Scenario: A paused step in the middle of a flow
+- **WHEN** writer, then tester, then reviewer are a flow's steps, and tester waits mid-step and is resumed
+- **THEN** tester carries on built on writer's work, and reviewer is built on both
+
+### Requirement: An actor's outputs come only from its run's end
+
+An actor's outputs SHALL be those its run's end carries, as for a run that never paused. Outputs a paused result
+carries SHALL NOT be recorded, and a part carried on after a pause SHALL start with no outputs set.
+
+#### Scenario: Outputs set before a pause aren't kept
+
+- **GIVEN** tester declares the output `verdict`, and its agent sets `verdict` to `pass`, then calls `wait` with `for`
+  `15m`
+- **WHEN** tester's run is resumed, and its agent finishes without setting `verdict` again
+- **THEN** `Run.Paused`'s part result holds no outputs, and the run ends succeeded with no outputs
+
+#### Scenario: Outputs set after the resume are kept
+
+- **GIVEN** tester's agent set `verdict` to `pass` before calling `wait`
+- **WHEN** tester's run is resumed, and its agent sets `verdict` to `fail` and finishes
+- **THEN** the run ends succeeded with `verdict` `fail`
 
 ### Requirement: Resume refuses what it can't carry on
 Resuming an actor's run SHALL be refused, recording nothing, with `run.cannot-carry-on` naming what's missing and that

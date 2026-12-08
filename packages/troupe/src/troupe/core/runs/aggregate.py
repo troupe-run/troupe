@@ -248,9 +248,9 @@ class Run(Aggregate):
     def pause(self, cue: dict[str, Any], mid_step: dict[str, Any] | None = None) -> None:
         """Record that the run paused on ``cue`` (cue data, pause-and-resume D6). A tool's run
         pauses once, after the start and before the end. An actor's run pauses mid-step, with
-        ``mid_step`` (Run.Paused's actor form: ``call``, ``conversation``, ``part``, ``scratch`` and
-        a worktree run's ``workspace``), any number of times, each after the last one's resume
-        (runner-resume design D8)."""
+        ``mid_step`` (Run.Paused's actor form: ``call``, ``conversation``, ``part``, ``scratch``, a
+        worktree run's ``workspace`` and an expecting run's ``expected``), any number of times,
+        each after the last one's resume (runner-resume design D8, D10)."""
         if self.ended or (self.paused and not self.resumed):
             raise _out_of_sequence(self.run_id, "a pause came while it was paused, or late.")
         if self.tool is not None and (self.paused or mid_step is not None):
@@ -268,6 +268,7 @@ class Run(Aggregate):
         part: dict[str, Any] | None = None,
         workspace: dict[str, Any] | None = None,
         scratch: str | None = None,
+        expected: dict[str, str] | None = None,
     ) -> None:
         self.paused = True
         self.resumed = False

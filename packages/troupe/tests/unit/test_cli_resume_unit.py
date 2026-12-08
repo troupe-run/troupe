@@ -161,10 +161,31 @@ def test_resume_cancelled_before_it_was_recorded_says_so_and_exits_130(core: Sta
                 "carriedOn": {"run": WAITING_RUN, "performance": PERFORMANCE_WAITING},
             }
         ),
+        presses=1,
     )
     ran = core.run("resume", SHORT)
     assert ran.code == ExitCode.CANCELLED
     assert "still paused" in ran.stderr
+
+
+def test_resume_whose_run_is_waiting_with_no_ctrl_c_isn_t_said_to_be_cancelled(
+    core: StandIn,
+) -> None:
+    # An actor's run carried on that paused again mid-step: it waits as perform's would
+    # (runner-resume D12), and nothing says resume was cancelled.
+    core.reply(
+        "resume",
+        ResumeResult.from_data(
+            {
+                "run": RUN_ID,
+                "rehearsed": False,
+                "carriedOn": {"run": WAITING_RUN, "performance": PERFORMANCE_WAITING},
+            }
+        ),
+    )
+    ran = core.run("resume", SHORT)
+    assert ran.code == ExitCode.WAITING
+    assert "cancelled" not in ran.stderr
 
 
 def test_resume_reaching_a_conflict_at_the_landing_exits_4_naming_approve(core: StandIn) -> None:

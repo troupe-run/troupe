@@ -110,6 +110,15 @@ class RunView:
     """Each pause, in recorded order, as the summary's pause data: its cue, when, and its resume or
     answer once carried on (pause-and-resume D6, D10). A tool's run has at most one; an actor's
     run any number, each with the call it paused on (runner-resume design D8)."""
+    mid_step: dict[str, Any] | None = None
+    """An actor's run's latest pause as recorded: its call (with its input), conversation, part,
+    workspace and scratch directory, what carrying it on needs (runner-resume design D10, D11).
+    Not in the summary, which names only the call."""
+    part_audits: list[dict[str, Any]] = field(default_factory=list)
+    """Each paused part's audit, in recorded order: the run's end merges them into its own (D10)."""
+    part_shared: list[dict[str, Any]] = field(default_factory=list)
+    """Each paused part's shared-state changes, in recorded order: the run's end composes them
+    with its own (D10)."""
     performance: str | None = None
     """The performance the run is a step of, from its start's lineage (spec: performances). Never
     None for a run recorded now: the store refuses recording a run event without one, and refuses
@@ -200,6 +209,15 @@ class RunView:
             if "call" in state:
                 pause["call"] = {"callId": state["call"]["callId"], "tool": state["call"]["tool"]}
                 self.paused_active_ms += state["part"]["activeMs"]
+                if "audit" in state["part"]:
+                    self.part_audits.append(state["part"]["audit"])
+                if "shared" in state["part"]:
+                    self.part_shared.append(state["part"]["shared"])
+                self.mid_step = {
+                    key: state[key]
+                    for key in ("call", "conversation", "part", "workspace", "scratch", "expected")
+                    if key in state
+                }
             self.pauses.append(pause)
             return
         if self.pause is None:

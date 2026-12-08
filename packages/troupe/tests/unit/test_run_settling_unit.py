@@ -24,7 +24,7 @@ from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
 from troupe.core.events.decider import Emit
 from troupe.core.identity import Identity
-from troupe.core.runs import changes, flow, handling
+from troupe.core.runs import changes, flow, flow_refusals, handling
 from troupe.core.runs.backends import lease_dir
 from troupe.core.runs.queries import status
 from troupe.core.workspaces import worktree_path
@@ -382,7 +382,7 @@ def test_the_settled_check_fails_when_the_decider_names_the_wrong_refusal(
 ) -> None:
     # A planted wrong decision (#587 design D1): a settled run refused as changing nothing.
     def wrong(view: Any, changes: Any, fix: str | None = None) -> Any:  # noqa: ANN401
-        return flow.no_changes_refusal(view, changes)
+        return flow_refusals.no_changes_refusal(view, changes)
 
     monkeypatch.setattr(flow, "settled_refusal", wrong)
     with pytest.raises((AssertionError, pytest.fail.Exception)):
