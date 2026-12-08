@@ -421,8 +421,10 @@ def test_each_ctrl_c_during_perform_announces_cancelling_and_counts_the_presses(
         on_cancel(2)
         return {"run": {"runId": "0f8fad5b-d9cb-469f-a165-70867728950e", "outcome": "cancelled"}}
 
-    monkeypatch.setattr(commands, "_call", call)
     configure(repo, script(INIT, OK))
+    # Patched only after configure: `config set` imports troupe.cli.config when it runs, and a
+    # first import there binds whatever `commands._call` is then (troupe#723).
+    monkeypatch.setattr(commands, "_call", call)
     code, _, err = cli("perform", "tester")
     assert code == 130
     assert err.count("Cancelling the run") == 2
