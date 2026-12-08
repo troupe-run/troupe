@@ -5,7 +5,8 @@
       "source": {
         "source": "github",
         "repo": "troupe-run/claude-plugins"
-      }
+      },
+      "autoUpdate": true
     }
   },
   "enabledPlugins": {
