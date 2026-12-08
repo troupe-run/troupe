@@ -2,8 +2,8 @@
 
 ## 1. Capacity-legs test asserts only the delivered wording (#722)
 
-- [ ] 1.1 In `scripts/tests/unit/test_capacity_legs.py`, rename the merge-group lost-leg test to `test_a_merge_groups_lost_leg_gives_the_re_queue_command_and_its_pr_is_told`, remove the transition comment, and assert the printed line equals #539's delivered line exactly (design D1); verify with `uv run pytest scripts/tests/unit/test_capacity_legs.py`
-- [ ] 1.2 Verify the test fails on the pre-#539 wording: in a scratch copy, make `runner_capacity.py` print the old line and run the test against it
+- [x] 1.1 In `scripts/tests/unit/test_capacity_legs.py`, rename the merge-group lost-leg test to `test_a_merge_groups_lost_leg_gives_the_re_queue_command_and_its_pr_is_told`, remove the transition comment, and assert the printed line equals #539's delivered line exactly (design D1); verify with `uv run pytest scripts/tests/unit/test_capacity_legs.py`
+- [x] 1.2 Verify the test fails on the pre-#539 wording: in a scratch copy, make `runner_capacity.py` print the old line and run the test against it
 
 ## 2. Ctrl-C perform test is independent of order (#723)
 
