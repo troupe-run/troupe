@@ -31,6 +31,7 @@ from troupe.core import schemas
 from troupe.core.config.kinds import file_kind, staged_name, staged_target
 from troupe.core.config.projection import (
     FIELD_ORDER,
+    MERGED,
     RUNTIME_FIELD_ORDER,
     WRITTEN,
     Action,
@@ -43,6 +44,7 @@ from troupe.core.config.projection import (
     merge_notices,
     on_disk,
     plan,
+    refuse,
     render,
     render_actor,
     stage,
@@ -473,6 +475,86 @@ def test_still_refuses_a_planned_write_or_finish_whose_file_changed_after_the_sw
     assert caught.value.code == "config.file-changing"
     assert caught.value.details == {"file": f".troupe/{YAML_FILE}"}
     still(troupe_dir, planned, {YAML_FILE: b"changed"})
+
+
+def test_refusing_two_unknown_files_lists_both_in_the_problem_and_points_at_the_first() -> None:
+    with pytest.raises(TroupeError) as caught:
+        refuse(Plan(unknown=("actors/notes.txt", "runtimes/old.yaml~")))
+    assert caught.value.code == "config.unknown-file"
+    assert caught.value.problem == (
+        ".troupe/actors/notes.txt, .troupe/runtimes/old.yaml~: no kind of config file is named "
+        "like this, so troupe doesn't know what it is."
+    )
+    assert caught.value.fix == (
+        "Move it out of .troupe/, or delete it. Config files are written by troupe config set; an "
+        "actor is actors/<name>.yaml, with actors/<name>.md for its character, a runtime "
+        "runtimes/<name>.yaml, a flow flows/<name>.yaml, and a source sources/<name>.yaml."
+    )
+    assert caught.value.path == ".troupe/actors/notes.txt"
+    assert caught.value.details == {
+        "paths": [".troupe/actors/notes.txt", ".troupe/runtimes/old.yaml~"]
+    }
+    check_error(caught.value.to_data())
+
+
+def test_refusing_two_merged_files_lists_both_in_the_problem_and_points_at_the_first() -> None:
+    merged = tuple(
+        Action(path, "refuse", MERGED, b"new", merge="clean")
+        for path in ("actors/tester.yaml", "actors/tester.md")
+    )
+    with pytest.raises(TroupeError) as caught:
+        refuse(Plan(merged))
+    assert caught.value.code == "config.file-not-troupes"
+    assert caught.value.problem == (
+        ".troupe/actors/tester.yaml, .troupe/actors/tester.md: git merged it from versions troupe "
+        "wrote, so troupe can write it again from the merged config, but only when you ask, in "
+        "case you're resolving it."
+    )
+    assert caught.value.fix == (
+        "Run troupe sync to write it from the merged config. troupe keeps a copy of what it holds "
+        "now. Then git add it and commit the merge."
+    )
+    assert caught.value.path == ".troupe/actors/tester.yaml"
+    assert caught.value.details == {
+        "paths": [".troupe/actors/tester.yaml", ".troupe/actors/tester.md"]
+    }
+    check_error(caught.value.to_data())
+
+
+def test_refusing_two_hand_edited_files_lists_both_in_the_problem_and_points_at_the_first() -> None:
+    edited = tuple(
+        Action(path, "refuse", "troupe didn't write it", b"new")
+        for path in ("actors/tester.yaml", "flows/review.yaml")
+    )
+    with pytest.raises(TroupeError) as caught:
+        refuse(Plan(edited))
+    assert caught.value.code == "config.file-not-troupes"
+    assert caught.value.problem == (
+        ".troupe/actors/tester.yaml, .troupe/flows/review.yaml isn't a version troupe wrote or "
+        "read back, so troupe won't replace it: replacing it would lose what it holds."
+    )
+    assert caught.value.fix == (
+        "Run troupe sync, which reads the file back into config. Or run troupe sync --force to "
+        "replace it, keeping a copy of what it held."
+    )
+    assert caught.value.path == ".troupe/actors/tester.yaml"
+    assert caught.value.details == {
+        "paths": [".troupe/actors/tester.yaml", ".troupe/flows/review.yaml"]
+    }
+    check_error(caught.value.to_data())
+
+
+def test_a_plan_with_a_merged_file_and_a_hand_edit_is_refused_naming_only_the_merged_file() -> None:
+    planned = Plan(
+        (
+            Action("flows/review.yaml", "refuse", "troupe didn't write it", b"new"),
+            Action("actors/tester.yaml", "refuse", MERGED, b"new", merge="clean"),
+        )
+    )
+    with pytest.raises(TroupeError) as caught:
+        refuse(planned)
+    assert caught.value.problem.startswith(".troupe/actors/tester.yaml: git merged it from")
+    assert caught.value.details == {"paths": [".troupe/actors/tester.yaml"]}
 
 
 def test_a_staged_write_finished_over_a_merged_file_keeps_the_files_bytes_first(
