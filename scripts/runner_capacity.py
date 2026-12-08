@@ -11,7 +11,7 @@ workflow and OS, and what follows from it:
         From .github/workflows/rerun-capacity.yml, when any run completes. Re-runs the run's
         failed jobs when every failure in it never started (or is a check that said so), up to
         attempt 3, while it's the newest run of its workflow on its branch. A merge-queue run
-        isn't re-run: its pull request gets a comment saying how to re-queue it. Says what it
+        isn't re-run: its pull request gets a comment saying auto-merge re-queues it. Says what it
         decided, and why, in the job's summary.
 
     uv run --no-config --no-project --python 3.14 scripts/runner_capacity.py legs \\
@@ -267,7 +267,8 @@ def decide(run: Run, found: Classification, newest_number: int, repository: str)
 
 def queue_decision(run: Run, lost: str, repository: str) -> Decision:
     """A merge-queue run is never re-run: the queue dropped its entry when the run failed, and a
-    re-run doesn't add it back (design D5). Its pull request is told how to re-queue."""
+    re-run doesn't add it back (design D5). Auto-merge re-queues its pull request (spec:
+    auto-merge), which is told so, and how to re-queue it by hand if auto-merge says it didn't."""
     number = queued_pull_request(run.head_branch)
     if number is None:
         return Decision(
@@ -278,7 +279,8 @@ def queue_decision(run: Run, lost: str, repository: str) -> Decision:
     return Decision(
         "comment",
         f"{lost} never got a runner, so the merge queue dropped #{number}. A merge-queue run "
-        f"isn't re-run: re-queue with `{requeue_command(repository, number)}`",
+        "isn't re-run: auto-merge re-queues it, or by hand: "
+        f"`{requeue_command(repository, number)}`",
         number,
     )
 
@@ -288,7 +290,8 @@ def comment_text(repository: str, number: int, run: Run, found: Classification) 
         "Dropped from the merge queue for runner capacity, not a test failure: "
         f"{names(found.never_started)} never got a GitHub-hosted runner in "
         f"[this merge-queue run]({run.html_url}). "
-        f"Re-queue with `{requeue_command(repository, number)}`.\n\n"
+        "Auto-merge re-queues it automatically, the same head up to its limit, and says so here. "
+        f"If it says it didn't, re-queue with `{requeue_command(repository, number)}`.\n\n"
         "(Posted by `rerun-capacity`; spec: runner-capacity.)"
     )
 
@@ -359,9 +362,10 @@ def next_step(repository: str, run_id: int, attempt: int, event: str, head_branc
     if event == "merge_group":
         number = queued_pull_request(head_branch)
         if number is None:
-            return "the merge queue drops this entry: re-queue its pull request"
+            return "the merge queue drops this entry, and auto-merge re-queues its pull request"
         return (
-            f"the merge queue drops this entry: re-queue with {requeue_command(repository, number)}"
+            f"the merge queue drops this entry, and auto-merge re-queues #{number}; if it says it "
+            f"didn't, re-queue with {requeue_command(repository, number)}"
         )
     if attempt >= MAX_ATTEMPTS:
         return f"attempts used up: re-run by hand with {rerun_command(repository, run_id)}"
