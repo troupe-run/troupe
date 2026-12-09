@@ -1,6 +1,6 @@
 """interim.RUNNERS says which runners accept ``resume`` as each runner's own handshake says it
-(spec: actor-runners; runner-resume design D1). Config and rehearsal decide from the table, so a
-runner's answer is the oracle, as its runtime check is for RuntimeFit."""
+(spec: actor-runners; runner-resume design D1). Perform and rehearsal decide from the table
+(runs/plan.py), so a runner's answer is the oracle, as its runtime check is for RuntimeFit."""
 
 import json
 import subprocess
