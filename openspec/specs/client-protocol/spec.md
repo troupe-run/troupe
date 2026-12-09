@@ -271,9 +271,10 @@ cost in US dollars as `usd` and its `kind`: `reported` for the result's `costUsd
 - **THEN** it doesn't validate against the client protocol's run schema, and reading it fails, naming `cost`
 
 ### Requirement: The logs result holds the run's log
-The `logs` result SHALL hold `log`, the run's events and recorded notices in recorded order. Each entry SHALL say
-its `kind`: `event` for a run event, with its `seq`, or `run-notice` for a recorded notice, with no `seq`. Both SHALL
-name the run and the time the entry was recorded. Following's updates SHALL carry the same entries.
+The `logs` result SHALL hold `log`, the run's entries in recorded order. Each entry SHALL say its `kind`: `event`
+for a run event, with its `seq`; `run-notice` for a recorded notice; `run-paused` for an actor's run's pause
+mid-step, with its cue and call; `run-resumed` for its resume, with who, whether early and why. Only `event` has a
+`seq`. Every entry SHALL name the run and when it was recorded. Following's updates SHALL carry the same entries.
 
 #### Scenario: A log with a notice
 - **WHEN** a client reads the `logs` result of a run that recorded a `run.retrying` notice after its `retry` event
@@ -288,6 +289,14 @@ name the run and the time the entry was recorded. Following's updates SHALL carr
 #### Scenario: A logged notice with a seq
 - **WHEN** a `logs` result's entry has kind `run-notice` and a `seq`
 - **THEN** it doesn't validate against the `logs` result schema
+
+#### Scenario: A log with a mid-step pause
+- **WHEN** a client reads the `logs` result of tester's run, which called `wait` as call `c7`, was resumed early and
+  finished
+- **THEN** its `log` holds the `tool_call` event and the paused `result`, then an entry of kind `run-paused` naming
+  `c7`, `wait` and the cue, then one of kind `run-resumed` naming who resumed it and that it was early, then the
+  resumed part's events
+- **AND** the result validates against the `logs` result schema
 
 ### Requirement: A run summary's recording names what wasn't recorded first
 A run summary's `recording` SHALL name exactly one of `failedAt`, the first run event's `seq` that wasn't recorded,
