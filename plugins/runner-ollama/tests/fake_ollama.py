@@ -323,7 +323,16 @@ class FakeOllama:
         if handler.path != "/api/chat":
             self._send(handler, 404, b'{"error": "not found"}')
             return
-        answer = None if self.choose is None else self.choose(json.loads(body))
+        answer = None
+        if self.choose is not None:
+            # A request whose client went away mid-body (a cancel) isn't JSON: only the queue
+            # answers it, as before the hook.
+            try:
+                asked_for = json.loads(body)
+            except ValueError:
+                asked_for = None
+            if isinstance(asked_for, dict):
+                answer = self.choose(asked_for)
         if answer is None:
             with self._lock:
                 answer = self.answers.popleft() if self.answers else None

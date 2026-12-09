@@ -51,7 +51,12 @@ def calls_wait(request: Any) -> Any:  # noqa: ANN401 - the fake's Request and Re
     """For a request offering ``wait`` that holds no result for its call, a reply calling it for
     1s, as the conformance suite's resume checks ask; otherwise None, for the script's next
     reply."""
-    body = request.json()
+    try:
+        body = request.json()
+    except ValueError:  # a client gone mid-body (a cancel): only the script answers it
+        return None
+    if not isinstance(body, dict):
+        return None
     offered = any(tool["name"] == "wait" for tool in body.get("tools", []))
     answered = any(
         isinstance(block, dict) and block.get("tool_use_id") == WAIT_CALL
