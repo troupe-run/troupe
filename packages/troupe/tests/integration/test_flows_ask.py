@@ -4,7 +4,7 @@ and the performance (spec: questions, "Asking pauses the performance on its ques
 design D5, D13)."""
 
 import dataclasses
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -23,8 +23,9 @@ from troupe.core.config.projection import flush
 from troupe.core.config.stream import read as read_config
 
 NOW = datetime(2026, 12, 11, 9, 0, tzinfo=UTC)
-TODAY = datetime.now(UTC).date()
-"""Today by the real clock, which a flow's set is checked by."""
+TODAY = NOW.date()
+"""Today, when the flow is set: ``set_today`` pins the clock setting a flow checks by to ``NOW``, so
+the tests read no real clock and mean the same at every hour (troupe#731)."""
 ASK: dict[str, Any] = {
     "tool": "ask",
     "with": {
@@ -51,6 +52,14 @@ class _Clocked(Harness):
 @pytest.fixture
 def repo(tmp_path: Path) -> Repo:
     return committed(tmp_path)
+
+
+@pytest.fixture
+def set_today(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Setting a flow checks an ask's ``today`` bound by ``session.utc_now``, looked up when it's
+    called (``core/config/tool_steps.py``): pinned to ``NOW``, a run that crosses midnight UTC
+    can't move "today" between import and the set (troupe#731)."""
+    monkeypatch.setattr("troupe.core.client.session.utc_now", lambda: NOW)
 
 
 def _review(repo: Repo, ask: dict[str, Any]) -> _Clocked:
@@ -91,6 +100,7 @@ def test_the_theatres_role_is_recorded_with_source_theatre(repo: Repo) -> None:
     assert paused["cue"]["question"]["toSource"] == "theatre"
 
 
+@pytest.mark.usefixtures("set_today")
 def test_a_recommendation_that_no_longer_fits_fails_the_step_and_the_performance(
     repo: Repo,
 ) -> None:
@@ -104,8 +114,8 @@ def test_a_recommendation_that_no_longer_fits_fails_the_step_and_the_performance
         },
     }
     made = _review(repo, stale)
-    # The bound has moved past it: the flow was set today, by the real clock, and asked tomorrow.
-    made.now = datetime.combine(TODAY + timedelta(days=1), time(9), tzinfo=UTC)
+    # The bound has moved past it: the flow was set today and asked tomorrow.
+    made.now = NOW + timedelta(days=1)
     last = run_flow(made, "review")
     assert runs_of(made, last.performance_id) == [last.run_id]
     topics = [topic for topic, _ in events(made, last.run_id)]
@@ -126,6 +136,7 @@ def test_a_recommendation_that_no_longer_fits_fails_the_step_and_the_performance
     )
 
 
+@pytest.mark.usefixtures("set_today")
 def test_a_stale_last_ask_after_an_actor_lands_nothing_and_leaves_the_work_unsettled(
     repo: Repo,
 ) -> None:
@@ -143,7 +154,7 @@ def test_a_stale_last_ask_after_an_actor_lands_nothing_and_leaves_the_work_unset
     made = _Clocked(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     flow(made, "review", [{"actor": "writer"}, stale])
-    made.now = datetime.combine(TODAY + timedelta(days=1), time(9), tzinfo=UTC)
+    made.now = NOW + timedelta(days=1)
     last = run_flow(made, "review")
     writer, ask = runs_of(made, last.performance_id)
     assert [topic for topic, _ in events(made, ask)] == ["Run.Started", "Run.Noticed", "Run.Ended"]
