@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from flowtesting import actor, events, run_flow, settle
+from flowtesting import actor, events, flow, run_flow, settle
 from gitrepo import Repo
 from run_workspaces_shared import write
 from runtesting import INIT, OK, Harness, committed
@@ -96,3 +96,30 @@ def test_tester_waits_15_minutes_mid_step_and_carries_on_as_the_same_run(repo: R
     [(_, ended)] = [(t, s) for t, s in history if t == "Run.Ended"]
     assert ended["outcome"]["outcome"] == "succeeded"
     assert ended["changes"]["added"] == 2  # build.log before the wait, report.md after it
+
+
+@pytest.mark.parametrize("own", [True, False], ids=["it-writes", "it-writes-nothing"])
+def test_a_paused_step_between_two_others_carries_the_work_before_it_on(
+    repo: Repo, own: bool
+) -> None:
+    """The paused actor is step 2 of 3: re-entered, it's built on step 1's work, and step 3 is
+    built on both, whether step 2 wrote anything itself or not (review of 4d7cbb0d)."""
+    made = _Clocked(repo)
+    actor(made, "writer", INIT, write("work/a.txt", "written\n"), OK)
+    mine = [write("work/b.txt", "tested\n")] if own else []
+    actor(made, "tester", INIT, WAIT, *mine, OK, tools=["wait"])
+    actor(made, "reviewer", INIT, write("work/c.txt", "reviewed\n"), OK)
+    flow(made, "review", [{"actor": "writer"}, {"actor": "tester"}, {"actor": "reviewer"}])
+
+    paused = run_flow(made, "review")
+    assert paused.state == "waiting"
+    made.now = NOW + timedelta(minutes=15)
+    _resume(made, paused.performance_id)
+
+    landed = {
+        name: (repo.path / "work" / name).read_text(encoding="utf-8")
+        for name in ("a.txt", "b.txt", "c.txt")
+        if (repo.path / "work" / name).exists()
+    }
+    expected = {"a.txt": "written\n", "c.txt": "reviewed\n"}
+    assert landed == ({**expected, "b.txt": "tested\n"} if own else expected)

@@ -144,7 +144,8 @@ def test_a_resume_whose_result_doesn_t_hold_what_the_step_expects_ends_with_an_e
     result = events[-1]
     assert result["type"] == "result"
     assert result["status"] == "error"
-    assert "tool step 2" in result["message"]
+    # Numbered by tool steps, as the pause numbered it, not by the script's steps.
+    assert "tool step 1:" in result["message"]
     assert "early" in result["message"]
 
 
@@ -154,4 +155,55 @@ def test_a_resume_whose_result_holds_what_the_step_expects_plays_on(
     script = _script(resumed={"early": "no", "due": DUE})
     conversation = _paused(sessions, tmp_path, script)
     _, events = _resumed(sessions, tmp_path, script, conversation)
+    assert events[-1]["status"] == "ok"
+
+
+@pytest.mark.parametrize(
+    "conversation",
+    ["not a conversation", None],
+    ids=["a file that isn't a conversation", "a resume that isn't one"],
+)
+def test_a_refused_resume_sends_no_event_and_the_runner_waits_for_shutdown(
+    sessions: list[Session], tmp_path: Path, conversation: str | None
+) -> None:
+    # The refusal leaves the runner waiting for another message, as every runner does: it
+    # plays nothing, and a shutdown still ends it cleanly.
+    saved = tmp_path / "state" / "conversation.json"
+    saved.parent.mkdir()
+    if conversation is not None:
+        saved.write_text(conversation, encoding="utf-8")
+    resume: dict[str, Any] = {
+        "conversation": str(saved),
+        "call": {"callId": "c7", "tool": "wait"},
+        "result": {"content": json.dumps(OUTPUT, separators=(",", ":")), "isError": False},
+        "seq": 3,
+    }
+    if conversation is None:
+        del resume["seq"]  # not a resume the contract defines
+    session = _session(sessions, tmp_path / "work")
+    answer = session.play(
+        _script(),
+        capabilities=["resume"],
+        pausing={"tools": [WAIT], "conversation": str(tmp_path / "state" / "again.json")},
+        resume=resume,
+        valid=conversation is not None,
+    )
+    assert answer["error"]["data"]["code"] == "runner.invalid-params"
+    shutdown = session.request("shutdown", {})
+    assert "result" in shutdown, shutdown
+    assert session.wait() == 0
+    assert not any(m.get("method") == "run/event" for m in session.received)
+    assert b"Traceback" not in session.stderr()
+
+
+def test_a_tool_step_after_the_resume_is_numbered_after_the_step_it_paused_on(
+    sessions: list[Session], tmp_path: Path
+) -> None:
+    """The paused call was tool step 1, so the next one with no callId is tool-2, as in a run that
+    never paused, never tool-1 again (review of 6dbc3042)."""
+    script = _script({"tool": {"name": "ghost", "input": {}, "isError": True}})
+    conversation = _paused(sessions, tmp_path, script)
+    _, events = _resumed(sessions, tmp_path, script, conversation)
+    [call] = [e for e in events if e["type"] == "tool_call"]
+    assert call["callId"] == "tool-2"
     assert events[-1]["status"] == "ok"
