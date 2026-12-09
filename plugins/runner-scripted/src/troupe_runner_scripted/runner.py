@@ -510,8 +510,7 @@ class Runner:
     def _check_resumed(self, number: int, wanted: dict[str, Any], content: str) -> None:
         """End the run with an error result unless the call's result holds each output wanted:
         a recorded value's ``value`` (a shaped one's data's), or the output itself when it has
-        none. ``number`` counts
-        tool steps, as the runner's other messages do."""
+        none. ``number`` counts tool steps, as the runner's other messages do."""
         try:
             outputs = json.loads(content)
         except json.JSONDecodeError:
