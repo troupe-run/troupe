@@ -116,12 +116,28 @@ def normalised(events: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
         paused["cue"]["until"]: "<until>",
         paused["scratch"]: "<scratch>",
     }
-    text = json.dumps(held, sort_keys=True, indent=2)
-    for value, placeholder in volatile.items():
-        text = text.replace(value, placeholder)
-    result: dict[str, Any] = json.loads(text)
+    result: dict[str, Any] = substituted(held, volatile)
     result["paused"]["part"]["activeMs"] = 0
     return result
+
+
+def substituted(document: dict[str, Any], replacements: Mapping[str, str]) -> dict[str, Any]:
+    """``document``, parsed JSON, with each key of ``replacements`` replaced by its value in every
+    string it holds. Substituting in the strings rather than in the document's JSON text keeps a
+    Windows path's backslashes matching, which JSON escapes."""
+
+    def walk(value: object) -> object:
+        if isinstance(value, str):
+            for old, new in replacements.items():
+                value = value.replace(old, new)
+            return value
+        if isinstance(value, dict):
+            return {key: walk(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [walk(item) for item in value]
+        return value
+
+    return {key: walk(item) for key, item in document.items()}
 
 
 def ask(on_timeout: str | None = None) -> dict[str, Any]:
@@ -288,19 +304,19 @@ class Theatre:
         due = self.now + timedelta(minutes=10)
         if baseline:
             self.trees.add(BASELINE)
-        text = MID_STEP_FIXTURE.read_text(encoding="utf-8")
-        for placeholder, value in {
-            "<run>": run_id,
-            "<base>": WORKED_AT,
-            "<baseline>": BASELINE,
-            "<conversation>": held,
-            "<config>": started["config"][0],
-            "<direction>": started["direction"],
-            "<until>": due.astimezone(SYDNEY).isoformat(),
-            "<scratch>": SCRATCH,
-        }.items():
-            text = text.replace(placeholder, value)
-        recorded = json.loads(text)
+        recorded = substituted(
+            json.loads(MID_STEP_FIXTURE.read_text(encoding="utf-8")),
+            {
+                "<run>": run_id,
+                "<base>": WORKED_AT,
+                "<baseline>": BASELINE,
+                "<conversation>": held,
+                "<config>": started["config"][0],
+                "<direction>": started["direction"],
+                "<until>": due.astimezone(SYDNEY).isoformat(),
+                "<scratch>": SCRATCH,
+            },
+        )
         run = Run(**recorded["started"])
         run.made_worktree(recorded["worktreeMade"]["clones"])
         for reported in recorded["reported"]:
