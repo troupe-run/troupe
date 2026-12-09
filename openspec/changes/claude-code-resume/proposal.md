@@ -30,8 +30,8 @@ issue's worry that restoring might prove too fragile.
   runner puts it in the conversation file troupe stores as an artifact (#653 D7), and removes it from the person's
   Claude Code config directory. Carried on, it runs `claude -p --resume <the restored session file>` with no prompt.
   Claude Code runs the deferred call, and the MCP server answers it with `resume.result`.
-- **Budget across parts:** a resumed part gets what the earlier parts left of `maxBudgetUsd`, as #653 D6 carries
-  token budgets.
+- **Budget across parts:** a resumed part is given the same `--max-budget-usd` as the first. Claude Code restores
+  the earlier parts' cost with the session and counts it against that budget itself (design D7).
 - **A minimum Claude Code version for pausing**, a named setting. A run offered pausing tools on an older Claude Code
   is refused at `run/start` with the new `claude-code.cannot-pause`, naming the version found and the fix.
 - **Nothing changes for a run with no pausing tools**: the same command line, settings file, MCP config, events and

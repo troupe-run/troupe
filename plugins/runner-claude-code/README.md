@@ -191,6 +191,8 @@ Each has its default in [`defaults.py`](src/troupe_runner_claude_code/defaults.p
 | `SUMMARY_MAX_BYTES` | 4096 | One summary field of an event, before `eventMaxBytes` cuts it further |
 | `CLAUDE_STOP_GRACE_SECONDS` | 5 | How long Claude Code has to exit after it's asked to stop, before it's killed |
 | `CLAUDE_EXIT_WAIT_SECONDS` | 5 | How long the runner waits for Claude Code to exit after its result, before stopping it |
+| `MIN_PAUSING_VERSION` | 2.1.296 | The oldest Claude Code a run offered pausing tools, or carried on, starts with |
+| `CLAUDE_VERSION_TIMEOUT_SECONDS` | 10 | How long `claude --version` has to answer before such a run is refused |
 
 ## Schemas
 
@@ -201,7 +203,9 @@ with it ([Publishing a runner's schemas](../../contributing/runners.md#publishin
 - [`errors.schema.json`](src/troupe_runner_claude_code/schemas/errors.schema.json): its own error codes, each refusing
   `run/start`: `claude-code.unknown-option` and `claude-code.invalid-options` (with `details.where`),
   `claude-code.not-found` (with `details.path`, the `PATH` searched), `claude-code.start-failed`, and, with
-  `details.where`, `claude-code.widens-effects` and `claude-code.untranslatable-pattern`.
+  `details.where`, `claude-code.widens-effects` and `claude-code.untranslatable-pattern`, and
+  `claude-code.cannot-pause` (with `details.minimum`, and `details.found` when the version could be read) for a run
+  offered pausing tools on a Claude Code too old to pause, or one whose version didn't answer.
 
 ## Fixtures
 
