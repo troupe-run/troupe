@@ -1,0 +1,608 @@
+{
+ "launches": [
+  {
+   "caseSha256": "d5a892c2bdd77c794a4781f8a79d7698fb7e5a9109b3951ab0495e6bed5b8ab1",
+   "launchSha256": "78c1acf8fdce91bd70a9ea332835017eda824162f7d94d9774b3f1125ea7d61c"
+  },
+  {
+   "caseSha256": "f568234c672be8bbd53e4df26dd003ddd492860a1676d806ea4230da09b648f1",
+   "launchSha256": "a3d00bb8a31e5448d441c9a969885ee67c370916d888e6797b9011eab849ca21"
+  },
+  {
+   "caseSha256": "f1e637609f18bcd8f35c9ffda57cd8c5dcb821a61d7c7572b356690eff831f30",
+   "launchSha256": "c53ab41ed90d365183b4476838a3c989e38485316fab4f8b091f93fa23911ff2"
+  },
+  {
+   "caseSha256": "c3b8887633b264655442e1591e23dd7d7b18eb7149a1024fe0436036b8b137c5",
+   "launchSha256": "29f7bd21b89f04e64764774995c42ade809c513b5c8c8a9c84f401715423d3ca"
+  },
+  {
+   "caseSha256": "b1f7f277a863bb129721399409c74124179c888e4246b3f5cc79f1ac487292f3",
+   "launchSha256": "2fcd615357e81f710903e132af1db4f9230bded259a503ace02970f49c9fc52d"
+  },
+  {
+   "caseSha256": "71c0c6f9d0214864f646fe41f83b5a33b00ea226524aec6b86e0024b1ee4c13b",
+   "launchSha256": "d74607ec6a62d24953bcaeed578573153d32b3210ff1184afb1cb679c7fad81a"
+  },
+  {
+   "caseSha256": "8f147b0dbf58968b51dc4a950551cf9518155b46a446b905d8c1ba562c6d86b6",
+   "launchSha256": "daa0b179bc4d13c663dfdf2d2e4e755f075eff4563237008fab95ace510eede3"
+  },
+  {
+   "caseSha256": "eec2b776d14bdc21007fb4d9c9c56f70861f3a0ea356291e37a5781303889887",
+   "launchSha256": "68e60ec3838c445b679872d24b0be33300c256eac3dc9771b8e8f0f054d942f8"
+  },
+  {
+   "caseSha256": "eba8cb5bb370f91d952d4c08f4eb1aa63beed3b4f05d2c4f99a1666162f2f397",
+   "launchSha256": "2742dab1feab2b34c8711029bb7f73932da53a14cba7a1b5a8546730217e8988"
+  },
+  {
+   "caseSha256": "c2af1b1544160310777852a28411f044d8024d698bdf2770522c4ac9d4cada55",
+   "launchSha256": "47ddf493322cf81fed053bb6e1785c340f8c28f6c0dc47f34581078b8e449379"
+  },
+  {
+   "caseSha256": "5c74418fdc92f071629aef2435b31bebe058a61e6ee888bc1eb3543afdd42099",
+   "launchSha256": "c9fcf893d9ff935ca4307335f6891baf23bd37a88d60987889f3221bbb85f5a2"
+  },
+  {
+   "caseSha256": "f53a6c770527c7ab3c0a87c5b8a82e0e4a37754c0a68246977cd3de2e3cac0c5",
+   "launchSha256": "5acae33df32956cfa2e1a2ef19525f28b8c924893531615f541d1e074f2ac703"
+  },
+  {
+   "caseSha256": "7b449910ca6a186803e1d920b287638e7eb63fb4e3ee80e9dadc9b0de8bb1ba2",
+   "launchSha256": "ca710a6261414e1abc327ee7095ef6c1d065e809a7bc6a82447a0163fe13c2ad"
+  },
+  {
+   "caseSha256": "9c5c08b46f1c4f61044757851c2db9a6fbbee9551edda32149e2ddeea8681687",
+   "launchSha256": "aa5622145dfe4eeb72aafc2681e28ff8259fb8356e775ea656636f52ec552928"
+  },
+  {
+   "caseSha256": "8e2d62fa186f779ff298695cb0d03f6ef72cd8918b2ee70f998e6f5ae8940723",
+   "launchSha256": "c402a8eff528c8d1185c6dd2442a54a947d2dad7e132aa2e704bf534241e5549"
+  },
+  {
+   "caseSha256": "e37200e51e6e25e26d49ce1d5ad93973e0ba8398ed8a06d18aa517979abb3073",
+   "launchSha256": "17c4d70e5599bbb48e61e1c30cebbf5c73a6d6d7efb8670529eaced607f830d4"
+  },
+  {
+   "caseSha256": "6f669c8da3d5c78ee994eca00300a48e834dc16995d0386febe360353daa2b7e",
+   "launchSha256": "b50fa78ae7d12cf253e815ff1de642a8c79ae18d9c7ef928030bc942ec0cd123"
+  },
+  {
+   "caseSha256": "766145443b8d79b8e124d838b6364eb13a174023f82558f684cfce93dda7803c",
+   "launchSha256": "8e64303245f396485a3cc9f8fc422215f3138a0ccf509bdeed9b345db779fd30"
+  },
+  {
+   "caseSha256": "c0d35f89ce43c8d681e17a3396feb7b386f5d670a7c619e677efb9c9eeb5e1a8",
+   "launchSha256": "d0961b7e0453b8a12b305ea23babc1d41fb4a12eeb959cbc16a9737bb8054600"
+  },
+  {
+   "caseSha256": "84ec036c4f0fec3679e7d271c7a91ba57af073e98338d64a2890b34d9dcbb73f",
+   "launchSha256": "a79921c62de2f80a51be6c366e859a4064c9c72922027246cd2c5657980231a0"
+  },
+  {
+   "caseSha256": "9dfa18d1ba8c2beb54a6c5ca45424ba7ebb99a98bc7b12877f5a6aa8e9d3b5a4",
+   "launchSha256": "7b4497eb84cb14f8529034414575337fabf7f4b64b8b0edf4a109399d4287e98"
+  },
+  {
+   "caseSha256": "e8c0af2da866c4feaa78bf4dcb2b6e4450e81f806804f6f7f9f5741f2ba34372",
+   "launchSha256": "fc82a16dcbc36cd3a10aec898bac0a28027d35c55b6e7adc2ca3c1f93fc0b6a9"
+  },
+  {
+   "caseSha256": "b24baba20c8a82f6ef7f809345df8b8a47ae192fe89ec1274620ab20b2823edc",
+   "launchSha256": "4dfe4095d3888355191071ad4474c9ae6b5b10a3d929ed5c7899de2b58363c24"
+  },
+  {
+   "caseSha256": "5a5f1bbf5bf9e50ab3710a3c8108d6b4b989733e056a424a9648383c72e064c7",
+   "launchSha256": "6ecb38c12260b0e9b1c4d2ae15fe14da3fab417a2a668688528a61ba24a3541b"
+  },
+  {
+   "caseSha256": "fb0631b362e44987966ba949c1673fd41557dbccbefbe293509db75f6c13f587",
+   "launchSha256": "0959acecbae45b3849e64113a5e0b776020ffda65c65d158b4ca8fbace8666ce"
+  },
+  {
+   "caseSha256": "f10d2a9d133b8b1464e1bbdbf9288f1aa4d0d9bc421ce285d802c626bc833ca4",
+   "launchSha256": "4aff6965f40206e648c11e6ebfc6e845668b126ab26edf3e0989bec414f7afab"
+  },
+  {
+   "caseSha256": "5fee34b689f889a5892ca210e56675ca2d67a2c0590840b7e578b66bd4dce48e",
+   "launchSha256": "5f1a3d03ab2c1d376260571ef19dede6a1c4291ca5760d280e1709b800d87ce7"
+  },
+  {
+   "caseSha256": "d86c8638964413c857d20d725a9f785d59ee96d6934f03a25aeee5cccfbc5fd7",
+   "launchSha256": "7a430989b6cd678832db8cd7f32f7e07e68ee96d39fe59b3019f18461a7354d0"
+  },
+  {
+   "caseSha256": "e0e834d308214b76cade27e70e87b48c6a55d47aa3784c7bf6e9e82c2c3850c5",
+   "launchSha256": "f7c4c92c8954f56b3f966521995014dd00e9731e458a382b43f0e3911ffbcba2"
+  },
+  {
+   "caseSha256": "29f61495c77659a4106c95b0f91447fa8b76af9d8ee5603f97f7a4b3b2dfc22e",
+   "launchSha256": "3b1144ec6b6f832b4140ccaafdbb808aa8bd3fd773ee2e4efdb4289fbcfb3f4b"
+  },
+  {
+   "caseSha256": "10e5817e4b915466bccacdaab8f7c349e8b65dfd50c89130d5a9093c4c6857f6",
+   "launchSha256": "4a6ee61f72e52f29a7bed897c064ba4fc389675b8ebd126813dcc7d43eab60d3"
+  },
+  {
+   "caseSha256": "8a1764fa5013b4072171c5bc61f0c08597c98dc248e41e068b09d774e4a49a60",
+   "launchSha256": "629fd0f4138cbcd33e9e639619fd905a377943f5e5dd0b809e7960649f4c3e4e"
+  },
+  {
+   "caseSha256": "b9de369680c2d02b5e2634ee751b0b946a872bbe10690d0d094792476d4757b9",
+   "launchSha256": "3853778ecdb28e59db82484c623e048bfbb5aa2e9a06bfe7e5646019a9811caf"
+  },
+  {
+   "caseSha256": "1b9be4dddfc7367d1166f3bc66549be480413d5f3b49e5a95131295435345013",
+   "launchSha256": "5a0413cfa9591c225f89f90b085e5b218bdd8ac5dc330e3062586da6f47d1d73"
+  },
+  {
+   "caseSha256": "fb122ad80ba392ac01dc6648ea2c560ab06a65b9b927d49948810851396ee446",
+   "launchSha256": "55c27eccd14c1bb1a81aa41e68d583515ef1ff1124b953815bd8ca74bb2d7e10"
+  },
+  {
+   "caseSha256": "a781725a863cc70d63febe181795f5e2d4446c4dbc49945002071850f0ab67bf",
+   "launchSha256": "1309930e8d96692eef284d2ab59dd86c59bcf8498bcabb1e3a2be70f8d5affc0"
+  },
+  {
+   "caseSha256": "8d273dc2a90804ef73eca28e5beb529706421adc670f582c3bf58757cd71825b",
+   "launchSha256": "a3744753f4165207937ce395f96b6be461b4e28483c68e475e858cb3970e4cfa"
+  },
+  {
+   "caseSha256": "03eb1f4b1aa27bb5c7b15db6e81066665d74c57d354d5979132e00558da57d41",
+   "launchSha256": "cf2af93fab6dec8fe3e52b70566ad51a5d5282d2ce7cd7bc5349dd5058ab0b4d"
+  },
+  {
+   "caseSha256": "c3c846897c9bee8972c79fc11ad4043b50f78694dea4dc7a5fd5be7dae7710a5",
+   "launchSha256": "41f002e79b63c940da0f5813fed8f238e562b10b97a7997babc99431fa234de3"
+  },
+  {
+   "caseSha256": "17026d77dc9f25a75729e38f2d4b8416930e2d1558ae5dfb8da703a52ac54fe2",
+   "launchSha256": "1286495ffb9c3f39f065fef387f06d7e5f8f70c08752e5fc059fff6775ff71b5"
+  },
+  {
+   "caseSha256": "4c0eb510d20d9a89192a17ab06007294e32db198a690e6693cfd7344d95cd9be",
+   "launchSha256": "deb3e596e80c3691089459831ad2cd7104470d734eb2e38f0d8a5c3aad1acea6"
+  },
+  {
+   "caseSha256": "b9ddfa1665b880554d13032ae2e861a75d5a00487c3ce4e6584c5f81dfd89f25",
+   "launchSha256": "b243160911a258477566d99ab51bdc85c6f22cbf5ae637f5b2fe6156acec0a3a"
+  },
+  {
+   "caseSha256": "c26342111a488681abf1cd6ab29481476e5e51d8cf039a11bfa59bb2a200f116",
+   "launchSha256": "1665aa1daee99d0a521988354dd03d783e17ec277819f13e926618594857610e"
+  },
+  {
+   "caseSha256": "6875affa75db3212738cf47c4692eb361310e0522b36f3bfd878151372cf486f",
+   "launchSha256": "06f65319e3b41c7fd6103a8d418678ab17479c3d4219856bb97df475d68abf59"
+  },
+  {
+   "caseSha256": "273ea51fd4d9041a133ab64534ca7a6e1fa1d550871e767056461a3fb7451b86",
+   "launchSha256": "cd23416b5c638ba19cf4ca2c60dd996608efb9f7f86d315fdc2b3222050b1310"
+  },
+  {
+   "caseSha256": "bd1983a96f6baf71b19db795d92a44dd17c0c26a642e985816cedc5458c864e3",
+   "launchSha256": "678b0c57a4659650a7e262f642ac3937be3c1d70d62191d0348caf33906382be"
+  },
+  {
+   "caseSha256": "53276ddfe50589f429dc2c98da3714facd667201040cbfce77bc660ff4d4bce2",
+   "launchSha256": "02bc38e9054bfec4ec659b17079a0efc1e02de91242f8a4bd47a87b79fe0c211"
+  },
+  {
+   "caseSha256": "c53f15996fea5d660dff12b163f1fdfc4cc360fff760914c06b9b71efa9df921",
+   "launchSha256": "e58d03315ed22c2659bd72e6610edc7b6b002dd2c59ac70014bbeb7a0573f05d"
+  },
+  {
+   "caseSha256": "99623404d1af8f9ce97eea0a4ca985184b6355a5c90c597d7a10e3501b15cbc2",
+   "launchSha256": "b3ab874af451dd9da1c3058689fe3f70ca0bce4c6f61ac04f874b540deb9044b"
+  },
+  {
+   "caseSha256": "3849b688b4cfe2ed8df4cfd6a0458ec7a35c085b0964f795cf0425326e50b14e",
+   "launchSha256": "e895bc6d73a38b38bc5e2a6bd82285ba6b4abd9889e4fa2f1272d22084ff312e"
+  },
+  {
+   "caseSha256": "824f24331fd50cedadb7038485da08e0cbef40061b4f12c725ee39ef7f2ed1a8",
+   "launchSha256": "2b93a250a43fd9422a20a830779fc5de9f64aa50cf03477cb08162885156db30"
+  },
+  {
+   "caseSha256": "6341e858953cd2aeab5197826c4267c57a4a2452dd193439b8eb5dbfe4abe3be",
+   "launchSha256": "6d761326df1210d6e61eb7e5b9391eb4987583a14e32ce060272304c0f753647"
+  },
+  {
+   "caseSha256": "31f8a2352c62eb7f1c8184fe643923fced6ff9b7892a521c57282d4ad9f3c0bd",
+   "launchSha256": "c989a514cb9ab3304c69bd9c9b38a2f6619227bbfb17ad1992f61c7e956b467e"
+  },
+  {
+   "caseSha256": "005ec27fed954666cebcaee300b58fc8f02b67c1e21a394f4098ea913ca76106",
+   "launchSha256": "60bafaf1832a85d7cab6496c716dcdbf26e12bcd98d26c7ff563d44d1bec6333"
+  },
+  {
+   "caseSha256": "1805458461f7eec4c1ddc58a027a4148b5e61aae57bb033d265d204a9cf9c8de",
+   "launchSha256": "241a9cd5c368280e1431de539da2c409a10162775c65ae67710767081f3d8e64"
+  },
+  {
+   "caseSha256": "e41d27ff8d6d23393a391bad98b1d21c6c6315ffd0f6c975098892fe3d256e14",
+   "launchSha256": "a6d1c7e6cb7e62b77972a41fb2d4e5cecdee64606c4b9714122ab7ddc120c327"
+  },
+  {
+   "caseSha256": "43c2f367f866a1e9b36a08eb71af8fe612320b950698ea2526a04fb72f0dd3b3",
+   "launchSha256": "06d5786f0f12d6353e8fd006806086a5c41cda09fae14275f14456a34516a781"
+  },
+  {
+   "caseSha256": "6f68ba2dfe2e2c3358c93fe7986c4ce292caaebdacf8506828d1503e5638f760",
+   "launchSha256": "653d3da3deac8c0e802abb9c86a93acbe64204a0b2b8335ead2a75377c3dd866"
+  },
+  {
+   "caseSha256": "09d086460ccb73ae146aba34144b1550763591fb2b6950a60aa645ccbd8048e1",
+   "launchSha256": "7a5bd23965f65bcb581cee5701f2c3a0c9c71ffa29b3a1316d79b114d6668cf3"
+  },
+  {
+   "caseSha256": "9dd08659eaeababfe554732e7fe9663d1c97b63524e1f3e36857ee877eeaf905",
+   "launchSha256": "af16122ed9c75393282aae9dc533ebdc71be6ba48c62fb8858eed6fd14d14608"
+  },
+  {
+   "caseSha256": "d15b9800956078f473d5b23ec8335db676ca35d57ddf41b8ce61a2804372c997",
+   "launchSha256": "d3049d0655789c69598e08fa8cd8ef48d76273afad3dbe8cfd46c848cda83401"
+  },
+  {
+   "caseSha256": "b85b0a8cd161c888ddd3c1f1eb73e0117dc1187aabcad31ce3aac687c82e4b19",
+   "launchSha256": "cbff2ea17fa099be5e91cfa8101ca1611391b95f5049ce6bb35f093133780da6"
+  },
+  {
+   "caseSha256": "bd208aaa26f6d93b6c85e40bced3630c89d2a2d932aa07791d08a50bc936b3b6",
+   "launchSha256": "f1e6ac7279fb34c81760fb9300832920bb77bdfdae4db3a265aebe020527c8d1"
+  },
+  {
+   "caseSha256": "1271d12f5aed3a89aa3ff6d5f676888ab43e4c71267e74b600d1b4e2bf907c21",
+   "launchSha256": "a634abbd84c71774b2fb88e50b30057d082d0826863b1fdd0f6452c48665ff85"
+  },
+  {
+   "caseSha256": "55889e47147bb2324d8040f44817b362075bee7b1b868b66e4b6b2750215bc6d",
+   "launchSha256": "655b701e1bda838a850cd98831eb49e0ff306ddcf6f1db0b663a30f489c30679"
+  },
+  {
+   "caseSha256": "93fcc7e889faa8d216eba396a092d80280f9603444c7d3da5e2608bf0a48ae13",
+   "launchSha256": "da0fcc7bf3beda1f018b9fa5e7f74a36e21aae00b2c1d699fc59f8ea4220f954"
+  },
+  {
+   "caseSha256": "2b19d5ca68afd36761653499291b158afcb5d2aea0243320a0275997e3698f82",
+   "launchSha256": "24005001c1b7c3ef0bf279a8cdc157f1a5e5a3f1abf4872dff4d7355110c38d0"
+  },
+  {
+   "caseSha256": "dc2c2003239f1aa972bc293f26bd7e04f8cc99a4b14b8d5fa5c141a3996a016b",
+   "launchSha256": "6b86c6fdf61cb6d764d1a0b6b7c6a8926037051e9b4fa517bfddbe2fe68d842d"
+  },
+  {
+   "caseSha256": "7a343b540cfc91f7c14d7473fc1e3565748d8d915ee192a1f3e48bb852cf03d3",
+   "launchSha256": "cbb26da9ad18f2e4a189ef9dfb571d26a56d7776b7a0149b28fbe26220601820"
+  },
+  {
+   "caseSha256": "a1b44628a8ea9d9ee6c8fb16ddf541b98f1588bbd4d682247e1bdde5c2c32291",
+   "launchSha256": "1161f9c4422e68e69e1afc34c7d09c0b49e70b79924f893f573c39042a4b7c8d"
+  },
+  {
+   "caseSha256": "14c3cce04b4fe226607496e97bcc4af417154e2f3dfdf28fbb2e9ac7f082f6cd",
+   "launchSha256": "d13b4b9c424d6302b0b437984cc84a5054e3ceb88b7622ebe9bd9f69a4b6bc2a"
+  },
+  {
+   "caseSha256": "b00d5c1fdaacc2a54ff66763a81867f446e9805faf724d0009115d7c846f2fce",
+   "launchSha256": "5342711e3a52efce6d24621542645e9a9e8a7a76a6f11e41fece21cba6137d8f"
+  },
+  {
+   "caseSha256": "3af142bf546689e7020ae5ecea534d1c98b04a285f7e1e5e040d78cd63075483",
+   "launchSha256": "b409ec8575d32a852f2425e12bd076cdd4ebb320ca2f58a1a7e1079abbff2b8d"
+  },
+  {
+   "caseSha256": "d5be7ccebef04650ab76f44fbc82f8a7a197977d9e5cbe5448b79a124762ba54",
+   "launchSha256": "121b3c75588c05ec18455ad64959185873400dd18960bae71bf0443f72dd56c6"
+  },
+  {
+   "caseSha256": "2a6782aa679b198219478b798411038ca297f2e7605052704d62384ddbc18bf1",
+   "launchSha256": "23dca6f17f5f399a30c3918bec521856a84ff525373d1acda9f94acf56f9a8a2"
+  },
+  {
+   "caseSha256": "03c969a4f7abce1217864be587553967fc2496a860f04cbe4330d0ab6f925c60",
+   "launchSha256": "9d894dea7d61c7ac9684cfa894a646bfb50f29980582330a1f853ec03ef09ef1"
+  },
+  {
+   "caseSha256": "8527925da06a2bb47bbcc25eec0d9e58f7175a913bb75748463ba4899917d152",
+   "launchSha256": "7113c0699b5d0d4fc4f4ebe33d542ff01b031b205e6580be88834ea38d58e4e5"
+  },
+  {
+   "caseSha256": "114fe5668f0281eaf433dfcc009cbdc41352d8c0d2145ce609b8f4d4a1016266",
+   "launchSha256": "22f7766d600a4866a70f3370d16cc6bb6d2ba429f9d266c51785f1f6d571b42d"
+  },
+  {
+   "caseSha256": "38b55c3c0e8a45afe19e81dd59b048b67c8c0ff5351959f30fb3832abc9eed8e",
+   "launchSha256": "a0a5d81d682c3105c13047fa02c3a47905f44cae73c18a1f3f80bc774e8168b7"
+  },
+  {
+   "caseSha256": "265b951195af1d42465e6518816f8af8c5acd35302da6901e1af7dcd352259c2",
+   "launchSha256": "36a36105eaffddd5639ab1c45c8d0cd454be7b89a6ae90f177ce7fd562fb2933"
+  }
+ ],
+ "toolsLists": [
+  {
+   "config": {
+    "tools": [
+     "Delete"
+    ],
+    "delete": [
+     "drafts/**"
+    ],
+    "move": [],
+    "outputs": false
+   },
+   "tools": {
+    "tools": [
+     {
+      "name": "Delete",
+      "description": "Delete one file.",
+      "inputSchema": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "file_path"
+       ],
+       "properties": {
+        "file_path": {
+         "type": "string",
+         "description": "The file, relative to the workspace."
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "config": {
+    "tools": [
+     "Move"
+    ],
+    "delete": [],
+    "move": [
+     "drafts/**"
+    ],
+    "outputs": false
+   },
+   "tools": {
+    "tools": [
+     {
+      "name": "Move",
+      "description": "Move or rename one file. The destination must not exist yet; missing directories are made.",
+      "inputSchema": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "source",
+        "destination"
+       ],
+       "properties": {
+        "source": {
+         "type": "string",
+         "description": "The file to move, relative to the workspace."
+        },
+        "destination": {
+         "type": "string",
+         "description": "Where it goes, relative to the workspace."
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "config": {
+    "tools": [
+     "Delete",
+     "Move",
+     "Steps"
+    ],
+    "delete": [
+     "a/**"
+    ],
+    "move": [
+     "b/**"
+    ],
+    "outputs": false
+   },
+   "tools": {
+    "tools": [
+     {
+      "name": "Delete",
+      "description": "Delete one file.",
+      "inputSchema": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "file_path"
+       ],
+       "properties": {
+        "file_path": {
+         "type": "string",
+         "description": "The file, relative to the workspace."
+        }
+       }
+      }
+     },
+     {
+      "name": "Move",
+      "description": "Move or rename one file. The destination must not exist yet; missing directories are made.",
+      "inputSchema": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "source",
+        "destination"
+       ],
+       "properties": {
+        "source": {
+         "type": "string",
+         "description": "The file to move, relative to the workspace."
+        },
+        "destination": {
+         "type": "string",
+         "description": "Where it goes, relative to the workspace."
+        }
+       }
+      }
+     },
+     {
+      "name": "Steps",
+      "description": "Read back what the earlier steps of this performance did: each step's id (or #n), kind (actor or tool), name, outcome, and its inputs and outputs with their types and values. With step, one earlier step in full, by its id or as #n. Long values are cut, naming the step.json file that holds them whole.",
+      "inputSchema": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [],
+       "properties": {
+        "step": {
+         "type": "string",
+         "description": "One earlier step, by its id or as #<n> (#1 is the first step). Absent: every earlier step, in order."
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "config": {
+    "tools": [
+     "Steps"
+    ],
+    "delete": [],
+    "move": [],
+    "outputs": false
+   },
+   "tools": {
+    "tools": [
+     {
+      "name": "Steps",
+      "description": "Read back what the earlier steps of this performance did: each step's id (or #n), kind (actor or tool), name, outcome, and its inputs and outputs with their types and values. With step, one earlier step in full, by its id or as #n. Long values are cut, naming the step.json file that holds them whole.",
+      "inputSchema": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [],
+       "properties": {
+        "step": {
+         "type": "string",
+         "description": "One earlier step, by its id or as #<n> (#1 is the first step). Absent: every earlier step, in order."
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "config": {
+    "tools": [
+     "Steps",
+     "Output"
+    ],
+    "delete": [],
+    "move": [],
+    "outputs": true
+   },
+   "tools": {
+    "tools": [
+     {
+      "name": "Steps",
+      "description": "Read back what the earlier steps of this performance did: each step's id (or #n), kind (actor or tool), name, outcome, and its inputs and outputs with their types and values. With step, one earlier step in full, by its id or as #n. Long values are cut, naming the step.json file that holds them whole.",
+      "inputSchema": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [],
+       "properties": {
+        "step": {
+         "type": "string",
+         "description": "One earlier step, by its id or as #<n> (#1 is the first step). Absent: every earlier step, in order."
+        }
+       }
+      }
+     },
+     {
+      "name": "Output",
+      "description": "Set one of this actor's outputs, which later steps can use. The value is checked against the output's type, and the last value set wins. Every required output must be set before you finish. The outputs: pr (number, required).",
+      "inputSchema": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "name",
+        "value"
+       ],
+       "properties": {
+        "name": {
+         "type": "string",
+         "description": "The output, by the name the actor declares."
+        },
+        "value": {
+         "type": [
+          "string",
+          "number",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "Its value: written as its type writes it (12, 1h30m, 2026-12-24, a choice's label), a JSON number for a number, or a list of labels for a choice of several."
+        }
+       }
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "fixtures": {
+  "auth-retries/expected.json": "b030229b7ace7dbf0dc5053010f08dfab10a308f0fe1d4bb7d406af3334becbe",
+  "auth-retries/provenance.json": "c3764ddf765f3afaa27cc33b9da2be84fdcb2a158e33dcd54e376b49da3aa4b0",
+  "auth-retries/recording.jsonl": "f7ca2e8650306da3da42bf51fdebebfd74a04df7d7e10545608dd0af3d153e4e",
+  "compaction-proactive/expected.json": "5914efb82e13b92f81dcdecff89c183193e7b148e3137e501b63a2b52972cefe",
+  "compaction-proactive/provenance.json": "89e1e54b49dec0697ec028dd85bacb4ad22aba1852f75ea438d0eb7b003846a9",
+  "compaction-proactive/recording.jsonl": "0bc4ccd0c830b533e8d7074892f5e471f695a41561292913abb4cd9070a956fd",
+  "compaction-reactive/expected.json": "0074aa88601e7e4916e075af053dcbc2f1c3eac790d7d8e00c05bcbfb26b08a9",
+  "compaction-reactive/provenance.json": "e22cb6ac48bbbb10b24bb6f50b1d70d2f9b5cf61442ddfb817d9d31cdea5a385",
+  "compaction-reactive/recording.jsonl": "9d6fa860c7de0117397a0b073c0a635bdc8845a5104ae5e6a5699fbef436b9ee",
+  "context-limit-blocked/expected.json": "6c195fedbd1c5143d38b6fd971ddca529b2a4b64f0e2eb75912314f585b23182",
+  "context-limit-blocked/provenance.json": "34bbd1b3b404cf63feb83bf553ba08f29eedf286398048334e1e73c469546b97",
+  "context-limit-blocked/recording.jsonl": "ade9567bde4a5fc149d0a6c9f8acc0dc412d907e48bfb9eeeadb0b37772a0572",
+  "context-limit-refused/expected.json": "21b23acca9c3c97fe33ac05e1ff8c0f528ca31fc7a2e9b218f3246f22136f5ed",
+  "context-limit-refused/provenance.json": "312d5545f835bbda12e89089c529147e6b667871a412ef65c06d61478ea7337c",
+  "context-limit-refused/recording.jsonl": "453c1f3b7ffe3b5de326db3b8b8e88b3666c77b88255f130ade2675b1468cef0",
+  "delete-through-troupe/expected.json": "d3f2f4c4956e424d4d134636e53d02f8b50ad469b5e617701c3d44652597bab6",
+  "delete-through-troupe/provenance.json": "e5d4ddeba09abda536c7065d7772d1c89836ba9e4c07bb0aaa04d8168e8eea85",
+  "delete-through-troupe/recording.jsonl": "12c0419aa8a14b9aad45bdd22d705b08b3b6b4f8186bc5ce3cebd2988228a2cb",
+  "edit-denied-by-effects/expected.json": "57cd6ad54d5e48a1ce3d4bba90fb6c63c267f67e42598ffe1dbdce9b6583599e",
+  "edit-denied-by-effects/provenance.json": "9167c9b2fc7d19de55337dca7d5317769a53ef2a7812a2d1a7d8eae53d8c9cc6",
+  "edit-denied-by-effects/recording.jsonl": "c33536a2787ebfefafe69ae28dbffb80e548b4e13fc85e1babf6bb5cb08f061f",
+  "is-error-success-subtype/expected.json": "55ecbd1866d91d156225ecef7c1992c0564afb35feb297b912ceb6bd46cd4cee",
+  "is-error-success-subtype/provenance.json": "903037267cb317afb218adbdf5f7f26d32912decbe81fb838247ddc220662bda",
+  "is-error-success-subtype/recording.jsonl": "47611b05c3444ea37d80ea602072f3f8fe7cb76d0242eff9867604721cea36ce",
+  "network-retries/expected.json": "0098ec113e2d4b29884c744dc5024727338bcfc23a1fa3afa97b74fd3cf1bd5c",
+  "network-retries/provenance.json": "169da218b54df181601266714de56c092f941fe2371e3aaaf5bf0ee842e6c854",
+  "network-retries/recording.jsonl": "0369920e0ca975ac2eed31b77e14aa6f693cb8f8ed8d6b91afdee0cddc948d95",
+  "rate-limit-retries/expected.json": "aca07e1a61d8312f9811f014c1e65fa3c675f670babc0283a2f5216451fda0a0",
+  "rate-limit-retries/provenance.json": "089970c19df94f3720c88a61eeaaf14a98c52fb98f4e16661d63017579afe1d1",
+  "rate-limit-retries/recording.jsonl": "be3a85777450d0404cf71a98288a5ce35e26bec4c26ecffc4dc666a028d0ff8a",
+  "server-retries/expected.json": "faad11705c3f02caa9e5d2b15f3b89ce98f71fc2c0dc0b04e0fb537388d24020",
+  "server-retries/provenance.json": "8e02ba99ef490b38d24d6ad4e132f0dd66f90d1a83b62ae3d650b12d00d4da77",
+  "server-retries/recording.jsonl": "a26058ca3238ad624e006e1cb630abd1008b2771e1ea7ad155b3feb784db457c",
+  "success-with-tools/expected.json": "d3d2646c4db47cef081fc122c42ec04019ba26fd3b18f811c4e712c44464a81b",
+  "success-with-tools/provenance.json": "035bcbaa2f1d5d2d383c3022d87866f73e309db73a8d05343598f2ebe04a0f94",
+  "success-with-tools/recording.jsonl": "45f6ecd94f44c0adc799f7a2ec4ac65bb00a266d94a7f40eae72770abec71f61",
+  "terminated-no-result/expected.json": "bdd0ec3cdcbfe867acedaef537c0296d90d7d292c44a1b3717295499ae92260b",
+  "terminated-no-result/provenance.json": "a689ff829815028cabdf58efd91d0c52c12a29dc81944d65d8cc1dbbb15f4a16",
+  "terminated-no-result/recording.jsonl": "bc8faf0261bc85cbd1042c21db2fd88dd35fc868e179feb3d2879c2a2f962520"
+ },
+ "errorCodes": [
+  "claude-code.invalid-options",
+  "claude-code.not-found",
+  "claude-code.start-failed",
+  "claude-code.unknown-option",
+  "claude-code.untranslatable-pattern",
+  "claude-code.widens-effects"
+ ]
+}

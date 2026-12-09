@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from claude_code_runner_shared import check_session_kept_only_with_pausing
 from claude_harness import (
     stand_in_left_running,
 )
@@ -44,3 +45,38 @@ def test_a_lone_surrogate_in_a_message_is_written_as_the_replacement_character()
     assert message["params"] == {"x\ufffd": "a\ufffdb"}
     assert p.lone_surrogate(message) is None
     assert b"2 lone surrogates in a run/event message were written as U+FFFD" in stderr.getvalue()
+
+
+# Design S2 (claude-code-resume): a session is kept exactly when the runner's pause hook is set
+
+
+def _stand_in_record(tmp_path: Path, argv: list[str], settings: object) -> Path:
+    record = tmp_path / "record.json"
+    files = {} if settings is None else {"--settings": json.dumps(settings)}
+    record.write_text(json.dumps({"pid": 1, "argv": argv, "files": files}), encoding="utf-8")
+    return record
+
+
+def test_the_session_check_fails_a_launch_that_keeps_a_session_without_a_pause_hook(
+    tmp_path: Path,
+) -> None:
+    record = _stand_in_record(tmp_path, ["-p", "--session-id", "x"], {"permissions": {}})
+    with pytest.raises(AssertionError, match="a session is kept exactly when"):
+        check_session_kept_only_with_pausing(record)
+
+
+def test_the_session_check_fails_a_pause_hook_without_a_kept_session(tmp_path: Path) -> None:
+    settings = {"hooks": {"PreToolUse": [{"matcher": "x", "hooks": []}]}}
+    record = _stand_in_record(tmp_path, ["-p", "--no-session-persistence"], settings)
+    with pytest.raises(AssertionError, match="a session is kept exactly when"):
+        check_session_kept_only_with_pausing(record)
+
+
+def test_the_session_check_passes_mains_launch_and_a_stand_in_stopped_early(tmp_path: Path) -> None:
+    check_session_kept_only_with_pausing(
+        _stand_in_record(tmp_path, ["-p", "--no-session-persistence"], {"permissions": {}})
+    )
+    early = tmp_path / "early.json"
+    early.write_text('{"pid": 1}', encoding="utf-8")
+    check_session_kept_only_with_pausing(early)
+    check_session_kept_only_with_pausing(tmp_path / "never-written.json")

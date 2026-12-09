@@ -2,19 +2,20 @@
 
 ## 1. What must stay the same, tested on main's code first (design "What must stay the same")
 
-- [ ] 1.1 S1: add a golden-file generator and a differential test for `command.build`. It records main's argv,
+- [x] 1.1 S1: add a golden-file generator and a differential test for `command.build`. It records main's argv,
       `settings.json` bytes, `mcp.json` bytes, stdin and environment for a seeded set of generated run starts (options,
       effects, character, `onContextFull`, scratch, step tools), with no `pausing`. Generate the golden file from the
-      unchanged code and verify the test passes before any runner code changes.
-- [ ] 1.2 S2: the stand-in `claude` records whether it was asked to persist a session (no `--no-session-persistence`,
+      unchanged code and verify the test passes before any runner code changes. The launches are kept as SHA-256
+      digests of each case and its launch, so the file is under the size gate.
+- [x] 1.2 S2: the stand-in `claude` records whether it was asked to persist a session (no `--no-session-persistence`,
       or `--session-id`/`--resume` given). Add a test that every existing runner test's no-pausing run start was
       launched without persistence. Verify it passes on the unchanged code.
-- [ ] 1.3 S3: a handshake test parametrised over every subset of `{transcript-kinds, step-tools}` (no `resume`),
+- [x] 1.3 S3: a handshake test parametrised over every subset of `{transcript-kinds, step-tools}` (no `resume`),
       pinning today's answers. Verify it passes on the unchanged code.
-- [ ] 1.4 S4 and S5: a test that no fixture's `expected.json` differs from `origin/main`'s, and a golden `tools/list`
+- [x] 1.4 S4 and S5: a test that no fixture's `expected.json` differs from `origin/main`'s, and a golden `tools/list`
       for the MCP server's run configs without `pausing` (delete, move, step tools, outputs). Verify both pass on the
       unchanged code.
-- [ ] 1.5 S8: a test listing `errors.schema.json`'s codes, as on main. Verify it passes on the unchanged code, then
+- [x] 1.5 S8: a test listing `errors.schema.json`'s codes, as on main. Verify it passes on the unchanged code, then
       commit group 1 on its own (`test:`), so later commits show these tests holding.
 
 ## 2. The capability (design D9)
