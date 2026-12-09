@@ -157,7 +157,7 @@ def test_a_malformed_call_then_a_valid_one_asks_once(repo: Repo) -> None:
     short = performed.stdout.split()[1].rstrip(":")[:8]
     shown = json.loads(_troupe(repo, "status", short, "--json").stdout)
     [writer] = shown["runs"]
-    assert len(writer["pauses"]) == 1 if "pauses" in writer else writer["pause"] is not None
+    assert writer["pause"] is not None
     logs = _troupe(repo, "logs", short).stdout
     assert logs.count(f'asked director: "{HEADLINE}"') == 1
     assert "ask's call isn't valid, so nothing was asked" in logs
