@@ -82,8 +82,8 @@
   - Verify: questions' "Answering an agent's question carries the agent on" (both scenarios), "After the deadline, an
     agent's question takes its recommendation"; pauses' "carried on by its answer" scenarios; `--rehearse` of both
     records nothing; Ctrl-C before recording leaves it open; must-stay 3 (flow ask tests unchanged).
-- [ ] 7.3 `onTimeout: fail` for an agent's question, as the owner decides on D9 (recommended: notice, runner end
-  `failed`, performance `failed`, scratch removed; the aggregate allows that end only after the notice).
+- [ ] 7.3 `onTimeout: fail` for an agent's question fails the step (owner, 2026-12-10, D9): notice, runner end
+  `failed`, performance `failed`, scratch removed; the aggregate allows that end only after the notice.
   - Verify: questions' "After the deadline, an agent's question can fail its step"; the aggregate refusing a failed
     end without the notice.
 - [ ] 7.4 Discard while an agent's question waits ends the run `cancelled` and removes its scratch, as for a wait.
