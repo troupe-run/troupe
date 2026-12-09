@@ -152,7 +152,8 @@
   - after the time (through the test clock), the same run carries on, gets the wait's result, and finishes.
   - Verify: the test passes, and the run's stream shows one start, a pause, a resume and one end.
   - Done in `test_mid_step_end_to_end.py`, in process with a clock the test moves on, which the command line can't;
-    perform's exit 4 and the refusal's wording on the command line are in `test_mid_step_resume.py`.
+    perform's exit 4 on the command line is in `test_mid_step_pause.py`, and the refusal's wording in
+    `test_mid_step_resume.py`.
 - [x] 10.2 The full `uv run scripts/check.py`, through the orchestrator's slot, passes.
 
 ## Workflow follow-up
