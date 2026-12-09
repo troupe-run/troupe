@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from claude_code_runner_shared import record_fixture  # noqa: F401
+from claude_code_runner_shared import end_sessions, record_fixture  # noqa: F401
 from claude_harness import Session, wait_for_record
 from fake_claude import install
 from troupe_plugin_sdk import conversation
@@ -42,10 +42,10 @@ def workspace(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def sessions() -> Iterator[list[Session]]:
+    """Each test's runners, killed at teardown; a stand-in claude left running fails the test."""
     started: list[Session] = []
     yield started
-    for session in started:
-        session.kill()
+    end_sessions(started)
 
 
 def _env(tmp_path: Path, record: Path, **fake: str) -> dict[str, str]:
