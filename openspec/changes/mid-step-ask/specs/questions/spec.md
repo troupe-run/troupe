@@ -114,14 +114,19 @@ on with it as the call's result. A recommendation that no longer fits SHALL fail
 
 ### Requirement: After the deadline, an agent's question can fail its step
 After the deadline of an agent's question whose limit fails, `troupe resume` SHALL record the `question.timed-out`
-notice, end the agent's run `failed` and the performance `failed`, leave the work so far for `troupe accept` or
-`troupe discard`, and exit 1.
+notice, end the agent's run `failed` with its worktree's changes captured, as perform captures a run's at its end, end
+the performance `failed`, leave the work so far for `troupe accept` or `troupe discard`, and exit 1.
 
 #### Scenario: Failing writer's step
 - **WHEN** writer's question with `onTimeout: fail` passed its deadline unanswered, and a person runs `troupe resume
   <performance>`
-- **THEN** writer's run records the notice `question.timed-out` and ends `failed`, the performance ends `failed`, and
-  resume exits 1
+- **THEN** writer's run records the notice `question.timed-out` and ends `failed` with its changes, the performance ends
+  `failed`, and resume exits 1
+
+#### Scenario: Keeping or throwing away the work it left
+- **WHEN** writer wrote `src/a.txt` before asking, and its question's limit failed the step
+- **THEN** `troupe accept <performance>` applies writer's change to `src/a.txt`, and `troupe discard <performance>`
+  instead leaves `src/a.txt` as it was; either removes writer's worktree
 
 ### Requirement: An agent's question is shown as a flow's is, naming the agent
 `perform`, `troupe status`, `troupe question` and `troupe logs` SHALL show an agent's open question as they show a

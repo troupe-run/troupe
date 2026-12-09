@@ -62,14 +62,17 @@ async def record_pause(
     shared_before: tuple[Vcs, SharedState] | None,
     announce: Callable[[Notice], None],
     expected: dict[str, str] | None = None,
-) -> MidStepPause:
+) -> MidStepPause | running.Failed:
     """Record a paused part's pause, with the shared-state changes it made when it's a worktree
     run's (``shared_before``: the VCS and its snapshot when the part started), the expected files'
-    state at the run's start (``expected``), and troupe's resume when it's due at once."""
+    state at the run's start (``expected``), and troupe's resume when it's due at once. A tool
+    that fails as it starts records no pause: the run ends ``failed`` (mid-step-ask design D5)."""
     now, shared = None, None
     if shared_before is not None:
         now, shared = await asyncio.to_thread(_shared_now, *shared_before, announce)
     paused = mid_step_pause(outcome, context, worktree=worktree, shared=shared, expected=expected)
+    if isinstance(paused, running.Failed):
+        return paused
     await recorder.pause(paused.cue, paused.mid_step, due=paused.due)
     return replace(paused, shared_now=now)
 
@@ -94,10 +97,12 @@ def mid_step_pause(
     worktree: Worktree | None,
     shared: dict[str, Any] | None,
     expected: dict[str, str] | None = None,
-) -> MidStepPause:
+) -> MidStepPause | running.Failed:
     """The pause a paused part records. Its cue is the tool's, at ``context.now``, the instant
     troupe received the paused result (design D8). The host has checked the call's input
-    parses, so a refusal here is a fault."""
+    parses, so a refusal here is a fault. An ask whose recommendation fitted at the runner's
+    check and no longer fits at troupe's, a moment later across a day bound, gives ``Failed``
+    (mid-step-ask design D5)."""
     result = outcome.result
     if result is None or result.pause is None or None in (outcome.conversation, outcome.scratch):
         raise ValueError("a paused part has a paused result, its conversation and its scratch")
@@ -105,7 +110,7 @@ def mid_step_pause(
     inputs = tools.mid_step_inputs(call.tool, call.input)
     started = running.start(call.tool, inputs, context)
     if isinstance(started, running.Failed):
-        raise TypeError(f"{call.tool} can't fail as it starts mid-step")
+        return started
     output = started.output if isinstance(started, running.Done) else None
     cue = started.cue if isinstance(started, running.Pause) else _due_at(started.output)
     mid_step: dict[str, Any] = {
@@ -122,6 +127,15 @@ def mid_step_pause(
     if expected is not None:
         mid_step["expected"] = expected
     return MidStepPause(call, cue.to_data(), mid_step, output)
+
+
+def failed_at_start(outcome: RunOutcome, failed: running.Failed) -> RunOutcome:
+    """A paused part whose tool failed as it started: the run's end, ``failed`` with the notice
+    as its error. Its paused result isn't kept, since a run's end never records one, and neither
+    is its conversation (mid-step-ask design D5)."""
+    notice = failed.notice
+    error = TroupeError(notice.code, notice.problem, notice.fix, details=dict(notice.details))
+    return replace(outcome, outcome=Outcome.FAILED, error=error, result=None, conversation=None)
 
 
 def _due_at(output: running.Output) -> TimeCue:
@@ -287,6 +301,10 @@ async def run_parts(
             paused = await record_pause(
                 recorder, outcome, context(), worktree, shared_before, announce, expected()
             )
+            if isinstance(paused, running.Failed):
+                recorder.notice(paused.notice)
+                last = shared_before[1] if shared_before is not None else None
+                return Parts(failed_at_start(outcome, paused), False, audits, shared, last)
             if not paused.due:
                 waits = True
                 waiting(paused)

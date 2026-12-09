@@ -19,6 +19,8 @@ from troupe.core.value_text import duration_text
 
 SOURCES = {
     "step": "the step's with.to",
+    "call": "the call's to",
+    "actor": "the actor's questions.to",
     "theatre": "the theatre's questions.to",
     "default": "default",
 }
@@ -76,12 +78,20 @@ def run_answer(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
 
     params = answer_params(arguments)
     steps = {"total": 1}
-    result = _call(
-        "answer", params, _session(), _perform_updates(stderr, steps), _on_cancel(stderr)
-    )
+    pressed: list[int] = []
+    cancelling = _on_cancel(stderr)
+
+    def on_cancel(presses: int) -> None:
+        pressed.append(presses)
+        cancelling(presses)
+
+    result = _call("answer", params, _session(), _perform_updates(stderr, steps), on_cancel)
     carried = result["carriedOn"]
     run = carried.get("run") or {}
-    if not result["rehearsed"] and run.get("runId") == result["run"] and run["state"] == "waiting":
+    # Still asking after a Ctrl-C: nothing was recorded. With none, an agent carried on as the
+    # same run has paused again mid-step, and says so as perform does (mid-step-ask design D7).
+    still = run.get("runId") == result["run"] and run["state"] == "waiting"
+    if not result["rehearsed"] and pressed and still:
         print(
             f"troupe: answer was cancelled before it was recorded: run {result['run']} still "
             "asks its question.",
@@ -121,8 +131,7 @@ def question_lines(result: Mapping[str, Any], now: datetime | None = None) -> li
     lines += [
         "",
         f"For: {question['to']} ({SOURCES[question['toSource']]})",
-        f"Asked by: {performed['kind']} {performed['name']}, step {result['step']}/"
-        f"{result['steps']}, at {when_text(str(result['askedAt']), now)}",
+        _asked_by(result, performed, now),
     ]
     if "limit" in question:
         lines.append(_limit_line(question["limit"], now))
@@ -132,6 +141,21 @@ def question_lines(result: Mapping[str, Any], now: datetime | None = None) -> li
     ]
     lines += [f"  {command}" for command in answer_commands(short, question)]
     return lines
+
+
+def _asked_by(result: Mapping[str, Any], performed: Mapping[str, Any], now: datetime | None) -> str:
+    """Who asked: the flow's ask step, or the actor whose agent asked mid-step (mid-step-ask
+    D10)."""
+    when = when_text(str(result["askedAt"]), now)
+    if "actor" in result:
+        return (
+            f"Asked by: {result['actor']}, at step {result['step']}/{result['steps']} of "
+            f"{performed['kind']} {performed['name']}, {when}"
+        )
+    return (
+        f"Asked by: {performed['kind']} {performed['name']}, step {result['step']}/"
+        f"{result['steps']}, at {when}"
+    )
 
 
 def _limit_line(limit: Mapping[str, Any], now: datetime | None) -> str:

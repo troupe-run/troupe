@@ -89,6 +89,7 @@ def test_an_actors_file_holds_every_field_config_sets_in_the_schemas_order(repo:
         "actors.tester.runtime=ollama",
         "actors.tester.model=llama3.2",
         "actors.tester.outputs.pr.type=number",
+        "actors.tester.questions.to=director",
     )
     assert code == 0, err
     text = (repo.path / ".troupe" / "actors" / "tester.yaml").read_text(encoding="utf-8")

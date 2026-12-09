@@ -628,7 +628,7 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
         nonlocal shown
         if arguments.json:
             print(json.dumps(update, ensure_ascii=False), file=stdout, flush=True)
-        elif update["kind"] in ("event", "run-notice", "run-paused", "run-resumed"):
+        elif update["kind"] in ("event", "run-notice", "run-paused", "run-resumed", "run-answered"):
             # Both are the run's history: standard output, in the order they were recorded.
             print(render_log_entry(update), file=stdout, flush=True)
             shown += 1

@@ -92,6 +92,10 @@
         "askedAt": {
           "$ref": "run.schema.json#/$defs/timestamp"
         },
+        "actor": {
+          "description": "The actor whose agent asked it mid-step. Absent: a flow's ask step asked it.",
+          "$ref": "run.schema.json#/$defs/actorName"
+        },
         "until": {
           "description": "The question's deadline, after which troupe resume does what onTimeout says. Absent: it has no limit.",
           "$ref": "../value.schema.json#/$defs/valueDatetime/properties/value"
@@ -338,6 +342,10 @@
                 "step": {
                   "type": "integer",
                   "minimum": 1
+                },
+                "actor": {
+                  "description": "The actor whose agent asked it mid-step. Absent: the step is the ask tool's own.",
+                  "$ref": "run.schema.json#/$defs/actorName"
                 },
                 "tool": {
                   "$ref": "../tool/declaration.schema.json#/properties/name"

@@ -328,6 +328,14 @@ def actor_problems(
         # A list is checked by the tools' own rules, which name each tool; the schema would say
         # only that an item fails (runner-resume design D3).
         found += tools_problems((*base, TOOLS), fields.pop(TOOLS))
+    if isinstance(fields.get(QUESTIONS), Mapping):
+        # As the theatre's are, never allowed for its timeout (mid-step-ask design D6).
+        from troupe.core.config.kind_checks import question_settings_problems
+
+        said, fields[QUESTIONS] = question_settings_problems(
+            (*base, QUESTIONS), fields[QUESTIONS], never=True
+        )
+        found += said
     schema_problems = _schema_problems(base, fields, schemas.validator(ACTOR_SCHEMA), typed=typed)
     if isinstance(outputs, Mapping):
         from troupe.core.config.actor_outputs import output_problems
@@ -349,6 +357,7 @@ def actor_problems(
 
 
 OUTPUTS = "outputs"
+QUESTIONS = "questions"
 
 
 def _runner_problems(

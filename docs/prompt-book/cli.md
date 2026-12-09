@@ -39,11 +39,12 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   cancelled with Ctrl-C, and 1
   otherwise, including a performance that failed though its last run succeeded, which standard output explains.
 - **`troupe status`** lists every open question first, as `01JD6…  review  step 1/2 asks director: "<headline>"`,
-  then the most recent performances, newest first, each line starting with the performance's
+  whether a flow's ask step or an agent mid-step asked it (its JSON names the agent's actor), then the most recent performances, newest first, each line starting with the performance's
   id and then its run's first 8 characters, with its cost when it has one; a flow's line says where it is
   (`waiting at step 1/2`, or, paused at a tool step, `step 2/3 wait-until: waiting until 2026-12-07 09:00` and then
   `due since 2026-12-07 09:00`, the date left off when it's today, or, its agent paused mid-step,
-  `step 1/1 tester called wait: waiting until 14:32`) with its runs under it. Given a flow's performance, it shows every step; given a run, it
+  `step 1/1 tester called wait: waiting until 14:32`, or `step 1/1 writer called ask: waiting for an answer from
+  director`) with its runs under it. Given a flow's performance, it shows every step; given a run, it
   shows that run, with its performance,
   the tokens it used and its cost, what the audit of its changes found beside its outcome, and the notices troupe
   raised while it went. A run that paused mid-step lists each part's transcript and standard error, as
@@ -51,7 +52,9 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   price (`~$0.0136, estimated`); a figure the runner didn't report isn't shown.
 - **`troupe logs`** shows a run's events and the notices troupe raised while it went, in order, with the tokens and
   cost on the result's line, then its outcome and its audit; a run that paused mid-step shows each pause and resume
-  among its events (`paused on wait c7 until 14:32`, then who resumed it), and each part's files at the end; `--follow` waits for more until the run ends. Given a
+  among its events (`paused on wait c7 until 14:32`, then who resumed it), and an agent's question and its answer
+  (`paused on ask c3: asked director: "<headline>"`, then `answered drop by ada@example.com, as director, at …:
+  <reason>`), and each part's files at the end; `--follow` waits for more until the run ends. Given a
   flow's performance, it shows every step's log in order, each headed by its step, and `--follow` goes on from step
   to step until the flow ends or waits.
 - **A run keeps the name its actor ran under.** When the actor has been renamed since (`troupe config mv`, or its
@@ -302,7 +305,7 @@ troupe resume <run> [--reason <reason>] [--rehearse] [--now]
 
 ### `troupe question`
 
-Show the question a performance asks, whole: what it's about, what an answer is, the recommendation, who it's for and how to answer it.
+Show the question a performance asks, whole: what it's about, what an answer is, the recommendation, who it's for, who asked (a flow's ask step, or an agent mid-step) and how to answer it.
 
 ```text
 troupe question <run> [--json]
@@ -315,7 +318,7 @@ troupe question <run> [--json]
 
 ### `troupe answer`
 
-Answer the question a performance asks, with a reason, and carry it on: its remaining steps run, and the next is told the answer.
+Answer the question a performance asks, with a reason, and carry it on: a flow's ask step ends and the next step is told the answer, or the agent that asked mid-step carries on with it; then its remaining steps run.
 
 ```text
 troupe answer <run> [<value>] [--choice <label>] [--other <text>] [--recommended] --reason <text> [--rehearse]

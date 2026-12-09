@@ -177,15 +177,20 @@ def _check_runtime_step(value: Any, here: str) -> None:  # noqa: ANN401
 
 def _check_resumed(step: dict[str, Any], where: str) -> None:
     """A tool step's ``resumed``, when it has one: the outputs, each as written, that the call's
-    result must hold when the run is carried on (runner-resume design D6)."""
+    result must hold when the run is carried on (runner-resume design D6). An ask's ``answer`` is
+    its typed value, a list of labels for a choice (mid-step-ask design D11)."""
     if "resumed" not in step:
         return
     resumed = step["resumed"]
     if not isinstance(resumed, dict) or not resumed:
         raise _invalid("must be an object of the outputs the call's result holds", where)
     for field, inner in resumed.items():
-        if not isinstance(inner, str | int | float) or isinstance(inner, bool):
-            raise _invalid("must be a value as written: a string or a number", f"{where}.{field}")
+        labels = isinstance(inner, list) and all(isinstance(label, str) for label in inner)
+        if isinstance(inner, bool) or not (isinstance(inner, str | int | float) or labels):
+            raise _invalid(
+                "must be a value as written: a string, a number, or a list of strings",
+                f"{where}.{field}",
+            )
 
 
 def _step(data: Any, where: str) -> Step:  # noqa: ANN401

@@ -29,7 +29,7 @@ from troupe.core.runs.backends import PERFORM_PID_FILE, lease_dir
 from troupe.core.runs.perform import _carry_out, _pid_file, _Prepared, _Ready
 from troupe.core.runs.projections import RunView
 from troupe.core.runs.recording import _Recorder
-from troupe.core.workspaces import Worktree, snapshot
+from troupe.core.workspaces import Worktree, run_changes, snapshot
 from troupe_plugin_sdk import runner as p
 
 
@@ -64,6 +64,27 @@ def cannot_carry_on(
         fix=f"Discard the performance, then perform it again: troupe discard {performance[:8]}",
         details={"run": view.run_id, "missing": missing},
     )
+
+
+def captured(
+    store: EventStore,
+    theatre: Path,
+    artifacts: ArtifactStore,
+    view: RunView,
+    announce: Callable[[Notice], None],
+) -> dict[str, Any] | None:
+    """A paused actor's run's changes, captured as perform captures them at a run's end, for the
+    failed end its question's limit gives it: its worktree's diff, and the shared changes its
+    parts recorded (mid-step-ask design D9). Nothing runs after the pause, so none are new since.
+    None in the theatre. A failure to read is recorded in them, never raised."""
+    worktree = _worktree(theatre, view)
+    if worktree is None:
+        return None
+    try:
+        before = snapshot(store.vcs, announce)
+    except TroupeError as error:
+        return {"error": error.to_data()}
+    return run_changes(store.vcs, worktree, artifacts, before, view.part_shared, announce)
 
 
 def _worktree_path(theatre: Path, recorded: str) -> Path:

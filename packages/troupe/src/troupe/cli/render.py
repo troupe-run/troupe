@@ -154,12 +154,30 @@ def render_logged_notice(logged: Mapping[str, Any]) -> str:
 
 
 def render_logged_pause(logged: Mapping[str, Any]) -> str:
-    """One line for an actor's run's pause or resume, among its events (runner-resume D12): its
-    seq column is blank, since neither has one. ``paused on wait c7 until ...``; ``resumed by
-    ada@example.com, cut short: the build is done``."""
+    """One line for an actor's run's pause, resume or answer, among its events (runner-resume
+    D12; mid-step-ask D10): its seq column is blank, since none has one. ``paused on wait c7
+    until ...``; ``paused on ask c3: asked director: "Keep b?"``; ``resumed by ada@example.com,
+    cut short: the build is done``; ``answered drop by ada@example.com, as director, at ...:
+    nobody uses it``."""
     if logged["kind"] == "run-paused":
-        call = logged["call"]
-        said = f"paused on {call['tool']} {call['callId']} until {logged['cue']['until']}"
+        call, cue = logged["call"], logged["cue"]
+        if cue.get("kind") == "answer":
+            question = cue["question"]
+            said = (
+                f"paused on {call['tool']} {call['callId']}: asked {question['to']}: "
+                f'"{question["headline"]}"'
+            )
+        else:
+            said = f"paused on {call['tool']} {call['callId']} until {cue['until']}"
+    elif logged["kind"] == "run-answered":
+        from troupe.core.value_text import value_text
+
+        by = logged["by"].get("id", logged["by"]["kind"])
+        recommended = " (the recommendation)" if logged["recommended"] else ""
+        said = (
+            f"answered {value_text(logged['answer'])}{recommended} by {by}, as {logged['role']}, "
+            f"at {logged['at']}: {logged['reason']}"
+        )
     else:
         by = logged["by"].get("id", logged["by"]["kind"])
         early = ", cut short" if logged["early"] else ""
@@ -173,7 +191,7 @@ def render_log_entry(entry: Mapping[str, Any]) -> str:
     pause or resume."""
     if entry["kind"] == "run-notice":
         return render_logged_notice(entry)
-    if entry["kind"] in ("run-paused", "run-resumed"):
+    if entry["kind"] in ("run-paused", "run-resumed", "run-answered"):
         return render_logged_pause(entry)
     return render_event(entry)
 

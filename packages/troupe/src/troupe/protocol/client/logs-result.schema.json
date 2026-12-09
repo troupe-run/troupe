@@ -30,6 +30,9 @@
           },
           {
             "$ref": "run.schema.json#/$defs/loggedResume"
+          },
+          {
+            "$ref": "run.schema.json#/$defs/loggedAnswer"
           }
         ]
       }

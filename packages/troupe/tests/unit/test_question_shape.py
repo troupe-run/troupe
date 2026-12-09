@@ -13,6 +13,7 @@ from hypothesis import strategies as st
 
 from protocol_schemas import ROOT, validator_for
 from troupe.core.questions import ASKED, RECORDED, ROLES, record, shape
+from troupe_plugin_sdk import questions as sdk_questions
 from troupe_plugin_sdk import values
 
 SYDNEY = zoneinfo.ZoneInfo("Australia/Sydney")
@@ -126,6 +127,25 @@ def test_no_refusal_repeats_the_value_it_refuses(question: dict[str, Any]) -> No
 def test_the_question_schemas_roles_are_the_roles_a_question_can_be_for() -> None:
     schema = json.loads((ROOT / "protocol/schemas/question.schema.json").read_text())
     assert tuple(schema["$defs"]["role"]["enum"]) == ROLES
+
+
+def test_the_sdks_constants_and_patterns_are_the_question_schemas() -> None:
+    """The checker is the SDK's, in the standard library (mid-step-ask design D2): each rule it
+    holds is the schema's own, word for word."""
+    defs = json.loads((ROOT / "protocol/schemas/question.schema.json").read_text())["$defs"]
+    assert defs["headline"]["maxLength"] == sdk_questions.HEADLINE_MAX
+    assert defs["headline"]["minLength"] == 1
+    assert defs["headline"]["pattern"] == sdk_questions.HEADLINE_PATTERN
+    for name in ("synopsis", "rationale"):
+        assert defs[name]["pattern"] == sdk_questions.NOT_BLANK_PATTERN
+    assert defs["textItem"]["properties"]["text"]["pattern"] == sdk_questions.NOT_BLANK_PATTERN
+    assert defs["urlItem"]["properties"]["url"]["pattern"] == sdk_questions.URL_PATTERN
+    assert defs["pathItem"]["properties"]["path"]["pattern"] == sdk_questions.PATH_PATTERN
+    assert tuple(defs["refKind"]["enum"]) == sdk_questions.REF_KINDS
+    assert tuple(defs["role"]["enum"]) == sdk_questions.ROLES
+    assert tuple(defs["asked"]["properties"]) == sdk_questions.FIELDS
+    kinds = [item["$ref"].rsplit("/", 1)[1] for item in defs["askedItem"]["oneOf"]]
+    assert [next(iter(defs[kind]["required"])) for kind in kinds] == list(sdk_questions.ITEM_KINDS)
 
 
 # The schema and the checker agree on everything the schema can say.

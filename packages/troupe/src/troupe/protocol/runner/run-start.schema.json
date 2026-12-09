@@ -101,7 +101,7 @@
           }
         },
         "zone": {
-          "description": "The recording machine's zone, an IANA name: what Output reads a value in when it gives no zone or offset, and what today means. Present exactly when outputs is.",
+          "description": "The recording machine's zone, an IANA name: what Output reads a value in when it gives no zone or offset, and what today means, as in a recommendation an agent's ask call gives. Present when outputs is, and when pausing offers ask. Absent: the run has neither.",
           "$ref": "../value.schema.json#/$defs/zone"
         },
         "pausing": {
@@ -116,9 +116,6 @@
       "dependentRequired": {
         "outputs": [
           "zone"
-        ],
-        "zone": [
-          "outputs"
         ]
       }
     }
@@ -223,16 +220,87 @@
           "minLength": 1
         },
         "inputs": {
-          "description": "What a call gives the tool, by input name: the declaration's midStep inputs, each a typed field. The runner offers them to its model, and checks each call against them.",
+          "description": "What a call gives the tool, by input name: the declaration's midStep inputs, each a typed field or a shaped one given with its schema in full. The runner offers them to its model, and checks each call against them.",
           "type": "object",
           "propertyNames": {
             "$ref": "../tool/declaration.schema.json#/$defs/fieldName"
           },
           "additionalProperties": {
-            "$ref": "../tool/declaration.schema.json#/$defs/typedField"
+            "$ref": "#/$defs/pausingInput"
           }
         }
       }
+    },
+    "pausingInput": {
+      "title": "Pausing input",
+      "description": "One mid-step input: typed, as its declaration's typed field gives it, with value; or shaped, a published shape's JSON such as ask's answer type, with the shape and its JSON Schema in full, every reference resolved, for the runner to give its model. Never both.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "description",
+        "required"
+      ],
+      "properties": {
+        "description": {
+          "description": "What the input holds, for the model.",
+          "type": "string",
+          "minLength": 1
+        },
+        "required": {
+          "description": "Whether a call must give it.",
+          "type": "boolean"
+        },
+        "value": {
+          "description": "A typed input's type. Absent: the input is shaped.",
+          "$ref": "../tool/declaration.schema.json#/$defs/typedField/properties/value"
+        },
+        "shape": {
+          "description": "A shaped input's shape. Absent: the input is typed.",
+          "$ref": "../tool/declaration.schema.json#/$defs/shape"
+        },
+        "schema": {
+          "description": "A shaped input's JSON Schema, with no $ref left: what the runner tells its model the input is. The runner checks a call with its own check for the tool, not by this schema. Absent: the input is typed.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "run-event.schema.json#/$defs/json"
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "shape"
+                ]
+              },
+              {
+                "required": [
+                  "schema"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "shape",
+            "schema"
+          ],
+          "not": {
+            "required": [
+              "value"
+            ]
+          }
+        }
+      ]
     },
     "resume": {
       "title": "Resume",

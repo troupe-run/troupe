@@ -449,6 +449,7 @@ CONTEXT = {
 }
 
 _RESULT: dict[str, Any] = {"runId": RUN, "seq": 3, "type": "result", "message": "paused on wait"}
+_HEADLINE = "https://troupe.run/protocol/question.schema.json#/$defs/headline"
 _PAUSE: dict[str, Any] = {"callId": "c7", "tool": "wait", "input": {"for": "15m"}}
 
 REFUSED: list[tuple[str, type[p.Message], dict[str, Any], str]] = [
@@ -656,15 +657,53 @@ REFUSED: list[tuple[str, type[p.Message], dict[str, Any], str]] = [
         "pause",
     ),
     (
-        "pause input that isn't as written",
-        p.ResultEvent,
-        {**_RESULT, "status": "paused", "pause": {**_PAUSE, "input": {"for": ["15m"]}}},
-        "input",
+        "shaped pausing input without its schema",
+        p.Pausing,
+        {
+            "tools": [
+                {
+                    "name": "ask",
+                    "description": "Ask.",
+                    "inputs": {
+                        "headline": {
+                            "description": "h",
+                            "required": True,
+                            "shape": _HEADLINE,
+                        }
+                    },
+                }
+            ],
+            "conversation": "/state/c.json",
+        },
+        "schema",
     ),
     (
-        "pause input that's a yes or no",
+        "pausing input both typed and shaped",
+        p.Pausing,
+        {
+            "tools": [
+                {
+                    "name": "ask",
+                    "description": "Ask.",
+                    "inputs": {
+                        "headline": {
+                            "description": "h",
+                            "required": True,
+                            "value": {"type": "text"},
+                            "shape": _HEADLINE,
+                            "schema": {"type": "string"},
+                        }
+                    },
+                }
+            ],
+            "conversation": "/state/c.json",
+        },
+        "value",
+    ),
+    (
+        "pause input with a name that isn't one",
         p.ResultEvent,
-        {**_RESULT, "status": "paused", "pause": {**_PAUSE, "input": {"for": True}}},
+        {**_RESULT, "status": "paused", "pause": {**_PAUSE, "input": {"For": "15m"}}},
         "input",
     ),
     ("pausing with no tools", p.Pausing, {"tools": [], "conversation": "/c"}, "tools"),

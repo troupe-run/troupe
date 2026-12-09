@@ -193,7 +193,7 @@ def discard_paused(state: FlowState, paused: RunView) -> Allowed:
     if holder is None or changes is None or changes.get("state") in FINAL:
         return Allowed(
             emits=(cancel, ended),
-            effects=(Effect("sweep", {"skip": ()}, "after"), *_scratch_removed(paused)),
+            effects=(Effect("sweep", {"skip": ()}, "after"), *scratch_removed(paused)),
             result={"run": paused.run_id, "runs": (paused.run_id,)},
         )
     work = _discard(state, holder, changes, ends=None)
@@ -202,7 +202,7 @@ def discard_paused(state: FlowState, paused: RunView) -> Allowed:
         # discarded with its worktree and the scratch directory it kept (runner-resume D12).
         return Allowed(
             emits=(cancel, *work.emits, ended),
-            effects=(*work.effects, *_scratch_removed(paused)),
+            effects=(*work.effects, *scratch_removed(paused)),
             result={"run": holder.run_id, "runs": (holder.run_id, *state.later)},
         )
     return Allowed(
@@ -212,7 +212,7 @@ def discard_paused(state: FlowState, paused: RunView) -> Allowed:
     )
 
 
-def _scratch_removed(paused: RunView) -> tuple[Effect, ...]:
+def scratch_removed(paused: RunView) -> tuple[Effect, ...]:
     """Removing the scratch directory an actor's run kept while it waited mid-step (D12)."""
     scratch = (paused.mid_step or {}).get("scratch")
     return (Effect("remove-scratch", {"scratch": scratch}, "after"),) if scratch else ()

@@ -83,12 +83,40 @@
     },
     "tools": {
       "title": "Tools",
-      "description": "The tools this actor's runs are offered to call mid-step, each a tool's name, listed once: calling one pauses the run until the tool's time, and troupe resume carries the same run on with the tool's result. In this release wait and wait-until can be listed. Absent: none. Only for a runner that can resume a run; perform refuses the actor otherwise. A flow's tool steps don't need it.",
+      "description": "The tools this actor's runs are offered to call mid-step, each a tool's name, listed once: calling one pauses the run until the tool's time, or until someone answers an ask's question, and troupe resume or troupe answer carries the same run on with the tool's result. In this release wait, wait-until and ask can be listed. Absent: none. Only for a runner that can resume a run; perform refuses the actor otherwise. A flow's tool steps don't need it.",
       "type": "array",
       "uniqueItems": true,
       "items": {
         "type": "string",
         "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      }
+    },
+    "questions": {
+      "title": "Questions",
+      "description": "How a question this actor's agent asks mid-step, with ask, is asked: these win over the theatre's questions settings, and a call's own to wins over this to. A flow's ask step doesn't read them. Absent: the theatre's settings, else troupe's built-in defaults.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "to": {
+          "title": "To",
+          "description": "The role the agent's question goes to when its call doesn't name one: in this troupe only director can be asked. Absent: the theatre's questions.to, else director.",
+          "$ref": "../question.schema.json#/$defs/role"
+        },
+        "timeout": {
+          "title": "Timeout",
+          "description": "How long the agent's question waits for an answer before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit whatever the theatre sets. Never from the call. Absent: the theatre's questions.timeout, else no limit.",
+          "type": "string",
+          "minLength": 1
+        },
+        "onTimeout": {
+          "title": "On timeout",
+          "description": "What troupe resume does once the agent's question's deadline has passed unanswered. recommendation: troupe takes the question's recommendation, which an agent's question always has, and carries the agent on with it; fail: the step fails, and the performance with it. Never from the call. Absent: the theatre's questions.onTimeout, else fail.",
+          "type": "string",
+          "enum": [
+            "recommendation",
+            "fail"
+          ]
+        }
       }
     },
     "runtime": {

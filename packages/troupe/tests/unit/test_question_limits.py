@@ -253,3 +253,90 @@ def test_overdue_compares_instants_not_the_wall_clock_in_one_zone() -> None:
     assert limit.to_data()["until"] == "2026-10-25T01:30:00+00:00"
     assert not limit.overdue(datetime(2026, 10, 25, 1, 45, fold=0, tzinfo=london))
     assert limit.overdue(datetime(2026, 10, 25, 1, 30, fold=1, tzinfo=london))
+
+
+# An agent's question: the actor's layer between the call and the theatre (mid-step-ask design D6)
+
+
+def test_the_actors_timeout_wins_over_the_theatres_and_the_theatres_on_timeout_fills_in() -> None:
+    assert resolve(Layer(), Layer("1h", "recommendation"), actor=Layer("2d")) == Settings(
+        172800, "actor", "recommendation", "theatre"
+    )
+
+
+def test_the_actors_on_timeout_wins_over_the_theatres() -> None:
+    assert resolve(Layer(), Layer("1h", "recommendation"), actor=Layer(None, "fail")) == Settings(
+        3600, "theatre", "fail", "actor"
+    )
+
+
+def test_an_actors_never_is_no_limit_whatever_the_theatre_sets() -> None:
+    assert resolve(Layer(), Layer("1h", "recommendation"), actor=Layer("never")) is None
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    st.one_of(_TIMEOUTS, st.just("never")),
+    _ON_TIMEOUTS,
+    _TIMEOUTS,
+    _ON_TIMEOUTS,
+)
+def test_an_agents_limit_resolves_as_a_steps_does_with_the_actor_in_the_steps_place(
+    actor_timeout: str | None,
+    actor_on: str | None,
+    theatre_timeout: str | None,
+    theatre_on: str | None,
+) -> None:
+    theatre = Layer(theatre_timeout, theatre_on)
+    as_actor = resolve(Layer(), theatre, actor=Layer(actor_timeout, actor_on))
+    as_step = resolve(Layer(actor_timeout, actor_on), theatre)
+    if as_step is None:
+        assert as_actor is None
+        return
+    renamed = {"step": "actor"}
+    assert as_actor == Settings(
+        as_step.timeout,
+        "actor" if as_step.timeout_source == "step" else as_step.timeout_source,
+        as_step.on_timeout,
+        renamed.get(as_step.on_timeout_source, as_step.on_timeout_source),  # type: ignore[arg-type]
+    )
+
+
+@pytest.mark.parametrize(
+    ("given_to", "asker", "theatre_to", "source"),
+    [
+        ("director", None, "director", "step"),
+        ("director", record.Asker("writer", "director"), "director", "call"),
+        (None, record.Asker("writer", "director"), "director", "actor"),
+        (None, record.Asker("writer"), "director", "theatre"),
+        (None, record.Asker("writer"), None, "default"),
+        (None, None, None, "default"),
+    ],
+    ids=["a step's", "a call's", "the actor's", "the theatre's", "an agent's default", "default"],
+)
+def test_the_role_and_its_source_come_from_the_nearest_layer(
+    given_to: str | None, asker: record.Asker | None, theatre_to: str | None, source: str
+) -> None:
+    question = {**RECOMMENDED, **({"to": given_to} if given_to else {})}
+    asked = record.asked(
+        question, theatre_to=theatre_to, performance=PERFORMANCE, recording=NOW, asker=asker
+    )
+    assert (asked.to, asked.to_source) == ("director", source)
+    data = asked.to_data()
+    assert validator_for(RECORDED).is_valid(data)
+    assert record.read(data) == asked
+
+
+def test_an_agents_limit_round_trips_with_the_actor_as_its_source() -> None:
+    limit = Limit.starting(Settings(3600, "actor", "recommendation", "actor"), ASKED_AT)
+    asked = record.asked(
+        RECOMMENDED,
+        theatre_to=None,
+        performance=PERFORMANCE,
+        recording=NOW,
+        limit=limit,
+        asker=record.Asker("writer"),
+    )
+    data = asked.to_data()
+    assert validator_for(RECORDED).is_valid(data)
+    assert record.read(data) == asked

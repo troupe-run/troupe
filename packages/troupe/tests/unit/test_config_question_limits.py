@@ -154,3 +154,53 @@ def test_a_step_that_fails_needs_no_recommendation() -> None:
 def test_a_malformed_timeout_is_refused_once_and_isnt_judged_for_a_recommendation() -> None:
     [found] = _found(_config(_ask(timeout="soon", onTimeout="recommendation")))
     assert "timeout isn't a duration" in found.rule
+
+
+# Requirement: An actor's question settings are checked when they're set (config; mid-step-ask D6)
+
+
+def _actor(questions: dict[str, Any]) -> dict[str, Any]:
+    from configtesting import TESTER
+
+    return {"actors": {"tester": {**TESTER, "tools": ["ask"], "questions": questions}}}
+
+
+def test_an_actors_question_settings_are_valid_never_included() -> None:
+    questions = {"to": "director", "timeout": "never", "onTimeout": "recommendation"}
+    assert _found(_actor(questions)) == []
+    assert _found(_actor({"timeout": "2d", "onTimeout": "fail"})) == []
+
+
+@pytest.mark.parametrize(
+    ("timeout", "problem"),
+    [("soon", "it isn't a duration"), ("0s", "it isn't longer than zero")],
+)
+def test_an_actors_timeout_that_isnt_a_duration_is_refused_naming_its_path_and_never(
+    timeout: str, problem: str
+) -> None:
+    [found] = _found(_actor({"timeout": timeout}))
+    assert found.path == ("actors", "tester", "questions", "timeout")
+    assert found.rule.startswith(problem)
+    assert "or never for no limit" in found.rule
+    assert "or unset it for the theatre's" in found.fix
+    for said in (found.rule, found.fix):
+        assert timeout not in said.replace(THEATRE_FORM, "")
+
+
+def test_an_actors_role_that_isnt_one_is_refused_naming_director_without_repeating_it() -> None:
+    [found] = _found(_actor({"to": "reviewers"}))
+    assert found.path == ("actors", "tester", "questions", "to")
+    assert "only director can be asked" in found.rule
+    assert "reviewers" not in found.rule + found.fix
+
+
+def test_an_actors_on_timeout_it_doesnt_take_is_refused_naming_both() -> None:
+    [found] = _found(_actor({"onTimeout": "ignore"}))
+    assert found.path == ("actors", "tester", "questions", "onTimeout")
+    assert "'recommendation', 'fail'" in found.rule
+    assert "ignore" not in found.rule
+
+
+def test_an_actors_question_settings_take_no_other_field() -> None:
+    [found] = _found(_actor({"grace": "1h"}))
+    assert found.path[:3] == ("actors", "tester", "questions")

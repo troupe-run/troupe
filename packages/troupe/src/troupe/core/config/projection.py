@@ -83,6 +83,7 @@ FIELD_ORDER = (
     "approvers",
     "onContextFull",
     "tools",
+    "questions",
     "runtime",
     "model",
 )

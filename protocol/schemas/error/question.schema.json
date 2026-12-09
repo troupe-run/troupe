@@ -97,6 +97,36 @@
           "required": [
             "details"
           ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "question.no-longer-fits"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "field",
+                "valid"
+              ],
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The part of the agent's question that no longer fits, such as recommendation.answer."
+                },
+                "valid": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What the answer's type takes as of when troupe recorded the question. The value is never repeated here."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
         }
       ]
     }

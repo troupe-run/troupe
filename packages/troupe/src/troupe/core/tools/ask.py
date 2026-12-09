@@ -48,9 +48,25 @@ def start(inputs: Mapping[str, object], context: cues.ToolContext) -> cues.Pause
             performance=context.performance,
             recording=recording,
             limit=limit,
+            asker=context.asker,
         )
     except record.NoLongerFits as stale:
         problem = stale.problem
+        details = {"field": problem.field, "valid": problem.valid}
+        if context.asker is not None:
+            # Fitted at the runner's check a moment before, across a day bound (mid-step-ask D5).
+            return cues.Failed(
+                Notice(
+                    NO_LONGER_FITS,
+                    problem=f"{context.asker.actor}'s question's {problem.field} "
+                    f"{problem.problem}, as of when troupe recorded it: it takes {problem.valid}. "
+                    "It fitted when its agent asked, a moment before, so the day changed between "
+                    "the two, and the step failed rather than record a question its own "
+                    "recommendation doesn't fit.",
+                    fix="Perform it again: its agent asks with today's bounds.",
+                    details=details,
+                )
+            )
         return cues.Failed(
             Notice(
                 NO_LONGER_FITS,
@@ -59,7 +75,7 @@ def start(inputs: Mapping[str, object], context: cues.ToolContext) -> cues.Pause
                 "the step failed.",
                 fix="Change the step's recommendation (or its answer type's bounds) so it fits, "
                 "then perform the flow again.",
-                details={"field": problem.field, "valid": problem.valid},
+                details=details,
             )
         )
     return cues.Pause(cues.AnswerCue(asked))

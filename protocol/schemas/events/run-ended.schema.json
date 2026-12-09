@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/events/run-ended.schema.json",
   "title": "Run.Ended",
-  "description": "The payload of a run's last event (topic troupe.core.runs.aggregate:Run.Ended): the outcome the run host derived, with what the audit of the run's changes found, and whether recording failed part-way. A tool's run ends with its output instead, or cancelled with none when its performance is discarded while it's paused.",
+  "description": "The payload of a run's last event (topic troupe.core.runs.aggregate:Run.Ended): the outcome the run host derived, with what the audit of the run's changes found, and whether recording failed part-way. A tool's run ends with its output instead, or cancelled with none when its performance is discarded while it's paused. An actor's run paused mid-step ends with an outcome of the same shape: cancelled when its performance is discarded, or failed when its question's time limit fails the step, then with its changes when it ran in a worktree.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -566,8 +566,7 @@
       },
       "then": {
         "properties": {
-          "recording": false,
-          "changes": false
+          "recording": false
         }
       },
       "else": {

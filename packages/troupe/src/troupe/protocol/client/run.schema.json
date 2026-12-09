@@ -1156,6 +1156,48 @@
         }
       }
     },
+    "loggedAnswer": {
+      "title": "Logged answer",
+      "description": "The answer to an actor's run's question, in its place among the run's events: after its pause, before the next part's events. It has no seq: seq numbers only the runner's events.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "runId",
+        "by",
+        "at",
+        "role",
+        "answer",
+        "reason",
+        "recommended"
+      ],
+      "properties": {
+        "kind": {
+          "const": "run-answered"
+        },
+        "runId": {
+          "$ref": "#/$defs/runId"
+        },
+        "by": {
+          "$ref": "#/$defs/pause/properties/answered/properties/by"
+        },
+        "at": {
+          "$ref": "#/$defs/pause/properties/answered/properties/at"
+        },
+        "role": {
+          "$ref": "#/$defs/pause/properties/answered/properties/role"
+        },
+        "answer": {
+          "$ref": "#/$defs/pause/properties/answered/properties/answer"
+        },
+        "reason": {
+          "$ref": "#/$defs/pause/properties/answered/properties/reason"
+        },
+        "recommended": {
+          "$ref": "#/$defs/pause/properties/answered/properties/recommended"
+        }
+      }
+    },
     "noticeUpdate": {
       "type": "object",
       "additionalProperties": false,

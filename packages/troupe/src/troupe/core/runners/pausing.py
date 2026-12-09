@@ -37,6 +37,11 @@ def make_state(root: Path | None = None) -> Path:
     return Path(tempfile.mkdtemp(prefix=defaults.RUN_STATE_PREFIX, dir=base))
 
 
+def offers_ask(pausing: Sequence[p.PausingTool]) -> bool:
+    """Whether ``ask`` is among the pausing tools a run is offered (mid-step-ask design D4)."""
+    return any(tool.name == p.ASK for tool in pausing)
+
+
 def start_fields(
     state: Path | None, pausing: Sequence[p.PausingTool], resume: Resumption | None
 ) -> tuple[p.Pausing | None, p.Resume | None]:

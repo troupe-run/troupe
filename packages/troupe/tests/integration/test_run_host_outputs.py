@@ -10,6 +10,7 @@ from typing import Any
 
 from run_host_shared import _code, _run
 from troupe.core.runners.outcome import Outcome
+from troupe.core.tools import pausing_tool
 
 TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "tests")
 FAKE = TESTS_ROOT / "fake_runner.py"
@@ -56,6 +57,14 @@ def test_an_actor_without_outputs_sends_neither(tmp_path: Path) -> None:
     assert "outputs" not in start
     assert "zone" not in start
     assert ran.outcome.outcome is Outcome.SUCCEEDED
+
+
+def test_an_actor_offered_wait_without_outputs_sends_no_zone(tmp_path: Path) -> None:
+    """mid-step-ask design, "What must stay the same", item 5: only ask adds a zone."""
+    ran = _run(tmp_path, {"steps": [{"event": INIT}, _ok()]}, pausing=(pausing_tool("wait"),))
+    start = _start(ran.sent)
+    assert "pausing" in start
+    assert "zone" not in start
 
 
 def test_a_runner_that_doesnt_take_step_tools_could_not_start_naming_it(tmp_path: Path) -> None:

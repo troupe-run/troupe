@@ -283,6 +283,11 @@ def log_text(log: Sequence[m.LogEntry]) -> str:
             lines.append(f"{data['at']} paused on {call['tool']} {call['callId']}: {data['cue']}")
         elif data.get("kind") == "run-resumed":
             lines.append(f"{data['at']} resumed by {data['by']}, early: {data['early']}")
+        elif data.get("kind") == "run-answered":
+            lines.append(
+                f"{data['at']} answered {data['answer']} by {data['by']}, as {data['role']}: "
+                f"{data['reason']}"
+            )
         else:
             notice = data.get("notice", {})
             lines.append(f"{data.get('at')} notice {notice.get('code')}: {notice.get('problem')}")

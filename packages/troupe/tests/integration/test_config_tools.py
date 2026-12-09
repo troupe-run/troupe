@@ -73,7 +73,7 @@ def test_both_tools_that_can_be_called_mid_step_can_be_listed(repo: Repo) -> Non
     ("value", "said"),
     [
         ('["run"]', "no tool named run; tools an agent can be offered are wait, wait-until"),
-        ('["ask"]', "ask can't be called mid-step yet; wait, wait-until can"),
+        ('["wait-for"]', "wait-for can't be called mid-step yet; wait, wait-until, ask can"),
         ('["wait", "wait"]', "wait is listed twice"),
     ],
     ids=["a tool troupe doesn't have", "not callable mid-step yet", "listed twice"],
@@ -97,7 +97,10 @@ def test_an_entry_that_isnt_a_tools_name_is_refused_without_repeating_it(
     code, _, err = cli("config", "set", f"actors.tester.tools={value}")
     assert code == 1
     assert "actors.tester.tools" in err
-    assert "an entry isn't a tool's name; tools an agent can be offered are wait, wait-until" in err
+    assert (
+        "an entry isn't a tool's name; tools an agent can be offered are wait, wait-until, ask"
+        in err
+    )
     assert "sk-123" not in err
     assert _get("actors.tester.tools") is None
 
@@ -129,15 +132,18 @@ def test_a_step_that_takes_the_actors_tools_away_is_set(repo: Repo) -> None:
 
 
 def test_an_actor_steps_tools_are_checked_as_an_actors_are(repo: Repo) -> None:
-    steps = [{"actor": "writer", "tools": ["wait", "ask", "wait"]}]
+    steps = [{"actor": "writer", "tools": ["wait", "wait-for", "wait"]}]
     code, _, err = cli("config", "set", f"flows.review.steps={json.dumps(steps)}")
     assert code == 1
     assert "flows.review.steps" in err
-    assert "step 1 (writer)'s tools: ask can't be called mid-step yet; wait, wait-until can" in err
+    assert (
+        "step 1 (writer)'s tools: wait-for can't be called mid-step yet; wait, wait-until, ask can"
+        in err
+    )
     assert (
         "(1 more)" in err
     )  # wait listed twice: config names the first problem and counts the rest
-    assert "Give step 1's tools only tools from wait, wait-until, each once." in err
+    assert "Give step 1's tools only tools from wait, wait-until, ask, each once." in err
     assert _get("flows.review") is None
 
 

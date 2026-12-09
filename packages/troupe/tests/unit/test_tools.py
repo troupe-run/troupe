@@ -186,9 +186,9 @@ def test_wait_until_mid_step_takes_only_until_a_datetime_with_an_offset_required
     assert mid["until"].value == (values.DateTime(offset="required"),)
 
 
-def test_ask_isnt_callable_mid_step_yet() -> None:
-    assert tools.declaration("ask").mid_step is None
-    assert tools.mid_step() == ("wait", "wait-until")
+def test_ask_is_callable_mid_step() -> None:
+    assert tools.declaration("ask").mid_step is not None
+    assert tools.mid_step() == ("wait", "wait-until", "ask")
 
 
 @pytest.mark.parametrize("name", ["wait", "wait-until"])
@@ -206,8 +206,13 @@ def test_a_pausing_tool_is_offered_with_its_mid_step_inputs_as_declared(name: st
 
 
 def test_a_tool_that_cant_be_called_mid_step_has_no_pausing_form() -> None:
-    with pytest.raises(ValueError, match="ask can't be called mid-step yet; wait, wait-until can"):
-        tools.pausing_tool("ask")
+    with pytest.raises(
+        ValueError, match="wait-for can't be called mid-step yet; wait, wait-until, ask can"
+    ):
+        tools.pausing_tool("wait-for")
+
+
+OFFERED = "tools an agent can be offered are wait, wait-until, ask"
 
 
 @pytest.mark.parametrize(
@@ -216,12 +221,12 @@ def test_a_tool_that_cant_be_called_mid_step_has_no_pausing_form() -> None:
         ([], []),
         (["wait", "wait-until"], []),
         (["wait", "wait", "wait"], ["wait is listed twice; list each tool once"]),
-        (["ask"], ["ask can't be called mid-step yet; wait, wait-until can"]),
-        (["run"], ["no tool named run; tools an agent can be offered are wait, wait-until"]),
+        (["ask", "wait"], []),
+        (["wait-for"], ["wait-for can't be called mid-step yet; wait, wait-until, ask can"]),
+        (["run"], ["no tool named run; " + OFFERED]),
         (
             ["Not A Name", 3],
-            ["an entry isn't a tool's name; tools an agent can be offered are wait, wait-until"]
-            * 2,
+            ["an entry isn't a tool's name; " + OFFERED] * 2,
         ),
         ("wait", []),  # not a list: the schema's to refuse
     ],
@@ -241,9 +246,9 @@ def test_the_schema_refuses_mid_step_on_a_tool_that_doesnt_pause() -> None:
 @pytest.mark.parametrize(
     ("name", "said"),
     [
-        ("run", "no tool named run; tools an agent can be offered are wait, wait-until"),
-        ("ask", "ask can't be called mid-step yet; wait, wait-until can"),
-        ("wait-for", "wait-for can't be called mid-step yet; wait, wait-until can"),
+        ("run", "no tool named run; tools an agent can be offered are wait, wait-until, ask"),
+        ("ask", None),
+        ("wait-for", "wait-for can't be called mid-step yet; wait, wait-until, ask can"),
         ("wait", None),
         ("wait-until", None),
     ],
