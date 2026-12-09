@@ -126,3 +126,26 @@ def test_a_recommendation_outside_a_today_bound_is_left_to_troupes_record() -> N
         "recommendation": {"answer": "2000-01-01", "rationale": "long ago"},
     }
     assert _problem(question) is None
+
+
+# The SDK's PauseCall takes any JSON input now that ask's are shaped, so the host's re-check is
+# what refuses a wait paused on input it doesn't take (review of #740).
+
+
+@pytest.mark.parametrize(
+    "given",
+    [["15m"], True, {"minutes": 15}, None],
+    ids=["a list", "a yes or no", "an object", "null"],
+)
+def test_the_host_refuses_a_wait_paused_on_input_that_isnt_text_or_a_number(given: object) -> None:
+    pause = p.PauseCall(call_id="w1", tool="wait", input={"for": given})
+    problem = pause_problem(pause, [tools.pausing_tool("wait")], {"w1": "wait"})
+    assert problem == (
+        "a paused result's input for wait isn't one it takes: wait's for isn't written as a "
+        "string or a number"
+    )
+
+
+def test_the_host_takes_a_wait_paused_on_text() -> None:
+    pause = p.PauseCall(call_id="w1", tool="wait", input={"for": "15m"})
+    assert pause_problem(pause, [tools.pausing_tool("wait")], {"w1": "wait"}) is None
