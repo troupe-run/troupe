@@ -5,6 +5,7 @@ fixture's. When what perform records changes, this fails, rather than the unit t
 passing against a shape troupe no longer records."""
 
 import dataclasses
+import difflib
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -60,10 +61,19 @@ def test_a_real_mid_step_pause_records_what_the_unit_tests_fixture_holds(
     held = json.loads(MID_STEP_FIXTURE.read_text(encoding="utf-8"))
     if recorded != held:
         now = tmp_path / MID_STEP_FIXTURE.name
-        now.write_text(json.dumps(recorded, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+        text = json.dumps(recorded, sort_keys=True, indent=2) + "\n"
+        now.write_text(text, encoding="utf-8")
+        diff = "".join(
+            difflib.unified_diff(
+                MID_STEP_FIXTURE.read_text(encoding="utf-8").splitlines(keepends=True),
+                text.splitlines(keepends=True),
+                "fixture",
+                "recorded now",
+            )
+        )
         pytest.fail(
             f"perform records an actor's mid-step pause differently from {MID_STEP_FIXTURE}. "
             f"What it records now is in {now}: if the change is meant, copy it over the fixture "
             "and check resume's unit tests (test_resume_mid_step_unit.py) still say what they "
-            "check."
+            f"check.\n{diff}"
         )

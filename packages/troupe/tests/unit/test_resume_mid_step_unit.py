@@ -8,12 +8,22 @@ resume hands it to is replaced by one that records what it's given.
 Carrying it on for real, the runner re-entered, is in integration/test_flows_mid_step_resume.py."""
 
 import asyncio
+import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from resumetesting import DIRECTION, WORKED_AT, MidStep, Theatre, files_theatre
+from resumetesting import (
+    DIRECTION,
+    MID_STEP_FIXTURE,
+    WORKED_AT,
+    MidStep,
+    Theatre,
+    files_theatre,
+    normalised,
+    substituted,
+)
 from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
 from troupe.core.runs import resume as resuming
@@ -208,3 +218,29 @@ def test_a_drive_that_fails_after_a_mid_step_resume_with_no_work_held_is_raised_
     # settle and no hint is added (perform's stopped_says).
     assert (refused.problem, refused.fix) == ("Another command drives it.", "Wait for it.")
     assert theatre.topics(paused.run)[-1] == "Run.Resumed"
+
+
+def test_normalising_a_record_with_a_windows_scratch_path_gives_back_the_fixture() -> None:
+    held = json.loads(MID_STEP_FIXTURE.read_text(encoding="utf-8"))
+    recorded = substituted(
+        held,
+        {
+            "<run>": "0f6b1c3e-5a2d-4e8f-9b7a-1c2d3e4f5a6b",
+            "<base>": WORKED_AT,
+            "<baseline>": "b0a5" + "1" * 36,
+            "<conversation>": "sha256:" + "c" * 64,
+            "<config>": "c0f1" + "2" * 36,
+            "<direction>": DIRECTION,
+            "<until>": "2026-12-11T20:10:00+11:00",
+            "<scratch>": r"C:\Users\runneradmin\AppData\Local\Temp\troupe-scratch-x1",
+        },
+    )
+    assert "\\" in recorded["paused"]["scratch"]
+    events = [
+        ("Run.Started", recorded["started"]),
+        ("Run.WorktreeMade", recorded["worktreeMade"]),
+        *(("Run.Reported", reported) for reported in recorded["reported"]),
+        ("Run.Paused", recorded["paused"]),
+    ]
+
+    assert normalised(events) == held
