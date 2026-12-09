@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from claude_code_runner_shared import record_fixture  # noqa: F401
+from claude_code_runner_shared import end_sessions, record_fixture  # noqa: F401
 from claude_harness import (
     FIXTURES,
     TIMEOUT,
@@ -75,18 +75,7 @@ def sessions() -> Iterator[list[Session]]:
     after that fails the test (reap-fake-claude design D2)."""
     started: list[Session] = []
     yield started
-    for session in started:  # every one first, so a check that raises can't leave one running
-        session.kill()
-    left = []
-    for session in started:
-        if (pid := session.stand_in_left_running()) is not None:
-            left.append(f"stand-in claude {pid} (workspace {session.workspace})")
-    if left:
-        pytest.fail(
-            "A stand-in claude was still running after its runner was killed. End the runner as "
-            "troupe does (kill its process group): " + "; ".join(left),
-            pytrace=False,
-        )
+    end_sessions(started)
 
 
 def _session(sessions: list[Session], workspace: Path, env: dict[str, str]) -> Session:
