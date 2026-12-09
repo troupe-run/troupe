@@ -38,7 +38,7 @@ recommendation, and carry on with the answer in its own reasoning.
   `director`. The limit is `actors.<name>.questions.timeout` and `questions.onTimeout`, else the theatre's, else none
   and `fail`. The recorded question names each setting's source, which gains `call` and `actor`.
 - **After a deadline**, `troupe resume` takes the recommendation (troupe's answer, then the agent carries on) or, with
-  `onTimeout: fail`, fails the step as a flow's ask does (pending the owner's confirmation; design D9).
+  `onTimeout: fail`, fails the step as a flow's ask does (owner, 2026-12-10; design D9).
 - **Docs:** the escalation page (an agent asking mid-step) and the actor schema (`tools: [ask]`, `questions`).
 
 ## Capabilities

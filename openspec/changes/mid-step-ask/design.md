@@ -214,16 +214,17 @@ reason `no answer by <until>; took the recommendation`) and re-enters with that 
 The run's next part is recorded under the person who resumed, as the question-timeouts design has the run's end. The
 recommendation is checked again with the resuming machine's clock first; one that no longer fits fails the step (D9).
 
-### D9. After the deadline: `onTimeout: fail` (owner's question, 2026-12-10)
+### D9. After the deadline: `onTimeout: fail` fails the step
 
-Recommended, and built unless the owner chooses otherwise: **fail the step**, as for a flow's ask. Resume records the
-`question.timed-out` notice (troupe), the agent's run's runner end `failed` (the person's lineage, no outcome fields
+Owner decision, 2026-12-10 (through the coordinator; option A of two): **fail the step**, as for a flow's ask.
+Resume records the `question.timed-out` notice (troupe), the agent's run's runner end `failed` (the person's lineage, no outcome fields
 beyond the outcome, as discard's `cancelled` is), and the performance's end `failed`. The scratch directory is removed
 as discard removes it, and the work waits for accept or discard. The aggregate's `end()` allows a `failed` end of an
 actor's run paused on an answer cue only after that notice, as `end_tool` does for a tool's (question-timeouts D8).
 
-The other option put to the owner: carry the agent on with an error result (`isError: true`, "no answer by
-<deadline>"). It's not built unless chosen; the re-entry path already carries `isError`.
+- *Alternative (option B, not chosen):* carry the agent on with an error result (`isError: true`, "no answer by
+  <deadline>"), letting it decide. Rejected: `fail` would then fail nothing, and status and the docs would need a third
+  meaning for it.
 
 ### D10. Showing it: perform, status, `troupe question`, logs
 
@@ -281,5 +282,4 @@ as before.
 
 ## Open Questions
 
-- D9, `onTimeout: fail` for an agent's question: asked through the coordinator on 2026-12-10, recommending option A
-  (fail the step).
+None. D9 was settled by the owner on 2026-12-10 (option A).
