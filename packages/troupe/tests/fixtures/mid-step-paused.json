@@ -1,0 +1,144 @@
+{
+  "paused": {
+    "call": {
+      "callId": "c7",
+      "input": {
+        "for": {
+          "type": "duration",
+          "value": 600
+        }
+      },
+      "tool": "wait"
+    },
+    "conversation": "<conversation>",
+    "cue": {
+      "kind": "time",
+      "until": "<until>"
+    },
+    "part": {
+      "activeMs": 0,
+      "audit": {
+        "outside": []
+      },
+      "ending": "exited",
+      "exitCode": 0,
+      "limits": {
+        "cancel_grace": 2.0,
+        "event_max_bytes": 65536,
+        "fail_fast_on_auth_retry": true,
+        "max_message_bytes": 67108864,
+        "run_timeout": 20.0,
+        "silence_announce": 10.0,
+        "start_timeout": 10.0,
+        "stderr_max_bytes": 1048576,
+        "transcript_max_bytes": 1073741824
+      },
+      "result": {
+        "message": "paused on wait",
+        "pause": {
+          "callId": "c7",
+          "input": {
+            "for": "10m"
+          },
+          "tool": "wait"
+        },
+        "runId": "<run>",
+        "seq": 2,
+        "status": "paused",
+        "type": "result"
+      },
+      "stderr": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "transcript": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "transcriptFormat": "native"
+    },
+    "scratch": "<scratch>",
+    "workspace": {
+      "baseline": "<baseline>"
+    }
+  },
+  "reported": [
+    {
+      "event": {
+        "effects": "checked",
+        "runId": "<run>",
+        "runner": {
+          "name": "scripted",
+          "version": "0.1.0"
+        },
+        "seq": 0,
+        "tools": [],
+        "type": "init"
+      },
+      "seq": 0
+    },
+    {
+      "event": {
+        "callId": "c7",
+        "inputSummary": "{\"for\":\"10m\"}",
+        "runId": "<run>",
+        "seq": 1,
+        "tool": "wait",
+        "type": "tool_call"
+      },
+      "seq": 1
+    },
+    {
+      "event": {
+        "message": "paused on wait",
+        "pause": {
+          "callId": "c7",
+          "input": {
+            "for": "10m"
+          },
+          "tool": "wait"
+        },
+        "runId": "<run>",
+        "seq": 2,
+        "status": "paused",
+        "type": "result"
+      },
+      "seq": 2
+    }
+  ],
+  "started": {
+    "actor": "writer",
+    "approvers": {
+      "source": "default",
+      "value": [
+        "troupe",
+        "director"
+      ]
+    },
+    "config": [
+      "<config>"
+    ],
+    "direction": "<direction>",
+    "effect_check": {
+      "kind": "none"
+    },
+    "on_context_full": {
+      "source": "default",
+      "value": "fail"
+    },
+    "run_id": "<run>",
+    "runner_requested": "scripted",
+    "stage": {
+      "allowedBy": {
+        "setting": "allow_unenforced_local_stage",
+        "source": "env"
+      },
+      "effects": "unenforced",
+      "name": "local"
+    },
+    "step": 2,
+    "workspace": {
+      "base": "<base>",
+      "dirty": false,
+      "kind": "worktree",
+      "path": ".troupe/local/worktrees/<run>"
+    }
+  },
+  "worktreeMade": {
+    "clones": []
+  }
+}
