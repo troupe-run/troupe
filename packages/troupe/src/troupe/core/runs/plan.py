@@ -120,6 +120,27 @@ class PerformanceStart:
 
 
 @dataclass(frozen=True)
+class Asking:
+    """What an agent's ``ask`` mid-step reads from config as at the performance's start: the
+    actor's ``questions.to``, the theatre's, and the actor's and the theatre's time-limit settings
+    (mid-step-ask design D6)."""
+
+    to: str | None = None
+    theatre_to: str | None = None
+    limits: Layers = field(default_factory=Layers)
+
+    @staticmethod
+    def of(config: Mapping[str, Any], actor: Mapping[str, Any]) -> Asking:
+        own = actor.get("questions")
+        to = own.get("to") if isinstance(own, Mapping) else None
+        return Asking(
+            to if isinstance(to, str) else None,
+            _theatre_to(config),
+            Layers(actor=Layer.of(own), theatre=Layer.of(_theatre_questions(config))),
+        )
+
+
+@dataclass(frozen=True)
 class _What:
     """What a perform runs, as config defines the actor (config-model design D14)."""
 
@@ -142,6 +163,8 @@ class _What:
     tools: tuple[str, ...] = ()
     """The pausing tools its runs are offered mid-step: the actor's ``tools``, or its flow step's
     when the step lists them (runner-resume design D3). Empty: none."""
+    asking: Asking = field(default_factory=Asking)
+    """What an ``ask`` its agent calls mid-step reads from config (mid-step-ask design D6)."""
 
     def resolved_approvers(self) -> gates.Approvers | None:
         """The approvers its runs' gate tries: None for a run in the theatre, which has none."""
@@ -221,6 +244,7 @@ def _from_config(merged: Merged, name: str, *, performed: bool = False) -> _What
         # Checked when config was set or read, so reading them again can't be refused.
         outputs=read_outputs(actor.get("outputs") or {}, field=shown(("actors", name, "outputs"))),
         tools=tuple(actor.get("tools") or ()),
+        asking=Asking.of(merged.config, actor),
     )
 
 

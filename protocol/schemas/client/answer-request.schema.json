@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/client/answer-request.schema.json",
   "title": "answer: request",
-  "description": "Answer the question a performance asks: check the answer against the question's type with the answering machine's clock and zone, record it with the ask step's end, and run the remaining steps with config as it was at the performance's start, sending perform's updates. Exactly one of value, choices, other and recommended is given, always with a reason.",
+  "description": "Answer the question a performance asks: check the answer against the question's type with the answering machine's clock and zone, record it (with a flow's ask step's end, or before carrying on the agent's run that asked it mid-step, which gets the answer as its call's result), and run the remaining steps with config as it was at the performance's start, sending perform's updates. Exactly one of value, choices, other and recommended is given, always with a reason.",
   "type": "object",
   "additionalProperties": false,
   "required": [

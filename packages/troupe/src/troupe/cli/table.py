@@ -229,7 +229,8 @@ def _run_question(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO)
 
 QUESTION_HELP = (
     "Show the question a performance asks, whole: what it's about, what an answer is, the "
-    "recommendation, who it's for and how to answer it."
+    "recommendation, who it's for, who asked (a flow's ask step, or an agent mid-step) and how "
+    "to answer it."
 )
 
 
@@ -269,8 +270,9 @@ def _run_answer(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
 
 
 ANSWER_HELP = (
-    "Answer the question a performance asks, with a reason, and carry it on: its remaining steps "
-    "run, and the next is told the answer."
+    "Answer the question a performance asks, with a reason, and carry it on: a flow's ask step "
+    "ends and the next step is told the answer, or the agent that asked mid-step carries on with "
+    "it; then its remaining steps run."
 )
 
 

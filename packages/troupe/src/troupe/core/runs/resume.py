@@ -13,6 +13,7 @@ that order, shared with ``troupe answer`` (questions D11).
 
 import asyncio
 import contextlib
+import dataclasses
 import functools
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -59,7 +60,7 @@ from troupe.core.runs.perform import (
 from troupe.core.runs.plan import Performed
 from troupe.core.runs.projections import RunView
 from troupe.core.runs.queries import claim_performance, landing_summary, summarise_performance
-from troupe.core.runs.reentry import cannot_carry_on, reenter_step
+from troupe.core.runs.reentry import cannot_carry_on, captured, reenter_step
 from troupe.core.runs.rehearsals import rehearsed
 from troupe.core.tools.context import machine_recording
 
@@ -166,19 +167,27 @@ async def carry_on_paused(
         return CarriedOn(paused.run_id, True, carried)
     theatre = session.theatre
     pinned = Ref("run", state.performance, paused.run_id)
-    with stopped_says(prepared, state.performance), contextlib.ExitStack() as held:
-        _claim(
-            held,
+    command = given.command(pinned, who)
+    if decided.result.get("failed") and paused.tool is None and isinstance(command, flow.Resume):
+        # Its limit fails an agent's step: its work is captured for its end, so it waits for
+        # accept or discard, as a flow's ask's does (mid-step-ask design D9).
+        artifacts = backends.artifact_store(session)
+        changes = await asyncio.to_thread(
+            captured,
             store,
             theatre,
-            state.performance,
-            lambda fresh: flow.decide(fresh, given.command(pinned, who)),
+            artifacts,
+            paused,
+            lambda notice: _send_notice(prepared, notice.to_data()),
         )
+        command = dataclasses.replace(command, changes=changes)
+    with stopped_says(prepared, state.performance), contextlib.ExitStack() as held:
+        _claim(held, store, theatre, state.performance, lambda fresh: flow.decide(fresh, command))
         # Decided again, holding the claim: a discard, or another resume or answer, may have
         # come first.
         fresh, local = await asyncio.to_thread(read_state, store, theatre, state.performance)
         run_checks(checks_for(pinned, given.check), fresh, local, held=True)
-        again = refuse_unless_allowed(flow.decide(fresh, given.command(pinned, who)))
+        again = refuse_unless_allowed(flow.decide(fresh, command))
         if session.cancel.requested:
             # Ctrl-C before the batch is recorded: nothing is, and the performance still waits.
             return CarriedOn(

@@ -171,6 +171,45 @@ def _recommendation_problems(
     ]
 
 
+def question_settings_problems(
+    path: tuple[str, ...], questions: Mapping[str, Any], *, never: bool
+) -> tuple[list[Problem], dict[str, Any]]:
+    """A ``questions`` group's ``to`` and ``timeout`` problems, named by their paths and what's
+    valid, never repeated, and the group without them, for the schema to check the rest: the
+    theatre's, or an actor's, whose ``timeout`` may be ``never`` (``never``; mid-step-ask design
+    D6)."""
+    from troupe.core.questions import ROLES, limits
+
+    found: list[Problem] = []
+    rest = dict(questions)
+    if "to" in rest and rest["to"] not in ROLES:
+        here = (*path, "to")
+        found.append(
+            Problem(
+                here,
+                f"it isn't a role a question can be for: only {', '.join(ROLES)} can be asked in "
+                "this troupe",
+                f"Set {shown(here)}={ROLES[0]}, or unset it.",
+            )
+        )
+        del rest["to"]
+    if isinstance(rest.get("timeout"), str):
+        try:
+            limits.seconds(rest["timeout"], never=never)
+        except limits.Malformed as malformed:
+            here = (*path, "timeout")
+            found.append(
+                Problem(
+                    here,
+                    f"it {malformed.problem}: it takes {malformed.valid}",
+                    f"Set {shown(here)} to {malformed.valid}, or unset it"
+                    + (" for the theatre's." if never else " for no limit."),
+                )
+            )
+            del rest["timeout"]
+    return found, rest
+
+
 def theatre_problems(theatre: Mapping[str, Any], typed: Typed = None) -> list[Problem]:
     """Every way the theatre's settings break its schema (spec: config, "The theatre holds
     theatre-wide settings"). A role a question can't be for is named by its path and what's valid,
@@ -183,41 +222,11 @@ def theatre_problems(theatre: Mapping[str, Any], typed: Typed = None) -> list[Pr
                 Problem((*base, key), f"{key} is written by troupe, never set", "Unset it.")
             )
     fields = {k: v for k, v in theatre.items() if k not in WRITTEN_BY_TROUPE}
-    questions = fields.get("questions")
-    if isinstance(questions, Mapping) and "to" in questions:
-        from troupe.core.questions import ROLES
-
-        if questions["to"] not in ROLES:
-            path = (*base, "questions", "to")
-            roles = ", ".join(ROLES)
-            found.append(
-                Problem(
-                    path,
-                    f"it isn't a role a question can be for: only {roles} can be asked in this "
-                    "troupe",
-                    f"Set {shown(path)}={ROLES[0]}, or unset it.",
-                )
-            )
-            fields = {**fields, "questions": {k: v for k, v in questions.items() if k != "to"}}
-    questions = fields.get("questions")
-    if isinstance(questions, Mapping) and isinstance(questions.get("timeout"), str):
-        from troupe.core.questions import limits
-
-        try:
-            limits.seconds(questions["timeout"], never=False)
-        except limits.Malformed as malformed:
-            path = (*base, "questions", "timeout")
-            found.append(
-                Problem(
-                    path,
-                    f"it {malformed.problem}: it takes {malformed.valid}",
-                    f"Set {shown(path)} to {malformed.valid}, or unset it for no limit.",
-                )
-            )
-            fields = {
-                **fields,
-                "questions": {k: v for k, v in questions.items() if k != "timeout"},
-            }
+    if isinstance(fields.get("questions"), Mapping):
+        said, fields["questions"] = question_settings_problems(
+            (*base, "questions"), fields["questions"], never=False
+        )
+        found += said
     found += _schema_problems(
         base, fields, schemas.validator(THEATRE_SCHEMA), against="theatre", typed=typed
     )

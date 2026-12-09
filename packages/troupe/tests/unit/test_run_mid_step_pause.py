@@ -183,7 +183,7 @@ def test_an_actor_runs_pause_payload_is_valid() -> None:
         pytest.param({"conversation": None}, id="a call with no conversation"),
         pytest.param({"call": None}, id="a part and a conversation with no call"),
         pytest.param(
-            {"cue": {"kind": "answer", "question": {}}}, id="an actor paused on an answer"
+            {"cue": {"kind": "answer", "question": {}}}, id="an answer cue with no question"
         ),
         pytest.param({"workspace": {"ownBaseline": "d" * 40}}, id="a workspace with no baseline"),
     ],
@@ -192,3 +192,135 @@ def test_an_actor_runs_pause_payload_missing_or_mismatched_is_refused(
     changes: dict[str, Any],
 ) -> None:
     assert not PAUSED.is_valid(_payload(**changes))
+
+
+# An agent's question (mid-step-ask design D5, D7, D9)
+
+QUESTION = {
+    "headline": "Keep the v1 flag or drop it?",
+    "synopsis": "Nothing reads --v1 any more.",
+    "answer": {"type": "yes-no"},
+    "recommendation": {"answer": {"type": "yes-no", "value": "yes"}, "rationale": "unused"},
+    "to": "director",
+    "toSource": "default",
+}
+ASKED = {"kind": "answer", "question": QUESTION}
+YES = {"type": "yes-no", "value": "yes"}
+TIMED_OUT = {"code": "question.timed-out", "problem": "No answer.", "fix": "Accept or discard."}
+
+
+def _asked(call_id: str = "q1") -> dict[str, Any]:
+    paused = mid_step(call_id)
+    paused["call"] = {
+        "callId": call_id,
+        "tool": "ask",
+        "input": {
+            "headline": {
+                "shape": "https://troupe.run/protocol/question.schema.json#/$defs/headline",
+                "data": "Keep the v1 flag or drop it?",
+            }
+        },
+    }
+    return paused
+
+
+def test_an_actor_runs_pause_on_an_agents_question_is_valid() -> None:
+    assert list(PAUSED.iter_errors(_payload(cue=ASKED, **_asked()))) == []
+
+
+def test_an_answer_carries_an_agents_run_on_to_more_events_another_pause_and_its_end() -> None:
+    run = new_run()
+    reported(run, 0)
+    run.pause(ASKED, _asked())
+    run.answer(YES, "director", recommended=False)
+    reported(run, 1)
+    run.pause(CUE, mid_step(seq=1))
+    run.resume(early=False)
+    run.end(outcome("succeeded"), None)
+    assert names(run)[-6:] == [
+        "Run.Paused",
+        "Run.Answered",
+        "Run.Reported",
+        "Run.Paused",
+        "Run.Resumed",
+        "Run.Ended",
+    ]
+
+
+def test_an_agents_second_question_is_answered_on_its_own() -> None:
+    run = new_run()
+    run.pause(ASKED, _asked())
+    run.answer(YES, "director", recommended=False)
+    run.pause(ASKED, _asked("q2"))
+    run.answer(YES, "director", recommended=True)
+    run.end(outcome("succeeded"), None)
+    assert names(run).count("Run.Answered") == 2
+
+
+def test_a_timed_out_agents_question_ends_its_run_failed_after_the_notice() -> None:
+    run = new_run()
+    run.pause(ASKED, _asked())
+    run.notice(TIMED_OUT)
+    run.end({"outcome": "failed"}, None)
+    assert names(run)[-3:] == ["Run.Paused", "Run.Noticed", "Run.Ended"]
+
+
+def _answer_to_a_wait(run: Run) -> Callable[[], object]:
+    run.pause(CUE, mid_step())
+    return lambda: run.answer(YES, "director", recommended=False)
+
+
+def _resume_of_a_question(run: Run) -> Callable[[], object]:
+    run.pause(ASKED, _asked())
+    return lambda: run.resume(early=False)
+
+
+def _end_before_the_answer(run: Run) -> Callable[[], object]:
+    run.pause(ASKED, _asked())
+    return lambda: run.end(outcome("succeeded"), None)
+
+
+def _failed_end_with_no_notice(run: Run) -> Callable[[], object]:
+    run.pause(ASKED, _asked())
+    return lambda: run.end({"outcome": "failed"}, None)
+
+
+def _second_answer(run: Run) -> Callable[[], object]:
+    run.pause(ASKED, _asked())
+    run.answer(YES, "director", recommended=False)
+    return lambda: run.answer(YES, "director", recommended=False)
+
+
+def _answer_after_the_end(run: Run) -> Callable[[], object]:
+    run.pause(ASKED, _asked())
+    run.answer(YES, "director", recommended=False)
+    run.end(outcome("succeeded"), None)
+    return lambda: run.answer(YES, "director", recommended=False)
+
+
+def _answer_after_it_timed_out(run: Run) -> Callable[[], object]:
+    run.pause(ASKED, _asked())
+    run.notice(TIMED_OUT)
+    return lambda: run.answer(YES, "director", recommended=False)
+
+
+@pytest.mark.parametrize(
+    "attempt",
+    [
+        pytest.param(_answer_to_a_wait, id="an answer to a wait"),
+        pytest.param(_resume_of_a_question, id="a resume of a question"),
+        pytest.param(_end_before_the_answer, id="an end before the answer"),
+        pytest.param(_failed_end_with_no_notice, id="a failed end with no timed-out notice"),
+        pytest.param(_second_answer, id="a second answer"),
+        pytest.param(_answer_after_the_end, id="an answer after the end"),
+        pytest.param(_answer_after_it_timed_out, id="an answer after it timed out"),
+    ],
+)
+def test_an_agents_question_out_of_order_is_refused_and_nothing_is_recorded(
+    attempt: Callable[[Run], Callable[[], object]],
+) -> None:
+    run = new_run()
+    action = attempt(run)
+    run.collect_events()
+    assert refused(action) == "run.out-of-sequence"
+    assert names(run) == []

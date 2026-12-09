@@ -210,20 +210,45 @@ OnContextFull = Literal["fail", "compact"]
 carry on, reporting each compaction with a ``context`` event (compaction-opt-in design D3)."""
 
 
+ASK = "ask"
+"""The pausing tool that asks a role a question, whose recommendation is read in run start's
+``zone``."""
+
+
 @dataclass(frozen=True)
 class PausingInput(Message):
-    """One input of a pausing tool, as its declaration's ``midStep`` gives it: a typed field."""
+    """One input of a pausing tool, as its declaration's ``midStep`` gives it: a typed field
+    (``value``), or a shaped one (``shape``, with its JSON Schema in full as ``schema``), never
+    both (mid-step-ask design D3)."""
 
     description: str = json_field("description", min_length=1)
     required: bool = json_field("required")
-    value: object = json_field("value")
-    """Its type: one declaration, or a list of two or more (``value_lists.read_one_of``)."""
+    value: object = json_field("value", default=None)
+    """Its type, for a typed input: one declaration, or a list of two or more
+    (``value_lists.read_one_of``). None for a shaped input."""
+    shape: str | None = json_field("shape", default=None, min_length=1)
+    """The ``$id`` of the shape a shaped input's JSON is. None for a typed input."""
+    schema: dict[str, object] | None = json_field("schema", default=None)
+    """The shape's JSON Schema, every reference resolved: what a model is told the input is."""
 
     def _check(self, where: str) -> None:
-        self.declared(where)
+        if self.shape is None and self.schema is None:
+            if self.value is None:
+                raise fail(where, "an input is typed, with value, or shaped, with shape and schema")
+            self.declared(where)
+            return
+        if self.value is not None or self.shape is None or self.schema is None:
+            raise fail(where, "a shaped input has shape and schema, and no value")
+
+    @property
+    def shaped(self) -> bool:
+        """Whether the input is shaped: JSON of a published shape, not a typed value."""
+        return self.shape is not None
 
     def declared(self, where: str = "PausingInput") -> tuple[Declaration, ...]:
         """The input's type, read: one declaration, or the several its value may be one of."""
+        if self.value is None:
+            raise fail(where, "a shaped input has no type to read")
         try:
             return read_one_of(self.value, field="value")
         except DeclarationRefused as refused:
@@ -305,16 +330,22 @@ class RunStartParams(Message):
     ``troupe_plugin_sdk.outputs.read_outputs``). Only to a runner that accepted step-tools, for an
     actor that declares outputs; None otherwise."""
     zone: str | None = json_field("zone", default=None, min_length=1)
-    """The recording machine's zone, an IANA name, which Output reads a value in: present exactly
-    when ``outputs`` is."""
+    """The recording machine's zone, an IANA name, which Output reads a value in, and an ``ask``
+    call's recommendation is read in: present when ``outputs`` is, and when ``pausing`` offers
+    ``ask`` (mid-step-ask design D4)."""
     pausing: Pausing | None = json_field("pausing", default=None)
     """The pausing tools the actor is offered. None: the run offers none, and never pauses."""
     resume: Resume | None = json_field("resume", default=None)
     """Present when troupe carries a paused run on. None: the run starts from its direction."""
 
     def _check(self, where: str) -> None:
-        if (self.outputs is None) != (self.zone is None):
-            raise fail(where, "outputs and zone come together: one without the other")
+        if self.outputs is not None and self.zone is None:
+            raise fail(where, "outputs come with zone: outputs without one")
+        asks = self.pausing is not None and ASK in [tool.name for tool in self.pausing.tools]
+        if asks and self.zone is None:
+            raise fail(where, "ask is offered with zone, which its recommendation is read in")
+        if self.zone is not None and self.outputs is None and not asks:
+            raise fail(where, "zone comes with outputs, or with ask offered: zone without either")
         if self.outputs is not None and not self.outputs:
             raise fail(where, "outputs, when present, names at least one output")
 
@@ -501,19 +532,17 @@ class ServedModelEvent(RunEvent):
 @dataclass(frozen=True)
 class PauseCall(Message):
     """The pausing call a ``paused`` result stopped on: its id, as its ``tool_call`` named it, the
-    tool, and its inputs as written, each a string or a number, already checked against the tool's
-    inputs."""
+    tool, and its inputs as written, already checked against the tool's inputs: a string or a
+    number for a typed input, the JSON the model gave for a shaped one."""
 
     call_id: str = json_field("callId", min_length=1)
     tool: str = json_field("tool", pattern=NAME_PATTERN)
     input: dict[str, object] = json_field("input")
 
     def _check(self, where: str) -> None:
-        for name, given in self.input.items():
+        for name in self.input:
             if not NAME_PATTERN.match(name):
                 raise fail(f"{where}.input", f"{name!r} doesn't match {NAME_PATTERN.pattern}")
-            if isinstance(given, bool) or not isinstance(given, str | int | float):
-                raise fail(f"{where}.input.{name}", "must be a string or a number, as written")
 
 
 ResultStatus = Literal["ok", "error", "paused"]

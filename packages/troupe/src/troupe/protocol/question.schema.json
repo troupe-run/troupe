@@ -117,9 +117,11 @@
         },
         "toSource": {
           "title": "Role's source",
-          "description": "Where the role came from: the step's with.to, the theatre's questions.to, or the built-in default.",
+          "description": "Where the role came from: a flow's ask step's with.to, an agent's ask call's to, the asking actor's questions.to, the theatre's questions.to, or the built-in default.",
           "enum": [
             "step",
+            "call",
+            "actor",
             "theatre",
             "default"
           ]
@@ -151,9 +153,10 @@
         },
         "timeoutSource": {
           "title": "Timeout's source",
-          "description": "Where the timeout came from: the step's timeout, or the theatre's questions.timeout.",
+          "description": "Where the timeout came from: a flow's ask step's timeout, the asking actor's questions.timeout, or the theatre's questions.timeout.",
           "enum": [
             "step",
+            "actor",
             "theatre"
           ]
         },
@@ -172,9 +175,10 @@
         },
         "onTimeoutSource": {
           "title": "On timeout's source",
-          "description": "Where onTimeout came from: the step's onTimeout, the theatre's questions.onTimeout, or the built-in default, fail.",
+          "description": "Where onTimeout came from: a flow's ask step's onTimeout, the asking actor's questions.onTimeout, the theatre's questions.onTimeout, or the built-in default, fail.",
           "enum": [
             "step",
+            "actor",
             "theatre",
             "default"
           ]

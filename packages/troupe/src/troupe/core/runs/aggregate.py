@@ -33,11 +33,14 @@ A run is its own stream, keyed by its run id (a UUID minted by perform). Its eve
   follows (pause-and-resume design D13).
 - ``Run.Paused`` and ``Run.Resumed``: a tool's run paused on a cue, and was carried on, once each,
   before its end (pause-and-resume design D6). Only a time cue is resumed. An actor's run pauses
-  when its agent calls a pausing tool mid-step, any number of times, each resumed before the next
-  pause or the end, and reports no run event while it waits (runner-resume design D8).
+  when its agent calls a pausing tool mid-step, any number of times, each resumed (or, for an
+  ``ask``, answered) before the next pause or the end, and reports no run event while it waits
+  (runner-resume design D8; mid-step-ask design D7).
 - ``Run.Answered``: the question a run paused on was answered, with the typed answer, the role it
-  was answered in and whether it was the recommendation. Only after an answer cue, at most once,
-  before the end, and never beside a resume (questions design D6).
+  was answered in and whether it was the recommendation. Only after an answer cue, at most once a
+  pause, before the end, and never beside a resume (questions design D6). An agent's question
+  timed out with a limit that fails the step ends its run ``failed``, only after the timed-out
+  notice (mid-step-ask design D9).
 
 A tool's run (pause-and-resume design D4) starts naming ``tool`` (``{name, inputs}``) instead of an
 actor, runner, stage, effect check, direction and workspace, and ends with its ``output``,
@@ -156,13 +159,19 @@ class Run(Aggregate):
     def _worktree_made(self, clones: list[str]) -> None:
         self.worktree_made = True
 
+    @property
+    def carried_on(self) -> bool:
+        """Whether its latest pause was carried on: resumed, or, for a question, answered
+        (mid-step-ask design D7)."""
+        return self.resumed or self.answered
+
     def report(self, seq: int, run_event: dict[str, Any]) -> None:
         """Record the run event numbered ``seq``. Refused unless it is the next one."""
         if self.ended:
             raise _out_of_sequence(
                 self.run_id, f"run event {seq} arrived after the run ended.", seq=seq
             )
-        if self.paused and not self.resumed:
+        if self.paused and not self.carried_on:
             raise _out_of_sequence(
                 self.run_id, f"run event {seq} arrived while the run was paused.", seq=seq
             )
@@ -204,9 +213,15 @@ class Run(Aggregate):
             raise _out_of_sequence(self.run_id, "the run's end is already recorded.")
         if self.tool is not None:
             raise _out_of_sequence(self.run_id, "a tool's run ended as an actor's run does.")
-        if self.paused and not self.resumed and outcome.get("outcome") != "cancelled":
-            # Discarding it while it waits ends it cancelled (runner-resume design D8, D12).
-            raise _out_of_sequence(self.run_id, "it ended while still paused, with no resume.")
+        # Discarding it while it waits ends it cancelled (runner-resume design D8, D12). An agent's
+        # question carries it on once answered, and a limit that fails the step ends it failed,
+        # only after its timed-out notice (mid-step-ask design D7, D9).
+        cancelled = outcome.get("outcome") == "cancelled"
+        timed_out = self.timed_out and not self.answered and outcome.get("outcome") == "failed"
+        if self.paused and not self.carried_on and not (cancelled or timed_out):
+            raise _out_of_sequence(
+                self.run_id, "it ended while still paused, with no resume or answer."
+            )
         self._ended(outcome=outcome, recording=recording, changes=changes)
 
     def end_tool(self, outcome: dict[str, Any], output: dict[str, Any] | None) -> None:
@@ -224,7 +239,7 @@ class Run(Aggregate):
         # A question whose limit failed the step ends failed, with no answer (question-timeouts
         # D8): only after its timed-out notice.
         timed_out = self.timed_out and not self.answered and outcome.get("outcome") == "failed"
-        if self.paused and not (self.resumed or self.answered) and not (cancelled or timed_out):
+        if self.paused and not self.carried_on and not (cancelled or timed_out):
             raise _out_of_sequence(
                 self.run_id, "it ended while still paused, with no resume or answer."
             )
@@ -250,8 +265,9 @@ class Run(Aggregate):
         pauses once, after the start and before the end. An actor's run pauses mid-step, with
         ``mid_step`` (Run.Paused's actor form: ``call``, ``conversation``, ``part``, ``scratch``, a
         worktree run's ``workspace`` and an expecting run's ``expected``), any number of times,
-        each after the last one's resume (runner-resume design D8, D10)."""
-        if self.ended or (self.paused and not self.resumed):
+        each after the last one's resume, or its answer when it asked a question (runner-resume
+        design D8, D10; mid-step-ask design D7)."""
+        if self.ended or (self.paused and not self.carried_on):
             raise _out_of_sequence(self.run_id, "a pause came while it was paused, or late.")
         if self.tool is not None and (self.paused or mid_step is not None):
             raise _out_of_sequence(self.run_id, "a tool's run paused twice, or mid-step.")
@@ -272,6 +288,9 @@ class Run(Aggregate):
     ) -> None:
         self.paused = True
         self.resumed = False
+        # Each of an agent's pauses is answered, or times out, on its own (mid-step-ask D7).
+        self.answered = False
+        self.timed_out = False
         self.waiting_for = str(cue.get("kind"))
 
     def resume(self, *, early: bool) -> None:
@@ -289,8 +308,9 @@ class Run(Aggregate):
 
     def answer(self, answer: dict[str, Any], role: str, *, recommended: bool) -> None:
         """Record that the question the run paused on was answered with ``answer`` (a typed value's
-        data), in ``role``. Once, only after a pause on an answer cue and before the end
-        (questions D6)."""
+        data), in ``role``. Once a pause, only after a pause on an answer cue and before the end
+        (questions D6). An agent's question is never followed by a resume: the answer carries its
+        run on (mid-step-ask design D7)."""
         if self.waiting_for != "answer" or self.answered or self.timed_out or self.ended:
             raise _out_of_sequence(
                 self.run_id,

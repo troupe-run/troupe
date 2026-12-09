@@ -542,6 +542,8 @@ def _open_state(
         recorded = (latest.pause or {}).get("cue") or {}
         if recorded.get("kind") == "answer":
             # A question: its role and headline; the whole of it is troupe question's (D13).
+            # An agent's, asked mid-step, names its actor and the tool it called (mid-step-ask
+            # D10).
             question = recorded["question"]
             cue = {
                 "step": step,
@@ -550,6 +552,8 @@ def _open_state(
                 "to": question["to"],
                 "headline": question["headline"],
             }
+            if latest.tool is None:
+                cue |= {"actor": latest.name, "tool": latest.pause["call"]["tool"]}  # type: ignore[index]
         elif latest.tool is None:
             # An actor's run paused mid-step: the actor, and the tool it called (runner-resume
             # D12).

@@ -41,8 +41,12 @@
       "minimum": 1
     },
     "askedAt": {
-      "description": "When it was asked: when the ask step paused.",
+      "description": "When it was asked: when the ask step, or the agent's run that asked it, paused.",
       "$ref": "run.schema.json#/$defs/timestamp"
+    },
+    "actor": {
+      "description": "The actor whose agent asked it mid-step; run is that agent's run. Absent: a flow's ask step asked it.",
+      "$ref": "run.schema.json#/$defs/actorName"
     }
   }
 }

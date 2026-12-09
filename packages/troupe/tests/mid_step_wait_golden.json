@@ -1,0 +1,122 @@
+{
+ "pausing": [
+  {
+   "name": "wait",
+   "description": "Wait for a length of time, then carry on. The performance pauses until it's due, and troupe resume carries it on.",
+   "inputs": {
+    "for": {
+     "description": "How long to wait, such as 90s, 10m, 1h30m or 2d.",
+     "required": true,
+     "value": {
+      "type": "duration"
+     }
+    }
+   }
+  },
+  {
+   "name": "wait-until",
+   "description": "Wait until a time of day or a timestamp, then carry on. The performance pauses until it's due, and troupe resume carries it on.",
+   "inputs": {
+    "until": {
+     "description": "When to carry on: a timestamp with an offset, such as 2026-12-12T09:00+11:00. A timestamp already past carries on straight away.",
+     "required": true,
+     "value": {
+      "type": "datetime",
+      "offset": "required"
+     }
+    }
+   }
+  }
+ ],
+ "definitions": [
+  {
+   "name": "wait",
+   "description": "Wait for a length of time, then carry on. The performance pauses until it's due, and troupe resume carries it on.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "for"
+    ],
+    "properties": {
+     "for": {
+      "description": "How long to wait, such as 90s, 10m, 1h30m or 2d. Written as a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+      "type": "string"
+     }
+    }
+   }
+  },
+  {
+   "name": "wait-until",
+   "description": "Wait until a time of day or a timestamp, then carry on. The performance pauses until it's due, and troupe resume carries it on.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "until"
+    ],
+    "properties": {
+     "until": {
+      "description": "When to carry on: a timestamp with an offset, such as 2026-12-12T09:00+11:00. A timestamp already past carries on straight away. Written as a datetime with an offset, in the form YYYY-MM-DDTHH:MM with optional :SS and then Z or +HH:MM, such as 2026-12-24T09:00+11:00.",
+      "type": "string"
+     }
+    }
+   }
+  }
+ ],
+ "errors": [
+  [
+   "wait",
+   {
+    "for": "10 minutes"
+   },
+   "wait's for \"10 minutes\" isn't a duration. Write it as a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order."
+  ],
+  [
+   "wait",
+   {},
+   "wait needs for."
+  ],
+  [
+   "wait",
+   {
+    "for": 5
+   },
+   "wait's for 5 isn't valid. Write it as a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order."
+  ],
+  [
+   "wait",
+   {
+    "for": true
+   },
+   "wait's for must be written as a string or a number: Written as a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order."
+  ],
+  [
+   "wait",
+   {
+    "for": "1h",
+    "x": 1
+   },
+   "wait doesn't take x. It takes for."
+  ],
+  [
+   "wait",
+   "[]",
+   "wait's input must be a JSON object."
+  ],
+  [
+   "wait-until",
+   {
+    "until": "09:00"
+   },
+   "wait-until's until \"09:00\" isn't a datetime. Write it as a datetime with an offset, in the form YYYY-MM-DDTHH:MM with optional :SS and then Z or +HH:MM, such as 2026-12-24T09:00+11:00."
+  ],
+  [
+   "wait-until",
+   {
+    "until": "2026-12-08T09:00"
+   },
+   "wait-until's until \"2026-12-08T09:00\" has no offset. Write it as the same datetime with an offset, such as 2026-12-08T09:00+11:00."
+  ]
+ ]
+}

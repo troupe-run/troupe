@@ -298,7 +298,7 @@
                   "minLength": 1
                 },
                 "input": {
-                  "description": "The call's input, as a model sends it: an object of the tool's fields (each a string, a whole number or a boolean, as every tool's fields are), or the JSON text of one, which may be malformed on purpose.",
+                  "description": "The call's input, as a model sends it: an object of the tool's fields (each a string, a whole number or a boolean, as every tool's fields are), or the JSON text of one, which may be malformed on purpose. A tool with fields that are objects or lists, such as ask, takes the JSON text.",
                   "type": [
                     "object",
                     "string"
@@ -324,11 +324,14 @@
                   "type": "boolean"
                 },
                 "resumed": {
-                  "description": "For a call to a pausing tool, which pauses the run: the outputs the result it's carried on with must hold, each as written (the recorded value's value, such as yes for a yes-no). One it doesn't hold ends the run with an error result naming the step and the output. Absent: any result is fine.",
+                  "description": "For a call to a pausing tool, which pauses the run: the outputs the result it's carried on with must hold, each as written (the recorded value's value, such as yes for a yes-no; for ask, answer is the answer's typed value, such as [\"drop\"] for a choice, and by, role and reason are text). One it doesn't hold ends the run with an error result naming the step and the output. Absent: any result is fine.",
                   "type": "object",
                   "minProperties": 1,
                   "propertyNames": {"pattern": "^[a-z][a-z0-9-]{0,63}$"},
-                  "additionalProperties": {"type": ["string", "number"]}
+                  "additionalProperties": {
+                    "type": ["string", "number", "array"],
+                    "items": {"type": "string"}
+                  }
                 }
               }
             }

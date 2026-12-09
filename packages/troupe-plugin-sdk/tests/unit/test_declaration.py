@@ -141,3 +141,45 @@ def test_outputs_and_zone_come_together(missing: str) -> None:
     del data[missing]
     with pytest.raises(p.ProtocolError):
         p.RunStartParams.from_data(data)
+
+
+_ASK: dict[str, Any] = {
+    "name": "ask",
+    "description": "Ask a role a question.",
+    "inputs": {
+        "headline": {
+            "description": "The question.",
+            "required": True,
+            "shape": "https://troupe.run/protocol/question.schema.json#/$defs/headline",
+            "schema": {"type": "string"},
+        }
+    },
+}
+_WAIT: dict[str, Any] = {
+    "name": "wait",
+    "description": "Wait.",
+    "inputs": {
+        "for": {"description": "How long.", "required": True, "value": {"type": "duration"}}
+    },
+}
+
+
+def _pausing(*tools: dict[str, Any]) -> dict[str, Any]:
+    return {"tools": list(tools), "conversation": "/state/c.json"}
+
+
+def test_a_run_offered_ask_has_a_zone_without_outputs() -> None:
+    """mid-step-ask design D4: a recommendation is read in run start's zone."""
+    data = {**_start({}), "pausing": _pausing(_ASK), "zone": "Australia/Sydney"}
+    assert Declaration.from_run_start(p.RunStartParams.from_data(data)).zone == "Australia/Sydney"
+
+
+def test_a_run_offered_ask_without_a_zone_is_a_protocol_error() -> None:
+    with pytest.raises(p.ProtocolError, match=r"ask is offered with zone"):
+        p.RunStartParams.from_data({**_start({}), "pausing": _pausing(_ASK)})
+
+
+def test_a_zone_with_neither_outputs_nor_ask_is_a_protocol_error() -> None:
+    data = {**_start({}), "pausing": _pausing(_WAIT), "zone": "UTC"}
+    with pytest.raises(p.ProtocolError, match=r"zone without either"):
+        p.RunStartParams.from_data(data)

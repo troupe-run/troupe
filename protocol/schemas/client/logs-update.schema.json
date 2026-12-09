@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/client/logs-update.schema.json",
   "title": "logs: update",
-  "description": "Sent while following a run or a performance: each event, each notice troupe raised for a run, and each pause and resume of an actor's run, as it is recorded, each notice the query raises itself, and, when following a performance of more than one step, each step's start before its entries.",
+  "description": "Sent while following a run or a performance: each event, each notice troupe raised for a run, and each pause, resume and answer of an actor's run, as it is recorded, each notice the query raises itself, and, when following a performance of more than one step, each step's start before its entries.",
   "oneOf": [
     {
       "$ref": "run.schema.json#/$defs/loggedEvent"
@@ -15,6 +15,9 @@
     },
     {
       "$ref": "run.schema.json#/$defs/loggedResume"
+    },
+    {
+      "$ref": "run.schema.json#/$defs/loggedAnswer"
     },
     {
       "$ref": "run.schema.json#/$defs/noticeUpdate"

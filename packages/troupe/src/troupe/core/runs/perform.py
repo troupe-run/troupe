@@ -53,6 +53,7 @@ from troupe.core.identity import Identity
 from troupe.core.interim import installed_runner, runner_command, runner_environment
 from troupe.core.notices import Notice
 from troupe.core.policy import read_policy
+from troupe.core.questions.record import Asker
 from troupe.core.runners.host import RunnerCommand, RunRequest, not_started, run_actor
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import Outcome, RunOutcome
@@ -120,6 +121,7 @@ from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk import values
 from troupe_plugin_sdk.credential import CREDENTIAL_VARIABLE
 from troupe_plugin_sdk.outputs import outputs_data
+from troupe_plugin_sdk.runner import ASK
 
 
 def refuse_scratch_in_theatre(root: Path, theatre: Path) -> Path:
@@ -573,6 +575,9 @@ def _ready(prepared: _Prepared, step: _StepPlan, merged: Merged) -> _Ready:
         else None
     )
     zone = _outputs_zone(prepared.session, what) if what.outputs else None
+    if zone is None and ASK in what.tools:
+        # An ask's recommendation is read in it (mid-step-ask design D4).
+        zone = str(machine_zone(prepared.session).key)
     return _Ready(step, list(argv), context_full, runtime, zone)
 
 
@@ -853,7 +858,16 @@ async def _run_parts(
     session, performance_id, step = prepared.session, recorder.performance_id, recorder.step
 
     def context() -> running.ToolContext:
-        return running.ToolContext(session.clock(), zone_of(session), None, performance_id)
+        # An ask mid-step reads the actor's and the theatre's settings (mid-step-ask design D6).
+        asking = recorder.what.asking
+        return running.ToolContext(
+            session.clock(),
+            zone_of(session),
+            asking.theatre_to,
+            performance_id,
+            asking.limits,
+            Asker(recorder.what.actor, asking.to),
+        )
 
     def waiting(paused: parts.MidStepPause) -> None:
         prepared.send(

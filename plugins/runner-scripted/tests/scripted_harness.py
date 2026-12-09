@@ -191,7 +191,8 @@ class Session:
         resume: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Initialize offering ``capabilities``, then send run/start with ``options`` (and
-        ``character``, ``outputs`` with a zone, ``pausing`` and ``resume``, when given).
+        ``character``, ``outputs`` with a zone, ``pausing`` (with a zone when it offers ask) and
+        ``resume``, when given).
         ``valid=False`` marks options the runner must refuse, which the runner's options schema
         must refuse as well."""
         self.initialize(capabilities)
@@ -216,6 +217,8 @@ class Session:
             params["zone"] = "Australia/Sydney"
         if pausing is not None:
             params["pausing"] = pausing
+            if any(tool["name"] == "ask" for tool in pausing["tools"]):
+                params["zone"] = "Australia/Sydney"  # ask reads a date in it
         if resume is not None:
             params["resume"] = resume
         return self.request("run/start", params)

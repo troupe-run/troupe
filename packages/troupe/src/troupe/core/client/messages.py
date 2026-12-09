@@ -835,9 +835,32 @@ class LoggedResume(Tagged):
     reason: str | None = json_field("reason", default=None, min_length=1)
 
 
-LogEntry = LoggedEvent | LoggedNotice | LoggedPause | LoggedResume
-"""One entry of a run's log: a run event, a recorded notice, or an actor's run's pause or
-resume."""
+@dataclass(frozen=True, kw_only=True)
+class LoggedAnswer(Tagged):
+    """The answer to an actor's run's question, in its place among the run's events: after its
+    pause, before the next part's (mid-step-ask design D10)."""
+
+    TYPE: ClassVar[str | None] = "run-answered"
+    run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
+    by: ActorData = json_field("by")
+    at: str = json_field("at", pattern=TIME)
+    role: Literal["director"] = json_field("role")
+    answer: dict[str, object] = json_field("answer")
+    reason: str = json_field("reason", min_length=1)
+    recommended: bool = json_field("recommended")
+
+    def _check(self, where: str) -> None:
+        from troupe_plugin_sdk import values
+
+        try:
+            values.read_value(self.answer, field="answer")
+        except values.Refused as refused:
+            raise fail(f"{where}.answer", refused.problem) from None
+
+
+LogEntry = LoggedEvent | LoggedNotice | LoggedPause | LoggedResume | LoggedAnswer
+"""One entry of a run's log: a run event, a recorded notice, or an actor's run's pause, resume
+or answer."""
 
 
 @dataclass(frozen=True)
@@ -847,7 +870,9 @@ class NoticeUpdate(Tagged):
 
 
 PerformUpdate = PerformanceStarted | Started | Paused | LoggedEvent | NoticeUpdate
-LogsUpdate = LoggedEvent | LoggedNotice | LoggedPause | LoggedResume | NoticeUpdate | Started
+LogsUpdate = (
+    LoggedEvent | LoggedNotice | LoggedPause | LoggedResume | LoggedAnswer | NoticeUpdate | Started
+)
 
 
 # Results and the queries' requests.

@@ -456,7 +456,6 @@ def test_a_paused_result_naming_its_call_validates_as_a_runner_event(ref: str) -
         _bare_result(status="error", reason="other", pause=PAUSE),
         _bare_result(status="paused", pause={**PAUSE, "tool": "Wait"}),
         _bare_result(status="paused", pause={"callId": "c7", "tool": "wait"}),
-        _bare_result(status="paused", pause={**PAUSE, "input": {"for": {"minutes": 15}}}),
     ],
     ids=[
         "paused without a pause",
@@ -465,13 +464,30 @@ def test_a_paused_result_naming_its_call_validates_as_a_runner_event(ref: str) -
         "error with a pause",
         "a tool name off the pattern",
         "a pause without its input",
-        "an input that isn't as written",
     ],
 )
 def test_a_result_breaking_the_pause_rule_is_refused_wherever_it_appears(
     ref: str, result: dict[str, Any]
 ) -> None:
     assert not is_valid(result, ref)
+
+
+ASK_PAUSE = {
+    "callId": "c8",
+    "tool": "ask",
+    "input": {
+        "headline": "Keep the old intro or drop it?",
+        "answer": {"type": "choice", "options": ["keep", "drop"]},
+        "recommendation": {"value": "drop", "rationale": "It repeats the summary."},
+    },
+}
+
+
+@pytest.mark.parametrize("ref", RESULT_WHEREVER_IT_APPEARS[:2])
+def test_a_paused_result_on_ask_carries_its_shaped_inputs_as_given(ref: str) -> None:
+    # A shaped input is an object, not a value as written: the runner checked it against its
+    # schema before pausing, and troupe checks it again (mid-step-ask design D3, D5).
+    validate(_bare_result(status="paused", pause=ASK_PAUSE), ref)
 
 
 def test_a_runs_end_never_records_a_paused_result() -> None:
@@ -503,6 +519,45 @@ RESUME = {
 
 def test_a_run_start_with_pausing_tools_validates() -> None:
     validate(_request("run/start", {**START, "pausing": PAUSING}), "run-start.schema.json")
+
+
+HEADLINE_INPUT = {
+    "description": "The question in a line.",
+    "required": True,
+    "shape": "https://troupe.run/protocol/question.schema.json#/$defs/headline",
+    "schema": {"type": "string", "maxLength": 120},
+}
+
+
+def _offering_ask(headline: dict[str, Any]) -> dict[str, Any]:
+    ask = {"name": "ask", "description": "Ask a role a question.", "inputs": {"headline": headline}}
+    pausing = {**PAUSING, "tools": [*PAUSING["tools"], ask]}
+    return {**START, "pausing": pausing, "zone": "Australia/Sydney"}
+
+
+def test_a_run_start_offering_ask_with_its_zone_and_shaped_inputs_validates() -> None:
+    validate(_request("run/start", _offering_ask(HEADLINE_INPUT)), "run-start.schema.json")
+
+
+@pytest.mark.parametrize(
+    "headline",
+    [
+        {**HEADLINE_INPUT, "schema": None},
+        {**HEADLINE_INPUT, "value": {"type": "text"}},
+        {key: value for key, value in HEADLINE_INPUT.items() if key != "schema"},
+        {key: value for key, value in HEADLINE_INPUT.items() if key not in ("shape", "schema")},
+        {**HEADLINE_INPUT, "shape": "https://example.com/headline"},
+    ],
+    ids=[
+        "a schema that isn't an object",
+        "typed and shaped",
+        "shaped without its schema",
+        "neither typed nor shaped",
+        "a shape that isn't one of ask's",
+    ],
+)
+def test_a_pausing_input_that_isnt_one_form_does_not_validate(headline: dict[str, Any]) -> None:
+    assert not is_valid(_request("run/start", _offering_ask(headline)), "run-start.schema.json")
 
 
 def test_a_run_start_carrying_a_run_on_validates() -> None:

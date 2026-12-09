@@ -168,7 +168,7 @@ def test_a_rehearsed_answer_at_the_last_step_says_nothing_more_runs(core: StandI
 def test_an_answer_cancelled_before_it_was_recorded_says_the_question_is_open(
     core: StandIn,
 ) -> None:
-    core.reply("answer", _result(ASKING_RUN, ASKING, rehearsed=False))
+    core.reply("answer", _result(ASKING_RUN, ASKING, rehearsed=False), presses=1)
     ran = core.run("answer", SHORT, "yes", "--reason", "ok")
     assert ran.code == ExitCode.CANCELLED
     assert "still asks its question" in ran.stderr

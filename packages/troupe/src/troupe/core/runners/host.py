@@ -49,6 +49,7 @@ from troupe.core.runners.pausing import (
     RESUMED_FILE,
     Resumption,
     make_state,
+    offers_ask,
     pause_problem,
     start_fields,
 )
@@ -111,7 +112,7 @@ class RunRequest:
     """The actor's declared outputs, in their JSON form, sent in run/start when the runner takes
     the step-tools capability; None when it declares none (agent-step-tools design D2)."""
     zone: str | None = None
-    """The recording machine's zone, sent with ``outputs``: Output reads a value in it."""
+    """The recording machine's zone, which outputs and ask read values in."""
     actor: str | None = None
     """The actor's name, for a refusal that names it."""
     pausing: tuple[p.PausingTool, ...] = ()
@@ -122,8 +123,8 @@ class RunRequest:
     started with one. None: the run starts from its direction."""
 
     def __post_init__(self) -> None:
-        if (self.outputs is None) != (self.zone is None):
-            raise ValueError("a run request carries outputs and a zone together, or neither")
+        if (self.zone is None) == (self.outputs is not None or offers_ask(self.pausing)):
+            raise ValueError("a zone comes with outputs or ask, and only then")
 
 
 class _Violation(Exception):  # noqa: N818 - it carries the protocol error, not a Python failure
@@ -1088,7 +1089,7 @@ def _run_start_params(run: _Run) -> p.RunStartParams:
         character=request.character,
         runtime=request.runtime,
         outputs={name: dict(output) for name, output in outputs.items()} if outputs else None,
-        zone=request.zone if outputs else None,
+        zone=request.zone if outputs or offers_ask(pausing.tools if pausing else ()) else None,
         pausing=pausing,
         resume=resume,
     )

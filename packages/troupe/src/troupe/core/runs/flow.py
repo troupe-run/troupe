@@ -145,6 +145,9 @@ class Resume:
     at: datetime
     now: bool = False
     recording: Callable[[], values.Recording] | None = None
+    changes: Mapping[str, Any] | None = None
+    """An agent's worktree run's changes, captured before deciding when its question's limit
+    fails the step, for its failed end (mid-step-ask design D9). None: not captured."""
 
 
 @dataclass(frozen=True)

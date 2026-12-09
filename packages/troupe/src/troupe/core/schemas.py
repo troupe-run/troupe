@@ -113,6 +113,40 @@ def validator(uri: str, *plugins: str) -> jsonschema.Draft202012Validator:
     return jsonschema.Draft202012Validator({"$ref": uri}, registry=registry(*plugins))
 
 
+_RESOLVED_DEPTH = 32
+"""How deep a resolved schema's references may go: troupe's own schemas aren't recursive, so one
+deeper is a fault, not a schema to inline."""
+
+_SCHEMA_KEYWORDS = ("$ref", "$id", "$schema", "$defs", "$comment", "$dynamicAnchor")
+
+
+def resolved(uri: str) -> dict[str, Any]:
+    """The schema at ``uri`` with every reference inlined and no ``$``-keyword left, so a runner
+    can hand it to a model as it is (mid-step-ask design D3). A reference's siblings, such as a
+    description, override what it points to. ``ValueError`` for a schema that refers to itself."""
+    root = registry().resolver()
+
+    def walk(node: Any, resolver: Any, depth: int) -> Any:  # noqa: ANN401 - JSON
+        if isinstance(node, list):
+            return [walk(item, resolver, depth) for item in node]
+        if not isinstance(node, dict):
+            return node
+        if depth > _RESOLVED_DEPTH:
+            raise ValueError(f"{uri} refers to itself, so it can't be resolved in full")
+        out: dict[str, Any] = {}
+        if "$ref" in node:
+            found = resolver.lookup(node["$ref"])
+            out.update(walk(found.contents, found.resolver, depth + 1))
+        for key, value in node.items():
+            if key not in _SCHEMA_KEYWORDS:
+                out[key] = walk(value, resolver, depth)
+        return out
+
+    found = root.lookup(uri)
+    schema: dict[str, Any] = walk(found.contents, found.resolver, 0)
+    return schema
+
+
 def protocol_version() -> str:
     """The protocol version this troupe carries, as its record says. A record that is missing or
     holds anything but a version is refused, never read as a default (spec: protocol)."""

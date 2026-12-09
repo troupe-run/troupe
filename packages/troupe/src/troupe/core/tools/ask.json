@@ -61,5 +61,39 @@
         "type": "text"
       }
     }
+  },
+  "midStep": {
+    "inputs": {
+      "headline": {
+        "description": "Your question in one line, up to 120 characters, such as \"Keep the v1 flag or drop it?\".",
+        "required": true,
+        "shape": "https://troupe.run/protocol/question.schema.json#/$defs/headline"
+      },
+      "synopsis": {
+        "description": "What the person answering needs to know to decide, in a few sentences. Give a synopsis, detail or both.",
+        "required": false,
+        "shape": "https://troupe.run/protocol/question.schema.json#/$defs/synopsis"
+      },
+      "detail": {
+        "description": "Items that support the question: text, or links to a URL, a path in the worktree or a troupe reference (performance or diff).",
+        "required": false,
+        "shape": "https://troupe.run/protocol/question.schema.json#/$defs/detail"
+      },
+      "answer": {
+        "description": "What an answer is: one of the answer types, such as {\"type\": \"choice\", \"options\": [{\"label\": \"keep\"}, {\"label\": \"drop\"}]}.",
+        "required": true,
+        "shape": "https://troupe.run/protocol/value.schema.json#/$defs/declaration"
+      },
+      "recommendation": {
+        "description": "The answer you recommend, as it would be given (an option's label for a choice), and why. It must itself be a valid answer. An agent's question always brings one.",
+        "required": true,
+        "shape": "https://troupe.run/protocol/question.schema.json#/$defs/recommendation"
+      },
+      "to": {
+        "description": "The role the question is for: director. Absent: your actor's questions.to, else the theatre's, else director.",
+        "required": false,
+        "shape": "https://troupe.run/protocol/question.schema.json#/$defs/role"
+      }
+    }
   }
 }

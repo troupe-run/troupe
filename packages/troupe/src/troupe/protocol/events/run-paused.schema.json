@@ -32,18 +32,6 @@
       "call"
     ]
   },
-  "if": {
-    "required": [
-      "call"
-    ]
-  },
-  "then": {
-    "properties": {
-      "cue": {
-        "$ref": "#/$defs/timeCue"
-      }
-    }
-  },
   "properties": {
     "lineage": {
       "allOf": [
@@ -63,7 +51,7 @@
       "description": "When troupe received the paused result: the instant the call was recorded, from which a wait's cue is due."
     },
     "cue": {
-      "description": "What the run waits for: for an actor's run, the time its pausing tool's call waits for.",
+      "description": "What the run waits for: for an actor's run, the time its pausing tool's call waits for, or the answer to the question its agent asked (mid-step-ask design D5).",
       "$ref": "#/$defs/cue"
     },
     "call": {
@@ -86,7 +74,7 @@
           "$ref": "../config/actor.schema.json#/properties/tools/items"
         },
         "input": {
-          "description": "Its mid-step inputs, by name, each a typed value, as a tool step's start records its inputs.",
+          "description": "Its mid-step inputs, by name, each a typed value or, for ask, a shaped one, as a tool step's start records its inputs.",
           "type": "object",
           "propertyNames": {
             "$ref": "../tool/declaration.schema.json#/$defs/fieldName"

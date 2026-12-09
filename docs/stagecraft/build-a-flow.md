@@ -118,6 +118,10 @@ When the agent calls `wait`, its run pauses and the flow waits with it: `troupe 
 same run on once it's due, with its conversation, and the step ends as it would have without the pause, at its gate
 and then the next step. `--now --reason TEXT` cuts the wait short, and `troupe discard <performance>` ends the flow.
 
+A step's `tools: [ask]` lets its agent ask a question mid-step instead: its run pauses until someone runs `troupe
+answer <performance>`, and then carries on with the answer. [Escalation](../the-company/escalation.md#an-agent-asking-mid-step)
+says how.
+
 Only a runner that can carry a conversation on can pause. Every runner troupe ships can; on one that can't,
 `troupe perform` refuses a flow whose step offers tools to its actor, before anything is recorded
 (`actor.cannot-pause`). Set that step's `tools: []` to run the actor without them.

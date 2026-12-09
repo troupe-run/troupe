@@ -26,11 +26,11 @@ DEFAULT_ON_TIMEOUT: OnTimeout = "fail"
 """The built-in ``onTimeout`` (owner, #652, 2026-12-07)."""
 
 NEVER = "never"
-"""A step's ``timeout`` that means no limit, whatever the theatre sets. Only a step takes it: at
-the theatre, no limit is the setting unset."""
+"""A step's or an actor's ``timeout`` that means no limit, whatever the theatre sets. At the
+theatre, no limit is the setting unset (mid-step-ask design D6)."""
 
-TimeoutSource = Literal["step", "theatre"]
-Source = Literal["step", "theatre", "default"]
+TimeoutSource = Literal["step", "actor", "theatre"]
+Source = Literal["step", "actor", "theatre", "default"]
 
 DURATION_FORM = "a duration such as 90s, 10m, 1h30m or 2d, longer than zero"
 """What a ``timeout`` takes, as a refusal names it."""
@@ -51,7 +51,8 @@ class Malformed(ValueError):  # noqa: N818 - the spec's word: present but malfor
 
 
 def seconds(timeout: object, *, never: bool) -> int | None:
-    """``timeout`` as whole seconds, or None for ``never`` where it's taken (a step's).
+    """``timeout`` as whole seconds, or None for ``never`` where it's taken (a step's or an
+    actor's).
     ``Malformed`` for anything else: not a duration, not longer than zero, or ``never`` at the
     theatre, where no limit is the setting unset."""
     valid = f"{DURATION_FORM}, or never for no limit" if never else DURATION_FORM
@@ -59,8 +60,8 @@ def seconds(timeout: object, *, never: bool) -> int | None:
         if never:
             return None
         raise Malformed(
-            "can't be never: only a step's timeout is never, and the theatre's is unset for no "
-            "limit",
+            "can't be never: only a step's or an actor's timeout is never, and the theatre's is "
+            "unset for no limit",
             valid,
         )
     if not isinstance(timeout, str):
@@ -105,8 +106,8 @@ class Layer:
 
     @staticmethod
     def of(node: object) -> Layer:
-        """The layer a step or the theatre's ``questions`` group holds: ``timeout`` and
-        ``onTimeout``, where they're strings."""
+        """The layer a step, or an actor's or the theatre's ``questions`` group, holds:
+        ``timeout`` and ``onTimeout``, where they're strings."""
         if not isinstance(node, Mapping):
             return Layer()
         timeout, on_timeout = node.get("timeout"), node.get("onTimeout")
@@ -118,26 +119,31 @@ class Layer:
 
 @dataclass(frozen=True)
 class Layers:
-    """A question's two layers of limit settings: its step's, and the theatre's from config as at
-    the performance's start (design D4). The ask tool resolves them when it starts."""
+    """A question's layers of limit settings: its step's (a flow's ask step) or its actor's (an
+    agent's ask mid-step), and the theatre's, each from config as at the performance's start
+    (design D4; mid-step-ask design D6). The ask tool resolves them when it starts."""
 
     step: Layer = field(default_factory=Layer)
     theatre: Layer = field(default_factory=Layer)
+    actor: Layer = field(default_factory=Layer)
 
     def resolve(self) -> Settings | None:
-        return resolve(self.step, self.theatre)
+        return resolve(self.step, self.theatre, actor=self.actor)
 
 
-def resolve(step: Layer, theatre: Layer) -> Settings | None:
+def resolve(step: Layer, theatre: Layer, *, actor: Layer | None = None) -> Settings | None:
     """The question's limit through the layers, or None for no limit (design D2): each setting is
-    the step's, else the theatre's, else the built-in default."""
+    the step's, else the actor's, else the theatre's, else the built-in default. A flow's ask step
+    has no actor layer and an agent's question no step layer (mid-step-ask design D6)."""
+    actor = actor or Layer()
     timeout_source: TimeoutSource
     source: Source
-    if step.timeout is not None:
-        found = seconds(step.timeout, never=True)
+    if step.timeout is not None or actor.timeout is not None:
+        nearest: TimeoutSource = "step" if step.timeout is not None else "actor"
+        found = seconds(step.timeout or actor.timeout, never=True)
         if found is None:
             return None
-        timeout, timeout_source = found, "step"
+        timeout, timeout_source = found, nearest
     elif theatre.timeout is not None:
         found = seconds(theatre.timeout, never=False)
         if found is None:  # never isn't taken at the theatre
@@ -147,6 +153,8 @@ def resolve(step: Layer, theatre: Layer) -> Settings | None:
         return None
     if step.on_timeout is not None:
         then, source = on_timeout(step.on_timeout), "step"
+    elif actor.on_timeout is not None:
+        then, source = on_timeout(actor.on_timeout), "actor"
     elif theatre.on_timeout is not None:
         then, source = on_timeout(theatre.on_timeout), "theatre"
     else:

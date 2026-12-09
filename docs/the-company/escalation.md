@@ -6,8 +6,8 @@ prerelease: true
 ---
 
 An escalation is how an agent gets a decision it can't make itself: it asks a question, mid-step, of the role that
-owns the decision. troupe builds the question first: a flow's `ask` step asks one between steps, and the flow waits
-for the answer. An agent asking mid-step isn't built yet.
+owns the decision. A flow's `ask` step asks one between steps, and an agent offered `ask` asks one mid-step. Either
+way, the performance waits for the answer.
 
 ## A question
 
@@ -19,7 +19,7 @@ A question is a [cue](../prompt-book/glossary.md) addressed to a role, carrying 
 - **what an answer is:** yes or no, a choice of options (one, several, or your own words when the question allows
   it), a number, a date, a time, a duration, a zone or text, each with what it means, such as what choosing an option
   does;
-- **a recommendation,** when there is one, and why.
+- **a recommendation,** when there is one, and why. An agent's question always has one.
 
 It goes to a role, never to "the human". Whoever holds the role picks it up. Until roles config says who holds which
 role, troupe has one role a question can go to, `director`, held by whoever runs troupe. See
@@ -47,14 +47,56 @@ A question is answered once, in the flow's home, and only by a person while `dir
 discard <performance>` ends a flow that asks instead. A recommendation is checked when the flow is set and again
 when the question is asked: one that no longer fits, such as a date that has passed, fails the step.
 
+## An agent asking mid-step
+
+An actor that lists `ask` in its [tools](roles-and-actors.md) can ask a question in the middle of its step, when it
+reaches a decision that isn't its own:
+
+```yaml
+tools: [ask]
+```
+
+Its agent calls `ask` with the brief: a headline, a synopsis or detail, what an answer is, and a recommendation with
+its rationale. Say a writer finds the `--v1` flag nothing reads any more, and asks whether to keep it or drop it,
+recommending drop because nobody passes it. Its run pauses, and `troupe perform` stops with exit 4:
+
+```text
+troupe: step 1/1 writer called ask: waiting for an answer from director.
+```
+
+The question, `troupe question` and `troupe answer` then work as for a flow's question: `troupe status` lists it
+first, and `troupe question <performance>` shows it whole, `Asked by: writer, at step 1/1 of flow release` and when.
+Two days later ada runs `troupe answer <performance> drop --reason "nobody uses it"`. The same run carries on, with
+the agent's whole conversation, and the call's result is the answer: `drop`, who gave it, in which role, and why.
+The agent finishes its step, and the performance goes on. `troupe logs` shows the question and the answer among the
+run's events.
+
+- **A recommendation is required,** and it has to be an answer the question takes: one of its options, a number
+  within its bounds, a date in its range. An agent that can't recommend anything hasn't done the research to ask.
+- **A malformed question costs a turn, not the run.** One with no recommendation, an answer type troupe doesn't
+  have, or a field it doesn't know gets an error result naming every problem at once, and the agent can fix it and
+  ask again. Nothing is asked until a call is valid.
+- **The role** is the call's `to` when it gives one, else the actor's `questions.to`, else the theatre's
+  `questions.to`, else `director`. Only `director` can answer for now, so any other role is refused, as a malformed
+  question.
+- **A limit comes from config, never the call.** An agent can't give itself an answer by setting a short limit, so a
+  call that sets `timeout` or `onTimeout` is an error result. The actor's `questions.timeout` and
+  `questions.onTimeout` come first, then the theatre's, as below.
+- An agent can ask as often as it needs, one question at a time, and its run's time limit counts only the time it
+  was running. `troupe discard <performance>` ends it while it waits.
+
+Asking mid-step needs a runner that can carry a conversation on, as `wait` does: `ollama`, `openai`, `anthropic`,
+`mistralrs` and `scripted` can, and `claude-code` can't yet ([#655](https://github.com/troupe-run/troupe/issues/655)).
+
 ## When nobody answers in time
 
 A question waits for its answer, however long that takes, unless config gives it a time limit. Only config can: an
 agent can't give itself an answer by setting one. The limit has two settings, each set on the ask step or for the
-whole theatre, and each resolved on its own, the step's first:
+whole theatre, and each resolved on its own, the step's first. An agent's question takes the actor's
+`questions.timeout` and `questions.onTimeout` in the step's place:
 
-- **`timeout`,** how long the question waits, as a duration such as `2d`. A step's `timeout: never` means no limit,
-  even when the theatre sets one.
+- **`timeout`,** how long the question waits, as a duration such as `2d`. A step's or an actor's `timeout: never`
+  means no limit, even when the theatre sets one.
 - **`onTimeout`,** what `troupe resume` does once the deadline has passed: `recommendation` takes the recommendation
   as the answer, and `fail` fails the step. Without a setting it's `fail`.
 
@@ -69,10 +111,10 @@ Nothing happens at the deadline by itself. Someone runs `troupe resume <performa
   short.
 - **After it, with `recommendation`,** troupe records the recommendation as the answer, in its own name and with its
   reason (`no answer by 2026-12-07 09:00+11:00; took the recommendation`), and the flow carries on. The next step is
-  told troupe answered. A recommendation that no longer fits, such as a date that has since passed, isn't taken: the
+  told troupe answered; an agent that asked carries on with the recommendation as its answer. A recommendation that no longer fits, such as a date that has since passed, isn't taken: the
   step fails as it would with `fail`.
 - **After it, with `fail`,** troupe records a `question.timed-out` notice, the step and the performance fail, and
-  resume exits 1. The work so far waits for `troupe accept` or `troupe discard`, as after any failed step.
+  resume exits 1. An agent that asked doesn't carry on: its run fails there. The work so far waits for `troupe accept` or `troupe discard`, as after any failed step.
 
 An answer given after the deadline still wins, until someone resumes. A limit that would take a recommendation the
 question doesn't have is refused when the flow or the theatre's setting is set.
@@ -85,6 +127,5 @@ standard. A question then brings a brief, not a bare question.
 
 ## Not decided yet
 
-An agent asking mid-step, rather than a flow asking between steps, is open in
-[#126](https://github.com/troupe-run/troupe/issues/126). Reaching the role that owns the decision, rather than
-whoever runs troupe, comes with roles, in [#148](https://github.com/troupe-run/troupe/issues/148).
+Reaching the role that owns the decision, rather than whoever runs troupe, comes with roles, in
+[#148](https://github.com/troupe-run/troupe/issues/148).

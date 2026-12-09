@@ -59,6 +59,8 @@ class OpenQuestion(Message):
     to: Literal["director"] = json_field("to")
     headline: str = json_field("headline", min_length=1)
     asked_at: str = json_field("askedAt", pattern=TIME)
+    actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
+    """The actor whose agent asked it mid-step; None for a flow's ask step (mid-step-ask D10)."""
     until: str | None = json_field("until", default=None, pattern=INSTANT)
     """Its deadline, when it has a time limit (question-timeouts design D9)."""
     on_timeout: Literal["recommendation", "fail"] | None = json_field("onTimeout", default=None)
@@ -128,13 +130,14 @@ class PerformanceCue(Tagged):
 @dataclass(frozen=True)
 class PerformanceQuestion(Tagged):
     """What a performance paused on a question waits for: an answer from its role (questions
-    D13)."""
+    D13), with the actor whose agent asked it mid-step (mid-step-ask D10)."""
 
     TYPE: ClassVar[str | None] = "answer"
     step: int = json_field("step", minimum=1)
     tool: str = json_field("tool", pattern=ACTOR_NAME)
     to: Literal["director"] = json_field("to")
     headline: str = json_field("headline", min_length=1)
+    actor: str | None = json_field("actor", pattern=ACTOR_NAME, default=None)
 
 
 @dataclass(frozen=True)

@@ -5,7 +5,7 @@ review in one read."""
 
 from dataclasses import dataclass
 
-from troupe.core.client.messages import RUN_REF, TIME, Performed
+from troupe.core.client.messages import ACTOR_NAME, RUN_REF, TIME, Performed
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.messages import Message, fail, json_field
 
@@ -28,6 +28,8 @@ class QuestionResult(Message):
     step: int = json_field("step", minimum=1)
     steps: int = json_field("steps", minimum=1)
     asked_at: str = json_field("askedAt", pattern=TIME)
+    actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
+    """The actor whose agent asked it mid-step; None for a flow's ask step (mid-step-ask D10)."""
 
     def _check(self, where: str) -> None:
         from troupe.core.questions import record

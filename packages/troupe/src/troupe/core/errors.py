@@ -145,6 +145,9 @@ CODES: dict[str, ExitCode] = {
     "question.invalid-answer": ExitCode.FAILURE,
     "question.not-a-holder": ExitCode.FAILURE,
     "question.no-recommendation": ExitCode.FAILURE,
+    # An agent's ask run's end: its recommendation stopped fitting between the runner's check and
+    # troupe's (mid-step-ask design D5). A flow's ask step records only the notice of that name.
+    "question.no-longer-fits": ExitCode.FAILURE,
     # A run's changes (worktree-stage design D6, D9). contributing/runs.md lists them.
     "run.not-ended": ExitCode.FAILURE,
     "run.cannot-carry-on": ExitCode.FAILURE,

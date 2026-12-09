@@ -56,7 +56,13 @@ def _question(request: m.QuestionRequest, session: Session, backends: Backends) 
         step=step_of(asking),
         steps=state.steps,
         asked_at=str((asking.pause or {})["pausedAt"]),
+        actor=asked_by(asking),
     )
+
+
+def asked_by(view: RunView) -> str | None:
+    """The actor whose agent asked the question ``view`` waits on; None for a flow's ask step."""
+    return view.name if view.tool is None else None
 
 
 def _performed(store: EventStore, performance: str) -> dict[str, Any]:
@@ -106,6 +112,7 @@ def open_questions(
                 to=question["to"],
                 headline=question["headline"],
                 asked_at=str((latest.pause or {})["pausedAt"]),
+                actor=asked_by(latest),
                 until=limit["until"] if limit else None,
                 on_timeout=limit["onTimeout"] if limit else None,
                 overdue=Limit.read(limit).overdue(now) if limit else None,

@@ -8,7 +8,7 @@ Deciding stays pure: who answers, and the clock and zone the answer is read with
 command, as resume's instant does.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -39,6 +39,7 @@ from troupe.core.runs.flow_paused import (
     discard_paused,
     ends_with,
     paused_fix,
+    scratch_removed,
     state_said,
 )
 from troupe.core.runs.projections import RunView
@@ -80,8 +81,8 @@ def asking(state: FlowState, command: Command) -> Allowed | Refusal:
     match command:
         case Answer():
             return _answer(state, asked, command)
-        case Resume(_, at, now, recording):
-            return _resume(state, asked, at, now=now, recording=recording)
+        case Resume(_, at, now, recording, changes):
+            return _resume(state, asked, at, now=now, recording=recording, changes=changes)
         case Approve(ref) | Reject(ref):
             view = _named(state, ref)
             return Refusal(
@@ -144,7 +145,9 @@ class _Answered:
 
 def _answered(state: FlowState, asked: RunView, answer: _Answered) -> Allowed:
     """The answer, the ask run's end with it as output, and the performance's end when that was
-    its last step: what an answer and a recommendation taken after the deadline both record."""
+    its last step: what an answer and a recommendation taken after the deadline both record. An
+    agent's question records only the answer, and its run is carried on as the same run, its
+    step re-entered with the ask's output as the call's result (mid-step-ask design D7, D8)."""
     question = question_of(asked)
     run = UUID(asked.run_id)
     output: running.Output = {
@@ -153,17 +156,27 @@ def _answered(state: FlowState, asked: RunView, answer: _Answered) -> Allowed:
         "by": values.TextValue(answer.by),
         "role": values.TextValue(question.to),
     }
+    answered = Emit(
+        run,
+        "answer",
+        {
+            "answer": answer.value.to_data(),
+            "role": question.to,
+            "recommended": answer.recommended,
+        },
+        lineage="troupe" if answer.troupe else "command",
+    )
+    result: dict[str, Any] = {"run": asked.run_id, "answer": answer.value.to_data()}
+    if answer.troupe:
+        result["troupeReason"] = answer.reason
+    if asked.tool is None:
+        return Allowed(
+            emits=(answered,),
+            then=Continue("re-enter", {"run": asked.run_id, "output": running.output_data(output)}),
+            result=result,
+        )
     emits = [
-        Emit(
-            run,
-            "answer",
-            {
-                "answer": answer.value.to_data(),
-                "role": question.to,
-                "recommended": answer.recommended,
-            },
-            lineage="troupe" if answer.troupe else "command",
-        ),
+        answered,
         Emit(
             run,
             "end_tool",
@@ -171,9 +184,6 @@ def _answered(state: FlowState, asked: RunView, answer: _Answered) -> Allowed:
         ),
         *ends_with(state, asked),
     ]
-    result: dict[str, Any] = {"run": asked.run_id, "answer": answer.value.to_data()}
-    if answer.troupe:
-        result["troupeReason"] = answer.reason
     return Allowed(
         emits=tuple(emits), then=Continue("carry-on", {"run": asked.run_id}), result=result
     )
@@ -194,6 +204,7 @@ def _resume(
     *,
     now: bool,
     recording: Callable[[], values.Recording] | None,
+    changes: Mapping[str, Any] | None = None,
 ) -> Allowed | Refusal:
     """Resume on a question (spec: questions, "Resume before a question's deadline is refused",
     "After the deadline, resume can take the recommendation", "After the deadline, resume can fail
@@ -210,6 +221,7 @@ def _resume(
             limit,
             "its time limit fails the step, and the performance with it",
             f"no answer by {until}; the time limit failed the step",
+            changes,
         )
     recommendation = question.recommendation
     if recommendation is None:  # config refused it, and recording raised: a fault
@@ -234,33 +246,64 @@ def _resume(
             f"now (it takes {refused.valid}), so the step fails, and the performance with it",
             f"no answer by {until}; the recommendation no longer fits, so the time limit failed "
             "the step",
+            changes,
         )
     reason = f"no answer by {until}; took the recommendation"
     by = f"system:{gates.troupe_actor().id}"
     return _answered(state, asked, _Answered(recommendation.answer, reason, by, True, troupe=True))
 
 
-def _fails(state: FlowState, asked: RunView, limit: Limit, said: str, reason: str) -> Allowed:
+def _fails(
+    state: FlowState,
+    asked: RunView,
+    limit: Limit,
+    said: str,
+    reason: str,
+    changes: Mapping[str, Any] | None = None,
+) -> Allowed:
     """troupe's ``question.timed-out`` notice, saying ``said`` of the question, then the ask run's
     failed end and the performance's: what resume records after the deadline when the limit fails
-    the step, or would take a recommendation that no longer fits (question-timeouts D6)."""
+    the step, or would take a recommendation that no longer fits (question-timeouts D6). An
+    agent's question ends its run with the runner end ``failed`` and ``changes``, its worktree's
+    work as resume captured it, so it waits for accept or discard; and removes the scratch
+    directory it kept, as discard does (mid-step-ask design D9)."""
     question = question_of(asked)
     short = state.short
+    step = step_of(asked)
+    which = (
+        f"question step {step} asked"
+        if asked.tool is not None
+        else f"question {asked.name} asked at step {step}"
+    )
     notice = Notice(
         QUESTION_TIMED_OUT,
-        problem=f"No answer by {deadline_text(limit.until)}, the deadline of the question step "
-        f'{step_of(asked)} asked ("{question.headline}"): {said}.',
+        problem=f"No answer by {deadline_text(limit.until)}, the deadline of the {which} "
+        f'("{question.headline}"): {said}.',
         fix=f"Keep the work so far with troupe accept {short}, or throw it away with troupe "
         f"discard {short}.",
         details={"until": _instant(limit)},
     )
     run = UUID(asked.run_id)
+    ended = (
+        Emit(run, "end_tool", {"outcome": {"outcome": "failed"}, "output": None})
+        if asked.tool is not None
+        else Emit(
+            run,
+            "end",
+            {
+                "outcome": {"outcome": "failed"},
+                "recording": None,
+                "changes": dict(changes) if changes is not None else None,
+            },
+        )
+    )
     return Allowed(
         emits=(
             Emit(run, "notice", {"notice": notice.to_data()}, lineage="troupe"),
-            Emit(run, "end_tool", {"outcome": {"outcome": "failed"}, "output": None}),
+            ended,
             Emit(UUID(state.performance), "end", {"outcome": "failed"}),
         ),
+        effects=scratch_removed(asked),
         result={
             "run": asked.run_id,
             "failed": True,

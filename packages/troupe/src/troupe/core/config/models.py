@@ -105,6 +105,28 @@ class Tool(RootModel[str]):
     root: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$")]
 
 
+class Questions(StrictModel):
+    """
+    How a question this actor's agent asks mid-step, with ask, is asked: these win over the theatre's questions settings, and a call's own to wins over this to. A flow's ask step doesn't read them. Absent: the theatre's settings, else troupe's built-in defaults.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    to: Annotated[Literal["director"] | None, Field(title="To")] = None
+    """
+    The role the agent's question goes to when its call doesn't name one: in this troupe only director can be asked. Absent: the theatre's questions.to, else director.
+    """
+    timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
+    """
+    How long the agent's question waits for an answer before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit whatever the theatre sets. Never from the call. Absent: the theatre's questions.timeout, else no limit.
+    """
+    onTimeout: Annotated[Literal["recommendation", "fail"] | None, Field(title="On timeout")] = None
+    """
+    What troupe resume does once the agent's question's deadline has passed unanswered. recommendation: troupe takes the question's recommendation, which an agent's question always has, and carries the agent on with it; fail: the step fails, and the performance with it. Never from the call. Absent: the theatre's questions.onTimeout, else fail.
+    """
+
+
 class Actor(StrictModel):
     """
     One actor's config file, .troupe/actors/<name>.yaml. The file's name is the actor's name. Its character, when it has one, is the whole of .troupe/actors/<name>.md. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
@@ -170,7 +192,11 @@ class Actor(StrictModel):
     """
     tools: Annotated[list[Tool] | None, Field(title="Tools")] = None
     """
-    The tools this actor's runs are offered to call mid-step, each a tool's name, listed once: calling one pauses the run until the tool's time, and troupe resume carries the same run on with the tool's result. In this release wait and wait-until can be listed. Absent: none. Only for a runner that can resume a run; perform refuses the actor otherwise. A flow's tool steps don't need it.
+    The tools this actor's runs are offered to call mid-step, each a tool's name, listed once: calling one pauses the run until the tool's time, or until someone answers an ask's question, and troupe resume or troupe answer carries the same run on with the tool's result. In this release wait, wait-until and ask can be listed. Absent: none. Only for a runner that can resume a run; perform refuses the actor otherwise. A flow's tool steps don't need it.
+    """
+    questions: Annotated[Questions | None, Field(title="Questions")] = None
+    """
+    How a question this actor's agent asks mid-step, with ask, is asked: these win over the theatre's questions settings, and a call's own to wins over this to. A flow's ask step doesn't read them. Absent: the theatre's settings, else troupe's built-in defaults.
     """
     runtime: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Runtime")] = None
     """
@@ -469,7 +495,7 @@ class Source(StrictModel):
     """
 
 
-class Questions(StrictModel):
+class Questions1(StrictModel):
     """
     How the theatre's questions are asked. Absent: each question's own settings, else troupe's built-in defaults.
     """
@@ -479,15 +505,15 @@ class Questions(StrictModel):
     )
     to: Annotated[Literal["director"] | None, Field(title="To")] = None
     """
-    The role a question goes to when its step doesn't name one: in this troupe only director can be asked. Absent: director, troupe's built-in default.
+    The role a question goes to when its step, or an agent's ask call and its actor, don't name one: in this troupe only director can be asked. Absent: director, troupe's built-in default.
     """
     timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
     """
-    How long a question waits for an answer when its step doesn't say, before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. A step's own timeout wins, never included. Absent: no limit.
+    How long a question waits for an answer when its step, or an agent's actor, doesn't say, before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. A step's or an actor's own timeout wins, never included. Absent: no limit.
     """
     onTimeout: Annotated[Literal["recommendation", "fail"] | None, Field(title="On timeout")] = None
     """
-    What troupe resume does once a question's deadline has passed unanswered, when its step doesn't say. recommendation: troupe takes the question's recommendation as the answer, so every ask step this leaves with a limit must have one; fail: the step fails. Absent: fail.
+    What troupe resume does once a question's deadline has passed unanswered, when its step, or an agent's actor, doesn't say. recommendation: troupe takes the question's recommendation as the answer, so every ask step this leaves with a limit must have one (an agent's question always has one); fail: the step fails. Absent: fail.
     """
 
 
@@ -510,7 +536,7 @@ class Theatre(StrictModel):
     """
     Where this file's schema is, so editors can check it. troupe writes it. Absent: editors can't find the schema.
     """
-    questions: Annotated[Questions | None, Field(title="Questions")] = None
+    questions: Annotated[Questions1 | None, Field(title="Questions")] = None
     """
     How the theatre's questions are asked. Absent: each question's own settings, else troupe's built-in defaults.
     """

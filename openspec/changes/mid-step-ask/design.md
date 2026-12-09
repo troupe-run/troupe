@@ -144,7 +144,11 @@ given; the turn rule (one pause per turn) applies as for any pausing tool.
 The paused result's `pause.input` holds the call's inputs as given; `run-event.schema.json` widens each value from
 "a string or a number" to any JSON for a shaped input. The host's re-check (`pause_problem` → `mid_step_inputs`)
 takes a shaped input: it validates it against its shape, then, for `ask`, runs the same checker with troupe's
-recording. A call it refuses is a protocol violation, as now: the runner paused on a call it hadn't checked.
+recording. A call it refuses is a protocol violation, as now: the runner paused on a call it hadn't checked. The fit
+of a recommendation whose answer type reads the clock or the zone (`date`, `time`, `datetime`) is left out of that
+re-check: the runner read it in run start's zone a moment before, perhaps across midnight, so troupe's record decides
+it (D5). Any other recommendation's fit (a choice's label, a number's bounds) is re-checked, since no clock can change
+it.
 
 ### D4. Run start's `zone` when `ask` is offered
 
@@ -219,7 +223,10 @@ recommendation is checked again with the resuming machine's clock first; one tha
 Owner decision, 2026-12-10 (through the coordinator; option A of two): **fail the step**, as for a flow's ask.
 Resume records the `question.timed-out` notice (troupe), the agent's run's runner end `failed` (the person's lineage, no outcome fields
 beyond the outcome, as discard's `cancelled` is), and the performance's end `failed`. The scratch directory is removed
-as discard removes it, and the work waits for accept or discard. The aggregate's `end()` allows a `failed` end of an
+as discard removes it, and the work waits for accept or discard: before deciding while it holds the performance's claim,
+resume captures the run's changes as perform does at a run's end (its worktree's diff, with the shared changes its
+parts recorded), and its failed end carries them, so accept can apply them (review of #740). A rehearsal captures
+nothing. Run.Ended's schema allows `changes` with an outcome of a tool's shape for this. The aggregate's `end()` allows a `failed` end of an
 actor's run paused on an answer cue only after that notice, as `end_tool` does for a tool's (question-timeouts D8).
 
 - *Alternative (option B, not chosen):* carry the agent on with an error result (`isError: true`, "no answer by
@@ -245,7 +252,8 @@ actor's run paused on an answer cue only after that notice, as `end_tool` does f
 
 A script's `tool` step may call `ask` with its input, offered in `pausing`: the SDK's check applies (a malformed one
 is an error result, which the step's `expect` can name), and a valid one pauses. Its `resumed` may name `answer`,
-compared with the answer's typed value as given (`"drop"`), and `by`, `role` or `reason` as text. This is what the
+compared with the answer's typed value (a choice's is its list of labels, `["drop"]`), and `by`, `role` or `reason`
+as text. This is what the
 end-to-end tests drive.
 
 ### D12. Tests

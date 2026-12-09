@@ -45,15 +45,19 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Literal
 from zoneinfo import ZoneInfo
 
+from troupe_plugin_sdk import questions
 from troupe_plugin_sdk import step_tools as agent_steps
 from troupe_plugin_sdk.defaults import ToolLimits
 from troupe_plugin_sdk.effects import READ_ONLY, Effect, Effects, PatternError, pattern_regex
 from troupe_plugin_sdk.events import EventNumbering, fit, utf8_size
+from troupe_plugin_sdk.messages import fail
 from troupe_plugin_sdk.outputs import Output
 from troupe_plugin_sdk.paths import GIT, PathRefusedError, Workspace, WorkspacePath, is_troupe
 from troupe_plugin_sdk.runner import (
+    ASK,
     PauseCall,
     Pausing,
+    PausingInput,
     PausingTool,
     RunStartParams,
     ToolCallEvent,
@@ -280,10 +284,48 @@ def _is_value(value: object) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
 
+type _WholeCheck = Callable[[Mapping[str, object], Recording], list[str]]
+
+
+def _ask_problems(given: Mapping[str, object], recording: Recording) -> list[str]:
+    return questions.call_problems(given, recording=recording)
+
+
+_WHOLE_CHECKS: dict[str, _WholeCheck] = {ASK: _ask_problems}
+"""The check of a whole call, for a pausing tool with a shaped input: the SDK knows how to check
+these tools only (mid-step-ask design D3)."""
+
+
+def _whole_check(tool: PausingTool) -> _WholeCheck | None:
+    """The check of ``tool``'s whole call when it has a shaped input; None when every input is
+    typed. A ProtocolError for a shaped input the SDK has no check for: it can't pause on a call
+    it can't check."""
+    if not any(field.shaped for field in tool.inputs.values()):
+        return None
+    check = _WHOLE_CHECKS.get(tool.name)
+    if check is None:
+        raise fail(
+            f"run/start pausing.{tool.name}",
+            f"{tool.name} has a shaped input, and this SDK can't check a call to it",
+        )
+    return check
+
+
 def _check_pausing(tool: PausingTool, raw: object, recording: Recording) -> dict[str, object]:
     """A pausing call's input, each value as written, once every one parses as its declared type,
-    or a _CallError naming the input and the form it's written in."""
+    or a _CallError naming the input and the form it's written in. A tool with a shaped input is
+    checked whole, by its check (``ask``: as a question), every problem in one error."""
     data = _input_object(tool.name, raw)
+    whole = _whole_check(tool)
+    if whole is not None:
+        found = whole(data, recording)
+        if found:
+            listed = "\n".join(f"- {line}" for line in found)
+            raise _CallError(
+                f"{tool.name}'s call isn't valid, so nothing was asked. Fix it and call "
+                f"{tool.name} again:\n{listed}"
+            )
+        return dict(data)
     unknown = sorted(str(key) for key in data if key not in tool.inputs)
     if unknown:
         takes = ", ".join(tool.inputs) or "no input"
@@ -312,6 +354,14 @@ def _check_pausing(tool: PausingTool, raw: object, recording: Recording) -> dict
     return given
 
 
+def _input_schema(field: PausingInput) -> dict[str, Any]:
+    """What a model is told one pausing input is: a typed one, the form its value is written in;
+    a shaped one, its shape's schema as run start gives it, described as the input is."""
+    if field.schema is not None:
+        return {**field.schema, "description": field.description}
+    return given_schema(field.declared(), field.description)
+
+
 def _pausing_definition(tool: PausingTool) -> ToolDefinition:
     """What a model is told about a pausing tool: its inputs as a closed object, each described
     with the form its value is written in."""
@@ -322,10 +372,7 @@ def _pausing_definition(tool: PausingTool) -> ToolDefinition:
             "type": "object",
             "additionalProperties": False,
             "required": [name for name, field in tool.inputs.items() if field.required],
-            "properties": {
-                name: given_schema(field.declared(), field.description)
-                for name, field in tool.inputs.items()
-            },
+            "properties": {name: _input_schema(field) for name, field in tool.inputs.items()},
         },
     )
 
@@ -450,6 +497,11 @@ class Tools:
         self._pausing: dict[str, PausingTool] = (
             {} if pausing is None else {tool.name: tool for tool in pausing.tools}
         )
+        for tool in self._pausing.values():
+            _whole_check(tool)
+        self._zone = None if zone is None else ZoneInfo(zone)
+        """Run start's zone, which a question's recommendation is read in; UTC without one, which
+        no typed pausing input reads (an offset is required, or none is read)."""
         self._clock = clock
         self._run: dict[str, Callable[[dict[str, Any]], str]] = {
             "Read": self._read,
@@ -592,7 +644,8 @@ class Tools:
         if tool is None:
             return self.run(call_id, name, arguments, numbering)
         call_id, arguments = self._clean(call_id, name, arguments, numbering)
-        recording = Recording(now=self._clock(), zone=_UTC)
+        zone = self._zone if self._zone is not None else _UTC
+        recording = Recording(now=self._clock().astimezone(zone), zone=zone)
         try:
             given = _check_pausing(tool, arguments, recording)
         except _CallError as error:

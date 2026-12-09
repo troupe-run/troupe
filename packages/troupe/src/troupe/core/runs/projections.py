@@ -254,8 +254,9 @@ class RunView:
             )
 
     def _log_pause(self, topic: str) -> None:
-        """An actor's run's pause or resume, in its place among the run's events (runner-resume
-        D12). A tool's run has no events: its summary shows its pause."""
+        """An actor's run's pause, resume or answer, in its place among the run's events
+        (runner-resume D12; mid-step-ask D10). A tool's run has no events: its summary shows its
+        pause."""
         pause = self.pause
         if pause is None or "call" not in pause:
             return
@@ -270,6 +271,12 @@ class RunView:
             self.log.append(
                 m.LoggedResume.from_data(
                     {"kind": "run-resumed", "runId": self.run_id, **pause["resumed"]}
+                )
+            )
+        elif topic == ANSWERED:
+            self.log.append(
+                m.LoggedAnswer.from_data(
+                    {"kind": "run-answered", "runId": self.run_id, **pause["answered"]}
                 )
             )
 
@@ -333,10 +340,11 @@ class RunView:
     @property
     def paused(self) -> bool:
         """Whether the run is paused on its cue: a pause with no end, and for an actor's run, no
-        resume of its latest pause either, since its next part then runs (runner-resume D8)."""
+        resume or answer of its latest pause either, since its next part then runs (runner-resume
+        D8; mid-step-ask design D7)."""
         if self.pause is None or self.ended is not None:
             return False
-        return self.tool is not None or "resumed" not in self.pause
+        return self.tool is not None or not ({"resumed", "answered"} & self.pause.keys())
 
     @property
     def name(self) -> str:

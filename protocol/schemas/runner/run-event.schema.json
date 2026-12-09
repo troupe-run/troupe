@@ -12,6 +12,17 @@
     "params": {"$ref": "#/$defs/event"}
   },
   "$defs": {
+    "json": {
+      "title": "JSON value",
+      "description": "Any JSON value but null: a shaped input as a model gave it, or a JSON Schema.",
+      "oneOf": [
+        {"type": "string"},
+        {"type": "number"},
+        {"type": "boolean"},
+        {"type": "array", "items": {"$ref": "#/$defs/json"}},
+        {"type": "object", "propertyNames": {"type": "string"}, "additionalProperties": {"$ref": "#/$defs/json"}}
+      ]
+    },
     "event": {
       "title": "Run event",
       "description": "Every event carries the run id, a seq that starts at 0 and increases by one, and a type.",
@@ -247,10 +258,10 @@
         "callId": {"description": "The call's id, as its tool_call event named it.", "type": "string", "minLength": 1},
         "tool": {"description": "The pausing tool called, one run/start's pausing offered.", "$ref": "../tool/declaration.schema.json#/properties/name"},
         "input": {
-          "description": "The call's inputs by name, each as written (a string such as 15m, or a number), as a flow step's with gives a tool's: the runner sends a paused result only for a call whose inputs it has checked against the tool's midStep inputs.",
+          "description": "The call's inputs by name, each as written: a string such as 15m, or a number, for a typed input, as a flow step's with gives a tool's; the JSON the model gave for a shaped one, such as ask's answer. The runner sends a paused result only for a call whose inputs it has checked against the tool's midStep inputs.",
           "type": "object",
           "propertyNames": {"pattern": "^[a-z][a-z0-9-]{0,63}$"},
-          "additionalProperties": {"type": ["string", "number"]}
+          "additionalProperties": {"$ref": "#/$defs/json"}
         }
       }
     },

@@ -180,18 +180,19 @@ def test_approvers_on_a_tool_step_are_refused_as_a_tool_step_reaches_no_gate() -
 
 
 def test_an_actor_steps_tools_name_each_problem_with_the_step() -> None:
-    assert _rules({"actor": "writer", "tools": ["wait", "ask", "wait", "run", "wait"]}) == [
-        "step 1 (writer)'s tools: ask can't be called mid-step yet; wait, wait-until can",
+    assert _rules({"actor": "writer", "tools": ["wait", "wait-for", "wait", "run", "wait"]}) == [
+        "step 1 (writer)'s tools: wait-for can't be called mid-step yet; wait, wait-until, ask can",
         "step 1 (writer)'s tools: wait is listed twice; list each tool once",
         "step 1 (writer)'s tools: no tool named run; tools an agent can be offered are wait, "
-        "wait-until",
+        "wait-until, ask",
     ]
 
 
 def test_an_actor_step_with_tools_it_can_be_offered_is_valid() -> None:
     check(
         config(
-            {"actor": "writer", "tools": ["wait-until", "wait"]}, {"actor": "reviewer", "tools": []}
+            {"actor": "writer", "tools": ["wait-until", "ask", "wait"]},
+            {"actor": "reviewer", "tools": []},
         )
     )
 

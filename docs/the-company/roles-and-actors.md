@@ -46,8 +46,8 @@ name, outcome, and typed inputs and outputs, or one step in full by its `id` or 
 a runner that offers troupe's step tools. Every runner that comes with troupe does; `troupe perform` refuses an actor
 that declares outputs on one that doesn't, before anything is recorded (`performance.runner-lacks-step-tools`).
 
-An actor can list **tools** its agent may call mid-step to pause its own run. In this release they're `wait` and
-`wait-until`, the same tools a flow's [tool steps](flows.md#tool-steps) run:
+An actor can list **tools** its agent may call mid-step to pause its own run. In this release they're `wait`,
+`wait-until` and `ask`, the same tools a flow's [tool steps](flows.md#tool-steps) run:
 
 ```yaml
 tools: [wait]
@@ -65,12 +65,29 @@ running, and its outputs are the ones its agent sets after its last wait. Each p
 so `troupe status <run>` lists each part's transcript and standard error (`part 1 of 2`, `part 2 of 2`), and
 `troupe logs` shows the pause and the resume among its events.
 
-With no `tools`, an agent is offered none. A name troupe has no tool for, `ask` (which can't be called mid-step yet)
-or a name listed twice is refused when it's set. Pausing needs a runner that can carry a conversation on, and every
-runner troupe ships can: `claude-code`, `ollama`, `openai`, `anthropic`, `mistralrs` and `scripted`. On a runner that
-can't, `troupe perform` refuses an actor that lists tools, before anything is recorded (`actor.cannot-pause`). A
-`claude-code` actor that lists tools needs Claude Code 2.1.296 or later, which the runner checks as the run starts
-(`claude-code.cannot-pause` names the version it found). A flow's step can give its actor different tools
+An agent offered `ask` can ask a role a question when it reaches a decision that isn't its own, and its run pauses
+until someone answers it with `troupe answer`; then the same run carries on with the answer as the call's result.
+[Escalation](escalation.md#an-agent-asking-mid-step) says how. An actor's **questions** settings say who its agent's
+questions go to and how long they wait, ahead of the theatre's:
+
+```yaml
+tools: [ask]
+questions:
+  to: director
+  timeout: 2d
+  onTimeout: recommendation
+```
+
+Each is optional, and each is checked when it's set: `to` is a role (only `director` for now), `timeout` a duration
+or `never`, and `onTimeout` `recommendation` or `fail`. They apply only to the agent's own questions, never to a
+flow's `ask` step.
+
+With no `tools`, an agent is offered none. A name troupe has no tool for, or a name listed twice, is refused when it's
+set. Pausing needs a runner that can carry a conversation on, and every runner troupe ships can: `claude-code`,
+`ollama`, `openai`, `anthropic`, `mistralrs` and `scripted`. On a runner that can't, `troupe perform` refuses an actor
+that lists tools, before anything is recorded (`actor.cannot-pause`). A `claude-code` actor that lists tools needs
+Claude Code 2.1.296 or later, which the runner checks as the run starts (`claude-code.cannot-pause` names the version
+it found). A flow's step can give its actor different tools
 ([Build a flow](../stagecraft/build-a-flow.md#let-an-actor-wait-mid-step)).
 
 An actor whose runner needs a runtime names one. Usually that's a service, defined once in config, with its

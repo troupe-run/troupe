@@ -216,9 +216,15 @@ def pausing_tool(name: str) -> protocol.PausingTool:
     refused = mid_step_problem(name)
     if refused is not None:
         raise ValueError(refused)
+    from troupe.core import schemas
+
     data = json.loads((_HERE / f"{name}.json").read_text(encoding="utf-8"))
+    inputs = {
+        key: {**field, "schema": schemas.resolved(field["shape"])} if "shape" in field else field
+        for key, field in data["midStep"]["inputs"].items()
+    }
     return protocol.PausingTool.from_data(
-        {"name": name, "description": data["description"], "inputs": data["midStep"]["inputs"]}
+        {"name": name, "description": data["description"], "inputs": inputs}
     )
 
 
@@ -288,12 +294,20 @@ def inputs(
     return parsed
 
 
-def mid_step_inputs(name: str, given: Mapping[str, object]) -> dict[str, values.Value]:
-    """A pausing call's input, as its runner sent it (each value as written), as recorded values:
-    each parsed by its mid-step type. Nothing mid-step reads the clock or the machine's zone: a
-    ``wait-until`` mid-step names its offset (runner-resume design D2). ``ValueError`` names an
-    input that's unknown, missing or doesn't parse: a runner that paused on a call it hadn't
-    checked (design D4)."""
+_CLOCKED = ("date", "time", "datetime")
+"""The answer types whose values read the clock or the zone: an ask's recommendation of one isn't
+re-checked when its runner pauses (mid-step-ask design D5)."""
+
+
+def mid_step_inputs(name: str, given: Mapping[str, object]) -> dict[str, Recorded]:
+    """A pausing call's input, as its runner sent it, as recorded values: each typed input (as
+    written) parsed by its mid-step type, and each shaped one (the JSON the model gave) checked
+    against its shape. A tool with a shaped input is then checked whole: ``ask`` as a question,
+    leaving out the fit of a recommendation that reads the clock or the zone, which troupe checks
+    as it records the question (mid-step-ask design D3, D5). Nothing reads the clock or the
+    machine's zone: a ``wait-until`` mid-step names its offset (runner-resume design D2).
+    ``ValueError`` names an input that's unknown, missing or doesn't parse: a runner that paused on
+    a call it hadn't checked (design D4)."""
     declared = declaration(name).mid_step
     if declared is None:
         raise ValueError(f"{name} can't be called mid-step")
@@ -301,13 +315,18 @@ def mid_step_inputs(name: str, given: Mapping[str, object]) -> dict[str, values.
     if unknown:
         raise ValueError(f"{name} doesn't take {', '.join(unknown)} mid-step")
     recording = values.Recording(datetime.now(zoneinfo.ZoneInfo("UTC")), zoneinfo.ZoneInfo("UTC"))
-    parsed: dict[str, values.Value] = {}
+    parsed: dict[str, Recorded] = {}
     for key, field in declared.items():
         if key not in given:
             if field.required:
                 raise ValueError(f"{name}'s {key} is missing")
             continue
         written = given[key]
+        if field.shape is not None:
+            if not shape_fits(field.shape, written):
+                raise ValueError(f"{name}'s {key} isn't JSON of {field.shape}")
+            parsed[key] = Shaped(field.shape, written)
+            continue
         if isinstance(written, bool) or not isinstance(written, str | int | float):
             raise ValueError(f"{name}'s {key} isn't written as a string or a number")
         try:
@@ -316,6 +335,17 @@ def mid_step_inputs(name: str, given: Mapping[str, object]) -> dict[str, values.
             )
         except values.Refused as refusal:
             raise ValueError(f"{name}'s {key} {refusal.problem}") from refusal
+    if name == "ask":
+        from troupe.core.questions import shape
+
+        # A recommendation read by the clock or the zone (a date, a time or a datetime) is left to
+        # troupe's record, since the runner checked it a moment before, perhaps across midnight
+        # or in another zone; any other is checked here (mid-step-ask design D5).
+        answer = given.get("answer")
+        timed = isinstance(answer, Mapping) and answer.get("type") in _CLOCKED
+        found = shape.problems(given, recording=recording, prefix="", fit=not timed)
+        if found:
+            raise ValueError(f"ask's question isn't valid: {shape.first_line(found)}")
     return parsed
 
 

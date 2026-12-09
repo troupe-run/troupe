@@ -16,7 +16,7 @@ from troupe.core.questions import DEFAULT_ROLE, RECORDED, shape
 from troupe.core.questions.limits import Limit
 from troupe_plugin_sdk import values
 
-Source = Literal["step", "theatre", "default"]
+Source = Literal["step", "call", "actor", "theatre", "default"]
 
 
 @dataclass(frozen=True)
@@ -61,6 +61,15 @@ class Question:
         return data
 
 
+@dataclass(frozen=True)
+class Asker:
+    """The actor whose agent asks a question mid-step, and its ``questions.to`` from config as at
+    the performance's start, None when it sets none (mid-step-ask design D6)."""
+
+    actor: str
+    to: str | None = None
+
+
 class NoLongerFits(ValueError):  # noqa: N818 - the spec's words: it no longer fits
     """A recommendation that fitted when the flow was set, but not when the question is asked
     (design D5): the question can't be asked as its author wrote it."""
@@ -70,11 +79,17 @@ class NoLongerFits(ValueError):  # noqa: N818 - the spec's words: it no longer f
         super().__init__(shape.first_line([problem]))
 
 
-def resolve_role(step: object, theatre: object) -> tuple[str, Source]:
-    """The role a question is for, and where it came from: the step's ``to``, else the theatre's
-    ``questions.to``, else the built-in default (design D7). Config has checked both are valid."""
+def resolve_role(
+    step: object, theatre: object, *, asker: Asker | None = None
+) -> tuple[str, Source]:
+    """The role a question is for, and where it came from: the step's ``to`` (an agent's call's,
+    when ``asker`` is given), else the asking actor's ``questions.to``, else the theatre's, else
+    the built-in default (design D7; mid-step-ask design D6). Config has checked the step's, the
+    actor's and the theatre's, and the SDK and troupe the call's."""
     if isinstance(step, str):
-        return step, "step"
+        return step, "step" if asker is None else "call"
+    if asker is not None and asker.to is not None:
+        return asker.to, "actor"
     if isinstance(theatre, str):
         return theatre, "theatre"
     return DEFAULT_ROLE, "default"
@@ -87,8 +102,10 @@ def asked(
     performance: str,
     recording: values.Recording,
     limit: Limit | None = None,
+    asker: Asker | None = None,
 ) -> Question:
-    """``question`` as a flow's step wrote it, recorded as it's asked now, with ``limit``, its time
+    """``question`` as a flow's step wrote it (or an agent's call gave it, from ``asker``),
+    recorded as it's asked now, with ``limit``, its time
     limit resolved through the layers. Config checked its shape when the flow was set, and that a
     limit taking the recommendation has one (question-timeouts design D3): a limit that would take
     one it doesn't have raises ``ValueError``, a bug, rather than record a question resume can't
@@ -115,7 +132,7 @@ def asked(
                 shape.Problem(refusal.field, refusal.problem, refusal.valid)
             ) from refusal
         recommendation = Recommendation(value, str(question["recommendation"]["rationale"]))
-    to, source = resolve_role(question.get("to"), theatre_to)
+    to, source = resolve_role(question.get("to"), theatre_to, asker=asker)
     detail = tuple(
         {**item, "performance": performance} if "ref" in item else dict(item)
         for item in question.get("detail") or ()

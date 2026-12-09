@@ -232,10 +232,11 @@ def test_a_lone_surrogate_in_a_message_is_written_as_the_replacement_character()
     [
         ({}, "script.steps[0].tool.resumed", "must be an object"),
         ("early", "script.steps[0].tool.resumed", "must be an object"),
-        ({"early": True}, "script.steps[0].tool.resumed.early", "a string or a number"),
-        ({"due": {"value": "x"}}, "script.steps[0].tool.resumed.due", "a string or a number"),
+        ({"early": True}, "script.steps[0].tool.resumed.early", "a string, a number, or a list"),
+        ({"due": {"value": "x"}}, "script.steps[0].tool.resumed.due", "a string, a number, or"),
+        ({"answer": ["drop", 1]}, "script.steps[0].tool.resumed.answer", "a list of strings"),
     ],
-    ids=["empty", "not an object", "a bool", "a nested value"],
+    ids=["empty", "not an object", "a bool", "a nested value", "a list with a number"],
 )
 def test_a_resumed_that_isn_t_outputs_as_written_is_refused_naming_where(
     resumed: object, where: str, problem: str

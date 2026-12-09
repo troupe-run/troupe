@@ -138,7 +138,7 @@ The payload of a cue at a worktree run's gate (topic troupe.core.runs.aggregate:
 
 ### Run.Ended
 
-The payload of a run's last event (topic troupe.core.runs.aggregate:Run.Ended): the outcome the run host derived, with what the audit of the run's changes found, and whether recording failed part-way. A tool's run ends with its output instead, or cancelled with none when its performance is discarded while it's paused.
+The payload of a run's last event (topic troupe.core.runs.aggregate:Run.Ended): the outcome the run host derived, with what the audit of the run's changes found, and whether recording failed part-way. A tool's run ends with its output instead, or cancelled with none when its performance is discarded while it's paused. An actor's run paused mid-step ends with an outcome of the same shape: cancelled when its performance is discarded, or failed when its question's time limit fails the step, then with its changes when it ran in a worktree.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
@@ -180,7 +180,7 @@ The payload of a run pausing (topic troupe.core.runs.aggregate:Run.Paused): the 
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
 | `timestamp` | object (Library timestamp) | Yes | When troupe received the paused result: the instant the call was recorded, from which a wait's cue is due. |
-| `cue` | object (Time cue) or object (Answer cue) | Yes | What the run waits for: for an actor's run, the time its pausing tool's call waits for. |
+| `cue` | object (Time cue) or object (Answer cue) | Yes | What the run waits for: for an actor's run, the time its pausing tool's call waits for, or the answer to the question its agent asked (mid-step-ask design D5). |
 | `call` | object | No | The pausing tool's call an actor's run paused on. Absent: the run is a tool's. |
 | `conversation` | string | No | The artifact reference of the conversation an actor's runner wrote, which carrying the run on gives it back. Present exactly when call is. |
 | `part` | object (Run part) | No | What the actor's runner process before the pause used. Present exactly when call is. |

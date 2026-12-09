@@ -109,8 +109,11 @@ class ToolContext:
     theatre_to: str | None
     performance: str
     limits: Layers = field(default_factory=Layers)
-    """The step's and the theatre's time-limit settings, which an ask resolves when it starts
-    (question-timeouts design D4)."""
+    """The step's (or the actor's) and the theatre's time-limit settings, which an ask resolves
+    when it starts (question-timeouts design D4; mid-step-ask design D6)."""
+    asker: record.Asker | None = None
+    """For a tool an agent calls mid-step: its actor, and the actor's ``questions.to``. None for a
+    flow's tool step (mid-step-ask design D5, D6)."""
 
     @property
     def recording(self) -> values.Recording:
