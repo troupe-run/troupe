@@ -17,6 +17,7 @@ from claude_harness import (
     stand_in_left_running,
 )
 from troupe_plugin_sdk import runner as p
+from troupe_runner_claude_code.defaults import CLAUDE_VERSION_TIMEOUT_SECONDS, MIN_PAUSING_VERSION
 from troupe_runner_claude_code.runner import Runner
 
 
@@ -80,3 +81,31 @@ def test_the_session_check_passes_mains_launch_and_a_stand_in_stopped_early(tmp_
     early.write_text('{"pid": 1}', encoding="utf-8")
     check_session_kept_only_with_pausing(early)
     check_session_kept_only_with_pausing(tmp_path / "never-written.json")
+
+
+# Design D8 (claude-code-resume): a version check that gets no answer refuses the run
+
+
+def test_a_version_check_without_an_answer_is_refused_naming_only_the_minimum(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # claude_version gives None when --version fails, can't start, or outlasts its timeout.
+    from troupe_runner_claude_code import runner as runner_module
+
+    asked: list[float] = []
+
+    def no_answer(*args: object) -> None:
+        asked.append(float(args[3]))  # type: ignore[arg-type]
+
+    monkeypatch.setattr(runner_module, "claude_version", no_answer)
+    stdout = io.BytesIO()
+    runner = Runner(io.BytesIO(), stdout, io.BytesIO())
+    assert runner._can_pause(7, tmp_path / "claude", tmp_path) is False
+    assert asked == [CLAUDE_VERSION_TIMEOUT_SECONDS]
+    answer = json.loads(stdout.getvalue())
+    assert answer["id"] == 7
+    data = answer["error"]["data"]
+    assert data["code"] == "claude-code.cannot-pause"
+    assert data["details"] == {"minimum": ".".join(map(str, MIN_PAUSING_VERSION))}
+    assert "didn't answer" in data["problem"]
+    assert f"{CLAUDE_VERSION_TIMEOUT_SECONDS:g}s" in data["problem"]

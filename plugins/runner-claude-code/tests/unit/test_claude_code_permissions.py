@@ -111,6 +111,25 @@ def test_loaded_setting_sources_are_warned_about() -> None:
     assert "may allow more than the actor's effects declare" in warning
 
 
+def test_loaded_setting_sources_with_pausing_say_a_loaded_hook_can_stop_a_pause() -> None:
+    permissions = ClaudeCodePermissions(parse_options({"settingSources": ["user", "project"]}))
+    declaration = Declaration(Effects(), WORKSPACE, SCRATCH)
+    [warning] = permissions.translate(declaration, pausing=True).warnings
+    [without] = permissions.translate(declaration).warnings
+    assert warning.startswith(without)
+    assert "PreToolUse hook" in warning
+    assert "can't pause" in warning
+    assert "hook" not in without
+
+
+def test_pausing_with_nothing_loaded_gives_no_warning() -> None:
+    permissions = ClaudeCodePermissions(parse_options({}))
+    assert (
+        permissions.translate(Declaration(Effects(), WORKSPACE, SCRATCH), pausing=True).warnings
+        == ()
+    )
+
+
 def test_with_nothing_loaded_or_allowed_there_is_no_warning() -> None:
     assert _rules(Effects(write=("out/**",))).warnings == ()
 

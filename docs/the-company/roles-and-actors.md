@@ -66,10 +66,12 @@ so `troupe status <run>` lists each part's transcript and standard error (`part 
 `troupe logs` shows the pause and the resume among its events.
 
 With no `tools`, an agent is offered none. A name troupe has no tool for, `ask` (which can't be called mid-step yet)
-or a name listed twice is refused when it's set. Pausing needs a runner that can carry a conversation on: `ollama`,
-`openai`, `anthropic`, `mistralrs` and `scripted` can, and `claude-code` can't yet, so `troupe perform` refuses an
-actor on it that lists tools, before anything is recorded (`actor.cannot-pause`). A flow's step can give its actor
-different tools ([Build a flow](../stagecraft/build-a-flow.md#let-an-actor-wait-mid-step)).
+or a name listed twice is refused when it's set. Pausing needs a runner that can carry a conversation on, and every
+runner troupe ships can: `claude-code`, `ollama`, `openai`, `anthropic`, `mistralrs` and `scripted`. On a runner that
+can't, `troupe perform` refuses an actor that lists tools, before anything is recorded (`actor.cannot-pause`). A
+`claude-code` actor that lists tools needs Claude Code 2.1.296 or later, which the runner checks as the run starts
+(`claude-code.cannot-pause` names the version it found). A flow's step can give its actor different tools
+([Build a flow](../stagecraft/build-a-flow.md#let-an-actor-wait-mid-step)).
 
 An actor whose runner needs a runtime names one. Usually that's a service, defined once in config, with its
 endpoint, its model and the variable its key is in, never the key. The `mistralrs` runner's runtime is in-process

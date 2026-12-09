@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from claude_code_capture_shared import _tool
+from claude_code_capture_shared import _pausing_tool, _tool
 
 TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "tests")
 """This suite's tests directory, found by name so the file can sit at any depth under it."""
@@ -166,3 +166,102 @@ def test_a_compaction_capture_whose_refusals_dont_match_its_fixture_is_refused(
     refusal = _tool().compaction_refusal(fixture, lines, 1, refusals)
     assert refusal is not None
     assert f"refused {refusals} requests as too long" in refusal
+
+
+# The pausing fixtures (claude-code-resume task 9.1): the capture refuses a part that didn't pause
+# or carry on as the fixture says.
+
+PAUSED_RESULT = {
+    "type": "result",
+    "subtype": "success",
+    "is_error": False,
+    "stop_reason": "tool_deferred",
+    "deferred_tool_use": {"id": "toolu_capture_wait", "name": "mcp__troupe__wait", "input": {}},
+}
+FINISHED_RESULT = {
+    "type": "result",
+    "subtype": "success",
+    "is_error": False,
+    "stop_reason": "end_turn",
+}
+
+
+def test_a_first_part_that_paused_on_wait_may_be_written() -> None:
+    assert (
+        _pausing_tool().pausing_refusal("first", [{"type": "system"}, PAUSED_RESULT], True, [])
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        FINISHED_RESULT,
+        {**PAUSED_RESULT, "deferred_tool_use": {"id": "t", "name": "Bash", "input": {}}},
+    ],
+)
+def test_a_first_part_that_didnt_pause_on_wait_is_refused(result: dict[str, object]) -> None:
+    refusal = _pausing_tool().pausing_refusal("first", [result], True, [])
+    assert refusal is not None
+    assert "didn't pause on wait" in refusal
+
+
+def test_a_part_without_exactly_one_result_is_refused() -> None:
+    refusal = _pausing_tool().pausing_refusal(
+        "resumed", [FINISHED_RESULT, FINISHED_RESULT], False, ['{"waited":"1s"}']
+    )
+    assert refusal is not None
+    assert "the resumed part sent 2 results, not 1" in refusal
+
+
+def test_a_resumed_part_that_finished_with_troupes_result_may_be_written() -> None:
+    tool = _pausing_tool()
+    assert tool.pausing_refusal("resumed", [FINISHED_RESULT], False, [tool.WAIT_RESULT]) is None
+
+
+@pytest.mark.parametrize(
+    "result",
+    [{**FINISHED_RESULT, "is_error": True}, PAUSED_RESULT],
+    ids=["an error", "a second pause"],
+)
+def test_a_resumed_part_that_didnt_finish_is_refused(result: dict[str, object]) -> None:
+    tool = _pausing_tool()
+    refusal = tool.pausing_refusal("resumed", [result], False, [tool.WAIT_RESULT])
+    assert refusal is not None
+    assert "the resumed part didn't finish" in refusal
+
+
+@pytest.mark.parametrize("waited", [[], ["something else"], ['{"waited":"1s"}'] * 2])
+def test_a_resumed_part_whose_model_didnt_get_troupes_result_once_is_refused(
+    waited: list[str],
+) -> None:
+    refusal = _pausing_tool().pausing_refusal("resumed", [FINISHED_RESULT], False, waited)
+    assert refusal is not None
+    assert "as the wait call's result" in refusal
+
+
+@pytest.mark.parametrize(
+    ("content", "text"),
+    [
+        ('{"waited":"1s"}', '{"waited":"1s"}'),
+        (
+            [{"type": "text", "text": '{"waited"'}, {"type": "text", "text": ':"1s"}'}],
+            '{"waited":"1s"}',
+        ),
+    ],
+)
+def test_a_tool_results_content_is_read_as_text(content: object, text: str) -> None:
+    assert _pausing_tool()._result_text(content) == text
+
+
+def test_a_requests_tool_results_are_found_by_call_id() -> None:
+    body = {
+        "messages": [
+            {"role": "user", "content": "hi"},
+            {
+                "role": "user",
+                "content": [{"type": "tool_result", "tool_use_id": "a", "content": "x"}],
+            },
+        ]
+    }
+    assert _pausing_tool()._tool_results(body) == {"a": "x"}

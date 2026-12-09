@@ -11,7 +11,13 @@ TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "test
 """This suite's tests directory, found by name so the file can sit at any depth under it."""
 
 FIXTURES = TESTS_ROOT.parent / "fixtures" / "claude-code"
-NAMES = sorted(path.name for path in FIXTURES.iterdir() if path.is_dir())
+PAUSING = TESTS_ROOT.parent / "fixtures" / "claude-code-pausing"
+"""The pausing fixtures, kept apart: each replays only with its run's pausing context, which its
+expected.json gives (claude-code-resume task 9.1)."""
+DIRECTORIES = {
+    path.name: path for root in (FIXTURES, PAUSING) for path in root.iterdir() if path.is_dir()
+}
+NAMES = sorted(DIRECTORIES)
 
 SECRET_PATTERNS = {
     "Anthropic API key": re.compile(r"sk-ant-"),
@@ -54,12 +60,14 @@ def test_there_are_fixtures_for_each_failure_shape() -> None:
         "context-limit-blocked",
         "compaction-proactive",
         "compaction-reactive",
+        "pause-on-wait",
+        "resume-after-wait",
     } <= set(NAMES)
 
 
 @pytest.mark.parametrize("name", NAMES)
 def test_a_committed_fixture_holds_no_secret_or_home_path(name: str) -> None:
-    assert scan(FIXTURES / name) == []
+    assert scan(DIRECTORIES[name]) == []
 
 
 @pytest.mark.parametrize(
@@ -94,7 +102,7 @@ def test_the_scan_finds_the_capturing_users_home(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("name", NAMES)
 def test_every_fixture_records_its_version_date_command_and_scrubbing(name: str) -> None:
-    provenance = json.loads((FIXTURES / name / "provenance.json").read_text(encoding="utf-8"))
+    provenance = json.loads((DIRECTORIES[name] / "provenance.json").read_text(encoding="utf-8"))
     assert re.fullmatch(r"\d+\.\d+\.\d+", provenance["claudeCodeVersion"])
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", provenance["date"])
     assert provenance["command"][:2] == ["claude", "-p"]
@@ -106,11 +114,11 @@ def test_every_fixture_records_its_version_date_command_and_scrubbing(name: str)
 def test_every_fixture_pairs_each_native_line_with_events_and_states_its_outcome(name: str) -> None:
     lines = [
         json.loads(line)
-        for line in (FIXTURES / name / "recording.jsonl").read_text(encoding="utf-8").splitlines()
+        for line in (DIRECTORIES[name] / "recording.jsonl").read_text(encoding="utf-8").splitlines()
     ]
     assert lines[0].keys() >= {"transcript"}
     assert any("event" in line for line in lines)
-    expected = json.loads((FIXTURES / name / "expected.json").read_text(encoding="utf-8"))
+    expected = json.loads((DIRECTORIES[name] / "expected.json").read_text(encoding="utf-8"))
     assert {"outcome", "errorCode", "exitCode", "withoutFailFast"} <= expected.keys()
 
 
@@ -129,7 +137,7 @@ def test_each_result_events_usage_has_every_counter_its_native_result_record_has
 ) -> None:
     lines = [
         json.loads(line)
-        for line in (FIXTURES / name / "recording.jsonl").read_text(encoding="utf-8").splitlines()
+        for line in (DIRECTORIES[name] / "recording.jsonl").read_text(encoding="utf-8").splitlines()
     ]
     native = [json.loads(line["transcript"]) for line in lines if "transcript" in line]
     native_results = [record for record in native if record.get("type") == "result"]
@@ -151,7 +159,7 @@ def test_each_result_events_usage_has_every_counter_its_native_result_record_has
 def test_a_compaction_fixture_has_one_context_event_before_the_turn_after_it(name: str) -> None:
     events = [
         json.loads(line)["event"]
-        for line in (FIXTURES / name / "recording.jsonl").read_text(encoding="utf-8").splitlines()
+        for line in (DIRECTORIES[name] / "recording.jsonl").read_text(encoding="utf-8").splitlines()
         if "event" in json.loads(line)
     ]
     (context,) = [e for e in events if e["type"] == "context"]

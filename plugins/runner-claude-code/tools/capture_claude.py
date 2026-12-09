@@ -26,6 +26,20 @@ Anthropic):
     compaction-reactive       the same, reporting 185,000 tokens, and refusing the next request as
                               too long: Claude Code compacts after the refusal, then finishes
 
+    pause-on-wait             launched as the runner launches a run offered troupe's wait, with
+    resume-after-wait         its command line, pause hook and MCP server: the stand-in API
+                              searches for wait with ToolSearch and calls it, the hook defers the
+                              call, and the part ends paused; then the part that carries the
+                              session on runs with --resume, the MCP server gives Claude Code
+                              troupe's result, and the stand-in answers 'done'. Either name
+                              captures both, into sibling directories of the output directory
+                              (fixtures/claude-code-pausing), since the second carries on the
+                              session the first paused (claude-code-resume task 9.1). The tool
+                              refuses to write them unless the first part paused on wait, the
+                              second finished, and the model got troupe's result once. Run it
+                              with the runner installed (uv run), since the hook and the MCP
+                              server are the runner's own.
+
 The context-limit fixtures check that compaction stayed off (compaction-off design D3): the tool
 refuses to write either one when Claude Code reported compacting or sent the fake API more requests
 than the case expects, so a recapture on a newer Claude Code checks the runner's setting again. The
@@ -131,6 +145,55 @@ TOO_LONG = "prompt is too long: 1000345 tokens > 1000000 maximum"
 """What the fake API refuses an over-long request with, worded as the Anthropic API words it."""
 
 
+def _tool_call(
+    model: str, call_id: str, name: str, arguments: dict[str, object], *, input_tokens: int
+) -> list[tuple[str, dict[str, Any]]]:
+    """The streamed events of one answer that calls ``name`` with ``arguments``, reporting
+    ``input_tokens``."""
+    usage = {
+        "input_tokens": input_tokens,
+        "output_tokens": 1,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+    }
+    message: dict[str, Any] = {
+        "id": "msg_capture",
+        "type": "message",
+        "role": "assistant",
+        "model": model,
+        "content": [],
+        "stop_reason": None,
+        "stop_sequence": None,
+        "usage": usage,
+    }
+    block = {"type": "tool_use", "id": call_id, "name": name, "input": {}}
+    return [
+        ("message_start", {"type": "message_start", "message": message}),
+        (
+            "content_block_start",
+            {"type": "content_block_start", "index": 0, "content_block": block},
+        ),
+        (
+            "content_block_delta",
+            {
+                "type": "content_block_delta",
+                "index": 0,
+                "delta": {"type": "input_json_delta", "partial_json": json.dumps(arguments)},
+            },
+        ),
+        ("content_block_stop", {"type": "content_block_stop", "index": 0}),
+        (
+            "message_delta",
+            {
+                "type": "message_delta",
+                "delta": {"stop_reason": "tool_use", "stop_sequence": None},
+                "usage": {"output_tokens": 20},
+            },
+        ),
+        ("message_stop", {"type": "message_stop"}),
+    ]
+
+
 class _ContextLimit(http.server.BaseHTTPRequestHandler):
     """A stand-in for api.anthropic.com that streams one Read tool call reporting a context near
     the window, then refuses every later request as too long, counting the requests it gets."""
@@ -165,49 +228,13 @@ class _ContextLimit(http.server.BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def _read_call(self, model: str) -> list[tuple[str, dict[str, Any]]]:
-        usage = {
-            "input_tokens": self.input_tokens,
-            "output_tokens": 1,
-            "cache_creation_input_tokens": 0,
-            "cache_read_input_tokens": 0,
-        }
-        message: dict[str, Any] = {
-            "id": "msg_capture",
-            "type": "message",
-            "role": "assistant",
-            "model": model,
-            "content": [],
-            "stop_reason": None,
-            "stop_sequence": None,
-            "usage": usage,
-        }
-        block = {"type": "tool_use", "id": "toolu_capture", "name": "Read", "input": {}}
-        arguments = json.dumps({"file_path": self.read_path})
-        return [
-            ("message_start", {"type": "message_start", "message": message}),
-            (
-                "content_block_start",
-                {"type": "content_block_start", "index": 0, "content_block": block},
-            ),
-            (
-                "content_block_delta",
-                {
-                    "type": "content_block_delta",
-                    "index": 0,
-                    "delta": {"type": "input_json_delta", "partial_json": arguments},
-                },
-            ),
-            ("content_block_stop", {"type": "content_block_stop", "index": 0}),
-            (
-                "message_delta",
-                {
-                    "type": "message_delta",
-                    "delta": {"stop_reason": "tool_use", "stop_sequence": None},
-                    "usage": {"output_tokens": 20},
-                },
-            ),
-            ("message_stop", {"type": "message_stop"}),
-        ]
+        return _tool_call(
+            model,
+            "toolu_capture",
+            "Read",
+            {"file_path": self.read_path},
+            input_tokens=self.input_tokens,
+        )
 
     def log_message(self, *args: Any) -> None:  # noqa: ANN401
         pass
@@ -881,10 +908,19 @@ def capture(fixture: str, out: Path) -> None:
     print(f"capture: {len(lines)} lines, exit {exit_code} -> {out}")
 
 
+PAUSING = ("pause-on-wait", "resume-after-wait")
+"""The pausing fixtures, which capture_pausing.py captures: one capture writes both, since the
+second carries on the session the first paused."""
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     if sys.argv[1] == "--rescrub":
         rescrub(Path(sys.argv[2]))
+    elif sys.argv[1] in PAUSING:
+        from capture_pausing import capture_pausing
+
+        capture_pausing(Path(sys.argv[2]))
     else:
         capture(sys.argv[1], Path(sys.argv[2]))

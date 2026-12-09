@@ -29,7 +29,7 @@ def test_the_options_schema_is_closed() -> None:
     assert _schema("options.schema.json")["additionalProperties"] is False
 
 
-def test_the_errors_schema_closes_each_error_and_lists_the_six_codes() -> None:
+def test_the_errors_schema_closes_each_error_and_lists_the_seven_codes() -> None:
     schema = _schema("errors.schema.json")
     assert schema["unevaluatedProperties"] is False
     codes = {branch["properties"]["code"]["const"] for branch in schema["oneOf"]}
@@ -40,6 +40,7 @@ def test_the_errors_schema_closes_each_error_and_lists_the_six_codes() -> None:
         "claude-code.start-failed",
         "claude-code.widens-effects",
         "claude-code.untranslatable-pattern",
+        "claude-code.cannot-pause",
     }
 
 
@@ -72,11 +73,33 @@ def test_the_options_schema_accepts_an_empty_object_and_every_option_together() 
             "fix": "f",
             "details": {"path": "/usr/bin"},
         },
+        {
+            "code": "claude-code.cannot-pause",
+            "problem": "p",
+            "fix": "f",
+            "details": {"minimum": "2.1.296", "found": "2.1.200 (Claude Code)"},
+        },
+        {
+            "code": "claude-code.cannot-pause",
+            "problem": "p",
+            "fix": "f",
+            "details": {"minimum": "2.1.296"},
+        },
     ],
 )
 def test_an_error_the_runner_sends_validates_as_a_runner_error(error: dict[str, Any]) -> None:
     response = {"jsonrpc": "2.0", "id": 1, "error": {"code": -32602, "message": "p", "data": error}}
     assert validator("message.schema.json#/$defs/fromRunner").is_valid(response)
+
+
+@pytest.mark.parametrize(
+    "details",
+    [{}, {"found": "2.1.200"}, {"minimum": "2.1.296", "where": "x"}, {"minimum": ""}],
+)
+def test_a_cannot_pause_error_needs_the_minimum_and_nothing_else(details: dict[str, Any]) -> None:
+    data = {"code": "claude-code.cannot-pause", "problem": "p", "fix": "f", "details": details}
+    response = {"jsonrpc": "2.0", "id": 1, "error": {"code": -32602, "message": "p", "data": data}}
+    assert not validator("message.schema.json#/$defs/fromRunner").is_valid(response)
 
 
 def test_an_error_with_a_field_its_code_doesnt_define_is_refused() -> None:

@@ -47,6 +47,25 @@
       "description": "A declared pattern, or the workspace's or scratch directory's path, holds a character Claude Code's permission rules read differently from troupe's patterns, so no rule would mean what's declared.",
       "required": ["details"],
       "properties": {"code": {"const": "claude-code.untranslatable-pattern"}, "details": {"$ref": "#/$defs/where"}}
+    },
+    {
+      "description": "The run was offered pausing tools, or is being resumed, and the claude program is older than the oldest version the runner pauses with, or its version couldn't be read. The fix is to update Claude Code.",
+      "required": ["details"],
+      "properties": {
+        "code": {"const": "claude-code.cannot-pause"},
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["minimum"],
+          "properties": {
+            "found": {
+              "description": "What claude --version answered, as it said it. Absent when it gave no answer in time or couldn't be run.",
+              "type": "string"
+            },
+            "minimum": {"description": "The oldest version the runner pauses with.", "type": "string", "minLength": 1}
+          }
+        }
+      }
     }
   ],
   "$defs": {

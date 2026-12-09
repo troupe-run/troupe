@@ -1,0 +1,17 @@
+{
+  "description": "A real run through the runner's command and pause hook, offered troupe's wait: Claude Code finds mcp__troupe__wait through ToolSearch and calls it; the hook defers the call, so Claude Code ends the part with stop_reason tool_deferred and the call in deferred_tool_use. init, the search with its result, the wait call, then a paused result naming the call by troupe's name, with this part's cost.",
+  "exitCode": 0,
+  "outcome": "paused",
+  "errorCode": null,
+  "withoutFailFast": {
+    "outcome": "paused",
+    "errorCode": null
+  },
+  "pausing": {
+    "tools": ["wait"],
+    "pause": {"callId": "toolu_capture_wait", "tool": "wait", "input": {"for": "1s"}},
+    "carriedCostUsd": 0.0,
+    "resumedCall": null,
+    "result": null
+  }
+}

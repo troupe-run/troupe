@@ -1,6 +1,14 @@
 """An actor offered pausing tools runs only on a runner that can resume: perform and perform
 --rehearse refuse it at planning, before anything is recorded (spec: actors, "An actor offered
-tools runs on a runner that can resume"; runner-resume design D1, D3, D12)."""
+tools runs on a runner that can resume"; runner-resume design D1, D3, D12).
+
+Every runner troupe ships can resume since #655, so these tests patch Claude Code's entry to one
+that can't (claude-code-resume task 2.2). A Claude Code actor as it ships is rehearsed with its
+tools (spec: claude-code-runner, "The Claude Code runner can carry a run on")."""
+
+import dataclasses
+
+import pytest
 
 from cli_runs_shared import cli, repo_fixture  # noqa: F401
 from gitrepo import Repo
@@ -13,14 +21,21 @@ SCRIPT = '[{"exit": 0}]'
 CANNOT_PAUSE = "'reviewer' is offered wait mid-step, but its runner, claude-code, can't pause"
 
 
+@pytest.fixture
+def cant_resume(monkeypatch: pytest.MonkeyPatch) -> None:
+    entry = dataclasses.replace(interim.RUNNERS["claude-code"], resumes=False)
+    monkeypatch.setitem(interim.RUNNERS, "claude-code", entry)
+
+
 def _set(*assignments: str) -> None:
     code, _, err = cli("config", "set", *assignments)
     assert code == 0, err
 
 
 def _actors(repo: Repo) -> None:
-    """reviewer, on Claude Code, which can't resume, offered wait; tester, on the scripted runner,
-    which can, offered wait too. Both work in worktrees, made at the commit this makes."""
+    """reviewer, on Claude Code (patched, by ``cant_resume``, to a runner that can't resume),
+    offered wait; tester, on the scripted runner, which can, offered wait too. Both work in
+    worktrees, made at the commit this makes."""
     repo.write("README.md", "a theatre\n")
     repo.commit_all()
     _set(
@@ -44,6 +59,7 @@ def _no_runs(repo: Repo) -> bool:
     return not (repo.path / ".troupe" / "local" / "runs").exists()
 
 
+@pytest.mark.usefixtures("cant_resume")
 def test_a_claude_code_actor_offered_wait_is_refused_by_rehearse_naming_it_all(
     repo: Repo,
 ) -> None:
@@ -59,6 +75,7 @@ def test_a_claude_code_actor_offered_wait_is_refused_by_rehearse_naming_it_all(
     assert _no_runs(repo)
 
 
+@pytest.mark.usefixtures("cant_resume")
 def test_a_claude_code_actor_offered_wait_is_refused_by_perform_before_anything_is_recorded(
     repo: Repo,
 ) -> None:
@@ -78,6 +95,7 @@ def test_an_actor_on_a_runner_that_can_resume_is_rehearsed_with_its_tools(repo: 
     assert "would perform tester" in out
 
 
+@pytest.mark.usefixtures("cant_resume")
 def test_the_same_actor_in_a_flow_step_that_lists_no_tools_isnt_refused(repo: Repo) -> None:
     _actors(repo)
     _set('flows.review.steps=[{"actor": "tester"}, {"actor": "reviewer", "tools": []}]')
@@ -86,6 +104,7 @@ def test_the_same_actor_in_a_flow_step_that_lists_no_tools_isnt_refused(repo: Re
     assert "reviewer" in out
 
 
+@pytest.mark.usefixtures("cant_resume")
 def test_a_flow_step_that_offers_wait_to_a_claude_code_actor_is_refused_naming_the_step(
     repo: Repo,
 ) -> None:
@@ -100,3 +119,14 @@ def test_a_flow_step_that_offers_wait_to_a_claude_code_actor_is_refused_naming_t
     assert "set step 2's tools to [] in flows.review.steps" in err
     assert _recorded(repo) == before
     assert _no_runs(repo)
+
+
+def test_a_claude_code_actor_offered_wait_is_rehearsed_as_it_ships(repo: Repo) -> None:
+    # Claude Code can resume (#655): rehearsing it with wait isn't refused.
+    _actors(repo)
+    assert interim.RUNNERS["claude-code"].resumes
+    code, out, err = cli("perform", "reviewer", "--rehearse")
+    assert "actor.cannot-pause" not in err
+    assert CANNOT_PAUSE not in err
+    assert code == ExitCode.WOULD_CHANGE, err
+    assert "would perform reviewer" in out

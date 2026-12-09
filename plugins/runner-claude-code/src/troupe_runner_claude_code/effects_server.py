@@ -15,6 +15,13 @@ outputs, run start's zone and the outputs file: after each Output call that sets
 server rewrites that file, atomically, with every output set, and the runner reads it into its
 result. The server speaks MCP's stdio transport: one JSON-RPC 2.0 message per line. Standard
 library only.
+
+When run start offered pausing tools (claude-code-resume design D3), the server lists them too.
+Claude Code reaches the server with a pausing call only when the runner's hook didn't defer it:
+the call troupe is carrying on, which gets the paused call's result, once; a malformed call, which
+gets the SDK's error result; or a valid call the hook couldn't defer, which gets an error saying
+the run couldn't pause, at once, never a wait. That last is noted in the notes file, which the
+runner reports as a warning.
 """
 
 import json
@@ -22,6 +29,7 @@ import os
 import sys
 import tempfile
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -30,7 +38,7 @@ from troupe_plugin_sdk.declaration import Declaration
 from troupe_plugin_sdk.effects import Effects
 from troupe_plugin_sdk.events import EventNumbering
 from troupe_plugin_sdk.outputs import outputs_data, read_outputs
-from troupe_plugin_sdk.tools import Tools
+from troupe_plugin_sdk.tools import PauseStep, Tools
 from troupe_runner_claude_code import __version__
 from troupe_runner_claude_code.options import MCP_SERVER
 
@@ -41,6 +49,26 @@ METHOD_NOT_FOUND = p.JSONRPC_METHOD_NOT_FOUND
 INVALID_PARAMS = p.JSONRPC_INVALID_PARAMS
 PARSE_ERROR = p.JSONRPC_PARSE_ERROR
 
+COULDNT_PAUSE = (
+    "This call couldn't pause the run: Claude Code ran it instead of handing it to troupe, so "
+    "troupe can't wait for it. It wasn't carried out. Carry on without it, or call it again on "
+    "its own, as the only call of your answer."
+)
+"""The result of a valid pausing call that reached the server live (design D3)."""
+
+
+@dataclass(frozen=True)
+class Resumed:
+    """The paused call a resumed run carries on, and the result troupe gave it."""
+
+    tool: str
+    input: Mapping[str, object]
+    """Its inputs as written, as the hook recorded them."""
+    result: p.CallResult
+
+    def to_data(self) -> dict[str, object]:
+        return {"tool": self.tool, "input": dict(self.input), "result": self.result.to_data()}
+
 
 def write_config(
     path: Path,
@@ -50,9 +78,14 @@ def write_config(
     tools: tuple[str, ...],
     event_max_bytes: int,
     outputs_file: Path | None = None,
+    pausing: p.Pausing | None = None,
+    resumed: Resumed | None = None,
+    notes_file: Path | None = None,
 ) -> None:
     """Write the server's config for one run to ``path``. ``outputs_file``: where Output's values
-    go, when the server offers it."""
+    go, when the server offers it. ``pausing``: run start's, whose tools the server lists too;
+    ``resumed``: the call a resumed run carries on; ``notes_file``: where the server notes a
+    pausing call that reached it (design D3). A run without pausing gets the config it had."""
     effects = declaration.effects
     data: dict[str, object] = {
         "runId": run_id,
@@ -70,6 +103,10 @@ def write_config(
         data["outputs"] = outputs_data(declaration.outputs)
         data["zone"] = declaration.zone
         data["outputsFile"] = None if outputs_file is None else str(outputs_file)
+    if pausing is not None:
+        data["pausing"] = pausing.to_data()
+        data["resumed"] = None if resumed is None else resumed.to_data()
+        data["notesFile"] = None if notes_file is None else str(notes_file)
     path.write_bytes(json.dumps(data, ensure_ascii=False).encode("utf-8"))
 
 
@@ -90,8 +127,19 @@ class Server:
             outputs=read_outputs(config.get("outputs") or {}, field="outputs"),
             zone=config.get("zone"),
             step_tools="Steps" in config["tools"],
+            pausing=None
+            if config.get("pausing") is None
+            else p.Pausing.from_data(config["pausing"]),
         )
-        self.offered = tuple(config["tools"])
+        pausing = self.tools.pausing
+        self.offered = tuple(config["tools"]) + (
+            () if pausing is None else tuple(tool.name for tool in pausing.tools)
+        )
+        resumed = config.get("resumed")
+        self.resumed: dict[str, Any] | None = resumed
+        """The call being carried on, until it's answered: then None."""
+        notes = config.get("notesFile")
+        self.notes_file = None if notes is None else Path(notes)
         outputs_file = config.get("outputsFile")
         self.outputs_file = None if outputs_file is None else Path(outputs_file)
         self.stderr = stderr if stderr is not None else sys.stderr.buffer
@@ -147,12 +195,62 @@ class Server:
             return _ok(id_, {"content": [{"type": "text", "text": text}], "isError": True})
         self.calls += 1
         arguments = params.get("arguments", {})
+        if self.tools.pauses(name):
+            return self._pausing_call(id_, name, arguments)
         step = self.tools.run(f"mcp-{self.calls}", name, arguments, self.numbering)
         if name == "Output" and not step.is_error and self.outputs_file is not None:
             write_outputs(self.outputs_file, self.tools.outputs_data() or {})
         return _ok(
             id_, {"content": [{"type": "text", "text": step.output}], "isError": step.is_error}
         )
+
+    def _pausing_call(self, id_: object, name: str, arguments: object) -> dict[str, Any]:
+        """A pausing tool's call, which the hook didn't defer (design D3)."""
+        given: Mapping[str, object] | str = arguments if isinstance(arguments, dict | str) else {}
+        step = self.tools.call(f"mcp-{self.calls}", name, given, self.numbering)
+        if not isinstance(step, PauseStep):  # malformed: the SDK's error, as any runner gives
+            return _ok(
+                id_, {"content": [{"type": "text", "text": step.output}], "isError": step.is_error}
+            )
+        resumed = self.resumed
+        if resumed is not None and resumed["tool"] == name and resumed["input"] == step.pause.input:
+            self.resumed = None  # answered once: a second such call is a new one
+            result = resumed["result"]
+            return _ok(
+                id_,
+                {
+                    "content": [{"type": "text", "text": result["content"]}],
+                    "isError": result["isError"],
+                },
+            )
+        self._note_call("couldnt-pause", name, step.pause.input)
+        return _ok(id_, {"content": [{"type": "text", "text": COULDNT_PAUSE}], "isError": True})
+
+    def _note_call(self, kind: str, name: str, given: object) -> None:
+        """Note a pausing call that reached the server, for the runner's warning."""
+        if self.notes_file is None:
+            return
+        line = json.dumps({"kind": kind, "tool": name, "input": given}, ensure_ascii=False)
+        with self.notes_file.open("ab") as notes:
+            notes.write(line.encode("utf-8", "replace") + b"\n")
+
+
+def read_notes(path: Path) -> list[dict[str, Any]]:
+    """The pausing calls the server noted in ``path``: none when it noted none. A line that
+    isn't an object (a write cut short) is skipped."""
+    try:
+        text = path.read_bytes().decode("utf-8", "replace")
+    except OSError:
+        return []
+    found = []
+    for line in text.splitlines():
+        try:
+            note = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(note, dict):
+            found.append(note)
+    return found
 
 
 def write_outputs(path: Path, outputs: Mapping[str, object]) -> None:

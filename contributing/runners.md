@@ -349,7 +349,8 @@ it stored, the `call` (`callId` and `tool`), its `result` (`content`, the tool's
 `seq`, then the call's `tool_result`, then give the model the result as the call's output and carry on, as if the
 run had never stopped. A run can pause again later.
 
-What troupe's own runners (Ollama, OpenAI, Anthropic, mistral.rs and the scripted runner) found worth getting right:
+What troupe's own runners (Ollama, OpenAI, Anthropic, mistral.rs, Claude Code and the scripted runner) found worth
+getting right:
 
 - **Write what the next request needs, and every count that spans the run.** The requests made, so `maxTurns` counts
   across every part, and the tokens spent when the runner has a budget, so a pause can't reset either. Also any
@@ -362,6 +363,10 @@ What troupe's own runners (Ollama, OpenAI, Anthropic, mistral.rs and the scripte
   `ConversationError` with a `problem` and a `fix`; check the `data` inside it yourself.
 - **Number the resumed part with `ResumedNumbering`.** Its `init` takes `resume.seq`, and its `tool_result()` makes
   the paused call's event, which goes straight after `init`, before anything else, such as loading a model.
+- **An engine that keeps its own conversation can still pause.** Claude Code keeps its session in a file; its runner
+  defers the pausing call through Claude Code's own `PreToolUse` hook, copies the session's lines into the
+  conversation file unchanged, and on resume restores them and resumes the session by path. Its
+  [README](../plugins/runner-claude-code/README.md#pausing) has the details.
 - **Put the result where the model expects it.** Each API has its own form, and some need every call of a turn
   answered together: the Anthropic runner puts the paused call's `tool_result` block back in its place among the
   turn's other results.
@@ -576,11 +581,12 @@ output, each line paired with the events it maps to.
 | `system/init` | `init`, with the engine's name, version and model; the whole record stays in the transcript |
 | `assistant` message | A `served_model` first when its `message.model` isn't `system/init`'s, hasn't been sent and isn't `<synthetic>` (Claude Code's mark on a message it made itself); then a `turn` for its text, if it has any, then one `tool_call` per `tool_use` block. A subagent's messages map the same way. An API failure arrives this way too, as an `assistant` message with `error` set and the error's text as its content |
 | `rate_limit_event` | None while its status is `allowed` (the transcript keeps it); otherwise a `log` warning naming the status |
-| `user` message with `tool_result` blocks | one `tool_result` per block. A block whose call was never reported is a `log` warning instead, since a `tool_result` needs its `tool_call` |
+| `user` message with `tool_result` blocks | one `tool_result` per block. A block whose call was never reported is a `log` warning instead, since a `tool_result` needs its `tool_call`. In a part carried on after a pause, Claude Code's replay of the paused call's result, written before its `system/init`, maps to nothing: the runner's own `tool_result` for that call, from `resume.result`, goes straight after `init` |
 | `system/compact_boundary` | `context`, `kind` `compacted`, `by` `engine`, with `tokensBefore` from `compact_metadata.pre_tokens` and `tokensAfter` from `post_tokens`, each only when it's a count. Claude Code compacts only in a run told `onContextFull` `compact` |
 | `system/status` | a `log` at `debug` for `status` `compacting` and for a `compact_result`: nothing is lost until the `compact_boundary`. Any other status is not mapped |
 | `system/api_retry` | `retry`: `authentication_failed` → `authentication`, HTTP 429 → `rate-limit`, 5xx → `server`, no HTTP status (a connection error, which Claude Code reports as `"error": "unknown"`) → `network`, anything else → `other` |
 | `result` | `result`, with `status` `error` whenever `is_error` is true, whatever `subtype` says. An `error` result's `reason` comes from Claude Code's fields, never its text: a failed `subtype` by name (`error_max_turns` → `turn-limit`, `error_max_budget_usd` → `budget`, `error_during_execution` → `engine`, any other → `other`); a `terminal_reason` that names the context limit (`prompt_too_long` when the API refused a request as too long, `blocking_limit` when Claude Code stopped before sending one that wouldn't fit; the runner turns Claude Code's automatic compaction off unless the run says `compact`, and a compaction that fails ends this way too) → `context-length`, whatever came before it; for an API error, the last `assistant` record's `error` code when it names its cause (`authentication_failed`, `billing_error` → `quota`, `rate_limit`, `max_output_tokens` → `output-limit`), else the last `retry`'s reason (Claude Code calls a refused connection `server_error`), else `api_error_status` as for a retry; else `other`. An `assistant` record without an error clears both the error code and the retry before it: that call succeeded, so neither explains a later failure. Its `usage` maps `input_tokens`, `output_tokens`, `cache_read_input_tokens` and `cache_creation_input_tokens` onto `inputTokens`, `outputTokens`, `cacheReadTokens` and `cacheWriteTokens`; Anthropic's `input_tokens` already leaves out cache reads and writes, so it maps unchanged (see [What usage counts](#what-usage-counts)). Just before the `result`, each model in `modelUsage` not yet sent (and not `system/init`'s or `<synthetic>`) is a `served_model`, then each tool in `permission_denials` is a `log` warning |
+| `result` with `stop_reason` `tool_deferred` | In a run offered pausing tools, when `deferred_tool_use.id` is the call the runner's own hook deferred: `result` with `status` `paused` and `pause` naming that call (`callId`, the pausing tool's troupe name, and its inputs as written), with this part's `turns`, `usage` and cost (`total_cost_usd`, which spans every part, less the parts before). Otherwise a `result` with `status` `error` and `reason` `other`, and a `log` error: a deferred call troupe can't carry on is never a pause. A pausing tool's `tool_call` and `init`'s `tools` name it as troupe does (`wait`), not as Claude Code does (`mcp__troupe__wait`) |
 | a record type or `system` subtype not named here | a `log` at `debug` the first time it appears in the run, so a format change shows without failing the run |
 | a line that isn't a JSON object | a `log` warning |
 | every line | one `run/transcript` record, verbatim (`base64` if it isn't UTF-8), before any event it maps to |
