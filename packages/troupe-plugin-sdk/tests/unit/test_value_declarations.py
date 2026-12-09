@@ -10,7 +10,7 @@ import pytest
 from hypothesis import given
 
 from sdk_values import declaration_validator, declarations
-from troupe_plugin_sdk import value_zones
+from troupe_plugin_sdk import value_forms, value_lists, value_zones
 from troupe_plugin_sdk import values as v
 from troupe_plugin_sdk.values import (
     TYPES,
@@ -392,10 +392,13 @@ def test_a_declaration_with_a_trailing_newline_in_a_field_is_refused(data: dict[
     _refused(data)
 
 
-def test_no_pattern_in_the_module_ends_in_a_dollar_which_python_lets_a_newline_past() -> None:
-    patterns = [value for value in vars(v).values() if isinstance(value, re.Pattern)]
-    assert patterns
-    assert [p.pattern for p in patterns if p.pattern.endswith("$")] == []
+def test_no_pattern_in_the_value_modules_ends_in_a_dollar_which_python_lets_a_newline_past() -> (
+    None
+):
+    for module in (v, value_forms, value_lists, value_zones):
+        patterns = [value for value in vars(module).values() if isinstance(value, re.Pattern)]
+        assert [p.pattern for p in patterns if p.pattern.endswith("$")] == [], module.__name__
+    assert [value for value in vars(value_forms).values() if isinstance(value, re.Pattern)]
 
 
 # Requirement: A zone is an IANA zone name
