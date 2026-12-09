@@ -178,6 +178,9 @@ RUNNERS: dict[str, Runner] = {
         package="troupe_runner_claude_code",
         step_tools=True,
         environment=CLAUDE_CODE_ENVIRONMENT,
+        # It pauses on a pausing call through its own hook and carries the run on from Claude
+        # Code's session, kept in the conversation file (claude-code-resume design D5, D9).
+        resumes=True,
     ),
     "mistralrs": Runner(
         command=(sys.executable, "-m", "troupe_runner_mistralrs"),

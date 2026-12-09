@@ -1,0 +1,17 @@
+{
+  "description": "The part that carries on pause-on-wait's session: --resume on the kept session, with troupe's result for the wait call, which the runner's MCP server gives Claude Code. Claude Code replays the call's result before its init; the runner sends init, then the paused call's tool_result from troupe's result, then the held logs, the answer and an ok result whose cost is this part's alone. The line after the result gives no event.",
+  "exitCode": 0,
+  "outcome": "succeeded",
+  "errorCode": null,
+  "withoutFailFast": {
+    "outcome": "succeeded",
+    "errorCode": null
+  },
+  "pausing": {
+    "tools": ["wait"],
+    "pause": null,
+    "carriedCostUsd": 0.00042,
+    "resumedCall": "toolu_capture_wait",
+    "result": {"content": "{\"waited\":\"1s\"}", "isError": false}
+  }
+}

@@ -127,6 +127,30 @@ def start(argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> Claude:
     return Claude(process, job)
 
 
+def claude_version(
+    claude: Path, cwd: Path, env: Mapping[str, str], timeout: float, grace: float
+) -> str | None:
+    """What ``claude --version`` prints, stripped, or None when it can't be started, doesn't
+    answer within ``timeout`` seconds (it's then stopped, with ``grace``, as a run's Claude Code
+    is), or exits non-zero (claude-code-resume design D8)."""
+    try:
+        claude_process = start([str(claude), "--version"], cwd, env)
+    except OSError:
+        return None
+    try:
+        try:
+            out, _ = claude_process.process.communicate(b"", timeout)
+        except subprocess.TimeoutExpired:
+            claude_process.stop(grace)
+            claude_process.process.communicate()
+            return None
+    finally:
+        claude_process.release()
+    if claude_process.process.returncode != 0:
+        return None
+    return out.decode("utf-8", "replace").strip()
+
+
 def exit_code(status: int) -> int:
     """The runner's exit code for Claude Code's exit status (design D7): 0 for 0, the status itself
     from 1 to 255, 128 + n for POSIX signal n, and 1 for anything else."""
@@ -362,4 +386,4 @@ else:
         raise NotImplementedError("POSIX children have no job")
 
 
-__all__ = ["WINDOWS", "Claude", "exit_code", "find_claude", "start"]
+__all__ = ["WINDOWS", "Claude", "claude_version", "exit_code", "find_claude", "start"]

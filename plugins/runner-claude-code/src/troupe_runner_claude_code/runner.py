@@ -11,38 +11,78 @@ The runner never exits while Claude Code is running, and it never invents a resu
 """
 
 import contextlib
+import json
 import os
 import queue
 import shutil
 import sys
 import threading
+import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO, NoReturn
 
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.declaration import Declaration
-from troupe_plugin_sdk.events import EventNumbering
+from troupe_plugin_sdk.events import EventNumbering, ResumedNumbering
 from troupe_plugin_sdk.process import exit_now
 from troupe_runner_claude_code import NAME, __version__
 from troupe_runner_claude_code.command import (
+    ENGINE_ENVIRONMENT,
+    PAUSE_FILE,
+    Launch,
+    Pausable,
     PrivateDirectoryError,
     build,
     make_private_directory,
+    parse_version,
 )
-from troupe_runner_claude_code.defaults import CLAUDE_EXIT_WAIT_SECONDS, CLAUDE_STOP_GRACE_SECONDS
-from troupe_runner_claude_code.effects_server import read_written_outputs, write_config
+from troupe_runner_claude_code.defaults import (
+    CLAUDE_EXIT_WAIT_SECONDS,
+    CLAUDE_STOP_GRACE_SECONDS,
+    CLAUDE_VERSION_TIMEOUT_SECONDS,
+    MIN_PAUSING_VERSION,
+)
+from troupe_runner_claude_code.effects_server import (
+    Resumed,
+    read_notes,
+    read_written_outputs,
+    write_config,
+)
 from troupe_runner_claude_code.mapping import (
     Event,
     Mapper,
     NotJsonError,
     Out,
+    ResumedResult,
     Transcript,
     loads_strict,
 )
-from troupe_runner_claude_code.options import OptionsError, parse_options
-from troupe_runner_claude_code.permissions import ClaudeCodePermissions, EffectsRefusedError
-from troupe_runner_claude_code.processes import Claude, exit_code, find_claude, start
+from troupe_runner_claude_code.mapping import Pausing as MapPausing
+from troupe_runner_claude_code.options import Options, OptionsError, parse_options
+from troupe_runner_claude_code.pause_hook import HookError, PauseRecord, read_pause
+from troupe_runner_claude_code.permissions import (
+    ClaudeCodePermissions,
+    EffectsRefusedError,
+    Rules,
+)
+from troupe_runner_claude_code.processes import (
+    Claude,
+    claude_version,
+    exit_code,
+    find_claude,
+    start,
+)
+from troupe_runner_claude_code.session import (
+    Carried,
+    ConversationError,
+    read_carried,
+    remove_session,
+    restore,
+    session_lines,
+    write_carried,
+)
 
 PROTOCOL_VERSIONS = p.PROTOCOL_VERSIONS
 INVALID_REQUEST = p.JSONRPC_INVALID_REQUEST
@@ -53,6 +93,9 @@ REFUSED = p.JSONRPC_REFUSED
 """The contract's protocol versions and JSON-RPC error codes are the plugin SDK's (spec:
 plugin-sdk; runner-sdk design D4). The event mapping still builds dicts; moving it onto the SDK's
 types is a later change."""
+
+NOTES_FILE = "notes.jsonl"
+"""Where the MCP server notes a pausing call that reached it, in the private directory."""
 
 _TROUPE = "troupe"
 _TROUPE_EOF = "troupe-eof"
@@ -84,6 +127,82 @@ def _outputs_reader(
     return lambda: read_written_outputs(path)
 
 
+@dataclass(frozen=True)
+class _StartRequest:
+    """run/start's params, checked and translated before anything is started."""
+
+    run_id: str
+    direction: str
+    workspace_text: str
+    character: str | None
+    limit: int
+    options: Options
+    asked: p.RunStartParams
+    declaration: Declaration
+    rules: Rules
+    carried: Carried | None
+
+
+def _translate_start(
+    params: dict[str, Any],
+    run_id: str,
+    direction: str,
+    workspace_text: str,
+    character: str | None,
+    limit: int,
+    step_tools: bool,
+) -> _StartRequest:
+    """Translate run/start's options, declaration and conversation. Raises the errors the
+    runner refuses the start with."""
+    options = parse_options(params.get("options", {}))
+    asked = p.RunStartParams.from_data(params)
+    declaration = Declaration.from_run_start(asked)
+    rules = ClaudeCodePermissions(options).translate(
+        declaration, step_tools=step_tools, pausing=asked.pausing is not None
+    )
+    if asked.resume is not None and asked.pausing is None:
+        raise p.ProtocolError(
+            "run/start carries resume without pausing: a Claude Code run is carried on "
+            "with the pausing tools it paused with."
+        )
+    carried = None if asked.resume is None else read_carried(asked.resume.conversation)
+    return _StartRequest(
+        run_id,
+        direction,
+        workspace_text,
+        character,
+        limit,
+        options,
+        asked,
+        declaration,
+        rules,
+        carried,
+    )
+
+
+def _effects_server(request: _StartRequest, private: Path, outputs_file: Path) -> list[str] | None:
+    """The troupe MCP server's command, when the run has effect tools or pausing tools; its
+    config goes in the run's private directory."""
+    pausing, resume, carried = request.asked.pausing, request.asked.resume, request.carried
+    if not request.rules.mcp_tools and pausing is None:
+        return None
+    config = private / "effects.json"
+    write_config(
+        config,
+        run_id=request.run_id,
+        declaration=request.declaration,
+        tools=request.rules.mcp_tools,
+        event_max_bytes=request.limit,
+        outputs_file=outputs_file,
+        pausing=pausing,
+        resumed=None
+        if resume is None or carried is None
+        else Resumed(resume.call.tool, carried.paused_input, resume.result),
+        notes_file=private / NOTES_FILE,
+    )
+    return [sys.executable, "-m", "troupe_runner_claude_code.effects_server", str(config)]
+
+
 class Runner:
     def __init__(self, stdin: BinaryIO, stdout: BinaryIO, stderr: BinaryIO) -> None:
         self._stdin = stdin
@@ -104,6 +223,11 @@ class Runner:
         self._step_tools = False
         """Whether troupe offered step-tools, which this runner then accepts: its MCP server
         offers Steps, and Output when the actor declares outputs."""
+        self._pausing: p.Pausing | None = None
+        """run/start's pausing: the run keeps Claude Code's session (claude-code-resume D5)."""
+        self._session_id: str | None = None
+        self._held_pause: dict[str, Any] | None = None
+        """A paused result, sent once Claude Code has ended and its session is kept."""
 
     # Output
 
@@ -154,11 +278,110 @@ class Runner:
                 if out.encoding is not None:
                     params["encoding"] = out.encoding
                 self._send({"jsonrpc": "2.0", "method": "run/transcript", "params": params})
+            elif isinstance(out, ResumedResult):
+                # The paused call's result, as troupe gave it, right after init (design D6).
+                if not isinstance(self._numbering, ResumedNumbering):
+                    raise RuntimeError("a resumed result in a run that wasn't resumed")
+                resumed = self._numbering.tool_result().to_data()
+                self._send({"jsonrpc": "2.0", "method": "run/event", "params": resumed})
             elif isinstance(out, Event):
                 if self._numbering is None:
                     raise RuntimeError("an event before run/start")
+                if out.event["type"] == "result" and self._pausing is not None:
+                    self._send_notes()
+                    if out.event["status"] == "paused":
+                        # Sent once Claude Code has ended and the session is kept (design D5).
+                        self._held_pause = out.event
+                        continue
                 event = self._numbering.numbered(out.event)
                 self._send({"jsonrpc": "2.0", "method": "run/event", "params": event})
+
+    def _send_event(self, event: dict[str, Any]) -> None:
+        if self._numbering is None:
+            raise RuntimeError("an event before run/start")
+        numbered = self._numbering.numbered(event)
+        self._send({"jsonrpc": "2.0", "method": "run/event", "params": numbered})
+
+    # Pausing (claude-code-resume design D3 to D5)
+
+    def _read_pause(self) -> PauseRecord | None:
+        """The call the hook deferred in this part, if any. A pause record the runner can't read
+        is none: the mapper then reports a deferred result as an error, never a pause."""
+        if self._private is None:
+            return None
+        try:
+            return read_pause(self._private / PAUSE_FILE)
+        except HookError as error:
+            self._diagnose(f"the pause record can't be read: {error}")
+            return None
+
+    def _send_notes(self) -> None:
+        """A warning for each pausing call the MCP server answered as unable to pause."""
+        if self._private is None:
+            return
+        for note in read_notes(self._private / NOTES_FILE):
+            if note.get("kind") != "couldnt-pause":
+                continue
+            given = note.get("input")
+            self._send_event(
+                {
+                    "type": "log",
+                    "level": "warning",
+                    "message": f"The agent's {note.get('tool')!s} call "
+                    f"({json.dumps(given, ensure_ascii=False)}) reached troupe's MCP server "
+                    "instead of pausing the run, so it was answered as not carried out: Claude "
+                    "Code ran it rather than deferring it.",
+                }
+            )
+
+    def _release_pause(self) -> None:
+        """Keep the session in the conversation file, then send the held paused result. If the
+        session can't be kept, the result is an error saying so: a pause troupe can't carry on
+        isn't a pause."""
+        event, self._held_pause = self._held_pause, None
+        if event is None:
+            return
+        problem = self._keep_session()
+        if problem is not None:
+            event = {key: value for key, value in event.items() if key not in ("pause", "status")}
+            event.update(
+                {
+                    "status": "error",
+                    "reason": "other",
+                    "message": "The run paused, but Claude Code's session couldn't be kept: "
+                    + problem,
+                }
+            )
+        self._send_event(event)
+
+    def _keep_session(self) -> str | None:
+        """Write the session the hook's record names to run/start's conversation file. Returns
+        what went wrong, or None."""
+        pausing, mapper = self._pausing, self._mapper
+        record = self._read_pause()
+        if pausing is None or mapper is None or record is None or self._session_id is None:
+            return "the runner has no record of the paused call."
+        path = Path(record.transcript_path)
+        if path.name != f"{self._session_id}.jsonl" or not path.is_absolute():
+            return (
+                f"Claude Code named the session file {record.transcript_path!r}, which isn't "
+                f"this run's session {self._session_id}."
+            )
+        try:
+            lines = session_lines(path)
+            write_carried(
+                pausing.conversation,
+                Carried(
+                    self._session_id,
+                    mapper.engine_version,
+                    mapper.total_cost_usd or 0.0,
+                    {"callId": record.call_id, "tool": record.tool, "input": dict(record.input)},
+                    lines,
+                ),
+            )
+        except (OSError, UnicodeDecodeError, ValueError, TypeError) as error:
+            return f"{type(error).__name__}: {error}"
+        return None
 
     # Input
 
@@ -266,15 +489,20 @@ class Runner:
         self._initialized = True
         chosen = max(v for v in offered if v in PROTOCOL_VERSIONS)
         capabilities = params.get("capabilities") if isinstance(params, dict) else None
-        self._step_tools = (
-            isinstance(capabilities, list) and p.STEP_TOOLS_CAPABILITY in capabilities
-        )
+        # Steps and Output through its MCP server; and it pauses on a pausing call and carries
+        # the run on from Claude Code's kept session (claude-code-resume design D9).
+        accepted = [
+            capability
+            for capability in (p.STEP_TOOLS_CAPABILITY, p.RESUME_CAPABILITY)
+            if isinstance(capabilities, list) and capability in capabilities
+        ]
+        self._step_tools = p.STEP_TOOLS_CAPABILITY in accepted
         self._result(
             id_,
             {
                 "protocolVersion": chosen,
                 "runner": {"name": NAME, "version": __version__},
-                "capabilities": [p.STEP_TOOLS_CAPABILITY] if self._step_tools else [],
+                "capabilities": accepted,
             },
         )
 
@@ -287,7 +515,105 @@ class Runner:
             "Send the run/start params the contract defines.",
         )
 
+    def _can_pause(self, id_: object, claude: Path, workspace: Path) -> bool:
+        """Whether ``claude`` is new enough to pause and carry a run on; if not, refuse run/start
+        with ``claude-code.cannot-pause`` (claude-code-resume design D8)."""
+        found = claude_version(
+            claude,
+            workspace,
+            {**os.environ, **ENGINE_ENVIRONMENT},
+            CLAUDE_VERSION_TIMEOUT_SECONDS,
+            CLAUDE_STOP_GRACE_SECONDS,
+        )
+        version = parse_version(found)
+        if version is not None and version >= MIN_PAUSING_VERSION:
+            return True
+        minimum = ".".join(str(part) for part in MIN_PAUSING_VERSION)
+        if found is None:
+            problem = (
+                f"{claude} --version didn't answer (it failed, or took longer than "
+                f"{CLAUDE_VERSION_TIMEOUT_SECONDS:g}s), so the runner can't tell whether this "
+                "Claude Code can pause a run."
+            )
+        elif version is None:
+            problem = (
+                f"{claude} --version answered {found!r}, which isn't a version the runner can "
+                "read, so it can't tell whether this Claude Code can pause a run."
+            )
+        else:
+            problem = (
+                f"This run can pause, and Claude Code {found} is older than {minimum}, the oldest "
+                "version the runner pauses with."
+            )
+        self._error(
+            id_,
+            REFUSED,
+            "claude-code.cannot-pause",
+            problem,
+            f"Update Claude Code to {minimum} or later (claude update), or perform the actor "
+            "without pausing tools.",
+            {"minimum": minimum} | ({} if found is None else {"found": found}),
+        )
+        return False
+
     def _start(self, id_: object, params: object) -> None:
+        request = self._read_start(id_, params)
+        if request is None:
+            return
+        found = self._find_claude(id_, request)
+        if found is None:
+            return
+        claude, workspace, private = found
+        self._private = private
+        self._run_id = request.run_id
+        pausing, resume, carried = request.asked.pausing, request.asked.resume, request.carried
+        self._pausing = pausing
+        self._numbering = (
+            EventNumbering(request.run_id, request.limit, send_context=self._send_context)
+            if resume is None
+            else ResumedNumbering(
+                request.run_id, request.limit, resume, send_context=self._send_context
+            )
+        )
+        outputs_file = private / "outputs.json"
+        pausable = self._pausable(request, private)
+        self._mapper = Mapper(
+            __version__,
+            request.limit,
+            outputs=_outputs_reader(request.declaration, outputs_file),
+            pausing=None
+            if pausing is None
+            else MapPausing(
+                frozenset(tool.name for tool in pausing.tools),
+                self._read_pause,
+                0.0 if carried is None else carried.cost_usd,
+                None if resume is None else resume.call.call_id,
+            ),
+        )
+        self._mapper.hold_warnings(request.rules.warnings)
+        self._result(id_, {"runId": request.run_id})
+        launch = build(
+            claude,
+            request.options,
+            request.direction,
+            request.character,
+            private,
+            dict(os.environ),
+            request.rules,
+            _effects_server(request, private, outputs_file),
+            compact=request.asked.on_context_full == "compact",
+            pausable=pausable,
+        )
+        self._mapper.hold_warnings(
+            f"{name} was set in the runner's environment, and would have turned Claude Code's "
+            "compaction off. The run's onContextFull is compact (from the actor or the compaction "
+            f"policy), which this run follows, so Claude Code doesn't get {name}."
+            for name in launch.overridden
+        )
+        self._launch(claude, workspace, launch, self._mapper)
+
+    def _read_start(self, id_: object, params: object) -> _StartRequest | None:
+        """run/start's params, or None once they've been refused."""
         if self._run_id is not None:
             self._error(
                 id_,
@@ -296,10 +622,10 @@ class Runner:
                 f"This runner process is already serving run {self._run_id}.",
                 "Start a new runner process for each run.",
             )
-            return
+            return None
         if not isinstance(params, dict):
             self._invalid_params(id_, "run/start's params aren't an object.")
-            return
+            return None
         run_id, direction = params.get("runId"), params.get("direction")
         workspace_text, limits = params.get("workspace"), params.get("limits")
         character = params.get("character")
@@ -318,15 +644,13 @@ class Runner:
                 "run/start needs a runId, a direction, a workspace and limits.eventMaxBytes, and a "
                 "character only as a string.",
             )
-            return
+            return None
         try:
-            options = parse_options(params.get("options", {}))
-            asked = p.RunStartParams.from_data(params)
-            declaration = Declaration.from_run_start(asked)
-            on_context_full = asked.on_context_full
-            rules = ClaudeCodePermissions(options).translate(
-                declaration, step_tools=self._step_tools
+            return _translate_start(
+                params, run_id, direction, workspace_text, character, limit, self._step_tools
             )
+        except ConversationError as error:
+            self._error(id_, INVALID_PARAMS, "runner.invalid-params", error.problem, error.fix)
         except (OptionsError, EffectsRefusedError) as error:
             self._error(
                 id_,
@@ -336,10 +660,13 @@ class Runner:
                 error.fix,
                 {"where": error.where},
             )
-            return
         except p.ProtocolError as error:
             self._invalid_params(id_, str(error))
-            return
+        return None
+
+    def _find_claude(self, id_: object, request: _StartRequest) -> tuple[Path, Path, Path] | None:
+        """Claude Code, the workspace and the run's private directory, or None once the run has
+        been refused for one of them, or for a Claude Code too old to pause."""
         path = os.environ.get("PATH")
         claude = find_claude(path)
         if claude is None:
@@ -353,18 +680,23 @@ class Runner:
                 "PATH it's on to the runner.",
                 {"path": path} if path else {},
             )
-            return
-        workspace = Path(workspace_text)
+            return None
+        workspace = Path(request.workspace_text)
         if not workspace.is_dir():
             self._error(
                 id_,
                 REFUSED,
                 "claude-code.start-failed",
-                f"The workspace {workspace_text!r} isn't a directory.",
+                f"The workspace {request.workspace_text!r} isn't a directory.",
                 "Start the run in a workspace that exists.",
-                {"where": workspace_text},
+                {"where": request.workspace_text},
             )
-            return
+            return None
+        asked = request.asked
+        if (asked.pausing is not None or asked.resume is not None) and not self._can_pause(
+            id_, claude, workspace
+        ):
+            return None
         try:
             private = make_private_directory(workspace)
         except PrivateDirectoryError as error:
@@ -376,52 +708,31 @@ class Runner:
                 "Point TMPDIR (TEMP on Windows) at a writable directory outside the workspace.",
                 {"where": error.where},
             )
-            return
-        self._private = private
-        self._run_id = run_id
-        self._numbering = EventNumbering(run_id, limit, send_context=self._send_context)
-        outputs_file = private / "outputs.json"
-        self._mapper = Mapper(
-            __version__, limit, outputs=_outputs_reader(declaration, outputs_file)
+            return None
+        return claude, workspace, private
+
+    def _pausable(self, request: _StartRequest, private: Path) -> Pausable | None:
+        """What the command needs to let this run pause, when it's offered the pausing tools:
+        its session id, kept across parts, and the session it restores on resume."""
+        pausing, resume, carried = request.asked.pausing, request.asked.resume, request.carried
+        if pausing is None:
+            return None
+        self._session_id = str(uuid.uuid4()) if carried is None else carried.session_id
+        return Pausable(
+            pausing,
+            self._session_id,
+            sys.executable,
+            None if carried is None else restore(private / "session", carried),
+            None if resume is None else resume.call.call_id,
         )
-        self._mapper.hold_warnings(rules.warnings)
-        self._result(id_, {"runId": run_id})
-        server: list[str] | None = None
-        if rules.mcp_tools:
-            config = private / "effects.json"
-            write_config(
-                config,
-                run_id=run_id,
-                declaration=declaration,
-                tools=rules.mcp_tools,
-                event_max_bytes=limit,
-                outputs_file=outputs_file,
-            )
-            server = [sys.executable, "-m", "troupe_runner_claude_code.effects_server", str(config)]
-        launch = build(
-            claude,
-            options,
-            direction,
-            character,
-            private,
-            dict(os.environ),
-            rules,
-            server,
-            compact=on_context_full == "compact",
-        )
-        self._mapper.hold_warnings(
-            f"{name} was set in the runner's environment, and would have turned Claude Code's "
-            "compaction off. The run's onContextFull is compact (from the actor or the compaction "
-            f"policy), which this run follows, so Claude Code doesn't get {name}."
-            for name in launch.overridden
-        )
+
+    def _launch(self, claude: Path, workspace: Path, launch: Launch, mapper: Mapper) -> None:
+        """Start Claude Code, and the threads that feed it and read what it writes."""
         self._diagnose(f"running {claude}")
         try:
             self._claude = start(launch.argv, workspace, launch.env)
         except OSError as error:
-            self._emit(
-                self._mapper.cannot_start(f"Claude Code couldn't be started ({claude}): {error}")
-            )
+            self._emit(mapper.cannot_start(f"Claude Code couldn't be started ({claude}): {error}"))
             raise _Exit(1) from error
         process = self._claude.process
         if process.stdin is None or process.stdout is None or process.stderr is None:
@@ -486,6 +797,7 @@ class Runner:
         self._drain(CLAUDE_STOP_GRACE_SECONDS)
         if not reported:
             self._report_exit()
+        self._release_pause()
         self._result(id_, {})
         raise _Exit(self._exit_code())
 
@@ -522,6 +834,7 @@ class Runner:
         self._engine_done = True
         self._wait_claude()
         self._report_exit()
+        self._release_pause()
         if not mapper.result_sent:
             self._emit(mapper.finish(self._claude_status))
             raise _Exit(self._exit_code() or 1)
@@ -543,6 +856,10 @@ class Runner:
             return done.code
         finally:
             self._stop_claude()
+            if self._session_id is not None:
+                # Kept in the conversation if the part paused; never left in the person's config
+                # directory, however the part ended (design D5).
+                remove_session(os.environ, self._session_id)
             if self._private is not None:
                 shutil.rmtree(self._private, ignore_errors=True)
 

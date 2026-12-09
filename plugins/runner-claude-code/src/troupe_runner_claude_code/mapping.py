@@ -21,6 +21,7 @@ from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.events import ServedModels
 from troupe_runner_claude_code import NAME
 from troupe_runner_claude_code.defaults import SUMMARY_MAX_BYTES
+from troupe_runner_claude_code.pause_hook import PREFIX, PauseRecord
 
 ENGINE = "claude-code"
 """The engine's name in the init event."""
@@ -102,7 +103,28 @@ class Event:
     event: dict[str, Any]
 
 
-Out = Transcript | Event
+@dataclass(frozen=True)
+class ResumedResult:
+    """Where a resumed run's paused call's ``tool_result`` goes: right after ``init``. The runner
+    sends the plugin SDK's (``ResumedNumbering.tool_result``), built from ``resume.result``
+    (claude-code-resume design D6)."""
+
+
+Out = Transcript | Event | ResumedResult
+
+
+@dataclass(frozen=True)
+class Pausing:
+    """What the mapper needs for a run that can pause (claude-code-resume design D4, D6, D7)."""
+
+    tools: frozenset[str]
+    """The pausing tools' names, as troupe offered them."""
+    read_pause: Callable[[], PauseRecord | None]
+    """The call the runner's hook deferred in this part, if any: read at the result."""
+    carried_cost: float = 0.0
+    """The cost of the earlier parts, which Claude Code's total includes: 0 for the first."""
+    resumed_call: str | None = None
+    """The call a resumed part carries on, whose result troupe gave it."""
 
 
 class NotJsonError(ValueError):
@@ -161,6 +183,21 @@ def _compact(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+def _add_counters(record: dict[str, Any], event: dict[str, Any]) -> None:
+    """A result's turns, duration and token counts, each only when Claude Code gave it."""
+    if _is_count(record.get("num_turns")):
+        event["turns"] = record["num_turns"]
+    if _is_count(record.get("duration_ms")):
+        event["durationMs"] = record["duration_ms"]
+    usage = record.get("usage")
+    if isinstance(usage, dict):
+        counters = {
+            ours: usage[theirs] for theirs, ours in USAGE.items() if _is_count(usage.get(theirs))
+        }
+        if counters:
+            event["usage"] = counters
+
+
 def _is_count(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
@@ -178,8 +215,12 @@ class Mapper:
         event_max_bytes: int,
         summary_max_bytes: int = SUMMARY_MAX_BYTES,
         outputs: Callable[[], dict[str, object] | None] | None = None,
+        pausing: Pausing | None = None,
     ) -> None:
         self._runner_version = runner_version
+        self._pausing = pausing
+        self._resumed_pending = pausing is not None and pausing.resumed_call is not None
+        """Whether the resumed call's tool_result is still to go, after init."""
         self._outputs = outputs
         """Reads the outputs the run's Output calls set, for its result (spec: step-tools)."""
         self._replaced = 0
@@ -188,7 +229,9 @@ class Mapper:
         self._init_sent = False
         self._held: list[dict[str, Any]] = []
         """Logs about records before the init record, sent once init is."""
-        self._calls: set[str] = set()
+        self._calls: set[str] = (
+            set() if pausing is None or pausing.resumed_call is None else {pausing.resumed_call}
+        )
         self._noted: set[str] = set()
         self._served = ServedModels(None)
         """The models that answered, against system/init's (spec: claude-code-runner, "An
@@ -200,6 +243,10 @@ class Mapper:
         when that record had none."""
         self._retry_reason: str | None = None
         """The reason of the last retry sent since the last assistant record without an error."""
+        self.engine_version: str | None = None
+        """Claude Code's version, as its init record said: a paused part keeps it."""
+        self.total_cost_usd: float | None = None
+        """Claude Code's total cost, every part included, as its result record said."""
 
     def hold_warnings(self, messages: Iterable[str]) -> None:
         """Warnings to send as logs once init is, so they come before the result."""
@@ -263,7 +310,18 @@ class Mapper:
         self._init_sent = True
         held, self._held = self._held, []
         ended = _log("error", problem)
-        return [Event(self._synthetic_init()), *(self._fit(event) for event in [*held, ended])]
+        return [
+            Event(self._synthetic_init()),
+            *self._after_init(),
+            *(self._fit(event) for event in [*held, ended]),
+        ]
+
+    def _after_init(self) -> list[Out]:
+        """The resumed call's tool_result, once, right after init (design D6)."""
+        if not self._resumed_pending:
+            return []
+        self._resumed_pending = False
+        return [ResumedResult()]
 
     # Ordering init
 
@@ -288,6 +346,7 @@ class Mapper:
                     continue
                 self._init_sent = True
                 out.append(self._fit(event))
+                out.extend(self._after_init())
                 out.extend(self._fit(held) for held in self._held)
                 self._held = []
             elif not self._init_sent and event["type"] == "log":
@@ -296,6 +355,7 @@ class Mapper:
                 if not self._init_sent:
                     self._init_sent = True
                     out.append(Event(self._synthetic_init()))
+                    out.extend(self._after_init())
                     out.extend(self._fit(held) for held in self._held)
                     self._held = []
                 out.append(self._fit(event))
@@ -380,15 +440,25 @@ class Mapper:
                 engine[ours] = record[theirs]
         if not self._init_sent:  # a late init is only a log, and init has gone without a model
             self._served = ServedModels(engine.get("model"))
+            self.engine_version = engine.get("version")
         return [
             {
                 "type": "init",
                 "runner": {"name": NAME, "version": self._runner_version},
                 "effects": EFFECTS_MODE,
                 "engine": engine,
-                "tools": list(tools),
+                "tools": [self._tool_name(tool) for tool in tools],
             }
         ]
+
+    def _tool_name(self, tool: str) -> str:
+        """A pausing tool's troupe name for Claude Code's (``mcp__troupe__wait`` is ``wait``), so
+        the host can match a pause to its call; every other name as Claude Code gives it."""
+        if self._pausing is not None and tool.startswith(PREFIX):
+            name = tool.removeprefix(PREFIX)
+            if name in self._pausing.tools:
+                return name
+        return tool
 
     def _retry(self, record: dict[str, Any]) -> list[dict[str, Any]]:
         attempt, delay = record.get("attempt"), record.get("retry_delay_ms")
@@ -443,7 +513,7 @@ class Mapper:
                 {
                     "type": "tool_call",
                     "callId": call_id,
-                    "tool": tool,
+                    "tool": self._tool_name(tool),
                     "inputSummary": _compact(block.get("input", {})),
                 }
             )
@@ -461,6 +531,10 @@ class Mapper:
             if not isinstance(block, dict) or block.get("type") != "tool_result":
                 continue
             call_id = block.get("tool_use_id")
+            if self._pausing is not None and call_id == self._pausing.resumed_call:
+                # Claude Code's replay of the resumed call's result: troupe's tool_result, sent
+                # after init, already stands for it (design D6).
+                continue
             if not isinstance(call_id, str) or call_id not in self._calls:
                 events.append(
                     _log(
@@ -519,6 +593,29 @@ class Mapper:
                     "the runner can't say how the run ended",
                 )
             ]
+        events = self._result_notes(record)
+        text = record.get("result")
+        failed = is_error or subtype != "success"
+        event: dict[str, Any] = {
+            "type": "result",
+            "status": "error" if failed else "ok",
+            "message": text if isinstance(text, str) and text else subtype,
+        }
+        if failed:
+            event["reason"] = self._failure_reason(record, subtype)
+        events.extend(self._pause_ending(record, event))
+        _add_counters(record, event)
+        cost = record.get("total_cost_usd")
+        if _is_number(cost) and cost >= 0:
+            self.total_cost_usd = float(cost)
+            events.extend(self._part_cost(event, cost))
+        self._add_outputs(event)
+        events.append(event)
+        return events
+
+    def _result_notes(self, record: dict[str, Any]) -> list[dict[str, Any]]:
+        """The events a result brings before it: the models that served the run, and the
+        tools whose permission was denied, each once with its count."""
         events: list[dict[str, Any]] = []
         used = record.get("modelUsage")
         if isinstance(used, dict):
@@ -535,34 +632,76 @@ class Mapper:
                 _log("warning", f"permissions denied {tool}" + (f" ({n} times)" if n > 1 else ""))
                 for tool, n in counts.items()
             )
-        text = record.get("result")
-        failed = is_error or subtype != "success"
-        event: dict[str, Any] = {
-            "type": "result",
-            "status": "error" if failed else "ok",
-            "message": text if isinstance(text, str) and text else subtype,
-        }
-        if failed:
-            event["reason"] = self._failure_reason(record, subtype)
-        if _is_count(record.get("num_turns")):
-            event["turns"] = record["num_turns"]
-        if _is_count(record.get("duration_ms")):
-            event["durationMs"] = record["duration_ms"]
-        usage = record.get("usage")
-        if isinstance(usage, dict):
-            counters = {
-                ours: usage[theirs]
-                for theirs, ours in USAGE.items()
-                if _is_count(usage.get(theirs))
-            }
-            if counters:
-                event["usage"] = counters
-        cost = record.get("total_cost_usd")
-        if _is_number(cost) and cost >= 0:
-            event["costUsd"] = cost
-        self._add_outputs(event)
-        events.append(event)
         return events
+
+    def _pause_ending(self, record: dict[str, Any], event: dict[str, Any]) -> list[dict[str, Any]]:
+        """How a result's pausing reads: a deferred call ends the part, and a deferred call
+        Claude Code ran anyway is a warning (design D4)."""
+        if record.get("stop_reason") == "tool_deferred" or "deferred_tool_use" in record:
+            return self._deferred(record, event)
+        if self._pausing is not None and self._pausing.read_pause() is not None:
+            # The hook deferred a call and Claude Code ran it anyway: the server answered it
+            # couldn't pause, and the run went on (design D4).
+            return [
+                _log(
+                    "warning",
+                    "The run's hook deferred a pausing call, and Claude Code ran it instead of "
+                    "ending the part, so the run didn't pause on it.",
+                )
+            ]
+        return []
+
+    def _part_cost(self, event: dict[str, Any], total: float) -> list[dict[str, Any]]:
+        """This part's cost: Claude Code's total, which includes the earlier parts' since its
+        cost state is restored on resume, less theirs (design D7)."""
+        carried = 0.0 if self._pausing is None else self._pausing.carried_cost
+        if not carried:
+            event["costUsd"] = total
+            return []
+        part = total - carried
+        if part >= 0:
+            event["costUsd"] = round(part, 10)
+            return []
+        event["costUsd"] = 0
+        return [
+            _log(
+                "warning",
+                f"Claude Code reported a total cost of ${total:g}, less than the ${carried:g} "
+                "the earlier parts cost, so this part's cost is reported as 0.",
+            )
+        ]
+
+    def _deferred(self, record: dict[str, Any], event: dict[str, Any]) -> list[dict[str, Any]]:
+        """A result that ended with a deferred call: ``paused`` when it's the call the runner's
+        hook deferred, otherwise an error, never a pause (design D4)."""
+        deferred = record.get("deferred_tool_use")
+        call_id = deferred.get("id") if isinstance(deferred, dict) else None
+        name = deferred.get("name") if isinstance(deferred, dict) else None
+        pause = None if self._pausing is None else self._pausing.read_pause()
+        if pause is not None and call_id == pause.call_id and event["status"] == "ok":
+            event["status"] = "paused"
+            event["message"] = f"paused on {pause.tool}"
+            event["pause"] = {"callId": pause.call_id, "tool": pause.tool, "input": pause.input}
+            return []
+        shown = name if isinstance(name, str) else "a tool"
+        why = (
+            "its hook deferred another call"
+            if pause is not None
+            else "the runner's hook deferred no call"
+        )
+        event["status"] = "error"
+        event["reason"] = "other"
+        event["message"] = (
+            f"Claude Code ended the run with its {shown} call {call_id!r} deferred, which the "
+            "runner can't carry on: " + why + "."
+        )
+        return [
+            _log(
+                "error",
+                f"Claude Code deferred {shown} call {call_id!r}, but {why}: a hook from a loaded "
+                "setting source (settingSources) may have deferred it.",
+            )
+        ]
 
     def _failure_reason(self, record: dict[str, Any], subtype: str) -> str:
         """Why a failed result record failed, from Claude Code's own fields, never its text
@@ -658,6 +797,8 @@ __all__ = [
     "Mapper",
     "NotJsonError",
     "Out",
+    "Pausing",
+    "ResumedResult",
     "Transcript",
     "cut",
     "event_size",

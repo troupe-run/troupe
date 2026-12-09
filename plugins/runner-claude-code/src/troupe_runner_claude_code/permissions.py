@@ -117,9 +117,12 @@ class ClaudeCodePermissions:
     def __init__(self, options: Options) -> None:
         self.options = options
 
-    def translate(self, declaration: Declaration, *, step_tools: bool = False) -> Rules:
+    def translate(
+        self, declaration: Declaration, *, step_tools: bool = False, pausing: bool = False
+    ) -> Rules:
         """The rules for ``declaration``. ``step_tools``: the runner took the step-tools
-        capability, so the server offers Steps, and Output when outputs are declared."""
+        capability, so the server offers Steps, and Output when outputs are declared.
+        ``pausing``: run/start offered pausing tools, whose calls the runner's hook defers."""
         # Only write patterns become rules: delete and move go to troupe's own tools, which read
         # troupe's patterns as they are.
         for pattern in declaration.effects.declared("write"):
@@ -160,10 +163,10 @@ class ClaudeCodePermissions:
             add_dirs=tuple(add_dirs),
             env=env,
             mcp_tools=offered,
-            warnings=self._warnings(),
+            warnings=self._warnings(pausing=pausing),
         )
 
-    def _warnings(self) -> tuple[str, ...]:
+    def _warnings(self, *, pausing: bool) -> tuple[str, ...]:
         found = [
             f"allowedTools holds {rule!r}: a shell can change files the actor's effects don't "
             "declare, which the rules can't stop. troupe's audit checks the run's changes after "
@@ -173,10 +176,16 @@ class ClaudeCodePermissions:
         ]
         if self.options.setting_sources:
             sources = ", ".join(self.options.setting_sources)
-            found.append(
+            warning = (
                 f"settingSources loads {sources} settings, whose permission rules Claude Code "
                 "merges with the runner's: they may allow more than the actor's effects declare."
             )
+            if pausing:  # Claude Code ranks deny and allow above the hook's defer (D10)
+                warning += (
+                    " A loaded PreToolUse hook that allows or denies a pausing tool's call wins "
+                    "over the runner's own, so the run can't pause on that call."
+                )
+            found.append(warning)
         return tuple(found)
 
 

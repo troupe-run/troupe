@@ -101,7 +101,9 @@ it's written and run first (task group 1), then kept green.
 ### D1. Pause with Claude Code's documented `defer`, from the runner's own hook
 
 When `run/start` carries `pausing`, the runner's `settings.json` gains a PreToolUse hook whose matcher is exactly the
-offered pausing tools (`^mcp__troupe__(wait|wait-until)$`, each name escaped). It runs in exec form, so no shell
+offered pausing tools (`^mcp__troupe__(wait|wait-until)$`). A tool's name matches the protocol's name pattern
+(lower-case letters, digits and `-`), none of them special in a regular expression outside a character class, so no
+name needs escaping. It runs in exec form, so no shell
 parses it on any platform:
 
 ```json
@@ -139,7 +141,9 @@ stderr. Claude Code then runs the call, and the MCP server answers that it could
 
 ### D3. The MCP server offers the pausing tools and answers the resumed call
 
-`write_config` gains `pausing` (the run start's) and, on a resume, `resumed: {callId, tool, input, result}`. The
+`write_config` gains `pausing` (the run start's), on a resume `resumed: {tool, input, result}`, and `notesFile`, a
+path in the private directory. `input` is the paused call's, as the conversation kept it (D5): `resume.call` names
+only its id and tool. The
 server builds `Tools(…, pausing=…)`, so `tools/list` also lists each pausing tool, with the SDK's input schema. A
 `tools/call` for a pausing tool:
 
@@ -149,8 +153,8 @@ server builds `Tools(…, pausing=…)`, so `tools/list` also lists each pausing
   that one.
 - **is malformed**: the SDK's error result, as `Tools.call` gives it.
 - **is valid but reached the server**: the hook didn't defer it, so the run can't pause. The server returns an error
-  result saying so ("This call couldn't pause the run: Claude Code ran it instead of deferring it…"), and writes a
-  note the runner reports as a `log` warning. It never blocks waiting for a pause.
+  result saying so ("This call couldn't pause the run: Claude Code ran it instead of handing it to troupe…"), and
+  appends a note to `notesFile`, which the runner reports as a `log` warning before the run's result. It never blocks waiting for a pause.
 
 `Delete`, `Move`, `Steps` and `Output` are untouched (S5), and a run without `pausing` gets the same config and
 `tools/list` as on main.
@@ -184,10 +188,17 @@ Only a run start that carries `pausing` keeps a session. Every other run keeps `
 - **At a pause:** the runner reads the session file (the path the hook recorded, which must end
   `<session-id>.jsonl`), writes the conversation with the SDK's `conversation.write(pausing.conversation,
   "claude-code", data)`, and then removes the session file from the person's config directory. `data` is
-  `{"sessionId", "claudeCodeVersion" (init's), "costUsd" (the cumulative cost at this pause), "session": [<each line
-  of the file, as text>]}`. The lines are kept as text, byte for byte, never parsed and rewritten.
+  `{"sessionId", "claudeCodeVersion" (init's), "costUsd" (the cumulative cost at this pause), "pause": {callId, tool,
+  input} (the hook's record), "session": [<each line of the file, as text>]}`. The lines are kept as text, byte for byte, never parsed and rewritten. The runner holds the `paused` result until Claude Code
+  has exited, so the session file is complete when it's read, and sends it once the conversation is written. If the
+  session can't be kept (the file is missing, isn't the run's session, or can't be written), the result is sent as
+  an `error` with reason `other` instead: a pause troupe can't carry on isn't a pause.
 - **When a run ends without pausing,** or is cancelled, the runner removes the session file it made from the person's
   config directory, before it exits. The run's own transcript already holds everything the session file does.
+- **Finding the session to remove:** a part that didn't pause has no hook record of where Claude Code put its
+  session. The runner removes `projects/*/<session-id>.jsonl` (and a `<session-id>` directory beside it, if Claude
+  Code made one) under `CLAUDE_CONFIG_DIR`, or `~/.claude`. The session id is a UUID the runner chose for this run,
+  so nothing else has that name, and the runner still never works out Claude Code's project-directory naming.
 - **A resumed part:** the runner reads the conversation with `conversation.read(resume.conversation,
   "claude-code")`, which refuses another runner's file or another format with `runner.invalid-params`. It writes the
   lines to `<private>/session/<session-id>.jsonl` and starts `claude -p --resume <that path>` with **empty stdin**,
@@ -229,7 +240,9 @@ budget check, which runs after each request, as within one process.
 ### D8. A minimum Claude Code version for pausing
 
 `defaults.py` gains `MIN_PAUSING_VERSION = (2, 1, 296)`, the oldest version the spike and the fixtures cover. When
-`run/start` carries `pausing` or `resume`, the runner runs `claude --version` (with a timeout, a named setting) before
+`run/start` carries `pausing` or `resume`, the runner runs `claude --version` (with a timeout,
+`CLAUDE_VERSION_TIMEOUT_SECONDS`, 10 seconds: a cold start on a loaded machine takes a few, and it stays well inside
+the 30 seconds troupe gives a runner to answer `run/start`, so the refusal reaches troupe first) before
 answering. If the version is below the minimum, or isn't `<major>.<minor>.<patch>`, it refuses `run/start` with the
 new `claude-code.cannot-pause`, naming the version found, the minimum and the fix (update Claude Code). The run then
 can't start (or, on a resume, fails), and the performance can be discarded.
@@ -272,7 +285,13 @@ rules out (Goals), and the run's own events are unaffected. Each part's events, 
   deferred result, tool names, the resumed start's order, and per-part cost; the command line with and without
   pausing; the version check.
 - **Fixtures:** `pause-on-wait` and `resume-after-wait`, captured from real Claude Code against the capture tool's
-  stand-in API (no credential), through the runner. Their provenance names the version.
+  stand-in API (no credential), through the runner's command line, hook and MCP server, in one capture since the
+  second carries on the first's session. Their provenance names the version. They sit in
+  `fixtures/claude-code-pausing/`, apart from `fixtures/claude-code/`: each replays only with its run's pausing (the
+  tools, the paused call, the carried cost and troupe's result), which its `expected.json` adds, and a pause needs the
+  runner's conversation, which the scripted runner's replay through the host doesn't write. So the mapping replays
+  them with their pausing, and the stand-in replays them through the runner itself, running the runner's hook for
+  the deferred call. Keeping them apart also leaves S4's committed fixtures and the loops over them as they are.
 - **The stand-in `claude`** gains a defer mode. It calls the PreToolUse hook from the settings it's given (exec form),
   and on `defer` writes a deferred result and a session file at the `transcript_path` it gives the hook. With
   `--resume <path>` it reads that file, runs the hook again, calls the MCP server, and writes the resumed lines. That
@@ -298,7 +317,9 @@ rules out (Goals), and the run's own events are unaffected. Each part's events, 
   end, cancel included. A crash of the runner itself can leave it, and Claude Code's own cleanup (`cleanupPeriodDays`,
   30 days by default) removes it later. Print-mode sessions aren't listed by `claude --continue` or the resume picker.
 - **[The session holds the system prompt and every file the agent read]** → it's an artifact, local, masked like a
-  transcript, and removed when the performance is discarded, as #653's conversations are.
+  transcript, and kept as the run's transcript is, which holds the same content: discarding the performance doesn't
+  remove a conversation artifact, for this runner or #653's others. It's never left in Claude Code's config
+  directory (D5).
 - **[A large session]** → it's an artifact, not an event (#653 D7).
 
 ## Migration Plan

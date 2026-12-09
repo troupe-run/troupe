@@ -55,12 +55,19 @@ with tools, a context limit both refused by the API and reached before a request
 the part that carries it on.
 
 #### Scenario: The mapping reproduces each fixture
-- **WHEN** each fixture's native lines are mapped by the runner
+- **WHEN** each fixture's native lines are mapped by the runner, a pausing fixture's with the pausing its fixture
+  states
 - **THEN** the transcript records and events are exactly the fixture's, in order
 
 #### Scenario: Fixtures replay through the contract
-- **WHEN** each fixture is replayed by the scripted runner through the run host
+- **WHEN** each fixture that doesn't pause is replayed by the scripted runner through the run host
 - **THEN** every message validates against the contract and the host derives the outcome the fixture states
+
+#### Scenario: The pause fixtures replay through the runner
+- **WHEN** a stand-in Claude Code writes `pause-on-wait`'s lines to the runner, running the runner's hook for the
+  deferred call, and then `resume-after-wait`'s, resumed from the conversation the first part wrote
+- **THEN** every message validates against the contract, and the runner sends exactly each fixture's transcript
+  records and events
 
 #### Scenario: Provenance is recorded
 - **WHEN** a fixture is read

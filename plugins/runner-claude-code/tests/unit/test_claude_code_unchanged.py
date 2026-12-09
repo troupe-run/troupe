@@ -31,7 +31,7 @@ from claude_code_golden import (
 from troupe_plugin_sdk import runner as p
 from troupe_runner_claude_code.runner import Runner
 
-ADDED_ERROR_CODES: set[str] = set()
+ADDED_ERROR_CODES = {"claude-code.cannot-pause"}
 """The error codes this change adds (design D8); main's are the golden file's."""
 
 

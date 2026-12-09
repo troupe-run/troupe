@@ -80,6 +80,10 @@ claude -p --output-format stream-json --verbose --no-session-persistence \
        [--mcp-config <private>/mcp.json]
 ```
 
+A run offered pausing tools keeps its session instead: `--session-id <id>` in place of `--no-session-persistence`
+for its first part, and `--resume <private>/session/<id>.jsonl`, with nothing on standard input, for a part carried
+on ([Pausing](#pausing)).
+
 - **The direction goes on standard input,** never on the command line, so it can't show in a process listing,
   meet Windows' command-line limit, or be re-read by `cmd.exe` when `claude` is an npm `claude.cmd`.
 - **The character is appended to Claude Code's system prompt** from a file, so its own tool instructions stay.
@@ -117,6 +121,38 @@ sources to load instead. Logging in isn't a setting, so the person's existing lo
 used, because it never reads OAuth or the keychain. With no setting sources, the workspace's `CLAUDE.md` isn't
 loaded either: the live test showed it on Claude Code 2.1.302, and reports it on every run. Add `project` to
 `settingSources` for an actor that should read it.
+
+## Pausing
+
+The runner accepts `resume`, so an actor on it can be offered the pausing tools, `wait` and `wait-until`. troupe's
+MCP server lists them beside `Delete`, `Move`, `Steps` and `Output`, and the run pauses on a call to one, to be carried
+on with its context when the cue is due ([Pausing mid-step](../../contributing/runners.md#pausing-mid-step)).
+
+- **Claude Code 2.1.296 or later.** A run offered pausing tools, or carried on, starts only once `claude --version`
+  says so: an older Claude Code, or a version the runner can't read, is refused with `claude-code.cannot-pause`,
+  naming what it found and the fix. A run offered no pausing tool doesn't ask.
+- **How it pauses.** The runner's own settings file holds a `PreToolUse` hook for exactly the offered pausing tools.
+  It runs as a program with its arguments, never through a shell, and answers Claude Code's documented `defer` for a
+  valid call, so Claude Code ends the part with the call pending. The result is `paused`, naming the call, with this
+  part's turns, usage and cost. A malformed call isn't deferred: it gets the plugin SDK's error result naming the
+  input, and the run goes on. A second pausing call in one turn is refused, as in troupe's other runners.
+- **Where the session lives.** Claude Code writes the first part's session under its config directory
+  (`CLAUDE_CONFIG_DIR`, or `~/.claude`), where it can't be told to write elsewhere. At a pause the runner copies its
+  lines, unchanged, into troupe's conversation file, and removes it from the config directory. However a part ends,
+  paused, finished, failed or cancelled, the runner removes the session it made from there before it exits. A part
+  carried on restores the session in the runner's private directory and resumes it by path, so Claude Code adds to
+  it there, never in the config directory. A run offered no pausing tool keeps no session at all.
+- **Cost.** Claude Code's total cost spans every part, and its budget is restored with the session, so each part gets
+  the same `--max-budget-usd` and reports only its own cost: Claude Code's total less the parts before it.
+- **The person's settings.** With `settingSources`, a loaded `PreToolUse` hook runs too, and Claude Code ranks a
+  hook's `deny` or `allow` above the runner's `defer`, so such a hook can stop a pause. The runner's warning about
+  `settingSources` says so. If a call isn't deferred, Claude Code runs it: troupe's MCP server then answers at once
+  that the call couldn't pause the run, never waits, and the runner reports it as a `log` warning. A deferred call
+  the runner's hook didn't defer ends the run with an error, never a pause.
+- **Two pauses in a row.** When a part carried on pauses again and is carried on too, Claude Code rebuilds the two
+  deferred calls as one assistant turn holding both, with both results after it and its "Continue from where you
+  left off." twice. The model still gets each call's result against its own call. troupe leaves Claude Code's session
+  as Claude Code wrote it, and the run's own events show each pause and result in the order they happened.
 
 ## How a run ends
 
@@ -189,6 +225,15 @@ a newer Claude Code therefore checks again that the runner's setting still turns
 request as too long), answers Claude Code's compaction request with a summary, then answers `done`. The tool refuses to
 write either one unless Claude Code wrote a `compact_boundary`, the stand-in answered exactly one request it took for a
 compaction request, and the run finished.
+
+[`fixtures/claude-code-pausing/`](fixtures/claude-code-pausing/) holds `pause-on-wait` and `resume-after-wait`, one
+run in two parts, captured offline through the runner's command line, pause hook and MCP server, offered troupe's
+`wait`. The stand-in searches for `wait` and calls it, and the first part ends paused. The second carries the session
+on with `--resume`, gets troupe's result for the call from the MCP server, and finishes. Each one's `expected.json`
+also gives the run's pausing (the tools, the paused call, the carried cost and the result troupe gave), since the
+mapping replays a pausing fixture only with it. `capture_claude.py` hands either name to
+[`tools/capture_pausing.py`](tools/capture_pausing.py), which captures both and refuses to write them unless the first
+part paused on `wait`, the second finished, and the model got troupe's result once.
 
 ## Tests
 

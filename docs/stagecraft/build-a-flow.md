@@ -118,9 +118,9 @@ When the agent calls `wait`, its run pauses and the flow waits with it: `troupe 
 same run on once it's due, with its conversation, and the step ends as it would have without the pause, at its gate
 and then the next step. `--now --reason TEXT` cuts the wait short, and `troupe discard <performance>` ends the flow.
 
-Only a runner that can carry a conversation on can pause: `troupe perform` refuses a flow whose step offers tools to
-an actor on `claude-code`, before anything is recorded (`actor.cannot-pause`). Set that step's `tools: []` to run
-the actor without them.
+Only a runner that can carry a conversation on can pause. Every runner troupe ships can; on one that can't,
+`troupe perform` refuses a flow whose step offers tools to its actor, before anything is recorded
+(`actor.cannot-pause`). Set that step's `tools: []` to run the actor without them.
 
 ## Inputs and references
 

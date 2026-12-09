@@ -263,11 +263,16 @@ def test_a_credential_a_runner_echoes_in_a_refusal_is_masked_in_every_check(tmp_
 
 
 def test_the_claude_code_runner_passes_every_check_with_a_stand_in_claude(tmp_path: Path) -> None:
+    # The resume checks included: offered wait, the stand-in defers its call through the runner's
+    # own hook and is carried on from its kept session (claude-code-resume task 8.2).
     bin_dir = tmp_path / "bin"
     claude_stand_in.install(
-        bin_dir, fixture=claude_stand_in.fixture("success-with-tools"), wait_ms="200"
+        bin_dir,
+        fixture=claude_stand_in.fixture("success-with-tools"),
+        wait_ms="200",
+        defer='["wait", {"for": "1s"}]',
     )
-    env = {"PATH": str(bin_dir)}
+    env = {"PATH": str(bin_dir), "CLAUDE_CONFIG_DIR": str(tmp_path / "config")}
     env.update(
         {
             n: os.environ[n]
@@ -285,7 +290,8 @@ def test_the_claude_code_runner_passes_every_check_with_a_stand_in_claude(tmp_pa
         env,
     )
     assert {name: r.problem for name, r in results.items() if not r.passed} == {}
-    assert len(results) == 9
+    assert len(results) == 12
+    assert not list((tmp_path / "config").glob("projects/*/*"))
 
 
 def test_the_ollama_runner_passes_every_check_given_a_runtime_naming_a_stand_in(
