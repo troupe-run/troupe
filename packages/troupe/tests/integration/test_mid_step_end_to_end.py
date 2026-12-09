@@ -3,8 +3,9 @@ offered wait, starts a build, calls wait for 15 minutes halfway through, and is 
 same run once the wait is due (runner-resume task 10.1; spec: pauses, "Perform exits 4 at a pause",
 "Resume carries an agent's run on as the same run").
 
-perform's exit 4 and the refusal's wording on the command line are in test_mid_step_resume.py, on
-the real clock; this test moves the clock past the wait, which the command line can't."""
+perform's exit 4 on the command line is in test_mid_step_pause.py, and resume's refusal before the
+wait is due in test_mid_step_resume.py, both on the real clock; this test moves the clock past the
+wait, which the command line can't."""
 
 import dataclasses
 from datetime import UTC, datetime, timedelta
