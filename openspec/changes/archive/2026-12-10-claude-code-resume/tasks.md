@@ -114,7 +114,7 @@
 
 ## 11. Live test
 
-- [ ] 11.1 Add the live pausing run (spec: "The live test pauses and carries on"), skipped without
+- [x] 11.1 Add the live pausing run (spec: "The live test pauses and carries on"), skipped without
       `TROUPE_LIVE_CLAUDE_CODE=1`. Verify it's skipped in the suite, and ask the owner, through the coordinator, to run
       it once with a credential. Record the result in the PR.
 
