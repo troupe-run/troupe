@@ -1,5 +1,6 @@
-"""No gate reads a file under openspec/, so skipping the check for those files skips nothing that
-could fail (spec: quality-check; ci-check-scope design D4)."""
+"""No gate but the size gate reads a file under openspec/, so the `openspec` scope's check fails
+only on a file's size (spec: quality-check, "Only the size gate reads OpenSpec artifacts";
+openspec-size-scope design D1)."""
 
 import shutil
 import subprocess

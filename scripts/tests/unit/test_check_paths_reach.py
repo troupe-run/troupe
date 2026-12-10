@@ -18,11 +18,12 @@ from check_paths_reach import ReachError, Workspace, disagreements, expected_tes
 
 DECLARATION = guard.check_paths((REPO / guard.CHECK_PATHS).read_text(encoding="utf-8"))
 READS_EVERY_PACKAGE = [
-    getattr(pytest.mark, name) for name, _ in DECLARATION.scopes if name != "docs"
+    getattr(pytest.mark, name) for name, _ in DECLARATION.scopes if name not in {"docs", "openspec"}
 ]
 """The tests that run the analysis on the real tree read every package's sources and tests, and a
 change to any package can change its reach, so they carry every package scope's tag (design D4).
-Built from the declaration, so a new scope needs no edit here."""
+Built from the declaration, so a new scope needs no edit here. `docs` and `openspec` aren't
+package scopes, and no test is tagged `openspec` (openspec-size-scope design D1)."""
 
 
 def reads_every_package[F: Callable[..., object]](test: F) -> F:

@@ -35,6 +35,11 @@ guard_pytest gave for the skip carries over: a test that reads a file under `ope
 `openspec` tag rather than the skip entry. `scripts/check_paths_reach.py` leaves alone a scope its analysis doesn't
 cover, so the new scope needs no `tests` list.
 
+Two test helpers tag a test with every declared scope: `reads_every_package` in
+`scripts/tests/unit/test_check_paths_reach.py` (every scope but `docs`) and `reads_every_scope` in
+`scripts/tests/workspace/integration/test_runner_licences_integration.py`. Neither reads `openspec/`, so both leave
+`openspec` out; otherwise four tests would run on every OpenSpec-only commit (found in task 3.1's first run).
+
 A skip for `openspec/changes/archive/**` alone can't be kept: a path can't be both skipped and in a scope, and the
 active changes sit beside `archive/` under `openspec/changes/`, so no scope entry could cover them without overlapping
 it. An archive commit stages the moved change and the synced spec together, so it would run the gates anyway.

@@ -40,9 +40,8 @@ The guard validates with the OpenSpec CLI at the version `.github/workflows/guar
   growing an old one, and watch lists that gain a name with each change (#198, #415).
 - **Validate the specs after archiving.** Validating a change doesn't catch a MODIFIED requirement that grows past
   500 characters; only the main spec fails, once `openspec archive` has applied the delta. So after archiving, run
-  `openspec validate --specs --strict` before committing, and `uv run scripts/quality_gates.py size`, since the
-  archive commit stages only `openspec/**`, which `scripts/check-paths.toml` skips, size gate included
-  ([the merge gates](quality-gates.md#size)).
+  `openspec validate --specs --strict` before committing. The archive commit runs the `openspec` scope's check, so
+  its size gate refuses a main spec the archive grew past its limit ([the merge gates](quality-gates.md#size)).
 - **Dropping a scenario.** A MODIFIED block can't leave out, or rename, a scenario the main spec has ("omits
   scenario(s) the current spec still has"), and REMOVED plus ADDED can't share a requirement's name. Keep a scenario
   whose name still fits, with new content. For one whose name becomes false, remove the requirement (with its Reason

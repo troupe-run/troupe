@@ -80,11 +80,11 @@ size: FAIL openspec/specs/runs/spec.md is 47,411 bytes, within the limit of 49,1
 Adding an entry is a decision for the owner, with a split issue to go with it. To run the gate on its own:
 `uv run scripts/quality_gates.py size`.
 
-**Archiving can push a spec over the limit.** `openspec archive` applies a change's deltas to `openspec/specs/`, and
-the archive commit stages only `openspec/**`, which `scripts/check-paths.toml` skips, size gate included. The failure
-then shows at the next code commit or on CI. After archiving, run the gate on its own before committing. For a large
-delta, estimate the main spec's size when proposing, and raise a split into a new capability early, since a new spec
-needs its Purpose recorded in infrastructure's `oob/troupe-spec-purposes.json` (`openspec/config.yaml` says how).
+**Archiving can push a spec over the limit.** `openspec archive` applies a change's deltas to `openspec/specs/`. The
+archive commit stages only `openspec/**`, a scope no test is tagged with in `scripts/check-paths.toml`, so it runs every
+gate but no tests, and its size gate refuses a spec the archive grew past its limit (#733). For a large delta, estimate
+the main spec's size when proposing, and raise a split into a new capability early, since a new spec needs its Purpose
+recorded in infrastructure's `oob/troupe-spec-purposes.json` (`openspec/config.yaml` says how).
 
 ## Coverage
 

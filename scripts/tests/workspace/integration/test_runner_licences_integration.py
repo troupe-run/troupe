@@ -13,9 +13,10 @@ import guard
 import runner_licences
 
 DECLARATION = guard.check_paths((REPO / guard.CHECK_PATHS).read_text(encoding="utf-8"))
-EVERY_SCOPE = [getattr(pytest.mark, name) for name, _ in DECLARATION.scopes]
+EVERY_SCOPE = [getattr(pytest.mark, name) for name, _ in DECLARATION.scopes if name != "openspec"]
 """The run on the real repository reads every tracked file under packages/, plugins/ and scripts/
-for a copied notice, so a change in any scope, docs included, can change its answer."""
+for a copied notice, so a change in any scope, docs included, can change its answer. It reads
+nothing under openspec/, whose scope no test is tagged with (openspec-size-scope design D1)."""
 
 
 def reads_every_scope[F: Callable[..., object]](test: F) -> F:
