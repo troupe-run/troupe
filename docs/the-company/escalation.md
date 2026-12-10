@@ -85,8 +85,9 @@ run's events.
 - An agent can ask as often as it needs, one question at a time, and its run's time limit counts only the time it
   was running. `troupe discard <performance>` ends it while it waits.
 
-Asking mid-step needs a runner that can carry a conversation on, as `wait` does: `ollama`, `openai`, `anthropic`,
-`mistralrs` and `scripted` can, and `claude-code` can't yet ([#655](https://github.com/troupe-run/troupe/issues/655)).
+Asking mid-step needs a runner that can carry a conversation on, as `wait` does, and every runner troupe ships can:
+`claude-code`, `ollama`, `openai`, `anthropic`, `mistralrs` and `scripted`. A `claude-code` actor that lists tools
+needs Claude Code 2.1.296 or later ([Roles and actors](roles-and-actors.md)).
 
 ## When nobody answers in time
 

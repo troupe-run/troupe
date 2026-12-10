@@ -52,7 +52,12 @@ the questions its agent asks mid-step, and none of them SHALL apply to a flow's 
 Performing an actor offered `ask` on a runner that can't resume SHALL be refused before anything is recorded, by
 `perform` and `perform --rehearse`, with `actor.cannot-pause`, as for any pausing tool.
 
+#### Scenario: An actor offered ask on a runner that can't resume
+- **WHEN** `reviewer` runs on a runner that can't resume, lists `tools: [ask]`, and a person runs `troupe perform
+  reviewer --rehearse`
+- **THEN** it is refused with `actor.cannot-pause`, naming `reviewer`, its runner and `ask`, and nothing is recorded
+
 #### Scenario: A Claude Code actor offered ask
-- **WHEN** `reviewer` runs on `claude-code`, lists `tools: [ask]`, and a person runs `troupe perform reviewer
-  --rehearse`
-- **THEN** it is refused with `actor.cannot-pause`, naming `reviewer`, `claude-code` and `ask`
+- **WHEN** `reviewer` runs on `claude-code`, which can resume, lists `tools: [ask]`, and a person runs `troupe perform
+  reviewer --rehearse`
+- **THEN** it isn't refused: its agent is offered `ask` as on any runner that can resume
