@@ -1015,8 +1015,13 @@ SHALL NOT accept it.
 - **WHEN** troupe offers `resume` to a runner that holds its conversation and can write it out and read it back
 - **THEN** the runner's answer names `resume`
 
+#### Scenario: A runner whose engine keeps the conversation
+- **WHEN** troupe offers `resume` to the Claude Code runner, whose engine keeps the session the runner stores and
+  restores
+- **THEN** its answer names `resume`
+
 #### Scenario: A runner that can't
-- **WHEN** troupe offers `resume` to the Claude Code runner
+- **WHEN** troupe offers `resume` to a runner that can't write its conversation out
 - **THEN** its answer doesn't name `resume`
 
 ### Requirement: Run start offers pausing tools only to a runner that accepted resume
