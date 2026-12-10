@@ -46,7 +46,7 @@ policy ceilings (group 7) follow the owner's decision of 2026-12-11.
     recorded.
 - [x] 4.2 `perform --timeout` (D4): the CLI option, `PerformRequest.timeout`, `perform-request.schema.json`,
   `performance.timeout-refused` checked in the core before anything is recorded.
-  - Tests: the cli spec's "Perform's timeout is a parameter of the command" scenarios, through the CLI.
+  - Tests: the run-limits spec's "Perform's timeout is a parameter of the command" scenarios, through the CLI.
 - [x] 4.3 `Run.Started` records `limits` (required, run-started schema); `Run.Ended.limits` takes the same shape
   (run-ended schema); `Performance.Started` records `timeout` when given (performance-started schema).
   The commit's `BREAKING CHANGE:` footer puts each breaking change in `protocol/CHANGELOG.md`.
