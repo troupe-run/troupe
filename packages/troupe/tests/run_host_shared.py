@@ -20,6 +20,7 @@ from troupe.core.runners.effects import (
     NoEffectExpected,
 )
 from troupe.core.runners.host import RunnerCommand, RunRequest, run_actor
+from troupe.core.runners.limit_layers import ResolvedLimits
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import RunOutcome
 from troupe.core.runners.pausing import Resumption
@@ -66,7 +67,7 @@ def _run(
     argv: list[str] | None = None,
     effect: EffectCheck | None = None,
     audit: Audit | None = None,
-    limits: RunLimits = FAST,
+    limits: RunLimits | ResolvedLimits = FAST,
     store: ArtifactStore | None = None,
     env: dict[str, str] | None = None,
     cancel_after: float | None = None,

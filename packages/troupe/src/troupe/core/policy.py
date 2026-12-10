@@ -17,6 +17,7 @@ from typing import Literal
 
 from troupe.core import defaults, env_names
 from troupe.core.errors import TroupeError
+from troupe.core.runners import limit_settings
 
 ENV_PREFIX = "TROUPE_POLICY_"
 ALLOW_UNENFORCED_LOCAL_STAGE = "allow_unenforced_local_stage"
@@ -201,3 +202,41 @@ def _compaction(env: Mapping[str, str]) -> PolicyCompaction:
         f"({defaults.COMPACTION}).",
         details={"variable": name, "value": raw, "accepted": list(COMPACTION_VALUES)},
     )
+
+
+def read_run_ceilings(env: Mapping[str, str]) -> dict[str, limit_settings.Value]:
+    """The ceilings policy puts on run limits, by their ``runs`` field (spec: run-limits, "Policy
+    caps every run limit"; run-limits design D7): each duration and size from
+    ``TROUPE_POLICY_MAX_<LIMIT>``, in the form its ``runs`` field takes, and fail-fast as True when
+    ``TROUPE_POLICY_REQUIRE_FAIL_FAST_ON_AUTH_RETRY`` is true. An unset or empty variable sets no
+    ceiling; every one is read, so a malformed one fails the command even when no run would reach
+    it. Raises policy.invalid-value naming the variable, its value and what's valid."""
+    found: dict[str, limit_settings.Value] = {}
+    for setting in limit_settings.FIELDS:
+        name = setting.policy_variable
+        raw = env.get(name, "")
+        if raw == "":
+            continue
+        if setting.form == "boolean":
+            if raw not in BOOLEANS:
+                raise TroupeError(
+                    "policy.invalid-value",
+                    problem=f"The policy variable {name} is set to {raw!r}, which isn't true or "
+                    "false.",
+                    fix=f"Set {name} to exactly true or false, or unset it so no run is made to "
+                    "fail fast.",
+                    details={"variable": name, "value": raw, "accepted": sorted(BOOLEANS)},
+                )
+            if BOOLEANS[raw]:
+                found[setting.name] = True
+            continue
+        try:
+            found[setting.name] = limit_settings.parse(setting, raw)
+        except limit_settings.Malformed as malformed:
+            raise TroupeError(
+                "policy.invalid-value",
+                problem=f"The policy variable {name} is set to {raw!r}, which {malformed.problem}.",
+                fix=f"Set {name} to {malformed.valid}, or unset it for no ceiling.",
+                details={"variable": name, "value": raw, "accepted": [malformed.valid]},
+            ) from malformed
+    return found

@@ -71,6 +71,7 @@ The payload of a performance's first event (topic troupe.core.runs.performance:P
 | `direction` | string | Yes | The direction the performance was given, as a reference to the artifact holding it. |
 | `config` | list of string | Yes | The config version the performance started with: the ids of the config stream's heads, sorted. |
 | `inputs` | object | Yes | The performance's inputs, by name, each a typed value as given with troupe perform --input and parsed by the flow's declaration of it (spec: step-references). Empty for an actor, and for a flow that declares none. |
+| `timeout` | number | No | The run timeout troupe perform --timeout gave, in seconds: every actor step the performance runs takes it, including steps run when approve or resume carries the flow on. Absent: perform wasn't given one. |
 
 ### Run.Answered
 
@@ -243,6 +244,7 @@ The payload of a run's first event (topic troupe.core.runs.aggregate:Run.Started
 | `workspace` | object (In the theatre) or object (In its own worktree) | No | Where the run works. Absent: the run is a tool's. |
 | `on_context_full` | object | No | What the run does when its engine's context fills, as troupe resolved it when the run started, and where that came from: actor when the actor's onContextFull set it, policy when the compaction policy (all or none) decided it, default otherwise. Absent: the run is a tool's. |
 | `passthrough` | object | No | The environment variables the run passes through to its runner and tools, by name, as troupe resolved them when the run started: never a value. Present exactly when the run is an actor's. |
+| `limits` | object | No | Every limit the run is held to, as troupe resolved them when the run started, each with where it came from; every later part of the run runs under these. Absent: the run is a tool's. |
 | `step` | integer | Yes | The run's step in its performance, counting from 1: always 1 for an actor's performance, and the step's place in its flow for a flow's. |
 | `approvers` | object (Approvers) | No | A worktree run's approvers, as troupe resolved them when the run started: the order its gate tries them in, and where they came from. Present exactly when the run works in a worktree. |
 | `runtime` | object (Resolved runtime) | No | The runtime the run talked to, as troupe resolved it when the run started, each value with its source: the model is always resolved, and a credential is named by its variable, never its value. Absent: the actor named no runtime. |

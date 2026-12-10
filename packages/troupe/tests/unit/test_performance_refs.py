@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 
+from recorded_limits import DEFAULT_LIMITS
 from runtesting import PERFORMANCE, STAGE, performance_store
 from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore
@@ -73,6 +74,7 @@ def _record_a_new_run(store: EventStore) -> None:
         config=["sha256:" + "b" * 64],
         workspace={"kind": "theatre"},
         on_context_full={"value": "fail", "source": "default"},
+        limits=DEFAULT_LIMITS,
         step=1,
     )
     store.command(via="cli", performance=PERFORMANCE).record(run.collect_events())

@@ -185,6 +185,10 @@
         ]
       }
     },
+    "limits": {
+      "description": "Every limit the run is held to, as troupe resolved them when the run started, each with where it came from; every later part of the run runs under these. Absent: the run is a tool's.",
+      "$ref": "run-ended.schema.json#/$defs/limits"
+    },
     "step": {
       "description": "The run's step in its performance, counting from 1: always 1 for an actor's performance, and the step's place in its flow for a flow's.",
       "type": "integer",
@@ -315,7 +319,8 @@
         "effect_check",
         "direction",
         "workspace",
-        "on_context_full"
+        "on_context_full",
+        "limits"
       ],
       "properties": {
         "tool": false
@@ -352,7 +357,8 @@
         "workspace": false,
         "on_context_full": false,
         "approvers": false,
-        "runtime": false
+        "runtime": false,
+        "limits": false
       }
     }
   ]

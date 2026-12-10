@@ -170,6 +170,46 @@ class ActorPassedVariable(StrictModel):
     """
 
 
+class ActorRunLimits(StrictModel):
+    """
+    The limits an actor's run is held to. Each field resolves on its own, nearest first: troupe perform --timeout (the run timeout only), the flow step's runs, the actor's, the theatre's, the environment's TROUPE_SETTING_RUN_ variable, else troupe's built-in default. Policy can cap each one. Every run records each limit's value and where it came from.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
+    """
+    How long a run may go on before it's cancelled and ends timed-out: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. Set by TROUPE_SETTING_RUN_TIMEOUT in the environment. Built-in default: 1h.
+    """
+    startTimeout: Annotated[str | None, Field(min_length=1, title="Start timeout")] = None
+    """
+    How long a runner has to start and answer the handshake before the run ends could-not-start: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. Set by TROUPE_SETTING_RUN_START_TIMEOUT in the environment. Built-in default: 30s.
+    """
+    silenceAnnounce: Annotated[str | None, Field(min_length=1, title="Silence announcement")] = None
+    """
+    How long a run may go without an event before troupe says it has been silent: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. Set by TROUPE_SETTING_RUN_SILENCE_ANNOUNCE in the environment. Built-in default: 30s.
+    """
+    cancelGrace: Annotated[str | None, Field(min_length=1, title="Cancel grace")] = None
+    """
+    How long a runner has to exit after it's asked to stop before its process tree is killed: a duration such as 10s, 30s or 2m, at least 10s, which every runner's own stop of its engine assumes. Set by TROUPE_SETTING_RUN_CANCEL_GRACE in the environment. Built-in default: 10s.
+    """
+    transcriptMax: Annotated[str | None, Field(min_length=1, title="Transcript limit")] = None
+    """
+    The largest transcript a run may produce before it's stopped and fails: a size such as 512KiB, 64MiB or 2GiB: a whole number and B, KiB, MiB or GiB, larger than zero. Set by TROUPE_SETTING_RUN_TRANSCRIPT_MAX in the environment. Built-in default: 1GiB.
+    """
+    stderrMax: Annotated[str | None, Field(min_length=1, title="Standard error kept")] = None
+    """
+    How much of a runner's standard error is kept, the first and last halves of it: a size such as 512KiB, 64MiB or 2GiB: a whole number and B, KiB, MiB or GiB, larger than zero. Set by TROUPE_SETTING_RUN_STDERR_MAX in the environment. Built-in default: 1MiB.
+    """
+    failFastOnAuthRetry: Annotated[
+        bool | None, Field(title="Fail fast on an authentication retry")
+    ] = None
+    """
+    Whether a retry because the engine couldn't authenticate cancels the run at once, so it fails rather than retrying with a credential that won't work. Set by TROUPE_SETTING_RUN_FAIL_FAST_ON_AUTH_RETRY (true or false) in the environment. Built-in default: true.
+    """
+
+
 class Credential(StrictModel):
     """
     Where the runtime's credential comes from. Never the credential itself: config is committed, so it holds only a reference.
@@ -322,6 +362,10 @@ class FlowActorStep(StrictModel):
     """
     The tools this step's run is offered to call mid-step, by the same rules as an actor's tools. Present: exactly these, whatever the actor lists, so [] offers none. Absent: the actor's tools.
     """
+    runs: Annotated[ActorRunLimits | None, Field(title="Runs")] = None
+    """
+    The limits this step's run is held to: these win over its actor's runs and the theatre's, and troupe perform --timeout wins over this step's timeout. Absent: the actor's, else the theatre's, else the environment's, else troupe's built-in defaults.
+    """
 
 
 class FlowInputReference(StrictModel):
@@ -471,31 +515,6 @@ class Questions1(StrictModel):
     """
 
 
-class Env(RootModel[str]):
-    root: Annotated[str, Field(pattern="^[A-Za-z_][A-Za-z0-9_]{0,127}$", title="Passed name")]
-    """
-    A variable's name: its value is passed, and masked in everything troupe keeps from the run.
-    """
-
-
-class Env1(StrictModel):
-    """
-    A variable's name, and whether troupe masks its value: mask: false passes it unmasked, for a value that isn't secret, such as CI=1, which is too short to mask. Policy can forbid it (TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV).
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    name: Annotated[str, Field(pattern="^[A-Za-z_][A-Za-z0-9_]{0,127}$")]
-    """
-    The variable's name.
-    """
-    mask: bool
-    """
-    false: pass the value unmasked. true: the same as listing the name alone.
-    """
-
-
 class WaitFor1(StrictModel):
     """
     How long a wait-for waits for its pull request transition when its step, or an agent's actor, doesn't say, before troupe resume fails it. Absent: no limit.
@@ -538,7 +557,7 @@ class Theatre(StrictModel):
     How the theatre's questions are asked. Absent: each question's own settings, else troupe's built-in defaults.
     """
     env: Annotated[
-        list[Env | Env1] | None,
+        list[ActorPassedName | ActorPassedVariable] | None,
         Field(max_length=64, title="Environment passed through"),
     ] = None
     """
@@ -547,6 +566,10 @@ class Theatre(StrictModel):
     waitFor: Annotated[WaitFor1 | None, Field(title="Wait for")] = None
     """
     How long a wait-for waits for its pull request transition when its step, or an agent's actor, doesn't say, before troupe resume fails it. Absent: no limit.
+    """
+    runs: Annotated[ActorRunLimits | None, Field(title="Runs")] = None
+    """
+    The limits every actor's runs are held to when the actor, or its flow step, doesn't say: an actor's or a step's runs, and troupe perform --timeout, win over these, and these win over the environment's TROUPE_SETTING_RUN_ variables. Absent: the environment's, else troupe's built-in defaults.
     """
 
 
@@ -699,6 +722,10 @@ class Actor(StrictModel):
     waitFor: Annotated[WaitFor | None, Field(title="Wait for")] = None
     """
     How long a wait-for this actor's agent calls mid-step waits for its pull request transition: these win over the theatre's waitFor settings. A flow's wait-for step doesn't read them. Absent: the theatre's settings, else no limit.
+    """
+    runs: Annotated[ActorRunLimits | None, Field(title="Runs")] = None
+    """
+    The limits this actor's runs are held to: these win over the theatre's runs, and a flow step's runs and troupe perform --timeout win over these. Absent: the theatre's, else the environment's, else troupe's built-in defaults.
     """
     runtime: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Runtime")] = None
     """

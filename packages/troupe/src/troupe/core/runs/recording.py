@@ -17,6 +17,7 @@ from troupe.core.errors import TroupeError
 from troupe.core.events import Command, EventStore
 from troupe.core.masking import Masker
 from troupe.core.notices import Notice
+from troupe.core.runners.limit_layers import ResolvedLimits, as_resolved
 from troupe.core.runners.outcome import RunOutcome
 from troupe.core.runs import flow_turns, gate
 from troupe.core.runs.aggregate import Run
@@ -142,6 +143,7 @@ class _Recorder:
         runtime: RunRuntime | None = None,
         *,
         passthrough: Passthrough,
+        limits: ResolvedLimits | None = None,
         step: _StepPlan | None = None,
         start: PerformanceStart | None = None,
         read: Callable[[str], bytes] | None = None,
@@ -157,6 +159,8 @@ class _Recorder:
         self.runtime = runtime
         self.context_full = context_full
         self.passthrough = passthrough
+        self.limits = limits if limits is not None else as_resolved(None)
+        """The limits its run is held to, which its start records (run-limits design D8)."""
         self.store = store
         self.stale = False
         self.person = person
@@ -188,6 +192,7 @@ class _Recorder:
                 direction=begun.direction_ref or self.direction_ref,
                 config=list(self.what.config),
                 inputs=begun.inputs_data(),
+                timeout=begun.timeout,
             )
             started = list(performance.collect_events())
         run = Run(
@@ -201,6 +206,7 @@ class _Recorder:
             workspace=self.workspace,
             on_context_full=self.context_full.to_data(),
             passthrough=self.passthrough.to_data(),
+            limits=self.limits.to_data(),
             step=self.step.position.index,
             runtime=self.runtime.to_data() if self.runtime is not None else None,
             approvers=approvers,

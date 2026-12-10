@@ -112,6 +112,7 @@ class Run(Aggregate):
         workspace: dict[str, Any] | None = None,
         on_context_full: dict[str, Any] | None = None,
         passthrough: dict[str, Any] | None = None,
+        limits: dict[str, Any] | None = None,
         runtime: dict[str, Any] | None = None,
         approvers: dict[str, Any] | None = None,
         tool: dict[str, Any] | None = None,
@@ -143,6 +144,9 @@ class Run(Aggregate):
         self.passthrough = passthrough
         """An actor's run's pass-through list, names only (env-passthrough design D9); None for a
         tool's run."""
+        self.limits = limits
+        """An actor's run's limits as resolved at its start, which its later parts run under
+        (run-limits design D8); None for a tool's run."""
         self.actor = actor
         self.runner_requested = runner_requested
         self.stage = stage

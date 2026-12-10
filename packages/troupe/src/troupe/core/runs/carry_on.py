@@ -8,6 +8,7 @@ started. At the last step, or for a single run, approve keeps the work as it alw
 """
 
 import asyncio
+import dataclasses
 import functools
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -21,6 +22,7 @@ from troupe.core.config.stream import config_at
 from troupe.core.events import Command, EventStore
 from troupe.core.events.decider import Allowed, refuse_unless_allowed, run_checks, run_effects
 from troupe.core.files import directory_lock
+from troupe.core.runners.limit_layers import Flag
 from troupe.core.runs import flow, gate, inputs
 from troupe.core.runs.backends import Backends
 from troupe.core.runs.briefs import Earlier, changed_files
@@ -127,14 +129,18 @@ async def remaining(
     """What carrying a flow on after step ``after`` runs, shared by approve and resume
     (pause-and-resume D9): the flow's name, its remaining steps, each readied with config as at
     the performance's start, so an edit made while the flow waited doesn't change what it runs,
-    and the performance's direction. ``started`` is the start of the run its first step carries on
-    mid-step, whose recorded pass-through list that step passes (env-passthrough design D4)."""
+    and perform's --timeout when it had one, and the performance's direction. ``started`` is the
+    start of the run its first step carries on mid-step, whose recorded pass-through list that step
+    passes (env-passthrough design D4)."""
     store = prepared.store
     performance = _performance(store, performance_id)
     merged = await asyncio.to_thread(config_at, store, performance.config)
     name = str(performance.performed["name"])
     session = prepared.session
     _, planned = plan_steps(merged, name, session.clock(), zone_of(session), after=after)
+    if performance.timeout is not None:
+        # perform's --timeout holds for every step it carries on (run-limits design D4).
+        prepared = dataclasses.replace(prepared, flag=Flag(performance.timeout))
     rest = [
         _readied(prepared, planned_step, merged, started if i == 0 else None)
         for i, planned_step in enumerate(planned)

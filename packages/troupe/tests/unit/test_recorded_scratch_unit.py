@@ -8,7 +8,7 @@ import pytest
 
 from troupe.core import defaults
 from troupe.core.notices import Notice
-from troupe.core.runners.host import is_scratch, make_scratch, remove_recorded_scratch
+from troupe.core.runners.scratch import is_scratch, make_scratch, remove_recorded_scratch
 from troupe.core.runs.reentry import _scratch
 
 

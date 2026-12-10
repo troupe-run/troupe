@@ -146,6 +146,54 @@
           "required": [
             "details"
           ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "policy.limit-exceeded"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "actor",
+                "setting",
+                "value",
+                "ceiling",
+                "variable"
+              ],
+              "properties": {
+                "actor": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The actor whose run the limit is for."
+                },
+                "setting": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What set the limit: its config path, its TROUPE_SETTING_RUN_* variable, or --timeout."
+                },
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The value it set, in the form its runs field takes."
+                },
+                "ceiling": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The ceiling policy puts on it, in the same form; true for fail-fast, which policy requires."
+                },
+                "variable": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The policy variable that sets the ceiling."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
         }
       ]
     }

@@ -13,7 +13,7 @@ from typing import Any
 
 from instants import in_utc
 from troupe.core import tools as core_tools
-from troupe.core.runners.limits import RunLimits
+from troupe.core.runners.limit_layers import as_resolved
 from troupe.core.runners.outcome import Ending, Outcome, RunOutcome
 from troupe.core.runs import parts
 from troupe.core.tools import running
@@ -75,7 +75,7 @@ def _already_due() -> dict[str, Any]:
         transcript=None,
         transcript_format=None,
         stderr="sha256:" + "1" * 64,
-        limits=RunLimits(),
+        limits=as_resolved(None),
         conversation="sha256:" + "c" * 64,
         scratch="/scratch/troupe-test",
         active_ms=120,

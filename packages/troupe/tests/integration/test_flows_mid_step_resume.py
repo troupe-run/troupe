@@ -23,7 +23,7 @@ from troupe.core import defaults
 from troupe.core.client import messages as m
 from troupe.core.client.session import Session
 from troupe.core.errors import TroupeError
-from troupe.core.runners.limits import RunLimits
+from troupe.core.runners.limit_layers import ResolvedLimits
 from troupe.core.runs import parts
 from troupe.core.runs.changes import discard
 from troupe.core.runs.resume import resume
@@ -55,10 +55,22 @@ def _resume(made: Harness, run: str, **asked: Any) -> m.ResumeResult:  # noqa: A
     return result
 
 
-def _paused_writer(repo: Repo, *, then: list[dict[str, Any]] | None = None) -> _Clocked:
+def _paused_writer(
+    repo: Repo,
+    *,
+    then: list[dict[str, Any]] | None = None,
+    **fields: Any,  # noqa: ANN401
+) -> _Clocked:
     """writer writes a.txt, waits ten minutes mid-step, then writes b.txt; reviewer, if a flow
     step follows, writes c.txt."""
     made = _Clocked(repo)
+    _writer(made, **fields)
+    actor(made, "reviewer", INIT, write("src/c.txt", "reviewed\n"), OK)
+    flow(made, "review", [{"actor": "writer"}, *(then or [])])
+    return made
+
+
+def _writer(made: Harness, **fields: Any) -> None:  # noqa: ANN401
     actor(
         made,
         "writer",
@@ -68,10 +80,8 @@ def _paused_writer(repo: Repo, *, then: list[dict[str, Any]] | None = None) -> _
         write("src/b.txt", "after\n"),
         OK,
         tools=["wait"],
+        **fields,
     )
-    actor(made, "reviewer", INIT, write("src/c.txt", "reviewed\n"), OK)
-    flow(made, "review", [{"actor": "writer"}, *(then or [])])
-    return made
 
 
 def _topics(made: Harness, stream: str) -> list[str]:
@@ -120,7 +130,7 @@ def test_the_resumed_part_s_timeout_is_what_the_parts_before_it_left(
     given: list[int] = []
     remaining = parts.remaining
 
-    def recorded(limits: RunLimits | None, active_ms: int) -> RunLimits | None:
+    def recorded(limits: ResolvedLimits, active_ms: int) -> ResolvedLimits:
         given.append(active_ms)
         return remaining(limits, active_ms)
 
@@ -128,6 +138,83 @@ def test_the_resumed_part_s_timeout_is_what_the_parts_before_it_left(
     made.now = DUE
     _resume(made, paused.performance_id)
     assert given == [before]
+
+
+def test_a_resumed_part_keeps_the_timeout_its_start_recorded_when_config_changed(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Spec: run-limits, "Config edited while a run waits" (run-limits design D8).
+    made = _paused_writer(repo, runs={"timeout": "2h"})
+    paused = run_flow(made, "review")
+    [pause] = [state for topic, state in events(made, paused.run_id) if topic == "Run.Paused"]
+    ran = pause["part"]["activeMs"]
+    _writer(made, runs={"timeout": "10m"})
+    held: list[ResolvedLimits] = []
+    remaining = parts.remaining
+
+    def recorded(limits: ResolvedLimits, active_ms: int) -> ResolvedLimits:
+        held.append(remaining(limits, active_ms))
+        return held[-1]
+
+    monkeypatch.setattr(parts, "remaining", recorded)
+    made.now = DUE
+    _resume(made, paused.performance_id)
+    [limits] = held
+    assert limits["run_timeout"].source == "actor"
+    assert limits["run_timeout"].value == pytest.approx(7200.0 - ran / 1000)
+
+
+def test_a_ceiling_lowered_while_a_run_waits_caps_the_timeout_its_start_recorded_by_default(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Spec: run-limits, "A ceiling lowered while a run waits" (design D7, D8): the recorded
+    # timeout no layer set takes the new ceiling, as a default does at any start.
+    made = _paused_writer(repo)
+    paused = run_flow(made, "review")
+    [started] = [state for topic, state in events(made, paused.run_id) if topic == "Run.Started"]
+    [pause] = [state for topic, state in events(made, paused.run_id) if topic == "Run.Paused"]
+    recorded, ran = started["limits"]["run_timeout"], pause["part"]["activeMs"]
+    assert recorded["source"] in {"default", "caller"}
+    ceiling = int(recorded["value"]) // 2
+    assert ceiling * 1000 > ran
+    made.env = {**made.env, "TROUPE_POLICY_MAX_RUN_TIMEOUT": f"{ceiling}s"}
+    held: list[ResolvedLimits] = []
+    remaining = parts.remaining
+
+    def kept(limits: ResolvedLimits, active_ms: int) -> ResolvedLimits:
+        held.append(remaining(limits, active_ms))
+        return held[-1]
+
+    monkeypatch.setattr(parts, "remaining", kept)
+    made.now = DUE
+    _resume(made, paused.performance_id)
+    [limits] = held
+    assert limits["run_timeout"].source == "policy"
+    assert limits["run_timeout"].set_by == "TROUPE_POLICY_MAX_RUN_TIMEOUT"
+    assert limits["run_timeout"].value == pytest.approx(ceiling - ran / 1000)
+
+
+def test_a_ceiling_lowered_while_a_run_waits_refuses_its_resume_beyond_a_value_set(
+    repo: Repo,
+) -> None:
+    # Spec: run-limits, "A ceiling lowered while a run waits" (design D7, D8): the environment
+    # set the timeout its start recorded, and a ceiling now below it refuses the resume before
+    # anything is recorded, saying how to carry it on.
+    made = _paused_writer(repo)
+    made.env = {**made.env, "TROUPE_SETTING_RUN_TIMEOUT": "2h"}
+    paused = run_flow(made, "review")
+    made.env = {**made.env, "TROUPE_POLICY_MAX_RUN_TIMEOUT": "1h"}
+    made.now = DUE
+    with pytest.raises(TroupeError) as refused:
+        _resume(made, paused.performance_id)
+    assert refused.value.code == "policy.limit-exceeded"
+    assert refused.value.details["setting"] == "TROUPE_SETTING_RUN_TIMEOUT"
+    assert refused.value.details["value"] == "2h"
+    assert refused.value.details["ceiling"] == "1h"
+    assert "its start recorded it" in refused.value.problem
+    assert "TROUPE_POLICY_MAX_RUN_TIMEOUT" in refused.value.fix
+    assert "discard the performance" in refused.value.fix
+    assert _topics(made, paused.run_id)[-1] == "Run.Paused"
 
 
 def test_resume_refuses_a_run_whose_tree_is_gone(

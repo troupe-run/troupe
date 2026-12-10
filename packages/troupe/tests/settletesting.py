@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from recorded_limits import DEFAULT_LIMITS
 from runtesting import STAGE, outcome
 from storetesting import ADA
 from troupe.core.artifacts import MemoryArtifactStore
@@ -142,6 +143,7 @@ class Theatre:
             config=["sha256:" + "b" * 64],
             workspace=workspace,
             on_context_full={"value": "fail", "source": "default"},
+            limits=DEFAULT_LIMITS,
             step=1,
             approvers=(
                 {"value": ["troupe", "director"], "source": "default"}

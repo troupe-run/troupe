@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 
+from recorded_limits import DEFAULT_LIMITS
 from runtesting import STAGE, outcome
 from troupe.core.errors import TroupeError
 from troupe.core.runs.aggregate import Run
@@ -139,6 +140,7 @@ def writer() -> Run:
         direction="sha256:" + "a" * 64,
         workspace={"kind": "worktree", "path": "w", "base": "c" * 40, "dirty": False},
         on_context_full={"value": "fail", "source": "default"},
+        limits=DEFAULT_LIMITS,
     )
     run.end(outcome("succeeded"), None, {"diff": DIFF, "added": 1, "modified": 0, "deleted": 0})
     run.collect_events()

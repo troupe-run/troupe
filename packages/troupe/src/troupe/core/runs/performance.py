@@ -73,8 +73,12 @@ class Performance(Aggregate):
         direction: str,
         config: list[str],
         inputs: dict[str, Any],
+        timeout: float | None = None,
     ) -> None:
         self.performance_id = performance_id
+        self.timeout = timeout
+        """perform's ``--timeout``, in seconds, which every actor step takes, including the steps
+        approve or resume carries on (run-limits design D4); None when it wasn't given."""
         self.performed = performed
         self.steps = steps
         self.direction = direction

@@ -105,6 +105,12 @@ approvers.
 `--direction` says what this run is asked to do. [Point actors at a service](../stagecraft/runtimes.md) says how a
 runtime is chosen and set.
 
+**`--timeout <duration>` gives every actor run of this performance more, or less, time** (`troupe perform coder
+--timeout 3h`), whatever the step's, the actor's or the theatre's `runs.timeout` or `TROUPE_SETTING_RUN_TIMEOUT` says.
+A flow carried on by `troupe approve` or `troupe resume` keeps it. It's a duration such as `90s`, `10m`, `1h30m` or
+`2d`; anything else is refused with `performance.timeout-refused` before anything is recorded. [Performances and
+runs](../the-company/performances-and-runs.md#a-runs-limits) lists every run limit and how to change it.
+
 **`--input <name>=<value>` gives a flow its inputs**, once for each input the flow declares, the name up to the first
 `=`. Each value is parsed by its input's type when the perform starts (`troupe perform release --input pr=12`), and a
 choice that takes several takes `--input` once for each label. A missing input, one the flow doesn't declare, one
@@ -183,13 +189,14 @@ troupe init [--audition] [--runner <runner>] [--rehearse]
 Run an actor, or a flow's steps in order, and record it as a new performance.
 
 ```text
-troupe perform <actor> [--direction <direction>] [--input <name=value>] [--rehearse]
+troupe perform <actor> [--direction <direction>] [--timeout <duration>] [--input <name=value>] [--rehearse]
 ```
 
 | Argument | Required | What it is |
 |---|---|---|
 | `<actor>` | Yes | An actor's or a flow's name, as config defines it |
 | `--direction <direction>` | No | What the actor is asked to do in this run |
+| `--timeout <duration>` | No | How long each actor run may go on, such as 3h or 1h30m, whatever config or TROUPE_SETTING_RUN_TIMEOUT says |
 | `--input <name=value>` | No | One of a flow's inputs, parsed by its type; once for each input, and once for each label of a choice that takes several. Repeatable |
 | `--rehearse` | No | Run every check and start nothing: show what would run |
 

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/client/perform-request.schema.json",
   "title": "perform: request",
-  "description": "Run one actor as config defines it, and record the run. A request names only the actor or flow, its direction, a flow's inputs as given and whether to rehearse: never a runner, options, an effect check, a host path, a command line or a policy value.",
+  "description": "Run one actor as config defines it, and record the run. A request names only the actor or flow, its direction, a flow's inputs as given, a run timeout and whether to rehearse: never a runner, options, an effect check, a host path, a command line or a policy value.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -40,6 +40,10 @@
           }
         ]
       }
+    },
+    "timeout": {
+      "description": "The run timeout of every actor run the performance starts, as given to troupe perform --timeout: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. troupe checks it. It's a parameter of this command, never a setting. Absent: each run's timeout resolves through config, the environment and the default.",
+      "type": "string"
     }
   }
 }

@@ -14,6 +14,7 @@ import pytest
 
 from catalogues import branches
 from protocol_schemas import SCHEMAS, SCRIPTED, load, validator_for
+from recorded_limits import DEFAULT_LIMITS
 from troupe.core.config import aggregate as config_aggregate
 from troupe.core.runs import performance
 from troupe.core.runs.aggregate import (
@@ -42,17 +43,7 @@ def test_an_end_that_contradicts_its_ending_does_not_validate(
         "transcript": "sha256:" + "a" * 64,
         "transcriptFormat": "native",
         "stderr": "sha256:" + "b" * 64,
-        "limits": {
-            "start_timeout": 1,
-            "run_timeout": 1,
-            "cancel_grace": 1,
-            "silence_announce": 1,
-            "max_message_bytes": 1,
-            "event_max_bytes": 1,
-            "transcript_max_bytes": 1,
-            "stderr_max_bytes": 1,
-            "fail_fast_on_auth_retry": False,
-        },
+        "limits": DEFAULT_LIMITS,
     }
     if change["drop"]:
         del outcome[change["drop"]]
@@ -105,17 +96,7 @@ def _ended(outcome: dict[str, Any]) -> dict[str, Any]:
             "transcript": "sha256:" + "a" * 64,
             "transcriptFormat": "native",
             "stderr": "sha256:" + "b" * 64,
-            "limits": {
-                "start_timeout": 1,
-                "run_timeout": 1,
-                "cancel_grace": 1,
-                "silence_announce": 1,
-                "max_message_bytes": 1,
-                "event_max_bytes": 1,
-                "transcript_max_bytes": 1,
-                "stderr_max_bytes": 1,
-                "fail_fast_on_auth_retry": False,
-            },
+            "limits": DEFAULT_LIMITS,
             **outcome,
         },
     }

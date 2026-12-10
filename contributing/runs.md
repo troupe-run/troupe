@@ -218,6 +218,16 @@ and never from a command's request, so no client can loosen them.
 | `runner_env_forbidden` | none | The variables no pass-through list may name, in the same form; it wins over `runner_env_allowed` |
 | `allow_unmasked_runner_env` | `true` | Listing a variable in an actor's or the theatre's `env` with `mask: false`, so its value passes unmasked; false refuses such a list with `policy.runner-env-unmasked` (owner decision on #754) |
 
+Policy also caps a run's limits (run-limits design D7), read by `policy.read_run_ceilings` rather than
+`read_policy`, since only perform needs them. Unset, each sets no ceiling; a value set beyond one is refused with
+`policy.limit-exceeded`, never clamped, and a default beyond one takes it, recorded with source `policy`.
+
+| Ceiling | What it caps |
+|---|---|
+| `max_run_timeout`, `max_start_timeout`, `max_silence_announce`, `max_cancel_grace` | That duration limit, in its `runs` field's form (the cancel grace's at least 10s) |
+| `max_transcript`, `max_stderr` | That size limit, such as `2GiB` |
+| `require_fail_fast_on_auth_retry` | When true, no layer may turn `runs.failFastOnAuthRetry` off |
+
 **Setting it, for now.** Until policy has files of its own (#71), the only way to set a policy is an environment
 variable: `TROUPE_POLICY_` and the setting's name in capitals. This is interim, and policy files replace it.
 
@@ -258,6 +268,7 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `runner-env.duplicate` | A run's pass-through list names one variable twice, ignoring case |
 | `runner-env.credential` | A run's pass-through list names the variable its runtime's credential is read from |
 | `runner-env.too-short` | A variable a run's pass-through list names is set to a value too short to mask |
+| `policy.limit-exceeded` | A run limit a person set (`--timeout`, a step's, the actor's or the theatre's `runs`, or a `TROUPE_SETTING_RUN_*` variable) is beyond policy's ceiling, or turns fail-fast off where policy requires it; nothing is recorded |
 | `run.out-of-sequence` | A run event isn't the next one its run expects, or a run event or notice arrived after the run ended: a fault, never retried |
 | `run.recording-failed` | A run event, a notice raised for the run, or the run's end, couldn't be recorded, so the run was stopped |
 | `run.not-found` | No run or performance here has an id starting with what was given |
@@ -273,6 +284,8 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `performance.asking` | `resume` named a performance that asks a question with no limit, or before its deadline (`--now` included): its fix names `troupe question` and `troupe answer`, and its details the deadline when there is one |
 | `performance.not-asking` | `answer` or `question` named a performance with no open question, including one already answered (its fix names what its state allows) |
 | `performance.input-refused` | `perform` was given an input its flow doesn't declare, given one twice, missed one, gave one a value its type refuses or one outside a tool's bounds where a step names it, or gave an actor inputs; nothing is recorded, and the value is never repeated |
+| `performance.timeout-refused` | `perform --timeout` was given something that isn't a duration longer than zero; nothing is recorded, and the value is never repeated (run-limits design D4) |
+| `run.limit-invalid` | An actor step's `runs` holds a malformed limit that config's checks never saw (a merge, say), found as `perform` or `--rehearse` resolves the step's limits; it names the config path and the form, and nothing is recorded (run-limits design D3) |
 | `run.reference-refused` | A tool step's reference resolved, when the step started, to an earlier step's output outside the tool input's bounds, or to an actor's optional output its run didn't set: the run ends `could-not-start` with it, and the flow stops |
 | `performance.runner-lacks-step-tools` | `perform` (or `--rehearse`) reached a step whose actor declares outputs, on a runner that doesn't offer the step tools; it names the actor and the runner, and nothing is recorded |
 | `run.step-tools-unsupported` | An actor that declares outputs ran on a runner that didn't take the `step-tools` capability at the handshake: the run ends `could-not-start`, naming the runner |
@@ -282,7 +295,7 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `performance.split` | `approve`, `reject` or `accept` named a split performance (branches that each carried it on were merged): troupe picks none of what they left, and only `diff` and a `discard` of everything they left are let through |
 | `performance.out-of-sequence` | A performance's end was recorded after it had already ended: a fault, never retried |
 | `run.not-ended` | A run's changes can't be shown or accepted, or a running run discarded, before its end is recorded |
-| `run.cannot-carry-on` | Resume can't carry an actor's run on after a mid-step pause: its conversation, worktree or a recorded tree is gone. It names what's missing; the fix is to discard the performance |
+| `run.cannot-carry-on` | Resume can't carry an actor's run on after a mid-step pause: its conversation, worktree or a recorded tree is gone, or it started before runs recorded their limits. It names what's missing; the fix is to discard the performance |
 | `run.no-changes` | A worktree run changed nothing, so there's nothing to accept; discard removes its worktree |
 | `run.changes-uncaptured` | A worktree run's changes weren't captured (it was interrupted, or capturing failed), so they can't be accepted; it names the worktree |
 | `run.changes-conflict` | A run's diff doesn't apply cleanly to the theatre's working tree, so nothing was changed; it names the files, the diff and the worktree |

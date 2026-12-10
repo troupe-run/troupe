@@ -92,6 +92,11 @@
       "additionalProperties": {
         "$ref": "../value.schema.json#/$defs/value"
       }
+    },
+    "timeout": {
+      "description": "The run timeout troupe perform --timeout gave, in seconds: every actor step the performance runs takes it, including steps run when approve or resume carries the flow on. Absent: perform wasn't given one.",
+      "type": "number",
+      "exclusiveMinimum": 0
     }
   },
   "$defs": {

@@ -22,6 +22,7 @@ import pytest
 
 from flowtesting import FAIL, actor, flow, run_flow, runs_of, settle, three_steps
 from gitrepo import Repo
+from recorded_limits import DEFAULT_LIMITS
 from run_workspaces_shared import write
 from runtesting import INIT, OK, Harness, committed
 from troupe.cli import commands as cli
@@ -570,6 +571,7 @@ def test_a_merge_landing_while_performed_keeps_nothing_and_names_only_discard(
                 "dirty": False,
             },
             on_context_full={"value": "fail", "source": "default"},
+            limits=DEFAULT_LIMITS,
             step=1,
             approvers={"value": ["troupe", "director"], "source": "default"},
         )

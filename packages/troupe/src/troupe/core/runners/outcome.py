@@ -12,7 +12,7 @@ from typing import Any
 
 from troupe.core.errors import TroupeError
 from troupe.core.runners.effects import AuditFindings, EffectVerdict
-from troupe.core.runners.limits import RunLimits
+from troupe.core.runners.limit_layers import ResolvedLimits, how_to_change, source_details
 from troupe_plugin_sdk.runner import FailureReason, NotRetried, ResultEvent
 
 FAILURES: dict[FailureReason, tuple[str, str]] = {
@@ -165,7 +165,7 @@ class StopReason(StrEnum):
 class RunFacts:
     """What the run host observed about one run attempt."""
 
-    limits: RunLimits
+    limits: ResolvedLimits
     ending: Ending
     exit_code: int | None = None
     start_error: TroupeError | None = None
@@ -205,13 +205,14 @@ def derive_outcome(facts: RunFacts) -> tuple[Outcome, TroupeError | None]:
             fix="Check the credential the runner was given, then run it again.",
         )
     if facts.stop is StopReason.TRANSCRIPT_LIMIT:
-        limit = facts.limits.transcript_max_bytes
+        limit = facts.limits.limits.transcript_max_bytes
         return Outcome.FAILED, TroupeError(
             "run.transcript-too-large",
             problem=f"The run's transcript passed its limit of {limit} bytes, so the run was "
             "stopped. The transcript up to that point was kept.",
-            fix="Raise RUN_TRANSCRIPT_MAX_BYTES for this run if that much output is expected.",
-            details={"limitBytes": limit},
+            fix="If that much output is expected: "
+            + how_to_change(facts.limits, "transcript_max_bytes"),
+            details={"limitBytes": limit, **source_details(facts.limits, "transcript_max_bytes")},
         )
     result = facts.result
     if result is not None and result.status == "error":
@@ -231,12 +232,12 @@ def derive_outcome(facts: RunFacts) -> tuple[Outcome, TroupeError | None]:
             return Outcome.FAILED, _unclean("reported success", facts)
         return Outcome.SUCCEEDED, None
     if facts.stop is StopReason.RUN_TIMEOUT:
-        timeout = facts.limits.run_timeout
+        timeout = facts.limits.limits.run_timeout
         return Outcome.TIMED_OUT, TroupeError(
             "run.timeout",
             problem=f"The run was still going after its limit of {timeout:g}s, so it was stopped.",
-            fix="Raise RUN_TIMEOUT_SECONDS for this run if it needs longer.",
-            details={"limitSeconds": timeout},
+            fix="If it needs longer: " + how_to_change(facts.limits, "run_timeout"),
+            details={"limitSeconds": timeout, **source_details(facts.limits, "run_timeout")},
         )
     if facts.stop is StopReason.CALLER:
         return Outcome.CANCELLED, None
@@ -287,7 +288,7 @@ class RunOutcome:
     transcript_format: TranscriptFormat | None
     """How the transcript's lines are written; None exactly when ``transcript`` is."""
     stderr: str | None
-    limits: RunLimits
+    limits: ResolvedLimits
     audit: AuditFindings | None = None
     """What the audit of the run's changes found; None exactly when the runner never started, or
     the caller had no workspace to audit (NoAudit). perform always audits, so a recorded end whose

@@ -52,6 +52,8 @@ def step_shape_problems(base: tuple[str, ...], steps: object) -> list[Problem]:
                 "approvers": "a tool step changes no files, so it reaches no gate",
                 "tools": "a tool step takes no tools: an actor step's tools are what its agent "
                 "can call mid-step",
+                "runs": "a tool step starts no runner, so no run limit applies to it: only an "
+                "actor step takes runs",
             }
             for key, rule in why.items():
                 if key in step:
@@ -73,6 +75,21 @@ def step_shape_problems(base: tuple[str, ...], steps: object) -> list[Problem]:
                 )
                 for rule in tools.mid_step_problems(step[TOOLS])
             )
+    found.extend(_run_limit_problems(at, steps))
+    return found
+
+
+def _run_limit_problems(at: tuple[str, ...], steps: list[object]) -> list[Problem]:
+    """Each actor step's ``runs``, checked as an actor's are, named by the step (run-limits
+    design D1)."""
+    from troupe.core.config.run_limit_checks import runs_problems
+
+    found: list[Problem] = []
+    for index, step in enumerate(steps, start=1):
+        if isinstance(step, Mapping) and "actor" in step and "tool" not in step:
+            runs = step.get("runs")
+            if isinstance(runs, Mapping):
+                found += runs_problems(at, runs, step=index)[0]
     return found
 
 

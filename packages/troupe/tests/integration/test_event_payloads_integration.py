@@ -12,6 +12,7 @@ import pytest
 
 from protocol_guard import ProtocolGuardError
 from protocol_schemas import PROTOCOL_BASE, SCHEMAS, SCRIPTED, load, validator_for
+from recorded_limits import DEFAULT_LIMITS
 from runtesting import (
     INIT,
     OK,
@@ -337,6 +338,7 @@ def _run() -> Run:
         config=[HASH],
         workspace={"kind": "theatre"},
         on_context_full={"value": "fail", "source": "default"},
+        limits=DEFAULT_LIMITS,
         step=1,
     )
 
@@ -379,6 +381,7 @@ def test_a_worktree_made_with_a_field_its_topic_does_not_define_fails_naming_the
         config=[HASH],
         workspace={**WORKTREE, "dirty": False},
         on_context_full={"value": "fail", "source": "default"},
+        limits=DEFAULT_LIMITS,
         step=1,
         approvers={"value": ["troupe", "director"], "source": "default"},
     )
@@ -540,6 +543,7 @@ def _tester() -> Run:
         config=[HASH],
         workspace={**WORKTREE, "dirty": False},
         on_context_full={"value": "fail", "source": "default"},
+        limits=DEFAULT_LIMITS,
         step=1,
         approvers={"value": ["troupe", "director"], "source": "default"},
     )
@@ -578,11 +582,12 @@ def test_an_approval_to_keep_at_the_end_validates(tmp_path: Path) -> None:
         config=[HASH],
         workspace={**WORKTREE, "dirty": False},
         on_context_full={"value": "fail", "source": "default"},
+        limits=DEFAULT_LIMITS,
         step=1,
         approvers={"value": ["troupe", "director"], "source": "default"},
     )
     run.end(
-        {"outcome": "cancelled", "ending": "never-started", "limits": RunLimits().to_data()},
+        {"outcome": "cancelled", "ending": "never-started", "limits": DEFAULT_LIMITS},
         None,
         {"added": 1, "modified": 0, "deleted": 0, "leftOut": 0, "diff": HASH},
     )

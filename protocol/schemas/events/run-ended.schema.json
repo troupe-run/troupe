@@ -98,57 +98,8 @@
           "$ref": "#/$defs/audit"
         },
         "limits": {
-          "description": "The limits the run ran under, by setting.",
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "start_timeout",
-            "run_timeout",
-            "cancel_grace",
-            "silence_announce",
-            "max_message_bytes",
-            "event_max_bytes",
-            "transcript_max_bytes",
-            "stderr_max_bytes",
-            "fail_fast_on_auth_retry"
-          ],
-          "properties": {
-            "start_timeout": {
-              "type": "number",
-              "exclusiveMinimum": 0
-            },
-            "run_timeout": {
-              "type": "number",
-              "exclusiveMinimum": 0
-            },
-            "cancel_grace": {
-              "type": "number",
-              "exclusiveMinimum": 0
-            },
-            "silence_announce": {
-              "type": "number",
-              "exclusiveMinimum": 0
-            },
-            "max_message_bytes": {
-              "type": "integer",
-              "exclusiveMinimum": 0
-            },
-            "event_max_bytes": {
-              "type": "integer",
-              "exclusiveMinimum": 0
-            },
-            "transcript_max_bytes": {
-              "type": "integer",
-              "exclusiveMinimum": 0
-            },
-            "stderr_max_bytes": {
-              "type": "integer",
-              "exclusiveMinimum": 0
-            },
-            "fail_fast_on_auth_retry": {
-              "type": "boolean"
-            }
-          }
+          "description": "The limits the run ran under, by setting, as its start recorded them, with the run timeout of the part that ended it.",
+          "$ref": "#/$defs/limits"
         }
       },
       "if": {
@@ -551,6 +502,163 @@
       "properties": {
         "outcome": {
           "const": "succeeded"
+        }
+      }
+    },
+    "limits": {
+      "description": "Every limit the run is held to, by setting, each with its value (seconds or bytes) and where it came from (spec: run-limits).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start_timeout",
+        "run_timeout",
+        "cancel_grace",
+        "silence_announce",
+        "max_message_bytes",
+        "event_max_bytes",
+        "transcript_max_bytes",
+        "stderr_max_bytes",
+        "fail_fast_on_auth_retry"
+      ],
+      "properties": {
+        "start_timeout": {
+          "$ref": "#/$defs/secondsLimit"
+        },
+        "run_timeout": {
+          "$ref": "#/$defs/secondsLimit"
+        },
+        "cancel_grace": {
+          "$ref": "#/$defs/secondsLimit"
+        },
+        "silence_announce": {
+          "$ref": "#/$defs/secondsLimit"
+        },
+        "max_message_bytes": {
+          "$ref": "#/$defs/bytesLimit"
+        },
+        "event_max_bytes": {
+          "$ref": "#/$defs/bytesLimit"
+        },
+        "transcript_max_bytes": {
+          "$ref": "#/$defs/bytesLimit"
+        },
+        "stderr_max_bytes": {
+          "$ref": "#/$defs/bytesLimit"
+        },
+        "fail_fast_on_auth_retry": {
+          "$ref": "#/$defs/booleanLimit"
+        }
+      }
+    },
+    "secondsLimit": {
+      "description": "A limit in seconds, as resolved.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "source"
+      ],
+      "properties": {
+        "value": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "source": {
+          "description": "Where the value came from: flag (troupe perform --timeout), step (the flow step's runs), actor (the actor's runs), theatre (theatre.runs), env (a TROUPE_SETTING_RUN_ variable), policy (a policy ceiling below the default), default (troupe's built-in default), or caller (a Python caller's own limits, which no command gives).",
+          "enum": [
+            "flag",
+            "step",
+            "actor",
+            "theatre",
+            "env",
+            "policy",
+            "default",
+            "caller"
+          ]
+        },
+        "set_by": {
+          "description": "What set it, as a person reads and types it: the config path, the environment variable, or --timeout. Absent: troupe's default.",
+          "type": "string",
+          "minLength": 1
+        },
+        "env": {
+          "description": "The environment's value for this limit, when a TROUPE_SETTING_RUN_ variable set it and a nearer layer won. Absent: the environment didn't set it, or its value applied.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "bytesLimit": {
+      "description": "A limit in bytes, as resolved.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "source"
+      ],
+      "properties": {
+        "value": {
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "source": {
+          "description": "Where the value came from: flag (troupe perform --timeout), step (the flow step's runs), actor (the actor's runs), theatre (theatre.runs), env (a TROUPE_SETTING_RUN_ variable), policy (a policy ceiling below the default), default (troupe's built-in default), or caller (a Python caller's own limits, which no command gives).",
+          "enum": [
+            "flag",
+            "step",
+            "actor",
+            "theatre",
+            "env",
+            "policy",
+            "default",
+            "caller"
+          ]
+        },
+        "set_by": {
+          "description": "What set it, as a person reads and types it: the config path, the environment variable, or --timeout. Absent: troupe's default.",
+          "type": "string",
+          "minLength": 1
+        },
+        "env": {
+          "description": "The environment's value for this limit, when a TROUPE_SETTING_RUN_ variable set it and a nearer layer won. Absent: the environment didn't set it, or its value applied.",
+          "type": "integer",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "booleanLimit": {
+      "description": "A limit that's on or off, as resolved.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "source"
+      ],
+      "properties": {
+        "value": {
+          "type": "boolean"
+        },
+        "source": {
+          "description": "Where the value came from: flag (troupe perform --timeout), step (the flow step's runs), actor (the actor's runs), theatre (theatre.runs), env (a TROUPE_SETTING_RUN_ variable), policy (a policy ceiling below the default), default (troupe's built-in default), or caller (a Python caller's own limits, which no command gives).",
+          "enum": [
+            "flag",
+            "step",
+            "actor",
+            "theatre",
+            "env",
+            "policy",
+            "default",
+            "caller"
+          ]
+        },
+        "set_by": {
+          "description": "What set it, as a person reads and types it: the config path, the environment variable, or --timeout. Absent: troupe's default.",
+          "type": "string",
+          "minLength": 1
+        },
+        "env": {
+          "description": "The environment's value for this limit, when a TROUPE_SETTING_RUN_ variable set it and a nearer layer won. Absent: the environment didn't set it, or its value applied.",
+          "type": "boolean"
         }
       }
     }

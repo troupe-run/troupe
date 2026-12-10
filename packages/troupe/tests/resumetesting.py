@@ -6,6 +6,7 @@ against a git theatre, with actor steps, are in integration/test_flows_resume.py
 The files version control is opened by name, as troupe opens git (``config_commands_shared``)."""
 
 import asyncio
+import contextlib
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from configrecording import record_change
+from protocol_guard import unchecked
 from runtesting import ALLOW, INIT, OK, script
 from sourcetesting import raising
 from storetesting import ADA
@@ -283,6 +285,7 @@ class Theatre:
         conversation: bool = True,
         worktree: bool = True,
         baseline: bool = True,
+        limits: bool = True,
     ) -> MidStep:
         """A flow of a wait, the worktree actor writer, and another wait, performed and carried
         past the first wait, with writer's run then recorded paused mid-step exactly as
@@ -290,7 +293,9 @@ class Theatre:
         writer's step never runs here, since its runner is a process: carrying the wait on drives
         nothing (its driver is replaced while it's resumed), and writer's run is recorded from the
         fixture, with its lease's pid as perform writes it. ``conversation``, ``worktree`` and
-        ``baseline``: whether what re-entering needs is there (D11)."""
+        ``baseline``: whether what re-entering needs is there (D11). ``limits``: whether its start
+        records its limits, which a run started before runs recorded them doesn't (run-limits
+        design D8)."""
         self.writer()
         self.flow("mid", [wait(10), {"actor": "writer"}, wait(5)])
         waited = self.perform("mid", DIRECTION)
@@ -323,6 +328,8 @@ class Theatre:
                 "<scratch>": SCRATCH,
             },
         )
+        if not limits:
+            del recorded["started"]["limits"]
         run = Run(**recorded["started"])
         run.made_worktree(recorded["worktreeMade"]["clones"])
         for reported in recorded["reported"]:
@@ -335,7 +342,10 @@ class Theatre:
         if worktree:
             (self.path / ".troupe" / "local" / "worktrees" / run_id).mkdir(parents=True)
         command = self.store().command(via="cli", performance=waited.performance_id)
-        command.record(list(run.collect_events()))
+        # A run that started before runs recorded their limits has the older Run.Started, which
+        # today's schema refuses, so it's recorded as that troupe recorded it, unchecked.
+        with contextlib.nullcontext() if limits else unchecked():
+            command.record(list(run.collect_events()))
         return MidStep(waited.performance_id, waited.run_id, run_id, due)
 
     def notices(self) -> list[str]:

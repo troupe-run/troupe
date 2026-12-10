@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 
+from recorded_limits import DEFAULT_LIMITS
 from runtesting import STAGE, outcome
 from troupe.core.errors import TroupeError
 from troupe.core.runs.aggregate import Run
@@ -39,6 +40,7 @@ def ended() -> Run:
         config=["sha256:" + "b" * 64],
         workspace=WORKTREE,
         on_context_full={"value": "fail", "source": "default"},
+        limits=DEFAULT_LIMITS,
         step=1,
         approvers={"value": ["troupe", "director"], "source": "default"},
     )
@@ -163,6 +165,7 @@ def before_end() -> Run:
         config=run.config,
         workspace=WORKTREE,
         on_context_full=run.on_context_full,
+        limits=run.limits,
         step=1,
         approvers=run.approvers,
     )

@@ -77,16 +77,18 @@ question settings already take the value types' duration form, and `2h` reads be
 - **Boolean:** YAML `true`/`false` in config; exactly `true` or `false` in the environment, as the settings seam
   already takes.
 
-One module, `core/runs/limit_settings.py`, holds the field table (D1), the parsers, and `Malformed` (as the
+One module, `core/runners/limit_settings.py`, holds the field table (D1), the parsers, and `Malformed` (as the
 question limits' is: problem and valid form, never repeating the value). Config checks, the environment reader
 and the flag parser all call it, so a form is checked one way everywhere.
 
 ### D3. Resolution: each limit on its own, nearest layer first
 
-`resolve(flag, step, actor, theatre, env) -> ResolvedLimits` takes, per limit, the first layer that sets it:
+`core/runners/limit_layers.resolve(layers, env, flag) -> ResolvedLimits` takes, per limit, the first layer that sets it:
 flag (run timeout only), step, actor, theatre, environment, else the default. Each `ResolvedLimit` holds
-`value`, `source` (`flag`, `step`, `actor`, `theatre`, `env`, `default`) and `env`: the environment's parsed value
-when the environment set it and a nearer layer won, else None. Policy caps it last (D7). The result builds the
+`value`, `source` (`flag`, `step`, `actor`, `theatre`, `env`, `policy`, `default`, or `caller` for a Python
+caller's own `RunLimits`, which no command gives), `set_by` (the config path, the variable or `--timeout`, so a
+later part's message can say how to change it from the record alone) and `env`: the environment's parsed value when
+the environment set it and a nearer layer won, else None. Policy caps it last (D7). The result builds the
 `RunLimits` the host runs under; `max_message_bytes` and `event_max_bytes` are always the defaults.
 
 Each limit resolves independently, as question settings do (#652): an actor that sets only `timeout` still takes
@@ -102,11 +104,11 @@ still refused here, naming the config path.
 
 - CLI: `troupe perform <name> --timeout <duration>`. It's passed through as text: the CLI is thin.
 - Request: `PerformRequest.timeout: str | None` (`"timeout"`). The core parses it with D2's duration parser and
-  refuses a malformed one with `perform.invalid-timeout`, naming `--timeout`, what's valid and an example,
+  refuses a malformed one with `performance.timeout-refused`, naming `--timeout`, what's valid and an example,
   before anything is recorded. Like `status --limit`, it's a parameter of this command, not a setting: the settings
   spec's "never from a request" stays as it is.
 - It applies to every actor step the performance runs, with source `flag`.
-- `Performance.Started` records it as `timeout` (the text as given, plus its seconds) when perform was given one.
+- `Performance.Started` records it as `timeout`, in seconds, when perform was given one.
   `carry_on.remaining` reads it back, so a flow carried on by approve or resume keeps the same per-run value.
   Approve and resume take no `--timeout` of their own in this change.
 
@@ -136,19 +138,23 @@ asked to lower. It can come later without breaking anything: the floor would the
 
 ### D7. Policy caps every layer
 
-Pending the owner's choice (asked through the coordinator, 2026-12-11). The recommendation:
+The owner chose this on 2026-12-11 (through the coordinator):
 
-- Ceilings through the policy seam, from the environment: `TROUPE_POLICY_MAX_RUN_TIMEOUT`,
-  `..._MAX_RUN_START_TIMEOUT`, `..._MAX_RUN_SILENCE_ANNOUNCE`, `..._MAX_RUN_CANCEL_GRACE`,
-  `..._MAX_RUN_TRANSCRIPT`, `..._MAX_RUN_STDERR`, and `TROUPE_POLICY_REQUIRE_RUN_FAIL_FAST_ON_AUTH_RETRY` (true:
-  no layer may turn it off). Malformed: `policy.invalid-value`.
-- A value from any layer the person set (flag, step, actor, theatre, env) above its ceiling is refused with
+- Ceilings come through the policy seam, from the environment (`policy.read_run_ceilings`), one per duration and
+  size limit, named after the limit: `TROUPE_POLICY_MAX_RUN_TIMEOUT`, `TROUPE_POLICY_MAX_START_TIMEOUT`,
+  `TROUPE_POLICY_MAX_SILENCE_ANNOUNCE`, `TROUPE_POLICY_MAX_CANCEL_GRACE`, `TROUPE_POLICY_MAX_TRANSCRIPT`,
+  `TROUPE_POLICY_MAX_STDERR`; and `TROUPE_POLICY_REQUIRE_FAIL_FAST_ON_AUTH_RETRY` (true: no layer may turn it off).
+  Each takes its `runs` field's form, floor included, so a cancel-grace ceiling below 10s is malformed. Malformed:
+  `policy.invalid-value`. Every one is read at perform's start, as the environment's settings are (D5).
+- A value a person set (flag, step, actor, theatre, env) beyond its ceiling is refused with
   `policy.limit-exceeded`, naming the layer's path or variable, the value, the ceiling and its variable, as
   `policy.compaction-forbidden` refuses an actor that asks for what policy forbids. Never clamped silently.
-- A default above a ceiling takes the ceiling, recorded with source `policy`.
+- A default beyond a ceiling, or a Python caller's own limit (D8), takes the ceiling, recorded with source
+  `policy` and the policy variable as what set it.
 
-The resolver takes the ceilings as an argument, so the alternatives (clamping, or no ceiling source until #71)
-change only D7's code and its spec scenarios, not the layers.
+`resolve` takes the ceilings as an argument and caps each limit after its layer is chosen, so a layer nearer than
+the one beyond the ceiling, within it, is never refused. perform reads the settings and the ceilings together
+(`run_limits.read_env`).
 
 ### D8. What a run records
 
@@ -156,9 +162,9 @@ change only D7's code and its spec scenarios, not the layers.
 
 ```json
 "limits": {
-  "run_timeout": {"value": 10800, "source": "flag", "env": 7200},
+  "run_timeout": {"value": 10800, "source": "flag", "set_by": "--timeout", "env": 7200},
   "start_timeout": {"value": 30, "source": "default"},
-  "transcript_max_bytes": {"value": 536870912, "source": "actor"},
+  "transcript_max_bytes": {"value": 536870912, "source": "actor", "set_by": "actors.coder.runs.transcriptMax"},
   "max_message_bytes": {"value": 67108864, "source": "default"}
 }
 ```
@@ -169,8 +175,10 @@ limit and a nearer layer won (`openspec/config.yaml`: an override of the environ
 step's run records no limits, as it records no `on_context_full`.
 
 A later part of a paused run reads the limits its `Run.Started` recorded, and `parts.remaining` subtracts from the
-recorded run timeout. `Backends.limits` stays as the tests' override and wins over resolution when set, so the
-host's tests keep their short limits; a test that checks sources resolves through the layers instead.
+recorded run timeout. `Backends.limits` stays as the tests' own limits, but it stands in for the built-in defaults
+(the bottom layer, source `caller` where a value differs from the default) rather than winning over resolution:
+the host's tests keep their short limits, and every layer above still resolves and refuses as it would in
+production, so a test of a config, environment or flag value runs the same path a person's perform does.
 
 ### D9. Messages that say how to change a limit
 
@@ -205,5 +213,5 @@ itself, and the PR body says what #748 should take from it.
 
 ## Migration Plan
 
-Pre-1.0: no old records to read (`openspec/config.yaml`). `protocol/CHANGELOG.md` notes the breaking schema
-changes. Rolling back is reverting the change.
+Pre-1.0: no old records to read (`openspec/config.yaml`). The commit's `BREAKING CHANGE:` footer puts the
+breaking schema changes in `protocol/CHANGELOG.md` (release-please writes it). Rolling back is reverting the change.

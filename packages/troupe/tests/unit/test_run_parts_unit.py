@@ -7,7 +7,7 @@ from dataclasses import replace
 from typing import Any
 
 from troupe.core.runners.effects import AuditFindings
-from troupe.core.runners.limits import RunLimits
+from troupe.core.runners.limit_layers import as_resolved
 from troupe.core.runners.outcome import Ending, Outcome, RunOutcome
 from troupe.core.runs import parts
 from troupe_plugin_sdk import runner as p
@@ -38,7 +38,7 @@ def _paused(outputs: Mapping[str, object] | None) -> RunOutcome:
         transcript=None,
         transcript_format=None,
         stderr="sha256:" + "1" * 64,
-        limits=RunLimits(),
+        limits=as_resolved(None),
         conversation="sha256:" + "c" * 64,
         scratch="/scratch/troupe-test",
         active_ms=120,

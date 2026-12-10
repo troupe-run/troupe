@@ -32,6 +32,9 @@ troupe: step 1/3 writer: run 5e1f… starting; …
   flow waits for them. A step that changes nothing reaches no gate. The last actor's step is the landing: its gate
   keeps the whole flow's work at once, as a single run's gate keeps its own. When [tool steps](#tool-steps) follow
   it, its gate still runs at its end, and approving it keeps the work at the flow's end.
+- **A step can set its own [run limits](performances-and-runs.md#a-runs-limits)** with `runs`, such as a longer
+  `timeout` for a step that builds everything. They win over its actor's and the theatre's, limit by limit, and
+  `troupe perform <flow> --timeout` wins over them all. A tool's step takes no `runs`: it starts no runner.
 - **Every check runs over every step before anything runs.** A step whose actor is missing, whose runtime has no
   credential, or that policy refuses, refuses the whole flow, and nothing is recorded. `troupe perform <flow>
   --rehearse` shows every step as its run would start.

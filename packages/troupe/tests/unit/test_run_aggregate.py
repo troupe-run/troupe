@@ -10,6 +10,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
+from recorded_limits import DEFAULT_LIMITS
 from runtesting import PERFORMANCE, STAGE, outcome, performance_store
 from storetesting import snapshot
 from troupe.core.errors import TroupeError
@@ -35,6 +36,7 @@ def new_run(run_id: str | None = None, workspace: dict[str, Any] | None = None) 
         config=["sha256:" + "b" * 64],
         workspace=workspace or {"kind": "theatre"},
         on_context_full={"value": "fail", "source": "default"},
+        limits=DEFAULT_LIMITS,
         step=1,
         approvers=(
             {"value": ["troupe", "director"], "source": "default"}

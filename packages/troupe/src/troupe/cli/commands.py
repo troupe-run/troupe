@@ -328,6 +328,8 @@ def run_perform(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
     params: dict[str, Any] = {"actor": arguments.actor}
     if arguments.direction is not None:
         params["direction"] = arguments.direction
+    if arguments.timeout is not None:
+        params["timeout"] = arguments.timeout
     if arguments.rehearse:
         params["rehearse"] = True
     if arguments.inputs:

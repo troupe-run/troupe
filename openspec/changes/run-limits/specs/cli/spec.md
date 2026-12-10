@@ -23,7 +23,7 @@ actor that isn't in config SHALL be refused with `config.unknown-actor`, naming 
 ### Requirement: Perform's timeout is a parameter of the command
 `troupe perform --timeout <duration>` SHALL set the run timeout of every actor run the performance starts, as the
 nearest layer, with source `flag`. It SHALL be passed to the core as given and checked there. A value that isn't a
-duration longer than zero SHALL fail with `perform.invalid-timeout`, naming `--timeout` and the duration form,
+duration longer than zero SHALL fail with `performance.timeout-refused`, naming `--timeout` and the duration form,
 before anything is recorded.
 
 #### Scenario: A longer run
@@ -33,10 +33,10 @@ before anything is recorded.
 
 #### Scenario: A timeout that isn't a duration
 - **WHEN** a person runs `troupe perform coder --timeout 3hours`
-- **THEN** it fails with `perform.invalid-timeout`, naming `--timeout` and the duration form, such as `90s`, `10m`,
-  `1h30m`
+- **THEN** it fails with `performance.timeout-refused`, naming `--timeout` and the duration form, such as `90s`,
+  `10m`, `1h30m`
 - **AND** no performance and no run is recorded
 
 #### Scenario: Rehearsing with a timeout
 - **WHEN** a person runs `troupe perform coder --timeout 0s --rehearse`
-- **THEN** the rehearsal fails with `perform.invalid-timeout`
+- **THEN** the rehearsal fails with `performance.timeout-refused`

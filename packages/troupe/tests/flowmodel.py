@@ -22,6 +22,7 @@ from uuid import uuid4
 
 from hypothesis import strategies as st
 
+from recorded_limits import DEFAULT_LIMITS
 from runtesting import STAGE
 from runtesting import outcome as ran
 from storetesting import files_service
@@ -210,6 +211,7 @@ def start(line: Line, step: int, built_on: str | None) -> str:
         config=["sha256:" + "b" * 64],
         workspace=workspace,
         on_context_full={"value": "fail", "source": "default"},
+        limits=DEFAULT_LIMITS,
         step=step,
         approvers={"value": approvers, "source": "step"},
     )
