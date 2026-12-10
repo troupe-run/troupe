@@ -67,10 +67,10 @@ are `scripts/quality_gates.py`, delivered from troupe-run/infrastructure, whose 
 merge gates") says more. [The merge gates](contributing/quality-gates.md) says what each one expects of you.
 
 CI runs the same script on all three platforms and every supported Python version. Each push to a pull request runs what
-its changed paths need, as a commit does: nothing for a change only to `openspec/`, the scoped check for scoped paths,
-and the full check otherwise. Its paths are what it changed since the last push whose check passed, or the whole pull
-request's when no earlier push passed. `main` runs the full check after every merge. The one required check, `check`,
-passes when every platform's run passed, or when none was needed.
+its changed paths need, as a commit does: the scoped check for scoped paths, `openspec/` included, and the full check
+otherwise. Its paths are what it changed since the last push whose check passed, or the whole pull request's when no
+earlier push passed. `main` runs the full check after every merge. The one required check, `check`, passes when every
+platform's run passed, or when none was needed.
 
 The check runs the tests in parallel with pytest-xdist, one worker for each CPU it may use. Set
 `PYTEST_XDIST_AUTO_NUM_WORKERS` to change the count. Every run prints its 25 slowest tests, so a slowdown shows in
@@ -87,10 +87,11 @@ They refuse commits on `main`, commits on a branch with no matching OpenSpec cha
 Conventional Commits, and commits whose checks fail.
 
 A commit runs only what its staged paths need, as `scripts/check-paths.toml` declares. A commit that changes only
-`openspec/` skips the check. One that changes only `docs/` (or the scripted runner's README) runs every gate, but
-only the tests that check the docs against the code. One that changes only one package outside core, or only
-`scripts/`, runs every gate, but only the test suites that reach what it changed. Anything else runs the full check,
-including core, any package's `pyproject.toml`, and `check.py` and the guard files. To run a scope by hand:
+`openspec/` runs every gate, the size gate included, but no tests. One that changes only `docs/` (or the scripted
+runner's README) runs every gate, but only the tests that check the docs against the code. One that changes only one
+package outside core, or only `scripts/`, runs every gate, but only the test suites that reach what it changed. Anything
+else runs the full check, including core, any package's `pyproject.toml`, and `check.py` and the guard files. To run a
+scope by hand:
 
 ```console
 uv run scripts/check.py --scope docs

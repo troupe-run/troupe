@@ -162,17 +162,29 @@ def test_a_scoped_check_runs_every_gate_and_narrows_only_the_tests() -> None:
     assert scoped["tests"] == [*full["tests"], "-m", "docs"]
 
 
-@pytest.mark.parametrize(
-    "paths",
-    [
-        ["contributing/runs.md"],
-        ["docs/the-company/theatres.md"],
-        ["contributing/runs.md", "openspec/x.md"],
-    ],
-    ids=["contributor-doc", "user-doc", "with-openspec"],
-)
-def test_troupes_declaration_scopes_the_user_and_contributor_docs_to_docs(paths: list[str]) -> None:
-    declaration = guard.check_paths(
+def troupes_declaration() -> guard.CheckPaths:
+    return guard.check_paths(
         (TESTS_ROOT.parents[1] / guard.CHECK_PATHS).read_text(encoding="utf-8")
     )
-    assert guard.check_scope(paths, declaration).names == ("docs",)
+
+
+@pytest.mark.parametrize(
+    ("paths", "scopes"),
+    [
+        (["contributing/runs.md"], ("docs",)),
+        (["docs/the-company/theatres.md"], ("docs",)),
+        (["openspec/specs/runs/spec.md", "openspec/changes/x/tasks.md"], ("openspec",)),
+        (["contributing/runs.md", "openspec/x.md"], ("docs", "openspec")),
+    ],
+    ids=["contributor-doc", "user-doc", "openspec", "doc-with-openspec"],
+)
+def test_troupes_declaration_scopes_the_docs_to_docs_and_openspec_to_openspec(
+    paths: list[str], scopes: tuple[str, ...]
+) -> None:
+    # spec: quality-check, "The declaration scopes OpenSpec artifacts and the docs" (#733).
+    assert guard.check_scope(paths, troupes_declaration()).names == scopes
+
+
+def test_troupes_declaration_skips_nothing() -> None:
+    # openspec-size-scope design D1, D3: openspec/** was the only skip entry, and it's a scope now.
+    assert troupes_declaration().skip == ()

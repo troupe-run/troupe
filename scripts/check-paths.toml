@@ -3,9 +3,13 @@
 # group needs the full check. This file is troupe's own; it isn't delivered. Changing it runs the full check.
 version = 1
 
-# No gate reads these: ruff and mypy read Python, and the tests build their OpenSpec trees in temporary directories.
-# guard_pytest fails any test that reads a file here, so this stays true.
-[skip]
+# A scope, not [skip]: a skipped path runs no gate, and the size gate measures the main specs and the active changes
+# (quality-gates.toml excludes only archived ones), so an archive commit could push a spec past its limit unseen
+# (#733; openspec-size-scope design D1). No test is tagged `openspec`, since the tests build their OpenSpec trees in
+# temporary directories, so this scope runs every gate and no tests. guard_pytest fails a test that reads a file here
+# untagged, and scripts/tests/integration/test_check_paths_size.py fails when [skip] covers a file the size gate
+# measures.
+[scopes.openspec]
 paths = ["openspec/**"]
 
 # The tests that check the docs against the code, tagged `docs` (pytest.mark.docs): the user docs in docs/ and the
