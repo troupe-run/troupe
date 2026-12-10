@@ -161,3 +161,24 @@ it, the environment variable, and for the run timeout `--timeout`), never an int
 - **WHEN** a run passes a transcript limit the theatre set
 - **THEN** it fails with `run.transcript-too-large`, whose fix names `theatre.runs.transcriptMax` and the actor's
   `runs.transcriptMax`
+
+### Requirement: Perform's timeout is a parameter of the command
+`troupe perform --timeout <duration>` SHALL set the run timeout of every actor run the performance starts, as the
+nearest layer, with source `flag`. It SHALL be passed to the core as given and checked there. A value that isn't a
+duration longer than zero SHALL fail with `performance.timeout-refused`, naming `--timeout` and the duration form,
+before anything is recorded.
+
+#### Scenario: A longer run
+- **WHEN** a person runs `troupe perform coder --timeout 3h`
+- **THEN** coder's run is cancelled as timed out only after three hours, and records its run timeout with source
+  `flag`
+
+#### Scenario: A timeout that isn't a duration
+- **WHEN** a person runs `troupe perform coder --timeout 3hours`
+- **THEN** it fails with `performance.timeout-refused`, naming `--timeout` and the duration form, such as `90s`,
+  `10m`, `1h30m`
+- **AND** no performance and no run is recorded
+
+#### Scenario: Rehearsing with a timeout
+- **WHEN** a person runs `troupe perform coder --timeout 0s --rehearse`
+- **THEN** the rehearsal fails with `performance.timeout-refused`

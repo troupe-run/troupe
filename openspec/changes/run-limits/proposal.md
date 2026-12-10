@@ -49,15 +49,15 @@ the caller", but that's true only for Python callers.
   - `performance-started.schema.json` gains `timeout` when perform was given one;
   - the perform request gains `timeout`;
   - the theatre, actor and flow config schemas gain `runs`;
-  - new codes: `run.limit-invalid` (a malformed or out-of-range limit) and `usage.invalid-duration` or similar for
-    the flag, as design D4 names them.
+  - new codes: `run.limit-invalid` (a malformed config limit perform reaches), `performance.timeout-refused` (a
+    malformed `--timeout`, design D4) and `policy.limit-exceeded` (a set value beyond policy's ceiling, design D7).
 
 ## Capabilities
 
 ### New Capabilities
 
-- `run-limits`: how each limit a run is held to resolves through the flag, config and environment layers, what's
-  refused, and what a run records about its limits.
+- `run-limits`: how each limit a run is held to resolves through the flag, config and environment layers, capped
+  by policy, what's refused, and what a run records about its limits. It holds `troupe perform --timeout` too.
 
 ### Modified Capabilities
 
@@ -65,7 +65,6 @@ the caller", but that's true only for Python callers.
   and transcript limit's errors name how to change the limit. The cancel grace has a floor.
 - `settings`: the environment source also takes durations, sizes and booleans for run limits
   (`TROUPE_SETTING_RUN_*`). Settings still never come from a request.
-- `cli`: `troupe perform` takes `--timeout <duration>`.
 - `performances`: `Performance.Started` records perform's `--timeout`, which carrying a flow on uses.
 - `config`: the theatre, an actor and a flow's actor step take a `runs` group, checked when set and when read.
 
