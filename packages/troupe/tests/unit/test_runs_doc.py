@@ -36,6 +36,7 @@ PREFIXES = {
     "policy",
     "question",
     "runner-env",
+    "wait-for",
     "stage",
     "theatre",
     "workspace",

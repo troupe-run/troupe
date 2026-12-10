@@ -213,13 +213,16 @@
     },
     "cue": {
       "title": "Cue",
-      "description": "What a paused run waits for: a time, or a question's answer.",
+      "description": "What a paused run waits for: a time, a question's answer, or a pull request's transition outside troupe.",
       "oneOf": [
         {
           "$ref": "#/$defs/timeCue"
         },
         {
           "$ref": "#/$defs/answerCue"
+        },
+        {
+          "$ref": "#/$defs/eventCue"
         }
       ]
     },
@@ -258,6 +261,83 @@
         "question": {
           "description": "The question, as asked.",
           "$ref": "../question.schema.json#/$defs/recorded"
+        }
+      }
+    },
+    "eventCue": {
+      "title": "Event cue",
+      "description": "Waiting for a pull request to reach a transition, as a source sees it. It's never due by time: only an observation of the transition (Run.Observed, outcome reached) ends it, made when the step starts and on each troupe resume (wait-for design D4).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "source",
+        "subject",
+        "transition"
+      ],
+      "properties": {
+        "kind": {
+          "const": "event"
+        },
+        "source": {
+          "description": "The source asked, by the name troupe knows it by, such as github.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "subject": {
+          "description": "The pull request: by repository once the source has answered, else as asked, where an absent repo means the theatre's origin remote.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "number"
+          ],
+          "properties": {
+            "kind": {
+              "const": "pull-request"
+            },
+            "number": {
+              "$ref": "../source/shapes.schema.json#/$defs/number"
+            },
+            "repo": {
+              "description": "The repository, as the source resolved it. Absent: no check has answered yet, and the step named none, so each check takes the theatre's origin remote.",
+              "$ref": "../source/shapes.schema.json#/$defs/repo"
+            }
+          }
+        },
+        "transition": {
+          "$ref": "../source/shapes.schema.json#/$defs/transition"
+        },
+        "limit": {
+          "description": "Its time limit, as resolved when the step started or the agent called it: after its deadline, troupe resume fails the step unless the transition has happened. Absent: it waits until it happens or its performance is discarded.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "timeout",
+            "timeoutSource",
+            "until",
+            "onTimeout",
+            "onTimeoutSource"
+          ],
+          "properties": {
+            "timeout": {
+              "$ref": "../question.schema.json#/$defs/limit/properties/timeout"
+            },
+            "timeoutSource": {
+              "$ref": "../question.schema.json#/$defs/limit/properties/timeoutSource"
+            },
+            "until": {
+              "$ref": "../question.schema.json#/$defs/limit/properties/until"
+            },
+            "onTimeout": {
+              "title": "On timeout",
+              "description": "What troupe resume does after the deadline when the transition hasn't happened: fail fails the step. A wait-for has no recommendation to take.",
+              "const": "fail"
+            },
+            "onTimeoutSource": {
+              "$ref": "../question.schema.json#/$defs/limit/properties/onTimeoutSource"
+            }
+          }
         }
       }
     }

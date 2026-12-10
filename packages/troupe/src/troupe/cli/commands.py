@@ -12,7 +12,7 @@ import asyncio
 import base64
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -39,7 +39,7 @@ from troupe.core.client.messages import SPLIT, lines_said, split_fix, split_said
 from troupe.core.client.session import CancelSignal, Session
 from troupe.core.errors import TroupeError
 from troupe.core.exit_codes import ExitCode
-from troupe.core.notices import QUESTION_TIMED_OUT, Notice
+from troupe.core.notices import QUESTION_TIMED_OUT, WAIT_FOR_TIMED_OUT, Notice
 from troupe.core.theatre import find_theatre
 from troupe.platform.interrupts import on_interrupt
 
@@ -227,6 +227,11 @@ def _settle_hint(run: dict[str, Any], *, flow: bool = False) -> str | None:
     )
 
 
+def _last(update: Mapping[str, Any]) -> dict[str, Any]:
+    """A pause's last check as its cue carries it in status: nothing when it has none."""
+    return {"last": update["last"]} if "last" in update else {}
+
+
 def _paused_name(run: dict[str, Any]) -> str:
     """A step's name as a pause names it: its tool, or ``<actor> called <tool>`` for an agent's
     call mid-step (runner-resume design D12)."""
@@ -260,6 +265,21 @@ def _tool_waits(
         print(
             f"troupe: exit 4 means the performance waits for an answer, not failed. "
             f"`troupe answer {short}` carries it on; `troupe discard {short}` ends it.",
+            file=stderr,
+        )
+        return ExitCode.WAITING
+    if run["state"] == "waiting" and run["pause"]["cue"]["kind"] == "event":
+        # The pause's own last check: never an earlier pause's (wait-for design D10).
+        last = {"last": run["pause"]["last"]} if "last" in run["pause"] else {}
+        print(
+            f"performance {run['performanceId']}: {at}: {cue_said(run['pause']['cue'] | last)}; "
+            f"`troupe resume {short}` checks it again",
+            file=stdout,
+        )
+        print(
+            f"troupe: exit 4 means the performance waits for something outside troupe, not "
+            f"failed. `troupe resume {short}` checks it again and carries it on once it has "
+            f"happened; `troupe status` shows the last check; `troupe discard {short}` ends it.",
             file=stderr,
         )
         return ExitCode.WAITING
@@ -385,7 +405,7 @@ def _perform_updates(stderr: TextIO, steps: dict[str, int]) -> Update:
             name = f"{update['actor']} called {update['tool']}" if "actor" in update else ""
             print(
                 f"troupe: step {update['step']}/{update['steps']} {name or update['tool']}: "
-                f"{cue_said(update['cue'])}.",
+                f"{cue_said(update['cue'] | _last(update))}.",
                 file=stderr,
                 flush=True,
             )
@@ -622,6 +642,10 @@ def _status_lines(result: dict[str, Any]) -> list[str]:
     return lines
 
 
+_LOGGED = ("event", "run-notice", "run-paused", "run-resumed", "run-answered", "run-observed")
+"""The kinds of a run's log entries, each its history: standard output, in recorded order."""
+
+
 def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
     params: dict[str, Any] = {"run": arguments.run}
     if arguments.follow:
@@ -641,7 +665,7 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
         nonlocal shown
         if arguments.json:
             print(json.dumps(update, ensure_ascii=False), file=stdout, flush=True)
-        elif update["kind"] in ("event", "run-notice", "run-paused", "run-resumed", "run-answered"):
+        elif update["kind"] in _LOGGED:
             # Both are the run's history: standard output, in the order they were recorded.
             print(render_log_entry(update), file=stdout, flush=True)
             shown += 1
@@ -830,9 +854,9 @@ def run_resume(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
             file=stderr,
         )
         return ExitCode.CANCELLED
-    if result["rehearsed"] and QUESTION_TIMED_OUT in codes:
-        # Its question's limit would fail the step: the notice above says so (question-timeouts
-        # D7).
+    if result["rehearsed"] and {QUESTION_TIMED_OUT, WAIT_FOR_TIMED_OUT}.intersection(codes):
+        # Its question's or its wait-for's limit would fail the step: the notice above says so
+        # (question-timeouts D7; wait-for design D9).
         print(
             f"resuming run {result['run']} would fail its step and its performance; the notice "
             "above says why.",

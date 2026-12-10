@@ -48,6 +48,24 @@
     }
   },
   "$defs": {
+    "lastCheck": {
+      "title": "Last check",
+      "description": "A pull request as a wait-for's source last saw it, and when (wait-for design D10).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "observedAt"
+      ],
+      "properties": {
+        "status": {
+          "$ref": "../source/shapes.schema.json#/$defs/state/properties/status"
+        },
+        "observedAt": {
+          "$ref": "../source/shapes.schema.json#/$defs/instant"
+        }
+      }
+    },
     "question": {
       "title": "An open question",
       "description": "A performance waiting on a question's answer, as status lists it: the whole question is troupe question's.",
@@ -295,7 +313,7 @@
           }
         },
         "cue": {
-          "description": "What a performance paused on a tool's cue waits for: the step and its tool (with the actor that called it, for a pause mid-step), with the instant a time is due, or the role and headline of a question. Present exactly when it waits on a pause; absent while it waits at a gate.",
+          "description": "What a performance paused on a tool's cue waits for: the step and its tool (with the actor that called it, for a pause mid-step), with the instant a time is due, the role and headline of a question, or the pull request a wait-for waits on and its last check. Present exactly when it waits on a pause; absent while it waits at a gate.",
           "oneOf": [
             {
               "type": "object",
@@ -360,6 +378,53 @@
                 "headline": {
                   "description": "The question's headline.",
                   "$ref": "../question.schema.json#/$defs/headline"
+                }
+              }
+            },
+            {
+              "title": "Waiting for a transition",
+              "description": "A wait-for: the pull request and the transition it waits for, and the last check troupe recorded, read from the record, so status never asks the source (wait-for design D10).",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "step",
+                "tool",
+                "kind",
+                "source",
+                "subject",
+                "transition"
+              ],
+              "properties": {
+                "step": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "actor": {
+                  "description": "The actor whose agent called it mid-step. Absent: the step is the wait-for tool's own.",
+                  "$ref": "run.schema.json#/$defs/actorName"
+                },
+                "tool": {
+                  "$ref": "../tool/declaration.schema.json#/properties/name"
+                },
+                "kind": {
+                  "const": "event"
+                },
+                "source": {
+                  "$ref": "../events/run-paused.schema.json#/$defs/eventCue/properties/source"
+                },
+                "subject": {
+                  "$ref": "../events/run-paused.schema.json#/$defs/eventCue/properties/subject"
+                },
+                "transition": {
+                  "$ref": "../source/shapes.schema.json#/$defs/transition"
+                },
+                "last": {
+                  "description": "The pull request as the source last saw it, and when. Absent: no check has answered yet.",
+                  "$ref": "#/$defs/lastCheck"
+                },
+                "limit": {
+                  "description": "Its time limit, as resolved when it started. Absent: it waits until it happens or its performance is discarded.",
+                  "$ref": "../events/run-paused.schema.json#/$defs/eventCue/properties/limit"
                 }
               }
             }

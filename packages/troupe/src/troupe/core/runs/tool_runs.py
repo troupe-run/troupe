@@ -23,6 +23,7 @@ from troupe.core.runs.inputs import machine_recording
 from troupe.core.runs.performance import Performance, outcome_of
 from troupe.core.runs.plan import PerformanceStart, _ToolStepPlan
 from troupe.core.runs.projections import RunView, fold_runs
+from troupe.core.sources.observe import Checked, Observation
 from troupe.core.tools import running
 from troupe.core.zones import zone_of
 from troupe_plugin_sdk import values
@@ -91,16 +92,28 @@ async def run_tool_step(
             recorded = await asyncio.to_thread(store.history, UUID(run_id))
             [refused] = fold_runs(recorded).values()
             return refused
+        observed = None
+        if running.observes(step.tool):
+            checker = session.sources(step.sources, session.env, store.vcs.remote_url)
+            observed = await running.observe(step.inputs, checker)
         context = running.ToolContext(
-            session.clock(), zone_of(session), step.theatre_to, performance_id, step.limits
+            session.clock(),
+            zone_of(session),
+            step.theatre_to,
+            performance_id,
+            step.limits,
+            observed=observed,
         )
         done = running.start(step.tool, step.inputs, context)
         await asyncio.to_thread(
-            _tool_outcome, store, person, run_id, performance_id, done, step.position.last
+            _tool_outcome, store, person, run_id, performance_id, done, step.position.last, observed
         )
         if isinstance(done, running.Failed):
             send(m.NoticeUpdate(notice=m.NoticeData.of(done.notice)))
+        if isinstance(done, running.Pause) and done.notice is not None:
+            send(m.NoticeUpdate(notice=m.NoticeData.of(done.notice)))
         if isinstance(done, running.Pause):
+            seen = observed if isinstance(observed, Observation) else None
             send(
                 m.Paused(
                     run_id=run_id,
@@ -109,6 +122,7 @@ async def run_tool_step(
                     steps=step.position.total,
                     tool=step.tool,
                     cue=m.pause_cue(done.cue.to_data()),
+                    last=m.LastCheckData.of(seen) if seen is not None else None,
                 )
             )
         recorded = await asyncio.to_thread(store.history, UUID(run_id))
@@ -155,14 +169,22 @@ def _tool_outcome(
     performance_id: str,
     done: running.Done | running.Pause | running.Failed,
     last: bool,
+    observed: Checked | None = None,
 ) -> None:
     """Record what the tool did: its pause, its failure (questions D5), or its end, as the flow
-    decides it (D5, D6)."""
+    decides it (D5, D6). What a wait-for's source answered comes first, by the source's actor
+    (wait-for design D5), then a notice its pause carries."""
     loaded = store.load(UUID(run_id))
     if not isinstance(loaded, Run):
         raise TypeError(f"run {run_id}'s stream doesn't hold a run")
     troupe = gate.troupe_command(store, person)
+    if isinstance(observed, Observation):
+        loaded.observe(observed.to_data())
+        seen = gate.source_command(store, person, observed.source)
+        seen.in_performance(performance_id).record(loaded.collect_events())
     if isinstance(done, running.Pause):
+        if done.notice is not None:
+            loaded.notice(done.notice.to_data())
         loaded.pause(done.cue.to_data())
         troupe.in_performance(performance_id).record(loaded.collect_events())
         return

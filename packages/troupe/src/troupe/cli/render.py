@@ -167,6 +167,8 @@ def render_logged_pause(logged: Mapping[str, Any]) -> str:
                 f"paused on {call['tool']} {call['callId']}: asked {question['to']}: "
                 f'"{question["headline"]}"'
             )
+        elif cue.get("kind") == "event":
+            said = f"paused on {call['tool']} {call['callId']}: {event_waits(cue)}"
         else:
             said = f"paused on {call['tool']} {call['callId']} until {cue['until']}"
     elif logged["kind"] == "run-answered":
@@ -186,11 +188,57 @@ def render_logged_pause(logged: Mapping[str, Any]) -> str:
     return f"  {'':>4} {logged['at']} {said}"
 
 
+def observation_said(observed: Mapping[str, Any]) -> str:
+    """What a source saw, as a log says it (wait-for design D10): ``github@build-01 saw PR #12
+    open, not merged yet``, or, once reached, ``github@build-01 saw PR #12 merged by ada at
+    2026-12-05T10:31:00Z``."""
+    from troupe.core.tools.wait_for import subject_text
+
+    subject = observed["subject"]
+    pr = subject_text(int(subject["number"]), subject.get("repo"))
+    event = observed.get("event")
+    if observed["outcome"] != "reached" or not isinstance(event, Mapping):
+        verb = _NOT_YET[str(observed["transition"])]
+        return f"{observed['by']} saw {pr} {observed['state']['status']}, {verb} yet"
+    said = f"{observed['by']} saw {pr} {_REACHED[str(event['transition'])]}"
+    by = event.get("by")
+    if isinstance(by, Mapping) and by.get("name"):
+        said += f" by {by['name']}"
+    if event.get("at"):
+        said += f" at {event['at']}"
+    reasons = event.get("reasons")
+    return said + (f": {', '.join(reasons)}" if reasons else "")
+
+
+_REACHED = {
+    "opened": "opened",
+    "ready": "marked ready",
+    "blocked": "blocked",
+    "merged": "merged",
+    "closed": "closed",
+}
+_NOT_YET = {
+    "opened": "not opened",
+    "ready": "not ready",
+    "blocked": "not blocked",
+    "merged": "not merged",
+    "closed": "not closed",
+}
+
+
+def render_logged_observation(logged: Mapping[str, Any]) -> str:
+    """One line for what a source saw, among an actor's run's events: its seq column is blank,
+    since an observation has none."""
+    return f"  {'':>4} {logged['at']} {observation_said(logged)}"
+
+
 def render_log_entry(entry: Mapping[str, Any]) -> str:
     """One line for an entry of a run's log: a run event, a recorded notice, or an actor's run's
-    pause or resume."""
+    pause, resume, answer or observation."""
     if entry["kind"] == "run-notice":
         return render_logged_notice(entry)
+    if entry["kind"] == "run-observed":
+        return render_logged_observation(entry)
     if entry["kind"] in ("run-paused", "run-resumed", "run-answered"):
         return render_logged_pause(entry)
     return render_event(entry)
@@ -233,7 +281,10 @@ def when_text(instant: str, now: datetime | None = None) -> str:
 
 def cue_said(cue: Mapping[str, Any], now: datetime | None = None) -> str:
     """What a paused run waits for: ``waiting until 14:32`` before it's due, ``due since 14:32``
-    once it is; ``waiting for an answer from director`` for a question (questions D13)."""
+    once it is; ``waiting for an answer from director`` for a question (questions D13);
+    ``waiting for PR #12 to merge (open, checked 10:42)`` for a wait-for (wait-for design D10)."""
+    if cue.get("kind") == "event":
+        return event_said(cue, cue.get("last"), now)
     if cue.get("kind") == "answer":
         question = cue.get("question")
         role = cue.get("to") or (question.get("to") if isinstance(question, Mapping) else None)
@@ -243,8 +294,38 @@ def cue_said(cue: Mapping[str, Any], now: datetime | None = None) -> str:
     return f"{'due since' if due else 'waiting until'} {when_text(until, now)}"
 
 
+def event_waits(cue: Mapping[str, Any]) -> str:
+    """What a wait-for waits for: ``waiting for PR #12 to merge``."""
+    from troupe.core.tools.wait_for import PHRASES, subject_text
+
+    subject = cue["subject"]
+    return f"waiting for {subject_text(int(subject['number']), None)} {PHRASES[cue['transition']]}"
+
+
+def event_said(
+    cue: Mapping[str, Any], last: Mapping[str, Any] | None, now: datetime | None = None
+) -> str:
+    """What a wait-for waits for, and its last check: ``waiting for PR #12 to merge (open,
+    checked 10:42)``, or ``(not checked yet)`` when no check has answered, then its limit when it
+    has one: ``, until 12:42, then fails the step``, or ``, overdue since 12:42: resume fails the
+    step`` (wait-for design D10). The times are read as a wait's are."""
+    said = event_waits(cue)
+    checked = (
+        "not checked yet"
+        if last is None
+        else f"{last['status']}, checked {when_text(str(last['observedAt']), now)}"
+    )
+    limit = cue.get("limit")
+    if isinstance(limit, Mapping):
+        until = str(limit["until"])
+        overdue = datetime.fromisoformat(until) <= _reader_now(now)
+        checked += ", " + limit_said(until, str(limit["onTimeout"]), overdue=overdue, now=now)
+    return f"{said} ({checked})"
+
+
 def _tool_run(run: Mapping[str, Any]) -> list[str]:
-    """A tool's run's summary: its tool and inputs, its pause and resume, and its output."""
+    """A tool's run's summary: its tool and inputs, its pause and resume, what a wait-for's source
+    saw, and its output."""
     from troupe.core.value_text import value_text
 
     tool = run["tool"]
@@ -259,6 +340,10 @@ def _tool_run(run: Mapping[str, Any]) -> list[str]:
         f"  outcome: {run.get('outcome', '-')}",
     ]
     lines.extend(render_pause(run))
+    if "observations" in run:
+        # What its source saw, in order: the start's check and each resume's (wait-for D10).
+        lines.append("  observations:")
+        lines.extend(f"    {seen['at']} {observation_said(seen)}" for seen in run["observations"])
     if "output" in run:
         said = ", ".join(f"{key} {value_text(value)}" for key, value in run["output"].items())
         lines.append(f"  output: {said}")
@@ -276,7 +361,12 @@ def render_pause(run: Mapping[str, Any]) -> list[str]:
         return []
     if pause["cue"]["kind"] == "answer":
         return _question_and_answer(pause)
-    lines = [f"  paused at {pause['pausedAt']}, until {pause['cue']['until']}"]
+    cue = pause["cue"]
+    if cue["kind"] == "event":
+        # What it waited for; what the source saw is the summary's observations (wait-for D10).
+        lines = [f"  paused at {pause['pausedAt']}, {event_waits(cue)}"]
+    else:
+        lines = [f"  paused at {pause['pausedAt']}, until {cue['until']}"]
     resumed = pause.get("resumed")
     if resumed is not None:
         by = resumed["by"].get("id", resumed["by"]["kind"])

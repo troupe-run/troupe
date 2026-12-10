@@ -9,11 +9,14 @@ does the work; this module is the one place a step's tool is dispatched by name.
 import zoneinfo
 from collections.abc import Callable, Mapping
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from troupe.core.tools import Recorded, Shaped, ask, wait, wait_until
+from troupe.core.tools import Recorded, Shaped, ask, wait, wait_for, wait_until
 from troupe.core.tools.cues import Done, Failed, Output, Pause, Problem, TimeCue, ToolContext
 from troupe_plugin_sdk import values
+
+if TYPE_CHECKING:
+    from troupe.core.sources.observe import Checked, Checker
 
 __all__ = [
     "Done",
@@ -49,7 +52,23 @@ def problems(name: str, given: Mapping[str, Any]) -> list[Problem]:
     checked once every input has been checked on its own."""
     if name == "wait-until":
         return wait_until.problems(given)
+    if name == "wait-for":
+        return wait_for.problems(given)
     return []
+
+
+def observes(name: str) -> bool:
+    """Whether the tool ``name`` asks a source before it starts, and on each resume (wait-for
+    design D3)."""
+    return name == "wait-for"
+
+
+async def observe(
+    inputs: Mapping[str, Recorded], checker: Checker, last: Mapping[str, Any] | None = None
+) -> Checked:
+    """Ask a wait-for's source, once, what its ``inputs`` ask, with the state ``last`` recorded
+    if any (wait-for design D3)."""
+    return await checker(wait_for.asked(inputs, last))
 
 
 def start(name: str, inputs: Mapping[str, Recorded], context: ToolContext) -> Done | Pause | Failed:
@@ -60,6 +79,8 @@ def start(name: str, inputs: Mapping[str, Recorded], context: ToolContext) -> Do
         return wait_until.start(_typed(inputs), context.now)
     if name == "ask":
         return ask.start(inputs, context)
+    if name == "wait-for":
+        return wait_for.start(inputs, context)
     raise ValueError(f"the tool {name} can't be run by this troupe")
 
 

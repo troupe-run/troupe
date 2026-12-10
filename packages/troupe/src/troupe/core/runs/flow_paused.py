@@ -3,10 +3,11 @@ resume, discard, diff, approve, reject and accept may do while a tool step waits
 resume's refusal when nothing is paused. ``flow.decide`` hands a paused performance here; it's a
 module of its own only to keep ``flow`` small enough to review in one read."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from troupe.core.events.decider import Allowed, Continue, Effect, Emit, Refusal
+from troupe.core.notices import WAIT_FOR_TIMED_OUT, Notice
 from troupe.core.runs.flow import (
     FINAL,
     Accept,
@@ -28,15 +29,23 @@ from troupe.core.runs.flow import (
     stopped_fix,
 )
 from troupe.core.runs.projections import RunView
-from troupe.core.tools import read_inputs, running
-from troupe.core.tools.cues import TimeCue, read_cue
+from troupe.core.sources.observe import CheckFailed, Observation
+from troupe.core.tools import read_inputs, running, wait_for
+from troupe.core.tools.cues import EventCue, Output, TimeCue, read_cue
+from troupe_plugin_sdk import values
 
 # A paused performance (pause-and-resume D8)
 
 
 def paused_fix(state: FlowState) -> str:
-    """What a paused performance allows: resume it, when due or cut short, or discard it."""
+    """What a paused performance allows: resume it, when due or cut short, or discard it; for a
+    wait-for, resume checks it again (wait-for design D8)."""
     short = state.short
+    if _event(state.latest) is not None:
+        return (
+            f"troupe resume {short} checks it again and carries it on once it has happened; "
+            f"troupe discard {short} ends it and removes its work."
+        )
     return (
         f"troupe resume {short} carries it on once it's due (troupe resume {short} --now "
         f"--reason TEXT before then); troupe discard {short} ends it and removes its work."
@@ -47,11 +56,42 @@ def _until(view: RunView) -> str:
     return str(((view.pause or {}).get("cue") or {}).get("until", "its cue"))
 
 
+def _event(view: RunView) -> EventCue | None:
+    cue = ((view.pause or {}).get("cue")) or {}
+    if cue.get("kind") != "event":
+        return None
+    found = read_cue(cue)
+    return found if isinstance(found, EventCue) else None
+
+
+def _waits(view: RunView) -> str:
+    """What ``view``'s pause waits for, as a refusal says it."""
+    event = _event(view)
+    if event is None:
+        return f"until {_until(view)}"
+    repo = event.repo
+    return (
+        f"waiting for {wait_for.subject_text(event.number, repo)} "
+        f"{wait_for.PHRASES[event.transition]}"
+    )
+
+
+def _utc(instant: str) -> str:
+    """When a source saw it, as resume's refusal says it: ``10:42 UTC`` (wait-for design D8).
+    The decider reads no zone, so it says UTC, as the brief does."""
+    at = datetime.fromisoformat(instant).astimezone(UTC)
+    return f"{at:%H:%M} UTC"
+
+
+def _until_details(view: RunView) -> dict[str, str]:
+    return {} if _event(view) is not None else {"until": _until(view)}
+
+
 def _paused_said(state: FlowState) -> str:
     paused = state.latest
     return (
         f"Performance {state.performance} is paused at step {step_of(paused)}, "
-        f"{paused.name}, until {_until(paused)}"
+        f"{paused.name}, {_waits(paused)}"
     )
 
 
@@ -60,8 +100,10 @@ def paused(state: FlowState, command: Command) -> Allowed | Refusal:
     approve, reject and accept are refused, naming resume and discard (D8)."""
     paused = state.latest
     match command:
-        case Resume(_, at, now, _):
-            return _resume(state, paused, at, now=now)
+        case Resume() as resume:
+            if _event(paused) is not None:
+                return _resume_event(state, paused, resume)
+            return _resume(state, paused, resume.at, now=resume.now)
         case Approve(ref) | Reject(ref):
             view = _named(state, ref)
             return Refusal(
@@ -79,7 +121,7 @@ def paused(state: FlowState, command: Command) -> Allowed | Refusal:
                 "performance.waiting",
                 f"{_paused_said(state)}: its work is kept when the flow ends, not before.",
                 paused_fix(state),
-                {"performance": state.performance, "run": paused.run_id, "until": _until(paused)},
+                {"performance": state.performance, "run": paused.run_id, **_until_details(paused)},
             )
         case Discard(_):
             # The performance, or the run of a one-step flow of a tool, whose run is the
@@ -174,6 +216,152 @@ def _resume(state: FlowState, paused: RunView, at: datetime, *, now: bool) -> Al
         then=Continue("carry-on", {"run": paused.run_id}),
         result={"run": paused.run_id, "early": not due},
     )
+
+
+def _resume_event(state: FlowState, paused: RunView, resume: Resume) -> Allowed | Refusal:
+    """Resume on a wait-for (spec: wait-for, "Resume checks it once, and is refused while it's
+    still waiting"; wait-for design D8, D9): ``--now`` is refused, since only troupe seeing the
+    transition ends it; a check that failed refuses with its error; a transition seen carries it
+    on, even past its deadline; one not seen fails the step past its deadline, and is otherwise
+    refused, the check already recorded."""
+    event = _event(paused)
+    if event is None:  # paused() checked it
+        raise TypeError(f"run {paused.run_id} doesn't wait for an event")
+    short = state.short
+    run = {"performance": state.performance, "run": paused.run_id}
+    if resume.now:
+        return Refusal(
+            "performance.cannot-cut-short",
+            f"{_paused_said(state)}: only troupe seeing it happen carries it on, so --now can't "
+            "cut it short.",
+            f"Run troupe resume {short} without --now: it checks again. troupe discard {short} "
+            "ends it.",
+            run,
+        )
+    observed = resume.observed
+    if isinstance(observed, CheckFailed):
+        error = observed.error
+        return Refusal(
+            error.code,
+            f"{_paused_said(state)}, and troupe couldn't check it: {error.problem}",
+            f"{error.fix} Then troupe resume {short} checks it again.",
+            dict(error.details or {}),
+        )
+    if not isinstance(observed, Observation):
+        raise TypeError("resume decides a wait-for once its source has been asked")
+    if observed.reached:
+        return _carried_on(state, paused, wait_for.output(observed))
+    limit = event.limit
+    if limit is not None and limit.overdue(resume.at):
+        return _timed_out(state, paused, event, observed, resume)
+    seen = observed.state
+    return Refusal(
+        "performance.still-waiting",
+        f"Performance {state.performance} is paused at step {step_of(paused)}, {paused.name}: "
+        f"still waiting for {wait_for.subject_text(event.number, None)} "
+        f"{wait_for.PHRASES[event.transition]} ({seen['status']}, checked "
+        f"{_utc(str(seen['observedAt']))}).",
+        f"troupe status shows the last check; troupe resume {short} checks it again later; "
+        f"troupe discard {short} ends it.",
+        run
+        | {
+            "source": observed.source,
+            "pr": event.number,
+            "repo": observed.repo,
+            "transition": event.transition,
+            "status": seen["status"],
+            "observedAt": seen["observedAt"],
+        },
+    )
+
+
+def _carried_on(state: FlowState, paused: RunView, output: Output) -> Allowed:
+    """A wait-for whose transition troupe saw: resumed, never early; a flow's step ends with the
+    output and the flow carries on, and an agent's run is re-entered with it as the call's
+    result (wait-for design D8)."""
+    run = UUID(paused.run_id)
+    data = running.output_data(output)
+    resumed = Emit(run, "resume", {"early": False})
+    if paused.tool is None:
+        return Allowed(
+            emits=(resumed,),
+            then=Continue("re-enter", {"run": paused.run_id, "output": data}),
+            result={"run": paused.run_id, "early": False},
+        )
+    emits = [
+        resumed,
+        Emit(run, "end_tool", {"outcome": {"outcome": "succeeded"}, "output": data}),
+        *ends_with(state, paused),
+    ]
+    return Allowed(
+        emits=tuple(emits),
+        then=Continue("carry-on", {"run": paused.run_id}),
+        result={"run": paused.run_id, "early": False},
+    )
+
+
+def _timed_out(
+    state: FlowState, paused: RunView, event: EventCue, observed: Observation, resume: Resume
+) -> Allowed:
+    """Past its deadline and not seen: troupe's ``wait-for.timed-out`` notice, the run's failed
+    end (an agent's with its worktree's changes as resume captured them) and the performance's
+    (wait-for design D9; as a question's limit fails its step, question-timeouts D6)."""
+    limit = event.limit
+    if limit is None:
+        raise TypeError("only a wait-for with a limit times out")
+    until = values.DateTimeValue(limit.until).to_data()["value"]
+    short = state.short
+    subject = wait_for.subject_text(event.number, observed.repo)
+    notice = Notice(
+        WAIT_FOR_TIMED_OUT,
+        problem=f"{subject} didn't {_verb(event.transition)} by {until}, the deadline of step "
+        f"{step_of(paused)}'s wait-for ({observed.source} saw it {observed.state['status']}): "
+        "its time limit fails the step, and the performance with it.",
+        fix=f"Keep the work so far with troupe accept {short}, or throw it away with troupe "
+        f"discard {short}.",
+        details={"until": until},
+    )
+    run = UUID(paused.run_id)
+    ended = (
+        Emit(run, "end_tool", {"outcome": {"outcome": "failed"}, "output": None})
+        if paused.tool is not None
+        else Emit(
+            run,
+            "end",
+            {
+                "outcome": {"outcome": "failed"},
+                "recording": None,
+                "changes": dict(resume.changes) if resume.changes is not None else None,
+            },
+        )
+    )
+    return Allowed(
+        emits=(
+            Emit(run, "notice", {"notice": notice.to_data()}, lineage="troupe"),
+            ended,
+            Emit(UUID(state.performance), "end", {"outcome": "failed"}),
+        ),
+        effects=scratch_removed(paused),
+        result={
+            "run": paused.run_id,
+            "failed": True,
+            "troupeReason": f"{subject} not seen by {until}; the time limit failed the step",
+            "notice": notice.to_data(),
+        },
+    )
+
+
+_VERBS = {
+    "opened": "open",
+    "ready": "become ready for review",
+    "blocked": "become blocked",
+    "merged": "merge",
+    "closed": "close",
+}
+
+
+def _verb(transition: str) -> str:
+    return _VERBS[transition]
 
 
 def discard_paused(state: FlowState, paused: RunView) -> Allowed:

@@ -193,6 +193,36 @@ def _check_resumed(step: dict[str, Any], where: str) -> None:
             )
 
 
+def _check_tool_step(value: Any, here: str) -> None:  # noqa: ANN401
+    """A ``tool`` step: its name, its input, and what it expects of its result."""
+    _require_keys(value, here, {"name", "input"}, {"callId", "isError", "resumed", "resumedError"})
+    if not _str(value["name"], f"{here}.name"):
+        raise _invalid("must not be empty", f"{here}.name")
+    given = value["input"]
+    if not isinstance(given, dict | str):
+        raise _invalid("must be an object, or the JSON text of one", f"{here}.input")
+    if isinstance(given, dict):
+        for field, inner in given.items():
+            if not isinstance(inner, str | int):  # a bool is an int
+                raise _invalid(
+                    "must be a string, a whole number or a boolean", f"{here}.input.{field}"
+                )
+    if "callId" in value and not _str(value["callId"], f"{here}.callId"):
+        raise _invalid("must not be empty", f"{here}.callId")
+    if "isError" in value and not isinstance(value["isError"], bool):
+        raise _invalid("must be true or false", f"{here}.isError")
+    _check_resumed(value, f"{here}.resumed")
+    if "resumedError" in value:
+        if not _str(value["resumedError"], f"{here}.resumedError"):
+            raise _invalid("must not be empty", f"{here}.resumedError")
+        if "resumed" in value:
+            raise _invalid(
+                "a call is carried on with outputs or an error, never both: keep one of "
+                "resumed and resumedError",
+                here,
+            )
+
+
 def _step(data: Any, where: str) -> Step:  # noqa: ANN401
     if not isinstance(data, dict) or len(data) != 1:
         raise _invalid("a step is an object with exactly one key, the step's kind", where)
@@ -248,23 +278,7 @@ def _step(data: Any, where: str) -> Step:  # noqa: ANN401
         if value is not True:
             raise _invalid('an echoCredential step is {"echoCredential": true}', here)
     elif kind == "tool":
-        _require_keys(value, here, {"name", "input"}, {"callId", "isError", "resumed"})
-        if not _str(value["name"], f"{here}.name"):
-            raise _invalid("must not be empty", f"{here}.name")
-        given = value["input"]
-        if not isinstance(given, dict | str):
-            raise _invalid("must be an object, or the JSON text of one", f"{here}.input")
-        if isinstance(given, dict):
-            for field, inner in given.items():
-                if not isinstance(inner, str | int):  # a bool is an int
-                    raise _invalid(
-                        "must be a string, a whole number or a boolean", f"{here}.input.{field}"
-                    )
-        if "callId" in value and not _str(value["callId"], f"{here}.callId"):
-            raise _invalid("must not be empty", f"{here}.callId")
-        if "isError" in value and not isinstance(value["isError"], bool):
-            raise _invalid("must be true or false", f"{here}.isError")
-        _check_resumed(value, f"{here}.resumed")
+        _check_tool_step(value, here)
     else:
         raise _invalid(f"unknown step {kind!r}", where)
     return Step(kind, value)

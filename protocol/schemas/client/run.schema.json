@@ -433,6 +433,14 @@
           "description": "The run's latest pause: what it waits for, when it paused, and its resume once carried on, with the call an actor's run paused on. Absent: the run never paused.",
           "$ref": "#/$defs/pause"
         },
+        "observations": {
+          "description": "What a wait-for's source answered, in the order troupe recorded it: as its step started or the agent called it, and on each troupe resume (wait-for design D5, D10). Absent: no source was asked.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/observation"
+          }
+        },
         "output": {
           "description": "An ended tool's run's output, each declared output as a typed value. Absent: the run is an actor's, hasn't ended, or was cancelled.",
           "$ref": "../events/run-ended.schema.json#/properties/output"
@@ -1156,6 +1164,59 @@
         }
       }
     },
+    "loggedObservation": {
+      "title": "Logged observation",
+      "description": "What a source answered about the pull request an actor's run's wait-for call waits on, in its place among the run's events: before the pause when the run waits, after it when troupe carries the run on. It has no seq: seq numbers only the runner's events. A tool's run's are in its summary's observations.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "runId",
+        "by",
+        "at",
+        "source",
+        "subject",
+        "transition",
+        "outcome",
+        "state"
+      ],
+      "properties": {
+        "kind": {
+          "const": "run-observed"
+        },
+        "runId": {
+          "$ref": "#/$defs/runId"
+        },
+        "by": {
+          "description": "The source's system actor, such as github@build-01.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*@[^\\s@]+$"
+        },
+        "at": {
+          "description": "When troupe recorded it.",
+          "$ref": "#/$defs/timestamp"
+        },
+        "source": {
+          "$ref": "../events/run-observed.schema.json#/properties/source"
+        },
+        "subject": {
+          "$ref": "../events/run-observed.schema.json#/properties/subject"
+        },
+        "transition": {
+          "$ref": "../events/run-observed.schema.json#/properties/transition"
+        },
+        "outcome": {
+          "$ref": "../events/run-observed.schema.json#/properties/outcome"
+        },
+        "state": {
+          "$ref": "../events/run-observed.schema.json#/properties/state"
+        },
+        "event": {
+          "description": "The transition, once reached: when the host says it happened, and who did it. Absent: it hasn't happened yet.",
+          "$ref": "../events/run-observed.schema.json#/properties/event"
+        }
+      }
+    },
     "loggedAnswer": {
       "title": "Logged answer",
       "description": "The answer to an actor's run's question, in its place among the run's events: after its pause, before the next part's events. It has no seq: seq numbers only the runner's events.",
@@ -1211,6 +1272,51 @@
         },
         "notice": {
           "$ref": "../notice.schema.json"
+        }
+      }
+    },
+    "observation": {
+      "title": "Observation",
+      "description": "What a source answered about the pull request transition a wait-for waits on, as Run.Observed records it, with the source's system actor and when troupe recorded it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "by",
+        "at",
+        "source",
+        "subject",
+        "transition",
+        "outcome",
+        "state"
+      ],
+      "properties": {
+        "by": {
+          "description": "The source's system actor, such as github@build-01.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*@[^\\s@]+$"
+        },
+        "at": {
+          "description": "When troupe recorded it.",
+          "$ref": "#/$defs/timestamp"
+        },
+        "source": {
+          "$ref": "../events/run-observed.schema.json#/properties/source"
+        },
+        "subject": {
+          "$ref": "../events/run-observed.schema.json#/properties/subject"
+        },
+        "transition": {
+          "$ref": "../events/run-observed.schema.json#/properties/transition"
+        },
+        "outcome": {
+          "$ref": "../events/run-observed.schema.json#/properties/outcome"
+        },
+        "state": {
+          "$ref": "../events/run-observed.schema.json#/properties/state"
+        },
+        "event": {
+          "description": "The transition, once reached: when the host says it happened, and who did it. Absent: it hasn't happened yet.",
+          "$ref": "../events/run-observed.schema.json#/properties/event"
         }
       }
     },
@@ -1320,6 +1426,10 @@
               "$ref": "../config/actor.schema.json#/properties/tools/items"
             }
           }
+        },
+        "last": {
+          "description": "A wait-for's last check: the pull request as its source last saw it for this pause, and when, read from the run's record, never the source (wait-for design D10). Absent: another cue, or nothing has answered yet.",
+          "$ref": "status-result.schema.json#/$defs/lastCheck"
         }
       }
     }

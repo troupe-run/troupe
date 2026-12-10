@@ -19,6 +19,7 @@ import pytest
 
 from configrecording import record_change
 from runtesting import ALLOW, INIT, OK, script
+from sourcetesting import raising
 from storetesting import ADA
 from troupe.core import defaults
 from troupe.core.artifacts import MemoryArtifactStore
@@ -34,6 +35,7 @@ from troupe.core.runs.answer import answer
 from troupe.core.runs.backends import PERFORM_PID_FILE, Backends, lease_dir
 from troupe.core.runs.perform import perform
 from troupe.core.runs.resume import resume
+from troupe.core.sources.observe import Checkers
 from troupe_plugin_sdk.messages import Message
 from troupe_store_text.store import TextStore
 from troupe_vcs_files import FilesAdapter
@@ -175,6 +177,9 @@ class Theatre:
     sent: list[Message] = field(default_factory=list)
     trees: set[str] = field(default_factory=set)
     """The trees the stand-in version control has."""
+    sources: Checkers = field(default_factory=lambda: raising)
+    """What a wait-for asks its source with: by default, nothing may ask one (wait-for design,
+    must-stay 7); a wait-for test pins a ``sourcetesting.FakeSource``'s ``checkers``."""
 
     def __post_init__(self) -> None:
         (self.path / ".troupe").mkdir(parents=True, exist_ok=True)
@@ -200,6 +205,7 @@ class Theatre:
             cancel=self.cancel,
             clock=lambda: self.now,
             zone=lambda _: SYDNEY,
+            sources=self.sources,
         )
 
     def configure(self, path: list[str], value: object) -> None:

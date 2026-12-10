@@ -155,6 +155,10 @@
         "cue": {
           "description": "What the run waits for.",
           "$ref": "../events/run-paused.schema.json#/$defs/cue"
+        },
+        "last": {
+          "description": "For a wait-for, the pull request as its source saw it as the step started or the agent called it, and when. Absent: any other tool, or the source didn't answer (wait-for design D10).",
+          "$ref": "status-result.schema.json#/$defs/lastCheck"
         }
       }
     },

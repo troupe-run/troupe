@@ -419,6 +419,109 @@
           "required": [
             "details"
           ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "performance.still-waiting"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "performance",
+                "run",
+                "source",
+                "pr",
+                "repo",
+                "transition",
+                "status",
+                "observedAt"
+              ],
+              "properties": {
+                "performance": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "run": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The run waiting for the transition."
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The source troupe asked, such as github."
+                },
+                "pr": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "The pull request's number."
+                },
+                "repo": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The repository, as the source resolved it."
+                },
+                "transition": {
+                  "description": "The transition waited for.",
+                  "enum": [
+                    "opened",
+                    "ready",
+                    "blocked",
+                    "merged",
+                    "closed"
+                  ]
+                },
+                "status": {
+                  "description": "The pull request's status as the source saw it.",
+                  "enum": [
+                    "draft",
+                    "open",
+                    "merged",
+                    "closed"
+                  ]
+                },
+                "observedAt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "When the source looked, as it wrote it."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "performance.cannot-cut-short"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "performance",
+                "run"
+              ],
+              "properties": {
+                "performance": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "run": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The run waiting for the transition."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
         }
       ]
     }

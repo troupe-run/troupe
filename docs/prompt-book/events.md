@@ -172,6 +172,21 @@ The payload of one notice troupe raised for a run (topic troupe.core.runs.aggreg
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
 | `notice` | object (Notice fields) | Yes | The notice as troupe raised it and sent it live, with the run's credential masked. |
 
+### Run.Observed
+
+The payload of troupe seeing, through a source, whether a pull request has reached the transition a wait-for waits on (topic troupe.core.runs.aggregate:Run.Observed). Recorded for each answer the source gives: when a wait-for step starts or an agent calls it (before the pause, or before the end when it has already happened) and on each troupe resume. Its lineage's actor is the source's system actor, <source>@<host>, inside the command of the person whose perform or resume made the check. Status and logs read it, so neither asks the source (wait-for design D5).
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of, and the source's system actor. |
+| `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
+| `source` | string | Yes | The source asked, by the name troupe knows it by, such as github. |
+| `subject` | object (Resolved subject) | Yes | The pull request, as the source resolved it. |
+| `transition` | one of `"opened"`, `"ready"`, `"blocked"`, `"merged"`, `"closed"` | Yes | The transition waited for. |
+| `outcome` | one of `"reached"`, `"not-yet"` | Yes | reached: the transition has happened, and event says when and who by; not-yet: it hasn't. |
+| `state` | object (State) | Yes | The pull request as the source saw it, and when. |
+| `event` | object | No | The transition, when it was reached: when the host says it happened, and who did it. Present exactly when outcome is reached. |
+
 ### Run.Paused
 
 The payload of a run pausing (topic troupe.core.runs.aggregate:Run.Paused): the run stops with no end, and waits for its cue. A tool's run pauses at most once, with troupe's lineage. An actor's run pauses when its agent calls a pausing tool mid-step, any number of times, one at a time, with the agent's lineage: the pause names the call, the conversation the runner wrote, what the part of the run before it used, and for a worktree run the trees its changes are taken from (runner-resume design D8).
@@ -180,7 +195,7 @@ The payload of a run pausing (topic troupe.core.runs.aggregate:Run.Paused): the 
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
 | `timestamp` | object (Library timestamp) | Yes | When troupe received the paused result: the instant the call was recorded, from which a wait's cue is due. |
-| `cue` | object (Time cue) or object (Answer cue) | Yes | What the run waits for: for an actor's run, the time its pausing tool's call waits for, or the answer to the question its agent asked (mid-step-ask design D5). |
+| `cue` | object (Time cue) or object (Answer cue) or object (Event cue) | Yes | What the run waits for: for an actor's run, the time its pausing tool's call waits for, or the answer to the question its agent asked (mid-step-ask design D5). |
 | `call` | object | No | The pausing tool's call an actor's run paused on. Absent: the run is a tool's. |
 | `conversation` | string | No | The artifact reference of the conversation an actor's runner wrote, which carrying the run on gives it back. Present exactly when call is. |
 | `part` | object (Run part) | No | What the actor's runner process before the pause used. Present exactly when call is. |

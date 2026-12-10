@@ -554,6 +554,15 @@ def _open_state(
             }
             if latest.tool is None:
                 cue |= {"actor": latest.name, "tool": latest.pause["call"]["tool"]}  # type: ignore[index]
+        elif recorded.get("kind") == "event":
+            # A wait-for: what it waits for, and the last check from the record, never the
+            # source (wait-for design D10).
+            cue = {"step": step, "tool": latest.name, **recorded}
+            if latest.latest_observations:
+                seen = latest.latest_observations[-1]["state"]
+                cue["last"] = {"status": seen["status"], "observedAt": seen["observedAt"]}
+            if latest.tool is None:
+                cue |= {"actor": latest.name, "tool": latest.pause["call"]["tool"]}  # type: ignore[index]
         elif latest.tool is None:
             # An actor's run paused mid-step: the actor, and the tool it called (runner-resume
             # D12).

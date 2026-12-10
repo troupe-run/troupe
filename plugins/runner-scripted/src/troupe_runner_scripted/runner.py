@@ -503,9 +503,29 @@ class Runner:
         # The tool steps played before the pause, so the next is numbered (and its default call
         # id given) as in a run that never paused.
         self._tool_steps = sum(1 for step in steps[: self._start_at] if step.kind == "tool")
-        wanted = paused.value.get("resumed") if paused.kind == "tool" else None
-        if wanted:
-            self._check_resumed(self._tool_steps, wanted, resume.result.content)
+        step = paused.value if paused.kind == "tool" else {}
+        if "resumedError" in step:
+            self._check_resumed_error(self._tool_steps, str(step["resumedError"]), resume.result)
+        elif step.get("resumed"):
+            if resume.result.is_error:
+                self._result_event(
+                    f"tool step {self._tool_steps}: it was carried on with an error, "
+                    f"{resume.result.content!r}; the script expected outputs"
+                )
+                raise _Exit(0)
+            self._check_resumed(self._tool_steps, step["resumed"], resume.result.content)
+
+    def _check_resumed_error(self, number: int, wanted: str, result: p.CallResult) -> None:
+        """End the run with an error result unless the call was carried on with an error whose
+        text holds ``wanted`` (wait-for design D11)."""
+        if result.is_error and wanted in result.content:
+            return
+        got = "an error" if result.is_error else "a result"
+        self._result_event(
+            f"tool step {number}: it was carried on with {got}, {result.content!r}; the script "
+            f"expected an error holding {wanted!r}"
+        )
+        raise _Exit(0)
 
     def _check_resumed(self, number: int, wanted: dict[str, Any], content: str) -> None:
         """End the run with an error result unless the call's result holds each output wanted:

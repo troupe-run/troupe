@@ -324,7 +324,7 @@
                   "type": "boolean"
                 },
                 "resumed": {
-                  "description": "For a call to a pausing tool, which pauses the run: the outputs the result it's carried on with must hold, each as written (the recorded value's value, such as yes for a yes-no; for ask, answer is the answer's typed value, such as [\"drop\"] for a choice, and by, role and reason are text). One it doesn't hold ends the run with an error result naming the step and the output. Absent: any result is fine.",
+                  "description": "For a call to a pausing tool, which pauses the run: the outputs the result it's carried on with must hold, each as written (the recorded value's value, such as yes for a yes-no; for ask, answer is the answer's typed value, such as [\"drop\"] for a choice, and by, role and reason are text). One it doesn't hold, or an error result, ends the run with an error result naming the step. Absent: any result is fine.",
                   "type": "object",
                   "minProperties": 1,
                   "propertyNames": {"pattern": "^[a-z][a-z0-9-]{0,63}$"},
@@ -332,8 +332,14 @@
                     "type": ["string", "number", "array"],
                     "items": {"type": "string"}
                   }
+                },
+                "resumedError": {
+                  "description": "For a call to a pausing tool, which pauses the run: text the error it's carried on with must hold, such as a wait-for's no pull request #99. A result that isn't an error, or doesn't hold it, ends the run with an error result naming the step. Never with resumed. Absent: any result is fine.",
+                  "type": "string",
+                  "minLength": 1
                 }
-              }
+              },
+              "not": {"required": ["resumed", "resumedError"]}
             }
           }
         },

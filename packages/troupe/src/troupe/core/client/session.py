@@ -3,8 +3,8 @@
 The session is never part of a message. It holds what the surface establishes for itself: the
 theatre (the CLI finds it from the working directory; a run server addresses it by id), the
 environment the identity chain and the policy seam read, the clock, what finds the machine's
-zone, and a way to cancel a long-running call. So no request can name a host path, claim an
-identity or loosen a policy.
+zone, what checks a signal source, and a way to cancel a long-running call. So no request can
+name a host path, claim an identity or loosen a policy.
 """
 
 import asyncio
@@ -15,11 +15,12 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 Clock = Callable[[], datetime]
 
 if TYPE_CHECKING:
+    from troupe.core.sources.observe import Checker, Checkers
     from troupe.platform.zones import ZoneProvider
 
 
@@ -27,6 +28,14 @@ def _machine_zone(env: Mapping[str, str]) -> zoneinfo.ZoneInfo:
     from troupe.platform.zones import machine_zone
 
     return machine_zone(env)
+
+
+def _source_checker(
+    config: Mapping[str, Any], env: Mapping[str, str], remote_url: Callable[[str], str | None]
+) -> Checker:
+    from troupe.core.sources.observe import checker
+
+    return checker(config, env, remote_url)
 
 
 def utc_now() -> datetime:
@@ -79,3 +88,7 @@ class Session:
     zone: ZoneProvider = field(default_factory=lambda: _machine_zone)
     """Finds the machine's zone from ``env``, for a time of day a step reads in it (wait-until
     design D8): the platform's ``machine_zone``, or a fixed zone a test pins."""
+    sources: Checkers = field(default_factory=lambda: _source_checker)
+    """Makes the checker a wait-for asks its source with, given the performance's config, the
+    session's environment and the theatre's remotes (wait-for design D2): the real sources, or a
+    fake one a test pins. Asked for only by a wait-for."""

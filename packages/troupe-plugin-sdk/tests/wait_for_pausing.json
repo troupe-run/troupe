@@ -1,0 +1,53 @@
+{
+  "name": "wait-for",
+  "description": "Wait for a pull request to be opened, ready, blocked, merged or closed, then carry on. It's checked when it starts and each time troupe resume runs; until troupe sees it happen, the performance waits.",
+  "inputs": {
+    "source": {
+      "description": "The source to ask, by name: github.",
+      "required": true,
+      "value": {
+        "type": "text"
+      }
+    },
+    "pr": {
+      "description": "The pull request's number, such as 12.",
+      "required": true,
+      "value": {
+        "type": "number",
+        "precision": 0,
+        "min": 1
+      }
+    },
+    "transition": {
+      "description": "What to wait for: opened (it exists), ready (out of draft), blocked (it can't merge now: a conflict, a failing required check or a missing review), merged, or closed (closed without merging).",
+      "required": true,
+      "value": {
+        "type": "choice",
+        "options": [
+          {
+            "label": "opened"
+          },
+          {
+            "label": "ready"
+          },
+          {
+            "label": "blocked"
+          },
+          {
+            "label": "merged"
+          },
+          {
+            "label": "closed"
+          }
+        ]
+      }
+    },
+    "repo": {
+      "description": "The repository, as owner/name. Leave it out for the repository you're working in (its origin remote).",
+      "required": false,
+      "value": {
+        "type": "text"
+      }
+    }
+  }
+}

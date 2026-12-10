@@ -9,7 +9,7 @@ cue is already due, carries the run on at once with the tool's output as the cal
 
 import asyncio
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -17,14 +17,16 @@ from typing import Any
 from troupe.core import tools
 from troupe.core.errors import TroupeError
 from troupe.core.notices import Notice
+from troupe.core.questions.limits import Layers
 from troupe.core.runners.effects import Change, audit_failed, outside_declared
 from troupe.core.runners.host import remove_scratch
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import Outcome, RunOutcome
 from troupe.core.runners.pausing import Resumption
 from troupe.core.runs.recording import _Recorder
-from troupe.core.tools import running
-from troupe.core.tools.cues import TimeCue
+from troupe.core.sources.observe import Checked, Observation
+from troupe.core.tools import Recorded, running, wait_for
+from troupe.core.tools.cues import Cue, TimeCue
 from troupe.core.vcs import SharedState, Vcs
 from troupe.core.workspaces import Worktree, shared_data, snapshot
 from troupe_plugin_sdk import runner as p
@@ -48,10 +50,26 @@ class MidStepPause:
     shared_now: SharedState | None = None
     """The shared state when the pause was recorded, which the next part's changes are read
     from; None when it isn't a worktree run's, or couldn't be read."""
+    observed: Observation | None = None
+    """What a wait-for's source answered as the agent called it (wait-for design D3)."""
+    notice: Notice | None = None
+    """A wait-for's notice: ``wait-for.not-checked`` when the run waits unchecked, or
+    ``wait-for.no-such-pr`` when the call gets an error result (wait-for design D7)."""
+    error: str | None = None
+    """The error the call gets as its result, at once: a wait-for whose pull request isn't
+    there; None otherwise (wait-for design D7)."""
 
     @property
     def due(self) -> bool:
-        return self.output is not None
+        return self.output is not None or self.error is not None
+
+
+type Observer = Callable[[Mapping[str, Recorded]], Awaitable[Checked]]
+"""Asks a wait-for's source what its inputs ask, once (wait-for design D3)."""
+
+
+def _never(_: Mapping[str, Recorded]) -> Awaitable[Checked]:
+    raise ValueError("this run has no source to ask")
 
 
 async def record_pause(
@@ -62,18 +80,33 @@ async def record_pause(
     shared_before: tuple[Vcs, SharedState] | None,
     announce: Callable[[Notice], None],
     expected: dict[str, str] | None = None,
+    observe: Observer = _never,
 ) -> MidStepPause | running.Failed:
     """Record a paused part's pause, with the shared-state changes it made when it's a worktree
     run's (``shared_before``: the VCS and its snapshot when the part started), the expected files'
     state at the run's start (``expected``), and troupe's resume when it's due at once. A tool
-    that fails as it starts records no pause: the run ends ``failed`` (mid-step-ask design D5)."""
+    that fails as it starts records no pause: the run ends ``failed`` (mid-step-ask design D5).
+    A wait-for asks its source first (``observe``), and what it saw is recorded with the pause
+    (wait-for design D3, D5, D7)."""
+    call = outcome.result.pause if outcome.result is not None else None
+    if call is not None and running.observes(call.tool):
+        inputs = tools.mid_step_inputs(call.tool, call.input)
+        # A question's limits don't limit a wait (wait-for design D9).
+        context = replace(context, observed=await observe(inputs), limits=Layers())
     now, shared = None, None
     if shared_before is not None:
         now, shared = await asyncio.to_thread(_shared_now, *shared_before, announce)
     paused = mid_step_pause(outcome, context, worktree=worktree, shared=shared, expected=expected)
     if isinstance(paused, running.Failed):
         return paused
-    await recorder.pause(paused.cue, paused.mid_step, due=paused.due)
+    await recorder.pause(
+        paused.cue,
+        paused.mid_step,
+        due=paused.due,
+        observed=paused.observed,
+        notice=paused.notice,
+        failed=paused.error is not None,
+    )
     return replace(paused, shared_now=now)
 
 
@@ -109,10 +142,23 @@ def mid_step_pause(
     call = result.pause
     inputs = tools.mid_step_inputs(call.tool, call.input)
     started = running.start(call.tool, inputs, context)
+    observed = context.observed if isinstance(context.observed, Observation) else None
+    error, notice = None, None
     if isinstance(started, running.Failed):
-        return started
+        if not running.observes(call.tool):
+            return started
+        # A pull request that isn't there: the agent's call gets the error (design D7).
+        notice = started.notice
+        error = f"{notice.problem} {notice.fix}"
     output = started.output if isinstance(started, running.Done) else None
-    cue = started.cue if isinstance(started, running.Pause) else _due_at(started.output)
+    cue: Cue
+    if isinstance(started, running.Pause):
+        cue, notice = started.cue, started.notice
+    elif isinstance(started, running.Done) and not running.observes(call.tool):
+        cue = _due_at(started.output)
+    else:
+        # A wait-for seen at once, or whose pull request isn't there: its cue as resolved.
+        cue = wait_for.cue_for(wait_for.asked(inputs), observed)
     mid_step: dict[str, Any] = {
         "call": {"callId": call.call_id, "tool": call.tool, "input": tools.inputs_data(inputs)},
         "conversation": outcome.conversation,
@@ -126,7 +172,9 @@ def mid_step_pause(
         mid_step["workspace"] = trees
     if expected is not None:
         mid_step["expected"] = expected
-    return MidStepPause(call, cue.to_data(), mid_step, output)
+    return MidStepPause(
+        call, cue.to_data(), mid_step, output, observed=observed, notice=notice, error=error
+    )
 
 
 def failed_at_start(outcome: RunOutcome, failed: running.Failed) -> RunOutcome:
@@ -164,13 +212,17 @@ def part_data(outcome: RunOutcome, shared: dict[str, Any] | None) -> dict[str, A
 def resumption(paused: MidStepPause, outcome: RunOutcome, conversation: bytes) -> Resumption:
     """What the next part starts from: the conversation, the call, the tool's output as the
     call's result (compact JSON, design D4), and the seq after the paused result."""
-    if paused.output is None or outcome.result is None:
+    if not paused.due or outcome.result is None:
         raise ValueError("only a pause already due is carried on at once")
-    content = json.dumps(running.output_data(paused.output), separators=(",", ":"))
+    if paused.error is not None:
+        result = p.CallResult(content=paused.error, is_error=True)
+    else:
+        content = json.dumps(running.output_data(paused.output or {}), separators=(",", ":"))
+        result = p.CallResult(content=content, is_error=False)
     return Resumption(
         conversation,
         p.ResumedCall(call_id=paused.call.call_id, tool=paused.call.tool),
-        p.CallResult(content=content, is_error=False),
+        result,
         outcome.result.seq + 1,
     )
 
@@ -281,6 +333,7 @@ async def run_parts(
     carried: Carried | None = None,
     *,
     expected: Callable[[], dict[str, str] | None] = lambda: None,
+    observe: Observer = _never,
 ) -> Parts:
     """Run the run's parts until one ends it or pauses on a cue that isn't due: each pause is
     recorded, and one due at once is carried on in a next part straight away (design D8, D10).
@@ -299,7 +352,14 @@ async def run_parts(
         while outcome.outcome is Outcome.PAUSED and recorder.failure is None:
             kept = Path(outcome.scratch) if outcome.scratch is not None else kept
             paused = await record_pause(
-                recorder, outcome, context(), worktree, shared_before, announce, expected()
+                recorder,
+                outcome,
+                context(),
+                worktree,
+                shared_before,
+                announce,
+                expected(),
+                observe,
             )
             if isinstance(paused, running.Failed):
                 recorder.notice(paused.notice)

@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/events/run-observed.schema.json",
+  "title": "Run.Observed",
+  "description": "The payload of troupe seeing, through a source, whether a pull request has reached the transition a wait-for waits on (topic troupe.core.runs.aggregate:Run.Observed). Recorded for each answer the source gives: when a wait-for step starts or an agent calls it (before the pause, or before the end when it has already happened) and on each troupe resume. Its lineage's actor is the source's system actor, <source>@<host>, inside the command of the person whose perform or resume made the check. Status and logs read it, so neither asks the source (wait-for design D5).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lineage",
+    "timestamp",
+    "source",
+    "subject",
+    "transition",
+    "outcome",
+    "state"
+  ],
+  "properties": {
+    "lineage": {
+      "allOf": [
+        {
+          "$ref": "../lineage.schema.json"
+        },
+        {
+          "required": [
+            "performance"
+          ]
+        }
+      ],
+      "description": "Where the event came from. It names the performance the run is a step of, and the source's system actor."
+    },
+    "timestamp": {
+      "$ref": "../event-record.schema.json#/$defs/libraryTimestamp"
+    },
+    "source": {
+      "description": "The source asked, by the name troupe knows it by, such as github.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "subject": {
+      "description": "The pull request, as the source resolved it.",
+      "$ref": "../source/shapes.schema.json#/$defs/resolvedSubject"
+    },
+    "transition": {
+      "description": "The transition waited for.",
+      "$ref": "../source/shapes.schema.json#/$defs/transition"
+    },
+    "outcome": {
+      "description": "reached: the transition has happened, and event says when and who by; not-yet: it hasn't.",
+      "enum": [
+        "reached",
+        "not-yet"
+      ]
+    },
+    "state": {
+      "description": "The pull request as the source saw it, and when.",
+      "$ref": "../source/shapes.schema.json#/$defs/state"
+    },
+    "event": {
+      "description": "The transition, when it was reached: when the host says it happened, and who did it. Present exactly when outcome is reached.",
+      "$ref": "../source/shapes.schema.json#/$defs/event"
+    }
+  },
+  "if": {
+    "properties": {
+      "outcome": {
+        "const": "reached"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "event"
+    ]
+  },
+  "else": {
+    "not": {
+      "required": [
+        "event"
+      ]
+    }
+  }
+}

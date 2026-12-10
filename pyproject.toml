@@ -281,6 +281,10 @@ addopts = [
     # (theatre-template-and-guard-xdist design D2).
     "-p",
     "gitrepo",
+    # No test reaches GitHub through a signal source: troupe's own source checked off this machine fails the test
+    # (wait-for design D2).
+    "-p",
+    "no_github_pytest",
 ]
 xfail_strict = true
 # A single test running this long has every thread's stack written to the output, so a stuck test

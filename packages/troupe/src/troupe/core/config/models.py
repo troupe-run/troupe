@@ -650,7 +650,7 @@ class Actor(StrictModel):
     """
     tools: Annotated[list[Tool] | None, Field(title="Tools")] = None
     """
-    The tools this actor's runs are offered to call mid-step, each a tool's name, listed once: calling one pauses the run until the tool's time, or until someone answers an ask's question, and troupe resume or troupe answer carries the same run on with the tool's result. In this release wait, wait-until and ask can be listed. Absent: none. Only for a runner that can resume a run; perform refuses the actor otherwise. A flow's tool steps don't need it.
+    The tools this actor's runs are offered to call mid-step, each a tool's name, listed once: calling one pauses the run until the tool's time, or until someone answers an ask's question, and troupe resume or troupe answer carries the same run on with the tool's result. In this release wait, wait-until, ask and wait-for can be listed. Absent: none. Only for a runner that can resume a run; perform refuses the actor otherwise. A flow's tool steps don't need it.
     """
     questions: Annotated[Questions | None, Field(title="Questions")] = None
     """
@@ -681,6 +681,43 @@ class FlowWithValue(RootModel[str | float | FlowInputReference | FlowStepReferen
     """
 
 
+class FlowWaitForStep(StrictModel):
+    """
+    A step that waits for a pull request to reach a transition outside troupe, checked when the step starts and once on each troupe resume, whose output the next step is told. It changes no files, reaches no gate, and passes the work before it on unchanged. Its declaration (protocol/schemas/tool/) says what it takes in with.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Id")] = None
+    """
+    This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named.
+    """
+    tool: Annotated[Literal["wait-for"], Field(title="Tool")]
+    """
+    wait-for.
+    """
+    timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
+    """
+    How long the step waits for the transition before troupe resume fails it: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit. Absent: no limit.
+    """
+    onTimeout: Annotated[Literal["fail"] | None, Field(title="On timeout")] = None
+    """
+    What troupe resume does once the step's deadline has passed without the transition: fail, the step fails, and the performance with it. A wait-for has no recommendation to take. Absent: fail.
+    """
+    with_: Annotated[
+        dict[
+            Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,63}$")],
+            FlowWithValue,
+        ]
+        | None,
+        Field(alias="with", title="With"),
+    ] = None
+    """
+    The tool's inputs, by name, each as written (a string such as 10m, or a number) or a reference that takes a whole value: {input: <name>} for one of the flow's inputs, or {step: <id>, output: <name>} for an earlier tool step's output. Checked against the tool's declaration when the flow is set. Absent: the tool is given no inputs.
+    """
+
+
 class ConfigChangedValue(RootModel[str | float | bool | list[ConfigChangedJson]]):
     """
     A config value: a string, number, boolean or list. A list's items may be any JSON value but null.
@@ -694,7 +731,7 @@ class ConfigChangedValue(RootModel[str | float | bool | list[ConfigChangedJson]]
 
 class FlowToolStep(StrictModel):
     """
-    A step troupe runs itself, other than ask, with no runner or worktree: it changes no files, reaches no gate, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.
+    A step troupe runs itself, other than ask and wait-for, with no runner or worktree: it changes no files, reaches no gate, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.
     """
 
     model_config = ConfigDict(
@@ -705,9 +742,9 @@ class FlowToolStep(StrictModel):
     """
     This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named.
     """
-    tool: Annotated[str, Field(pattern="^(?!ask$)[a-z][a-z0-9-]{0,63}$", title="Tool")]
+    tool: Annotated[str, Field(pattern="^(?!(ask|wait-for)$)[a-z][a-z0-9-]{0,63}$", title="Tool")]
     """
-    The tool this step runs: one of wait, wait-until and wait-for (ask has its own step), of which this troupe has wait and wait-until.
+    The tool this step runs: wait or wait-until (ask and wait-for have their own steps).
     """
     with_: Annotated[
         dict[
@@ -777,8 +814,11 @@ class ConfigChangedValueEntry(RootModel[ConfigChangedValueEntry1 | ConfigChanged
     """
 
 
-class FlowStep(RootModel[FlowActorStep | FlowAskStep | FlowToolStep]):
-    root: Annotated[FlowActorStep | FlowAskStep | FlowToolStep, Field(title="Step")]
+class FlowStep(RootModel[FlowActorStep | FlowAskStep | FlowWaitForStep | FlowToolStep]):
+    root: Annotated[
+        FlowActorStep | FlowAskStep | FlowWaitForStep | FlowToolStep,
+        Field(title="Step"),
+    ]
     """
     One step of a flow: an actor's or a tool's, never both.
     """

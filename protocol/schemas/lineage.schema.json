@@ -92,7 +92,7 @@
           "properties": {
             "kind": {"const": "system"},
             "id": {
-              "description": "troupe acting by itself: the component and the host it runs on, such as core@build-01. No identity source resolved it, so it has none.",
+              "description": "troupe acting by itself: the component and the host it runs on, such as core@build-01, or a source troupe asked, reporting what it saw, such as github@build-01. No identity source resolved it, so it has none.",
               "type": "string",
               "pattern": "^[a-z][a-z0-9-]*@[^\\s@]+$"
             }

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from declarations import declared
 from troupe.core import schemas, tools
 from troupe.core.questions import record
 from troupe.core.tools import cues, running
@@ -109,29 +110,36 @@ def test_wait_until_takes_until_as_a_time_or_a_datetime_and_an_optional_zone() -
     }
 
 
-# Requirement: There are four tool names
+# Requirement: There are four tool names, all available
 
 
 def test_an_unknown_tool_is_refused_naming_the_four() -> None:
     assert tools.problem("run") == "no tool named run; tools are wait, wait-until, ask, wait-for"
 
 
-def test_a_named_tool_not_built_yet_is_refused_naming_wait_wait_until_and_ask() -> None:
-    assert (
-        tools.problem("wait-for")
-        == "wait-for isn't available yet: this troupe has wait, wait-until, ask"
-    )
+def test_a_named_tool_not_built_yet_is_refused_naming_those_that_are(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with declared(tmp_path, monkeypatch, without=("wait-for",)):
+        assert (
+            tools.problem("wait-for")
+            == "wait-for isn't available yet: this troupe has wait, wait-until, ask"
+        )
 
 
-def test_wait_wait_until_and_ask_are_the_tools_available() -> None:
-    assert tools.available() == ("wait", "wait-until", "ask")
-    assert tools.problem("wait") is None
-    assert tools.problem("wait-until") is None
-    assert tools.problem("ask") is None
+def test_all_four_tools_are_available() -> None:
+    assert tools.available() == ("wait", "wait-until", "ask", "wait-for")
+    for name in tools.NAMES:
+        assert tools.problem(name) is None
 
 
-def test_asking_for_the_declaration_of_an_unavailable_tool_raises_its_problem() -> None:
-    with pytest.raises(ValueError, match="wait-for isn't available yet"):
+def test_asking_for_the_declaration_of_an_unavailable_tool_raises_its_problem(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with (
+        declared(tmp_path, monkeypatch, without=("wait-for",)),
+        pytest.raises(ValueError, match="wait-for isn't available yet"),
+    ):
         tools.declaration("wait-for")
 
 
@@ -188,7 +196,7 @@ def test_wait_until_mid_step_takes_only_until_a_datetime_with_an_offset_required
 
 def test_ask_is_callable_mid_step() -> None:
     assert tools.declaration("ask").mid_step is not None
-    assert tools.mid_step() == ("wait", "wait-until", "ask")
+    assert tools.mid_step() == ("wait", "wait-until", "ask", "wait-for")
 
 
 @pytest.mark.parametrize("name", ["wait", "wait-until"])
@@ -205,14 +213,19 @@ def test_a_pausing_tool_is_offered_with_its_mid_step_inputs_as_declared(name: st
     }
 
 
-def test_a_tool_that_cant_be_called_mid_step_has_no_pausing_form() -> None:
-    with pytest.raises(
-        ValueError, match="wait-for can't be called mid-step yet; wait, wait-until, ask can"
+def test_a_tool_that_cant_be_called_mid_step_has_no_pausing_form(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with (
+        declared(tmp_path, monkeypatch, not_mid_step=("wait-for",)),
+        pytest.raises(
+            ValueError, match="wait-for can't be called mid-step yet; wait, wait-until, ask can"
+        ),
     ):
         tools.pausing_tool("wait-for")
 
 
-OFFERED = "tools an agent can be offered are wait, wait-until, ask"
+OFFERED = "tools an agent can be offered are wait, wait-until, ask, wait-for"
 
 
 @pytest.mark.parametrize(
@@ -222,7 +235,7 @@ OFFERED = "tools an agent can be offered are wait, wait-until, ask"
         (["wait", "wait-until"], []),
         (["wait", "wait", "wait"], ["wait is listed twice; list each tool once"]),
         (["ask", "wait"], []),
-        (["wait-for"], ["wait-for can't be called mid-step yet; wait, wait-until, ask can"]),
+        (["wait-for", "ask"], []),
         (["run"], ["no tool named run; " + OFFERED]),
         (
             ["Not A Name", 3],
@@ -246,9 +259,9 @@ def test_the_schema_refuses_mid_step_on_a_tool_that_doesnt_pause() -> None:
 @pytest.mark.parametrize(
     ("name", "said"),
     [
-        ("run", "no tool named run; tools an agent can be offered are wait, wait-until, ask"),
+        ("run", "no tool named run; " + OFFERED),
         ("ask", None),
-        ("wait-for", "wait-for can't be called mid-step yet; wait, wait-until, ask can"),
+        ("wait-for", None),
         ("wait", None),
         ("wait-until", None),
     ],
@@ -257,6 +270,20 @@ def test_a_name_that_cant_be_offered_mid_step_says_why_and_names_those_that_can(
     name: str, said: str | None
 ) -> None:
     assert tools.mid_step_problem(name) == said
+
+
+def test_a_named_tool_without_mid_step_is_refused_naming_those_that_can(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with declared(tmp_path, monkeypatch, not_mid_step=("wait-for",)):
+        assert tools.mid_step() == ("wait", "wait-until", "ask")
+        assert (
+            tools.mid_step_problem("wait-for")
+            == "wait-for can't be called mid-step yet; wait, wait-until, ask can"
+        )
+        assert tools.mid_step_problems(["wait-for"]) == [
+            "wait-for can't be called mid-step yet; wait, wait-until, ask can"
+        ]
 
 
 # Requirement: wait waits for a duration
@@ -329,8 +356,8 @@ def test_a_time_cue_reads_back_from_its_recorded_form() -> None:
 
 
 def test_a_cue_of_a_kind_this_troupe_doesnt_read_is_refused() -> None:
-    with pytest.raises(ValueError, match="'event'"):
-        cues.read_cue({"kind": "event"})
+    with pytest.raises(ValueError, match="'signal'"):
+        cues.read_cue({"kind": "signal"})
 
 
 # spec: questions. Requirement: Asking pauses the performance on its question (design D5)
