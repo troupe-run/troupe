@@ -15,4 +15,4 @@
 
 ## 3. Check
 
-- [ ] 3.1 `uv run scripts/check.py` passes (with the full-check slot)
+- [x] 3.1 `uv run scripts/check.py` passes (with the full-check slot)
