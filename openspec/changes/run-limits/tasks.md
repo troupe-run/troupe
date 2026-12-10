@@ -1,7 +1,7 @@
 # Tasks
 
 The run timeout goes end to end first (groups 1-5), then the other limits join the same path (group 6). D7's
-policy ceilings (group 7) wait for the owner's answer to the question sent on 2026-12-11.
+policy ceilings (group 7) follow the owner's decision of 2026-12-11.
 
 ## 1. Forms and the field table
 
