@@ -302,9 +302,10 @@ class Session:
         pausing: dict[str, Any] | None = None,
         resume: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Initialize offering ``capabilities``, then send run/start, with ``outputs`` and a zone,
-        ``pausing`` and ``resume`` when given. ``valid=False`` marks options the runner must
-        refuse, which the runner's options schema must refuse as well."""
+        """Initialize offering ``capabilities``, then send run/start, with ``outputs``, ``pausing``
+        and ``resume`` when given, and a zone with outputs or an offered ``ask``. ``valid=False``
+        marks options the runner must refuse, which the runner's options schema must refuse as
+        well."""
         self.initialize(capabilities=capabilities)
         if not valid:
             self.refused.add(self._next_id)
@@ -322,9 +323,12 @@ class Session:
             params["character"] = character
         if outputs is not None:
             params["outputs"] = outputs
-            params["zone"] = "Australia/Sydney"
         if pausing is not None:
             params["pausing"] = pausing
+        if outputs is not None or any(
+            tool["name"] == "ask" for tool in (pausing or {}).get("tools", [])
+        ):
+            params["zone"] = "Australia/Sydney"  # as troupe sends it: with outputs or ask
         if resume is not None:
             params["resume"] = resume
         return self.request("run/start", params)
