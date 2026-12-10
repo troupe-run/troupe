@@ -103,7 +103,7 @@ policy ceilings (group 7) follow the owner's decision of 2026-12-11.
 
 ## 8. Integration
 
-- [ ] 8.1 `uv run scripts/check.py` passes in full (with the coordinator's slot), and every spec scenario in this
+- [x] 8.1 `uv run scripts/check.py` passes in full (with the coordinator's slot), and every spec scenario in this
   change has a test named for what it checks.
 
 ## Workflow follow-up
