@@ -43,8 +43,10 @@ See proposal.md for why. On main:
 
 **Non-Goals:**
 
-- Claude Code actors: its runner doesn't accept `resume` (#655, #640's session slice). Planning still refuses
-  `tools: [ask]` on it with `actor.cannot-pause`, as for `wait`.
+- Claude Code actors, as first planned: its runner didn't accept `resume`. #655 landed first, and its runner takes any
+  pausing tool through its own hook, checked by the plugin SDK, so `ask` reaches it with no change here. The owner
+  chose (2026-12-10, on the rebase) to let it, with a stand-in test of the runner; a runner that can't resume still
+  refuses `tools: [ask]` with `actor.cannot-pause`, as for `wait`.
 - A flow's actor step setting `questions` (the owner placed the actor layer between the call and the theatre; a step
   layer for mid-step questions isn't asked for).
 - `question.json` in an actor step's history folder, or the next step's brief naming the question: the answer went to
@@ -264,8 +266,8 @@ end-to-end tests drive.
 - **SDK**: the checker's rules, the schema-consistency test, the shaped pausing input, an `ask` call valid and each
   malformation in #654 (missing recommendation, a headline alone, an answer type that doesn't parse, a
   recommendation outside bounds, `to: reviewer`, `timeout` in the call), and the turn rule with `ask`.
-- **Core**: the layers (each source, both settings); actor `questions` config refusals; `tools: [ask]` accepted and
-  refused on Claude Code (`actor.cannot-pause`); the host's re-check of an `ask` pause; the day-bound race (D5);
+- **Core**: the layers (each source, both settings); actor `questions` config refusals; `tools: [ask]` accepted, on Claude Code
+  too, and refused on a runner that can't resume (`actor.cannot-pause`); `ask` through the Claude Code runner's stand-in; the host's re-check of an `ask` pause; the day-bound race (D5);
   answer, resume before and after a deadline (both `onTimeout`s), discard, rehearse; status, question and logs.
 - **End to end, #654's example**: writer's actor lists `tools: [ask]`; its script asks "Keep the v1 flag or drop
   it?" with a choice of keep and drop, recommending drop ("unused since 0.3"); `perform` exits 4; with the clock moved
