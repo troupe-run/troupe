@@ -75,7 +75,7 @@ re-adding them would append them at the end and repeat their text in the delta. 
   contracts and the diff gates on every CI leg. Measured in task 3.3. That's the cost of catching the size failure
   before CI, which #733 asks for.
 - **`openspec/specs/quality-check/spec.md` stays near its limit.** It's 48,364 bytes today; a trial archive of this
-  delta leaves it at 49,084, 68 bytes under 49,152. The next change that grows it will need a split. The size gate this
+  delta leaves it at 49,131, 21 bytes under 49,152. The next change that grows it will need a split. The size gate this
   change wires in will say so at that change's archive commit, which is the point. A split issue is raised alongside
   this change (task 4.4) rather than splitting here.
 
