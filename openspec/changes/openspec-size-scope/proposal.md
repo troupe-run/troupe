@@ -30,7 +30,9 @@ None.
 
 - `quality-check`: the declaration scopes `openspec/**` instead of skipping it, and skips no file the size gate
   measures; a test reading `openspec/` untagged fails naming the `openspec` tag; an OpenSpec-only pull request runs the
-  scoped check on every leg; and the requirement that no gate reads OpenSpec artifacts becomes "only the size gate".
+  scoped check on every leg, after an earlier green push and when a draft is marked ready too; a package commit with
+  OpenSpec files runs both scopes; and the requirement that no gate reads OpenSpec artifacts becomes "only the size
+  gate".
 
 ## Impact
 

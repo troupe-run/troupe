@@ -42,7 +42,7 @@
   `grep -rn "skips, size gate" contributing README.md` finds nothing.
 - [x] 4.3 `pyproject.toml`'s ruff comment: it no longer says CI skips the check for `openspec/`; verify no other file
   says troupe skips `openspec/**` (`grep -rn "openspec/\*\*" --exclude-dir=archive` outside the change itself).
-- [x] 4.4 Raise an issue (#743) to split `openspec/specs/quality-check/spec.md`, which this change leaves 68 bytes
+- [x] 4.4 Raise an issue (#743) to split `openspec/specs/quality-check/spec.md`, which this change leaves 21 bytes
   under the limit (design, Risks), on the roadmap board; verify with `gh issue view <n> --json projectItems`.
 
 ## 5. Check

@@ -87,6 +87,116 @@ scoped check, or run the full check, as that answer says.
   or the root `README.md`
 - **THEN** every leg runs the full check
 
+### Requirement: Each package outside core has a scope
+Each workspace package but core SHALL have a scope: `artifacts_local`, `identity_local`, `stage_local`, `store_text`,
+`vcs_files`, `vcs_git`, `plugin_sdk` and `run` for `packages/troupe-<name>/`, and `runner_anthropic`,
+`runner_claude_code`, `runner_mistralrs`, `runner_ollama`, `runner_openai` and `runner_scripted` for
+`plugins/runner-<name>/`. Each SHALL cover its package's files but `pyproject.toml`. Core and every `pyproject.toml`
+SHALL be in no scope, so changing them runs the full check.
+
+#### Scenario: A commit that changes one leaf package
+- **WHEN** a commit stages only files under `packages/troupe-stage-local/`, possibly with files under `openspec/`
+- **THEN** the commit guard runs `scripts/check.py --scope stage_local`, with `--scope openspec` before it when it
+  stages those too
+- **AND** every gate runs, and the tests that run are the stage-local suite and the suites that reach it
+
+#### Scenario: A commit that changes two packages
+- **WHEN** a commit stages files under `packages/troupe-vcs-git/` and `packages/troupe-store-text/`
+- **THEN** the commit guard runs `scripts/check.py --scope store_text --scope vcs_git`, and the tests that run are
+  every suite that reaches either package
+
+#### Scenario: A commit that changes core
+- **WHEN** a commit stages any file under `packages/troupe/`, including core's shared test helpers
+- **THEN** the commit guard runs the full check
+
+#### Scenario: A commit that changes a package's pyproject.toml
+- **WHEN** a commit stages `packages/troupe-stage-local/pyproject.toml`, which can change the package's dependencies
+  or entry points and so what reaches it
+- **THEN** the commit guard runs the full check
+
+#### Scenario: A package added later
+- **WHEN** a commit adds a new directory under `packages/` or `plugins/` that no scope names
+- **THEN** the commit guard runs the full check
+
+#### Scenario: A commit that changes the plugin SDK
+- **WHEN** a commit stages only files under `packages/troupe-plugin-sdk/src/`
+- **THEN** the commit guard runs `scripts/check.py --scope plugin_sdk`, and the tests that run are the SDK's suite
+  and every suite that reaches it, core's and every runner's among them
+
+#### Scenario: A commit that changes the Ollama runner
+- **WHEN** a commit stages only files under `plugins/runner-ollama/src/`
+- **THEN** the commit guard runs `scripts/check.py --scope runner_ollama`, and the tests that run are the Ollama
+  runner's suite and the suites that reach it
+
+#### Scenario: A commit that changes the OpenAI runner
+- **WHEN** a commit stages only files under `plugins/runner-openai/src/`
+- **THEN** the commit guard runs `scripts/check.py --scope runner_openai`, and the tests that run are the OpenAI
+  runner's suite and the suites that reach it
+
+#### Scenario: A commit that changes the Anthropic runner
+- **WHEN** a commit stages only files under `plugins/runner-anthropic/src/`
+- **THEN** the commit guard runs `scripts/check.py --scope runner_anthropic`, and the tests that run are the Anthropic
+  runner's suite and the suites that reach it
+
+### Requirement: A push is checked against the last push that passed
+When a push adds to an open pull request and the latest `check` on the previous head, reported by GitHub Actions,
+passed, CI SHALL work out the changed paths by comparing the previous head's tree with the new head's. Otherwise it
+SHALL use every path the pull request changes from its base.
+
+#### Scenario: An archive push after a green code push
+- **WHEN** a pull request's code changes passed `check`, and the next push only moves files under `openspec/`
+- **THEN** every leg runs `scripts/check.py --scope openspec`, which runs no test
+
+#### Scenario: A push after a run that didn't pass
+- **WHEN** the previous head's `check` failed, was cancelled, hasn't finished or never ran, and the next push changes
+  only files under `openspec/`
+- **THEN** CI uses every path the pull request changes, and runs the check those paths need
+
+#### Scenario: A docs-only push after a green code push
+- **WHEN** a pull request's code changes passed `check`, and the next push changes only files under `docs/`
+- **THEN** every leg runs `scripts/check.py --scope docs`
+
+#### Scenario: A force push
+- **WHEN** a pull request whose head passed `check` is force-pushed with a rewritten history, and the new head's tree
+  differs from the old one only under `openspec/`
+- **THEN** every leg runs `scripts/check.py --scope openspec`
+
+#### Scenario: The previous head is gone
+- **WHEN** the previous head can't be found in the repository
+- **THEN** CI uses every path the pull request changes
+
+#### Scenario: A check of the same name from another app
+- **WHEN** the previous head has a passing check named `check` reported by an app other than GitHub Actions, and none
+  from GitHub Actions
+- **THEN** CI uses every path the pull request changes
+
+#### Scenario: The previous head was only checked as a draft
+- **WHEN** a draft is marked ready, and a push that changes only files under `openspec/` arrives before the ready
+  run's `check` on the previous head has reported
+- **THEN** CI uses every path the pull request changes, and runs the check those paths need
+
+#### Scenario: The previous head passed once it was ready
+- **WHEN** a draft was marked ready and the ready run's `check` passed on its head, and the next push changes only
+  files under `openspec/`
+- **THEN** every leg runs `scripts/check.py --scope openspec`
+
+### Requirement: A draft pull request runs no legs until it's marked ready
+On a draft pull request, CI SHALL run no leg, and `check` SHALL be skipped rather than pass. Marking the pull request
+ready for review SHALL run what every path the pull request changes from its base needs.
+
+#### Scenario: A push to a draft
+- **WHEN** a draft pull request is opened, or a push adds to one, whatever it changes
+- **THEN** no leg installs the project or runs `scripts/check.py`
+- **AND** `check` is skipped, saying it runs when the pull request is marked ready
+
+#### Scenario: A draft marked ready
+- **WHEN** a draft whose changes include core code is marked ready for review
+- **THEN** every leg runs the full check, judged on every path the pull request changes from its base
+
+#### Scenario: A draft marked ready whose changes are all OpenSpec artifacts
+- **WHEN** a draft whose changes are all under `openspec/` is marked ready for review
+- **THEN** every leg runs `scripts/check.py --scope openspec`, and `check` passes when they do
+
 ### Requirement: Only the size gate reads OpenSpec artifacts
 No gate in `scripts/check.py` but the size gate SHALL read a file under `openspec/`, so the `openspec` scope's check
 fails only on a file's size.
