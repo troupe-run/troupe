@@ -9,19 +9,20 @@ paths need which part of the check. The commit guard and CI read that declaratio
 
 ## Requirements
 
-### Requirement: The declaration skips OpenSpec artifacts and scopes the docs
-troupe SHALL declare in `scripts/check-paths.toml` that `openspec/**` needs no check. It SHALL declare a scope
-`docs`, covering `docs/**`, `contributing/**` and `plugins/runner-scripted/README.md`, and the package and `scripts`
-scopes that the requirements below name. Any other path SHALL be in neither group, so a change to it runs the full
-check.
+### Requirement: The declaration scopes OpenSpec artifacts and the docs
+troupe SHALL declare in `scripts/check-paths.toml` a scope `openspec`, covering `openspec/**`, that no test is tagged
+with, and a scope `docs`, covering `docs/**`, `contributing/**` and `plugins/runner-scripted/README.md`, with the
+package and `scripts` scopes that the requirements below name. Any other path SHALL be in no group, so a change to it
+runs the full check.
 
 #### Scenario: A commit that stages only OpenSpec artifacts
 - **WHEN** a commit stages only files under `openspec/`, such as an archive or a task tick
-- **THEN** the commit guard skips the check, naming `openspec/**` and `scripts/check-paths.toml`
+- **THEN** the commit guard runs `scripts/check.py --scope openspec`: every gate, the size gate included, and no tests
 
 #### Scenario: A commit that stages only documentation
 - **WHEN** a commit stages only files under `docs/` or `contributing/`, possibly with files under `openspec/`
-- **THEN** the commit guard runs `scripts/check.py --scope docs` instead of the full check, and says so
+- **THEN** the commit guard runs `scripts/check.py --scope docs` instead of the full check, with `--scope openspec`
+  when it stages those too, and says so
 
 #### Scenario: A commit that changes the scripted runner's README
 - **WHEN** a commit stages only `plugins/runner-scripted/README.md`
@@ -86,8 +87,8 @@ read nothing the scope covers.
 
 ### Requirement: Every test run keeps the declaration true
 Every pytest run in this repository, full or scoped, in one process or in parallel, SHALL fail a test that reads a file
-under a scope's paths without that scope's tag, or reads a file under `openspec/`. The failure SHALL name the test, the
-file, and the tag to add or the skip entry it contradicts.
+under a scope's paths without that scope's tag. The failure SHALL name the test, the file, and the tag to add or the
+skip entry it contradicts.
 
 #### Scenario: A new doc test without its tag
 - **WHEN** a test reads `contributing/runs.md` and isn't tagged `docs`
@@ -99,8 +100,8 @@ file, and the tag to add or the skip entry it contradicts.
 - **THEN** that test fails, naming itself, the file and the `runner_scripted` tag
 
 #### Scenario: A test that reads OpenSpec artifacts
-- **WHEN** a test reads a file under `openspec/`
-- **THEN** that test fails, naming the file and the `openspec/**` skip entry
+- **WHEN** a test reads a file under `openspec/` and isn't tagged `openspec`
+- **THEN** that test fails, naming the file and the `openspec` tag
 
 #### Scenario: An untagged doc read in a parallel run
 - **WHEN** the tests run in parallel and a test in any worker reads `contributing/runs.md` without the `docs` tag
@@ -199,7 +200,8 @@ SHALL be in no scope, so changing them runs the full check.
 
 #### Scenario: A commit that changes one leaf package
 - **WHEN** a commit stages only files under `packages/troupe-stage-local/`, possibly with files under `openspec/`
-- **THEN** the commit guard runs `scripts/check.py --scope stage_local`
+- **THEN** the commit guard runs `scripts/check.py --scope stage_local`, with `--scope openspec` before it when it
+  stages those too
 - **AND** every gate runs, and the tests that run are the stage-local suite and the suites that reach it
 
 #### Scenario: A commit that changes two packages
@@ -303,12 +305,11 @@ scoped check, or run the full check, as that answer says.
 
 #### Scenario: A pull request that changes only OpenSpec artifacts
 - **WHEN** a pull request's changes are all under `openspec/`, such as a change's archive and its task ticks
-- **THEN** no leg installs the project or runs `scripts/check.py`
-- **AND** every required check passes
+- **THEN** every leg runs `scripts/check.py --scope openspec`, which runs no test
 
 #### Scenario: A pull request that changes only documentation
 - **WHEN** a pull request's changes are all under `docs/`, possibly with files under `openspec/`
-- **THEN** every leg runs `scripts/check.py --scope docs`
+- **THEN** every leg runs `scripts/check.py --scope docs`, with `--scope openspec` when it changes those too
 
 #### Scenario: A pull request that changes two packages
 - **WHEN** a pull request changes files under `packages/troupe-vcs-git/` and `packages/troupe-store-text/` only
@@ -326,8 +327,7 @@ SHALL use every path the pull request changes from its base.
 
 #### Scenario: An archive push after a green code push
 - **WHEN** a pull request's code changes passed `check`, and the next push only moves files under `openspec/`
-- **THEN** no leg installs the project or runs `scripts/check.py`
-- **AND** every required check passes
+- **THEN** every leg runs `scripts/check.py --scope openspec`, which runs no test
 
 #### Scenario: A push after a run that didn't pass
 - **WHEN** the previous head's `check` failed, was cancelled, hasn't finished or never ran, and the next push changes
@@ -341,7 +341,7 @@ SHALL use every path the pull request changes from its base.
 #### Scenario: A force push
 - **WHEN** a pull request whose head passed `check` is force-pushed with a rewritten history, and the new head's tree
   differs from the old one only under `openspec/`
-- **THEN** no leg runs `scripts/check.py`, and every required check passes
+- **THEN** every leg runs `scripts/check.py --scope openspec`
 
 #### Scenario: The previous head is gone
 - **WHEN** the previous head can't be found in the repository
@@ -360,7 +360,7 @@ SHALL use every path the pull request changes from its base.
 #### Scenario: The previous head passed once it was ready
 - **WHEN** a draft was marked ready and the ready run's `check` passed on its head, and the next push changes only
   files under `openspec/`
-- **THEN** no leg runs `scripts/check.py`, and every required check passes
+- **THEN** every leg runs `scripts/check.py --scope openspec`
 
 ### Requirement: CI runs the full check when the changed paths are unknown
 When CI can't work out a pull request's changed paths, or can't get an answer from the declaration, every leg SHALL
@@ -420,7 +420,7 @@ ready for review SHALL run what every path the pull request changes from its bas
 
 #### Scenario: A draft marked ready whose changes are all OpenSpec artifacts
 - **WHEN** a draft whose changes are all under `openspec/` is marked ready for review
-- **THEN** no leg runs `scripts/check.py`, and `check` passes
+- **THEN** every leg runs `scripts/check.py --scope openspec`, and `check` passes when they do
 
 ### Requirement: Every merge group runs the full check
 CI SHALL run on every merge group the merge queue creates for `main`, and SHALL run the full check there on every
@@ -471,9 +471,9 @@ were skipped for any other reason.
 - **WHEN** every leg is skipped on a push to `main` because the merge queue passed that commit
 - **THEN** `check` passes
 
-### Requirement: No gate reads OpenSpec artifacts
-No gate in `scripts/check.py` SHALL read a file under `openspec/`, so that skipping the check for a change to those
-files skips nothing that could fail.
+### Requirement: Only the size gate reads OpenSpec artifacts
+No gate in `scripts/check.py` but the size gate SHALL read a file under `openspec/`, so the `openspec` scope's check
+fails only on a file's size.
 
 #### Scenario: A badly formatted code block in an OpenSpec artifact
 - **WHEN** a Markdown file under `openspec/` holds a Python code block that ruff would reformat
@@ -821,3 +821,14 @@ stay one job per Python. The required `check` SHALL judge the shard jobs as legs
 #### Scenario: A scoped run
 - **WHEN** a pull request changes only the docs, so the legs run `--scope docs`
 - **THEN** each Windows shard job runs its shard of the `docs` tests
+
+### Requirement: The declaration skips no file the size gate measures
+`scripts/check-paths.toml` SHALL NOT skip a file the size gate measures, and a test SHALL fail when it does.
+
+#### Scenario: An archive commit grows a main spec past the limit
+- **WHEN** a commit stages only files under `openspec/`, among them a main spec grown past 49,152 bytes
+- **THEN** the size gate fails, naming the spec, and the commit is refused
+
+#### Scenario: A measured path is skipped
+- **WHEN** `scripts/check-paths.toml` skips `openspec/**`
+- **THEN** the test fails, naming a tracked main spec and the skip entry that covers it
