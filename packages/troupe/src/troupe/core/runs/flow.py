@@ -148,6 +148,10 @@ class Resume:
     changes: Mapping[str, Any] | None = None
     """An agent's worktree run's changes, captured before deciding when its question's limit
     fails the step, for its failed end (mid-step-ask design D9). None: not captured."""
+    observed: Any = None
+    """What a wait-for's source answered, asked once before deciding (wait-for design D3): a
+    ``sources.observe.Observation`` or ``CheckFailed``. None for any other cue, or with ``now``,
+    which never asks."""
 
 
 @dataclass(frozen=True)

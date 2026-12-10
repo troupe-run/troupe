@@ -181,6 +181,7 @@
             "troupe.core.runs.aggregate:Run.Paused",
             "troupe.core.runs.aggregate:Run.Resumed",
             "troupe.core.runs.aggregate:Run.Answered",
+            "troupe.core.runs.aggregate:Run.Observed",
             "troupe.core.runs.performance:Performance.Started",
             "troupe.core.runs.performance:Performance.Ended",
             "troupe.core.config.aggregate:Config.Changed",
@@ -408,6 +409,22 @@
             "properties": {
               "state": {
                 "$ref": "events/run-answered.schema.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "troupe.core.runs.aggregate:Run.Observed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "state": {
+                "$ref": "events/run-observed.schema.json"
               }
             }
           }

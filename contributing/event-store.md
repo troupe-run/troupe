@@ -79,6 +79,7 @@ A segment's first line is its header; every later line is one event. Lines are s
   | `troupe.core.runs.aggregate:Run.Paused` | [`events/run-paused.schema.json`](../protocol/schemas/events/run-paused.schema.json) |
   | `troupe.core.runs.aggregate:Run.Resumed` | [`events/run-resumed.schema.json`](../protocol/schemas/events/run-resumed.schema.json) |
   | `troupe.core.runs.aggregate:Run.Answered` | [`events/run-answered.schema.json`](../protocol/schemas/events/run-answered.schema.json) |
+  | `troupe.core.runs.aggregate:Run.Observed` | [`events/run-observed.schema.json`](../protocol/schemas/events/run-observed.schema.json) |
   | `troupe.core.runs.performance:Performance.Started` | [`events/performance-started.schema.json`](../protocol/schemas/events/performance-started.schema.json) |
   | `troupe.core.runs.performance:Performance.Ended` | [`events/performance-ended.schema.json`](../protocol/schemas/events/performance-ended.schema.json) |
   | `troupe.core.config.aggregate:Config.Changed` | [`events/config-changed.schema.json`](../protocol/schemas/events/config-changed.schema.json) |

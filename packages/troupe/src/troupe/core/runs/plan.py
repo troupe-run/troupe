@@ -170,6 +170,9 @@ class _What:
     """The actor's own pass-through list; None when it doesn't set one (env-passthrough D2)."""
     theatre_env: Listing | None = None
     """The theatre's pass-through list; None when it doesn't set one."""
+    sources: Mapping[str, Any] = field(default_factory=dict, compare=False)
+    """The theatre's ``sources`` as at the performance's start, which a wait-for called mid-step
+    resolves its source from (wait-for design D2, D3)."""
 
     def resolved_approvers(self) -> gates.Approvers | None:
         """The approvers its runs' gate tries: None for a run in the theatre, which has none."""
@@ -252,6 +255,7 @@ def _from_config(merged: Merged, name: str, *, performed: bool = False) -> _What
         asking=Asking.of(merged.config, actor),
         env=Listing.of(actor["env"]) if "env" in actor else None,
         theatre_env=_theatre_env(merged.config),
+        sources={"sources": merged.config.get("sources", {})},
     )
 
 
@@ -308,6 +312,9 @@ class _ToolStepPlan:
     limits: Layers = field(default_factory=Layers)
     """The step's own ``timeout`` and ``onTimeout``, and the theatre's in that config, which an
     ask resolves when it starts (question-timeouts design D4)."""
+    sources: Mapping[str, Any] = field(default_factory=dict, compare=False)
+    """The theatre's ``sources`` in that config, which a wait-for's source is resolved from
+    (wait-for design D2)."""
 
     def recorded(self) -> dict[str, Any]:
         """The step as Performance.Started records it."""
@@ -440,7 +447,8 @@ def plan_steps(
                     refs,
                     step.get("id"),
                     _theatre_to(merged.config),
-                    Layers(Layer.of(step), Layer.of(_theatre_questions(merged.config))),
+                    _step_limits(name_, step, merged.config),
+                    {"sources": merged.config.get("sources", {})},
                 )
             )
             continue
@@ -459,6 +467,15 @@ def plan_steps(
             )
         )
     return Performed("flow", name), planned
+
+
+def _step_limits(tool: str, step: Mapping[str, Any], config: Mapping[str, Any]) -> Layers:
+    """A tool step's time-limit layers: an ask's step and the theatre's ``questions``; a
+    wait-for's step alone, as a question's settings don't limit a wait for a pull request
+    (wait-for design D9)."""
+    if tool == "wait-for":
+        return Layers(Layer.of(step))
+    return Layers(Layer.of(step), Layer.of(_theatre_questions(config)))
 
 
 def declared_inputs(merged: Merged, name: str) -> dict[str, values.Declaration] | None:

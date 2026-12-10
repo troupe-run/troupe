@@ -102,8 +102,9 @@ from troupe.core.runs.recording import _Recorder as _Recorder
 from troupe.core.runs.rehearsals import rehearsed
 from troupe.core.runs.tool_runs import pending_landing, run_tool_step
 from troupe.core.runtimes import RunRuntime
+from troupe.core.sources.observe import Checked
 from troupe.core.stages import load_stage
-from troupe.core.tools import running
+from troupe.core.tools import Recorded, running
 from troupe.core.vcs import SharedState
 from troupe.core.workspaces import (
     Planned,
@@ -899,8 +900,16 @@ async def _run_parts(
                 tool=paused.call.tool,
                 cue=m.pause_cue(paused.cue),
                 actor=recorder.what.actor,
+                last=m.LastCheckData.of(paused.observed) if paused.observed else None,
             )
         )
+
+    async def observe(inputs: Mapping[str, Recorded]) -> Checked:
+        # A wait-for the agent called asks its source as at the performance's start (wait-for
+        # design D2, D3).
+        sources = recorder.what.sources
+        checker = session.sources(sources, session.env, prepared.store.vcs.remote_url)
+        return await running.observe(inputs, checker)
 
     worktree, shared_before = made
     before = (prepared.store.vcs, shared_before) if shared_before is not None else None
@@ -915,6 +924,7 @@ async def _run_parts(
         waiting,
         carried,
         expected=expected,
+        observe=observe,
     )
     if ran.outcome.outcome is Outcome.PAUSED and not ran.waits:
         # Its events failed to record, so its pause isn't recorded either, and it has no end:

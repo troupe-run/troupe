@@ -1,0 +1,468 @@
+{
+  "stream0": [
+    {
+      "lineage": {
+        "actor": {
+          "id": "ada@example.com",
+          "kind": "human",
+          "source": "env"
+        },
+        "approvals": [],
+        "reason": null,
+        "via": "cli"
+      },
+      "payload": {
+        "config": [
+          "<sha5>"
+        ],
+        "direction": "<sha6>",
+        "inputs": {},
+        "performance_id": "<id0>",
+        "performed": {
+          "kind": "flow",
+          "name": "unchanged"
+        },
+        "steps": [
+          {
+            "tool": "wait"
+          },
+          {
+            "tool": "wait"
+          },
+          {
+            "tool": "wait-until"
+          },
+          {
+            "tool": "ask"
+          }
+        ]
+      },
+      "topic": "Performance.Started"
+    },
+    {
+      "lineage": {
+        "actor": {
+          "id": "ada@example.com",
+          "kind": "human",
+          "source": "env"
+        },
+        "approvals": [],
+        "reason": "looks right",
+        "via": "cli"
+      },
+      "payload": {
+        "outcome": "completed"
+      },
+      "topic": "Performance.Ended"
+    }
+  ],
+  "stream1": [
+    {
+      "lineage": {
+        "actor": {
+          "id": "ada@example.com",
+          "kind": "human",
+          "source": "env"
+        },
+        "approvals": [],
+        "reason": null,
+        "via": "cli"
+      },
+      "payload": {
+        "config": [
+          "<sha5>"
+        ],
+        "run_id": "<id1>",
+        "step": 1,
+        "tool": {
+          "inputs": {
+            "for": {
+              "type": "duration",
+              "value": 0
+            }
+          },
+          "name": "wait"
+        }
+      },
+      "topic": "Run.Started"
+    },
+    {
+      "lineage": {
+        "actor": {
+          "id": "core@<host>",
+          "kind": "system"
+        },
+        "approvals": [],
+        "reason": null,
+        "via": "cli"
+      },
+      "payload": {
+        "outcome": {
+          "outcome": "succeeded"
+        },
+        "output": {
+          "due": {
+            "type": "datetime",
+            "value": "2026-12-11T09:00:00+00:00"
+          },
+          "early": {
+            "type": "yes-no",
+            "value": "no"
+          },
+          "for": {
+            "type": "duration",
+            "value": 0
+          },
+          "resumed": {
+            "type": "datetime",
+            "value": "2026-12-11T09:00:00+00:00"
+          }
+        }
+      },
+      "topic": "Run.Ended"
+    }
+  ],
+  "stream2": [
+    {
+      "lineage": {
+        "actor": {
+          "id": "ada@example.com",
+          "kind": "human",
+          "source": "env"
+        },
+        "approvals": [],
+        "reason": null,
+        "via": "cli"
+      },
+      "payload": {
+        "config": [
+          "<sha5>"
+        ],
+        "run_id": "<id2>",
+        "step": 2,
+        "tool": {
+          "inputs": {
+            "for": {
+              "type": "duration",
+              "value": 600
+            }
+          },
+          "name": "wait"
+        }
+      },
+      "topic": "Run.Started"
+    },
+    {
+      "lineage": {
+        "actor": {
+          "id": "core@<host>",
+          "kind": "system"
+        },
+        "approvals": [],
+        "reason": null,
+        "via": "cli"
+      },
+      "payload": {
+        "cue": {
+          "kind": "time",
+          "until": "2026-12-11T09:10:00+00:00"
+        }
+      },
+      "topic": "Run.Paused"
+    },
+    {
+      "lineage": {
+        "actor": {
+          "id": "ada@example.com",
+          "kind": "human",
+          "source": "env"
+        },
+        "approvals": [],
+        "reason": "the build is green",
+        "via": "cli"
+      },
+      "payload": {
+        "early": true
+      },
+      "topic": "Run.Resumed"
+    },
+    {
+      "lineage": {
+        "actor": {
+          "id": "ada@example.com",
+          "kind": "human",
+          "source": "env"
+        },
+        "approvals": [],
+        "reason": "the build is green",
+        "via": "cli"
+      },
+      "payload": {
+        "outcome": {
+          "outcome": "succeeded"
+        },
+        "output": {
+          "due": {
+            "type": "datetime",
+            "value": "2026-12-11T09:10:00+00:00"
+          },
+          "early": {
+            "type": "yes-no",
+            "value": "yes"
+          },
+          "for": {
+            "type": "duration",
+            "value": 600
+          },
+          "resumed": {
+            "type": "datetime",
+            "value": "2026-12-11T09:02:00+00:00"
+          }
+        }
+      },
+      "topic": "Run.Ended"
+    }
+  ],
+  "stream3": [
+    {
+      "lineage": {
+        "actor": {
+          "id": "ada@example.com",
+          "kind": "human",
+          "source": "env"
+        },
+        "approvals": [],
+        "reason": null,
+        "via": "cli"
+      },
+      "payload": {
+        "config": [
+          "<sha5>"
+        ],
+        "run_id": "<id3>",
+        "step": 3,
+        "tool": {
+          "inputs": {
+            "until": {
+              "type": "datetime",
+              "value": "2026-12-11T09:30:00+00:00"
+            }
+          },
+          "name": "wait-until"
+        }
+      },
+      "topic": "Run.Started"
+    },
+    {
+      "lineage": {
+        "actor": {
+          "id": "core@<host>",
+          "kind": "system"
+        },
+        "approvals": [],
+        "reason": null,
+        "via": "cli"
+      },
+      "payload": {
+        "cue": {
+          "kind": "time",
+          "until": "2026-12-11T09:30:00+00:00"
+        }
+      },
+      "topic": "Run.Paused"
+    },
+    {
+      "lineage": {
+        "actor": {
+          "id": "ada@example.com",
+          "kind": "human",
+          "source": "env"
+        },
+        "approvals": [],
+        "reason": null,
+        "via": "cli"
+      },
+      "payload": {
+        "early": false
+      },
+      "topic": "Run.Resumed"
+    },
+    {
+      "lineage": {
+        "actor": {
+          "id": "ada@example.com",
+          "kind": "human",
+          "source": "env"
+        },
+        "approvals": [],
+        "reason": null,
+        "via": "cli"
+      },
+      "payload": {
+        "outcome": {
+          "outcome": "succeeded"
+        },
+        "output": {
+          "due": {
+            "type": "datetime",
+            "value": "2026-12-11T09:30:00+00:00"
+          },
+          "early": {
+            "type": "yes-no",
+            "value": "no"
+          },
+          "resumed": {
+            "type": "datetime",
+            "value": "2026-12-11T09:42:00+00:00"
+          },
+          "until": {
+            "type": "datetime",
+            "value": "2026-12-11T09:30:00+00:00"
+          }
+        }
+      },
+      "topic": "Run.Ended"
+    }
+  ],
+  "stream4": [
+    {
+      "lineage": {
+        "actor": {
+          "id": "ada@example.com",
+          "kind": "human",
+          "source": "env"
+        },
+        "approvals": [],
+        "reason": null,
+        "via": "cli"
+      },
+      "payload": {
+        "config": [
+          "<sha5>"
+        ],
+        "run_id": "<id4>",
+        "step": 4,
+        "tool": {
+          "inputs": {
+            "answer": {
+              "data": {
+                "type": "yes-no"
+              },
+              "shape": "https://troupe.run/protocol/value.schema.json#/$defs/declaration"
+            },
+            "headline": {
+              "data": "Ship the writer's change to reviewers?",
+              "shape": "https://troupe.run/protocol/question.schema.json#/$defs/headline"
+            },
+            "recommendation": {
+              "data": {
+                "answer": "yes",
+                "rationale": "the tests pass"
+              },
+              "shape": "https://troupe.run/protocol/question.schema.json#/$defs/recommendation"
+            },
+            "synopsis": {
+              "data": "writer changed the CLI's flags; see the diff.",
+              "shape": "https://troupe.run/protocol/question.schema.json#/$defs/synopsis"
+            }
+          },
+          "name": "ask"
+        }
+      },
+      "topic": "Run.Started"
+    },
+    {
+      "lineage": {
+        "actor": {
+          "id": "core@<host>",
+          "kind": "system"
+        },
+        "approvals": [],
+        "reason": null,
+        "via": "cli"
+      },
+      "payload": {
+        "cue": {
+          "kind": "answer",
+          "question": {
+            "answer": {
+              "type": "yes-no"
+            },
+            "headline": "Ship the writer's change to reviewers?",
+            "recommendation": {
+              "answer": {
+                "type": "yes-no",
+                "value": "yes"
+              },
+              "rationale": "the tests pass"
+            },
+            "synopsis": "writer changed the CLI's flags; see the diff.",
+            "to": "director",
+            "toSource": "default"
+          }
+        }
+      },
+      "topic": "Run.Paused"
+    },
+    {
+      "lineage": {
+        "actor": {
+          "id": "ada@example.com",
+          "kind": "human",
+          "source": "env"
+        },
+        "approvals": [],
+        "reason": "looks right",
+        "via": "cli"
+      },
+      "payload": {
+        "answer": {
+          "type": "yes-no",
+          "value": "yes"
+        },
+        "recommended": false,
+        "role": "director"
+      },
+      "topic": "Run.Answered"
+    },
+    {
+      "lineage": {
+        "actor": {
+          "id": "ada@example.com",
+          "kind": "human",
+          "source": "env"
+        },
+        "approvals": [],
+        "reason": "looks right",
+        "via": "cli"
+      },
+      "payload": {
+        "outcome": {
+          "outcome": "succeeded"
+        },
+        "output": {
+          "answer": {
+            "data": {
+              "type": "yes-no",
+              "value": "yes"
+            },
+            "shape": "https://troupe.run/protocol/value.schema.json#/$defs/value"
+          },
+          "by": {
+            "type": "text",
+            "value": "human:ada@example.com"
+          },
+          "reason": {
+            "type": "text",
+            "value": "looks right"
+          },
+          "role": {
+            "type": "text",
+            "value": "director"
+          }
+        }
+      },
+      "topic": "Run.Ended"
+    }
+  ]
+}

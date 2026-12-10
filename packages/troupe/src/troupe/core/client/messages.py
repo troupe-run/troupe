@@ -495,11 +495,63 @@ class AnswerCueData(Tagged):
             raise fail(f"{where}.question", str(error)) from None
 
 
-def pause_cue(data: dict[str, Any]) -> TimeCueData | AnswerCueData:
+@dataclass(frozen=True)
+class LastCheckData(Message):
+    """A pull request as a wait-for's source last saw it, and when (wait-for design D10)."""
+
+    status: Literal["draft", "open", "merged", "closed"] = json_field("status")
+    observed_at: str = json_field("observedAt", min_length=1)
+
+    @classmethod
+    def of(cls, observed: Any) -> LastCheckData:  # noqa: ANN401 - a sources.observe.Observation
+        """What an observation says the pull request was, and when."""
+        return cls.from_data(
+            {"status": observed.state["status"], "observedAt": observed.state["observedAt"]}
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class ObservationData(Message):
+    """What a source answered about a wait-for's pull request, as Run.Observed records it, by
+    the source's system actor and when troupe recorded it (wait-for design D5, D10)."""
+
+    by: str = json_field("by", min_length=1)
+    at: str = json_field("at", pattern=TIME)
+    source: str = json_field("source", pattern=ACTOR_NAME)
+    subject: dict[str, object] = json_field("subject")
+    transition: str = json_field("transition", min_length=1)
+    outcome: Literal["reached", "not-yet"] = json_field("outcome")
+    state: dict[str, object] = json_field("state")
+    event: dict[str, object] | None = json_field("event", default=None)
+
+
+@dataclass(frozen=True)
+class EventCueData(Tagged):
+    """A paused run's cue: waiting for a pull request's transition, as a source sees it, with
+    its time limit if it has one (wait-for design D4). Its shape is run-paused.schema.json's."""
+
+    TYPE: ClassVar[str | None] = "event"
+    source: str = json_field("source", pattern=ACTOR_NAME)
+    subject: dict[str, object] = json_field("subject")
+    transition: str = json_field("transition", min_length=1)
+    limit: dict[str, object] | None = json_field("limit", default=None)
+
+    def _check(self, where: str) -> None:
+        from troupe.core.tools import cues
+
+        try:
+            cues.read_cue(self.to_data())
+        except (ValueError, KeyError, TypeError) as error:
+            raise fail(where, str(error)) from None
+
+
+def pause_cue(data: dict[str, Any]) -> TimeCueData | AnswerCueData | EventCueData:
     """A recorded cue as its message. A field holding either spells out the union: the decoder
     reads a union, not a ``type`` alias of one."""
     if data.get("kind") == "answer":
         return AnswerCueData.from_data(data)
+    if data.get("kind") == "event":
+        return EventCueData.from_data(data)
     return TimeCueData.from_data(data)
 
 
@@ -545,18 +597,23 @@ class PausedCall(Message):
 @dataclass(frozen=True, kw_only=True)
 class PauseData(Message):
     """A run's pause, with its resume once carried on (pause-and-resume D10), or its answer once
-    answered (questions D13): a resume only after a time cue, an answer only after an answer cue.
+    answered (questions D13): a resume only after a time or an event cue (wait-for design D4), an
+    answer only after an answer cue.
     An actor's run's names the call it paused on (runner-resume design D12)."""
 
-    cue: TimeCueData | AnswerCueData = json_field("cue")
+    cue: TimeCueData | AnswerCueData | EventCueData = json_field("cue")
     paused_at: str = json_field("pausedAt", pattern=TIME)
     resumed: ResumedData | None = json_field("resumed", default=None)
     answered: AnsweredData | None = json_field("answered", default=None)
     call: PausedCall | None = json_field("call", default=None)
+    last: LastCheckData | None = json_field("last", default=None)
+    """A wait-for's last check, from its own observations (wait-for design D10)."""
 
     def _check(self, where: str) -> None:
-        if self.resumed is not None and not isinstance(self.cue, TimeCueData):
-            raise fail(where, "resumed comes only after a time cue")
+        if self.last is not None and not isinstance(self.cue, EventCueData):
+            raise fail(where, "last comes only with an event cue")
+        if self.resumed is not None and isinstance(self.cue, AnswerCueData):
+            raise fail(where, "resumed comes only after a time or an event cue")
         if self.answered is not None and not isinstance(self.cue, AnswerCueData):
             raise fail(where, "answered comes only after an answer cue")
 
@@ -615,6 +672,10 @@ class RunSummary(Message):
     actor_now: str | None = json_field("actorNow", default=None, pattern=ACTOR_NAME)
     """The actor's name now, when it was renamed since the run (config-mv design D4)."""
     pause: PauseData | None = json_field("pause", default=None)
+    observations: list[ObservationData] | None = json_field(
+        "observations", default=None, min_items=1
+    )
+    """What a wait-for's source answered, in recorded order (wait-for design D10)."""
     output: dict[str, object] | None = json_field("output", default=None)
 
     @property
@@ -796,8 +857,11 @@ class Paused(Tagged):
     step: int = json_field("step", minimum=1)
     steps: int = json_field("steps", minimum=1)
     tool: str = json_field("tool", pattern=ACTOR_NAME)
-    cue: TimeCueData | AnswerCueData = json_field("cue")
+    cue: TimeCueData | AnswerCueData | EventCueData = json_field("cue")
     actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
+    last: LastCheckData | None = json_field("last", default=None)
+    """For a wait-for, the pull request as its source saw it as the step started, and when
+    (wait-for design D10); None for any other tool, or when the source didn't answer."""
 
 
 @dataclass(frozen=True)
@@ -820,7 +884,7 @@ class LoggedPause(Tagged):
     TYPE: ClassVar[str | None] = "run-paused"
     run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
     at: str = json_field("at", pattern=TIME)
-    cue: TimeCueData | AnswerCueData = json_field("cue")
+    cue: TimeCueData | AnswerCueData | EventCueData = json_field("cue")
     call: PausedCall = json_field("call")
 
 
@@ -860,9 +924,28 @@ class LoggedAnswer(Tagged):
             raise fail(f"{where}.answer", refused.problem) from None
 
 
-LogEntry = LoggedEvent | LoggedNotice | LoggedPause | LoggedResume | LoggedAnswer
-"""One entry of a run's log: a run event, a recorded notice, or an actor's run's pause, resume
-or answer."""
+@dataclass(frozen=True, kw_only=True)
+class LoggedObservation(Tagged):
+    """What a source answered about the pull request an actor's run's wait-for call waits on, in
+    its place among the run's events (wait-for design D10)."""
+
+    TYPE: ClassVar[str | None] = "run-observed"
+    run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
+    by: str = json_field("by", min_length=1)
+    at: str = json_field("at", pattern=TIME)
+    source: str = json_field("source", min_length=1)
+    subject: dict[str, object] = json_field("subject")
+    transition: str = json_field("transition", min_length=1)
+    outcome: Literal["reached", "not-yet"] = json_field("outcome")
+    state: dict[str, object] = json_field("state")
+    event: dict[str, object] | None = json_field("event", default=None)
+
+
+LogEntry = (
+    LoggedEvent | LoggedNotice | LoggedPause | LoggedResume | LoggedAnswer | LoggedObservation
+)
+"""One entry of a run's log: a run event, a recorded notice, or an actor's run's pause, resume,
+answer or observation."""
 
 
 @dataclass(frozen=True)
@@ -873,7 +956,14 @@ class NoticeUpdate(Tagged):
 
 PerformUpdate = PerformanceStarted | Started | Paused | LoggedEvent | NoticeUpdate
 LogsUpdate = (
-    LoggedEvent | LoggedNotice | LoggedPause | LoggedResume | LoggedAnswer | NoticeUpdate | Started
+    LoggedEvent
+    | LoggedNotice
+    | LoggedPause
+    | LoggedResume
+    | LoggedAnswer
+    | LoggedObservation
+    | NoticeUpdate
+    | Started
 )
 
 

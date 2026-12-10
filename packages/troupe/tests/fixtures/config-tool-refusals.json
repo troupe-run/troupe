@@ -1,0 +1,3820 @@
+{
+ "actor-tools": [],
+ "actor-tools+actor-tools-twice": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 2's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools+actor-tools-unknown": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 2's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools+ask": [],
+ "actor-tools+ask-bad-to": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 2's with.to to director.",
+   []
+  ]
+ ],
+ "actor-tools+ask-headline-only": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 2's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 2's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ]
+ ],
+ "actor-tools+ask-limit": [],
+ "actor-tools+ask-no-recommendation": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 2 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ]
+ ],
+ "actor-tools+ask-with-timeout": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 2's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ]
+ ],
+ "actor-tools+ask-zero": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 2's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ]
+ ],
+ "actor-tools+both": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "actor-tools+unknown-tool": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ]
+ ],
+ "actor-tools+until-bad": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 2's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ]
+ ],
+ "actor-tools+until-bad-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 2's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ]
+ ],
+ "actor-tools+until-offset-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 2: Take with.zone off, or give with.until without its offset.",
+   []
+  ]
+ ],
+ "actor-tools+until-time": [],
+ "actor-tools+until-zone": [],
+ "actor-tools+wait": [],
+ "actor-tools+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 2's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ]
+ ],
+ "actor-tools+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "actor-tools+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 2 with.for.",
+   []
+  ]
+ ],
+ "actor-tools+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "actor-tools-twice": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+actor-tools-unknown": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 2's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+ask": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+ask-bad-to": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+ask-headline-only": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+ask-limit": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+ask-no-recommendation": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+ask-with-timeout": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+ask-zero": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+both": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "actor-tools-twice+unknown-tool": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+until-bad": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+until-bad-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+until-offset-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+until-time": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+until-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+wait": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "actor-tools-twice+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-twice+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: wait is listed twice; list each tool once",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+ask": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+ask-bad-to": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+ask-headline-only": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+ask-limit": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+ask-no-recommendation": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+ask-with-timeout": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+ask-zero": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+both": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+unknown-tool": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+until-bad": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+until-bad-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+until-offset-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+until-time": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+until-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+wait": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "actor-tools-unknown+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (tester)'s tools: no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Give step 1's tools only tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "ask": [],
+ "ask+ask-bad-to": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 2's with.to to director.",
+   []
+  ]
+ ],
+ "ask+ask-headline-only": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 2's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 2's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ]
+ ],
+ "ask+ask-limit": [],
+ "ask+ask-no-recommendation": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 2 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ]
+ ],
+ "ask+ask-with-timeout": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 2's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ]
+ ],
+ "ask+ask-zero": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 2's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ]
+ ],
+ "ask+both": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "ask+unknown-tool": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ]
+ ],
+ "ask+until-bad": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 2's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ]
+ ],
+ "ask+until-bad-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 2's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ]
+ ],
+ "ask+until-offset-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 2: Take with.zone off, or give with.until without its offset.",
+   []
+  ]
+ ],
+ "ask+until-time": [],
+ "ask+until-zone": [],
+ "ask+wait": [],
+ "ask+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 2's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ]
+ ],
+ "ask+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "ask+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 2 with.for.",
+   []
+  ]
+ ],
+ "ask+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "ask-bad-to": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 1's with.to to director.",
+   []
+  ]
+ ],
+ "ask-bad-to+ask-headline-only": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 1's with.to to director.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 2's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 2's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ]
+ ],
+ "ask-bad-to+ask-limit": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 1's with.to to director.",
+   []
+  ]
+ ],
+ "ask-bad-to+ask-no-recommendation": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 1's with.to to director.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 2 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ]
+ ],
+ "ask-bad-to+ask-with-timeout": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 1's with.to to director.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 2's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ]
+ ],
+ "ask-bad-to+ask-zero": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 1's with.to to director.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 2's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ]
+ ],
+ "ask-bad-to+both": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "ask-bad-to+unknown-tool": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 1's with.to to director.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ]
+ ],
+ "ask-bad-to+until-bad": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 1's with.to to director.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 2's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ]
+ ],
+ "ask-bad-to+until-bad-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 1's with.to to director.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 2's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ]
+ ],
+ "ask-bad-to+until-offset-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 1's with.to to director.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 2: Take with.zone off, or give with.until without its offset.",
+   []
+  ]
+ ],
+ "ask-bad-to+until-time": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 1's with.to to director.",
+   []
+  ]
+ ],
+ "ask-bad-to+until-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 1's with.to to director.",
+   []
+  ]
+ ],
+ "ask-bad-to+wait": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 1's with.to to director.",
+   []
+  ]
+ ],
+ "ask-bad-to+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 1's with.to to director.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 2's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ]
+ ],
+ "ask-bad-to+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "ask-bad-to+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 1's with.to to director.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 2 with.for.",
+   []
+  ]
+ ],
+ "ask-bad-to+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.to isn't a role a question can be for: only director can be asked in this troupe: it takes director",
+   "Set step 1's with.to to director.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "ask-headline-only": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 1's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 1's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ]
+ ],
+ "ask-headline-only+ask-limit": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 1's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 1's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ]
+ ],
+ "ask-headline-only+ask-no-recommendation": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 1's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 1's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 2 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ]
+ ],
+ "ask-headline-only+ask-with-timeout": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 1's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 1's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 2's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ]
+ ],
+ "ask-headline-only+ask-zero": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 1's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 1's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 2's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ]
+ ],
+ "ask-headline-only+both": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "ask-headline-only+unknown-tool": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 1's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 1's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ]
+ ],
+ "ask-headline-only+until-bad": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 1's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 1's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 2's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ]
+ ],
+ "ask-headline-only+until-bad-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 1's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 1's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 2's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ]
+ ],
+ "ask-headline-only+until-offset-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 1's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 1's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 2: Take with.zone off, or give with.until without its offset.",
+   []
+  ]
+ ],
+ "ask-headline-only+until-time": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 1's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 1's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ]
+ ],
+ "ask-headline-only+until-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 1's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 1's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ]
+ ],
+ "ask-headline-only+wait": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 1's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 1's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ]
+ ],
+ "ask-headline-only+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 1's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 1's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 2's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ]
+ ],
+ "ask-headline-only+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "ask-headline-only+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 1's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 1's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 2 with.for.",
+   []
+  ]
+ ],
+ "ask-headline-only+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline: it takes a synopsis, detail or both",
+   "Set step 1's with.synopsis to a synopsis, detail or both.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.answer is required: it takes a type declaration, such as {type: yes-no}",
+   "Set step 1's with.answer to a type declaration, such as {type: yes-no}.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "ask-limit": [],
+ "ask-limit+ask-no-recommendation": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 2 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ]
+ ],
+ "ask-limit+ask-with-timeout": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 2's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ]
+ ],
+ "ask-limit+ask-zero": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 2's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ]
+ ],
+ "ask-limit+both": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "ask-limit+unknown-tool": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ]
+ ],
+ "ask-limit+until-bad": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 2's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ]
+ ],
+ "ask-limit+until-bad-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 2's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ]
+ ],
+ "ask-limit+until-offset-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 2: Take with.zone off, or give with.until without its offset.",
+   []
+  ]
+ ],
+ "ask-limit+until-time": [],
+ "ask-limit+until-zone": [],
+ "ask-limit+wait": [],
+ "ask-limit+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 2's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ]
+ ],
+ "ask-limit+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "ask-limit+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 2 with.for.",
+   []
+  ]
+ ],
+ "ask-limit+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "ask-no-recommendation": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 1 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ]
+ ],
+ "ask-no-recommendation+ask-with-timeout": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 1 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 2's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ]
+ ],
+ "ask-no-recommendation+ask-zero": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 1 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 2's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ]
+ ],
+ "ask-no-recommendation+both": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "ask-no-recommendation+unknown-tool": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 1 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ]
+ ],
+ "ask-no-recommendation+until-bad": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 1 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 2's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ]
+ ],
+ "ask-no-recommendation+until-bad-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 1 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 2's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ]
+ ],
+ "ask-no-recommendation+until-offset-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 1 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 2: Take with.zone off, or give with.until without its offset.",
+   []
+  ]
+ ],
+ "ask-no-recommendation+until-time": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 1 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ]
+ ],
+ "ask-no-recommendation+until-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 1 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ]
+ ],
+ "ask-no-recommendation+wait": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 1 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ]
+ ],
+ "ask-no-recommendation+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 1 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 2's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ]
+ ],
+ "ask-no-recommendation+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "ask-no-recommendation+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 1 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 2 with.for.",
+   []
+  ]
+ ],
+ "ask-no-recommendation+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 1 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "ask-with-timeout": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 1's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ]
+ ],
+ "ask-with-timeout+ask-zero": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 1's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 2's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ]
+ ],
+ "ask-with-timeout+both": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "ask-with-timeout+unknown-tool": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 1's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ]
+ ],
+ "ask-with-timeout+until-bad": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 1's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 2's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ]
+ ],
+ "ask-with-timeout+until-bad-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 1's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 2's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ]
+ ],
+ "ask-with-timeout+until-offset-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 1's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 2: Take with.zone off, or give with.until without its offset.",
+   []
+  ]
+ ],
+ "ask-with-timeout+until-time": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 1's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ]
+ ],
+ "ask-with-timeout+until-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 1's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ]
+ ],
+ "ask-with-timeout+wait": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 1's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ]
+ ],
+ "ask-with-timeout+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 1's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 2's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ]
+ ],
+ "ask-with-timeout+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "ask-with-timeout+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 1's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 2 with.for.",
+   []
+  ]
+ ],
+ "ask-with-timeout+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s with.timeout isn't a field a question has: it takes headline, synopsis, detail, answer, recommendation, to (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)",
+   "Set step 1's with.timeout to headline, synopsis, detail, answer, recommendation, to.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "ask-zero": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 1's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ]
+ ],
+ "ask-zero+both": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "ask-zero+unknown-tool": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 1's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ]
+ ],
+ "ask-zero+until-bad": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 1's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 2's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ]
+ ],
+ "ask-zero+until-bad-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 1's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 2's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ]
+ ],
+ "ask-zero+until-offset-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 1's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 2: Take with.zone off, or give with.until without its offset.",
+   []
+  ]
+ ],
+ "ask-zero+until-time": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 1's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ]
+ ],
+ "ask-zero+until-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 1's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ]
+ ],
+ "ask-zero+wait": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 1's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ]
+ ],
+ "ask-zero+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 1's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 2's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ]
+ ],
+ "ask-zero+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "ask-zero+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 1's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 2 with.for.",
+   []
+  ]
+ ],
+ "ask-zero+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask)'s timeout isn't longer than zero: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit",
+   "Set step 1's timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit, or take it off for the theatre's limit.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "both": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "both+unknown-tool": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "both+until-bad": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "both+until-bad-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "both+until-offset-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "both+until-time": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "both+until-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "both+wait": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "both+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "both+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "both+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "both+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 names both an actor and a tool: a step names exactly one of actor or tool",
+   "Keep one of them, and make the other its own step.",
+   []
+  ]
+ ],
+ "theatre:limit+ask": [],
+ "theatre:limit+ask-limit": [],
+ "theatre:limit+ask-no-recommendation": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 1 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ]
+ ],
+ "theatre:never+ask": [
+  [
+   [
+    "theatre",
+    "questions",
+    "timeout"
+   ],
+   "it can't be never: only a step's or an actor's timeout is never, and the theatre's is unset for no limit: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero",
+   "Set theatre.questions.timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or unset it for no limit.",
+   []
+  ]
+ ],
+ "theatre:never+ask-limit": [
+  [
+   [
+    "theatre",
+    "questions",
+    "timeout"
+   ],
+   "it can't be never: only a step's or an actor's timeout is never, and the theatre's is unset for no limit: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero",
+   "Set theatre.questions.timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or unset it for no limit.",
+   []
+  ]
+ ],
+ "theatre:never+ask-no-recommendation": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 1 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ],
+  [
+   [
+    "theatre",
+    "questions",
+    "timeout"
+   ],
+   "it can't be never: only a step's or an actor's timeout is never, and the theatre's is unset for no limit: it takes a duration such as 90s, 10m, 1h30m or 2d, longer than zero",
+   "Set theatre.questions.timeout to a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or unset it for no limit.",
+   []
+  ]
+ ],
+ "theatre:plain+ask": [],
+ "theatre:plain+ask-limit": [],
+ "theatre:plain+ask-no-recommendation": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout and the step's onTimeout), but its question has no recommendation to take",
+   "Give step 1 a recommendation in with, set its onTimeout to fail, or its timeout to never.",
+   []
+  ]
+ ],
+ "tools:every": [],
+ "tools:none": [],
+ "tools:not-a-name": [
+  [
+   [
+    "actors",
+    "tester",
+    "tools"
+   ],
+   "an entry isn't a tool's name; tools an agent can be offered are wait, wait-until, ask",
+   "Set actors.tester.tools to a list of tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "tools:twice": [
+  [
+   [
+    "actors",
+    "tester",
+    "tools"
+   ],
+   "ask is listed twice; list each tool once",
+   "Set actors.tester.tools to a list of tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "tools:unknown": [
+  [
+   [
+    "actors",
+    "tester",
+    "tools"
+   ],
+   "no tool named run; tools an agent can be offered are wait, wait-until, ask",
+   "Set actors.tester.tools to a list of tools from wait, wait-until, ask, each once.",
+   []
+  ]
+ ],
+ "tools:wait": [],
+ "unknown-tool": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ]
+ ],
+ "unknown-tool+until-bad": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 2's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ]
+ ],
+ "unknown-tool+until-bad-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 2's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ]
+ ],
+ "unknown-tool+until-offset-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 2: Take with.zone off, or give with.until without its offset.",
+   []
+  ]
+ ],
+ "unknown-tool+until-time": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ]
+ ],
+ "unknown-tool+until-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ]
+ ],
+ "unknown-tool+wait": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ]
+ ],
+ "unknown-tool+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 2's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ]
+ ],
+ "unknown-tool+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "unknown-tool+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 2 with.for.",
+   []
+  ]
+ ],
+ "unknown-tool+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (run): no tool named run; tools are wait, wait-until, ask, wait-for",
+   "Name one of the tools this troupe has: wait, wait-until, ask.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "until-bad": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 1's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ]
+ ],
+ "until-bad+until-bad-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 1's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 2's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ]
+ ],
+ "until-bad+until-offset-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 1's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 2: Take with.zone off, or give with.until without its offset.",
+   []
+  ]
+ ],
+ "until-bad+until-time": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 1's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ]
+ ],
+ "until-bad+until-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 1's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ]
+ ],
+ "until-bad+wait": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 1's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ]
+ ],
+ "until-bad+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 1's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 2's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ]
+ ],
+ "until-bad+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "until-bad+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 1's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 2 with.for.",
+   []
+  ]
+ ],
+ "until-bad+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00",
+   "Set step 1's with.until to a time of day in the form HH:MM or HH:MM:SS, on a 24-hour clock, or a datetime in the form YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or +HH:MM), such as 2026-12-24T09:00+11:00.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "until-bad-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 1's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ]
+ ],
+ "until-bad-zone+until-offset-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 1's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 2: Take with.zone off, or give with.until without its offset.",
+   []
+  ]
+ ],
+ "until-bad-zone+until-time": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 1's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ]
+ ],
+ "until-bad-zone+until-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 1's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ]
+ ],
+ "until-bad-zone+wait": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 1's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ]
+ ],
+ "until-bad-zone+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 1's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 2's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ]
+ ],
+ "until-bad-zone+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "until-bad-zone+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 1's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 2 with.for.",
+   []
+  ]
+ ],
+ "until-bad-zone+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes an IANA zone name, such as Europe/London or UTC",
+   "Set step 1's with.zone to an IANA zone name, such as Europe/London or UTC.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "until-offset-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 1: Take with.zone off, or give with.until without its offset.",
+   []
+  ]
+ ],
+ "until-offset-zone+until-time": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 1: Take with.zone off, or give with.until without its offset.",
+   []
+  ]
+ ],
+ "until-offset-zone+until-zone": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 1: Take with.zone off, or give with.until without its offset.",
+   []
+  ]
+ ],
+ "until-offset-zone+wait": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 1: Take with.zone off, or give with.until without its offset.",
+   []
+  ]
+ ],
+ "until-offset-zone+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 1: Take with.zone off, or give with.until without its offset.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 2's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ]
+ ],
+ "until-offset-zone+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "until-offset-zone+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 1: Take with.zone off, or give with.until without its offset.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 2 with.for.",
+   []
+  ]
+ ],
+ "until-offset-zone+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait-until)'s with.zone can't be given with an until that has an offset: the offset already fixes the instant",
+   "Step 1: Take with.zone off, or give with.until without its offset.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "until-time": [],
+ "until-time+until-zone": [],
+ "until-time+wait": [],
+ "until-time+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 2's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ]
+ ],
+ "until-time+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "until-time+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 2 with.for.",
+   []
+  ]
+ ],
+ "until-time+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "until-zone": [],
+ "until-zone+wait": [],
+ "until-zone+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 2's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ]
+ ],
+ "until-zone+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "until-zone+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 2 with.for.",
+   []
+  ]
+ ],
+ "until-zone+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "wait": [],
+ "wait+wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 2's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ]
+ ],
+ "wait+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "wait+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 2 with.for.",
+   []
+  ]
+ ],
+ "wait+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "wait-bad-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 1's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ]
+ ],
+ "wait-bad-for+wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 2.",
+   []
+  ]
+ ],
+ "wait-bad-for+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 1's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 2 with.for.",
+   []
+  ]
+ ],
+ "wait-bad-for+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait)'s with.for isn't a duration: it takes a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order",
+   "Set step 1's with.for to a duration such as 90s, 10m, 1h30m or 2d: whole numbers of up to 9 digits with d, h, m and s, each at most once and in that order.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "wait-direction": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 1.",
+   []
+  ]
+ ],
+ "wait-direction+wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 1.",
+   []
+  ]
+ ],
+ "wait-direction+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait) is a tool step with direction: a tool step is told nothing: its inputs go in with",
+   "Take direction off step 1.",
+   []
+  ]
+ ],
+ "wait-missing-for": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 1 with.for.",
+   []
+  ]
+ ],
+ "wait-missing-for+wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait)'s with.for is required: How long to wait, such as 90s, 10m, 1h30m or 2d.",
+   "Give step 1 with.for.",
+   []
+  ],
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 2 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 2.",
+   []
+  ]
+ ],
+ "wait-unknown-field": [
+  [
+   [
+    "flows",
+    "f",
+    "steps"
+   ],
+   "step 1 (wait)'s with.until: wait doesn't take until (it takes for)",
+   "Take with.until off step 1.",
+   []
+  ]
+ ]
+}

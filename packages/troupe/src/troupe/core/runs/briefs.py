@@ -16,7 +16,7 @@ import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from troupe.core.client import messages as m
@@ -86,6 +86,8 @@ class ToolBrief:
                 f"Answered {value_text(output['answer'])} by {value_text(output.get('by'))}, as "
                 f"{value_text(output.get('role'))}: {value_text(output.get('reason'))}."
             )
+        if {"pr", "transition", "at"} <= self.output.keys():
+            return _saw(self.output)
         due, resumed = self.output.get("due"), self.output.get("resumed")
         if due is None or resumed is None:
             parts = [f"{key} {value_text(value)}" for key, value in self.output.items()]
@@ -102,6 +104,30 @@ class ToolBrief:
             reason = resume.get("reason")
             text += f", cut short by {who}" + (f": {reason}" if reason else "")
         return text + "."
+
+
+_SAW = {
+    "opened": "opened",
+    "ready": "marked ready",
+    "blocked": "seen blocked",
+    "merged": "merged",
+    "closed": "closed",
+}
+"""What a wait-for saw happen, as its brief says it (wait-for design D6)."""
+
+
+def _saw(output: dict[str, Any]) -> str:
+    """A wait-for's output in a sentence: ``PR #12 merged by ada at 10:31 UTC on 2026-12-05.``,
+    and for blocked, ``PR #12 seen blocked at 10:42 UTC on 2026-12-05: conflict, failing-check.``
+    (wait-for design D6). ``at`` is recorded in UTC, so it reads the same on every machine."""
+    [transition] = output["transition"]["value"]
+    at = _instant(output["at"]).astimezone(UTC)
+    said = f"PR #{value_text(output['pr'])} {_SAW[transition]}"
+    if "by" in output:
+        said += f" by {value_text(output['by'])}"
+    said += f" at {at:%H:%M} UTC on {at:%Y-%m-%d}"
+    reasons = (output.get("reasons") or {}).get("value")
+    return said + (f": {', '.join(reasons)}." if reasons else ".")
 
 
 @dataclass(frozen=True)
@@ -283,6 +309,11 @@ def log_text(log: Sequence[m.LogEntry]) -> str:
             lines.append(f"{data['at']} paused on {call['tool']} {call['callId']}: {data['cue']}")
         elif data.get("kind") == "run-resumed":
             lines.append(f"{data['at']} resumed by {data['by']}, early: {data['early']}")
+        elif data.get("kind") == "run-observed":
+            seen = f"{data['by']} saw PR #{data['subject']['number']} {data['state']['status']}"
+            if "event" in data:
+                seen += f": {data['transition']} at {data['event'].get('at')}"
+            lines.append(f"{data['at']} {seen}")
         elif data.get("kind") == "run-answered":
             lines.append(
                 f"{data['at']} answered {data['answer']} by {data['by']}, as {data['role']}: "

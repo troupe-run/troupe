@@ -1,0 +1,1063 @@
+{
+  "alreadyDue": {
+    "call": {
+      "callId": "c7",
+      "input": {
+        "for": {
+          "type": "duration",
+          "value": 0
+        }
+      },
+      "tool": "wait"
+    },
+    "call_resumed": {
+      "callId": "c7",
+      "tool": "wait"
+    },
+    "cue": {
+      "kind": "time",
+      "until": "2026-12-07T03:32:00+00:00"
+    },
+    "due": true,
+    "result": {
+      "content": "{\"for\":{\"type\":\"duration\",\"value\":0},\"due\":{\"type\":\"datetime\",\"value\":\"2026-12-07T03:32:00+00:00\"},\"resumed\":{\"type\":\"datetime\",\"value\":\"2026-12-07T03:32:00+00:00\"},\"early\":{\"type\":\"yes-no\",\"value\":\"no\"}}",
+      "isError": false
+    },
+    "seq": 5
+  },
+  "definitions": [
+    {
+      "description": "Ask a role a question, then carry on with its answer. The performance waits until someone answers it with troupe answer.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "description": "What an answer is: one of the answer types, such as {\"type\": \"choice\", \"options\": [{\"label\": \"keep\"}, {\"label\": \"drop\"}]}.",
+            "oneOf": [
+              {
+                "description": "Any text that isn't blank.",
+                "properties": {
+                  "type": {
+                    "const": "text"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "title": "Text declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              },
+              {
+                "description": "A bare decimal number, never rounded.",
+                "properties": {
+                  "max": {
+                    "description": "The largest value accepted, at least min, which must fit precision. Absent: no upper bound.",
+                    "type": "number"
+                  },
+                  "min": {
+                    "description": "The smallest value accepted, which must fit precision. Absent: no lower bound.",
+                    "type": "number"
+                  },
+                  "precision": {
+                    "description": "Decimal places a value may have: 0 means a whole number. Absent: any number of places.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": {
+                    "const": "number"
+                  },
+                  "unit": {
+                    "description": "A label for display only, such as files or %. A value with a unit attached is refused. Absent: no unit is shown.",
+                    "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "title": "Number declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              },
+              {
+                "description": "A length of time in the duration form.",
+                "properties": {
+                  "max": {
+                    "description": "The longest duration accepted, at least min. Absent: no upper bound.",
+                    "pattern": "^(?=[0-9])(?:[0-9]{1,9}d)?(?:[0-9]{1,9}h)?(?:[0-9]{1,9}m)?(?:[0-9]{1,9}s)?$",
+                    "title": "Duration",
+                    "type": "string"
+                  },
+                  "min": {
+                    "description": "The shortest duration accepted. Absent: no lower bound.",
+                    "pattern": "^(?=[0-9])(?:[0-9]{1,9}d)?(?:[0-9]{1,9}h)?(?:[0-9]{1,9}m)?(?:[0-9]{1,9}s)?$",
+                    "title": "Duration",
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "duration"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "title": "Duration declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              },
+              {
+                "description": "A calendar date with no zone.",
+                "properties": {
+                  "max": {
+                    "anyOf": [
+                      {
+                        "description": "A calendar date, YYYY-MM-DD, with no zone. It must exist: 2026-02-30 is refused.",
+                        "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$",
+                        "title": "Date",
+                        "type": "string"
+                      },
+                      {
+                        "description": "today, today+Nd or today-Nd, with N up to 9 digits: a date worked out from the recording machine's clock and zone when the value is given or checked, never when the declaration is read.",
+                        "pattern": "^today(?:[+-][0-9]{1,9}d)?$",
+                        "title": "Today-relative bound",
+                        "type": "string"
+                      }
+                    ],
+                    "description": "The latest date accepted: a date, or today-relative. Absent: no upper bound."
+                  },
+                  "min": {
+                    "anyOf": [
+                      {
+                        "description": "A calendar date, YYYY-MM-DD, with no zone. It must exist: 2026-02-30 is refused.",
+                        "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$",
+                        "title": "Date",
+                        "type": "string"
+                      },
+                      {
+                        "description": "today, today+Nd or today-Nd, with N up to 9 digits: a date worked out from the recording machine's clock and zone when the value is given or checked, never when the declaration is read.",
+                        "pattern": "^today(?:[+-][0-9]{1,9}d)?$",
+                        "title": "Today-relative bound",
+                        "type": "string"
+                      }
+                    ],
+                    "description": "The earliest date accepted: a date, or today-relative. Absent: no lower bound."
+                  },
+                  "type": {
+                    "const": "date"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "title": "Date declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              },
+              {
+                "description": "A time of day, recorded with a zone: this declaration's, or the recording machine's.",
+                "properties": {
+                  "max": {
+                    "description": "The latest time of day accepted, at least min: a window can't wrap past midnight. Absent: no upper bound.",
+                    "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$",
+                    "title": "Time of day",
+                    "type": "string"
+                  },
+                  "min": {
+                    "description": "The earliest time of day accepted, compared as a local time. Absent: no lower bound.",
+                    "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$",
+                    "title": "Time of day",
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "time"
+                  },
+                  "zone": {
+                    "description": "The zone a value is in. Absent: the recording machine's zone.",
+                    "maxLength": 255,
+                    "pattern": "^(?![\\s\\S]*\\.\\.)[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*$",
+                    "title": "Zone",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "title": "Time declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              },
+              {
+                "description": "An instant.",
+                "properties": {
+                  "max": {
+                    "anyOf": [
+                      {
+                        "description": "YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or \u00b1HH:MM). Without an offset it takes the recording machine's zone, and a local time that zone skips or repeats is refused.",
+                        "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?$",
+                        "title": "Datetime",
+                        "type": "string"
+                      },
+                      {
+                        "description": "today, today+Nd or today-Nd, with N up to 9 digits: a date worked out from the recording machine's clock and zone when the value is given or checked, never when the declaration is read.",
+                        "pattern": "^today(?:[+-][0-9]{1,9}d)?$",
+                        "title": "Today-relative bound",
+                        "type": "string"
+                      }
+                    ],
+                    "description": "The latest accepted: a datetime (compared as an instant), or today-relative (compared with the value's date in the recording zone, so the whole day is included). Absent: no upper bound."
+                  },
+                  "min": {
+                    "anyOf": [
+                      {
+                        "description": "YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or \u00b1HH:MM). Without an offset it takes the recording machine's zone, and a local time that zone skips or repeats is refused.",
+                        "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?$",
+                        "title": "Datetime",
+                        "type": "string"
+                      },
+                      {
+                        "description": "today, today+Nd or today-Nd, with N up to 9 digits: a date worked out from the recording machine's clock and zone when the value is given or checked, never when the declaration is read.",
+                        "pattern": "^today(?:[+-][0-9]{1,9}d)?$",
+                        "title": "Today-relative bound",
+                        "type": "string"
+                      }
+                    ],
+                    "description": "The earliest accepted: a datetime (compared as an instant), or today-relative (compared with the value's date in the recording zone). Absent: no lower bound."
+                  },
+                  "offset": {
+                    "const": "required",
+                    "description": "required: a value given without an offset is refused, rather than read in the recording machine's zone. Absent: a value may leave its offset out."
+                  },
+                  "type": {
+                    "const": "datetime"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "title": "Datetime declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              },
+              {
+                "description": "An IANA zone name the zone database knows, matched with its case. Takes no other field.",
+                "properties": {
+                  "type": {
+                    "const": "zone"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "title": "Zone declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              },
+              {
+                "description": "yes or no only, with no aliases and no free text.",
+                "properties": {
+                  "consequences": {
+                    "additionalProperties": false,
+                    "description": "What each answer does. Absent: neither answer says.",
+                    "minProperties": 1,
+                    "properties": {
+                      "no": {
+                        "description": "Absent: no says nothing about what it does.",
+                        "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$",
+                        "title": "Consequence",
+                        "type": "string"
+                      },
+                      "yes": {
+                        "description": "Absent: yes says nothing about what it does.",
+                        "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$",
+                        "title": "Consequence",
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": {
+                    "const": "yes-no"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "title": "Yes-no declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              },
+              {
+                "description": "One of two or more options, by label, or several of them, or free text when other is allowed. Labels differ even ignoring case.",
+                "properties": {
+                  "options": {
+                    "items": {
+                      "additionalProperties": false,
+                      "description": "One of a choice's options.",
+                      "properties": {
+                        "consequence": {
+                          "description": "Absent: the option says nothing about what choosing it does.",
+                          "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$",
+                          "title": "Consequence",
+                          "type": "string"
+                        },
+                        "label": {
+                          "description": "An option's label, as it's shown and typed: one line, not empty, with no control character and no surrounding whitespace.",
+                          "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$",
+                          "title": "Label",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "label"
+                      ],
+                      "title": "Option",
+                      "type": "object"
+                    },
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "other": {
+                    "const": "allowed",
+                    "description": "allowed: free text may be given instead of an option. Absent: only the options are accepted."
+                  },
+                  "several": {
+                    "description": "true: one or more options may be chosen. Absent or false: exactly one.",
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "const": "choice"
+                  }
+                },
+                "required": [
+                  "type",
+                  "options"
+                ],
+                "title": "Choice declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              }
+            ],
+            "title": "Type declaration"
+          },
+          "detail": {
+            "description": "Items that support the question: text, or links to a URL, a path in the worktree or a troupe reference (performance or diff).",
+            "items": {
+              "description": "One item of detail, exactly one of text, a URL, a path or a troupe reference.",
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": {
+                      "description": "Text that isn't blank.",
+                      "pattern": "\\S",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ],
+                  "title": "Text",
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "url": {
+                      "description": "An absolute http or https URL, with no whitespace.",
+                      "pattern": "^https?://[^\\s/?#]+[^\\s]*$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "title": "URL",
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "description": "A path in the worktree, relative, with / separators, no empty, . or .. part, and no control character.",
+                      "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])(?!/)(?![\\s\\S]*\\\\)(?:(?!\\.\\.?(?:/|$))[^/]+)(?:/(?!\\.\\.?(?:/|$))[^/]+)*$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "title": "Path",
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ref": {
+                      "description": "What a troupe reference names, of the asking performance: performance (shown as troupe status <performance>) or diff, its work so far (troupe diff <performance>).",
+                      "enum": [
+                        "performance",
+                        "diff"
+                      ],
+                      "title": "Reference kind"
+                    }
+                  },
+                  "required": [
+                    "ref"
+                  ],
+                  "title": "Troupe reference",
+                  "type": "object"
+                }
+              ],
+              "title": "Detail item"
+            },
+            "minItems": 1,
+            "title": "Detail",
+            "type": "array"
+          },
+          "headline": {
+            "description": "Your question in one line, up to 120 characters, such as \"Keep the v1 flag or drop it?\".",
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$",
+            "title": "Headline",
+            "type": "string"
+          },
+          "recommendation": {
+            "additionalProperties": false,
+            "description": "The answer you recommend, as it would be given (an option's label for a choice), and why. It must itself be a valid answer. An agent's question always brings one.",
+            "properties": {
+              "answer": {
+                "description": "A value as a person would give it: a string for every type (an option's label for a choice), a number for a number, a list of labels for a choice with several, or other with free text for a choice that allows it.",
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "items": {
+                      "description": "An option's label, as it's shown and typed: one line, not empty, with no control character and no surrounding whitespace.",
+                      "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$",
+                      "title": "Label",
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "other": {
+                        "description": "Free text, given instead of an option.",
+                        "pattern": "\\S",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "other"
+                    ],
+                    "type": "object"
+                  }
+                ],
+                "title": "An answer as given"
+              },
+              "rationale": {
+                "description": "Why the recommendation: text that isn't blank.",
+                "pattern": "\\S",
+                "title": "Rationale",
+                "type": "string"
+              }
+            },
+            "required": [
+              "answer",
+              "rationale"
+            ],
+            "title": "Recommendation",
+            "type": "object"
+          },
+          "synopsis": {
+            "description": "What the person answering needs to know to decide, in a few sentences. Give a synopsis, detail or both.",
+            "pattern": "\\S",
+            "title": "Synopsis",
+            "type": "string"
+          },
+          "to": {
+            "description": "The role the question is for: director. Absent: your actor's questions.to, else the theatre's, else director.",
+            "enum": [
+              "director"
+            ],
+            "title": "Role"
+          }
+        },
+        "required": [
+          "headline",
+          "answer",
+          "recommendation"
+        ],
+        "type": "object"
+      },
+      "name": "ask"
+    }
+  ],
+  "errors": [
+    [
+      {
+        "answer": {
+          "type": "yes-no"
+        },
+        "headline": "Ship it?"
+      },
+      "ask's call isn't valid, so nothing was asked. Fix it and call ask again:\n- synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline; valid: a synopsis, detail or both\n- recommendation is required: an agent's question brings the answer it recommends, as it would be given, and its rationale"
+    ],
+    [
+      {
+        "answer": {
+          "type": "yes-no"
+        },
+        "headline": "Ship it?",
+        "recommendation": {
+          "answer": "maybe"
+        }
+      },
+      "ask's call isn't valid, so nothing was asked. Fix it and call ask again:\n- synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline; valid: a synopsis, detail or both\n- recommendation isn't valid; valid: an object with answer, a valid answer, and rationale, text that isn't blank"
+    ],
+    [
+      {
+        "answer": {
+          "type": "yes-no"
+        },
+        "recommendation": {
+          "answer": "yes",
+          "rationale": "green"
+        }
+      },
+      "ask's call isn't valid, so nothing was asked. Fix it and call ask again:\n- headline is required; valid: one line of 1 to 120 characters, with no control character and no surrounding whitespace\n- synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline; valid: a synopsis, detail or both"
+    ],
+    [
+      {
+        "answer": {
+          "type": "yes-no"
+        },
+        "headline": "Ship it?",
+        "recommendation": {
+          "answer": "yes",
+          "rationale": "green"
+        },
+        "timeout": "1h"
+      },
+      "ask's call isn't valid, so nothing was asked. Fix it and call ask again:\n- synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline; valid: a synopsis, detail or both\n- ask doesn't take timeout: a question's time limit comes from config, the actor's or the theatre's questions.timeout and questions.onTimeout"
+    ],
+    [
+      {
+        "answer": {
+          "type": "boolean"
+        },
+        "headline": "Ship it?",
+        "recommendation": {
+          "answer": "yes",
+          "rationale": "green"
+        }
+      },
+      "ask's call isn't valid, so nothing was asked. Fix it and call ask again:\n- synopsis is missing, and so is detail: a question needs a synopsis or detail as well as its headline; valid: a synopsis, detail or both\n- answer.type isn't a type; valid: text, number, duration, date, time, datetime, zone, yes-no, choice"
+    ]
+  ],
+  "pausing": [
+    {
+      "description": "Ask a role a question, then carry on with its answer. The performance waits until someone answers it with troupe answer.",
+      "inputs": {
+        "answer": {
+          "description": "What an answer is: one of the answer types, such as {\"type\": \"choice\", \"options\": [{\"label\": \"keep\"}, {\"label\": \"drop\"}]}.",
+          "required": true,
+          "schema": {
+            "description": "What a place takes: one of the nine types, with that type's own fields. A field the type doesn't take, a bound that isn't a value of the type, or min above max is refused, never ignored.",
+            "oneOf": [
+              {
+                "description": "Any text that isn't blank.",
+                "properties": {
+                  "type": {
+                    "const": "text"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "title": "Text declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              },
+              {
+                "description": "A bare decimal number, never rounded.",
+                "properties": {
+                  "max": {
+                    "description": "The largest value accepted, at least min, which must fit precision. Absent: no upper bound.",
+                    "type": "number"
+                  },
+                  "min": {
+                    "description": "The smallest value accepted, which must fit precision. Absent: no lower bound.",
+                    "type": "number"
+                  },
+                  "precision": {
+                    "description": "Decimal places a value may have: 0 means a whole number. Absent: any number of places.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": {
+                    "const": "number"
+                  },
+                  "unit": {
+                    "description": "A label for display only, such as files or %. A value with a unit attached is refused. Absent: no unit is shown.",
+                    "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "title": "Number declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              },
+              {
+                "description": "A length of time in the duration form.",
+                "properties": {
+                  "max": {
+                    "description": "The longest duration accepted, at least min. Absent: no upper bound.",
+                    "pattern": "^(?=[0-9])(?:[0-9]{1,9}d)?(?:[0-9]{1,9}h)?(?:[0-9]{1,9}m)?(?:[0-9]{1,9}s)?$",
+                    "title": "Duration",
+                    "type": "string"
+                  },
+                  "min": {
+                    "description": "The shortest duration accepted. Absent: no lower bound.",
+                    "pattern": "^(?=[0-9])(?:[0-9]{1,9}d)?(?:[0-9]{1,9}h)?(?:[0-9]{1,9}m)?(?:[0-9]{1,9}s)?$",
+                    "title": "Duration",
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "duration"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "title": "Duration declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              },
+              {
+                "description": "A calendar date with no zone.",
+                "properties": {
+                  "max": {
+                    "anyOf": [
+                      {
+                        "description": "A calendar date, YYYY-MM-DD, with no zone. It must exist: 2026-02-30 is refused.",
+                        "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$",
+                        "title": "Date",
+                        "type": "string"
+                      },
+                      {
+                        "description": "today, today+Nd or today-Nd, with N up to 9 digits: a date worked out from the recording machine's clock and zone when the value is given or checked, never when the declaration is read.",
+                        "pattern": "^today(?:[+-][0-9]{1,9}d)?$",
+                        "title": "Today-relative bound",
+                        "type": "string"
+                      }
+                    ],
+                    "description": "The latest date accepted: a date, or today-relative. Absent: no upper bound."
+                  },
+                  "min": {
+                    "anyOf": [
+                      {
+                        "description": "A calendar date, YYYY-MM-DD, with no zone. It must exist: 2026-02-30 is refused.",
+                        "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$",
+                        "title": "Date",
+                        "type": "string"
+                      },
+                      {
+                        "description": "today, today+Nd or today-Nd, with N up to 9 digits: a date worked out from the recording machine's clock and zone when the value is given or checked, never when the declaration is read.",
+                        "pattern": "^today(?:[+-][0-9]{1,9}d)?$",
+                        "title": "Today-relative bound",
+                        "type": "string"
+                      }
+                    ],
+                    "description": "The earliest date accepted: a date, or today-relative. Absent: no lower bound."
+                  },
+                  "type": {
+                    "const": "date"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "title": "Date declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              },
+              {
+                "description": "A time of day, recorded with a zone: this declaration's, or the recording machine's.",
+                "properties": {
+                  "max": {
+                    "description": "The latest time of day accepted, at least min: a window can't wrap past midnight. Absent: no upper bound.",
+                    "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$",
+                    "title": "Time of day",
+                    "type": "string"
+                  },
+                  "min": {
+                    "description": "The earliest time of day accepted, compared as a local time. Absent: no lower bound.",
+                    "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$",
+                    "title": "Time of day",
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "time"
+                  },
+                  "zone": {
+                    "description": "The zone a value is in. Absent: the recording machine's zone.",
+                    "maxLength": 255,
+                    "pattern": "^(?![\\s\\S]*\\.\\.)[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*$",
+                    "title": "Zone",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "title": "Time declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              },
+              {
+                "description": "An instant.",
+                "properties": {
+                  "max": {
+                    "anyOf": [
+                      {
+                        "description": "YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or \u00b1HH:MM). Without an offset it takes the recording machine's zone, and a local time that zone skips or repeats is refused.",
+                        "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?$",
+                        "title": "Datetime",
+                        "type": "string"
+                      },
+                      {
+                        "description": "today, today+Nd or today-Nd, with N up to 9 digits: a date worked out from the recording machine's clock and zone when the value is given or checked, never when the declaration is read.",
+                        "pattern": "^today(?:[+-][0-9]{1,9}d)?$",
+                        "title": "Today-relative bound",
+                        "type": "string"
+                      }
+                    ],
+                    "description": "The latest accepted: a datetime (compared as an instant), or today-relative (compared with the value's date in the recording zone, so the whole day is included). Absent: no upper bound."
+                  },
+                  "min": {
+                    "anyOf": [
+                      {
+                        "description": "YYYY-MM-DDTHH:MM, with optional :SS and an optional offset (Z or \u00b1HH:MM). Without an offset it takes the recording machine's zone, and a local time that zone skips or repeats is refused.",
+                        "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?$",
+                        "title": "Datetime",
+                        "type": "string"
+                      },
+                      {
+                        "description": "today, today+Nd or today-Nd, with N up to 9 digits: a date worked out from the recording machine's clock and zone when the value is given or checked, never when the declaration is read.",
+                        "pattern": "^today(?:[+-][0-9]{1,9}d)?$",
+                        "title": "Today-relative bound",
+                        "type": "string"
+                      }
+                    ],
+                    "description": "The earliest accepted: a datetime (compared as an instant), or today-relative (compared with the value's date in the recording zone). Absent: no lower bound."
+                  },
+                  "offset": {
+                    "const": "required",
+                    "description": "required: a value given without an offset is refused, rather than read in the recording machine's zone. Absent: a value may leave its offset out."
+                  },
+                  "type": {
+                    "const": "datetime"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "title": "Datetime declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              },
+              {
+                "description": "An IANA zone name the zone database knows, matched with its case. Takes no other field.",
+                "properties": {
+                  "type": {
+                    "const": "zone"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "title": "Zone declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              },
+              {
+                "description": "yes or no only, with no aliases and no free text.",
+                "properties": {
+                  "consequences": {
+                    "additionalProperties": false,
+                    "description": "What each answer does. Absent: neither answer says.",
+                    "minProperties": 1,
+                    "properties": {
+                      "no": {
+                        "description": "Absent: no says nothing about what it does.",
+                        "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$",
+                        "title": "Consequence",
+                        "type": "string"
+                      },
+                      "yes": {
+                        "description": "Absent: yes says nothing about what it does.",
+                        "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$",
+                        "title": "Consequence",
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": {
+                    "const": "yes-no"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "title": "Yes-no declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              },
+              {
+                "description": "One of two or more options, by label, or several of them, or free text when other is allowed. Labels differ even ignoring case.",
+                "properties": {
+                  "options": {
+                    "items": {
+                      "additionalProperties": false,
+                      "description": "One of a choice's options.",
+                      "properties": {
+                        "consequence": {
+                          "description": "Absent: the option says nothing about what choosing it does.",
+                          "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$",
+                          "title": "Consequence",
+                          "type": "string"
+                        },
+                        "label": {
+                          "description": "An option's label, as it's shown and typed: one line, not empty, with no control character and no surrounding whitespace.",
+                          "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$",
+                          "title": "Label",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "label"
+                      ],
+                      "title": "Option",
+                      "type": "object"
+                    },
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "other": {
+                    "const": "allowed",
+                    "description": "allowed: free text may be given instead of an option. Absent: only the options are accepted."
+                  },
+                  "several": {
+                    "description": "true: one or more options may be chosen. Absent or false: exactly one.",
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "const": "choice"
+                  }
+                },
+                "required": [
+                  "type",
+                  "options"
+                ],
+                "title": "Choice declaration",
+                "type": "object",
+                "unevaluatedProperties": false
+              }
+            ],
+            "title": "Type declaration"
+          },
+          "shape": "https://troupe.run/protocol/value.schema.json#/$defs/declaration"
+        },
+        "detail": {
+          "description": "Items that support the question: text, or links to a URL, a path in the worktree or a troupe reference (performance or diff).",
+          "required": false,
+          "schema": {
+            "description": "Items that support the question, in order: text, or links to a URL, a path in the worktree or a troupe reference.",
+            "items": {
+              "description": "One item of detail, exactly one of text, a URL, a path or a troupe reference.",
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": {
+                      "description": "Text that isn't blank.",
+                      "pattern": "\\S",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ],
+                  "title": "Text",
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "url": {
+                      "description": "An absolute http or https URL, with no whitespace.",
+                      "pattern": "^https?://[^\\s/?#]+[^\\s]*$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "title": "URL",
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "description": "A path in the worktree, relative, with / separators, no empty, . or .. part, and no control character.",
+                      "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])(?!/)(?![\\s\\S]*\\\\)(?:(?!\\.\\.?(?:/|$))[^/]+)(?:/(?!\\.\\.?(?:/|$))[^/]+)*$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "title": "Path",
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ref": {
+                      "description": "What a troupe reference names, of the asking performance: performance (shown as troupe status <performance>) or diff, its work so far (troupe diff <performance>).",
+                      "enum": [
+                        "performance",
+                        "diff"
+                      ],
+                      "title": "Reference kind"
+                    }
+                  },
+                  "required": [
+                    "ref"
+                  ],
+                  "title": "Troupe reference",
+                  "type": "object"
+                }
+              ],
+              "title": "Detail item"
+            },
+            "minItems": 1,
+            "title": "Detail",
+            "type": "array"
+          },
+          "shape": "https://troupe.run/protocol/question.schema.json#/$defs/detail"
+        },
+        "headline": {
+          "description": "Your question in one line, up to 120 characters, such as \"Keep the v1 flag or drop it?\".",
+          "required": true,
+          "schema": {
+            "description": "The question in one line, up to 120 characters, with no control character and no surrounding whitespace, such as \"Keep the v1 flag or drop it?\".",
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$",
+            "title": "Headline",
+            "type": "string"
+          },
+          "shape": "https://troupe.run/protocol/question.schema.json#/$defs/headline"
+        },
+        "recommendation": {
+          "description": "The answer you recommend, as it would be given (an option's label for a choice), and why. It must itself be a valid answer. An agent's question always brings one.",
+          "required": true,
+          "schema": {
+            "additionalProperties": false,
+            "description": "The answer recommended, as it would be given, and why. It must itself be a valid answer.",
+            "properties": {
+              "answer": {
+                "description": "A value as a person would give it: a string for every type (an option's label for a choice), a number for a number, a list of labels for a choice with several, or other with free text for a choice that allows it.",
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "items": {
+                      "description": "An option's label, as it's shown and typed: one line, not empty, with no control character and no surrounding whitespace.",
+                      "pattern": "^(?![\\s\\S]*[\\x00-\\x1f\\x7f])\\S(?:[\\s\\S]*\\S)?$",
+                      "title": "Label",
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "other": {
+                        "description": "Free text, given instead of an option.",
+                        "pattern": "\\S",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "other"
+                    ],
+                    "type": "object"
+                  }
+                ],
+                "title": "An answer as given"
+              },
+              "rationale": {
+                "description": "Why the recommendation: text that isn't blank.",
+                "pattern": "\\S",
+                "title": "Rationale",
+                "type": "string"
+              }
+            },
+            "required": [
+              "answer",
+              "rationale"
+            ],
+            "title": "Recommendation",
+            "type": "object"
+          },
+          "shape": "https://troupe.run/protocol/question.schema.json#/$defs/recommendation"
+        },
+        "synopsis": {
+          "description": "What the person answering needs to know to decide, in a few sentences. Give a synopsis, detail or both.",
+          "required": false,
+          "schema": {
+            "description": "What the person answering needs to know, in a few sentences: text that isn't blank.",
+            "pattern": "\\S",
+            "title": "Synopsis",
+            "type": "string"
+          },
+          "shape": "https://troupe.run/protocol/question.schema.json#/$defs/synopsis"
+        },
+        "to": {
+          "description": "The role the question is for: director. Absent: your actor's questions.to, else the theatre's, else director.",
+          "required": false,
+          "schema": {
+            "description": "The role a question is for. In this troupe only director can be asked: held by whoever runs troupe until roles config says who holds it.",
+            "enum": [
+              "director"
+            ],
+            "title": "Role"
+          },
+          "shape": "https://troupe.run/protocol/question.schema.json#/$defs/role"
+        }
+      },
+      "name": "ask"
+    }
+  ]
+}

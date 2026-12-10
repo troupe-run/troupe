@@ -48,6 +48,9 @@
           "$ref": "#/$defs/askStep"
         },
         {
+          "$ref": "#/$defs/waitForStep"
+        },
+        {
           "$ref": "#/$defs/toolStep"
         }
       ]
@@ -92,7 +95,7 @@
     },
     "toolStep": {
       "title": "Tool step",
-      "description": "A step troupe runs itself, other than ask, with no runner or worktree: it changes no files, reaches no gate, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.",
+      "description": "A step troupe runs itself, other than ask and wait-for, with no runner or worktree: it changes no files, reaches no gate, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -107,9 +110,9 @@
         },
         "tool": {
           "title": "Tool",
-          "description": "The tool this step runs: one of wait, wait-until and wait-for (ask has its own step), of which this troupe has wait and wait-until.",
+          "description": "The tool this step runs: wait or wait-until (ask and wait-for have their own steps).",
           "type": "string",
-          "pattern": "^(?!ask$)[a-z][a-z0-9-]{0,63}$"
+          "pattern": "^(?!(ask|wait-for)$)[a-z][a-z0-9-]{0,63}$"
         },
         "with": {
           "title": "With",
@@ -222,6 +225,53 @@
           "title": "With",
           "description": "The question: its headline and answer type, a synopsis, detail or both, and optionally a recommendation and the role it's for. Checked whole when the flow is set. Absent: refused, as a question needs at least its headline and answer.",
           "$ref": "../question.schema.json#/$defs/asked"
+        }
+      }
+    },
+    "waitForStep": {
+      "title": "Wait-for step",
+      "description": "A step that waits for a pull request to reach a transition outside troupe, checked when the step starts and once on each troupe resume, whose output the next step is told. It changes no files, reaches no gate, and passes the work before it on unchanged. Its declaration (protocol/schemas/tool/) says what it takes in with.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool"
+      ],
+      "properties": {
+        "id": {
+          "title": "Id",
+          "description": "This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "tool": {
+          "title": "Tool",
+          "description": "wait-for.",
+          "const": "wait-for"
+        },
+        "timeout": {
+          "title": "Timeout",
+          "description": "How long the step waits for the transition before troupe resume fails it: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit. Absent: no limit.",
+          "type": "string",
+          "minLength": 1
+        },
+        "onTimeout": {
+          "title": "On timeout",
+          "description": "What troupe resume does once the step's deadline has passed without the transition: fail, the step fails, and the performance with it. A wait-for has no recommendation to take. Absent: fail.",
+          "type": "string",
+          "enum": [
+            "fail"
+          ]
+        },
+        "with": {
+          "title": "With",
+          "description": "The tool's inputs, by name, each as written (a string such as 10m, or a number) or a reference that takes a whole value: {input: <name>} for one of the flow's inputs, or {step: <id>, output: <name>} for an earlier tool step's output. Checked against the tool's declaration when the flow is set. Absent: the tool is given no inputs.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/withValue"
+          }
         }
       }
     }

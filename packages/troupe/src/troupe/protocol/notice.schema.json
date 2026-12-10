@@ -1208,6 +1208,121 @@
           }
         }
       }
+    },
+    {
+      "required": [
+        "details"
+      ],
+      "properties": {
+        "code": {
+          "const": "wait-for.no-such-pr"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source",
+            "pr",
+            "error"
+          ],
+          "properties": {
+            "source": {
+              "description": "The source asked, such as github.",
+              "type": "string",
+              "minLength": 1
+            },
+            "pr": {
+              "description": "The pull request's number.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "repo": {
+              "description": "The repository as the step or the agent gave it. Absent: the theatre's origin remote.",
+              "type": "string",
+              "minLength": 1
+            },
+            "error": {
+              "description": "troupe's error code for the failed check, such as source.refused or source.unavailable.",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$"
+            },
+            "sourceError": {
+              "description": "The source's own error code, when it refused the check, such as source.subject-not-found. It never holds the credential.",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$"
+            }
+          }
+        }
+      }
+    },
+    {
+      "required": [
+        "details"
+      ],
+      "properties": {
+        "code": {
+          "const": "wait-for.not-checked"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source",
+            "pr",
+            "error"
+          ],
+          "properties": {
+            "source": {
+              "description": "The source asked, such as github.",
+              "type": "string",
+              "minLength": 1
+            },
+            "pr": {
+              "description": "The pull request's number.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "repo": {
+              "description": "The repository as the step or the agent gave it. Absent: the theatre's origin remote.",
+              "type": "string",
+              "minLength": 1
+            },
+            "error": {
+              "description": "troupe's error code for the failed check, such as source.refused or source.unavailable.",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$"
+            },
+            "sourceError": {
+              "description": "The source's own error code, when it refused the check, such as source.subject-not-found. It never holds the credential.",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$"
+            }
+          }
+        }
+      }
+    },
+    {
+      "required": [
+        "details"
+      ],
+      "properties": {
+        "code": {
+          "const": "wait-for.timed-out"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "until"
+          ],
+          "properties": {
+            "until": {
+              "description": "The wait-for's deadline, which passed before troupe saw its transition.",
+              "$ref": "value.schema.json#/$defs/valueDatetime/properties/value"
+            }
+          }
+        }
+      }
     }
   ],
   "$defs": {

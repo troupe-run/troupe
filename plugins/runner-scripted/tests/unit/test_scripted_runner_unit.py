@@ -253,3 +253,37 @@ def test_a_resumed_of_strings_and_numbers_is_accepted() -> None:
     resumed = {"early": "no", "for": 60}
     wait = {"name": "wait", "input": {"for": "1m"}, "callId": "c7", "resumed": resumed}
     parse_options({"script": {"steps": [{"tool": wait}]}}, Path("."))
+
+
+# A tool step's resumedError: text the error the call is carried on with must hold (wait-for
+# design D11).
+
+WAIT_FOR = {"name": "wait-for", "input": {"source": "github", "pr": 99, "transition": "merged"}}
+
+
+def test_a_resumed_error_of_text_is_accepted() -> None:
+    step = WAIT_FOR | {"resumedError": "no pull request #99"}
+    parse_options({"script": {"steps": [{"tool": step}]}}, Path("."))
+
+
+@pytest.mark.parametrize(
+    ("step", "where", "problem"),
+    [
+        ({"resumedError": ""}, "script.steps[0].tool.resumedError", "must not be empty"),
+        ({"resumedError": 99}, "script.steps[0].tool.resumedError", ""),
+        (
+            {"resumedError": "no pull request", "resumed": {"by": "ada"}},
+            "script.steps[0].tool",
+            "keep one of resumed and resumedError",
+        ),
+    ],
+    ids=["empty", "not text", "with resumed"],
+)
+def test_a_resumed_error_that_isn_t_text_alone_is_refused_naming_where(
+    step: dict[str, object], where: str, problem: str
+) -> None:
+    with pytest.raises(ScriptError) as refused:
+        parse_options({"script": {"steps": [{"tool": WAIT_FOR | step}]}}, Path("."))
+    assert refused.value.code == "scripted.invalid-script"
+    assert refused.value.where == where
+    assert problem in refused.value.problem

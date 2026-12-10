@@ -90,6 +90,8 @@ def for_the_schema(flow: Mapping[str, Any]) -> dict[str, Any]:
             return step
         if step.get("tool") == "ask":
             return {k: v for k, v in step.items() if k != "with"}
+        if step.get("tool") == "wait-for" and step.get("onTimeout") == "recommendation":
+            return {k: v for k, v in step.items() if k != "onTimeout"}
         if "actor" in step and "tool" not in step and isinstance(step.get(TOOLS), list):
             return {k: v for k, v in step.items() if k != TOOLS}
         return step
@@ -106,25 +108,37 @@ can't set it, and the refusal says where it goes (question-timeouts design D1)."
 
 
 def limit_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any]) -> list[Problem]:
-    """An ask step's ``timeout`` that isn't a duration longer than zero or ``never`` (spec:
-    questions, "A question's time limit is set only in config"). ``onTimeout``'s enum is the
-    schema's. Named by the step and what's valid, never repeated."""
+    """An ask or wait-for step's ``timeout`` that isn't a duration longer than zero or ``never``
+    (spec: questions, "A question's time limit is set only in config"), and a wait-for's
+    ``onTimeout: recommendation``, which it has none to take (wait-for design D9). ``onTimeout``'s
+    enum is otherwise the schema's. Named by the step and what's valid, never repeated."""
     from troupe.core.questions import limits
 
+    tool = step.get("tool")
+    found: list[Problem] = []
+    if tool == "wait-for" and step.get("onTimeout") == "recommendation":
+        found.append(
+            Problem(
+                at,
+                f"step {index} (wait-for)'s onTimeout is recommendation: a wait-for has no "
+                "recommendation to take; onTimeout takes only fail",
+                f"Set step {index}'s onTimeout to fail, or take it off.",
+            )
+        )
     if "timeout" not in step:
-        return []
+        return found
     try:
         limits.seconds(step["timeout"], never=True)
     except limits.Malformed as malformed:
-        return [
+        otherwise = "the theatre's limit" if tool == "ask" else "no limit"
+        found.append(
             Problem(
                 at,
-                f"step {index} (ask)'s timeout {malformed.problem}: it takes {malformed.valid}",
-                f"Set step {index}'s timeout to {malformed.valid}, or take it off for the "
-                "theatre's limit.",
+                f"step {index} ({tool})'s timeout {malformed.problem}: it takes {malformed.valid}",
+                f"Set step {index}'s timeout to {malformed.valid}, or take it off for {otherwise}.",
             )
-        ]
-    return []
+        )
+    return found
 
 
 def _named(tool: object) -> str:
@@ -218,9 +232,11 @@ def tool_step_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any])
                     f"Set step {index}'s with.{key} to {refusal.valid}.",
                 )
             )
+    # A wait-for's time limit is beside tool:, as an ask's is (wait-for design D9).
+    limited = limit_problems(at, index, step) if name == "wait-for" else []
     if found:
-        return found
-    return [
+        return limited + found
+    return limited + [
         Problem(at, f"{where}'s with.{rule.field} {rule.problem}", f"Step {index}: {rule.fix}")
         for rule in running.problems(name, given)
     ]

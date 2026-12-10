@@ -14,6 +14,7 @@ from troupe.core.client.messages import (
     TIME,
     EndOutcome,
     GateRole,
+    LastCheckData,
     NoticeData,
     PerformanceOutcome,
     PerformanceState,
@@ -141,6 +142,23 @@ class PerformanceQuestion(Tagged):
 
 
 @dataclass(frozen=True)
+class PerformanceEvent(Tagged):
+    """What a performance paused on a wait-for waits for: a pull request's transition, as its
+    source last saw it, with the actor that called it mid-step (wait-for design D10). It's read
+    from the record: status never asks the source."""
+
+    TYPE: ClassVar[str | None] = "event"
+    step: int = json_field("step", minimum=1)
+    tool: str = json_field("tool", pattern=ACTOR_NAME)
+    source: str = json_field("source", pattern=ACTOR_NAME)
+    subject: dict[str, object] = json_field("subject")
+    transition: str = json_field("transition", min_length=1)
+    last: LastCheckData | None = json_field("last", default=None)
+    limit: dict[str, object] | None = json_field("limit", default=None)
+    actor: str | None = json_field("actor", pattern=ACTOR_NAME, default=None)
+
+
+@dataclass(frozen=True)
 class BranchLine(Message):
     """One branch of a split performance, as that branch alone reads it (#553 review r8)."""
 
@@ -172,7 +190,9 @@ class PerformanceSummary(Message):
     """The runs a split performance's branches left open; None unless its state is split."""
     lines: list[BranchLine] | None = json_field("lines", default=None)
     """Each branch of a split performance, as it alone reads; None unless its state is split."""
-    cue: PerformanceCue | PerformanceQuestion | None = json_field("cue", default=None)
+    cue: PerformanceCue | PerformanceQuestion | PerformanceEvent | None = json_field(
+        "cue", default=None
+    )
     """What it waits for when paused on a tool's cue; None otherwise."""
 
     def _check(self, where: str) -> None:

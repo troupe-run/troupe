@@ -60,23 +60,31 @@ def test_a_tester_that_can_wait_has_its_tools_recorded_and_written(repo: Repo) -
     assert "tools:" in _file(repo, "actors", "tester").read_text(encoding="utf-8")
 
 
+def test_a_writer_that_can_wait_for_its_pull_request(repo: Repo) -> None:
+    code, _, err = cli("config", "set", 'actors.writer.tools=["wait-for"]')
+    assert code == 0, err
+    assert _get("actors.writer.tools") == ["wait-for"]
+
+
 def test_both_tools_that_can_be_called_mid_step_can_be_listed(repo: Repo) -> None:
     code, _, err = cli("config", "set", 'actors.tester.tools=["wait-until", "wait"]')
     assert code == 0, err
     assert _get("actors.tester.tools") == ["wait-until", "wait"]
 
 
-# Requirement: An actor's tools list is checked when it's set
+# Requirement: An actor's tools list is checked against the tools an agent can call
 
 
 @pytest.mark.parametrize(
     ("value", "said"),
     [
-        ('["run"]', "no tool named run; tools an agent can be offered are wait, wait-until"),
-        ('["wait-for"]', "wait-for can't be called mid-step yet; wait, wait-until, ask can"),
+        (
+            '["run"]',
+            "no tool named run; tools an agent can be offered are wait, wait-until, ask, wait-for",
+        ),
         ('["wait", "wait"]', "wait is listed twice"),
     ],
-    ids=["a tool troupe doesn't have", "not callable mid-step yet", "listed twice"],
+    ids=["a tool troupe doesn't have", "listed twice"],
 )
 def test_a_tools_list_that_breaks_a_rule_is_refused_naming_the_path(
     repo: Repo, value: str, said: str
@@ -98,8 +106,8 @@ def test_an_entry_that_isnt_a_tools_name_is_refused_without_repeating_it(
     assert code == 1
     assert "actors.tester.tools" in err
     assert (
-        "an entry isn't a tool's name; tools an agent can be offered are wait, wait-until, ask"
-        in err
+        "an entry isn't a tool's name; tools an agent can be offered are wait, wait-until, ask, "
+        "wait-for" in err
     )
     assert "sk-123" not in err
     assert _get("actors.tester.tools") is None
@@ -132,18 +140,18 @@ def test_a_step_that_takes_the_actors_tools_away_is_set(repo: Repo) -> None:
 
 
 def test_an_actor_steps_tools_are_checked_as_an_actors_are(repo: Repo) -> None:
-    steps = [{"actor": "writer", "tools": ["wait", "wait-for", "wait"]}]
+    steps = [{"actor": "writer", "tools": ["wait", "run", "wait"]}]
     code, _, err = cli("config", "set", f"flows.review.steps={json.dumps(steps)}")
     assert code == 1
     assert "flows.review.steps" in err
     assert (
-        "step 1 (writer)'s tools: wait-for can't be called mid-step yet; wait, wait-until, ask can"
-        in err
+        "step 1 (writer)'s tools: no tool named run; tools an agent can be offered are wait, "
+        "wait-until, ask, wait-for" in err
     )
     assert (
         "(1 more)" in err
     )  # wait listed twice: config names the first problem and counts the rest
-    assert "Give step 1's tools only tools from wait, wait-until, ask, each once." in err
+    assert "Give step 1's tools only tools from wait, wait-until, ask, wait-for, each once." in err
     assert _get("flows.review") is None
 
 

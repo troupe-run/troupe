@@ -36,6 +36,7 @@ from troupe.core.runs.plan import (
     _What,
 )
 from troupe.core.runtimes import RunRuntime
+from troupe.core.sources.observe import Observation
 from troupe.core.workspaces import (
     Worktree,
 )
@@ -376,7 +377,16 @@ class _Recorder:
 
     # A mid-step pause
 
-    def _pause(self, cue: dict[str, Any], mid_step: dict[str, Any], *, due: bool) -> None:
+    def _pause(
+        self,
+        cue: dict[str, Any],
+        mid_step: dict[str, Any],
+        *,
+        due: bool,
+        observed: Observation | None = None,
+        notice: Notice | None = None,
+        failed: bool = False,
+    ) -> None:
         if self.stale:
             loaded = load_run(self.store, self.run_id)
             if not isinstance(loaded, Run):
@@ -384,20 +394,61 @@ class _Recorder:
             self.run = loaded
             self.stale = False
         run = self._run()
+        if observed is not None and not observed.reached:
+            # What troupe saw before the run waits on it, by the source (wait-for design D5).
+            self._observe(run, observed)
         run.pause(cue, mid_step)
         self.agent.record(run.collect_events())
-        if due:
+        if observed is not None and observed.reached:
+            # Seen already: the pause, what the source saw, and troupe carrying it on (D5).
+            self._observe(run, observed)
+        if notice is not None:
+            data = self.mask.data(notice.to_data())
+            if not isinstance(data, dict):
+                raise TypeError("a masked notice is still a JSON object")
+            self.send(m.NoticeUpdate(notice=m.NoticeData.from_data(data)))
+            run.notice(data)
+        if notice is not None and failed:
+            # The pull request isn't there: troupe says why, and carries the agent on with the
+            # error as the call's result (wait-for design D7).
+            run.resume(early=False)
+            gate.troupe_command(self.store, self.person, notice.problem).record(
+                run.collect_events()
+            )
+        elif notice is not None:
+            # The source couldn't answer: the run waits unchecked, and says why (D7).
+            self.person.record(run.collect_events())
+        elif due:
             # Due at once: troupe carries it on, so the log shows the call paused and why it went
             # on (runner-resume design D8).
             run.resume(early=False)
             gate.troupe_command(self.store, self.person).record(run.collect_events())
 
-    async def pause(self, cue: dict[str, Any], mid_step: dict[str, Any], *, due: bool) -> None:
+    def _observe(self, run: Run, observed: Observation) -> None:
+        run.observe(observed.to_data())
+        gate.source_command(self.store, self.person, observed.source).record(run.collect_events())
+
+    async def pause(
+        self,
+        cue: dict[str, Any],
+        mid_step: dict[str, Any],
+        *,
+        due: bool,
+        observed: Observation | None = None,
+        notice: Notice | None = None,
+        failed: bool = False,
+    ) -> None:
         """Record the run's pause on its agent's pausing call, by the agent, once every run event
         and notice raised before it is recorded, so it comes after the call's ``tool_call``.
-        With ``due``, troupe's resume follows, and recording carries on for the next part."""
+        With ``due``, troupe's resume follows, and recording carries on for the next part. A
+        wait-for's observation is recorded by its source, before the pause when the run waits
+        and after it when troupe carries it on. A wait-for's ``notice`` is sent and recorded
+        after the pause: with ``failed``, a pull request that isn't there, troupe's resume follows
+        it (wait-for design D5, D7)."""
         await self._drain()
-        await asyncio.to_thread(self._pause, cue, mid_step, due=due)
+        await asyncio.to_thread(
+            self._pause, cue, mid_step, due=due, observed=observed, notice=notice, failed=failed
+        )
         if due:
             self.writer = asyncio.create_task(self._write())
 

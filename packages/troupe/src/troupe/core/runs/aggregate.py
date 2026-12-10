@@ -41,6 +41,11 @@ A run is its own stream, keyed by its run id (a UUID minted by perform). Its eve
   pause, before the end, and never beside a resume (questions design D6). An agent's question
   timed out with a limit that fails the step ends its run ``failed``, only after the timed-out
   notice (mid-step-ask design D9).
+- ``Run.Observed``: what a source answered about the pull request transition a wait-for waits on,
+  by the source's system actor: as the step starts or the agent calls it (before its pause, or its
+  end when it has already happened), and on each resume, any number of times. A run paused on an
+  event is resumed only after a ``reached`` observation since its pause, never early; past its
+  deadline, a ``wait-for.timed-out`` notice comes before its failed end (wait-for design D4, D5).
 
 A tool's run (pause-and-resume design D4) starts naming ``tool`` (``{name, inputs}``) instead of an
 actor, runner, stage, effect check, direction and workspace, and ends with its ``output``,
@@ -73,7 +78,7 @@ from eventsourcing.domain import Aggregate, event
 
 from troupe.core import gates
 from troupe.core.errors import TroupeError
-from troupe.core.notices import QUESTION_TIMED_OUT
+from troupe.core.notices import QUESTION_TIMED_OUT, WAIT_FOR_NO_SUCH_PR, WAIT_FOR_TIMED_OUT
 
 
 def _out_of_sequence(run_id: str, problem: str, **details: object) -> TroupeError:
@@ -116,7 +121,14 @@ class Run(Aggregate):
         """A tool's run: ``{name, inputs}``; None for an actor's run (pause-and-resume D4)."""
         self.paused = False
         self.waiting_for: str | None = None
-        """The kind of cue a pause waits for: ``time`` or ``answer``; None before a pause."""
+        """The kind of cue a pause waits for: ``time``, ``answer`` or ``event``; None before a
+        pause."""
+        self.seen = False
+        """Its latest pause, on an event, has a ``reached`` observation since it (wait-for design
+        D4)."""
+        self.unseeable = False
+        """Its latest pause, an agent's on an event, has a ``wait-for.no-such-pr`` notice since it:
+        troupe carries the agent on with the error as the call's result (wait-for design D7)."""
         self.resumed = False
         self.answered = False
         self.timed_out = False
@@ -205,6 +217,39 @@ class Run(Aggregate):
     def _noticed(self, notice: dict[str, Any]) -> None:
         if notice.get("code") == QUESTION_TIMED_OUT and self.waiting_for == "answer":
             self.timed_out = True
+        if notice.get("code") == WAIT_FOR_TIMED_OUT and self.waiting_for == "event":
+            self.timed_out = True
+        if notice.get("code") == WAIT_FOR_NO_SUCH_PR and self.waiting_for == "event":
+            self.unseeable = self.tool is None and self.paused and not self.resumed
+
+    def observe(self, observation: dict[str, Any]) -> None:
+        """Record what a source answered about the transition a wait-for waits on (Run.Observed's
+        payload, wait-for design D4, D5): as the step starts or the agent calls it, before its pause
+        or its end, and while it waits on an event, any number of times. Refused once it has ended,
+        while it waits on a time or an answer, and for a tool's run carried on."""
+        if self.ended:
+            raise _out_of_sequence(self.run_id, "an observation came after the run ended.")
+        waiting = self.paused and not self.carried_on
+        if waiting and self.waiting_for != "event":
+            raise _out_of_sequence(
+                self.run_id, "an observation came while it waits on a time or an answer."
+            )
+        if self.tool is not None and self.paused and self.carried_on:
+            raise _out_of_sequence(self.run_id, "an observation came after a tool's run resumed.")
+        self._observed(**observation)
+
+    @event("Observed")
+    def _observed(
+        self,
+        source: str,
+        subject: dict[str, Any],
+        transition: str,
+        outcome: str,
+        state: dict[str, Any],
+        event: dict[str, Any] | None = None,
+    ) -> None:
+        if self.paused and not self.carried_on and outcome == "reached":
+            self.seen = True
 
     def end(
         self,
@@ -295,14 +340,20 @@ class Run(Aggregate):
         # Each of an agent's pauses is answered, or times out, on its own (mid-step-ask D7).
         self.answered = False
         self.timed_out = False
+        self.seen = False
+        self.unseeable = False
         self.waiting_for = str(cue.get("kind"))
 
     def resume(self, *, early: bool) -> None:
         """Record that a paused run was carried on, ``early`` when cut short before its cue was
-        due. Once, only after a pause on a time and before the end."""
-        if self.waiting_for != "time" or self.resumed or self.ended:
+        due. Once, only after a pause on a time, or on an event troupe has since seen happen, or
+        an agent's whose pull request troupe found isn't there (never early: wait-for design D4,
+        D7), and before the end."""
+        on_event = self.waiting_for == "event" and (self.seen or self.unseeable) and not early
+        if (self.waiting_for != "time" and not on_event) or self.resumed or self.ended:
             raise _out_of_sequence(
-                self.run_id, "a resume came with no pause on a time, twice or late."
+                self.run_id,
+                "a resume came with no pause on a time or a seen event, twice or late.",
             )
         self._resumed(early=early)
 
@@ -470,6 +521,7 @@ CHANGES_APPROVED = "troupe.core.runs.aggregate:Run.ChangesApproved"
 PAUSED = "troupe.core.runs.aggregate:Run.Paused"
 RESUMED = "troupe.core.runs.aggregate:Run.Resumed"
 ANSWERED = "troupe.core.runs.aggregate:Run.Answered"
+OBSERVED = "troupe.core.runs.aggregate:Run.Observed"
 TOPICS = (
     STARTED,
     WORKTREE_MADE,
@@ -485,5 +537,6 @@ TOPICS = (
     PAUSED,
     RESUMED,
     ANSWERED,
+    OBSERVED,
 )
 """Every topic a run records."""

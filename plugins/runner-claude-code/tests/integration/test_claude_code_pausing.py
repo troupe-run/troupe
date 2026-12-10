@@ -274,6 +274,83 @@ def test_a_malformed_ask_is_an_error_result_the_agent_can_fix_and_the_run_goes_o
     assert not kept.exists()
 
 
+WAIT_FOR = json.loads(
+    (
+        Path(__file__).resolve().parents[4]
+        / "packages/troupe-plugin-sdk/tests/wait_for_pausing.json"
+    ).read_text(encoding="utf-8")
+)
+"""wait-for as troupe's run start offers it (troupe's own tests keep this file current)."""
+PR_12 = {"source": "github", "pr": 12, "transition": "merged"}
+SEEN = {"content": '{"by":"ada","transition":"merged"}', "isError": False}
+MISSING = {"content": "wait-for can't wait for PR #99: it isn't there.", "isError": True}
+
+
+def test_a_wait_for_pauses_the_run_as_any_pausing_call_does(
+    tmp_path: Path, workspace: Path, record: Path, sessions: list[Session]
+) -> None:
+    # wait-for: it reaches Claude Code through the same hook as wait and ask (wait-for D11).
+    called = json.dumps(["wait-for", PR_12])
+    _, events, kept = _run(
+        tmp_path, workspace, record, sessions, "one", tools=(WAIT_FOR,), defer=called
+    )
+    result = _result(events)
+    assert result["status"] == "paused"
+    assert result["pause"] == {"callId": "toolu_wait", "tool": "wait-for", "input": PR_12}
+    data = conversation.read(kept, "claude-code")
+    assert isinstance(data, dict)
+    assert data["pause"] == result["pause"]
+
+
+@pytest.mark.parametrize("given", [SEEN, MISSING], ids=["what troupe saw", "an error"])
+def test_a_wait_for_carries_the_run_on_with_its_result(
+    tmp_path: Path,
+    workspace: Path,
+    record: Path,
+    sessions: list[Session],
+    given: dict[str, Any],
+) -> None:
+    called = json.dumps(["wait-for", PR_12])
+    _, first, kept = _run(
+        tmp_path, workspace, record, sessions, "one", tools=(WAIT_FOR,), defer=called
+    )
+    resume = _resume(kept, first[-1]["seq"] + 1, tool="wait-for", result=given)
+    _, events, _ = _run(
+        tmp_path,
+        workspace,
+        record,
+        sessions,
+        "two",
+        resume=resume,
+        tools=(WAIT_FOR,),
+        defer=called,
+    )
+    [carried] = [e for e in events if e["type"] == "tool_result"]
+    assert (carried["callId"], carried["outputSummary"]) == ("toolu_wait", given["content"])
+    assert carried["isError"] is given["isError"]
+    assert _result(events)["status"] == "ok"
+
+
+def test_a_wait_for_with_no_pr_is_an_error_result_and_the_run_goes_on(
+    tmp_path: Path, workspace: Path, record: Path, sessions: list[Session]
+) -> None:
+    unnumbered = {name: value for name, value in PR_12.items() if name != "pr"}
+    _, events, kept = _run(
+        tmp_path,
+        workspace,
+        record,
+        sessions,
+        "one",
+        tools=(WAIT_FOR,),
+        defer=json.dumps(["wait-for", unnumbered]),
+    )
+    [answer] = [e for e in events if e["type"] == "tool_result"]
+    assert answer["isError"] is True
+    assert "pr" in answer["outputSummary"]
+    assert _result(events)["status"] == "ok"
+    assert not kept.exists()
+
+
 def test_a_run_that_ends_without_pausing_leaves_no_session_and_no_conversation(
     tmp_path: Path, workspace: Path, record: Path, sessions: list[Session]
 ) -> None:

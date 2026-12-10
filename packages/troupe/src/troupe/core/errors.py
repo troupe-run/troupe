@@ -149,6 +149,8 @@ CODES: dict[str, ExitCode] = {
     "run.output-refused": ExitCode.FAILURE,
     # A performance that asks a question (questions D9). contributing/runs.md lists them.
     "performance.asking": ExitCode.FAILURE,
+    "performance.still-waiting": ExitCode.FAILURE,
+    "performance.cannot-cut-short": ExitCode.FAILURE,
     "performance.not-asking": ExitCode.FAILURE,
     "question.invalid-answer": ExitCode.FAILURE,
     "question.not-a-holder": ExitCode.FAILURE,

@@ -15,7 +15,7 @@ import asyncio
 import contextlib
 import dataclasses
 import functools
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -47,6 +47,7 @@ from troupe.core.runs.handling import (
     recordable,
     resolve_command,
 )
+from troupe.core.runs.observing import observe_paused
 from troupe.core.runs.perform import (
     Ready,
     _base,
@@ -62,13 +63,16 @@ from troupe.core.runs.projections import RunView
 from troupe.core.runs.queries import claim_performance, landing_summary, summarise_performance
 from troupe.core.runs.reentry import cannot_carry_on, captured, reenter_step
 from troupe.core.runs.rehearsals import rehearsed
+from troupe.core.sources.observe import Checked
 from troupe.core.tools.context import machine_recording
 
 
 async def resume(
     request: m.ResumeRequest, session: Session, send: Send, *, backends: Backends | None = None
 ) -> m.ResumeResult:
-    """Carry on the paused performance ``request.run`` names, once its cue is due, or now."""
+    """Carry on the paused performance ``request.run`` names, once its cue is due, or now; a
+    wait-for once its source says its transition has happened (wait-for design D8)."""
+    seen: list[Checked] = []
 
     def command(ref: Ref, _: Identity | None) -> flow.Command:
         return flow.Resume(
@@ -76,10 +80,21 @@ async def resume(
             at=session.clock(),
             now=bool(request.now),
             recording=lambda: machine_recording(session),
+            observed=seen[0] if seen else None,
         )
 
+    async def observe(state: FlowState, store: EventStore) -> None:
+        # Asked once, before deciding; --now never asks, since it's refused (D8).
+        if request.now or state.phase != "paused":
+            return
+        found = await observe_paused(session, store, state, rehearse=bool(request.rehearse))
+        if found is not None:
+            seen.append(found)
+
     done = await carry_on_paused(
-        Paused(request.run, "resume", command, request.reason, bool(request.rehearse)),
+        Paused(
+            request.run, "resume", command, request.reason, bool(request.rehearse), observe=observe
+        ),
         session,
         send,
         backends or Backends(),
@@ -102,6 +117,9 @@ class Paused:
     """Whether the command needs who gives it before it's decided (an answer's holder): only
     then is the identity resolved before the first decision, so resume's refusals keep their
     order."""
+    observe: Callable[[FlowState, EventStore], Awaitable[None]] | None = None
+    """For resume: ask a paused wait-for's source once, after the checks and before the first
+    decision, which reads what it saw (wait-for design D3)."""
 
 
 @dataclass(frozen=True)
@@ -129,6 +147,13 @@ async def carry_on_paused(
     )
     run_checks(checks_for(ref, given.check), state, local, held=False)
     who = await asyncio.to_thread(_identity, store) if given.identify else None
+    if given.observe is not None:
+        await given.observe(state, store)
+        if not given.rehearse:
+            # What the source saw is recorded: decide on the record as it now is.
+            state, local = await asyncio.to_thread(
+                functools.partial(read_state, store, session.theatre, ref.performance)
+            )
     decided = refuse_unless_allowed(flow.decide(state, given.command(ref, who)))
     prepared = await prepare(session, send, backends)
     paused = state.run(str(decided.result["run"]))

@@ -106,6 +106,19 @@ def troupe_command(store: EventStore, person: Command, reason: str | None = None
     )
 
 
+def source_command(store: EventStore, person: Command, source: str) -> Command:
+    """The source ``source`` reporting what it saw within ``person``'s command: the same change
+    id and performance, as troupe's own (wait-for design D5)."""
+    return Command(
+        store,
+        actor=gates.source_actor(source),
+        via="cli",
+        reason=None,
+        change=person.change,
+        performance=person.performance,
+    )
+
+
 def first_is_a_person(approvers: Sequence[str]) -> bool:
     return bool(approvers) and approvers[0] in gates.PERSON_ROLES
 

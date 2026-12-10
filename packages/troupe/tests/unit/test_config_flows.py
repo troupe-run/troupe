@@ -1,10 +1,12 @@
 """The flows config kind: its rules, its file, and how renames treat it (spec: flows, config-files,
 config-renames; actor-sequences design D1)."""
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from declarations import declared
 from troupe.core.config.changes import Rename, apply, change, value_hash
 from troupe.core.config.kinds import check, file_kind, flow_file, problems
 from troupe.core.config.moves import files_of, refuse_move
@@ -179,8 +181,12 @@ def test_approvers_on_a_tool_step_are_refused_as_a_tool_step_reaches_no_gate() -
     ]
 
 
-def test_an_actor_steps_tools_name_each_problem_with_the_step() -> None:
-    assert _rules({"actor": "writer", "tools": ["wait", "wait-for", "wait", "run", "wait"]}) == [
+def test_an_actor_steps_tools_name_each_problem_with_the_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with declared(tmp_path, monkeypatch, not_mid_step=("wait-for",)):
+        found = _rules({"actor": "writer", "tools": ["wait", "wait-for", "wait", "run", "wait"]})
+    assert found == [
         "step 1 (writer)'s tools: wait-for can't be called mid-step yet; wait, wait-until, ask can",
         "step 1 (writer)'s tools: wait is listed twice; list each tool once",
         "step 1 (writer)'s tools: no tool named run; tools an agent can be offered are wait, "
@@ -191,7 +197,7 @@ def test_an_actor_steps_tools_name_each_problem_with_the_step() -> None:
 def test_an_actor_step_with_tools_it_can_be_offered_is_valid() -> None:
     check(
         config(
-            {"actor": "writer", "tools": ["wait-until", "ask", "wait"]},
+            {"actor": "writer", "tools": ["wait-until", "ask", "wait", "wait-for"]},
             {"actor": "reviewer", "tools": []},
         )
     )
@@ -221,7 +227,7 @@ def test_a_direction_on_a_tool_step_is_refused() -> None:
     assert rule.startswith("step 1 (wait) is a tool step with direction")
 
 
-# spec: tools. Requirement: There are four tool names
+# spec: tools. Requirement: There are four tool names, all available
 
 
 def test_a_tool_that_doesnt_exist_is_refused_naming_the_four() -> None:
@@ -230,8 +236,12 @@ def test_a_tool_that_doesnt_exist_is_refused_naming_the_four() -> None:
     ]
 
 
-def test_a_tool_not_built_yet_is_refused_naming_wait_wait_until_and_ask() -> None:
-    assert _rules({"tool": "wait-for"}) == [
+def test_a_tool_not_built_yet_is_refused_naming_those_that_are(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with declared(tmp_path, monkeypatch, without=("wait-for",)):
+        found = _rules({"tool": "wait-for"})
+    assert found == [
         "step 1 (wait-for): wait-for isn't available yet: this troupe has wait, wait-until, ask"
     ]
 

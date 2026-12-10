@@ -1,0 +1,105 @@
+"""wait, wait-until and ask flow steps as they were before wait-for (wait-for design, "What must
+stay the same", item 1): every event a flow of ``wait 0s``, ``wait 10m`` cut short with ``--now``,
+``wait-until`` and an answered ``ask`` records, field by field, with the lineage's roles.
+``fixtures/tool-steps-unchanged.json`` was captured on main at 13625393 by ``record()`` below;
+never regenerate it to follow a change."""
+
+import json
+import re
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from instants import in_utc
+from resumetesting import QUESTION, Theatre, files_theatre
+
+FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "tool-steps-unchanged.json"
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+_SHA = re.compile(r"sha256:[0-9a-f]{64}")
+_HOST = re.compile(r"(core)@[^\"]+")
+_VOLATILE = {"timestamp", "originator_topic", "lineage"}
+
+
+@pytest.fixture
+def theatre(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Theatre:
+    return files_theatre(tmp_path, monkeypatch)
+
+
+def _lineage(lineage: object) -> dict[str, Any]:
+    """What a lineage says that doesn't change from run to run: who, through what, and why."""
+    data = json.loads(lineage) if isinstance(lineage, str | bytes) else lineage
+    assert isinstance(data, dict)
+    return {key: data.get(key) for key in ("actor", "via", "reason", "approvals")}
+
+
+def _normalised(text: str) -> str:
+    """Ids, artifact references and the machine's name as placeholders, numbered in the order
+    they first appear, so two runs of the same flow compare equal."""
+    seen: dict[str, str] = {}
+
+    def placeholder(kind: str) -> Any:  # noqa: ANN401
+        def name(match: re.Match[str]) -> str:
+            return seen.setdefault(match.group(0), f"<{kind}{len(seen)}>")
+
+        return name
+
+    text = _UUID.sub(placeholder("id"), text)
+    text = _SHA.sub(placeholder("sha"), text)
+    return _HOST.sub(r"\1@<host>", text)
+
+
+def record(theatre: Theatre) -> dict[str, Any]:
+    """Perform the flow, cut its wait short, let its wait-until come, answer its question, and
+    return what every stream recorded, normalised."""
+    theatre.flow(
+        "unchanged",
+        [
+            {"tool": "wait", "with": {"for": "0s"}},
+            {"tool": "wait", "with": {"for": "10m"}},
+            {"tool": "wait-until", "with": {"until": "2026-12-11T09:30:00Z"}},
+            {"tool": "ask", "with": QUESTION},
+        ],
+    )
+    paused = theatre.perform("unchanged")
+    performance = paused.performance_id
+    theatre.now += timedelta(minutes=2)
+    theatre.resume(performance, now=True, reason="the build is green")
+    theatre.now += timedelta(minutes=40)
+    theatre.resume(performance)
+    theatre.answer(performance, value="yes", reason="looks right")
+    streams = [performance, *_runs(theatre, performance)]
+    recorded = {
+        f"stream{index}": [
+            {
+                "topic": topic,
+                "payload": {k: v for k, v in data.items() if k not in _VOLATILE | {"_lineage"}},
+                "lineage": _lineage(data["_lineage"]),
+            }
+            for topic, data in theatre.events(stream)
+        ]
+        for index, stream in enumerate(streams)
+    }
+    result: dict[str, Any] = in_utc(json.loads(_normalised(json.dumps(recorded, sort_keys=True))))
+    return result
+
+
+def _runs(theatre: Theatre, performance: str) -> list[str]:
+    """The performance's runs, in the order their steps started, as perform and resume sent them."""
+    runs: list[tuple[int, str]] = []
+    for message in theatre.sent:
+        run = getattr(message, "run_id", None)
+        step = getattr(message, "step", None)
+        if (
+            getattr(message, "performance_id", None) == performance
+            and isinstance(run, str)
+            and isinstance(step, int)
+            and (step, run) not in runs
+        ):
+            runs.append((step, run))
+    return [run for _, run in sorted(runs)]
+
+
+def test_wait_wait_until_and_ask_steps_record_what_they_recorded(theatre: Theatre) -> None:
+    assert record(theatre) == json.loads(FIXTURE.read_text(encoding="utf-8"))

@@ -1,0 +1,180 @@
+{
+  "name": "wait-for",
+  "description": "Wait for a pull request to be opened, ready, blocked, merged or closed, then carry on. It's checked when it starts and each time troupe resume runs; until troupe sees it happen, the performance waits.",
+  "pauses": true,
+  "inputs": {
+    "source": {
+      "description": "The source to ask, by name: github.",
+      "required": true,
+      "value": {
+        "type": "text"
+      }
+    },
+    "pr": {
+      "description": "The pull request's number, such as 12, or a reference to an earlier step's output that holds one.",
+      "required": true,
+      "value": {
+        "type": "number",
+        "precision": 0,
+        "min": 1
+      }
+    },
+    "transition": {
+      "description": "What to wait for: opened (it exists), ready (out of draft), blocked (it can't merge now: a conflict, a failing required check or a missing review), merged, or closed (closed without merging).",
+      "required": true,
+      "value": {
+        "type": "choice",
+        "options": [
+          {
+            "label": "opened"
+          },
+          {
+            "label": "ready"
+          },
+          {
+            "label": "blocked"
+          },
+          {
+            "label": "merged"
+          },
+          {
+            "label": "closed"
+          }
+        ]
+      }
+    },
+    "repo": {
+      "description": "The repository, as owner/name. Without it, the theatre's origin remote.",
+      "required": false,
+      "value": {
+        "type": "text"
+      }
+    }
+  },
+  "outputs": {
+    "pr": {
+      "description": "The pull request's number.",
+      "required": true,
+      "value": {
+        "type": "number",
+        "precision": 0,
+        "min": 1
+      }
+    },
+    "repo": {
+      "description": "The repository, as the source named it, such as owner/name.",
+      "required": true,
+      "value": {
+        "type": "text"
+      }
+    },
+    "transition": {
+      "description": "What happened.",
+      "required": true,
+      "value": {
+        "type": "choice",
+        "options": [
+          {
+            "label": "opened"
+          },
+          {
+            "label": "ready"
+          },
+          {
+            "label": "blocked"
+          },
+          {
+            "label": "merged"
+          },
+          {
+            "label": "closed"
+          }
+        ]
+      }
+    },
+    "at": {
+      "description": "When it happened, as the source reported it; for blocked, when it was seen blocked.",
+      "required": true,
+      "value": {
+        "type": "datetime"
+      }
+    },
+    "by": {
+      "description": "Who did it, by the source's name for them, such as ada. Absent when the source names nobody.",
+      "required": false,
+      "value": {
+        "type": "text"
+      }
+    },
+    "reasons": {
+      "description": "Why it's blocked: conflict, failing-check or missing-review. Only for blocked.",
+      "required": false,
+      "value": {
+        "type": "choice",
+        "several": true,
+        "options": [
+          {
+            "label": "conflict"
+          },
+          {
+            "label": "failing-check"
+          },
+          {
+            "label": "missing-review"
+          }
+        ]
+      }
+    }
+  },
+  "midStep": {
+    "inputs": {
+      "source": {
+        "description": "The source to ask, by name: github.",
+        "required": true,
+        "value": {
+          "type": "text"
+        }
+      },
+      "pr": {
+        "description": "The pull request's number, such as 12.",
+        "required": true,
+        "value": {
+          "type": "number",
+          "precision": 0,
+          "min": 1
+        }
+      },
+      "transition": {
+        "description": "What to wait for: opened (it exists), ready (out of draft), blocked (it can't merge now: a conflict, a failing required check or a missing review), merged, or closed (closed without merging).",
+        "required": true,
+        "value": {
+          "type": "choice",
+          "options": [
+            {
+              "label": "opened"
+            },
+            {
+              "label": "ready"
+            },
+            {
+              "label": "blocked"
+            },
+            {
+              "label": "merged"
+            },
+            {
+              "label": "closed"
+            }
+          ]
+        }
+      },
+      "repo": {
+        "description": "The repository, as owner/name. Leave it out for the repository you're working in (its origin remote).",
+        "required": false,
+        "value": {
+          "type": "text"
+        }
+      }
+    }
+  }
+}

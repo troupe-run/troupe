@@ -99,6 +99,12 @@ def troupe_actor() -> System:
     return System(id=f"core@{host_name()}")
 
 
+def source_actor(source: str) -> System:
+    """A source troupe asked, on this host, as the actor of what it saw (wait-for design D5):
+    ``github@build-01``, as troupe's own is ``core@build-01``."""
+    return System(id=f"{source}@{host_name()}")
+
+
 def waiting_at_gate(run_id: str, role: str, *, discarding: bool) -> TroupeError:
     """accept or discard of a run whose cue is open (spec: run-workspaces, "Accept and discard
     leave an open cue to its answer")."""

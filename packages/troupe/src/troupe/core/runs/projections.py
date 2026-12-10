@@ -34,12 +34,16 @@ from troupe.core.runs.aggregate import (
     ENDED,
     GATE_PASSED,
     NOTICED,
+    OBSERVED,
     PAUSED,
     REPORTED,
     RESUMED,
     STARTED,
     WORKTREE_MADE,
 )
+
+_OBSERVED = ("source", "subject", "transition", "outcome", "state", "event")
+"""What a Run.Observed holds, as the run's summary shows it (wait-for design D10)."""
 
 
 class Recording(Protocol):
@@ -114,6 +118,17 @@ class RunView:
     """Each pause, in recorded order, as the summary's pause data: its cue, when, and its resume or
     answer once carried on (pause-and-resume D6, D10). A tool's run has at most one; an actor's
     run any number, each with the call it paused on (runner-resume design D8)."""
+    observations: list[dict[str, Any]] = field(default_factory=list)
+    """What a wait-for's source answered, in recorded order: each Run.Observed's payload, with
+    who saw it (``by``, the source's actor id) and when it was recorded (``at``) (wait-for design
+    D5, D10)."""
+    observed_since_resume: int = 0
+    """How many observations were recorded before the run's latest resume: those after it belong
+    to the pause that follows (its start's check is recorded just before it), never to an earlier
+    one (wait-for design D10)."""
+    pause_observations: tuple[int, int | None] = (0, None)
+    """The latest pause's observations, as a slice of ``observations``: from the first recorded
+    since the resume before it, to its own resume (None while it's paused)."""
     mid_step: dict[str, Any] | None = None
     """An actor's run's latest pause as recorded: its call (with its input), conversation, part,
     workspace and scratch directory, what carrying it on needs (runner-resume design D10, D11).
@@ -182,6 +197,8 @@ class RunView:
             self._pause_event(recording, state)
             if keep_log:
                 self._log_pause(recording.topic)
+        elif recording.topic == OBSERVED:
+            self._observed(recording, state, keep_log=keep_log)
         elif recording.topic == CUE_RAISED:
             if self.settled == "approved" and self.at_end:
                 # The landing's cue, after an approval to keep at the end: the changes wait
@@ -229,10 +246,13 @@ class RunView:
                     if key in state
                 }
             self.pauses.append(pause)
+            self.pause_observations = (self.observed_since_resume, None)
             return
         if self.pause is None:
             return
         if recording.topic == RESUMED:
+            self.observed_since_resume = len(self.observations)
+            self.pause_observations = (self.pause_observations[0], self.observed_since_resume)
             self.pause["resumed"] = _present(
                 {
                     "by": lineage.get("actor"),
@@ -251,6 +271,20 @@ class RunView:
                     "reason": lineage.get("reason"),
                     "recommended": state["recommended"],
                 }
+            )
+
+    def _observed(self, recording: Recording, state: dict[str, Any], *, keep_log: bool) -> None:
+        """What a wait-for's source saw, with its system actor and when (wait-for design D10): an
+        actor's run's among its events too; a tool's run's are in its summary."""
+        actor = (recording.lineage or {}).get("actor") or {}
+        seen = {key: state[key] for key in _OBSERVED if key in state}
+        observed = {**seen, "by": actor.get("id"), "at": _at(recording)}
+        self.observations.append(observed)
+        if keep_log and self.tool is None:
+            self.log.append(
+                m.LoggedObservation.from_data(
+                    {"kind": "run-observed", "runId": self.run_id, **observed}
+                )
             )
 
     def _log_pause(self, topic: str) -> None:
@@ -336,6 +370,27 @@ class RunView:
     def pause(self) -> dict[str, Any] | None:
         """The run's latest pause, as the summary's pause data; None when it never paused."""
         return self.pauses[-1] if self.pauses else None
+
+    @property
+    def latest_observations(self) -> list[dict[str, Any]]:
+        """What a wait-for's source answered for the run's latest pause, in recorded order: none
+        of an earlier pause's, which an actor's run may have had (wait-for design D10)."""
+        start, end = self.pause_observations
+        return self.observations[start:end]
+
+    def pause_shown(self) -> dict[str, Any] | None:
+        """The latest pause as the summary shows it: a wait-for's with its last check, from its
+        own observations (wait-for design D10)."""
+        if self.pause is None or self.pause["cue"].get("kind") != "event":
+            return self.pause
+        seen = self.latest_observations
+        if not seen:
+            return self.pause
+        state = seen[-1]["state"]
+        return {
+            **self.pause,
+            "last": {"status": state["status"], "observedAt": state["observedAt"]},
+        }
 
     @property
     def paused(self) -> bool:
@@ -452,7 +507,8 @@ class RunView:
             "cost": self.cost,
             "approvers": started.get("approvers"),
             "gate": list(self.gate) or None,
-            "pause": self.pause,
+            "pause": self.pause_shown(),
+            "observations": list(self.observations) or None,
         }
         return m.RunSummary.from_data(_present(summary))
 
@@ -477,7 +533,8 @@ class RunView:
             "startedAt": self.started_at,
             "endedAt": self.ended_at,
             "notices": [notice.to_data() for notice in self.notices] or None,
-            "pause": self.pause,
+            "pause": self.pause_shown(),
+            "observations": list(self.observations) or None,
             "output": (self.ended or {}).get("output"),
             # A tool's run that couldn't start: a reference its tool input refused (D6).
             "error": outcome.get("error"),

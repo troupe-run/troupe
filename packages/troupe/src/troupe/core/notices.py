@@ -12,6 +12,14 @@ QUESTION_TIMED_OUT = "question.timed-out"
 """The notice recorded when resume fails a step whose question's deadline passed unanswered
 (question-timeouts design D6)."""
 
+WAIT_FOR_TIMED_OUT = "wait-for.timed-out"
+"""The notice recorded when resume fails a wait-for step whose deadline passed before troupe saw
+its transition (wait-for design D9)."""
+
+WAIT_FOR_NO_SUCH_PR = "wait-for.no-such-pr"
+"""The notice recorded when a wait-for's source says its pull request, or its repository, isn't
+there: the step fails, or an agent's call is carried on with the error (wait-for design D7)."""
+
 CODES: dict[str, str] = {
     "run.silent": "A run has sent no event for the silence threshold.",
     "run.retrying": "A runner reported that its engine is retrying.",
@@ -40,6 +48,12 @@ CODES: dict[str, str] = {
     "past it): the step failed.",
     QUESTION_TIMED_OUT: "A question's deadline passed unanswered, and its limit fails the step, "
     "or takes a recommendation that no longer fits: troupe resume failed it.",
+    "wait-for.no-such-pr": "A wait-for's source says the pull request or its repository isn't "
+    "there, or there's no repository to take it from: the step failed.",
+    "wait-for.not-checked": "A wait-for's source couldn't be asked, or couldn't answer: the step "
+    "waits, unchecked, and troupe resume asks again.",
+    WAIT_FOR_TIMED_OUT: "A wait-for's deadline passed before troupe saw its transition: troupe "
+    "resume failed the step.",
     "performance.split": "A performance's history isn't one line: branches that each carried "
     "it on were merged, and troupe picks none of what they left.",
     "run.forked": "A run's own history forked: branches that each settled it differently were "
