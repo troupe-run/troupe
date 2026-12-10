@@ -158,6 +158,11 @@
         }
       }
     },
+    "runs": {
+      "title": "Runs",
+      "description": "The limits this actor's runs are held to: these win over the theatre's runs, and a flow step's runs and troupe perform --timeout win over these. Absent: the theatre's, else the environment's, else troupe's built-in defaults.",
+      "$ref": "#/$defs/runLimits"
+    },
     "runtime": {
       "title": "Runtime",
       "description": "The runtime this actor's runs talk to, by name: one of troupe's built-in runtimes or one in config. Only for a runner that takes a runtime; required by one that needs it.",
@@ -203,6 +208,55 @@
         }
       },
       "title": "Passed variable"
+    },
+    "runLimits": {
+      "title": "Run limits",
+      "description": "The limits an actor's run is held to. Each field resolves on its own, nearest first: troupe perform --timeout (the run timeout only), the flow step's runs, the actor's, the theatre's, the environment's TROUPE_SETTING_RUN_ variable, else troupe's built-in default. Policy can cap each one. Every run records each limit's value and where it came from.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeout": {
+          "title": "Timeout",
+          "description": "How long a run may go on before it's cancelled and ends timed-out: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. Set by TROUPE_SETTING_RUN_TIMEOUT in the environment. Built-in default: 1h.",
+          "type": "string",
+          "minLength": 1
+        },
+        "startTimeout": {
+          "title": "Start timeout",
+          "description": "How long a runner has to start and answer the handshake before the run ends could-not-start: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. Set by TROUPE_SETTING_RUN_START_TIMEOUT in the environment. Built-in default: 30s.",
+          "type": "string",
+          "minLength": 1
+        },
+        "silenceAnnounce": {
+          "title": "Silence announcement",
+          "description": "How long a run may go without an event before troupe says it has been silent: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. Set by TROUPE_SETTING_RUN_SILENCE_ANNOUNCE in the environment. Built-in default: 30s.",
+          "type": "string",
+          "minLength": 1
+        },
+        "cancelGrace": {
+          "title": "Cancel grace",
+          "description": "How long a runner has to exit after it's asked to stop before its process tree is killed: a duration such as 10s, 30s or 2m, at least 10s, which every runner's own stop of its engine assumes. Set by TROUPE_SETTING_RUN_CANCEL_GRACE in the environment. Built-in default: 10s.",
+          "type": "string",
+          "minLength": 1
+        },
+        "transcriptMax": {
+          "title": "Transcript limit",
+          "description": "The largest transcript a run may produce before it's stopped and fails: a size such as 512KiB, 64MiB or 2GiB: a whole number and B, KiB, MiB or GiB, larger than zero. Set by TROUPE_SETTING_RUN_TRANSCRIPT_MAX in the environment. Built-in default: 1GiB.",
+          "type": "string",
+          "minLength": 1
+        },
+        "stderrMax": {
+          "title": "Standard error kept",
+          "description": "How much of a runner's standard error is kept, the first and last halves of it: a size such as 512KiB, 64MiB or 2GiB: a whole number and B, KiB, MiB or GiB, larger than zero. Set by TROUPE_SETTING_RUN_STDERR_MAX in the environment. Built-in default: 1MiB.",
+          "type": "string",
+          "minLength": 1
+        },
+        "failFastOnAuthRetry": {
+          "title": "Fail fast on an authentication retry",
+          "description": "Whether a retry because the engine couldn't authenticate cancels the run at once, so it fails rather than retrying with a credential that won't work. Set by TROUPE_SETTING_RUN_FAIL_FAST_ON_AUTH_RETRY (true or false) in the environment. Built-in default: true.",
+          "type": "boolean"
+        }
+      }
     }
   }
 }

@@ -19,6 +19,7 @@ import pytest
 
 from gitrepo import Repo, clone
 from platform_locks_shared import held_by_another_process
+from recorded_limits import DEFAULT_LIMITS
 from run_queries_shared import STAGE, Child, started
 from runtesting import (
     INIT,
@@ -75,6 +76,7 @@ def recorded_start(store: EventStore, run_id: str) -> None:
         config=["sha256:" + "b" * 64],
         workspace={"kind": "theatre"},
         on_context_full={"value": "fail", "source": "default"},
+        limits=DEFAULT_LIMITS,
         step=1,
     )
     ensure_performance(store)

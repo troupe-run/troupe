@@ -34,6 +34,11 @@ RUN_TIMEOUT_SECONDS = 3600.0
 RUNNER_CANCEL_GRACE_SECONDS = 10.0
 """How long a runner has to exit after run/cancel or shutdown before its process tree is killed."""
 
+RUNNER_CANCEL_GRACE_FLOOR_SECONDS = 10.0
+"""The shortest cancel grace a person may set (run-limits design D6): each runner sizes its own stop
+of its engine to finish inside the default grace, so a shorter one could kill a runner mid-stop.
+Only a longer grace is offered."""
+
 RUN_SILENCE_ANNOUNCE_SECONDS = 30.0
 """How long a run may go without an event before troupe says it has been silent."""
 

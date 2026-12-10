@@ -92,6 +92,7 @@ def test_an_actors_file_holds_every_field_config_sets_in_the_schemas_order(repo:
         "actors.tester.outputs.pr.type=number",
         "actors.tester.questions.to=director",
         "actors.tester.waitFor.timeout=2h",
+        "actors.tester.runs.timeout=3h",
     )
     assert code == 0, err
     text = (repo.path / ".troupe" / "actors" / "tester.yaml").read_text(encoding="utf-8")
@@ -105,6 +106,7 @@ def test_an_actors_file_holds_every_field_config_sets_in_the_schemas_order(repo:
     assert data["runtime"] == "ollama"
     assert data["model"] == "llama3.2"
     assert data["outputs"] == {"pr": {"type": "number"}}
+    assert data["runs"] == {"timeout": "3h"}
     ACTOR_FILE.validate(data)
 
 

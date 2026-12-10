@@ -17,6 +17,7 @@ from typing import Literal
 from troupe.core import defaults, env_names
 from troupe.core.errors import TroupeError
 from troupe.core.policy import read_mark_merges_resolved
+from troupe.core.runners import limit_settings
 
 ENV_PREFIX = "TROUPE_SETTING_"
 MARK_MERGES_RESOLVED = "mark_merges_resolved"
@@ -120,6 +121,31 @@ def _flag(setting: str, default: bool, env: Mapping[str, str]) -> SettingFlag:
             details={"variable": name, "value": raw, "accepted": sorted(BOOLEANS)},
         )
     return SettingFlag(setting, BOOLEANS[raw], "env")
+
+
+def read_run_limits(env: Mapping[str, str]) -> dict[str, limit_settings.Value]:
+    """The run limits the environment sets, by their ``runs`` field (spec: settings, "The
+    environment sets run limits"; run-limits design D5): each from TROUPE_SETTING_RUN_ and the
+    field's words in capitals. An unset or empty variable is absent. Every one is read, so a
+    malformed variable fails the command even when a nearer layer sets its limit: a typo never
+    hides. Raises settings.invalid-value naming the variable, its value and what's valid."""
+    found: dict[str, limit_settings.Value] = {}
+    for setting in limit_settings.FIELDS:
+        raw = env.get(setting.variable, "")
+        if raw == "":
+            continue
+        try:
+            found[setting.name] = limit_settings.parse(setting, raw)
+        except limit_settings.Malformed as malformed:
+            raise TroupeError(
+                "settings.invalid-value",
+                problem=f"The setting variable {setting.variable} is set to {raw!r}, which "
+                f"{malformed.problem}.",
+                fix=f"Set {setting.variable} to {malformed.valid}, or unset it to use the next "
+                "layer's value.",
+                details={"variable": setting.variable, "value": raw, "accepted": [malformed.valid]},
+            ) from malformed
+    return found
 
 
 @dataclass(frozen=True)

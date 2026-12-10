@@ -2,6 +2,7 @@
 
 from uuid import uuid4
 
+from recorded_limits import DEFAULT_LIMITS
 from runtesting import INIT, PERFORMANCE, STAGE, Harness, ensure_performance
 from storetesting import git_service
 from troupe.core.runs.aggregate import (
@@ -34,6 +35,7 @@ def interrupted_with_a_notice(harness: Harness) -> str:
         config=["sha256:" + "b" * 64],
         workspace={"kind": "theatre"},
         on_context_full={"value": "fail", "source": "default"},
+        limits=DEFAULT_LIMITS,
         step=1,
     )
     ensure_performance(store)

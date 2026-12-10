@@ -218,6 +218,53 @@ every change was declared. So before you accept or discard a failed run's change
 changed files it wasn't allowed to. A run whose runner never started has no audit, and if troupe can't read the
 workspace to audit it, it says so, and a run that would otherwise have succeeded fails.
 
+## A run's limits
+
+Every actor's run is held to limits: how long it may run, how much it may write, how long its runner has to start
+and to stop. Each one has a default you can change, for every actor, for one actor or for one step of a flow.
+
+| Limit | `runs` field | Default | What happens at it | How to change it |
+|---|---|---|---|---|
+| Run timeout | `timeout` | 1h | The run is cancelled and ends `timed-out` with `run.timeout` | `runs.timeout`, `TROUPE_SETTING_RUN_TIMEOUT`, or `troupe perform --timeout` for one performance |
+| Start timeout | `startTimeout` | 30s | A runner that hasn't said it's ready ends `could-not-start` with `runner.start-timeout` | `runs.startTimeout`, `TROUPE_SETTING_RUN_START_TIMEOUT` |
+| Silence announcement | `silenceAnnounce` | 30s | A run that has said nothing for this long is announced as quiet, and goes on | `runs.silenceAnnounce`, `TROUPE_SETTING_RUN_SILENCE_ANNOUNCE` |
+| Cancel grace | `cancelGrace` | 10s, and never less | A cancelled runner that hasn't exited by then has its processes killed | `runs.cancelGrace`, `TROUPE_SETTING_RUN_CANCEL_GRACE` |
+| Transcript | `transcriptMax` | 1GiB | The run is stopped and fails with `run.transcript-too-large` | `runs.transcriptMax`, `TROUPE_SETTING_RUN_TRANSCRIPT_MAX` |
+| Standard error | `stderrMax` | 1MiB | What's kept of the runner's standard error stops there; the run goes on | `runs.stderrMax`, `TROUPE_SETTING_RUN_STDERR_MAX` |
+| Fail fast on a refused credential | `failFastOnAuthRetry` | `true` | A runner retrying after its credential was refused is cancelled rather than left to retry | `runs.failFastOnAuthRetry`, `TROUPE_SETTING_RUN_FAIL_FAST_ON_AUTH_RETRY` |
+
+`runs` goes on the theatre, on an actor, or on one of a flow's actor steps:
+
+```yaml
+# .troupe/actors/coder.yaml
+runs:
+  timeout: 3h
+  transcriptMax: 2GiB
+```
+
+**The nearest one wins, limit by limit.** troupe takes each limit from the first of these that sets it: `troupe
+perform --timeout` (the run timeout only), the flow's step, the actor, the theatre, then the environment's
+`TROUPE_SETTING_RUN_*`, then the default. So an actor that sets only `timeout` still takes the theatre's
+`transcriptMax`. The environment is for one machine, such as a slow laptop that needs a longer start timeout
+everywhere; anything in config wins over it.
+
+A duration is a number and a unit, such as `90s`, `10m`, `1h30m` or `2d`, longer than zero. A size is a whole number of
+`B`, `KiB`, `MiB` or `GiB`, such as `512MiB`; `MB` and `GB` are refused, naming the binary unit, so it's clear which
+you mean. `failFastOnAuthRetry` is `true` or `false`. A value that isn't one of these, or a field `runs` doesn't
+take, is refused when you set it (`troupe config set actors.coder.runs.timeout=3h`) and, if a hand edit puts it in a
+file, when troupe next reads config. It never falls back to the default.
+
+**A run records the limits it ran under.** Its start records every limit, with its value and where it came from: the
+config path, the variable or `--timeout`, or the default. When the environment set a limit that config then
+overrode, the start records the environment's value too, so an override is never silent. A paused run keeps the
+limits its start recorded when it resumes, whatever config says by then, and its timeout counts only the time it
+ran. When a run ends at a limit, the error names the limit, where it came from and how to change it.
+
+**[Policy](#policy) can cap them.** A ceiling, such as `TROUPE_POLICY_MAX_RUN_TIMEOUT=2h`, bounds every layer: a
+value you set beyond it, anywhere, is refused with `policy.limit-exceeded`, naming where you set it, the value and
+the ceiling, before anything runs. It's never quietly lowered. A default beyond it takes the ceiling, and the run
+records that policy set it.
+
 ## When the context fills
 
 A model can only hold so much of a conversation at once: its context window. A long task, or a few large file reads
@@ -365,6 +412,20 @@ Policy decides what troupe may do, whoever asks. No command can loosen it.
 | `runner_env_forbidden` | none | The variables no run may pass through, in the same form. It wins over `runner_env_allowed` |
 | `allow_unmasked_runner_env` | `true` | Listing a variable in an actor's or the theatre's `env` with `mask: false`, so its value passes unmasked; `false` refuses such a list with `policy.runner-env-unmasked` |
 
+Policy can also cap [a run's limits](#a-runs-limits), each ceiling in the form its `runs` field takes:
+
+| Setting | What it caps |
+|---|---|
+| `max_run_timeout` | The run timeout, such as `2h` |
+| `max_start_timeout` | The start timeout |
+| `max_silence_announce` | How long a run may be quiet before it's announced |
+| `max_cancel_grace` | The cancel grace, at least `10s` |
+| `max_transcript` | The transcript, such as `2GiB` |
+| `max_stderr` | The standard error kept |
+| `require_fail_fast_on_auth_retry` | `true` makes every run fail fast on a refused credential, so no actor can turn it off |
+
+Unset, each sets no ceiling.
+
 Until policy has files of its own ([#71](https://github.com/troupe-run/troupe/issues/71)), you set it with an
 environment variable, `TROUPE_POLICY_` and the setting's name in capitals:
 
@@ -396,6 +457,10 @@ export TROUPE_SETTING_MARK_MERGES_RESOLVED=true
 As with policy, a flag's value must be exactly `true` or `false`, and `runner_env`'s well-formed names, each once.
 Anything else fails the command with `settings.invalid-value`, which shows a malformed name by its place, never what
 it holds. Unset or empty means the default.
+
+A run's limits can be set this way too, for one machine: `TROUPE_SETTING_RUN_TIMEOUT=2h` and the others [a run's
+limits](#a-runs-limits) lists. Each takes the form its `runs` field does, a malformed one fails every perform with
+`settings.invalid-value` naming the variable, and anything config sets wins over it.
 
 ## When the house runs runs
 

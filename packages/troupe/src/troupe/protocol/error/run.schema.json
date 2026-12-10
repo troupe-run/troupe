@@ -79,12 +79,31 @@
               "type": "object",
               "additionalProperties": false,
               "required": [
-                "limitSeconds"
+                "limitSeconds",
+                "source"
               ],
               "properties": {
                 "limitSeconds": {
                   "type": "number",
                   "minimum": 0
+                },
+                "source": {
+                  "description": "Where the limit came from, as the run records it.",
+                  "enum": [
+                    "flag",
+                    "step",
+                    "actor",
+                    "theatre",
+                    "env",
+                    "policy",
+                    "default",
+                    "caller"
+                  ]
+                },
+                "setBy": {
+                  "description": "What set the limit: the config path, the environment variable, or --timeout. Absent: troupe's default.",
+                  "type": "string",
+                  "minLength": 1
                 }
               }
             }
@@ -110,12 +129,31 @@
               "type": "object",
               "additionalProperties": false,
               "required": [
-                "limitBytes"
+                "limitBytes",
+                "source"
               ],
               "properties": {
                 "limitBytes": {
                   "type": "integer",
                   "minimum": 1
+                },
+                "source": {
+                  "description": "Where the limit came from, as the run records it.",
+                  "enum": [
+                    "flag",
+                    "step",
+                    "actor",
+                    "theatre",
+                    "env",
+                    "policy",
+                    "default",
+                    "caller"
+                  ]
+                },
+                "setBy": {
+                  "description": "What set the limit: the config path, the environment variable, or --timeout. Absent: troupe's default.",
+                  "type": "string",
+                  "minLength": 1
                 }
               }
             }
@@ -370,7 +408,7 @@
                   "minLength": 1
                 },
                 "missing": {
-                  "description": "What carrying the run on needs that's gone: its conversation, its worktree, or a recorded tree.",
+                  "description": "What carrying the run on needs that's gone: its conversation, its worktree, a recorded tree, or the limits its start records (missing from a run that started before runs recorded them).",
                   "type": "array",
                   "minItems": 1,
                   "items": {
@@ -378,7 +416,8 @@
                       "conversation",
                       "worktree",
                       "baseline",
-                      "ownBaseline"
+                      "ownBaseline",
+                      "limits"
                     ]
                   }
                 }
@@ -741,6 +780,48 @@
                   "type": "string",
                   "minLength": 1,
                   "description": "What the output takes, or the outputs the actor declares."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "run.limit-invalid"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "actor",
+                "setting",
+                "problem",
+                "valid"
+              ],
+              "properties": {
+                "actor": {
+                  "description": "The actor whose run the limit is for.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "setting": {
+                  "description": "Where the malformed limit is set: its config path, or for a flow's step, the step and its flow's steps path.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "problem": {
+                  "description": "What's wrong, never repeating the value.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "valid": {
+                  "description": "What's valid.",
+                  "type": "string",
+                  "minLength": 1
                 }
               }
             }

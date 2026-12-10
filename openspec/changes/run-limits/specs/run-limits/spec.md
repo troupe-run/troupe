@@ -73,7 +73,7 @@ Config SHALL refuse it when it's set; perform SHALL refuse it before anything is
 - **AND** nothing is recorded
 
 #### Scenario: An unknown field
-- **WHEN** a person runs `troupe config set theatre.runs.maxTimeout=2h`
+- **WHEN** a person runs `troupe config set --json 'theatre.runs.maxTimeout="2h"'`
 - **THEN** it's refused as a field `runs` doesn't take, listing the fields it does
 
 #### Scenario: A decimal size unit
@@ -89,9 +89,20 @@ Config SHALL refuse it when it's set; perform SHALL refuse it before anything is
 - **THEN** the rehearsal fails with the same error
 
 ### Requirement: Policy caps every run limit
-Policy SHALL be able to set a ceiling on each duration and size run limit, and require failing fast on
-authentication retries. A value any layer sets beyond policy SHALL be refused, naming the layer, the value and the
-ceiling, before anything is recorded; a default beyond it SHALL take the ceiling, with source `policy`.
+Policy SHALL be able to cap each duration and size run limit, and require failing fast on authentication retries,
+from the environment. A value a person sets beyond policy, at any layer, SHALL be refused with
+`policy.limit-exceeded`, naming the layer, the value, the ceiling and its variable, before anything is recorded,
+and never clamped. A default beyond it SHALL take the ceiling, with source `policy`.
+
+#### Scenario: Policy's variables
+- **WHEN** a person reads what caps the run limits
+- **THEN** they're `TROUPE_POLICY_MAX_RUN_TIMEOUT`, `TROUPE_POLICY_MAX_START_TIMEOUT`,
+  `TROUPE_POLICY_MAX_SILENCE_ANNOUNCE`, `TROUPE_POLICY_MAX_CANCEL_GRACE`, `TROUPE_POLICY_MAX_TRANSCRIPT`,
+  `TROUPE_POLICY_MAX_STDERR` and `TROUPE_POLICY_REQUIRE_FAIL_FAST_ON_AUTH_RETRY`, each in its `runs` field's form
+
+#### Scenario: A theatre value above the ceiling
+- **WHEN** `TROUPE_POLICY_MAX_RUN_TIMEOUT` is `2h` and the theatre sets `runs.timeout` to `3h`
+- **THEN** perform fails with `policy.limit-exceeded`, naming `theatre.runs.timeout`, `3h` and the ceiling `2h`
 
 #### Scenario: A flag above the ceiling
 - **WHEN** `TROUPE_POLICY_MAX_RUN_TIMEOUT` is `2h` and a person runs `troupe perform coder --timeout 3h`
@@ -103,8 +114,12 @@ ceiling, before anything is recorded; a default beyond it SHALL take the ceiling
 - **WHEN** `TROUPE_POLICY_MAX_RUN_TIMEOUT` is `30m` and no layer sets `runs.timeout`
 - **THEN** the run's timeout is 1800 seconds, with source `policy`
 
+#### Scenario: A malformed ceiling
+- **WHEN** `TROUPE_POLICY_MAX_TRANSCRIPT` is `2GB` and an actor is performed
+- **THEN** perform fails with `policy.invalid-value`, naming `TROUPE_POLICY_MAX_TRANSCRIPT`
+
 #### Scenario: Policy requires failing fast
-- **WHEN** `TROUPE_POLICY_REQUIRE_RUN_FAIL_FAST_ON_AUTH_RETRY` is `true` and an actor sets
+- **WHEN** `TROUPE_POLICY_REQUIRE_FAIL_FAST_ON_AUTH_RETRY` is `true` and an actor sets
   `runs.failFastOnAuthRetry` to false
 - **THEN** perform fails with `policy.limit-exceeded`, naming the actor's field and the policy variable
 

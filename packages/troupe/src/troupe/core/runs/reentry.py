@@ -22,8 +22,8 @@ from troupe.core.events import EventStore
 from troupe.core.files import directory_lock, replace_file
 from troupe.core.identity import Identity
 from troupe.core.notices import Notice
-from troupe.core.runners.host import is_scratch, make_scratch
 from troupe.core.runners.pausing import Resumption
+from troupe.core.runners.scratch import is_scratch, make_scratch
 from troupe.core.runs import parts
 from troupe.core.runs.backends import PERFORM_PID_FILE, lease_dir
 from troupe.core.runs.perform import _carry_out, _pid_file, _Prepared, _Ready
@@ -37,7 +37,17 @@ def cannot_carry_on(
     store: EventStore, theatre: Path, artifacts: ArtifactStore, view: RunView, performance: str
 ) -> TroupeError | None:
     """run.cannot-carry-on when what carrying ``view`` on needs is gone: its conversation, its
-    worktree, or a tree its diff is taken from (D11). None when everything is there."""
+    worktree, or a tree its diff is taken from (D11). None when everything is there. A run that
+    started before runs recorded their limits is refused too: its later parts would have no
+    limits to run under (run-limits design D8)."""
+    if "limits" not in (view.started or {}):
+        return TroupeError(
+            "run.cannot-carry-on",
+            problem=f"Run {view.run_id} started before troupe recorded a run's limits, so it "
+            "can't be carried on under the limits it started with.",
+            fix=f"Discard the performance, then perform it again: troupe discard {performance[:8]}",
+            details={"run": view.run_id, "missing": ["limits"]},
+        )
     mid = view.mid_step or {}
     missing: list[str] = []
     said: list[str] = []
@@ -189,6 +199,7 @@ async def reenter_step(
             ready.context_full,
             ready.runtime,
             passthrough=passing,
+            limits=ready.limits,
             step=ready.step,
             read=artifacts.read,
         )

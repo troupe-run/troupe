@@ -78,6 +78,11 @@
           ]
         }
       }
+    },
+    "runs": {
+      "title": "Runs",
+      "description": "The limits every actor's runs are held to when the actor, or its flow step, doesn't say: an actor's or a step's runs, and troupe perform --timeout, win over these, and these win over the environment's TROUPE_SETTING_RUN_ variables. Absent: the environment's, else troupe's built-in defaults.",
+      "$ref": "actor.schema.json#/$defs/runLimits"
     }
   }
 }

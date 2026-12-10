@@ -18,10 +18,10 @@ from troupe.core import tools
 from troupe.core.errors import TroupeError
 from troupe.core.notices import Notice
 from troupe.core.runners.effects import Change, audit_failed, outside_declared
-from troupe.core.runners.host import remove_scratch
-from troupe.core.runners.limits import RunLimits
+from troupe.core.runners.limit_layers import ResolvedLimits
 from troupe.core.runners.outcome import Outcome, RunOutcome
 from troupe.core.runners.pausing import Resumption
+from troupe.core.runners.scratch import remove_scratch
 from troupe.core.runs.recording import _Recorder
 from troupe.core.sources.observe import Checked, Observation
 from troupe.core.tools import Recorded, running, wait_for
@@ -226,15 +226,14 @@ def resumption(paused: MidStepPause, outcome: RunOutcome, conversation: bytes) -
     )
 
 
-def remaining(limits: RunLimits | None, active_ms: int) -> RunLimits | None:
+def remaining(limits: ResolvedLimits, active_ms: int) -> ResolvedLimits:
     """``limits`` for a part after parts that ran ``active_ms`` between them: the run's timeout
-    less that, and a part with nothing left times out at once (design D9). The first part's are
-    ``limits`` as given (None: the defaults)."""
+    less that, its source kept, and a part with nothing left times out at once (design D9;
+    run-limits design D8). The first part's are ``limits`` as given."""
     if active_ms == 0:
         return limits
-    limits = limits or RunLimits()
-    left = limits.run_timeout - active_ms / 1000
-    return replace(limits, run_timeout=max(left, _LEAST_SECONDS))
+    left = limits.limits.run_timeout - active_ms / 1000
+    return limits.with_value("run_timeout", max(left, _LEAST_SECONDS))
 
 
 def judged(

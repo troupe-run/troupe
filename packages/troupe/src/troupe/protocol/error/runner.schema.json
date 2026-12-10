@@ -86,12 +86,31 @@
               "type": "object",
               "additionalProperties": false,
               "required": [
-                "limitSeconds"
+                "limitSeconds",
+                "source"
               ],
               "properties": {
                 "limitSeconds": {
                   "type": "number",
                   "minimum": 0
+                },
+                "source": {
+                  "description": "Where the limit came from, as the run records it.",
+                  "enum": [
+                    "flag",
+                    "step",
+                    "actor",
+                    "theatre",
+                    "env",
+                    "policy",
+                    "default",
+                    "caller"
+                  ]
+                },
+                "setBy": {
+                  "description": "What set the limit: the config path, the environment variable, or --timeout. Absent: troupe's default.",
+                  "type": "string",
+                  "minLength": 1
                 }
               }
             }

@@ -23,15 +23,42 @@
       "ending": "exited",
       "exitCode": 0,
       "limits": {
-        "cancel_grace": 2.0,
-        "event_max_bytes": 65536,
-        "fail_fast_on_auth_retry": true,
-        "max_message_bytes": 67108864,
-        "run_timeout": 20.0,
-        "silence_announce": 10.0,
-        "start_timeout": 10.0,
-        "stderr_max_bytes": 1048576,
-        "transcript_max_bytes": 1073741824
+        "cancel_grace": {
+          "source": "caller",
+          "value": 2.0
+        },
+        "event_max_bytes": {
+          "source": "default",
+          "value": 65536
+        },
+        "fail_fast_on_auth_retry": {
+          "source": "default",
+          "value": true
+        },
+        "max_message_bytes": {
+          "source": "default",
+          "value": 67108864
+        },
+        "run_timeout": {
+          "source": "caller",
+          "value": 20.0
+        },
+        "silence_announce": {
+          "source": "caller",
+          "value": 10.0
+        },
+        "start_timeout": {
+          "source": "caller",
+          "value": 10.0
+        },
+        "stderr_max_bytes": {
+          "source": "default",
+          "value": 1048576
+        },
+        "transcript_max_bytes": {
+          "source": "default",
+          "value": 1073741824
+        }
       },
       "result": {
         "message": "paused on wait",
@@ -115,6 +142,44 @@
     "direction": "<direction>",
     "effect_check": {
       "kind": "none"
+    },
+    "limits": {
+      "cancel_grace": {
+        "source": "caller",
+        "value": 2.0
+      },
+      "event_max_bytes": {
+        "source": "default",
+        "value": 65536
+      },
+      "fail_fast_on_auth_retry": {
+        "source": "default",
+        "value": true
+      },
+      "max_message_bytes": {
+        "source": "default",
+        "value": 67108864
+      },
+      "run_timeout": {
+        "source": "caller",
+        "value": 20.0
+      },
+      "silence_announce": {
+        "source": "caller",
+        "value": 10.0
+      },
+      "start_timeout": {
+        "source": "caller",
+        "value": 10.0
+      },
+      "stderr_max_bytes": {
+        "source": "default",
+        "value": 1048576
+      },
+      "transcript_max_bytes": {
+        "source": "default",
+        "value": 1073741824
+      }
     },
     "on_context_full": {
       "source": "default",

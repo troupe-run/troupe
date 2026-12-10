@@ -32,7 +32,7 @@ import contextlib
 import functools
 import shutil
 from collections.abc import Awaitable, Callable, Iterator, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -55,10 +55,11 @@ from troupe.core.notices import Notice
 from troupe.core.policy import read_policy
 from troupe.core.questions.record import Asker
 from troupe.core.runners.host import RunnerCommand, RunRequest, not_started, run_actor
-from troupe.core.runners.limits import RunLimits
+from troupe.core.runners.limit_layers import Flag, ResolvedLimits, as_resolved
 from troupe.core.runners.outcome import Outcome, RunOutcome
 from troupe.core.runners.pausing import Resumption
-from troupe.core.runs import flow, flow_turns, gate, parts
+from troupe.core.runners.scratch import refuse_scratch_in_theatre
+from troupe.core.runs import flow, flow_turns, gate, parts, run_limits
 from troupe.core.runs.backends import PERFORM_PID_FILE, performance_lease_dir, pid_file
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
@@ -126,24 +127,6 @@ from troupe_plugin_sdk.outputs import outputs_data
 from troupe_plugin_sdk.runner import ASK
 
 
-def refuse_scratch_in_theatre(root: Path, theatre: Path) -> Path:
-    """``root``, where runs' scratch directories are made, unless it's inside the theatre, which
-    is refused before anything is recorded (spec: effects, "Every run gets scratch space outside
-    its declaration")."""
-    resolved, inside = root.resolve(), theatre.resolve()
-    # A theatre inside the root is fine: each run's directory is a new one made in the root.
-    if resolved.is_relative_to(inside):
-        raise TroupeError(
-            "run.scratch-in-theatre",
-            problem=f"Runs' scratch directories would be made in {root}, which is inside the "
-            f"theatre {theatre}, so what a run writes there would be among your files.",
-            fix="Set RUN_SCRATCH_ROOT to a directory outside the theatre, or leave it unset to "
-            "use the platform's temporary directory.",
-            details={"scratchRoot": str(root)},
-        )
-    return resolved
-
-
 def _pid_file() -> bytes:
     return pid_file()
 
@@ -177,6 +160,10 @@ class _Prepared:
     admission: Any
     policy: Any
     scratch_root: Path
+    run_env: run_limits.FromEnv
+    """Run limits the environment sets, and policy's ceilings (run-limits design D5, D7)."""
+    flag: Flag | None = None
+    """perform's ``--timeout``, or the one its performance recorded (design D4)."""
 
 
 @dataclass(frozen=True)
@@ -193,6 +180,8 @@ class _Ready:
     reads a value in it (agent-step-tools design D4). None when the actor declares none."""
     passthrough: Passthrough = NONE
     """The variables its run passes through, by name and with their values (env-passthrough)."""
+    limits: ResolvedLimits = field(default_factory=lambda: as_resolved(None))
+    """Its run's limits, resolved (run-limits design D3)."""
 
 
 Ready = _Ready | _ToolStepPlan
@@ -227,7 +216,8 @@ async def perform(
 ) -> m.PerformResult:
     """Perform the actor or flow ``request`` names, each step a recorded run; the result is the
     last run, with its performance's summary."""
-    prepared = await prepare(session, send, backends or Backends())
+    flag = run_limits.flag_of(request.timeout)
+    prepared = await prepare(session, send, backends or Backends(), flag)
     store = prepared.store
     # Imported here, so the queries and changes that share this module don't load config's
     # handlers (cli-starts-fast design D5). The sync sweeps hand edits into config first, and makes
@@ -266,7 +256,12 @@ async def perform(
     steps = [_readied(prepared, step, synced.merged) for step in planned]
     performance_id = str(uuid4())
     start = PerformanceStart(
-        performance_id, performed, [step.recorded() for step in planned], direction, inputs=given
+        performance_id,
+        performed,
+        [step.recorded() for step in planned],
+        direction,
+        inputs=given,
+        timeout=flag.seconds if flag else None,
     )
     with stopped_says(prepared, performance_id), performance_lease(session.theatre, performance_id):
         summary = await _drive(
@@ -318,7 +313,9 @@ def _settle_hint_after(prepared: _Prepared, performance_id: str) -> str | None:
     return f"Performance {state.short} stopped: {flow.holder_fix(state)}"
 
 
-async def prepare(session: Session, send: Send, backends: Backends) -> _Prepared:
+async def prepare(
+    session: Session, send: Send, backends: Backends, flag: Flag | None = None
+) -> _Prepared:
     """What every perform, and approve carrying a flow on, runs its steps with: the store, who
     is performing, the stage's admission under policy, and the scratch root."""
     store = await asyncio.to_thread(backends.event_store, session)
@@ -328,7 +325,17 @@ async def prepare(session: Session, send: Send, backends: Backends) -> _Prepared
     admission = stage.admit(policy)
     scratch_root = refuse_scratch_in_theatre(defaults.run_scratch_root(), session.theatre)
     return _Prepared(
-        session, send, backends, store, person_identity, stage, admission, policy, scratch_root
+        session,
+        send,
+        backends,
+        store,
+        person_identity,
+        stage,
+        admission,
+        policy,
+        scratch_root,
+        run_limits.read_env(session.env),
+        flag,
     )
 
 
@@ -597,7 +604,15 @@ def _ready(
         passing = for_step(what, runtime, env)
     else:
         passing = for_carried(started, what, runtime, env)
-    return _Ready(step, list(argv), context_full, runtime, zone, passing)
+    if started is None:
+        limits = run_limits.resolved_for(
+            what.run_limits, prepared.run_env, prepared.flag, prepared.backends.limits
+        )
+    else:
+        # Its later parts run under the limits its start recorded, within today's ceilings (D8).
+        recorded = ResolvedLimits.read(started["limits"], what.actor)
+        limits = run_limits.carried(recorded, prepared.run_env)
+    return _Ready(step, list(argv), context_full, runtime, zone, passing, limits)
 
 
 def _outputs_zone(session: Session, what: _What) -> str:
@@ -704,6 +719,7 @@ async def _run_step(
             context_full,
             runtime,
             passthrough=ready.passthrough,
+            limits=ready.limits,
             step=step,
             start=start,
             read=artifacts.read,
@@ -754,7 +770,7 @@ async def _run_step(
                     await recorder.made(worktree)
                     shared_before = await asyncio.to_thread(snapshot, vcs, announce)
             except Exception as error:
-                await _could_not_start(recorder, run_id, error, backends.limits)
+                await _could_not_start(recorder, run_id, error, ready.limits)
                 raise
             return await _carry_out(
                 prepared,
@@ -806,7 +822,7 @@ async def _carry_out(
             store=artifacts,
             effect=effect,
             audit=audit_for(what, workspace, vcs, baseline),
-            limits=parts.remaining(backends.limits, active_ms),
+            limits=parts.remaining(ready.limits, active_ms),
             on_event=recorder.on_event,
             on_announce=announce,
             cancel=recorder.cancel,
@@ -1079,7 +1095,7 @@ async def _troupes_turn(
 
 
 async def _could_not_start(
-    recorder: _Recorder, run_id: str, error: Exception, limits: RunLimits | None
+    recorder: _Recorder, run_id: str, error: Exception, limits: ResolvedLimits
 ) -> None:
     """End a run that failed after its start and before its runner started: could-not-start,
     with ``error``, and no changes, since the runner never ran (account-for-every-worktree design

@@ -423,6 +423,36 @@
         {
           "properties": {
             "code": {
+              "const": "performance.timeout-refused"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "problem",
+                "valid"
+              ],
+              "properties": {
+                "problem": {
+                  "description": "What's wrong with --timeout, never repeating the value.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "valid": {
+                  "description": "What's valid.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
               "const": "performance.still-waiting"
             },
             "details": {

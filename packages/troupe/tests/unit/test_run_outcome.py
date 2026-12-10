@@ -16,7 +16,7 @@ from troupe.core.runners.effects import (
     NoEffectExpected,
     audit_failed,
 )
-from troupe.core.runners.limits import RunLimits
+from troupe.core.runners.limit_layers import as_resolved
 from troupe.core.runners.outcome import (
     FAILURES,
     NOT_RETRIED_FIXES,
@@ -40,7 +40,7 @@ from troupe_plugin_sdk.runner import (
 )
 
 RUN = "0f8fad5b-d9cb-469f-a165-70867728950e"
-LIMITS = RunLimits()
+LIMITS = as_resolved(None)
 OK = ResultEvent(RUN, 5, "ok", "done")
 ERROR = ResultEvent(RUN, 5, "error", "API Error: 401", reason="authentication")
 PAUSED = ResultEvent(
@@ -110,7 +110,7 @@ def test_a_run_stopped_at_its_transcript_limit_is_failed_naming_the_limit() -> N
     assert outcome is Outcome.FAILED
     assert error is not None
     assert error.code == "run.transcript-too-large"
-    assert str(LIMITS.transcript_max_bytes) in error.problem
+    assert str(LIMITS.limits.transcript_max_bytes) in error.problem
 
 
 def test_an_error_result_with_exit_code_0_is_failed() -> None:
@@ -242,7 +242,7 @@ def test_no_result_after_the_run_timeout_is_timed_out_naming_the_limit() -> None
     assert outcome is Outcome.TIMED_OUT
     assert error is not None
     assert error.code == "run.timeout"
-    assert f"{LIMITS.run_timeout:g}s" in error.problem
+    assert f"{LIMITS.limits.run_timeout:g}s" in error.problem
 
 
 def test_a_cancelled_runner_that_sends_no_result_is_cancelled() -> None:

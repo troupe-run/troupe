@@ -24,6 +24,7 @@ from troupe.core.env_names import Listing
 from troupe.core.errors import TroupeError
 from troupe.core.policy import PolicyCompaction, env_name
 from troupe.core.questions.limits import Layer, Layers
+from troupe.core.runners import limit_layers
 from troupe.core.runs import inputs
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
@@ -114,6 +115,9 @@ class PerformanceStart:
     """The direction's artifact reference, once stored; Performance.Started records it."""
     inputs: dict[str, values.Value] = field(default_factory=dict)
     """The performance's inputs, typed (step-references D5); Performance.Started records them."""
+    timeout: float | None = None
+    """perform's ``--timeout`` in seconds, None when it wasn't given: Performance.Started records
+    it (run-limits design D4)."""
 
     def inputs_data(self) -> dict[str, dict[str, object]]:
         """The inputs as Performance.Started records them: each value's typed form."""
@@ -180,6 +184,10 @@ class _What:
     sources: Mapping[str, Any] = field(default_factory=dict, compare=False)
     """The theatre's ``sources`` as at the performance's start, which a wait-for called mid-step
     resolves its source from (wait-for design D2, D3)."""
+    run_limits: limit_layers.Layers = field(default_factory=limit_layers.Layers)
+    """Its runs' config layers of run limits, nearest first, as config was at the performance's
+    start: its flow step's, when it's a flow's step, its own and the theatre's (run-limits design
+    D3). Perform resolves them with the environment and its flag."""
 
     def resolved_approvers(self) -> gates.Approvers | None:
         """The approvers its runs' gate tries: None for a run in the theatre, which has none."""
@@ -225,10 +233,17 @@ def resolve_context_full(actor: str, own: str | None, policy: PolicyCompaction) 
     return ContextFull("fail", "default")
 
 
-def _from_config(merged: Merged, name: str, *, performed: bool = False) -> _What:
+def _from_config(
+    merged: Merged,
+    name: str,
+    *,
+    performed: bool = False,
+    step: tuple[str, int, object] | None = None,
+) -> _What:
     """The actor ``name`` as config defines it. Refused when config has no such actor; for the
     name perform was given (``performed``), the refusal names flows too, since it could have
-    named one (#553, GitHub's review of 3d111b60)."""
+    named one (#553, GitHub's review of 3d111b60). ``step`` is its flow's name, the step's index
+    and the step, when it's a flow's step: its run limits are a layer of its runs'."""
     actors = merged.config.get("actors", {})
     actor = actors.get(name) if isinstance(actors, dict) else None
     if not isinstance(actor, dict):
@@ -263,6 +278,12 @@ def _from_config(merged: Merged, name: str, *, performed: bool = False) -> _What
         env=Listing.of(actor["env"]) if "env" in actor else None,
         theatre_env=_theatre_env(merged.config),
         sources={"sources": merged.config.get("sources", {})},
+        run_limits=limit_layers.config_layers(
+            actor=name,
+            actor_node=actor,
+            theatre_node=merged.config.get("theatre"),
+            step=step,
+        ),
     )
 
 
@@ -459,7 +480,7 @@ def plan_steps(
                 )
             )
             continue
-        what = _from_config(merged, str(step["actor"]))
+        what = _from_config(merged, str(step["actor"]), step=(name, index, step))
         if "tools" in step:
             # A step's own list replaces its actor's, so [] offers nothing (#640 Q4).
             what = dataclasses.replace(what, tools=tuple(step["tools"]))

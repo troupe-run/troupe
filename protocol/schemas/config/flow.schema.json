@@ -90,6 +90,11 @@
           "title": "Tools",
           "description": "The tools this step's run is offered to call mid-step, by the same rules as an actor's tools. Present: exactly these, whatever the actor lists, so [] offers none. Absent: the actor's tools.",
           "$ref": "actor.schema.json#/properties/tools"
+        },
+        "runs": {
+          "title": "Runs",
+          "description": "The limits this step's run is held to: these win over its actor's runs and the theatre's, and troupe perform --timeout wins over this step's timeout. Absent: the actor's, else the theatre's, else the environment's, else troupe's built-in defaults.",
+          "$ref": "actor.schema.json#/$defs/runLimits"
         }
       }
     },

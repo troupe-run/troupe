@@ -797,21 +797,25 @@ after the run and to differ from before it; `NoEffectExpected` is for a run with
 
 ## Limits
 
-Every limit has its default in `troupe.core.defaults`, and each can be overridden per run (`RunLimits`).
+Every limit has its default in `troupe.core.defaults`, and a Python caller can override each per run (`RunLimits`).
+A person sets the run limits through layers, each limit on its own, nearest first: `troupe perform --timeout` (the run
+timeout only), a flow step's `runs`, the actor's `runs`, `theatre.runs`, a `TROUPE_SETTING_RUN_*` variable, else the
+default (run-limits spec). Each run records every limit's value and where it came from, with its start and its end.
 
-| Setting | Default | What it limits |
-|---|---|---|
-| `RUNNER_START_TIMEOUT_SECONDS` | 30 | Starting the runner and answering `initialize` |
-| `RUN_TIMEOUT_SECONDS` | 3600 | The whole run; past it, the run is cancelled and ends `timed-out` |
-| `RUNNER_CANCEL_GRACE_SECONDS` | 10 | How long a runner has to exit after `run/cancel` or `shutdown` before it and its children are killed |
-| `RUN_SILENCE_ANNOUNCE_SECONDS` | 30 | How long a run may go without an event before troupe says so |
-| `RUNNER_MAX_MESSAGE_BYTES` | 67108864 | One protocol message (64 MiB) |
-| `RUN_EVENT_MAX_BYTES` | 65536 | One run event kept inline (64 KiB); larger ones are stored and referenced |
-| `RUN_TRANSCRIPT_MAX_BYTES` | 1073741824 | One run's transcript (1 GiB); past it, the run is cancelled and ends `failed` |
-| `RUNNER_STDERR_MAX_BYTES` | 1048576 | The runner's standard error kept (1 MiB): its first and last halves, with a marker between |
-| `RUNNER_FAIL_FAST_ON_AUTH_RETRY` | true | Whether a `retry` with reason `authentication` cancels the run at once |
-| `RUNNER_WARM_UP_TIMEOUT_SECONDS` | 120 | Warming a runner's engine outside any run, as `troupe init --audition` does; past it, the warm-up is stopped |
-| `RUNNER_WARM_UP_OUTPUT_MAX_BYTES` | 1048576 | What a runner's warm-up may write to its standard output and error together (1 MiB) |
+| Setting | Default | What it limits | How a person changes it |
+|---|---|---|---|
+| `RUNNER_START_TIMEOUT_SECONDS` | 30 | Starting the runner and answering `initialize` | `runs.startTimeout`, `TROUPE_SETTING_RUN_START_TIMEOUT` |
+| `RUN_TIMEOUT_SECONDS` | 3600 | The whole run; past it, the run is cancelled and ends `timed-out` | `perform --timeout`, `runs.timeout`, `TROUPE_SETTING_RUN_TIMEOUT` |
+| `RUNNER_CANCEL_GRACE_SECONDS` | 10 | How long a runner has to exit after `run/cancel` or `shutdown` before it and its children are killed | `runs.cancelGrace`, `TROUPE_SETTING_RUN_CANCEL_GRACE`, never below the floor |
+| `RUNNER_CANCEL_GRACE_FLOOR_SECONDS` | 10 | The shortest cancel grace a person may set: each runner's own stop of its engine is sized to finish inside the default grace (the Claude Code runner's takes 5 s), so only a longer one is offered | Internal |
+| `RUN_SILENCE_ANNOUNCE_SECONDS` | 30 | How long a run may go without an event before troupe says so | `runs.silenceAnnounce`, `TROUPE_SETTING_RUN_SILENCE_ANNOUNCE` |
+| `RUNNER_MAX_MESSAGE_BYTES` | 67108864 | One protocol message (64 MiB) | Internal: a protocol limit |
+| `RUN_EVENT_MAX_BYTES` | 65536 | One run event kept inline (64 KiB); larger ones are stored and referenced | Internal: a protocol limit |
+| `RUN_TRANSCRIPT_MAX_BYTES` | 1073741824 | One run's transcript (1 GiB); past it, the run is cancelled and ends `failed` | `runs.transcriptMax`, `TROUPE_SETTING_RUN_TRANSCRIPT_MAX` |
+| `RUNNER_STDERR_MAX_BYTES` | 1048576 | The runner's standard error kept (1 MiB): its first and last halves, with a marker between | `runs.stderrMax`, `TROUPE_SETTING_RUN_STDERR_MAX` |
+| `RUNNER_FAIL_FAST_ON_AUTH_RETRY` | true | Whether a `retry` with reason `authentication` cancels the run at once | `runs.failFastOnAuthRetry`, `TROUPE_SETTING_RUN_FAIL_FAST_ON_AUTH_RETRY` |
+| `RUNNER_WARM_UP_TIMEOUT_SECONDS` | 120 | Warming a runner's engine outside any run, as `troupe init --audition` does; past it, the warm-up is stopped | Not yet (#750) |
+| `RUNNER_WARM_UP_OUTPUT_MAX_BYTES` | 1048576 | What a runner's warm-up may write to its standard output and error together (1 MiB) | Not yet (#750) |
 
 ## Adding a runner to troupe
 

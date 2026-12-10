@@ -16,10 +16,8 @@ import base64
 import binascii
 import contextlib
 import json
-import os
 import shutil
 import sys
-import tempfile
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -33,6 +31,12 @@ from troupe.core.errors import TroupeError
 from troupe.core.masking import Masker, merged_keys
 from troupe.core.notices import Notice
 from troupe.core.runners.effects import Audit, AuditFindings, EffectCheck, EffectVerdict, combined
+from troupe.core.runners.limit_layers import (
+    ResolvedLimits,
+    as_resolved,
+    how_to_change,
+    source_details,
+)
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import (
     Ending,
@@ -53,6 +57,7 @@ from troupe.core.runners.pausing import (
     pause_problem,
     start_fields,
 )
+from troupe.core.runners.scratch import make_scratch, remove_scratch
 from troupe.platform import processes
 from troupe.platform.errors import CommandNotFoundError, LineTooLongError
 from troupe_plugin_sdk import runner as p
@@ -614,7 +619,7 @@ async def run_actor(
     store: ArtifactStore,
     effect: EffectCheck,
     audit: Audit,
-    limits: RunLimits | None = None,
+    limits: RunLimits | ResolvedLimits | None = None,
     on_event: EventCallback | None = None,
     on_announce: AnnounceCallback | None = None,
     on_message: MessageCallback | None = None,
@@ -671,77 +676,23 @@ async def run_actor(
                 on_announce(notice)
 
 
-def make_scratch(root: Path | None = None) -> Path:
-    """A new, empty scratch directory for one run, under ``root`` or the platform's temporary
-    directory (spec: effects; declared-effects design D6). 0700 on POSIX."""
-    base = root if root is not None else defaults.run_scratch_root()
-    return Path(tempfile.mkdtemp(prefix=defaults.RUN_SCRATCH_PREFIX, dir=base))
-
-
-def remove_scratch(scratch: Path) -> Notice | None:
-    """Remove a run's scratch directory and all it holds. A failure is a notice naming it, never a
-    failed run: nothing in it was ever the theatre's."""
-    try:
-        shutil.rmtree(scratch)
-    except FileNotFoundError:
-        return None
-    except OSError as error:
-        return Notice(
-            "run.scratch-not-removed",
-            problem=f"The run's scratch directory {scratch} couldn't be removed: "
-            f"{error.strerror or type(error).__name__}.",
-            fix=f"Remove {scratch} yourself once nothing is using it; nothing in it is needed.",
-            path=str(scratch),
-            details={"scratch": str(scratch)},
-        )
-    return None
-
-
-def is_scratch(recorded: str) -> bool:
-    """Whether ``recorded``, a scratch directory's path as an event holds it, names one troupe
-    makes: absolute, with no ``..``, directly in the scratch root (both resolved, so a root
-    through a symlink matches), its name starting with the scratch prefix. Anything else isn't
-    troupe's to remove or to run an agent in (runner-resume D10, D12; review of 4d7cbb0d)."""
-    path = Path(recorded)
-    if not path.is_absolute() or ".." in path.parts:
-        return False
-    root = os.path.normcase(defaults.run_scratch_root().resolve())
-    return os.path.normcase(path.parent.resolve()) == root and path.name.startswith(
-        defaults.RUN_SCRATCH_PREFIX
-    )
-
-
-def remove_recorded_scratch(recorded: str) -> Notice | None:
-    """Remove the scratch directory an event recorded, as ``remove_scratch`` does, only when it
-    names one troupe makes; else leave it, with a notice naming it."""
-    if not is_scratch(recorded):
-        return Notice(
-            "run.scratch-not-removed",
-            problem=f"The run's recorded scratch directory {recorded} isn't one troupe makes (in "
-            f"{defaults.run_scratch_root()}, named {defaults.RUN_SCRATCH_PREFIX}...), so it "
-            "was left as it is.",
-            fix=f"Look at {recorded} and remove it yourself only if it holds nothing you need.",
-            path=recorded,
-            details={"scratch": recorded},
-        )
-    return remove_scratch(Path(recorded))
-
-
 async def _run_actor(
     command: RunnerCommand,
     request: RunRequest,
     store: ArtifactStore,
     effect: EffectCheck,
     audit: Audit,
-    limits: RunLimits | None,
+    given: RunLimits | ResolvedLimits | None,
     on_event: EventCallback | None,
     on_announce: AnnounceCallback | None,
     on_message: MessageCallback | None,
     cancel: asyncio.Event | None,
     scratch_root: Path | None = None,
 ) -> RunOutcome:
-    limits = limits or RunLimits()
-    run = _Run(command, request, store, effect, limits, on_event, on_announce, on_message, cancel)
+    limits = as_resolved(given)
+    run = _Run(
+        command, request, store, effect, limits.limits, on_event, on_announce, on_message, cancel
+    )
     if request.pausing or request.resume is not None:
         run.state = await asyncio.to_thread(make_state, scratch_root)
     try:
@@ -757,9 +708,9 @@ async def _supervised(
     store: ArtifactStore,
     effect: EffectCheck,
     audit: Audit,
-    limits: RunLimits,
+    limits: ResolvedLimits,
 ) -> RunOutcome:
-    command = run.command
+    command, held = run.command, run.limits
     if run.state is not None and request.resume is not None:
         await asyncio.to_thread((run.state / RESUMED_FILE).write_bytes, request.resume.conversation)
     effect.before()
@@ -770,7 +721,7 @@ async def _supervised(
             command.argv,
             cwd=command.cwd,
             env=processes.build_environment(defaults.RUNNER_ENVIRONMENT, explicit=command.env),
-            line_limit=limits.max_message_bytes,
+            line_limit=held.max_message_bytes,
             search_path=command.search_path,
         )
     except (CommandNotFoundError, OSError) as error:
@@ -787,20 +738,21 @@ async def _supervised(
             ),
         )
     run.transcript = store.open_writer()
-    run.stderr = _StderrSink(store.open_writer(), limits.stderr_max_bytes)
+    run.stderr = _StderrSink(store.open_writer(), held.stderr_max_bytes)
     stderr_task = asyncio.get_running_loop().create_task(run.drain_stderr())
     start_error: TroupeError | None = None
     try:
-        start_error = await asyncio.wait_for(_start(run), limits.start_timeout)
+        start_error = await asyncio.wait_for(_start(run), held.start_timeout)
         if start_error is None:
             await _supervise(run)
     except TimeoutError:
         start_error = _start_error(
             "runner.start-timeout",
-            f"The runner didn't answer the handshake within {limits.start_timeout:g}s.",
-            "Check the runner starts and reads its standard input; raise "
-            "RUNNER_START_TIMEOUT_SECONDS if it is just slow to start.",
-            limitSeconds=limits.start_timeout,
+            f"The runner didn't answer the handshake within {held.start_timeout:g}s.",
+            "Check the runner starts and reads its standard input. If it's just slow to start: "
+            + how_to_change(limits, "start_timeout"),
+            limitSeconds=held.start_timeout,
+            **source_details(limits, "start_timeout"),
         )
     except _Violation as violation:
         run.violation = violation.error
@@ -809,7 +761,7 @@ async def _supervised(
             run, stop_now=start_error is not None or run.violation is not None
         )
         with contextlib.suppress(Exception):
-            await asyncio.wait_for(stderr_task, limits.cancel_grace)
+            await asyncio.wait_for(stderr_task, held.cancel_grace)
         stderr_task.cancel()
         transcript_ref = run.transcript.finish()
         stderr_ref = run.stderr.finish()
@@ -893,10 +845,12 @@ def _stored_conversation(
     return store.put(run.mask.record_bytes(data))
 
 
-def not_started(run_id: str, limits: RunLimits | None, error: TroupeError) -> RunOutcome:
+def not_started(
+    run_id: str, given: RunLimits | ResolvedLimits | None, error: TroupeError
+) -> RunOutcome:
     """The outcome of a run whose runner never started because of ``error``: could-not-start.
     perform uses it, too, for a run that failed before its runner was started."""
-    limits = limits or RunLimits()
+    limits = as_resolved(given)
     outcome, error_out = derive_outcome(
         RunFacts(limits=limits, ending=Ending.NEVER_STARTED, start_error=error)
     )

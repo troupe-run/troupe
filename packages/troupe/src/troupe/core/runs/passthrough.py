@@ -2,8 +2,9 @@
 environment of the command that runs it to its runner, and so to the runner's tools (spec:
 run-runtime; env-passthrough design D2-D9).
 
-The list resolves by #752's layers: the actor's ``env``, then the theatre's, then the setting
-``runner_env``, then the built-in empty list. The nearest layer that sets one wins whole. Policy
+The list resolves by #752's layers, through ``troupe.core.layers`` as a run's limits do: the
+actor's ``env``, then the theatre's, then the setting ``runner_env``, then the built-in empty list.
+The nearest layer that sets one wins whole. Policy
 bounds every layer's names, and some names are refused whatever policy says (design D6). Nothing
 here records or shows a value: values only reach the runner's environment, and the masks that keep
 them out of what troupe stores.
@@ -17,6 +18,7 @@ from troupe.core import defaults, env_names, interim
 from troupe.core.config_paths import shown
 from troupe.core.env_names import Listing
 from troupe.core.errors import TroupeError
+from troupe.core.layers import Layer, nearest
 from troupe.core.policy import ALLOW_UNMASKED_RUNNER_ENV, RunnerEnvPolicy, read_runner_env
 from troupe.core.policy import env_name as policy_variable
 from troupe.core.runs.plan import _What
@@ -139,18 +141,24 @@ def resolve(
     """The run's list from its layers: the actor's ``env`` (``own``), the theatre's, the setting,
     then none. Refused as design D6 and D7 say, before anything is recorded."""
     environment = setting.value
-    source: Source
-    if own is not None:
-        listing, source, set_by = own, "actor", shown(("actors", actor, "env"))
-    elif theatre is not None:
-        listing, source, set_by = theatre, "theatre", shown(("theatre", "env"))
-    elif environment is not None:
+    picked = nearest(
+        (
+            None
+            if own is None
+            else Layer[Listing, Source](own, "actor", shown(("actors", actor, "env"))),
+            None
+            if theatre is None
+            else Layer[Listing, Source](theatre, "theatre", shown(("theatre", "env"))),
+        ),
         # The setting lists names only: every value it passes is masked (design D8).
-        listing, source, set_by = Listing(environment), "env", setting_variable(RUNNER_ENV)
-    else:
+        None
+        if environment is None
+        else Layer[Listing, Source](Listing(environment), "env", setting_variable(RUNNER_ENV)),
+    )
+    if picked is None:
         return NONE
-    overridden = environment if source != "env" else None
-    return _checked(listing, source, set_by, overridden, checks, environ)
+    overridden = environment if picked.env is not None else None
+    return _checked(picked.value, picked.source, picked.set_by, overridden, checks, environ)
 
 
 def carried(recorded: Mapping[str, Any], checks: Checks, environ: Mapping[str, str]) -> Passthrough:

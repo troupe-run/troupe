@@ -13,6 +13,7 @@ from troupe.core.config.kinds import (
     FLOW_SCHEMA,
     FLOWS,
     QUESTIONS,
+    RUNS,
     THEATRE,
     THEATRE_SCHEMA,
     WAIT_FOR,
@@ -249,9 +250,12 @@ def wait_for_settings_problems(
 
 
 def actor_limit_problems(base: tuple[str, ...], fields: dict[str, Any]) -> list[Problem]:
-    """An actor's ``questions`` and ``waitFor`` problems, as the theatre's are, with ``never``
-    allowed for each timeout (mid-step-ask design D6; wait-for design D9). Each group checked is
-    replaced in ``fields`` by what's left of it, for the schema to check the rest."""
+    """An actor's ``questions``, ``waitFor`` and ``runs`` problems, as the theatre's are, with
+    ``never`` allowed for each timeout (mid-step-ask design D6; wait-for design D9), and its run
+    limits checked where their forms are (run-limits design D2). Each group checked is replaced
+    in ``fields`` by what's left of it, for the schema to check the rest."""
+    from troupe.core.config.run_limit_checks import runs_problems
+
     found: list[Problem] = []
     if isinstance(fields.get(QUESTIONS), Mapping):
         said, fields[QUESTIONS] = question_settings_problems(
@@ -262,6 +266,9 @@ def actor_limit_problems(base: tuple[str, ...], fields: dict[str, Any]) -> list[
         said, fields[WAIT_FOR] = wait_for_settings_problems(
             (*base, WAIT_FOR), fields[WAIT_FOR], never=True
         )
+        found += said
+    if isinstance(fields.get(RUNS), Mapping):
+        said, fields[RUNS] = runs_problems((*base, RUNS), fields[RUNS])
         found += said
     return found
 
@@ -287,6 +294,11 @@ def theatre_problems(theatre: Mapping[str, Any], typed: Typed = None) -> list[Pr
         said, fields[WAIT_FOR] = wait_for_settings_problems(
             (*base, WAIT_FOR), fields[WAIT_FOR], never=False
         )
+        found += said
+    if isinstance(fields.get(RUNS), Mapping):
+        from troupe.core.config.run_limit_checks import runs_problems
+
+        said, fields[RUNS] = runs_problems((*base, RUNS), fields[RUNS])
         found += said
     found += _schema_problems(
         base, fields, schemas.validator(THEATRE_SCHEMA), against="theatre", typed=typed

@@ -19,7 +19,15 @@ from event_schemas import HASH, LINEAGE, ULID
 from protocol_schemas import PROTOCOL_BASE, SCRIPTED, validator_for
 from runtesting import INIT, OK, script
 from troupe.core.config.base import StrictModel
-from troupe.core.config.models import Actor, ConfigChanged, Flow, Runtime, Source
+from troupe.core.config.models import (
+    Actor,
+    ActorRunLimits,
+    ConfigChanged,
+    Flow,
+    Runtime,
+    Source,
+    Theatre,
+)
 
 ACTOR_URI = PROTOCOL_BASE + "config/actor.schema.json"
 ACTOR = validator_for(ACTOR_URI, SCRIPTED)
@@ -547,3 +555,45 @@ def sources(draw: st.DrawFn) -> dict[str, Any]:
 def test_the_source_model_accepts_exactly_what_its_schema_accepts(value: dict[str, Any]) -> None:
     # The shared endpoint and variable patterns come through $refs to the runtime schema.
     assert _accepts(Source, value) == _bundled("Source").is_valid(value)
+
+
+# A definition one source refers to in another source is the bundle's one copy of it, not a copy
+# each, so it's one model; what each schema accepts through it is unchanged.
+
+THEATRE_URI = PROTOCOL_BASE + "config/theatre.schema.json"
+RUN_LIMIT_FIELDS = [
+    "timeout",
+    "startTimeout",
+    "cancelGrace",
+    "transcriptMax",
+    "failFastOnAuthRetry",
+]
+
+
+def test_a_definition_another_source_refers_to_is_referenced_not_copied() -> None:
+    theatre = BUNDLE["$defs"]["Theatre"]["properties"]["runs"]
+    assert theatre["$ref"] == "#/$defs/ActorRunLimits"
+    assert theatre["description"].startswith("The limits every actor's runs are held to")
+    schemas = [BUNDLE, *BUNDLE["$defs"].values()]  # the actor's is the bundle's root
+    runs = [s["properties"]["runs"] for s in schemas if "runs" in s.get("properties", {})]
+    assert len(runs) == 3  # the theatre's, an actor step's and the actor's own
+    assert all(r["$ref"] == "#/$defs/ActorRunLimits" for r in runs)
+    assert Theatre.model_fields["runs"].annotation == ActorRunLimits | None
+
+
+@given(
+    st.dictionaries(
+        st.sampled_from([*RUN_LIMIT_FIELDS, "unknown"]),
+        st.sampled_from(["1h", "10s", "2GiB", "", True, 3]) | VALUES,
+        max_size=3,
+    )
+)
+@example({"timeout": "1h"})
+@example({"timeout": ""})
+@example({"unknown": "1h"})
+@example({"failFastOnAuthRetry": "yes"})
+def test_the_bundle_agrees_with_the_theatre_schema_on_its_run_limits(value: dict[str, Any]) -> None:
+    theatre = {"runs": value}
+    expected = validator_for(THEATRE_URI).is_valid(theatre)
+    assert _bundled("Theatre").is_valid(theatre) == expected
+    assert _accepts(Theatre, theatre) == expected

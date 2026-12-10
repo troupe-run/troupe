@@ -18,7 +18,8 @@ uses it (step-references design D1), so the models don't copy in its eight alter
 step's question is typed the same way, and checked by the question checker (questions design D3).
 Each source schema becomes a top-level definition named by ``SOURCES``, its own definitions are
 prefixed with that name, and each reference to another file is replaced by a copy of what it
-refers to.
+refers to, unless it's to another source's own definition, which the bundle already holds: that
+becomes a reference to it, so a definition two schemas share is one model, not a copy each.
 """
 
 import argparse
@@ -113,12 +114,20 @@ def _pointer(document: dict[str, Any], fragment: str, where: str) -> Any:  # noq
     return node
 
 
-def _inline(node: Any, path: Path, prefix: str, seen: tuple[str, ...]) -> Any:  # noqa: ANN401
+def _inline(
+    node: Any,  # noqa: ANN401 - JSON
+    path: Path,
+    prefix: str,
+    seen: tuple[str, ...],
+    sources: dict[Path, str] | None = None,
+) -> Any:  # noqa: ANN401 - JSON
     """``node`` from the schema at ``path``, with references to other files copied in, and its own
     definitions' references renamed with ``prefix``. ``prefix`` is None inside a copy from another
-    file, where every reference is copied in."""
+    file, where every reference is copied in. A reference to one of ``sources``' own definitions,
+    each source's path with its name, is to the bundle's copy of it instead."""
+    sources = sources or {}
     if isinstance(node, list):
-        return [_inline(item, path, prefix, seen) for item in node]
+        return [_inline(item, path, prefix, seen, sources) for item in node]
     if not isinstance(node, dict):
         return node
     if node.get("$dynamicRef") == RUNNER_OPTIONS:
@@ -130,18 +139,22 @@ def _inline(node: Any, path: Path, prefix: str, seen: tuple[str, ...]) -> Any:  
         return {**rest, "type": "object"}
     if isinstance(ref, str):
         target, _, fragment = ref.partition("#")
-        rest = {k: _inline(v, path, prefix, seen) for k, v in node.items() if k != "$ref"}
+        rest = {k: _inline(v, path, prefix, seen, sources) for k, v in node.items() if k != "$ref"}
         if not target and prefix:
             name = fragment.removeprefix("/$defs/")
             return {**rest, "$ref": f"#/$defs/{prefix}{name[0].upper()}{name[1:]}"}
         source = (path.parent / target).resolve() if target else path
+        shared = fragment.removeprefix("/$defs/")
+        if target and source in sources and fragment == f"/$defs/{shared}" and "/" not in shared:
+            owner = sources[source]
+            return {**rest, "$ref": f"#/$defs/{owner}{shared[0].upper()}{shared[1:]}"}
         key = f"{source.as_posix()}#{fragment}"
         if key in seen:
             msg = f"{key}: a reference cycle in another file can't be copied in"
             raise BundleError(msg)
         copied = _inline(_pointer(_load(source), fragment, key), source, "", (*seen, key))
         return {**copied, **rest}
-    return {k: _inline(v, path, prefix, seen) for k, v in node.items()}
+    return {k: _inline(v, path, prefix, seen, sources) for k, v in node.items()}
 
 
 def _leave_out_store_fields(schema: dict[str, Any]) -> None:
@@ -157,6 +170,7 @@ def bundle(schemas: Path = SCHEMAS) -> dict[str, Any]:
     root, and every other source, and every source's own definitions, in its ``$defs``."""
     root: dict[str, Any] = {}
     definitions: dict[str, Any] = {}
+    paths = {(schemas / relative).resolve(): name for name, relative in SOURCES.items()}
     for index, (name, relative) in enumerate(SOURCES.items()):
         path = (schemas / relative).resolve()
         schema = _load(path)
@@ -166,11 +180,11 @@ def bundle(schemas: Path = SCHEMAS) -> dict[str, Any]:
             schema.pop(key, None)
         _leave_out_store_fields(schema)
         if index == 0:
-            root = _inline(schema, path, name, ())
+            root = _inline(schema, path, name, (), paths)
         else:
-            definitions[name] = _inline(schema, path, name, ())
+            definitions[name] = _inline(schema, path, name, (), paths)
         for key, value in own.items():
-            definitions[f"{name}{key[0].upper()}{key[1:]}"] = _inline(value, path, name, ())
+            definitions[f"{name}{key[0].upper()}{key[1:]}"] = _inline(value, path, name, (), paths)
     return {"$schema": "https://json-schema.org/draft/2020-12/schema", **root, "$defs": definitions}
 
 

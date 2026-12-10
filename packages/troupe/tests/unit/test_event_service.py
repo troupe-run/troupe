@@ -22,6 +22,7 @@ from eventsourcing.domain import Aggregate, decorated_funcs, event
 import troupe.core
 from event_schemas import is_valid
 from event_service_shared import lineage_of, recorded_lines
+from recorded_limits import DEFAULT_LIMITS
 from runtesting import performance_store
 from storetesting import ADA, Counter, files_service, snapshot
 from troupe.core import strict_json
@@ -556,6 +557,7 @@ def _run_started() -> list[Any]:
         config=["sha256:" + "cd" * 32],
         workspace={"kind": "theatre"},
         on_context_full={"value": "fail", "source": "default"},
+        limits=DEFAULT_LIMITS,
         step=1,
     )
     return list(run.collect_events())

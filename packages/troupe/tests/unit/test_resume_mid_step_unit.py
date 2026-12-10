@@ -114,6 +114,22 @@ def test_resume_of_a_run_whose_conversation_worktree_or_baseline_is_gone_is_refu
     assert theatre.topics(paused.run) == PAUSED
 
 
+def test_resume_of_a_run_that_started_before_runs_recorded_their_limits_is_refused(
+    theatre: Theatre, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Spec: run-limits, "A run paused before limits were recorded".
+    paused = _paused(theatre, monkeypatch, limits=False)
+    for rehearse in (True, False):
+        refused = theatre.refused(
+            resuming.resume, m.ResumeRequest(run=paused.performance, rehearse=rehearse)
+        )
+        assert refused.code == "run.cannot-carry-on"
+        assert refused.details == {"run": paused.run, "missing": ["limits"]}
+        assert "before troupe recorded a run's limits" in refused.problem
+        assert f"troupe discard {paused.performance[:8]}" in refused.fix
+    assert theatre.topics(paused.run) == PAUSED
+
+
 # Requirement: Resume carries an agent's run on as the same run
 
 

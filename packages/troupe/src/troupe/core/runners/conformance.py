@@ -36,13 +36,12 @@ from troupe.core.runners.host import (
     EventCallback,
     RunnerCommand,
     RunRequest,
-    make_scratch,
-    remove_scratch,
     run_actor,
 )
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import Outcome, RunOutcome
 from troupe.core.runners.pausing import Resumption
+from troupe.core.runners.scratch import make_scratch, remove_scratch
 from troupe.core.tools import running
 from troupe.core.tools.cues import TimeCue
 from troupe.platform import processes

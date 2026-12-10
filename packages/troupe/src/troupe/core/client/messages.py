@@ -90,8 +90,8 @@ EffectCheck = NoEffectCheck | FilesEffectCheck
 @dataclass(frozen=True)
 class PerformRequest(Message):
     """Perform an actor, or a flow, as config defines it: the request names only the actor or
-    flow (``actor``), the direction, a flow's inputs as given, and whether to rehearse
-    (config-model design D14; step-references design D4)."""
+    flow (``actor``), the direction, a flow's inputs as given, a run timeout, and whether to
+    rehearse (config-model design D14; step-references design D4; run-limits design D4)."""
 
     actor: str = json_field("actor", pattern=ACTOR_NAME)
     direction: str | None = json_field("direction", default=None)
@@ -99,6 +99,9 @@ class PerformRequest(Message):
     inputs: dict[str, object] | None = json_field("inputs", default=None)
     """Each input by name, as given: text, or a non-empty list of texts for a choice of several.
     troupe parses them by the flow's declarations."""
+    timeout: str | None = json_field("timeout", default=None)
+    """The run timeout of every actor run the performance starts, as given to ``--timeout``: a
+    parameter of this command, never a setting (run-limits design D4). troupe parses it."""
 
     def _check(self, where: str) -> None:
         for name, given in (self.inputs or {}).items():

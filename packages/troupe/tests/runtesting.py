@@ -11,6 +11,7 @@ from uuid import UUID
 
 from configrecording import record_change
 from gitrepo import Repo, from_template, make_repo
+from recorded_limits import DEFAULT_LIMITS
 from storetesting import git_service
 from troupe.core.artifacts import load_store
 from troupe.core.client import messages as m
@@ -75,6 +76,10 @@ class Performed:
     """A perform's run, for tests that ran one (not a rehearsal)."""
 
     run: m.RunSummary
+
+
+_ASKED = ("actor", "direction", "rehearse", "timeout")
+"""What a perform request takes from a test's request; the rest configures the actor."""
 
 
 @dataclass
@@ -145,6 +150,7 @@ class Harness:
             "questions",
             "env",
             "waitFor",
+            "runs",
         ):
             if field_ in request:
                 actor[field_] = request[field_]
@@ -168,7 +174,7 @@ class Harness:
     def perform(self, request: dict[str, Any]) -> Performed:
         """Configure the actor, then perform it: the run, as perform's result names it."""
         self.configure(request)
-        asked = {k: request[k] for k in ("actor", "direction", "rehearse") if k in request}
+        asked = {k: request[k] for k in _ASKED if k in request}
         parsed = m.PerformRequest.from_data(asked)
         result = asyncio.run(perform(parsed, self.session(), self.send, backends=self.backends()))
         assert result.run is not None, "a rehearsal: use perform_result"
@@ -177,7 +183,7 @@ class Harness:
     def perform_result(self, request: dict[str, Any]) -> m.PerformResult:
         """Configure the actor, then perform it, returning perform's whole result."""
         self.configure(request)
-        asked = {k: request[k] for k in ("actor", "direction", "rehearse") if k in request}
+        asked = {k: request[k] for k in _ASKED if k in request}
         parsed = m.PerformRequest.from_data(asked)
         return asyncio.run(perform(parsed, self.session(), self.send, backends=self.backends()))
 
@@ -243,7 +249,7 @@ def outcome(name: str) -> dict[str, Any]:
         "transcriptFormat": "native",
         "stderr": "sha256:" + "b" * 64,
         "audit": {"outside": []},
-        "limits": RunLimits().to_data(),
+        "limits": DEFAULT_LIMITS,
     }
 
 

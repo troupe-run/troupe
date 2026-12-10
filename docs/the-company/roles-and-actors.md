@@ -20,8 +20,8 @@ records names the actor that made it, in its [lineage](lineage.md):
 
 An actor's config lives in its own file, named for it: `actors/tester.yaml`, with `actors/tester.md` for its
 character, is the actor `tester`. The file holds everything config sets for it: its runner and options, its effect
-check and effects, its workspace, what it does when its context fills (`onContextFull`), and its runtime and model,
-so a change to any of them shows in its diff.
+check and effects, its workspace, what it does when its context fills (`onContextFull`), its runtime and model, and
+its [run limits](performances-and-runs.md#a-runs-limits) (`runs`), so a change to any of them shows in its diff.
 
 An actor can declare **outputs**: typed values its runs hand on to later steps, such as the number of the pull
 request it opened. Each is a type declaration, as a flow's inputs are, required unless it says `required: false`:

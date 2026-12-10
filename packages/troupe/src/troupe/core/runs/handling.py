@@ -463,7 +463,7 @@ class Effects:
                 # from the path its pause recorded (runner-resume D12).
                 # Only one troupe makes is removed: the path is read from an event (review of
                 # 4d7cbb0d).
-                from troupe.core.runners.host import remove_recorded_scratch
+                from troupe.core.runners.scratch import remove_recorded_scratch
 
                 notice = remove_recorded_scratch(str(arguments["scratch"]))
                 if notice is not None:

@@ -57,6 +57,12 @@ def _configure_perform(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("actor", help="an actor's or a flow's name, as config defines it")
     parser.add_argument("--direction", help="what the actor is asked to do in this run")
     parser.add_argument(
+        "--timeout",
+        metavar="duration",
+        help="how long each actor run may go on, such as 3h or 1h30m, whatever config or "
+        "TROUPE_SETTING_RUN_TIMEOUT says",
+    )
+    parser.add_argument(
         "--input",
         action="append",
         metavar="name=value",

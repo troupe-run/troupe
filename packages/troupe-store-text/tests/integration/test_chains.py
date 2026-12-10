@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from gitrepo import Repo, make_repo
+from recorded_limits import DEFAULT_LIMITS
 from storetesting import Counter, git_service
 from troupe.core.errors import TroupeError
 from troupe.core.runs.performance import Performance
@@ -248,6 +249,7 @@ def _held_run(repo: Repo) -> tuple[Any, Any]:
         config=["sha256:" + "b" * 64],
         workspace={"kind": "theatre"},
         on_context_full={"value": "fail", "source": "default"},
+        limits=DEFAULT_LIMITS,
         step=1,
     )
     service = git_service(repo)

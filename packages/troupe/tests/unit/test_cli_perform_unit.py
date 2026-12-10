@@ -190,6 +190,13 @@ def test_perform_sends_the_actor_and_direction(core: StandIn) -> None:
     assert core.requests == [("perform", {"actor": "lead", "direction": "go"})]
 
 
+def test_perform_sends_its_timeout_as_given_for_the_core_to_check(core: StandIn) -> None:
+    # spec: cli, "Perform's timeout is a parameter of the command"; run-limits design D4
+    core.reply("perform", _run())
+    core.run("perform", "lead", "--timeout", "3hours")
+    assert core.requests == [("perform", {"actor": "lead", "timeout": "3hours"})]
+
+
 def test_perform_without_a_direction_sends_none(core: StandIn) -> None:
     core.reply("perform", _run())
     core.run("perform", "lead")
@@ -294,7 +301,7 @@ def test_a_cancelled_run_says_so_and_exits_cancelled(core: StandIn) -> None:
                 "code": "run.timeout",
                 "problem": "It stopped.",
                 "fix": "Log in.",
-                "details": {"limitSeconds": 600},
+                "details": {"limitSeconds": 600, "source": "default"},
             },
         ),
     ],

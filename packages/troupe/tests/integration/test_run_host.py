@@ -27,6 +27,7 @@ from troupe.core.runners.effects import (
     DeclaredEffects,
     ExpectedFiles,
 )
+from troupe.core.runners.limit_layers import config_layers, resolve
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import Ending, Outcome, TranscriptFormat
 from troupe.platform import processes
@@ -394,6 +395,20 @@ def test_a_runner_that_never_answers_the_handshake_could_not_start(tmp_path: Pat
     assert (ran.outcome.outcome, _code(ran)) == (Outcome.COULD_NOT_START, "runner.start-timeout")
 
 
+def test_a_start_timeout_an_actor_set_names_the_actors_field_in_its_fix(tmp_path: Path) -> None:
+    # Spec: run-limits, "A limit's error says how to change it" (run-limits design D9).
+    layers = config_layers(
+        actor="tester", actor_node={"runs": {"startTimeout": "1s"}}, theatre_node=None
+    )
+    limits = resolve(layers, {}, None, RunLimits(cancel_grace=2.0))
+    ran = _run(tmp_path, argv=_fake("silent"), limits=limits)
+    assert ran.outcome.error is not None
+    assert ran.outcome.error.code == "runner.start-timeout"
+    details = ran.outcome.error.details
+    assert (details["source"], details["setBy"]) == ("actor", "actors.tester.runs.startTimeout")
+    assert "actors.tester.runs.startTimeout" in ran.outcome.error.fix
+
+
 def test_a_compatible_runner_is_offered_version_1_and_answers_it(tmp_path: Path) -> None:
     ran = _run(tmp_path, {"steps": [{"event": INIT}, {"event": OK}]})
     assert ran.sent[0]["params"]["protocolVersions"] == [0]
@@ -529,7 +544,7 @@ def test_a_shorter_run_timeout_from_the_caller_is_the_one_used(tmp_path: Path) -
         limits=RunLimits(run_timeout=0.3, cancel_grace=2.0),
     )
     assert ran.outcome.outcome is Outcome.TIMED_OUT
-    assert ran.outcome.limits.run_timeout == 0.3
+    assert ran.outcome.limits.limits.run_timeout == 0.3
     assert time.monotonic() - started < 15
 
 

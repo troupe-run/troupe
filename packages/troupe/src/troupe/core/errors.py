@@ -41,6 +41,7 @@ CODES: dict[str, ExitCode] = {
     "effects.audit-failed": ExitCode.FAILURE,
     "run.scratch-in-theatre": ExitCode.FAILURE,
     "run.timeout": ExitCode.FAILURE,
+    "run.limit-invalid": ExitCode.FAILURE,
     "run.authentication": ExitCode.FAILURE,
     "run.transcript-too-large": ExitCode.FAILURE,
     "run.unclean-exit": ExitCode.FAILURE,
@@ -96,6 +97,7 @@ CODES: dict[str, ExitCode] = {
     "runner-env.duplicate": ExitCode.FAILURE,
     "runner-env.credential": ExitCode.FAILURE,
     "runner-env.too-short": ExitCode.FAILURE,
+    "policy.limit-exceeded": ExitCode.FAILURE,
     # Settings (mark-config-resolved design D1). contributing/config.md lists it.
     "settings.invalid-value": ExitCode.FAILURE,
     "stage.unknown": ExitCode.FAILURE,
@@ -141,6 +143,7 @@ CODES: dict[str, ExitCode] = {
     "performance.waiting": ExitCode.FAILURE,
     # A flow's inputs and references (step-references D4, D6). contributing/runs.md lists them.
     "performance.input-refused": ExitCode.USAGE,
+    "performance.timeout-refused": ExitCode.USAGE,
     "run.reference-refused": ExitCode.FAILURE,
     # An actor's outputs (agent-step-tools D8, D9). contributing/runs.md lists them.
     "performance.runner-lacks-step-tools": ExitCode.FAILURE,

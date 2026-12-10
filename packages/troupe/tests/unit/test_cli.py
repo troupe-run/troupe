@@ -621,6 +621,7 @@ def test_declared_reads_perform_status_and_logs_as_they_declare_their_arguments(
         "perform": {
             "options": [
                 ("--direction", True, False, None),
+                ("--timeout", True, False, None),
                 ("--input", True, False, None),
                 ("--rehearse", False, False, None),
             ],

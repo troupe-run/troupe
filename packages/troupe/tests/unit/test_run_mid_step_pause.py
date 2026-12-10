@@ -9,6 +9,7 @@ import pytest
 
 from event_schemas import lineage
 from protocol_schemas import PROTOCOL_BASE, validator_for
+from recorded_limits import DEFAULT_LIMITS
 from runtesting import STAGE, mid_step, outcome
 from troupe.core.errors import TroupeError
 from troupe.core.runs.aggregate import Run
@@ -28,6 +29,7 @@ def new_run() -> Run:
         config=["sha256:" + "b" * 64],
         workspace={"kind": "theatre"},
         on_context_full={"value": "fail", "source": "default"},
+        limits=DEFAULT_LIMITS,
         step=1,
     )
 
