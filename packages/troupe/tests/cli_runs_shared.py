@@ -1,5 +1,6 @@
 """What test_cli_runs.py, test_cli_runs_unit.py and the flows' CLI tests share."""
 
+import dataclasses
 import io
 import json
 import os
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +18,8 @@ import pytest
 
 from gitrepo import Repo
 from runtesting import ADA, ALLOW, theatre
-from troupe.cli import main
+from troupe.cli import commands, main
+from troupe.core.client.session import Session
 
 
 def cli(*argv: str) -> tuple[int, str, str]:
@@ -33,6 +36,22 @@ def repo_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
         monkeypatch.setenv(name, value)
     monkeypatch.chdir(made.path)
     return made
+
+
+def pin_clock(monkeypatch: pytest.MonkeyPatch, at: datetime) -> None:
+    """Pin both clocks a waiting run's line depends on to ``at`` (aware, in UTC): the session the
+    command line hands the core (``troupe.cli.commands._session``), whose clock a wait's end is
+    set from, and the reader's (``troupe.cli.render._reader_now``), which tells whether that end
+    is today and so shown without its date. Pinning one alone leaves the line on the real clock
+    (troupe#742). If either name moves, the dotted ``setattr`` raises, so no test quietly reads
+    the real clock again."""
+    made = commands._session
+
+    def session() -> Session:
+        return dataclasses.replace(made(), clock=lambda: at)
+
+    monkeypatch.setattr("troupe.cli.commands._session", session)
+    monkeypatch.setattr("troupe.cli.render._reader_now", lambda now: now if now is not None else at)
 
 
 def configure(

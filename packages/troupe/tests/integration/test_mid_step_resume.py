@@ -4,10 +4,12 @@ carry on (spec: pauses, "Resume carries an agent's run on as the same run", "An 
 twice", "Resume refuses what it can't carry on"; runner-resume task 6.2)."""
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from cli_runs_shared import cli, repo_fixture  # noqa: F401
+import pytest
+
+from cli_runs_shared import cli, pin_clock, repo_fixture  # noqa: F401
 from client_schemas import check
 from gitrepo import Repo
 from storetesting import git_service
@@ -17,6 +19,8 @@ from troupe.core.runs.queries import _recordings
 INIT = {"event": {"type": "init", "runner": {"name": "scripted", "version": "0.1.0"}, "tools": []}}
 OK = {"event": {"type": "result", "status": "ok", "message": "done"}}
 RUN_TOPIC = "troupe.core.runs.aggregate:Run."
+NOW = datetime(2026, 12, 11, 6, 0, tzinfo=UTC)
+"""When tester waits, with the reader on the same clock (troupe#742)."""
 
 
 def _tester(repo: Repo, *steps: dict[str, Any]) -> None:
@@ -73,8 +77,12 @@ def test_resume_now_carries_tester_on_as_the_same_run_and_ends_it(repo: Repo) ->
     assert "succeeded" in out
 
 
-def test_status_shows_tester_called_wait_and_its_cue_names_the_actor(repo: Repo) -> None:
-    # Spec: pauses, "A mid-step wait shown" (runner-resume D12).
+def test_status_shows_tester_called_wait_and_its_cue_names_the_actor(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Spec: pauses, "A mid-step wait shown" (runner-resume D12). Both clocks pinned, so the wait
+    # ends on the reader's day and its line shows the time alone (troupe#742).
+    pin_clock(monkeypatch, NOW)
     _tester(repo, INIT, _wait(), OK)
     short = _perform(repo)
     code, out, err = cli("status", "--json")
@@ -89,10 +97,10 @@ def test_status_shows_tester_called_wait_and_its_cue_names_the_actor(repo: Repo)
         "tool": "wait",
         "kind": "time",
     }
-    until = datetime.fromisoformat(cue["until"]).astimezone().strftime("%H:%M")
+    assert datetime.fromisoformat(cue["until"]) == NOW + timedelta(minutes=15)
     code, out, err = cli("status")
     assert code == ExitCode.OK, err
-    assert f"step 1/1 tester called wait: waiting until {until}" in out
+    assert "step 1/1 tester called wait: waiting until 06:15\n" in out
 
 
 def test_logs_show_the_pause_and_resume_among_tester_s_events(repo: Repo) -> None:
