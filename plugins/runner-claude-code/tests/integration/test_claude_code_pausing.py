@@ -31,6 +31,19 @@ WAIT = {
     },
 }
 RESULT = {"content": '{"waited":"1m"}', "isError": False}
+ASK = json.loads(
+    (
+        Path(__file__).resolve().parents[4] / "packages/troupe-plugin-sdk/tests/ask_pausing.json"
+    ).read_text(encoding="utf-8")
+)
+"""ask as troupe's run start offers it (troupe's own tests keep this file current)."""
+QUESTION = {
+    "headline": "Keep the v1 flag or drop it?",
+    "synopsis": "Nothing has read it since 0.4.",
+    "answer": {"type": "choice", "options": [{"label": "keep"}, {"label": "drop"}]},
+    "recommendation": {"answer": "drop", "rationale": "Nothing reads it."},
+}
+ANSWER = {"content": '{"answer":"keep"}', "isError": False}
 
 
 @pytest.fixture
@@ -73,14 +86,16 @@ def _run(
     sessions: list[Session],
     name: str,
     resume: dict[str, Any] | None = None,
+    tools: tuple[dict[str, Any], ...] = (WAIT,),
     **fake: str,
 ) -> tuple[Session, list[dict[str, Any]], Path]:
-    """One part: its events up to the result, and its conversation file's path."""
+    """One part, offered ``tools``: its events up to the result, and its conversation file's
+    path."""
     state = tmp_path / name
     state.mkdir()
     session = Session(workspace, _env(tmp_path, record, **fake))
     sessions.append(session)
-    pausing = {"tools": [WAIT], "conversation": str(state / "conversation.json")}
+    pausing = {"tools": list(tools), "conversation": str(state / "conversation.json")}
     answer = session.start(capabilities=["step-tools", "resume"], pausing=pausing, resume=resume)
     assert "result" in answer, answer
     events = [m["params"] for m in session.until_result() if m.get("method") == "run/event"]
@@ -94,11 +109,17 @@ def _result(events: list[dict[str, Any]]) -> dict[str, Any]:
     return events[-1]
 
 
-def _resume(conversation_file: Path, seq: int, call_id: str = "toolu_wait") -> dict[str, Any]:
+def _resume(
+    conversation_file: Path,
+    seq: int,
+    call_id: str = "toolu_wait",
+    tool: str = "wait",
+    result: dict[str, Any] = RESULT,
+) -> dict[str, Any]:
     return {
         "conversation": str(conversation_file),
-        "call": {"callId": call_id, "tool": "wait"},
-        "result": RESULT,
+        "call": {"callId": call_id, "tool": tool},
+        "result": result,
         "seq": seq,
     }
 
@@ -191,6 +212,66 @@ def test_a_second_pause_keeps_the_session_with_both_parts(
     assert data["costUsd"] == pytest.approx(0.02)
     assert data["sessionId"] == before["sessionId"]
     assert result["costUsd"] == pytest.approx(0.01)
+
+
+def test_an_ask_pauses_the_run_with_its_question_as_any_pausing_call_does(
+    tmp_path: Path, workspace: Path, record: Path, sessions: list[Session]
+) -> None:
+    # mid-step-ask: ask reaches Claude Code through the same hook as wait, checked by the SDK.
+    _, events, kept = _run(
+        tmp_path,
+        workspace,
+        record,
+        sessions,
+        "one",
+        tools=(ASK,),
+        defer=json.dumps(["ask", QUESTION]),
+    )
+    result = _result(events)
+    assert result["status"] == "paused"
+    assert result["pause"] == {"callId": "toolu_wait", "tool": "ask", "input": QUESTION}
+    data = conversation.read(kept, "claude-code")
+    assert isinstance(data, dict)
+    assert data["pause"] == result["pause"]
+
+
+def test_an_answered_ask_carries_the_run_on_with_the_answer(
+    tmp_path: Path, workspace: Path, record: Path, sessions: list[Session]
+) -> None:
+    asked = json.dumps(["ask", QUESTION])
+    _, first, kept = _run(tmp_path, workspace, record, sessions, "one", tools=(ASK,), defer=asked)
+    resume = _resume(kept, first[-1]["seq"] + 1, tool="ask", result=ANSWER)
+    _, events, _ = _run(
+        tmp_path, workspace, record, sessions, "two", resume=resume, tools=(ASK,), defer=asked
+    )
+    assert [e["type"] for e in events[:2]] == ["init", "tool_result"]
+    assert (events[1]["callId"], events[1]["outputSummary"]) == ("toolu_wait", ANSWER["content"])
+    assert [e["text"] for e in events if e["type"] == "turn"] == [
+        f"carried on after {ANSWER['content']}"
+    ]
+    assert _result(events)["status"] == "ok"
+    assert _sessions_in_config(tmp_path) == []
+
+
+def test_a_malformed_ask_is_an_error_result_the_agent_can_fix_and_the_run_goes_on(
+    tmp_path: Path, workspace: Path, record: Path, sessions: list[Session]
+) -> None:
+    unrecommended = {name: value for name, value in QUESTION.items() if name != "recommendation"}
+    _, events, kept = _run(
+        tmp_path,
+        workspace,
+        record,
+        sessions,
+        "one",
+        tools=(ASK,),
+        defer=json.dumps(["ask", unrecommended]),
+    )
+    [answer] = [e for e in events if e["type"] == "tool_result"]
+    assert answer["isError"] is True
+    assert "Fix it and call ask again" in answer["outputSummary"]
+    assert "recommendation" in answer["outputSummary"]
+    assert _result(events)["status"] == "ok"
+    assert not kept.exists()
 
 
 def test_a_run_that_ends_without_pausing_leaves_no_session_and_no_conversation(

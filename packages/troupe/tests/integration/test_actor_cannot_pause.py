@@ -1,6 +1,7 @@
 """An actor offered pausing tools runs only on a runner that can resume: perform and perform
 --rehearse refuse it at planning, before anything is recorded (spec: actors, "An actor offered
-tools runs on a runner that can resume"; runner-resume design D1, D3, D12).
+tools runs on a runner that can resume" and "An actor offered ask runs on a runner that can
+resume"; runner-resume design D1, D3, D12).
 
 Every runner troupe ships can resume since #655, so these tests patch Claude Code's entry to one
 that can't (claude-code-resume task 2.2). A Claude Code actor as it ships is rehearsed with its
@@ -128,5 +129,30 @@ def test_a_claude_code_actor_offered_wait_is_rehearsed_as_it_ships(repo: Repo) -
     code, out, err = cli("perform", "reviewer", "--rehearse")
     assert "actor.cannot-pause" not in err
     assert CANNOT_PAUSE not in err
+    assert code == ExitCode.WOULD_CHANGE, err
+    assert "would perform reviewer" in out
+
+
+@pytest.mark.usefixtures("cant_resume")
+def test_an_actor_offered_ask_on_a_runner_that_cant_resume_is_refused_naming_it_all(
+    repo: Repo,
+) -> None:
+    # spec: actors, "An actor offered ask runs on a runner that can resume" (mid-step-ask).
+    _actors(repo)
+    _set('actors.reviewer.tools=["ask"]')
+    before = _recorded(repo)
+    code, out, err = cli("perform", "reviewer", "--rehearse")
+    assert (code, out) == (ExitCode.FAILURE, "")
+    assert "'reviewer' is offered ask mid-step, but its runner, claude-code, can't pause" in err
+    assert _recorded(repo) == before
+    assert _no_runs(repo)
+
+
+def test_a_claude_code_actor_offered_ask_is_rehearsed_as_it_ships(repo: Repo) -> None:
+    # Claude Code can resume (#655), so its agent is offered ask as on any runner that can.
+    _actors(repo)
+    _set('actors.reviewer.tools=["ask"]')
+    code, out, err = cli("perform", "reviewer", "--rehearse")
+    assert "actor.cannot-pause" not in err
     assert code == ExitCode.WOULD_CHANGE, err
     assert "would perform reviewer" in out
