@@ -6,12 +6,13 @@ pause", "A mid-step pause already due carries on in the same command"; tools, "A
 due from when it's called"; runner-resume tasks 5.2, 5.3)."""
 
 import json
-import re
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from cli_runs_shared import cli, repo_fixture  # noqa: F401
+import pytest
+
+from cli_runs_shared import cli, pin_clock, repo_fixture  # noqa: F401
 from gitrepo import Repo
 from storetesting import git_service
 from troupe.core import gates
@@ -24,6 +25,9 @@ RUN_TOPIC = "troupe.core.runs.aggregate:Run."
 PAUSED = "troupe.core.runs.aggregate:Run.Paused"
 RESUMED = "troupe.core.runs.aggregate:Run.Resumed"
 ENDED = "troupe.core.runs.aggregate:Run.Ended"
+NOW = datetime(2026, 12, 11, 6, 0, tzinfo=UTC)
+"""When tester waits, with the reader on the same clock: far from midnight in every zone, so its
+15 minutes end the same day and the line shows the time alone (troupe#742)."""
 
 
 def _tester(repo: Repo, *steps: dict[str, Any], tools: str = '["wait", "wait-until"]') -> None:
@@ -59,19 +63,34 @@ def _topics(repo: Repo) -> list[str]:
 
 
 def test_performing_an_actor_that_waits_mid_step_records_its_pause_and_exits_4(
-    repo: Repo,
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    pin_clock(monkeypatch, NOW)
     _tester(repo, INIT, _wait({"for": "15m"}), OK)
     code, out, err = cli("perform", "tester")
     assert code == ExitCode.WAITING, err
     [line] = [line for line in err.splitlines() if " called " in line]
-    assert re.fullmatch(r"troupe: step 1/1 tester called wait: waiting until \d\d:\d\d\.", line)
+    assert line == "troupe: step 1/1 tester called wait: waiting until 06:15."
     short = out.split()[1].rstrip(":")[:8]
     assert f"`troupe resume {short}` carries it on" in out
     topics = _topics(repo)
     assert topics[-1] == "Run.Paused"
     assert "Run.Ended" not in topics
     assert "Run.CueRaised" not in topics
+
+
+def test_a_mid_step_wait_ending_after_midnight_is_shown_with_its_date(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Spec: pauses, "Performing an actor that waits mid-step"; pause-and-resume D11: an end on
+    # another day than the reader's is shown with its date. Pinned, so it doesn't depend on when
+    # the suite runs (troupe#742).
+    pin_clock(monkeypatch, datetime(2026, 12, 11, 23, 50, tzinfo=UTC))
+    _tester(repo, INIT, _wait({"for": "15m"}), OK)
+    code, _, err = cli("perform", "tester")
+    assert code == ExitCode.WAITING, err
+    [line] = [line for line in err.splitlines() if " called " in line]
+    assert line == "troupe: step 1/1 tester called wait: waiting until 2026-12-12 00:05."
 
 
 def test_tester_s_pause_holds_the_call_the_conversation_and_the_part(repo: Repo) -> None:
