@@ -33,7 +33,7 @@
 
 ## 6. Overlap with #753 and #657
 
-- [ ] 6.1 When the coordinator says #753 or #657 has merged, rebase onto main, and if #753's layer-picking helper fits a list value, use it in `passthrough.resolve` (design D3). Verify: the full check passes after the rebase; the design records whether the helper was reused.
+- [x] 6.1 When the coordinator says #753 or #657 has merged, rebase onto main, and if #753's layer-picking helper fits a list value, use it in `passthrough.resolve` (design D3). Verify: the full check passes after the rebase; the design records whether the helper was reused. **Not reached:** neither #753 nor #657 had merged, and the coordinator chose for #756 to land first (2026-12-11), so there was no rebase and no helper to reuse; #753 reuses this change's resolver when it rebases (design D3).
 
 ## 7. Docs
 
