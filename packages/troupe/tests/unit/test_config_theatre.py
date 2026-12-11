@@ -141,3 +141,10 @@ def test_the_theatres_file_is_a_known_kind_and_only_at_the_top() -> None:
     assert actor.kind == "actors"
     assert file_kind("theatre.yml") is None
     assert file_kind("flows/theatre.yaml") is not None
+
+
+def test_the_theatres_file_holds_its_wait_for_settings_after_its_questions() -> None:
+    # A wait-for's own limit group (wait-for design D9).
+    both = {"theatre": {"waitFor": {"timeout": "2h"}, "questions": {"to": "director"}}}
+    text = render(both)[THEATRE_FILE].decode()
+    assert text.index("questions:\n  to: director\n") < text.index("waitFor:\n  timeout: 2h\n")

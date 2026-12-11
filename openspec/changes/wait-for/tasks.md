@@ -71,8 +71,9 @@
   (`performance.still-waiting`) (design D8).
   - Verify: wait-for spec's resume scenarios; pauses' "--now on a wait-for"; the error codes validate against the
     error schemas.
-- [ ] 5.2 The time limit: flow schema's `timeout`/`onTimeout` on a wait-for step, `recommendation` refused; the layers
-  as the owner decides (question 2, design D9); the limit in the cue; past the deadline: observation,
+- [x] 5.2 The time limit: flow schema's `timeout`/`onTimeout` on a wait-for step, `recommendation` refused; the layers
+  as the owner decided (question 2: a `waitFor` group on the theatre and on an actor, design D9); the limit in the
+  cue; past the deadline: observation,
   `wait-for.timed-out`, failed step and performance; reached after the deadline carries on.
   - Verify: wait-for spec's time-limit scenarios, an agent's run failing with its changes kept for accept.
 - [x] 5.3 Discard while waiting on an event: as any pause, no source asked.
@@ -111,7 +112,7 @@
 
 ## 9. The issue's example, end to end
 
-- [ ] 9.1 writer (scripted) sets `Output("pr", 12)`; step 2 is `wait-for` `{source: github, pr: {step: write,
+- [x] 9.1 writer (scripted) sets `Output("pr", 12)`; step 2 is `wait-for` `{source: github, pr: {step: write,
   output: pr}, transition: merged}`; step 3 reads its brief. `perform` exits 4; resume while open is refused with
   "still waiting for PR #12 to merge (open, checked 10:42 UTC)"; the fake source then has ada merge PR 12 at 10:31; `troupe
   resume` carries on and step 3's direction holds "PR #12 merged by ada at 10:31"; logs show each observation by
@@ -120,14 +121,14 @@
 
 ## 10. Docs
 
-- [ ] 10.1 build-a-flow "Wait for a pull request"; cli.md (status line, resume refusal, `--now` refused);
+- [x] 10.1 build-a-flow "Wait for a pull request"; cli.md (status line, resume refusal, `--now` refused);
   events.md (`Run.Observed`, regenerated); glossary (`system` observations, `wait-for`); lineage.md's observing
   bullet; sources.md (what calls a source) (design D12).
   - Verify: the docs checks in `scripts/check.py` (links, generated pages, CLI examples).
 
 ## 11. Integration
 
-- [ ] 11.1 `uv run scripts/check.py` passes (with the coordinator's slot); review the diff against design's
+- [x] 11.1 `uv run scripts/check.py` passes (with the coordinator's slot); review the diff against design's
   must-stay list; `pgrep` shows no stray processes.
   - Verify: the check's output.
 

@@ -81,6 +81,11 @@ An agent can wait too, in the middle of its own step, when its actor or step lis
 `tools`. The flow then waits with its run, and `troupe resume` carries the same run on with its conversation
 ([Build a flow](../stagecraft/build-a-flow.md#let-an-actor-wait-mid-step)).
 
+A `wait-for` step waits for a pull request outside troupe instead of a time, such as PR #12 merging. troupe asks its
+[source](../stagecraft/sources.md) when the step starts and once on each `troupe resume`, never in the background:
+resume carries the flow on once it sees it happen, and is refused, saying what it saw, until then
+([Build a flow](../stagecraft/build-a-flow.md#wait-for-a-pull-request)).
+
 Resume, like every answer, works only in the flow's home, and is refused while something else drives it.
 
 ## Inputs and references

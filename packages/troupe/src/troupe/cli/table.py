@@ -198,7 +198,7 @@ def _configure_resume(parser: argparse.ArgumentParser) -> None:
         "--now",
         action="store_true",
         help="carry it on before its cue is due, cutting the wait short (needs --reason); a "
-        "question isn't cut short: answer it",
+        "question isn't cut short: answer it, and nor is a wait-for: resume checks it",
     )
 
 
@@ -212,7 +212,8 @@ RESUME_HELP = (
     "Carry on a performance paused at a tool step, or by its agent mid-step, once its cue is due, "
     "or now with a reason, running the rest of its run and its remaining steps. A question is "
     "carried on once its time limit has passed, taking its recommendation or failing the step, as "
-    "the limit says."
+    "the limit says. A wait-for asks its source once, and carries on only if troupe sees the pull "
+    "request's transition; otherwise resume is refused, saying what it saw."
 )
 
 

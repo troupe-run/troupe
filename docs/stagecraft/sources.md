@@ -8,8 +8,9 @@ prerelease: true
 A flow sometimes has to wait for something that happens outside troupe, such as a pull request merging. troupe asks a
 **signal source** whether it has happened yet: a plugin that watches an outside system and reports what a pull
 request has done, in terms that every source shares. troupe comes with one, `github`, for GitHub and GitHub
-Enterprise. Nothing in a flow asks a source yet: waiting on one comes with `wait-for`
-([#657](https://github.com/troupe-run/troupe/issues/657)). This page is how to configure it, ready for that.
+Enterprise. A [`wait-for`](build-a-flow.md#wait-for-a-pull-request), a flow's step or an agent's call mid-step, is
+what asks one: when it starts, and once on each `troupe resume`, never in the background. `troupe status` and
+`troupe logs` read what it last saw without asking again. This page is how to configure a source.
 
 ## What the GitHub source reports
 

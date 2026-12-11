@@ -879,7 +879,8 @@ async def _run_parts(
     session, performance_id, step = prepared.session, recorder.performance_id, recorder.step
 
     def context() -> running.ToolContext:
-        # An ask mid-step reads the actor's and the theatre's settings (mid-step-ask design D6).
+        # An ask mid-step reads the actor's and the theatre's settings (mid-step-ask design D6),
+        # and a wait-for their waitFor ones (wait-for design D9).
         asking = recorder.what.asking
         return running.ToolContext(
             session.clock(),
@@ -888,6 +889,7 @@ async def _run_parts(
             performance_id,
             asking.limits,
             Asker(recorder.what.actor, asking.to),
+            waiting=asking.waiting,
         )
 
     def waiting(paused: parts.MidStepPause) -> None:

@@ -340,10 +340,7 @@ def _tool_run(run: Mapping[str, Any]) -> list[str]:
         f"  outcome: {run.get('outcome', '-')}",
     ]
     lines.extend(render_pause(run))
-    if "observations" in run:
-        # What its source saw, in order: the start's check and each resume's (wait-for D10).
-        lines.append("  observations:")
-        lines.extend(f"    {seen['at']} {observation_said(seen)}" for seen in run["observations"])
+    lines.extend(render_observations(run))
     if "output" in run:
         said = ", ".join(f"{key} {value_text(value)}" for key, value in run["output"].items())
         lines.append(f"  output: {said}")
@@ -351,6 +348,17 @@ def _tool_run(run: Mapping[str, Any]) -> list[str]:
         lines.append(f"  ended: {run['endedAt']}")
     lines.extend(_notices(run))
     return lines
+
+
+def render_observations(run: Mapping[str, Any]) -> list[str]:
+    """What a wait-for's source saw, in order, for its run's summary and its logs: the start's
+    check and each resume's (wait-for design D10). None for any other run."""
+    if "observations" not in run:
+        return []
+    return [
+        "  observations:",
+        *(f"    {seen['at']} {observation_said(seen)}" for seen in run["observations"]),
+    ]
 
 
 def render_pause(run: Mapping[str, Any]) -> list[str]:

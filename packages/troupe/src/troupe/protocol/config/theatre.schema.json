@@ -56,6 +56,28 @@
           }
         ]
       }
+    },
+    "waitFor": {
+      "title": "Wait for",
+      "description": "How long a wait-for waits for its pull request transition when its step, or an agent's actor, doesn't say, before troupe resume fails it. Absent: no limit.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeout": {
+          "title": "Timeout",
+          "description": "How long a wait-for waits when its step, or an agent's actor, doesn't say, before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. A step's or an actor's own timeout wins, never included. Absent: no limit.",
+          "type": "string",
+          "minLength": 1
+        },
+        "onTimeout": {
+          "title": "On timeout",
+          "description": "What troupe resume does once a wait-for's deadline has passed and its transition hasn't been seen, when its step, or an agent's actor, doesn't say. fail: the step fails, and the performance with it; a wait-for has no recommendation to take. Absent: fail.",
+          "type": "string",
+          "enum": [
+            "fail"
+          ]
+        }
+      }
     }
   }
 }

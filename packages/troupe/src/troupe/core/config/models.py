@@ -127,6 +127,24 @@ class Questions(StrictModel):
     """
 
 
+class WaitFor(StrictModel):
+    """
+    How long a wait-for this actor's agent calls mid-step waits for its pull request transition: these win over the theatre's waitFor settings. A flow's wait-for step doesn't read them. Absent: the theatre's settings, else no limit.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
+    """
+    How long the agent's wait-for waits before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit whatever the theatre sets. Never from the call. Absent: the theatre's waitFor.timeout, else no limit.
+    """
+    onTimeout: Annotated[Literal["fail"] | None, Field(title="On timeout")] = None
+    """
+    What troupe resume does once the agent's wait-for's deadline has passed and its transition hasn't been seen. fail: the step fails, and the performance with it; a wait-for has no recommendation to take. Never from the call. Absent: the theatre's waitFor.onTimeout, else fail.
+    """
+
+
 class ActorPassedName(RootModel[str]):
     root: Annotated[str, Field(pattern="^[A-Za-z_][A-Za-z0-9_]{0,127}$", title="Passed name")]
     """
@@ -478,6 +496,24 @@ class Env1(StrictModel):
     """
 
 
+class WaitFor1(StrictModel):
+    """
+    How long a wait-for waits for its pull request transition when its step, or an agent's actor, doesn't say, before troupe resume fails it. Absent: no limit.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
+    """
+    How long a wait-for waits when its step, or an agent's actor, doesn't say, before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. A step's or an actor's own timeout wins, never included. Absent: no limit.
+    """
+    onTimeout: Annotated[Literal["fail"] | None, Field(title="On timeout")] = None
+    """
+    What troupe resume does once a wait-for's deadline has passed and its transition hasn't been seen, when its step, or an agent's actor, doesn't say. fail: the step fails, and the performance with it; a wait-for has no recommendation to take. Absent: fail.
+    """
+
+
 class Theatre(StrictModel):
     """
     The theatre's settings file, .troupe/theatre.yaml: settings that apply across the whole theatre. Where a step or an actor can also set one, the theatre's value is the default they override, and troupe's built-in default applies when none of them sets it. troupe writes this file from the theatre's config events when the theatre has any setting, and every field is set with troupe config set theatre.<field>.
@@ -507,6 +543,10 @@ class Theatre(StrictModel):
     ] = None
     """
     The environment variables every actor's runs pass to their runner and its tools, by name, when the actor's own env doesn't say: for example GITHUB_TOKEN. Names only, never values. An item may be {name, mask: false} to pass a value that isn't secret unmasked. An actor's env wins whole over this list. Absent: TROUPE_SETTING_RUNNER_ENV, else none.
+    """
+    waitFor: Annotated[WaitFor1 | None, Field(title="Wait for")] = None
+    """
+    How long a wait-for waits for its pull request transition when its step, or an agent's actor, doesn't say, before troupe resume fails it. Absent: no limit.
     """
 
 
@@ -655,6 +695,10 @@ class Actor(StrictModel):
     questions: Annotated[Questions | None, Field(title="Questions")] = None
     """
     How a question this actor's agent asks mid-step, with ask, is asked: these win over the theatre's questions settings, and a call's own to wins over this to. A flow's ask step doesn't read them. Absent: the theatre's settings, else troupe's built-in defaults.
+    """
+    waitFor: Annotated[WaitFor | None, Field(title="Wait for")] = None
+    """
+    How long a wait-for this actor's agent calls mid-step waits for its pull request transition: these win over the theatre's waitFor settings. A flow's wait-for step doesn't read them. Absent: the theatre's settings, else no limit.
     """
     runtime: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Runtime")] = None
     """

@@ -171,8 +171,8 @@ performance waiting.
 - **THEN** resume is refused with that error, nothing is recorded, and the performance still waits
 
 ### Requirement: A wait-for can have a time limit that fails its step
-A wait-for step MAY set `timeout` and `onTimeout` beside `tool:`, in a question's forms and layers, recorded with
-the pause. `onTimeout` SHALL take only `fail`; `recommendation` SHALL be refused. A resume at or after the deadline
+A wait-for step MAY set `timeout` and `onTimeout` beside `tool:`, in a question's forms, recorded with the pause.
+`onTimeout` SHALL take only `fail` at every layer; `recommendation` SHALL be refused. A resume at or after the deadline
 that doesn't see the transition SHALL record the observation and `wait-for.timed-out`, and fail the step and the
 performance; one that sees it SHALL carry on.
 
@@ -191,6 +191,29 @@ performance; one that sees it SHALL carry on.
 #### Scenario: Merged, seen after the deadline
 - **WHEN** a person resumes after the deadline and PR 12 was merged
 - **THEN** the step ends with its output and the next step starts
+
+### Requirement: A wait-for's limit resolves through the step, the actor and the theatre
+The theatre and an actor MAY set a wait-for's `timeout` and `onTimeout` in a `waitFor` group. Each setting SHALL
+resolve from the step, else the actor (for its agent's mid-step call), else the theatre, else no limit; a step's or
+an actor's `timeout: never` SHALL be no limit whatever the theatre sets. A question's settings SHALL NOT limit a
+wait-for.
+
+#### Scenario: Recommendation refused on the theatre or an actor
+- **WHEN** a person sets `theatre.waitFor.onTimeout=recommendation`, or an actor's `waitFor.onTimeout`
+- **THEN** it is refused, naming that setting and that a wait-for has no recommendation to take, and nothing is
+  recorded
+
+#### Scenario: The theatre's limit
+- **WHEN** the theatre sets `waitFor.timeout: 1h`, and a wait-for step, or an agent's call, sets none
+- **THEN** its pause records a one-hour limit from the theatre, which fails the step
+
+#### Scenario: The actor's limit wins mid-step
+- **WHEN** the theatre sets `waitFor.timeout: 1h`, the actor `waitFor.timeout: 2h`, and its agent calls wait-for
+- **THEN** its pause records a two-hour limit from the actor; with the actor's `never`, it records none
+
+#### Scenario: A question's settings don't limit a wait
+- **WHEN** the theatre's or the actor's `questions` set a timeout, and no `waitFor` does
+- **THEN** a wait-for's pause records no limit
 
 ### Requirement: Discarding a wait-for removes its work as any pause does
 Discarding a performance waiting for a transition SHALL end the waiting run `cancelled` and remove its work, as

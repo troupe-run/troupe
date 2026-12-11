@@ -167,6 +167,9 @@ class ToolContext:
     observed: Observed | None = None
     """For a wait-for: what its source answered when it was asked, just before the start
     (wait-for design D3). None for every other tool."""
+    waiting: Layers = field(default_factory=Layers)
+    """For a wait-for an agent calls mid-step: its actor's and the theatre's ``waitFor``
+    settings, which become ``limits`` once it's called (wait-for design D9)."""
 
     @property
     def recording(self) -> values.Recording:

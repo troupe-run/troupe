@@ -57,9 +57,9 @@ A tool step has:
 
 | Field | Required | What it is |
 |---|---|---|
-| `tool` | Yes | The tool the step runs: `wait`, `wait-until` or `ask` |
+| `tool` | Yes | The tool the step runs: `wait`, `wait-until`, `ask` or `wait-for` |
 | `id` | No | A name for the step, so a later step can [name its output](#inputs-and-references) |
-| `with` | Depends | The tool's inputs. `wait` needs `for`, the duration to wait. `wait-until` needs `until`, and takes `zone`. Each is written out, or [a reference](#inputs-and-references). `ask` needs `headline` and `answer`, and a `synopsis` or `detail`, all written out |
+| `with` | Depends | The tool's inputs. `wait` needs `for`, the duration to wait. `wait-until` needs `until`, and takes `zone`. Each is written out, or [a reference](#inputs-and-references). `ask` needs `headline` and `answer`, and a `synopsis` or `detail`, all written out. `wait-for` needs `source`, `pr` and `transition`, and takes `repo` |
 
 `troupe perform review` stops at the wait with exit 4 until it's due; then `troupe resume <performance>` carries it
 on. A wait of `0s` doesn't pause.
@@ -121,6 +121,10 @@ and then the next step. `--now --reason TEXT` cuts the wait short, and `troupe d
 A step's `tools: [ask]` lets its agent ask a question mid-step instead: its run pauses until someone runs `troupe
 answer <performance>`, and then carries on with the answer. [Escalation](../the-company/escalation.md#an-agent-asking-mid-step)
 says how.
+
+A step's `tools: [wait-for]` lets its agent wait for a pull request mid-step, as a
+[wait-for step](#wait-for-a-pull-request) does: once troupe sees it happen, the agent carries on with what troupe saw.
+A pull request that isn't there, or a source troupe doesn't know, is an error the agent is told and goes on from.
 
 Only a runner that can carry a conversation on can pause. Every runner troupe ships can; on one that can't,
 `troupe perform` refuses a flow whose step offers tools to its actor, before anything is recorded
@@ -278,6 +282,76 @@ troupe config set theatre.questions.timeout=1d theatre.questions.onTimeout=fail
 A limit that would take a recommendation the question doesn't have is refused, whether you set the flow or the
 theatre. [Escalation](../the-company/escalation.md#when-nobody-answers-in-time) says what resume does at and after
 the deadline.
+
+## Wait for a pull request
+
+`wait-for` waits for something to happen to a pull request outside troupe: opened, ready for review, blocked, merged
+or closed. Here the writer opens a pull request and says its number with an [output](#an-actors-outputs), and the flow
+waits for someone to merge it before the reviewer starts:
+
+```yaml
+steps:
+  - actor: writer
+    id: write
+  - tool: wait-for
+    with:
+      source: github
+      pr: { step: write, output: pr }
+      transition: merged
+  - actor: reviewer
+```
+
+| Input | Required | What it is |
+|---|---|---|
+| `source` | Yes | The [source](sources.md) to ask: `github` |
+| `pr` | Yes | The pull request's number, written out or [a reference](#inputs-and-references) to an earlier step's output |
+| `transition` | Yes | What to wait for: `opened`, `ready` (out of draft), `blocked` (it can't merge now: a conflict, a failing required check or a missing review), `merged`, or `closed` (closed without merging) |
+| `repo` | No | The repository, as `owner/name`. Without it, the theatre's `origin` remote |
+
+troupe asks the source when the step starts. If it has already happened, the step ends at once. If not,
+`troupe perform` stops with exit 4, and `troupe status` shows the last check, without asking the source again:
+
+```text
+3f2a9c1e  release  step 2/3 wait-for: waiting for PR #12 to merge (open, checked 10:42)
+```
+
+troupe doesn't watch the pull request. Each `troupe resume <performance>` asks the source once: if it has happened,
+the flow carries on; if not, resume is refused, saying what it saw (`still waiting for PR #12 to merge (open, checked
+10:42 UTC)`), and you try again later. `--now` is refused: a wait-for carries on only once troupe sees it happen, so
+run `troupe resume` without it. To stop waiting, `troupe discard <performance>`. If the source can't answer (GitHub is down, or the token is wrong), resume says so and
+the flow keeps waiting.
+
+Each answer is recorded as an event by the source's system actor, such as `github@build-01`, so `troupe logs` shows
+every check. The next step's brief says what troupe saw, such as `PR #12 merged by ada at 10:31 UTC on 2026-12-05`,
+and a later step can [name](#inputs-and-references) its outputs: `pr`, `repo`, `transition`, `at`, `by` (who did it,
+when the source names them) and `reasons` (why it's blocked).
+
+A pull request that isn't there fails the step, and the flow with it. The source needs its credential: for GitHub,
+`GITHUB_TOKEN` (see [Sources](sources.md)).
+
+### Give a wait a time limit
+
+A wait-for waits as long as it takes. Give it a limit beside `tool:`, as a question's is, and the step fails once
+it has passed and troupe still hasn't seen it happen:
+
+```yaml
+  - tool: wait-for
+    timeout: 2d
+    with:
+      source: github
+      pr: 12
+      transition: merged
+```
+
+`onTimeout` takes only `fail`: a wait-for has no recommendation to take. A resume after the deadline still asks the
+source, and if it has happened by then, the flow carries on. To give every wait in the theatre a limit, set
+`waitFor`, which a question's settings don't touch; an actor's `waitFor` limits the waits its agent starts mid-step,
+and a step's or an actor's `timeout: never` means no limit, whatever the theatre sets:
+
+```sh
+troupe config set theatre.waitFor.timeout=1d
+troupe config set actors.writer.waitFor.timeout=2h
+```
 
 ## What a flow must hold
 

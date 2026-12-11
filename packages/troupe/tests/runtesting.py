@@ -144,6 +144,7 @@ class Harness:
             "tools",
             "questions",
             "env",
+            "waitFor",
         ):
             if field_ in request:
                 actor[field_] = request[field_]

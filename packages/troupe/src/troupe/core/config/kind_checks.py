@@ -12,8 +12,10 @@ from troupe.core.config.kinds import (
     ACTORS,
     FLOW_SCHEMA,
     FLOWS,
+    QUESTIONS,
     THEATRE,
     THEATRE_SCHEMA,
+    WAIT_FOR,
     WRITTEN_BY_TROUPE,
     Problem,
     Typed,
@@ -178,7 +180,7 @@ def question_settings_problems(
     valid, never repeated, and the group without them, for the schema to check the rest: the
     theatre's, or an actor's, whose ``timeout`` may be ``never`` (``never``; mid-step-ask design
     D6)."""
-    from troupe.core.questions import ROLES, limits
+    from troupe.core.questions import ROLES
 
     found: list[Problem] = []
     rest = dict(questions)
@@ -193,6 +195,21 @@ def question_settings_problems(
             )
         )
         del rest["to"]
+    said, rest = limit_settings_problems(path, rest, never=never)
+    return found + said, rest
+
+
+def limit_settings_problems(
+    path: tuple[str, ...], group: Mapping[str, Any], *, never: bool
+) -> tuple[list[Problem], dict[str, Any]]:
+    """A time-limit group's ``timeout`` problem, named by its path and what's valid, never
+    repeated, and the group without it, for the schema to check the rest: a ``questions`` group,
+    or a ``waitFor`` one (wait-for design D9), the theatre's or an actor's, whose ``timeout`` may
+    be ``never`` (``never``; mid-step-ask design D6)."""
+    from troupe.core.questions import limits
+
+    found: list[Problem] = []
+    rest = dict(group)
     if isinstance(rest.get("timeout"), str):
         try:
             limits.seconds(rest["timeout"], never=never)
@@ -210,6 +227,45 @@ def question_settings_problems(
     return found, rest
 
 
+def wait_for_settings_problems(
+    path: tuple[str, ...], group: Mapping[str, Any], *, never: bool
+) -> tuple[list[Problem], dict[str, Any]]:
+    """A ``waitFor`` group's problems, the theatre's or an actor's, as ``limit_settings_problems``
+    names them, and an ``onTimeout`` of recommendation in a wait-for's own words, as a step's is,
+    once (wait-for design D9)."""
+    found, rest = limit_settings_problems(path, group, never=never)
+    if rest.get("onTimeout") == "recommendation":
+        here = (*path, "onTimeout")
+        found.append(
+            Problem(
+                here,
+                "it's recommendation: a wait-for has no recommendation to take; onTimeout takes "
+                "only fail",
+                f"Set {shown(here)}=fail, or unset it.",
+            )
+        )
+        del rest["onTimeout"]
+    return found, rest
+
+
+def actor_limit_problems(base: tuple[str, ...], fields: dict[str, Any]) -> list[Problem]:
+    """An actor's ``questions`` and ``waitFor`` problems, as the theatre's are, with ``never``
+    allowed for each timeout (mid-step-ask design D6; wait-for design D9). Each group checked is
+    replaced in ``fields`` by what's left of it, for the schema to check the rest."""
+    found: list[Problem] = []
+    if isinstance(fields.get(QUESTIONS), Mapping):
+        said, fields[QUESTIONS] = question_settings_problems(
+            (*base, QUESTIONS), fields[QUESTIONS], never=True
+        )
+        found += said
+    if isinstance(fields.get(WAIT_FOR), Mapping):
+        said, fields[WAIT_FOR] = wait_for_settings_problems(
+            (*base, WAIT_FOR), fields[WAIT_FOR], never=True
+        )
+        found += said
+    return found
+
+
 def theatre_problems(theatre: Mapping[str, Any], typed: Typed = None) -> list[Problem]:
     """Every way the theatre's settings break its schema (spec: config, "The theatre holds
     theatre-wide settings"). A role a question can't be for is named by its path and what's valid,
@@ -225,6 +281,11 @@ def theatre_problems(theatre: Mapping[str, Any], typed: Typed = None) -> list[Pr
     if isinstance(fields.get("questions"), Mapping):
         said, fields["questions"] = question_settings_problems(
             (*base, "questions"), fields["questions"], never=False
+        )
+        found += said
+    if isinstance(fields.get(WAIT_FOR), Mapping):
+        said, fields[WAIT_FOR] = wait_for_settings_problems(
+            (*base, WAIT_FOR), fields[WAIT_FOR], never=False
         )
         found += said
     found += _schema_problems(

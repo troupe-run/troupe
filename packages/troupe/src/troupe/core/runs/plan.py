@@ -129,6 +129,9 @@ class Asking:
     to: str | None = None
     theatre_to: str | None = None
     limits: Layers = field(default_factory=Layers)
+    waiting: Layers = field(default_factory=Layers)
+    """A wait-for's limit layers: the actor's ``waitFor`` and the theatre's (wait-for design
+    D9)."""
 
     @staticmethod
     def of(config: Mapping[str, Any], actor: Mapping[str, Any]) -> Asking:
@@ -137,7 +140,11 @@ class Asking:
         return Asking(
             to if isinstance(to, str) else None,
             _theatre_to(config),
-            Layers(actor=Layer.of(own), theatre=Layer.of(_theatre_questions(config))),
+            Layers(actor=Layer.of(own), theatre=Layer.of(_theatre_group(config, "questions"))),
+            Layers(
+                actor=Layer.of(actor.get("waitFor")),
+                theatre=Layer.of(_theatre_group(config, "waitFor")),
+            ),
         )
 
 
@@ -470,12 +477,11 @@ def plan_steps(
 
 
 def _step_limits(tool: str, step: Mapping[str, Any], config: Mapping[str, Any]) -> Layers:
-    """A tool step's time-limit layers: an ask's step and the theatre's ``questions``; a
-    wait-for's step alone, as a question's settings don't limit a wait for a pull request
-    (wait-for design D9)."""
-    if tool == "wait-for":
-        return Layers(Layer.of(step))
-    return Layers(Layer.of(step), Layer.of(_theatre_questions(config)))
+    """A tool step's time-limit layers: its step's, and the theatre's ``questions`` for an ask or
+    its ``waitFor`` for a wait-for, as a question's settings don't limit a wait for a pull
+    request (wait-for design D9)."""
+    group = "waitFor" if tool == "wait-for" else "questions"
+    return Layers(Layer.of(step), Layer.of(_theatre_group(config, group)))
 
 
 def declared_inputs(merged: Merged, name: str) -> dict[str, values.Declaration] | None:
@@ -550,10 +556,10 @@ def _theatre_env(config: Mapping[str, Any]) -> Listing | None:
     return Listing.of(env) if isinstance(env, list) else None
 
 
-def _theatre_questions(config: Mapping[str, Any]) -> object:
-    """The theatre's ``questions`` group in ``config``, if it has one."""
+def _theatre_group(config: Mapping[str, Any], group: str) -> object:
+    """The theatre's ``group`` (``questions`` or ``waitFor``) in ``config``, if it has one."""
     theatre = config.get("theatre")
-    return theatre.get("questions") if isinstance(theatre, Mapping) else None
+    return theatre.get(group) if isinstance(theatre, Mapping) else None
 
 
 def _theatre_to(config: Mapping[str, Any]) -> str | None:
