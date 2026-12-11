@@ -1,0 +1,162 @@
+## MODIFIED Requirements
+
+### Requirement: Perform passes a runner only the variables it is known to need
+`perform` SHALL start a runner with only the variables troupe's runner table names for it and those its actor's
+pass-through list names, each from `perform`'s own environment when set there and not empty, plus
+`TROUPE_RUNTIME_CREDENTIAL` holding the run's runtime credential when it has one. The table SHALL name none for the
+scripted and Ollama runners, what Claude Code needs to run and find the login for Claude Code, and only proxy and
+certificate variables for OpenAI.
+
+#### Scenario: The Claude Code runner gets its login's variables
+- **WHEN** `perform` runs with `PATH`, `HOME` and `CLAUDE_CODE_OAUTH_TOKEN` set, and performs a `claude-code` actor
+- **THEN** the runner's environment holds those three with the same values
+
+#### Scenario: Nothing else reaches it
+- **WHEN** `perform` runs with `AWS_SECRET_ACCESS_KEY` set, and performs a `claude-code` actor whose resolved
+  pass-through list is empty
+- **THEN** the runner's environment has no `AWS_SECRET_ACCESS_KEY`
+
+#### Scenario: A name that isn't set
+- **WHEN** `ANTHROPIC_API_KEY` isn't set in `perform`'s environment
+- **THEN** the runner's environment has no `ANTHROPIC_API_KEY`, rather than an empty one
+
+#### Scenario: The scripted runner gets nothing new
+- **WHEN** `perform` runs with `PATH` set, and performs a `scripted` actor with no pass-through list
+- **THEN** the runner's environment has only the platform minimum
+
+#### Scenario: The Ollama runner gets nothing new
+- **WHEN** `perform` runs with `PATH`, `OLLAMA_HOST` and `HTTPS_PROXY` set, and performs an `ollama` actor with no
+  pass-through list
+- **THEN** the runner's environment has only the platform minimum
+
+#### Scenario: The credential under troupe's name only
+- **WHEN** `MY_KEY` holds a key, a runtime's credential names `MY_KEY`, and a `scripted` actor on it is performed
+- **THEN** the runner's environment holds the key as `TROUPE_RUNTIME_CREDENTIAL`, and has no `MY_KEY`
+
+#### Scenario: The OpenAI runner gets its proxy, its certificates and its credential
+- **WHEN** `perform` runs with `HTTPS_PROXY`, `SSL_CERT_FILE` and `OPENAI_API_KEY` set, and performs an `openai`
+  actor on the runtime `openai`
+- **THEN** the runner's environment holds `HTTPS_PROXY` and `SSL_CERT_FILE` with the same values, and the key as
+  `TROUPE_RUNTIME_CREDENTIAL`, and has no `OPENAI_API_KEY`
+
+#### Scenario: A listed variable reaches the runner
+- **WHEN** `perform` runs with `VIRTUAL_ENV` set to `/work/app/.venv`, and performs a `scripted` actor whose `env` is
+  `["VIRTUAL_ENV"]`
+- **THEN** the runner's environment holds `VIRTUAL_ENV` with the value `/work/app/.venv`
+
+#### Scenario: A listed variable that's empty
+- **WHEN** `GITHUB_TOKEN` is set to the empty string, and an actor whose `env` is `["GITHUB_TOKEN"]` is performed
+- **THEN** the runner's environment has no `GITHUB_TOKEN`
+
+## ADDED Requirements
+
+### Requirement: An actor's pass-through list resolves by layer
+An actor run's pass-through list SHALL be the list of the nearest layer that sets one: the actor's `env`, then the
+theatre's `env`, then the setting `runner_env`, then the built-in empty list. A layer's list SHALL win whole; lists
+SHALL NOT merge. An empty list SHALL count as set. A tool step's run SHALL have no pass-through list.
+
+#### Scenario: The actor's list wins whole
+- **WHEN** the theatre's `env` is `["GITHUB_TOKEN", "VIRTUAL_ENV"]`, the actor's is `["VIRTUAL_ENV"]`, and both are
+  set in `perform`'s environment
+- **THEN** the runner's environment holds `VIRTUAL_ENV` and has no `GITHUB_TOKEN`
+
+#### Scenario: An empty actor list opts out
+- **WHEN** the theatre's `env` is `["GITHUB_TOKEN"]` and the actor's is `[]`
+- **THEN** the run's list is empty, with source `actor`
+
+#### Scenario: The theatre's list when the actor sets none
+- **WHEN** the theatre's `env` is `["GITHUB_TOKEN"]` and the actor has no `env`
+- **THEN** the run's list is `["GITHUB_TOKEN"]`, with source `theatre`
+
+#### Scenario: The environment's list when no config sets one
+- **WHEN** `TROUPE_SETTING_RUNNER_ENV` is `AWS_PROFILE, VIRTUAL_ENV`, and neither the actor nor the theatre has `env`
+- **THEN** the run's list is `["AWS_PROFILE", "VIRTUAL_ENV"]`, with source `env`
+
+#### Scenario: Config overrides the environment's list
+- **WHEN** `TROUPE_SETTING_RUNNER_ENV` is `AWS_PROFILE` and the actor's `env` is `["VIRTUAL_ENV"]`
+- **THEN** the run's list is `["VIRTUAL_ENV"]` with source `actor`, and the run's start records `AWS_PROFILE` as the
+  environment's list it overrode
+
+#### Scenario: Nothing sets a list
+- **WHEN** no layer sets a list
+- **THEN** the run's list is empty, with source `default`
+
+### Requirement: A pass-through list troupe can't honour is refused
+`perform`, approve and resume SHALL refuse, before anything is recorded or any runner starts, a pass-through list
+naming: a `TROUPE_` variable, ignoring case (`runner-env.reserved`); a name twice, ignoring case
+(`runner-env.duplicate`); the run's runtime credential variable (`runner-env.credential`); or a variable whose value is
+under 8 bytes (`runner-env.too-short`). Each names the path or variable that listed it, the name and the fix, never a
+value. An unset or empty name SHALL NOT be refused.
+
+#### Scenario: troupe's own variable
+- **WHEN** an actor's `env` is `["TROUPE_RUNTIME_CREDENTIAL"]` and it is performed
+- **THEN** the performance fails with `runner-env.reserved`, naming `actors.<name>.env` and the name
+- **AND** nothing is recorded and no runner starts
+
+#### Scenario: A name listed twice in another case
+- **WHEN** an actor's `env` is `["Path_Extra", "PATH_EXTRA"]`
+- **THEN** the performance fails with `runner-env.duplicate`, naming both
+
+#### Scenario: The runtime's credential variable
+- **WHEN** an actor on the runtime `openai`, whose credential is read from `OPENAI_API_KEY`, lists `OPENAI_API_KEY`
+- **THEN** the performance fails with `runner-env.credential`, naming the runtime and the variable
+
+#### Scenario: A value too short to mask
+- **WHEN** an actor's `env` is `["CI"]` and `CI` is `1`
+- **THEN** the performance fails with `runner-env.too-short`, naming `CI`, its length 1 and the minimum 8, and not
+  its value
+
+#### Scenario: A listed name that isn't set
+- **WHEN** an actor's `env` is `["GITHUB_TOKEN"]` and `GITHUB_TOKEN` isn't set
+- **THEN** the performance runs, the runner's environment has no `GITHUB_TOKEN`, and a notice at the run's start
+  names `GITHUB_TOKEN` and `actors.<name>.env` as listed but not set
+
+### Requirement: A run's start records its pass-through list
+An actor run's start SHALL record its pass-through list: the names, their source (`actor`, `theatre`, `env` or
+`default`), what set them except for `default`, the environment's list when a nearer layer overrode it, the names
+that weren't set, and those the runner table already gives. It SHALL NOT record any variable's value.
+
+#### Scenario: A run with an actor's list
+- **WHEN** an actor whose `env` is `["VIRTUAL_ENV", "GITHUB_TOKEN"]` is performed with only `VIRTUAL_ENV` set
+- **THEN** its run's start records the names `VIRTUAL_ENV` and `GITHUB_TOKEN`, source `actor`, set by
+  `actors.<name>.env`, and `GITHUB_TOKEN` as unset, and holds neither value
+
+#### Scenario: A name the runner already gets
+- **WHEN** a `claude-code` actor whose `env` is `["HTTPS_PROXY"]` is performed
+- **THEN** its run's start records `HTTPS_PROXY` among the names the runner already gets
+
+### Requirement: A run carried on keeps its pass-through names
+A run carried on by approve or resume SHALL pass the names its start recorded, with values read from the carrying
+command's own environment, whatever config now says.
+
+#### Scenario: A resumed run keeps its names
+- **WHEN** a run paused with the names `["VIRTUAL_ENV"]` recorded, the actor's `env` is then changed to
+  `["GITHUB_TOKEN"]`, and the run is resumed
+- **THEN** the resumed part's runner gets `VIRTUAL_ENV` and not `GITHUB_TOKEN`
+
+### Requirement: troupe masks passed values in everything it keeps from a run
+troupe SHALL replace each passed-through variable's value with `[env:<NAME>]` in every run event, transcript record
+and byte of kept standard error it stores, and in any error or notice, as it masks the credential, including where the
+value is split across reads, and keeping a JSON record valid. A name the runner table already gives SHALL NOT be masked.
+
+#### Scenario: A token echoed by a tool
+- **WHEN** an actor's `env` is `["GITHUB_TOKEN"]`, and its runner sends a `log` event whose message holds the token's
+  value
+- **THEN** the stored event's message holds `[env:GITHUB_TOKEN]` in its place, and no form of the value
+
+#### Scenario: A value split across two reads of standard error
+- **WHEN** a passed value is written to the runner's standard error across two reads
+- **THEN** the kept standard error holds `[env:<NAME>]` and no part of the value
+
+### Requirement: A rehearsal shows the pass-through list
+A rehearsed `perform` SHALL show each actor step's pass-through list, its source and what set it, and for each name
+whether it's set, unset or already given by the runner, and never a value. It SHALL refuse what `perform` would refuse
+about the list.
+
+#### Scenario: A rehearsal with a list
+- **WHEN** a person rehearses an actor whose `env` is `["VIRTUAL_ENV", "GITHUB_TOKEN"]` with only `VIRTUAL_ENV` set
+- **THEN** the rehearsal shows `VIRTUAL_ENV` set and `GITHUB_TOKEN` unset, source `actor`, and neither value
+
+#### Scenario: A rehearsal of a refused name
+- **WHEN** a person rehearses an actor whose `env` is `["TROUPE_POLICY_COMPACTION"]`
+- **THEN** the rehearsal fails with `runner-env.reserved`
