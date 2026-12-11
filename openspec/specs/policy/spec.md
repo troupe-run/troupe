@@ -69,7 +69,7 @@ The policy settings `runner_env_allowed` and `runner_env_forbidden` SHALL be rea
 sources, from `TROUPE_POLICY_RUNNER_ENV_ALLOWED` and `TROUPE_POLICY_RUNNER_ENV_FORBIDDEN`: names or `*`-ended
 prefixes, comma-separated. Unset or empty, the first allows every name, the second forbids none. A name is allowed
 when it matches the first and not the second, ignoring case. A malformed item SHALL fail with `policy.invalid-value`,
-naming the variable and the item.
+naming the variable and the item's place in it, never the item's text, since it may be a value pasted by mistake.
 
 #### Scenario: The default allows any well-formed name
 - **WHEN** neither policy variable is set, and an actor whose `env` is `["GITHUB_TOKEN"]` is performed
@@ -77,7 +77,7 @@ naming the variable and the item.
 
 #### Scenario: A malformed pattern
 - **WHEN** `TROUPE_POLICY_RUNNER_ENV_ALLOWED` is `AWS_*_KEY`
-- **THEN** the command fails with `policy.invalid-value`, naming the variable and `AWS_*_KEY`
+- **THEN** the command fails with `policy.invalid-value`, naming the variable and `<item 1>`, and not `AWS_*_KEY`
 
 ### Requirement: A pass-through name policy doesn't allow is refused
 `perform`, approve and resume SHALL refuse a pass-through list from any layer naming a variable policy doesn't allow,
