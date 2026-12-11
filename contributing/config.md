@@ -289,7 +289,7 @@ The source host's limits, in `troupe.core.defaults` (signal-sources design D8):
 | `config.conflict` | Branches' config changes conflict, so config can't be used until they're resolved |
 | `config.file-not-troupes` | A config file isn't one troupe wrote, so it won't be replaced. A conflicted file with a side troupe didn't write names that side and the side to take; a file git merged from troupe's versions, met by a command other than `troupe sync` or the `config set` that writes it, names `troupe sync` |
 | `config.unknown-file` | A file in a config directory matches no kind of config file |
-| `settings.invalid-value` | A setting variable is set to something other than `true` or `false` |
+| `settings.invalid-value` | A setting variable is set to a value its setting doesn't accept: other than `true` or `false` for a flag, or, for `runner_env`, an empty item, a malformed name (shown by its place, never its text), a name twice ignoring case, or more than 64 names |
 | `config.local-malformed` | This clone's record of the files troupe wrote with no event has a malformed line before its last |
 | `config.file-invalid` | A config file can't be read as config: it doesn't parse, uses an anchor, alias, tag or merge key, holds a null, a date or a number JSON can't hold, names another kind's schema, breaks a rule `config set` checks, or is present with no values (the mid-save guard: delete the file to remove what it held). `details` hold the `file`, the `rule`, and where known the `line`, `column` and config `path`; never the value. Nothing from any file is recorded |
 | `config.file-changing` | A config file changed while the sweep read it (after `CONFIG_READ_ATTEMPTS` reads), or between the sweep and the write. Names the file |
