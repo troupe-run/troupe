@@ -141,10 +141,15 @@ recorded with source `default`.
 A run that pauses and is carried on SHALL run each later part under the limits its start recorded, its run timeout
 less the time its earlier parts ran, whatever config or the environment says when it's carried on.
 
-#### Scenario: Config edited while a run waits
-- **WHEN** a run started with `runs.timeout` at `2h` pauses, the actor's `runs.timeout` is set to `10m`, and the run
-  is resumed
+#### Scenario: The environment changed while a run waits
+- **WHEN** a run started with `TROUPE_SETTING_RUN_TIMEOUT` at `2h` pauses, the environment's
+  `TROUPE_SETTING_RUN_TIMEOUT` is `10m` when the run is resumed
 - **THEN** the resumed part's timeout is two hours less the time the first part ran
+
+#### Scenario: A run paused before limits were recorded
+- **WHEN** a run whose start recorded no limits, because it started before runs recorded them, is resumed
+- **THEN** resume refuses with `run.cannot-carry-on`, its `missing` is `["limits"]`, and its fix is to discard the
+  performance and perform it again
 
 ### Requirement: A limit's error says how to change it
 When a run ends because of its run timeout, its transcript limit or its start timeout, the error SHALL name the

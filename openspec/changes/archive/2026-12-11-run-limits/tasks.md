@@ -56,7 +56,7 @@ policy ceilings (group 7) follow the owner's decision of 2026-12-11.
   D8); `parts.remaining` and `carry_on.remaining` use the limits a run's start recorded and the flag
   `Performance.Started` recorded.
   - Tests: an end-to-end perform with the scripted runner whose actor sets `runs.timeout` short times out with source
-    `actor`; a paused run resumed after config changed keeps its recorded timeout less the time it ran; a flow
+    `actor`; a paused run resumed after the environment changed keeps its recorded timeout less the time it ran; a flow
     carried on by approve keeps `--timeout`.
 
 ## 5. Messages that say how to change a limit
