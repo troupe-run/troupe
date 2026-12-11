@@ -68,12 +68,16 @@ the policy seam with its source, from `TROUPE_POLICY_COMPACTION`.
 The policy settings `runner_env_allowed` and `runner_env_forbidden` SHALL be read through the policy seam with their
 sources, from `TROUPE_POLICY_RUNNER_ENV_ALLOWED` and `TROUPE_POLICY_RUNNER_ENV_FORBIDDEN`: names or `*`-ended
 prefixes, comma-separated. Unset or empty, the first allows every name, the second forbids none. A name is allowed
-when it matches the first and not the second, ignoring case. A malformed item SHALL fail with `policy.invalid-value`,
-naming the variable and the item's place in it, never the item's text, since it may be a value pasted by mistake.
+when it matches the first and not the second, ignoring case.
 
 #### Scenario: The default allows any well-formed name
 - **WHEN** neither policy variable is set, and an actor whose `env` is `["GITHUB_TOKEN"]` is performed
 - **THEN** the run passes `GITHUB_TOKEN`, and both settings' source is `default`
+
+### Requirement: A malformed pass-through policy item is named by its place
+A malformed item in `TROUPE_POLICY_RUNNER_ENV_ALLOWED` or `TROUPE_POLICY_RUNNER_ENV_FORBIDDEN` SHALL fail with
+`policy.invalid-value`, naming the variable and the item's place in it, never the item's text, since it may be a
+value pasted by mistake.
 
 #### Scenario: A malformed pattern
 - **WHEN** `TROUPE_POLICY_RUNNER_ENV_ALLOWED` is `AWS_*_KEY`
