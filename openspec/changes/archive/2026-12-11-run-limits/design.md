@@ -100,6 +100,12 @@ recorded, so a malformed layer refuses the whole performance (as any planning re
 it too. A malformed config value can only be there by a hand edit the sweep hasn't refused yet, or a merge; it's
 still refused here, naming the config path.
 
+The layer-picking is shared with an actor run's pass-through list (env-passthrough design D3, which merged first):
+`core/layers.nearest(layers, env)` takes the first of the layers that sets a value, read lazily so nothing past
+the winner is parsed, else the environment's setting, and gives its source, `set_by` and the environment's value
+when a nearer layer won, or None for the caller's default. `limit_layers.resolve` and `passthrough.resolve` both
+use it. Parsing, malformed values and policy stay with each value.
+
 ### D4. `perform --timeout`: a request parameter
 
 - CLI: `troupe perform <name> --timeout <duration>`. It's passed through as text: the CLI is thin.
