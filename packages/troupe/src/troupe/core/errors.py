@@ -149,12 +149,13 @@ CODES: dict[str, ExitCode] = {
     "run.output-refused": ExitCode.FAILURE,
     # A performance that asks a question (questions D9). contributing/runs.md lists them.
     "performance.asking": ExitCode.FAILURE,
-    "performance.still-waiting": ExitCode.FAILURE,
-    "performance.cannot-cut-short": ExitCode.FAILURE,
     "performance.not-asking": ExitCode.FAILURE,
     "question.invalid-answer": ExitCode.FAILURE,
     "question.not-a-holder": ExitCode.FAILURE,
     "question.no-recommendation": ExitCode.FAILURE,
+    # A performance waiting on a wait-for (wait-for design D8). contributing/runs.md lists them.
+    "performance.still-waiting": ExitCode.FAILURE,
+    "performance.cannot-cut-short": ExitCode.FAILURE,
     # An agent's ask run's end: its recommendation stopped fitting between the runner's check and
     # troupe's (mid-step-ask design D5). A flow's ask step records only the notice of that name.
     "question.no-longer-fits": ExitCode.FAILURE,
