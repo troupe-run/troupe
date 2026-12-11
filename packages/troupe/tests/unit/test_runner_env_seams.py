@@ -133,6 +133,21 @@ def test_a_malformed_policy_pattern_is_policy_invalid_value_naming_the_variable(
     assert "ghp_secretvalue" not in json.dumps(data)
 
 
+@pytest.mark.parametrize(
+    ("raw", "place", "text"),
+    [("AWS_*_KEY", "<item 1>", "AWS_*_KEY"), ("VIRTUAL_ENV,*X", "<item 2>", "*X")],
+)
+def test_a_malformed_policy_item_is_named_by_its_place_never_its_text(
+    raw: str, place: str, text: str
+) -> None:
+    with pytest.raises(TroupeError) as caught:
+        read_policy({ALLOWED: raw})
+    data = caught.value.to_data()
+    assert data["code"] == "policy.invalid-value"
+    assert place in data["problem"]
+    assert text not in json.dumps(data)
+
+
 @given(name=names, pattern=st.one_of(names, names.map(lambda n: n + "*"), st.just("*")))
 def test_a_name_matches_a_pattern_exactly_when_it_equals_it_or_starts_with_its_prefix(
     name: str, pattern: str
