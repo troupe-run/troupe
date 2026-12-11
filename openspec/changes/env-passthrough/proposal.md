@@ -20,12 +20,15 @@ this can now be built on the same rule.
   A listed name policy refuses fails the performance with `policy.runner-env-forbidden`, naming the layer, the name
   and the rule. It's never dropped silently. Unset policy allows any well-formed name.
 - Refused whatever policy says, each an error naming the input and the fix: a malformed name, a name listed twice
-  (ignoring case), a `TROUPE_*` name, the variable that holds the run's runtime credential, and a passed value too
-  short to mask.
+  (ignoring case), a `TROUPE_*` name, the variable that holds the run's runtime credential, and a value to be masked
+  that's too short to mask.
 - A listed name that isn't set (or is empty) in perform's environment is **recorded as unset** and announced at the
   run's start, not an error (design D5 says why).
-- troupe masks every passed value, as `[env:<NAME>]`, in everything it keeps from the run, as it masks the credential.
-- **BREAKING** (protocol, pre-1.0): `Run.Started` gains the required `passthrough`: the names, their source, what set
+- troupe masks every passed value in everything it keeps from the run, as it masks the credential (`[credential]`; design D8 says why one marker).
+- A name listed as `{name: CI, mask: false}` passes its value unmasked, so a short or non-secret value can reach the
+  runner; the run records the name as unmasked. Policy can forbid it (`TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV`,
+  default allowed), refusing such a list with `policy.runner-env-unmasked` (owner decision, 2026-12-11; design D8a).
+- **BREAKING** (protocol, pre-1.0): `Run.Started` gains `passthrough`, on every actor run: the names, their source, what set
   them, any environment list a nearer layer overrode, and which names were unset or already given by the runner. Never
   a value.
 - A rehearsal shows the same, names only, and refuses what perform would refuse.

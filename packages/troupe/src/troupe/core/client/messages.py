@@ -13,6 +13,8 @@ from typing import Any, ClassVar, Literal
 
 from troupe.core.client.runtime_messages import RUNTIME_NAME as RUNTIME_NAME
 from troupe.core.client.runtime_messages import CredentialName as CredentialName
+from troupe.core.client.runtime_messages import PassthroughSource as PassthroughSource
+from troupe.core.client.runtime_messages import RehearsedPassthrough as RehearsedPassthrough
 from troupe.core.client.runtime_messages import ResolvedCredential as ResolvedCredential
 from troupe.core.client.runtime_messages import ResolvedRuntime as ResolvedRuntime
 from troupe.core.client.runtime_messages import RuntimeSource as RuntimeSource
@@ -918,6 +920,8 @@ class Rehearsal(Message):
     """A tool step's inputs that name an earlier step's output, resolved only when the step
     starts (step-references design D7); None when none does."""
     runtime: ResolvedRuntime | None = json_field("runtime", default=None)
+    passthrough: RehearsedPassthrough | None = json_field("passthrough", default=None)
+    """The variables an actor's run would pass through; None for a tool's step."""
     approvers: ApproversData | None = json_field("approvers", default=None)
     """None for a run in the theatre, which has no gate."""
     flow: str | None = json_field("flow", default=None, pattern=ACTOR_NAME)

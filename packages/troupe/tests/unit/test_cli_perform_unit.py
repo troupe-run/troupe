@@ -541,6 +541,62 @@ def test_a_rehearsal_shows_the_approvers_it_would_use(core: StandIn) -> None:
     assert "  approvers: troupe, director (default)" in ran.out
 
 
+@pytest.mark.parametrize(
+    ("passing", "shown"),
+    [
+        pytest.param(
+            {
+                "names": ["VIRTUAL_ENV", "GITHUB_TOKEN"],
+                "source": "actor",
+                "setBy": "actors.lead.env",
+                "unset": ["GITHUB_TOKEN"],
+                "runner": [],
+                "unmasked": [],
+            },
+            "  env: VIRTUAL_ENV, GITHUB_TOKEN (actors.lead.env); not set here: GITHUB_TOKEN",
+            id="a list, one unset",
+        ),
+        pytest.param(
+            {
+                "names": ["CI", "GITHUB_TOKEN"],
+                "source": "theatre",
+                "setBy": "theatre.env",
+                "unset": [],
+                "runner": [],
+                "unmasked": ["CI"],
+            },
+            "  env: CI, GITHUB_TOKEN (theatre.env); unmasked: CI",
+            id="one unmasked",
+        ),
+        pytest.param(
+            {"names": [], "source": "default", "unset": [], "runner": [], "unmasked": []},
+            "  env: none passed through",
+            id="the default",
+        ),
+        pytest.param(
+            {
+                "names": [],
+                "source": "actor",
+                "setBy": "actors.lead.env",
+                "unset": [],
+                "runner": [],
+                "unmasked": [],
+            },
+            "  env: none passed through (actors.lead.env)",
+            id="an actor's empty list",
+        ),
+    ],
+)
+def test_a_rehearsal_shows_the_variables_it_would_pass_through_by_name(
+    core: StandIn, passing: dict[str, Any], shown: str
+) -> None:
+    core.reply(
+        "perform", PerformResult.from_data({"rehearsal": {**REHEARSAL, "passthrough": passing}})
+    )
+    ran = core.run("perform", "lead", "--rehearse")
+    assert shown in ran.out
+
+
 def test_a_performance_is_named_before_its_run_on_standard_error(core: StandIn) -> None:
     started = PerformanceStarted.from_data(
         {

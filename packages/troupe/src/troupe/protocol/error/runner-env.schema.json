@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/error/runner-env.schema.json",
+  "title": "Runner environment errors",
+  "description": "The runner-env.* error codes: a pass-through list troupe can't honour, whatever policy says (env-passthrough design D6). Each names what listed the name and never a variable's value. Validate an error against error.schema.json, which refers to this file and adds the fields every error has.",
+  "$defs": {
+    "codes": {
+      "description": "One branch per runner-env.* code, for error.schema.json's oneOf.",
+      "oneOf": [
+        {
+          "properties": {
+            "code": {
+              "const": "runner-env.reserved"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "setBy",
+                "name"
+              ],
+              "properties": {
+                "setBy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What listed the name: the config path (actors.<name>.env, theatre.env) or the variable TROUPE_SETTING_RUNNER_ENV."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The variable's name, never its value."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "runner-env.duplicate"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "setBy",
+                "names"
+              ],
+              "properties": {
+                "setBy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What listed the name: the config path (actors.<name>.env, theatre.env) or the variable TROUPE_SETTING_RUNNER_ENV."
+                },
+                "names": {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The variable's name, never its value."
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "runner-env.credential"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "setBy",
+                "name",
+                "runtime"
+              ],
+              "properties": {
+                "setBy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What listed the name: the config path (actors.<name>.env, theatre.env) or the variable TROUPE_SETTING_RUNNER_ENV."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The variable's name, never its value."
+                },
+                "runtime": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "runner-env.too-short"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "setBy",
+                "name",
+                "length",
+                "minimum"
+              ],
+              "properties": {
+                "setBy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What listed the name: the config path (actors.<name>.env, theatre.env) or the variable TROUPE_SETTING_RUNNER_ENV."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The variable's name, never its value."
+                },
+                "length": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minimum": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        }
+      ]
+    }
+  }
+}

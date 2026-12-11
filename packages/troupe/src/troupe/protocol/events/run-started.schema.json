@@ -93,6 +93,98 @@
         }
       }
     },
+    "passthrough": {
+      "description": "The environment variables the run passes through to its runner and tools, by name, as troupe resolved them when the run started: never a value. Present exactly when the run is an actor's.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "names",
+        "source",
+        "unset",
+        "runner",
+        "unmasked"
+      ],
+      "properties": {
+        "names": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/envName"
+          },
+          "description": "The resolved list, in its layer's order: every name the run asks for, set or not."
+        },
+        "source": {
+          "description": "The layer the list came from: actor (its env), theatre (theatre.env), env (TROUPE_SETTING_RUNNER_ENV) or default (none sets one: the empty list).",
+          "enum": [
+            "actor",
+            "theatre",
+            "env",
+            "default"
+          ]
+        },
+        "set_by": {
+          "description": "What set the list: the config path (actors.<name>.env, theatre.env) or the variable. Absent: its source is default.",
+          "type": "string",
+          "minLength": 1
+        },
+        "env": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/envName"
+          },
+          "description": "The list TROUPE_SETTING_RUNNER_ENV set, when a nearer layer overrode it. Absent: the environment set none, or its list is the one used."
+        },
+        "unset": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/envName"
+          },
+          "description": "The names that weren't set, or were empty, in the environment of the command that started the run, so the runner didn't get them."
+        },
+        "runner": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/envName"
+          },
+          "description": "The names the runner's own table already gives it, passed as they always are and not masked."
+        },
+        "unmasked": {
+          "description": "The names the list asked to pass with mask: false, so their values weren't masked. Never a value.",
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/envName"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "source": {
+            "const": "default"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "set_by"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "set_by"
+        ]
+      }
+    },
     "step": {
       "description": "The run's step in its performance, counting from 1: always 1 for an actor's performance, and the step's place in its flow for a flow's.",
       "type": "integer",
@@ -205,6 +297,12 @@
           }
         }
       }
+    },
+    "envName": {
+      "title": "Environment variable name",
+      "description": "An environment variable's name, in the portable form every platform accepts.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
     }
   },
   "oneOf": [

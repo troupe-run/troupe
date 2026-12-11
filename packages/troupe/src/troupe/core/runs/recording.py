@@ -24,6 +24,7 @@ from troupe.core.runs.backends import lease_dir as lease_dir
 from troupe.core.runs.changes import landing
 from troupe.core.runs.forks import load_run
 from troupe.core.runs.handling import record
+from troupe.core.runs.passthrough import Passthrough
 from troupe.core.runs.performance import Performance
 from troupe.core.runs.plan import (
     ContextFull,
@@ -138,6 +139,7 @@ class _Recorder:
         context_full: ContextFull,
         runtime: RunRuntime | None = None,
         *,
+        passthrough: Passthrough,
         step: _StepPlan | None = None,
         start: PerformanceStart | None = None,
         read: Callable[[str], bytes] | None = None,
@@ -152,6 +154,7 @@ class _Recorder:
         """The performance's start, recorded with this run's: the first step's only."""
         self.runtime = runtime
         self.context_full = context_full
+        self.passthrough = passthrough
         self.store = store
         self.stale = False
         self.person = person
@@ -161,7 +164,7 @@ class _Recorder:
         self.workspace: dict[str, Any] = {"kind": "theatre"}
         self.send = send
         self.cancel = cancel
-        self.mask = Masker(runtime.value if runtime is not None else None)
+        self.mask = Masker(runtime.value if runtime is not None else None, passthrough.masked())
         self.loop = asyncio.get_running_loop()
         self.loop_thread = threading.get_ident()
         self.queue: asyncio.Queue[_Entry] = asyncio.Queue()
@@ -195,6 +198,7 @@ class _Recorder:
             config=list(self.what.config),
             workspace=self.workspace,
             on_context_full=self.context_full.to_data(),
+            passthrough=self.passthrough.to_data(),
             step=self.step.position.index,
             runtime=self.runtime.to_data() if self.runtime is not None else None,
             approvers=approvers,
@@ -212,6 +216,7 @@ class _Recorder:
         self.workspace = workspace
         await asyncio.to_thread(self._start)
         self.writer = asyncio.create_task(self._write())
+        self.unset_notice()
 
     def _reopened(self) -> None:
         loaded = load_run(self.store, self.run_id)
@@ -222,9 +227,30 @@ class _Recorder:
 
     async def reopen(self) -> None:
         """Carry on recording a run whose start is recorded: an actor's run paused mid-step, which
-        resume carries on as the same run (runner-resume design D10). Records nothing itself."""
+        resume carries on as the same run (runner-resume design D10). Records nothing itself but
+        the notice of its listed names that aren't set where it's carried on."""
         await asyncio.to_thread(self._reopened)
         self.writer = asyncio.create_task(self._write())
+        self.unset_notice()
+
+    def unset_notice(self) -> None:
+        """Say which of the run's listed names aren't set, so its runner doesn't get them
+        (env-passthrough design D5): once, as the run starts or is carried on."""
+        unset = self.passthrough.unset
+        if not unset:
+            return
+        listed_by = self.passthrough.set_by or "troupe's built-in list"
+        names = ", ".join(unset)
+        self.notice(
+            Notice(
+                "run.passthrough-unset",
+                problem=f"{listed_by} lists variables that aren't set here, so the run doesn't "
+                f"get them: {names}.",
+                fix=f"Set them where you run troupe if the run needs them, or remove them from "
+                f"{listed_by}.",
+                details={"names": list(unset), "setBy": listed_by},
+            )
+        )
 
     def _made(self, clones: tuple[str, ...]) -> None:
         run = self._run()

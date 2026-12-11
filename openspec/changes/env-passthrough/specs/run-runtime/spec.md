@@ -84,9 +84,9 @@ SHALL NOT merge. An empty list SHALL count as set. A tool step's run SHALL have 
 ### Requirement: A pass-through list troupe can't honour is refused
 `perform`, approve and resume SHALL refuse, before anything is recorded or any runner starts, a pass-through list
 naming: a `TROUPE_` variable, ignoring case (`runner-env.reserved`); a name twice, ignoring case
-(`runner-env.duplicate`); the run's runtime credential variable (`runner-env.credential`); or a variable whose value is
-under 8 bytes (`runner-env.too-short`). Each names the path or variable that listed it, the name and the fix, never a
-value. An unset or empty name SHALL NOT be refused.
+(`runner-env.duplicate`); the run's runtime credential variable (`runner-env.credential`); or a masked variable set
+under 8 bytes (`runner-env.too-short`). Each names the list, the name and the fix, never a value. An unset or empty
+name SHALL NOT be refused.
 
 #### Scenario: troupe's own variable
 - **WHEN** an actor's `env` is `["TROUPE_RUNTIME_CREDENTIAL"]` and it is performed
@@ -97,6 +97,10 @@ value. An unset or empty name SHALL NOT be refused.
 - **WHEN** an actor's `env` is `["Path_Extra", "PATH_EXTRA"]`
 - **THEN** the performance fails with `runner-env.duplicate`, naming both
 
+#### Scenario: A name listed alone and with mask: false
+- **WHEN** an actor's `env` is `["CI", {"name": "ci", "mask": false}]`
+- **THEN** the performance fails with `runner-env.duplicate`, naming both
+
 #### Scenario: The runtime's credential variable
 - **WHEN** an actor on the runtime `openai`, whose credential is read from `OPENAI_API_KEY`, lists `OPENAI_API_KEY`
 - **THEN** the performance fails with `runner-env.credential`, naming the runtime and the variable
@@ -104,7 +108,7 @@ value. An unset or empty name SHALL NOT be refused.
 #### Scenario: A value too short to mask
 - **WHEN** an actor's `env` is `["CI"]` and `CI` is `1`
 - **THEN** the performance fails with `runner-env.too-short`, naming `CI`, its length 1 and the minimum 8, and not
-  its value
+  its value, and its fix offers listing `CI` with `mask: false`
 
 #### Scenario: A listed name that isn't set
 - **WHEN** an actor's `env` is `["GITHUB_TOKEN"]` and `GITHUB_TOKEN` isn't set
@@ -114,7 +118,8 @@ value. An unset or empty name SHALL NOT be refused.
 ### Requirement: A run's start records its pass-through list
 An actor run's start SHALL record its pass-through list: the names, their source (`actor`, `theatre`, `env` or
 `default`), what set them except for `default`, the environment's list when a nearer layer overrode it, the names
-that weren't set, and those the runner table already gives. It SHALL NOT record any variable's value.
+that weren't set, those the runner table already gives, and those listed with `mask: false`. It SHALL NOT record any
+variable's value.
 
 #### Scenario: A run with an actor's list
 - **WHEN** an actor whose `env` is `["VIRTUAL_ENV", "GITHUB_TOKEN"]` is performed with only `VIRTUAL_ENV` set
@@ -126,8 +131,9 @@ that weren't set, and those the runner table already gives. It SHALL NOT record 
 - **THEN** its run's start records `HTTPS_PROXY` among the names the runner already gets
 
 ### Requirement: A run carried on keeps its pass-through names
-A run carried on by approve or resume SHALL pass the names its start recorded, with values read from the carrying
-command's own environment, whatever config now says.
+A run paused mid-step and carried on by resume SHALL pass the names its start recorded, with values read from the
+resuming command's own environment, whatever config now says. A step that approve or resume starts as a new run
+SHALL resolve its own list, as perform does.
 
 #### Scenario: A resumed run keeps its names
 - **WHEN** a run paused with the names `["VIRTUAL_ENV"]` recorded, the actor's `env` is then changed to
@@ -135,22 +141,33 @@ command's own environment, whatever config now says.
 - **THEN** the resumed part's runner gets `VIRTUAL_ENV` and not `GITHUB_TOKEN`
 
 ### Requirement: troupe masks passed values in everything it keeps from a run
-troupe SHALL replace each passed-through variable's value with `[env:<NAME>]` in every run event, transcript record
-and byte of kept standard error it stores, and in any error or notice, as it masks the credential, including where the
-value is split across reads, and keeping a JSON record valid. A name the runner table already gives SHALL NOT be masked.
+troupe SHALL mask each passed-through variable's value as it masks the credential, replacing it with `[credential]`
+in every run event, transcript record and byte of kept standard error it stores, and in any error or notice,
+including where the value is split across reads or meets another masked value, and keeping a JSON record valid. A
+name the runner table already gives SHALL NOT be masked.
+
+#### Scenario: A short value listed with mask: false
+- **WHEN** an actor's `env` is `[{"name": "CI", "mask": false}, "GITHUB_TOKEN"]`, `CI` is `1`, and its runner logs
+  `CI=1 token <the token>`
+- **THEN** the runner's environment holds `CI` with the value `1`, the stored message is `CI=1 token [credential]`,
+  and the run's start records `CI` as unmasked, and not its value
 
 #### Scenario: A token echoed by a tool
 - **WHEN** an actor's `env` is `["GITHUB_TOKEN"]`, and its runner sends a `log` event whose message holds the token's
   value
-- **THEN** the stored event's message holds `[env:GITHUB_TOKEN]` in its place, and no form of the value
+- **THEN** the stored event's message holds `[credential]` in its place, and no form of the value
 
 #### Scenario: A value split across two reads of standard error
 - **WHEN** a passed value is written to the runner's standard error across two reads
-- **THEN** the kept standard error holds `[env:<NAME>]` and no part of the value
+- **THEN** the kept standard error holds `[credential]` and no part of the value
+
+#### Scenario: Two passed values that overlap in the text
+- **WHEN** two passed values are `secret-AAAA1234` and `1234-BBBB-token`, and a runner logs `secret-AAAA1234-BBBB-token`
+- **THEN** the stored message holds `[credential]` and no part of either value
 
 ### Requirement: A rehearsal shows the pass-through list
 A rehearsed `perform` SHALL show each actor step's pass-through list, its source and what set it, and for each name
-whether it's set, unset or already given by the runner, and never a value. It SHALL refuse what `perform` would refuse
+whether it's set, unset, already given by the runner, or unmasked, and never a value. It SHALL refuse what `perform` would refuse
 about the list.
 
 #### Scenario: A rehearsal with a list

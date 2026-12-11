@@ -118,18 +118,27 @@ class Remaining:
     inputs: dict[str, values.Value]
 
 
-async def remaining(prepared: _Prepared, performance_id: str, after: int) -> Remaining:
+async def remaining(
+    prepared: _Prepared,
+    performance_id: str,
+    after: int,
+    started: Mapping[str, Any] | None = None,
+) -> Remaining:
     """What carrying a flow on after step ``after`` runs, shared by approve and resume
     (pause-and-resume D9): the flow's name, its remaining steps, each readied with config as at
     the performance's start, so an edit made while the flow waited doesn't change what it runs,
-    and the performance's direction."""
+    and the performance's direction. ``started`` is the start of the run its first step carries on
+    mid-step, whose recorded pass-through list that step passes (env-passthrough design D4)."""
     store = prepared.store
     performance = _performance(store, performance_id)
     merged = await asyncio.to_thread(config_at, store, performance.config)
     name = str(performance.performed["name"])
     session = prepared.session
     _, planned = plan_steps(merged, name, session.clock(), zone_of(session), after=after)
-    rest = [_readied(prepared, planned_step, merged) for planned_step in planned]
+    rest = [
+        _readied(prepared, planned_step, merged, started if i == 0 else None)
+        for i, planned_step in enumerate(planned)
+    ]
     artifacts = prepared.backends.artifact_store(prepared.session)
     direction = (await asyncio.to_thread(artifacts.read, performance.direction)).decode("utf-8")
     return Remaining(name, rest, direction, inputs.read(performance.inputs))

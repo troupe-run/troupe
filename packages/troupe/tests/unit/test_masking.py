@@ -304,3 +304,111 @@ def test_a_pass_that_changes_nothing_ends_in_the_whole_record_marker(
     assert masked == '"[credential]"'
     for writing in writings(masked):
         assert forms_outside_the_marker(masker, writing) == []
+
+
+# A run's passed values, masked beside the credential with the one marker (env-passthrough
+# design D8): two values that overlap in the text are both masked whole, in every writing, and a
+# JSON record stays JSON.
+
+
+@st.composite
+def overlapping_values_and_strings(draw: st.DrawFn) -> tuple[str, str, str]:
+    """Two values sharing a run of characters (one's end is the other's start), and a string of
+    their pieces: the case a marker per value could not mask soundly."""
+    shared = draw(st.text(VISIBLE, min_size=1, max_size=4))
+    first = draw(st.text(VISIBLE, min_size=1, max_size=6)) + shared
+    second = shared + draw(st.text(VISIBLE, min_size=1, max_size=6))
+    joined = first + second[len(shared) :]
+    fragments = st.sampled_from(
+        [first, second, joined, first[:-1], second[1:], "\n", "\\", '"', "/", "é", MARKER]
+    ) | st.text(VISIBLE, max_size=3)
+    return first, second, "".join(draw(st.lists(fragments, max_size=6)))
+
+
+@given(overlapping_values_and_strings())
+@example(("abcXY", "XYdef", "abcXYdef"))
+def test_two_overlapping_passed_values_are_both_masked_in_every_writing(
+    case: tuple[str, str, str],
+) -> None:
+    first, second, text = case
+    for masker in (Masker(None, (first, second)), Masker(first, (second,))):
+        masked = masker.text(text)
+        for writing in writings(masked):
+            assert forms_outside_the_marker(masker, writing) == [], (masked, writing)
+        assert masker.bytes(text.encode()) == every_covered_byte_masked(masker, text.encode())
+        assert masker.record_bytes(text.encode()) in (
+            masker.bytes(text.encode()),
+            masker.record(text).encode(),
+        )
+
+
+def every_covered_byte_masked(masker: Masker, data: bytes) -> bytes:
+    """``data`` with each run of bytes that any match of any form covers (runs that touch are
+    one) made one marker, worked out a byte at a time: what the bytes path must give, so no part
+    of a value is left beside the marker."""
+    covered = {
+        index
+        for form in masker.forms
+        for at in range(len(data) - len(form) + 1)
+        if data[at : at + len(form)] == form
+        for index in range(at, at + len(form))
+    }
+    out = bytearray()
+    for index, byte in enumerate(data):
+        if index not in covered:
+            out.append(byte)
+        elif index - 1 not in covered:
+            out += MARKER.encode()
+    return bytes(out)
+
+
+def test_two_overlapping_values_leave_no_tail_in_bytes_stderr_or_a_text_record() -> None:
+    masker = Masker(None, ("abcXY", "XYdef"))
+    assert masker.bytes(b"<abcXYdef>") == f"<{MARKER}>".encode()
+    assert masker.record_bytes(b"<abcXYdef>") == f"<{MARKER}>".encode()
+    stream = masker.stream()
+    out = stream.feed(b"<abcXY") + stream.feed(b"def>") + stream.finish()
+    assert out == f"<{MARKER}>".encode()
+
+
+@st.composite
+def overlapping_streams(draw: st.DrawFn) -> tuple[str, str, bytes, list[int]]:
+    first, second, text = draw(overlapping_values_and_strings())
+    data = text.encode()
+    cuts = sorted(draw(st.lists(st.integers(0, len(data)), max_size=5)))
+    return first, second, data, cuts
+
+
+@given(overlapping_streams())
+@example(("abcXY", "XYdef", b"abcXYdef", [5]))
+@example(("abcXY", "XYdef", b"abcXYdefabcXYdef", [3, 9, 14]))
+def test_a_stream_holding_two_overlapping_values_masks_as_the_whole_does(
+    case: tuple[str, str, bytes, list[int]],
+) -> None:
+    first, second, data, cuts = case
+    masker = Masker(None, (first, second))
+    stream = masker.stream()
+    out = b""
+    start = 0
+    for cut in [*cuts, len(data)]:
+        out += stream.feed(data[start:cut])
+        start = cut
+    out += stream.finish()
+    assert out == masker.bytes(data) == every_covered_byte_masked(masker, data)
+
+
+@given(overlapping_values_and_strings())
+def test_a_json_record_holding_two_overlapping_values_stays_json_and_holds_neither(
+    case: tuple[str, str, str],
+) -> None:
+    first, second, text = case
+    masker = Masker(None, (first, second))
+    masked = masker.record(json.dumps({"type": "assistant", "text": text}))
+    json.loads(masked)
+    for form in masker.forms:
+        assert form not in masked.encode().replace(MARKER.encode(), b"\0")
+
+
+def test_passed_values_alone_are_masked_without_a_credential() -> None:
+    masker = Masker(None, ("ghp_passthrough0123456789",))
+    assert masker.text("token=ghp_passthrough0123456789") == f"token={MARKER}"

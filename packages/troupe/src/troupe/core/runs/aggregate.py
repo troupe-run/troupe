@@ -106,6 +106,7 @@ class Run(Aggregate):
         direction: str | None = None,
         workspace: dict[str, Any] | None = None,
         on_context_full: dict[str, Any] | None = None,
+        passthrough: dict[str, Any] | None = None,
         runtime: dict[str, Any] | None = None,
         approvers: dict[str, Any] | None = None,
         tool: dict[str, Any] | None = None,
@@ -127,6 +128,9 @@ class Run(Aggregate):
         self.approvers = approvers
         self.runtime = runtime
         self.on_context_full = on_context_full
+        self.passthrough = passthrough
+        """An actor's run's pass-through list, names only (env-passthrough design D9); None for a
+        tool's run."""
         self.actor = actor
         self.runner_requested = runner_requested
         self.stage = stage

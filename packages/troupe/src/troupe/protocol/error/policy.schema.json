@@ -69,6 +69,83 @@
           "required": [
             "details"
           ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "policy.runner-env-forbidden"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "setBy",
+                "name",
+                "variable"
+              ],
+              "properties": {
+                "setBy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What listed the name: the config path (actors.<name>.env, theatre.env) or the variable TROUPE_SETTING_RUNNER_ENV."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The variable's name, never its value."
+                },
+                "variable": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The policy variable whose rule refuses the name."
+                },
+                "pattern": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The pattern in TROUPE_POLICY_RUNNER_ENV_FORBIDDEN the name matched. Absent: the name matches none of TROUPE_POLICY_RUNNER_ENV_ALLOWED."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "policy.runner-env-unmasked"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "setBy",
+                "name",
+                "variable"
+              ],
+              "properties": {
+                "setBy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What listed the name with mask: false: the config path (actors.<name>.env, theatre.env)."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The variable's name, never its value."
+                },
+                "variable": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The policy variable that forbids it: TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
         }
       ]
     }

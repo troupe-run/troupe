@@ -9,6 +9,17 @@ import pytest
 from client_schemas import CLIENT_SCHEMAS, MESSAGES, is_valid
 
 RUN_ID = "0f8fad5b-d9cb-469f-a165-70867728950e"
+PASSING = {
+    "names": ["VIRTUAL_ENV", "GITHUB_TOKEN"],
+    "source": "actor",
+    "setBy": "actors.tester.env",
+    "env": ["VIRTUAL_ENV"],
+    "unset": ["GITHUB_TOKEN"],
+    "runner": [],
+    "unmasked": [],
+}
+"""A rehearsal's pass-through list: names only, never a value (env-passthrough design D4)."""
+
 HASH = "sha256:" + "ab" * 32
 AT = "2026-10-12T03:04:05.678Z"
 OUTSIDE: dict[str, Any] = {"path": "src/a.py", "change": "modified", "needs": "write"}
@@ -242,6 +253,27 @@ ACCEPTED = [
             }
         },
         "a rehearsal",
+    ),
+    (
+        "perform-result.schema.json",
+        {"rehearsal": {"tool": {"name": "wait", "inputs": {}}, "passthrough": PASSING}},
+        "a rehearsal's pass-through list, by name",
+    ),
+    (
+        "perform-result.schema.json",
+        {
+            "rehearsal": {
+                "tool": {"name": "wait", "inputs": {}},
+                "passthrough": {
+                    "names": [],
+                    "source": "default",
+                    "unset": [],
+                    "runner": [],
+                    "unmasked": [],
+                },
+            }
+        },
+        "an empty pass-through list, from the built-in default",
     ),
     (
         "perform-result.schema.json",
@@ -932,6 +964,32 @@ REFUSED = [
     ),
     ("perform-request.schema.json", changed(PERFORM, direction=None), "a null direction"),
     ("perform-result.schema.json", {}, "neither a run nor a rehearsal"),
+    *(
+        (
+            "perform-result.schema.json",
+            {"rehearsal": {"tool": {"name": "wait", "inputs": {}}, "passthrough": passing}},
+            label,
+        )
+        for passing, label in (
+            ({**PASSING, "names": ["1BAD"]}, "a pass-through name that isn't a variable's"),
+            ({**PASSING, "names": ["A", "A"]}, "a pass-through name listed twice"),
+            ({**PASSING, "set_by": "theatre.env"}, "a pass-through list's set_by, snake-cased"),
+            ({**PASSING, "values": {"A": "x"}}, "a pass-through list holding values"),
+            (
+                {k: v for k, v in PASSING.items() if k != "unset"},
+                "a pass-through list with no unset",
+            ),
+            (
+                {k: v for k, v in PASSING.items() if k != "unmasked"},
+                "a pass-through list with no unmasked",
+            ),
+            ({**PASSING, "source": "default"}, "a pass-through list's setBy on the default"),
+            (
+                {k: v for k, v in PASSING.items() if k != "setBy"},
+                "a layer's pass-through list with no setBy",
+            ),
+        )
+    ),
     (
         "perform-result.schema.json",
         {"run": SUMMARY, "rehearsal": {"actor": "tester"}},

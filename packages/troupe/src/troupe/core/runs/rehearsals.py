@@ -13,6 +13,7 @@ from troupe.core.client import messages as m
 from troupe.core.config import references
 from troupe.core.runs.briefs import direction_for
 from troupe.core.runs.inputs import data as inputs_data
+from troupe.core.runs.passthrough import Passthrough
 from troupe.core.runs.plan import Performed, _rehearsed_approvers, _ToolStepPlan
 from troupe_plugin_sdk import values
 
@@ -96,5 +97,20 @@ def _rehearsal(
             base=base[0] if base is not None and what.workspace == "worktree" else None,
         ),
         runtime=m.ResolvedRuntime.from_data(runtime.to_data()) if runtime is not None else None,
+        passthrough=_passthrough(ready.passthrough),
         approvers=_rehearsed_approvers(ready.step),
+    )
+
+
+def _passthrough(passing: Passthrough) -> m.RehearsedPassthrough:
+    """The names the run would pass through, as Run.Started would record them, and never a value
+    (env-passthrough design D4)."""
+    return m.RehearsedPassthrough(
+        names=list(passing.names),
+        source=passing.source,
+        set_by=passing.set_by,
+        env=list(passing.env) if passing.env is not None else None,
+        unset=list(passing.unset),
+        runner=list(passing.runner),
+        unmasked=list(passing.unmasked),
     )

@@ -347,3 +347,51 @@ def test_a_recorded_runtime_names_its_credential_by_variable() -> None:
 )
 def test_a_recorded_runtime_refuses_anything_else(runtime: dict[str, Any]) -> None:
     assert not RESOLVED.is_valid(runtime)
+
+
+# Requirement: A run's start records its pass-through list (env-passthrough design D9)
+
+PASSTHROUGH = validator_for(
+    PROTOCOL_BASE + "events/run-started.schema.json#/properties/passthrough"
+)
+RECORDED_PASSTHROUGH: dict[str, Any] = {
+    "names": ["VIRTUAL_ENV", "GITHUB_TOKEN"],
+    "source": "actor",
+    "set_by": "actors.coder.env",
+    "env": ["AWS_PROFILE"],
+    "unset": ["GITHUB_TOKEN"],
+    "runner": [],
+    "unmasked": [],
+}
+
+
+def test_a_recorded_pass_through_list_holds_names_and_their_source() -> None:
+    PASSTHROUGH.validate(RECORDED_PASSTHROUGH)
+    PASSTHROUGH.validate(
+        {"names": [], "source": "default", "unset": [], "runner": [], "unmasked": []}
+    )
+
+
+@pytest.mark.parametrize(
+    "passthrough",
+    [
+        pytest.param({**RECORDED_PASSTHROUGH, "names": ["GITHUB_TOKEN=ghp_secret"]}, id="a value"),
+        pytest.param({**RECORDED_PASSTHROUGH, "source": "flag"}, id="a source that isn't one"),
+        pytest.param({**RECORDED_PASSTHROUGH, "values": {"A": "x"}}, id="an unknown field"),
+        pytest.param(
+            {k: v for k, v in RECORDED_PASSTHROUGH.items() if k != "unset"}, id="no unset"
+        ),
+        pytest.param({**RECORDED_PASSTHROUGH, "names": ["A", "A"]}, id="a name twice"),
+        pytest.param(
+            {k: v for k, v in RECORDED_PASSTHROUGH.items() if k != "unmasked"}, id="no unmasked"
+        ),
+        pytest.param({**RECORDED_PASSTHROUGH, "unmasked": ["CI=1"]}, id="an unmasked value"),
+        pytest.param({**RECORDED_PASSTHROUGH, "source": "default"}, id="set_by on the default"),
+        pytest.param(
+            {k: v for k, v in RECORDED_PASSTHROUGH.items() if k != "set_by"},
+            id="a layer's list with no set_by",
+        ),
+    ],
+)
+def test_a_recorded_pass_through_list_refuses_anything_else(passthrough: dict[str, Any]) -> None:
+    assert not PASSTHROUGH.is_valid(passthrough)

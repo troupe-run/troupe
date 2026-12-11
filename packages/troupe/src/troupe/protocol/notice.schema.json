@@ -755,6 +755,40 @@
     {
       "properties": {
         "code": {
+          "const": "run.passthrough-unset"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "names",
+            "setBy"
+          ],
+          "properties": {
+            "names": {
+              "description": "The listed names that aren't set, or are empty, in the environment of the command that started or carried on the run. Never a value.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "setBy": {
+              "description": "What listed them: the config path (actors.<name>.env, theatre.env) or TROUPE_SETTING_RUNNER_ENV.",
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "required": [
+        "details"
+      ]
+    },
+    {
+      "properties": {
+        "code": {
           "const": "run.scratch-lost"
         },
         "details": {

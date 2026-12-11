@@ -215,6 +215,10 @@ value from your environment when a run starts and gives it to the runner, and no
 - **Not too short to hide:** a key under 8 bytes is refused, since troupe couldn't tell it apart from ordinary text.
   A service that needs no key, like a local model, needs no credential at all.
 
+Other variables an actor's tools need, such as a token for `gh`, are listed by name in the actor's `env` and passed
+through the same way: their values are masked as `[credential]` too, unless listed with `mask: false` for a value
+that isn't secret, and the runtime's own key variable can't be listed, since the runner already gets it ([what a run's runner gets](../the-company/performances-and-runs.md#what-a-runs-runner-gets)).
+
 A run whose key isn't set stops before it starts, naming the variable to set. When
 `TROUPE_RUNTIME_<NAME>_CREDENTIAL_ENV` chose that variable, the error names `TROUPE_RUNTIME_<NAME>_CREDENTIAL_ENV`
 instead, and never repeats what it holds, in case it's a key put there by mistake. `troupe config get --resolved`

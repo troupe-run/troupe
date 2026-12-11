@@ -198,7 +198,9 @@ def test_two_keys_that_masking_would_make_one_are_a_violation_not_a_merge() -> N
     line = MERGING_KEYS[1]
     with pytest.raises(host_module._Violation) as raised:
         host_module.parse_runner_line(Masker(MERGING_KEYS[0]), line, 1)
-    assert "same once the run's credential is masked" in raised.value.error.problem
+    assert (
+        "same once the run's credential or passed values are masked" in raised.value.error.problem
+    )
 
 
 @pytest.mark.parametrize(
@@ -229,4 +231,6 @@ def test_keys_that_mask_to_one_around_a_record_are_a_violation_not_a_crash(
     # every key; two that merge are the protocol violation they were before.
     with pytest.raises(host_module._Violation) as raised:
         host_module.parse_runner_line(Masker(credential), line, 1)
-    assert "same once the run's credential is masked" in raised.value.error.problem
+    assert (
+        "same once the run's credential or passed values are masked" in raised.value.error.problem
+    )

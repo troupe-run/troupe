@@ -138,6 +138,10 @@
           "description": "The runtime the run would talk to, each value with its source, and whether its credential's variable is set, never its value. Absent: the actor names no runtime.",
           "$ref": "../runtime.schema.json#/$defs/resolved"
         },
+        "passthrough": {
+          "description": "The environment variables the run would pass through to its runner and tools, by name, and which of them aren't set here: never a value. Absent: the step runs a tool.",
+          "$ref": "#/$defs/passthrough"
+        },
         "approvers": {
           "description": "The approvers the run's gate would try, in order, and where they came from. Absent: the run would work in the theatre, which has no gate.",
           "$ref": "run.schema.json#/$defs/approvers"
@@ -235,6 +239,99 @@
           }
         }
       ]
+    },
+    "passthrough": {
+      "title": "Environment passed through",
+      "description": "The variables a run passes through to its runner and tools, by name, as troupe resolves them: never a value.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "names",
+        "source",
+        "unset",
+        "runner",
+        "unmasked"
+      ],
+      "properties": {
+        "names": {
+          "description": "The resolved list, in its layer's order: every name the run asks for, set or not.",
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../events/run-started.schema.json#/$defs/envName"
+          }
+        },
+        "source": {
+          "description": "The layer the list came from: actor (its env), theatre (theatre.env), env (TROUPE_SETTING_RUNNER_ENV) or default (none sets one: the empty list).",
+          "enum": [
+            "actor",
+            "theatre",
+            "env",
+            "default"
+          ]
+        },
+        "setBy": {
+          "description": "What set the list: the config path (actors.<name>.env, theatre.env) or the variable. Absent: its source is default.",
+          "type": "string",
+          "minLength": 1
+        },
+        "env": {
+          "description": "The list TROUPE_SETTING_RUNNER_ENV set, when a nearer layer overrode it. Absent: the environment set none, or its list is the one used.",
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../events/run-started.schema.json#/$defs/envName"
+          }
+        },
+        "unset": {
+          "description": "The names that aren't set, or are empty, here, so the runner wouldn't get them.",
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../events/run-started.schema.json#/$defs/envName"
+          }
+        },
+        "runner": {
+          "description": "The names the runner's own table already gives it, passed as they always are and not masked.",
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../events/run-started.schema.json#/$defs/envName"
+          }
+        },
+        "unmasked": {
+          "description": "The names the list asks to pass with mask: false, so their values wouldn't be masked.",
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../events/run-started.schema.json#/$defs/envName"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "source": {
+            "const": "default"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "setBy"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "setBy"
+        ]
+      }
     }
   },
   "dependentRequired": {

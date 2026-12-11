@@ -30,7 +30,7 @@ from typing import Any
 from troupe.core import defaults
 from troupe.core.artifacts import ArtifactStore, ArtifactWriter
 from troupe.core.errors import TroupeError
-from troupe.core.masking import Masker
+from troupe.core.masking import Masker, merged_keys
 from troupe.core.notices import Notice
 from troupe.core.runners.effects import Audit, AuditFindings, EffectCheck, EffectVerdict, combined
 from troupe.core.runners.limits import RunLimits
@@ -108,6 +108,9 @@ class RunRequest:
     credential: str | None = field(default=None, repr=False)
     """The runtime's credential, which the runner's environment holds: never sent in run/start,
     and masked in everything kept from the run (runtimes design D6)."""
+    passed: tuple[str, ...] = field(default=(), repr=False)
+    """The values of the variables the actor passes through, which the runner's environment
+    holds: masked as the credential is (env-passthrough design D8)."""
     outputs: Mapping[str, Mapping[str, object]] | None = None
     """The actor's declared outputs, in their JSON form, sent in run/start when the runner takes
     the step-tools capability; None when it declares none (agent-step-tools design D2)."""
@@ -155,8 +158,8 @@ def parse_runner_line(mask: Masker, line: bytes, number: int) -> tuple[object, b
     try:
         data = p.loads_strict(line)
         found = p.lone_surrogate(data)
-        message = None if found is not None else _masked_message(mask, data)
-        merged = None if message is None else _merged_keys(data, message)
+        message = None if found is not None else mask.message(data)
+        merged = None if message is None else merged_keys(data, message)
     except p.ProtocolError as error:
         raise _violation(mask.text(str(error)), number) from error
     except RecursionError:
@@ -177,58 +180,15 @@ def parse_runner_line(mask: Masker, line: bytes, number: int) -> tuple[object, b
     if merged is not None:
         raise _violation(
             mask.text(
-                f"two keys of the object at {merged} are the same once the run's credential is "
-                "masked in them, so troupe can't keep the message without losing one; a runner "
-                "never sends the credential back"
+                f"two keys of the object at {merged} are the same once the run's credential or "
+                "passed values are masked in them, so troupe can't keep the message without "
+                "losing one; a runner never sends them back"
             ),
             number,
         )
     if message == data and mask.bytes(line) == line:
         return message, line
     return message, json.dumps(message, ensure_ascii=False, separators=(",", ":")).encode()
-
-
-def _masked_message(mask: Masker, data: object) -> object:
-    """``data`` with every string masked, and a ``run/transcript`` message's text record masked as
-    a record, once, so a record that is JSON stays valid JSON (transcript-masking design D4,
-    #438). The rest of the message is masked with the record left empty, so the record isn't
-    masked twice: masking it again as a string could mask inside its own ``[credential]``."""
-    if not (isinstance(data, dict) and data.get("method") == "run/transcript"):
-        return mask.data(data)
-    params = data.get("params")
-    if not isinstance(params, dict) or params.get("encoding") == "base64":
-        return mask.data(data)
-    record = params.get("record")
-    if not isinstance(record, str):
-        return mask.data(data)
-    message = mask.data({**data, "params": {**params, "record": ""}})
-    if not isinstance(message, dict) or len(message) < len(data):
-        return message  # two keys masked into one: _merged_keys makes it a violation
-    # Masking keeps each object's keys in order, so a key's masked form is at its own place.
-    masked_params = list(message.values())[list(data).index("params")]
-    if not isinstance(masked_params, dict) or len(masked_params) < len(params):
-        return message  # the same, in params (review of #439)
-    key = list(masked_params)[list(params).index("record")]
-    masked_params[key] = mask.record(record)
-    return message
-
-
-def _merged_keys(data: object, masked: object) -> str | None:
-    """Where masking ``data`` into ``masked`` made two of an object's keys one, as a path ("the
-    message", or ``params.x``); None when it made none. ``masked`` is ``data`` with each string
-    masked, so the two have the same shape, item for item. Walked without recursion."""
-    waiting: list[tuple[object, object, str]] = [(data, masked, "")]
-    while waiting:
-        original, now, path = waiting.pop()
-        if isinstance(original, dict) and isinstance(now, dict):
-            if len(now) < len(original):
-                return path or "the message"
-            for (key, item), masked_item in zip(original.items(), now.values(), strict=True):
-                waiting.append((item, masked_item, f"{path}.{key}" if path else str(key)))
-        elif isinstance(original, list) and isinstance(now, list):
-            for index, (item, masked_item) in enumerate(zip(original, now, strict=True)):
-                waiting.append((item, masked_item, f"{path}[{index}]"))
-    return None
 
 
 class _StderrSink:
@@ -320,11 +280,11 @@ class _Run:
         self.stopping = False
         self.last_event = time.monotonic()
         self.silence_announced = False
-        self.mask = Masker(request.credential)
-        """Masks the run's credential in every message, record and byte of standard error the
-        runner sends, before anything is stored or passed on (runtimes design D6). A message is
-        masked once it's parsed (host-robustness design D1), a transcript record by its shape
-        (transcript-masking design D4)."""
+        self.mask = Masker(request.credential, request.passed)
+        """Masks the run's credential and passed values in every message, record and byte of
+        standard error the runner sends, before anything is stored or passed on (runtimes design
+        D6). A message is masked once it's parsed (host-robustness design D1), a transcript record
+        by its shape (transcript-masking design D4)."""
 
     # Writing to the runner
 

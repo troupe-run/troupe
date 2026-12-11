@@ -14,12 +14,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from troupe.core import defaults
+from troupe.core import defaults, env_names
 from troupe.core.errors import TroupeError
 from troupe.core.policy import read_mark_merges_resolved
 
 ENV_PREFIX = "TROUPE_SETTING_"
 MARK_MERGES_RESOLVED = "mark_merges_resolved"
+RUNNER_ENV = "runner_env"
 
 SettingSource = Literal["default", "env"]
 BOOLEANS = {"true": True, "false": False}
@@ -41,6 +42,16 @@ class Settings:
     mark_merges_resolved: SettingFlag
 
 
+@dataclass(frozen=True)
+class SettingNames:
+    """A setting that lists environment variable names: its names, None when no source sets it, and
+    where it came from (env-passthrough design D2)."""
+
+    setting: str
+    value: tuple[str, ...] | None
+    source: SettingSource
+
+
 def env_name(setting: str) -> str:
     """The environment variable that sets ``setting``."""
     return ENV_PREFIX + setting.upper()
@@ -51,6 +62,47 @@ def read_settings(env: Mapping[str, str]) -> Settings:
     malformed value."""
     return Settings(
         mark_merges_resolved=_flag(MARK_MERGES_RESOLVED, defaults.MARK_MERGES_RESOLVED, env)
+    )
+
+
+def read_runner_env(env: Mapping[str, str]) -> SettingNames:
+    """``runner_env``: the variables an actor's runs pass through when neither the actor nor the
+    theatre lists any (env-passthrough design D2). Read only by the commands that start an actor
+    run, not with every setting, so a malformed one never fails a command that doesn't use it.
+    Raises settings.invalid-value for an empty item, a malformed name or a name given twice."""
+    name = env_name(RUNNER_ENV)
+    raw = env.get(name, "")
+    if raw == "":
+        return SettingNames(RUNNER_ENV, None, "default")
+    items = env_names.split(raw)
+    shown = env_names.redacted(items, env_names.is_name)
+    if len(items) > defaults.RUNNER_ENV_MAX_NAMES:
+        raise _names_invalid(name, shown, f"names more than {defaults.RUNNER_ENV_MAX_NAMES}")
+    for place, item in enumerate(items, 1):
+        if not env_names.is_name(item):
+            what = "is empty" if item == "" else "isn't a variable's name"
+            raise _names_invalid(name, shown, f"has an item that {what} (<item {place}>)")
+    twice = env_names.first_duplicate(items)
+    if twice is not None:
+        first, second = twice
+        same = "twice" if first == second else f"twice, as {first} and {second}"
+        raise _names_invalid(name, shown, f"names {first} {same}")
+    return SettingNames(RUNNER_ENV, tuple(items), "env")
+
+
+def _names_invalid(name: str, shown: str, why: str) -> TroupeError:
+    """settings.invalid-value for a list of names, showing it as ``shown``: never a malformed
+    item's text."""
+    accepted = (
+        f"at most {defaults.RUNNER_ENV_MAX_NAMES} variable names separated by commas: each "
+        f"{env_names.NAME_FORM}, none twice"
+    )
+    return TroupeError(
+        "settings.invalid-value",
+        problem=f"The setting variable {name} is set to {shown!r}, which {why}.",
+        fix=f"Set {name} to {accepted} (for example VIRTUAL_ENV,GITHUB_TOKEN), or unset it so "
+        "no list comes from the environment.",
+        details={"variable": name, "value": shown, "accepted": [accepted]},
     )
 
 

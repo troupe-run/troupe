@@ -213,6 +213,9 @@ and never from a command's request, so no client can loosen them.
 | `allow_unenforced_local_stage` | `false` | Running an actor on a stage that can't enforce its declared effects, such as the local stage |
 | `allow_mark_merges_resolved` | `true` | Marking a rewritten conflicted config file resolved in git's index, when the setting `mark_merges_resolved` is on ([config.md](config.md#settings)) |
 | `compaction` | `actors` | Which actors' runs may compact when their engine's context fills: `actors`, each actor's `onContextFull` decides; `all`, every actor that doesn't say `fail`; `none`, no actor, and one that asks is refused with `policy.compaction-forbidden` |
+| `runner_env_allowed` | any name | The variables a run's pass-through list may name: names or `*`-ended prefixes, comma-separated, ignoring case; any other is refused with `policy.runner-env-forbidden` (env-passthrough design D7) |
+| `runner_env_forbidden` | none | The variables no pass-through list may name, in the same form; it wins over `runner_env_allowed` |
+| `allow_unmasked_runner_env` | `true` | Listing a variable in an actor's or the theatre's `env` with `mask: false`, so its value passes unmasked; false refuses such a list with `policy.runner-env-unmasked` (owner decision on #754) |
 
 **Setting it, for now.** Until policy has files of its own (#71), the only way to set a policy is an environment
 variable: `TROUPE_POLICY_` and the setting's name in capitals. This is interim, and policy files replace it.
@@ -248,6 +251,12 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `stage.effects-unenforced` | The stage can't enforce the actor's effects, and policy doesn't allow running it anyway |
 | `policy.invalid-value` | A policy variable is set to a value its setting doesn't accept: other than `true` or `false` for a flag, or other than `actors`, `all` or `none` for `compaction` |
 | `policy.compaction-forbidden` | The actor's `onContextFull` is `compact`, and the `compaction` policy is `none` |
+| `policy.runner-env-forbidden` | A run's pass-through list names a variable that `runner_env_forbidden` matches, or `runner_env_allowed` doesn't |
+| `policy.runner-env-unmasked` | A run's pass-through list names a variable with `mask: false`, and `allow_unmasked_runner_env` is false |
+| `runner-env.reserved` | A run's pass-through list names one of troupe's own `TROUPE_*` variables |
+| `runner-env.duplicate` | A run's pass-through list names one variable twice, ignoring case |
+| `runner-env.credential` | A run's pass-through list names the variable its runtime's credential is read from |
+| `runner-env.too-short` | A variable a run's pass-through list names is set to a value too short to mask |
 | `run.out-of-sequence` | A run event isn't the next one its run expects, or a run event or notice arrived after the run ended: a fault, never retried |
 | `run.recording-failed` | A run event, a notice raised for the run, or the run's end, couldn't be recorded, so the run was stopped |
 | `run.not-found` | No run or performance here has an id starting with what was given |
@@ -297,6 +306,7 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `run.forked` | (notice) A run's own history forked: branches that each settled it differently were merged. Its changes read `forked`, with every end (each branch's state, time, branch and event file), and troupe picks none of them |
 | `run.scratch-not-removed` | (notice) A run's scratch directory couldn't be removed when it ended; it names the directory |
 | `run.scratch-lost` | (notice) A run carried on after a mid-step pause found its scratch directory gone, and made it again, empty; it names the directory |
+| `run.passthrough-unset` | (notice) Names a run's pass-through list gives aren't set, or are empty, where it started or was carried on, so its runner doesn't get them; it names them and what listed them |
 | `run.scratch-in-theatre` | `RUN_SCRATCH_ROOT` names a directory inside the theatre, so a run's scratch directory would be among the theatre's files; nothing is recorded |
 | `client.invalid-request` | A command's or query's request doesn't match its schema; it names the field. Exits 2 |
 | `client.unknown-method` | A surface called a command or query troupe doesn't offer. Exits 2 |
@@ -312,6 +322,7 @@ Every limit and default runs use has its default in `troupe.core.defaults`.
 | `ALLOW_UNENFORCED_LOCAL_STAGE` | false | The policy setting `allow_unenforced_local_stage`, when nothing sets it |
 | `ALLOW_MARK_MERGES_RESOLVED` | true | The policy setting `allow_mark_merges_resolved`, when nothing sets it |
 | `COMPACTION` | `actors` | The policy setting `compaction`, when nothing sets it |
+| `ALLOW_UNMASKED_RUNNER_ENV` | true | The policy setting `allow_unmasked_runner_env`, when nothing sets it |
 | `WORKSPACE_ANNOUNCE_AFTER_SECONDS` | 2 | How long a worktree operation runs before `workspace.waiting` says so |
 | `UNCOMMITTED_NOTICE_PATHS` | 20 | How many of the paths that differ from HEAD `workspace.uncommitted-unseen` names |
 | `WORKSPACE` | `worktree` | Where a run works when its actor doesn't set `workspace` |

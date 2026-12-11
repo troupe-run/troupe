@@ -61,6 +61,9 @@
       "$ref": "error/settings.schema.json#/$defs/codes"
     },
     {
+      "$ref": "error/runner-env.schema.json#/$defs/codes"
+    },
+    {
       "$ref": "error/stage.schema.json#/$defs/codes"
     },
     {

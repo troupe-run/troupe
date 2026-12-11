@@ -143,7 +143,10 @@ async def carry_on_paused(
         )
         if refused is not None:
             raise refused
-    left = await remaining(prepared, state.performance, step - 1 if reentering else step)
+    # A re-entered step passes the list its run's start recorded, checked again here, before
+    # anything is recorded (env-passthrough design D4).
+    recorded = (paused.started or {}) if reentering else None
+    left = await remaining(prepared, state.performance, step - 1 if reentering else step, recorded)
     name, direction = left.name, left.direction
     rest = left.steps[1:] if reentering else left.steps
     base = await _base_of(prepared, state, rest)

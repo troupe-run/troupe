@@ -81,6 +81,23 @@
         "compact"
       ]
     },
+    "env": {
+      "title": "Environment passed through",
+      "description": "The environment variables this actor's runs pass from troupe perform's environment to the runner, and so to the tools it runs, by name: for example VIRTUAL_ENV or GITHUB_TOKEN. Names only, never values: each run takes the value from the environment of whoever performs it. A name that isn't set there, or is empty, isn't passed, and the run's start records it as unset. Each passed value is masked as [credential] in everything troupe keeps from the run, as the runtime's key is, unless the item is {name, mask: false}, for a value that isn't secret, such as CI=1. This actor's list wins whole over the theatre's env and TROUPE_SETTING_RUNNER_ENV; [] passes none. Absent: the theatre's env, else TROUPE_SETTING_RUNNER_ENV, else none. Policy can forbid names (TROUPE_POLICY_RUNNER_ENV_ALLOWED, TROUPE_POLICY_RUNNER_ENV_FORBIDDEN) and mask: false (TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV).",
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/passedName"
+          },
+          {
+            "$ref": "#/$defs/passedVariable"
+          }
+        ]
+      }
+    },
     "tools": {
       "title": "Tools",
       "description": "The tools this actor's runs are offered to call mid-step, each a tool's name, listed once: calling one pauses the run until the tool's time, or until someone answers an ask's question, and troupe resume or troupe answer carries the same run on with the tool's result. In this release wait, wait-until and ask can be listed. Absent: none. Only for a runner that can resume a run; perform refuses the actor otherwise. A flow's tool steps don't need it.",
@@ -137,6 +154,33 @@
       "$dynamicAnchor": "runnerOptions",
       "type": "object",
       "additionalProperties": false
+    },
+    "passedName": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$",
+      "description": "A variable's name: its value is passed, and masked in everything troupe keeps from the run.",
+      "title": "Passed name"
+    },
+    "passedVariable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "mask"
+      ],
+      "description": "A variable's name, and whether troupe masks its value: mask: false passes it unmasked, for a value that isn't secret, such as CI=1, which is too short to mask. Policy can forbid it (TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV).",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$",
+          "description": "The variable's name."
+        },
+        "mask": {
+          "type": "boolean",
+          "description": "false: pass the value unmasked. true: the same as listing the name alone."
+        }
+      },
+      "title": "Passed variable"
     }
   }
 }

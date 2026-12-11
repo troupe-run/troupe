@@ -19,7 +19,12 @@ from troupe.core.audition import (
     OPENAI_AUDITION_LIMITS,
 )
 from troupe.core.client.messages import State
-from troupe.core.policy import ALLOW_UNENFORCED_LOCAL_STAGE, Policy, env_name
+from troupe.core.policy import (
+    ALLOW_UNENFORCED_LOCAL_STAGE,
+    ALLOW_UNMASKED_RUNNER_ENV,
+    Policy,
+    env_name,
+)
 from troupe.core.runs.aggregate import TOPICS
 from user_docs_pages_shared import (
     ANTHROPIC,
@@ -159,7 +164,10 @@ def test_the_runs_page_lists_exactly_the_events_a_run_records() -> None:
 def test_the_runs_page_gives_each_policy_settings_default_and_variable_as_the_code_does() -> None:
     policy = section(RUNS, "Policy")
     rows = dict(re.findall(r"^\| `([a-z_]+)` \| `([a-z]+)` \|", policy, re.MULTILINE))
-    assert rows == _defaults(Policy)
+    # allow_unmasked_runner_env is read only by the commands that start an actor run
+    # (policy.read_runner_env), not with Policy.
+    unmasked = {ALLOW_UNMASKED_RUNNER_ENV: str(defaults.ALLOW_UNMASKED_RUNNER_ENV).lower()}
+    assert rows == _defaults(Policy) | unmasked
     assert env_name(ALLOW_UNENFORCED_LOCAL_STAGE) in policy
 
 

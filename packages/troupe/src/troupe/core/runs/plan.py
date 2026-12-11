@@ -20,6 +20,7 @@ from troupe.core.config import references
 from troupe.core.config.merge import Merged
 from troupe.core.config.references import Reference, reference
 from troupe.core.config_paths import shown
+from troupe.core.env_names import Listing
 from troupe.core.errors import TroupeError
 from troupe.core.policy import PolicyCompaction, env_name
 from troupe.core.questions.limits import Layer, Layers
@@ -165,6 +166,10 @@ class _What:
     when the step lists them (runner-resume design D3). Empty: none."""
     asking: Asking = field(default_factory=Asking)
     """What an ``ask`` its agent calls mid-step reads from config (mid-step-ask design D6)."""
+    env: Listing | None = None
+    """The actor's own pass-through list; None when it doesn't set one (env-passthrough D2)."""
+    theatre_env: Listing | None = None
+    """The theatre's pass-through list; None when it doesn't set one."""
 
     def resolved_approvers(self) -> gates.Approvers | None:
         """The approvers its runs' gate tries: None for a run in the theatre, which has none."""
@@ -245,6 +250,8 @@ def _from_config(merged: Merged, name: str, *, performed: bool = False) -> _What
         outputs=read_outputs(actor.get("outputs") or {}, field=shown(("actors", name, "outputs"))),
         tools=tuple(actor.get("tools") or ()),
         asking=Asking.of(merged.config, actor),
+        env=Listing.of(actor["env"]) if "env" in actor else None,
+        theatre_env=_theatre_env(merged.config),
     )
 
 
@@ -517,6 +524,13 @@ def _utc() -> values.Recording:
     from troupe.core.client.session import utc_now
 
     return values.Recording(utc_now(), zoneinfo.ZoneInfo("UTC"))
+
+
+def _theatre_env(config: Mapping[str, Any]) -> Listing | None:
+    """The theatre's ``env`` in ``config``, which config has checked; None when it sets none."""
+    theatre = config.get("theatre")
+    env = theatre.get("env") if isinstance(theatre, Mapping) else None
+    return Listing.of(env) if isinstance(env, list) else None
 
 
 def _theatre_questions(config: Mapping[str, Any]) -> object:

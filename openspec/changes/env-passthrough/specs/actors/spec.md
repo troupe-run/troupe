@@ -18,3 +18,16 @@ it's set, naming the path, as for every value the actor schema refuses. It SHALL
 #### Scenario: A value rather than a name
 - **WHEN** a person sets `actors.tester.env` to `["GITHUB_TOKEN=abc123"]`
 - **THEN** it is refused with `config.invalid`, naming the path, and repeating no part of the refused value
+
+### Requirement: An actor's env item may say whether its value is masked
+An item of an actor's `env` MAY be `{name, mask}`, both required and nothing else, instead of a name. `mask: false`
+SHALL pass that variable's value unmasked (spec: run-runtime); `mask: true` SHALL be the same as the name alone.
+
+#### Scenario: A name listed with mask: false
+- **WHEN** a person sets `actors.tester.env` to `[{"name": "CI", "mask": false}, "GITHUB_TOKEN"]`
+- **THEN** it is recorded, and `tester`'s actor config has `env` with `CI` listed with `mask: false`, and
+  `GITHUB_TOKEN`
+
+#### Scenario: An item with a value
+- **WHEN** a person sets `actors.tester.env` to `[{"name": "CI", "mask": false, "value": "s3cret-value"}]`
+- **THEN** it is refused with `config.invalid`, naming the path, and repeating no part of the refused value
