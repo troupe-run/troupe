@@ -26,7 +26,8 @@ See proposal.md, "Why". Today:
 
 **Goals:**
 
-- One resolution of an actor's pass-through list, used by perform, carry-on (approve, resume) and rehearse alike.
+- One resolution of an actor's pass-through list, used by every new actor run (perform, and the steps approve and
+  resume start) and by rehearse alike, and one re-check for a run that resume carries on.
 - Names only in config, events and the record. No value ever leaves perform's environment except into the runner's.
 - Every refusal names the input (config path or variable), the name and the fix. Nothing is skipped silently.
 
@@ -51,8 +52,15 @@ the path, as for every value the schema refuses.
 Top-level `env` rather than inside #753's `runs:` block: `runs` isn't on main, and the field is about the runner's
 environment, not a limit. If the owner wants it under `runs` once #753 merges, it's a rename before this merges.
 
-Alternative: a map of name to options (`{GITHUB_TOKEN: {mask: true}}`). Rejected for now: nothing needs a per-name
-option, and a list can grow into one later.
+An item may also be `{name, mask}` (both required, nothing else), so a value that isn't secret can pass unmasked:
+`env: [{name: CI, mask: false}, GITHUB_TOKEN]` (D8a). `mask: true` is the same as the name alone. The list stays a
+list, so the order and the "nearest list wins whole" rule are unchanged, and the name alone stays the short form for
+the common case. The schema keeps `uniqueItems`; a name listed in both forms (`CI` and `{name: CI, ...}`) is
+`runner-env.duplicate` (D6), which the schema can't see. Config writes the object's keys sorted (`mask`, then
+`name`), as it writes every nested group.
+
+`TROUPE_SETTING_RUNNER_ENV` stays names only, so the environment layer always masks. Passing a value unmasked is a
+choice made in committed config, where a reviewer sees it, not by a per-machine variable.
 
 ### D2. Layers: actor > theatre > environment > built-in. No flag, no step
 
@@ -86,9 +94,13 @@ rebases, and if #753's layer-picking helper takes a generic "first layer that's 
 
 `plan.py` reads the actor's and the theatre's `env` into each actor step's plan, as it reads question layers.
 Perform resolves each actor step's list when it resolves the step's runtime, before anything is recorded, so any
-refusal refuses the whole performance and rehearse refuses it too. Approve and resume, carrying on a paused run, read
-the names from its `Run.Started` (so a config change mid-run doesn't change what the run gets), check them against the
-current policy and the D6 refusals again, and read the values from their own environment.
+refusal refuses the whole performance and rehearse refuses it too. A step that approve or resume starts as a new run
+resolves its list the same way. Resume, carrying on a run paused mid-step as the same run, reads the names from its
+`Run.Started` (so a config change mid-run doesn't change what the run gets), checks them against the current policy
+and the D6 refusals again, and reads the values from its own environment. It does that when it
+readies the re-entered step, with the flow's other checks, before the resume is recorded, and in place of resolving
+today's list for that step: a name only today's list holds can't refuse a run that never passed it, and a refusal
+leaves the run waiting where it paused (review of #756).
 
 ### D5. A listed name that's unset: recorded, not refused
 
@@ -113,13 +125,14 @@ Each is refused before anything is recorded, with the config path or variable th
 | A `TROUPE_*` name (ignoring case) | `runner-env.reserved` | troupe's own variables never pass. Remove it. |
 | The same name twice, ignoring case | `runner-env.duplicate` | Remove one. Windows would treat them as one variable. |
 | The variable the run's runtime credential is read from | `runner-env.credential` | The runner gets the credential only as `TROUPE_RUNTIME_CREDENTIAL` (run-runtime spec). Remove it. |
-| A set value shorter than `RUNNER_ENV_MIN_BYTES` (8, the credential's minimum) | `runner-env.too-short` | It can't be masked usefully (D8). Unlist it, or give it a longer value. Names the variable and the length, never the value. |
+| A set value shorter than `RUNNER_ENV_MIN_BYTES` (8, the credential's minimum), listed to be masked | `runner-env.too-short` | It can't be masked usefully (D8). Unlist it, give it a longer value, or list it with `mask: false` if it isn't secret (D8a). Names the variable, the layer, the length and the minimum, never the value. |
 
 The schema can't express "ignoring case" or "the runtime's variable", so these run in the resolver, which reports the
 config path. The reserved prefix is also checked there, so the environment layer gets the same refusal.
 
-The too-short rule is the conservative reading of "values stay masked" (asked of the owner through the coordinator,
-2026-12-11; recommendation A). If the owner picks otherwise, only this row and its spec scenario change.
+The too-short rule stands, and a name listed with `mask: false` is exempt from it: owner decision, 2026-12-11 (option
+C of the question on short values, through the coordinator). Values are masked by default; a short value that must
+pass is listed unmasked, explicitly, in config (D8a).
 
 ### D7. Policy bounds the names, through the policy seam
 
@@ -136,27 +149,53 @@ is refused, never dropped.
   `policy.invalid-value`, naming the variable and the item.
 - A listed name policy doesn't allow is `policy.runner-env-forbidden`, naming the layer's path or variable, the name,
   and the rule: the forbidden variable and the pattern it matched, or the allowed variable and that it matched none.
-  It applies to every layer, environment included, and is checked again by approve and resume (D4).
+  It applies to every layer, environment included, and is checked again for every new actor run and for a run
+  resume carries on (D4).
 - Policy reads only names a layer listed. The runner table's own names are troupe's, not config's, and aren't policed.
+- `allow_unmasked_runner_env` (`TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV`, `true` or `false`, default `true`) says
+  whether a list may name a variable with `mask: false` (D8a). When it's `false`, such a list is refused with
+  `policy.runner-env-unmasked`, naming the layer's path, the name and the variable: refused, never quietly masked
+  instead. A malformed value is `policy.invalid-value`. It's read with the other two, by every command that starts an
+  actor run, and checked again for a run resume carries on.
 
 The default allows any well-formed name. This keeps the owner's stance on #278: a theatre's config can name a variable,
 and troupe makes that visible (the start's record, the notice for unset names, a rehearsal) until policy files (#71)
 let a house restrict it. `TROUPE_POLICY_RUNNER_ENV_FORBIDDEN=*` restores today's behaviour on a machine that wants it.
 
-### D8. Masking several values
+### D8. Masking several values, with one marker
 
-`Masker` takes a sequence of `(value, marker)` pairs: the credential as `[credential]`, then each passed value as
-`[env:<NAME>]`. Forms are gathered across all values and replaced longest first, so a value that contains another is
-replaced whole. The host and the recorder each build one from the run's credential and its passed values. The values
-reach the run host the way the credential does: in `RunnerCommand`'s environment and a `repr=False` field, never in
-`run/start`.
+`Masker` takes the credential and the passed values, and masks every form of every one of them as it masks the
+credential today, each reading `[credential]`. The host and the recorder each build one from the run's credential and
+its passed values. The values reach the run host the way the credential does: a `repr=False` field of the request and
+the runner's environment, never `run/start`.
+
+Why one marker, not `[env:<NAME>]` per value as first proposed: the masker finds every character some form of a value
+covers, in every writing of the text (raw, and JSON with and without escapes), and replaces each covered run with its
+marker, treating its own marker as troupe's text. That is what keeps a value out when it's split by an escape, or when
+two values meet or overlap in the text. A marker per value breaks it: masking one value at a time leaves the rest of a
+second value that overlapped the first readable, and labelling the covered runs of one pass means reworking how the
+masker recognises its own markers, in the code that keeps a run's secrets out of what troupe stores. A label is a
+convenience and soundness isn't, so every masked value reads `[credential]`, and the docs say so. A per-name label can
+come later as its own change if wanted.
 
 Names the runner table already gives (`runner`) aren't masked: they're passed as today, and masking `PATH` would
 mangle every transcript. A listed name that's also in the table is recorded under `runner`.
 
+### D8a. A name listed with `mask: false` passes unmasked
+
+Owner decision, 2026-12-11 (option C): passed values are masked by default, and a value under the minimum is refused
+(D6). A name listed as `{name: CI, mask: false}` passes its value unmasked, so a short or non-secret value such as
+`CI=1` can reach the runner. The value isn't masked or checked for length, so it appears in what troupe keeps
+wherever the runner or a tool writes it; that is what `mask: false` asks for, and why it's for values that aren't
+secret. troupe itself still never puts it in config or the start record: the start records the **name** under
+`unmasked`. Policy can forbid it
+(`allow_unmasked_runner_env`, D7), and then such a list is refused, not masked instead, since quietly changing what
+the list asked for is the silent fall-through the refusal rule forbids. A run that resume carries on keeps its
+recorded unmasked names, and policy is checked again.
+
 ### D9. What the run records
 
-`Run.Started` gains the required `passthrough` (absent for a tool step's run, as it records no `on_context_full`):
+`Run.Started` gains `passthrough`, present exactly when the run is an actor's, as `on_context_full` is (a tool step's run records neither):
 
 ```json
 "passthrough": {
@@ -165,26 +204,32 @@ mangle every transcript. A listed name that's also in the table is recorded unde
   "set_by": "actors.coder.env",
   "env": ["AWS_PROFILE"],
   "unset": ["GITHUB_TOKEN"],
-  "runner": []
+  "runner": [],
+  "unmasked": []
 }
 ```
 
 `names` is the resolved list in the layer's order, `source` one of `actor`, `theatre`, `env`, `default`, `set_by` the
 config path or `TROUPE_SETTING_RUNNER_ENV` (absent for `default`), `env` only when the environment set a list and a
-nearer layer won. Names only, never a value. Pre-1.0, it's required in the schema with no optional form.
+nearer layer won, `unmasked` the names listed with `mask: false` (D8a). Names only, never a value. Pre-1.0, every actor run records it: there's no form of an actor's start without it.
 
 ### D10. A rehearsal shows the list
 
 A rehearsed actor step shows the names, their source and what set them, and for each whether it's set, unset or
 already given by the runner. Never a value. It runs D6 and D7, so it refuses what perform would.
 
+The perform result's rehearsal carries it as `passthrough`, with the camelCase keys the client protocol uses
+(`setBy`), not Run.Started's snake_case. Both schemas hold `setBy`/`set_by` exactly when the source isn't
+`default`. `troupe perform --rehearse` prints it as one `env:` line: the names and what set them, then the ones not
+set here.
+
 ## Risks / Trade-offs
 
 - [A theatre's merged config names a secret and sends it to an agent] → Visible in the start record, rehearsal and
   docs. Policy can forbid it per machine now, and per house once #71 lands. Same accepted risk as #278's credential
   variable, which #286 is to close.
-- [Masking a path-like value such as `VIRTUAL_ENV` masks it in tool output too] → Accepted: "values stay masked" is
-  the rule, and `[env:VIRTUAL_ENV]/bin/python` still reads. Docs say so.
+- [Masking a path-like value such as `VIRTUAL_ENV` masks it in tool output too, as `[credential]`] → Accepted:
+  "values stay masked" is the rule, and `[credential]/bin/python` still reads. Docs say what the marker stands for.
 - [The values are re-read on resume, so they can differ between parts] → The names can't change mid-run (D4), the
   values are the person's own and aren't recorded. Docs say so.
 - [#753 also adds a required field to `Run.Started`] → Both fixtures go through one helper. Rebase when #753 merges;

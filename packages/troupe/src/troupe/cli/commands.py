@@ -136,10 +136,23 @@ def _rehearsal_lines(rehearsal: dict[str, Any]) -> list[str]:
     ]
     if "runtime" in rehearsal:
         lines += runtime_lines(rehearsal["runtime"], indent="  ")
+    if "passthrough" in rehearsal:
+        lines.append(f"  env: {_passthrough(rehearsal['passthrough'])}")
     if "approvers" in rehearsal:
         approvers = rehearsal["approvers"]
         lines.append(f"  approvers: {', '.join(approvers['value'])} ({approvers['source']})")
     return lines
+
+
+def _passthrough(passing: dict[str, Any]) -> str:
+    """The variables a run would pass through, by name, where the list came from and which aren't
+    set here: never a value (env-passthrough design D4)."""
+    if not passing["names"]:
+        return "none passed through" + (f" ({passing['setBy']})" if "setBy" in passing else "")
+    shown = f"{', '.join(passing['names'])} ({passing['setBy']})"
+    if passing["unmasked"]:
+        shown += f"; unmasked: {', '.join(passing['unmasked'])}"
+    return shown + (f"; not set here: {', '.join(passing['unset'])}" if passing["unset"] else "")
 
 
 def _effects(effects: dict[str, list[str]]) -> str:

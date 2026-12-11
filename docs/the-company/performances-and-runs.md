@@ -71,6 +71,52 @@ starts and records nothing.
 [Your first performance](../opening-night/first-performance.md) walks through one, and the [CLI](../prompt-book/cli.md)
 lists every option.
 
+## What a run's runner gets
+
+A runner doesn't get your whole environment. troupe starts it with only the variables it knows that runner needs: for
+Claude Code, what it needs to run and find your login; for OpenAI, proxies and certificates; for the scripted and
+Ollama runners, nothing beyond what the platform needs to start a process. A runtime's key goes as
+`TROUPE_RUNTIME_CREDENTIAL`, never under its own name. Each runner's README lists its variables.
+
+When an actor's tools need more, such as your virtual environment or a token for `gh`, list the variables in
+its `env`. A run passes each one through to its runner, and so to the tools it runs:
+
+```yaml
+# .troupe/actors/coder.yaml
+env: [VIRTUAL_ENV, GITHUB_TOKEN]
+```
+
+- **Names only.** Config holds the names, and each run takes the values from the environment of whoever performs it.
+  A name is letters, digits and underscores, not starting with a digit. `GITHUB_TOKEN=ghp_...` is refused with
+  `config.invalid`, which never repeats what you wrote, in case it's a value.
+- **The nearest list wins whole.** The actor's `env`, else the theatre's `env` (in `.troupe/theatre.yaml`), else your
+  `TROUPE_SETTING_RUNNER_ENV` (names separated by commas), else none. Lists don't merge, so an actor that needs fewer
+  than the theatre gives lists just those, and `env: []` passes none. There's no per-run flag: what a run gets is
+  part of what the actor is.
+- **A name that isn't set is skipped and said.** Config is shared, and not everyone has every variable. A run whose
+  list names a variable that isn't set, or is empty, where you perform it starts without it, tells you so with
+  `run.passthrough-unset`, and records the name as unset.
+- **Values are masked like a key.** troupe masks every value it passes in everything it keeps from the run (its
+  events, transcript and standard error) with the one marker `[credential]`, the same as a runtime's key. One marker,
+  rather than one per variable, because two values can overlap in a line of output, and then no marker for one of
+  them could cover the text without showing part of the other. A value under 8 bytes is refused with
+  `runner-env.too-short`, since troupe couldn't tell it apart from ordinary text.
+- **Unless you say it isn't secret.** List a variable as `{name: CI, mask: false}` and its value passes unmasked, so
+  a short value like `CI=1` can reach the runner: `env: [{name: CI, mask: false}, GITHUB_TOKEN]`. Its value then
+  shows wherever the runner or a tool writes it, so keep `mask: false` for values that aren't secret. The run's start
+  records the name as unmasked. Policy can forbid it (`allow_unmasked_runner_env`), and then the run is refused
+  rather than masked instead. `TROUPE_SETTING_RUNNER_ENV` lists names only, so its values are always masked.
+- **Some names are refused,** before anything runs or is recorded: troupe's own `TROUPE_*` variables
+  (`runner-env.reserved`), the same name twice in any case (`runner-env.duplicate`), and the variable the actor's
+  runtime reads its key from (`runner-env.credential`: the runner already gets the key, as
+  `TROUPE_RUNTIME_CREDENTIAL`). Policy can forbid names too (`policy.runner-env-forbidden`, see [Policy](#policy)).
+  Each refusal names the list that set the name and how to fix it, and never a value.
+
+`troupe perform --rehearse` shows the list a run would pass, where it came from and which names aren't set, and
+refuses what `perform` would. A run paused mid-step that `troupe resume` carries on passes the names its start
+recorded, with the values in the environment of the command that resumes it, and is checked against policy again. A
+step that `troupe approve` or `troupe resume` starts as a new run resolves its own list, as `perform` does.
+
 ## What a run records
 
 A run is recorded as its own stream of [events](../prompt-book/events.md), all sharing one change id:
@@ -78,7 +124,9 @@ A run is recorded as its own stream of [events](../prompt-book/events.md), all s
 - **`Run.Started`:** the actor, the runner you asked for, the stage and what allowed it, the effect check, a
   reference to the direction, the config version the run used, so what the actor was then can always be worked out,
   where it works, whether it may compact when its context fills, and why, and the runtime it talks to, as troupe
-  resolved it, with where each value came from: a credential is named by its variable, never its value. It's
+  resolved it, with where each value came from: a credential is named by its variable, never its value. For an
+  actor's run, it also records the variables it [passes through](#what-a-runs-runner-gets), by name, where the list
+  came from and which weren't set, never a value. It's
   recorded before anything else happens, so a run that stops early is still there. You started it, through the
   command line.
 - **`Run.WorktreeMade`:** for a run in its own worktree, that the worktree is made, and how its files were copied.
@@ -309,6 +357,9 @@ Policy decides what troupe may do, whoever asks. No command can loosen it.
 | `allow_unenforced_local_stage` | `false` | Running an actor on a stage that can't enforce its declared effects, such as the local stage |
 | `allow_mark_merges_resolved` | `true` | Marking a config file troupe rewrote from a conflicted merge resolved in git, when the setting `mark_merges_resolved` asks for it |
 | `compaction` | `actors` | Which actors' runs may compact when their engine's context fills: `actors` leaves it to each actor's `onContextFull`, `all` lets every actor that doesn't say `fail` compact, and `none` lets none, refusing an actor that asks |
+| `runner_env_allowed` | any name | The variables an actor's runs may [pass through](#what-a-runs-runner-gets): names, or prefixes ending in `*`, separated by commas, ignoring case |
+| `runner_env_forbidden` | none | The variables no run may pass through, in the same form. It wins over `runner_env_allowed` |
+| `allow_unmasked_runner_env` | `true` | Listing a variable in an actor's or the theatre's `env` with `mask: false`, so its value passes unmasked; `false` refuses such a list with `policy.runner-env-unmasked` |
 
 Until policy has files of its own ([#71](https://github.com/troupe-run/troupe/issues/71)), you set it with an
 environment variable, `TROUPE_POLICY_` and the setting's name in capitals:
@@ -317,7 +368,8 @@ environment variable, `TROUPE_POLICY_` and the setting's name in capitals:
 export TROUPE_POLICY_ALLOW_UNENFORCED_LOCAL_STAGE=true
 ```
 
-A flag's value must be exactly `true` or `false`, and `compaction`'s exactly `actors`, `all` or `none`. Anything
+A flag's value, `allow_unmasked_runner_env`'s included, must be exactly `true` or `false`, `compaction`'s exactly `actors`, `all` or `none`, and the
+`runner_env` lists' names or prefixes such as `AWS_*`. Anything
 else, such as `yes` or `1`, fails the command with `policy.invalid-value`, and never falls back to the default. Unset
 or empty means the default.
 
@@ -329,6 +381,7 @@ the setting were off, and says so.
 | Setting | Default | What it does |
 |---|---|---|
 | `mark_merges_resolved` | `false` | When troupe rewrites a config file git left conflicted, it also marks the file resolved in git, as `git add` would, so you only commit the merge ([merges](../stagecraft/hand-edit-config.md#branches)) |
+| `runner_env` | none | The variables every actor's runs [pass through](#what-a-runs-runner-gets) when neither the actor nor the theatre lists any: names separated by commas |
 
 Today you set a setting with an environment variable, `TROUPE_SETTING_` and the setting's name in capitals:
 
@@ -336,8 +389,9 @@ Today you set a setting with an environment variable, `TROUPE_SETTING_` and the 
 export TROUPE_SETTING_MARK_MERGES_RESOLVED=true
 ```
 
-As with policy, the value must be exactly `true` or `false`. Anything else fails the command with
-`settings.invalid-value`. Unset or empty means the default.
+As with policy, a flag's value must be exactly `true` or `false`, and `runner_env`'s well-formed names, each once.
+Anything else fails the command with `settings.invalid-value`, which shows a malformed name by its place, never what
+it holds. Unset or empty means the default.
 
 ## When the house runs runs
 

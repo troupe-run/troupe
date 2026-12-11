@@ -162,6 +162,8 @@ async def reenter_step(
     session, store, backends = prepared.session, prepared.store, prepared.backends
     theatre, what, run_id = session.theatre, ready.step.what, view.run_id
     performance = str(view.performance)
+    # Readied by resume from the run's recorded list, checked before anything was recorded (D4).
+    passing = ready.passthrough
     lease = lease_dir(theatre, run_id)
     lease.mkdir(parents=True, exist_ok=True)
     with directory_lock(lease):
@@ -186,6 +188,7 @@ async def reenter_step(
             session.cancel.bind(),
             ready.context_full,
             ready.runtime,
+            passthrough=passing,
             step=ready.step,
             read=artifacts.read,
         )

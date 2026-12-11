@@ -26,6 +26,7 @@ from troupe.core.runs.aggregate import (
     REPORTED,
     STARTED,
 )
+from troupe.core.runs.passthrough import NONE
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.messages import Message
 
@@ -67,6 +68,7 @@ def new_recorder(store: Any, run_id: str, send: Any) -> Any:  # noqa: ANN401
         send,
         asyncio.Event(),
         perform_module.ContextFull("fail", "default"),
+        passthrough=NONE,
     )
 
 

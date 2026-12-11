@@ -119,6 +119,13 @@ def test_an_actors_rehearsal_shows_its_one_run_as_it_would_start() -> None:
         "direction": _summary("Fix it."),
         "workspace": {"kind": "worktree", "base": "a" * 40},
         "runtime": {"name": "anthropic", "model": {"value": "sonnet", "source": "actor"}},
+        "passthrough": {
+            "names": [],
+            "source": "default",
+            "unset": [],
+            "runner": [],
+            "unmasked": [],
+        },
         "approvers": {"value": ["troupe", "director"], "source": "default"},
     }
 

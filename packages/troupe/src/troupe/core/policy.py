@@ -10,17 +10,24 @@ an accepted value is an error, never a quiet default. Policy never comes from a 
 from the session's environment.
 """
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from troupe.core import defaults
+from troupe.core import defaults, env_names
 from troupe.core.errors import TroupeError
 
 ENV_PREFIX = "TROUPE_POLICY_"
 ALLOW_UNENFORCED_LOCAL_STAGE = "allow_unenforced_local_stage"
 ALLOW_MARK_MERGES_RESOLVED = "allow_mark_merges_resolved"
 COMPACTION = "compaction"
+RUNNER_ENV_ALLOWED = "runner_env_allowed"
+RUNNER_ENV_FORBIDDEN = "runner_env_forbidden"
+ALLOW_UNMASKED_RUNNER_ENV = "allow_unmasked_runner_env"
+
+_PATTERN = re.compile(r"\*|[A-Za-z_][A-Za-z0-9_]{0,127}\*?")
+"""A pass-through policy pattern: a name, a prefix of one ending in ``*``, or ``*`` alone."""
 
 PolicySource = Literal["default", "env"]
 BOOLEANS = {"true": True, "false": False}
@@ -45,6 +52,48 @@ class PolicyCompaction:
     setting: str
     value: Compaction
     source: PolicySource
+
+
+@dataclass(frozen=True)
+class PolicyNames:
+    """A policy setting that lists variable names and ``*``-ended prefixes, with where it came from
+    (env-passthrough design D7). ``patterns`` is None when no source sets it."""
+
+    setting: str
+    patterns: tuple[str, ...] | None
+    source: PolicySource
+
+    def matching(self, name: str) -> str | None:
+        """The first of its patterns ``name`` matches, ignoring case; None when it matches none or
+        the setting isn't set."""
+        key = env_names.folded(name)
+        for pattern in self.patterns or ():
+            folded = env_names.folded(pattern)
+            if key == folded or (folded.endswith("*") and key.startswith(folded[:-1])):
+                return pattern
+        return None
+
+
+@dataclass(frozen=True)
+class RunnerEnvPolicy:
+    """Which variables a run's pass-through list may name (env-passthrough design D7)."""
+
+    allowed: PolicyNames
+    forbidden: PolicyNames
+    unmasked: PolicyFlag = PolicyFlag(
+        ALLOW_UNMASKED_RUNNER_ENV, defaults.ALLOW_UNMASKED_RUNNER_ENV, "default"
+    )
+    """Whether a name may be listed with ``mask: false``."""
+
+    def refusal(self, name: str) -> tuple[str, str | None] | None:
+        """Why policy refuses ``name``: the variable whose rule refuses it, and the forbidden
+        pattern it matched (None when it's outside the allowed list); None when policy allows it."""
+        pattern = self.forbidden.matching(name)
+        if pattern is not None:
+            return env_name(RUNNER_ENV_FORBIDDEN), pattern
+        if self.allowed.patterns is not None and self.allowed.matching(name) is None:
+            return env_name(RUNNER_ENV_ALLOWED), None
+        return None
 
 
 @dataclass(frozen=True)
@@ -82,6 +131,42 @@ def read_mark_merges_resolved(env: Mapping[str, str]) -> PolicyFlag:
     ``mark_merges_resolved`` is on, so a malformed policy it doesn't need never fails it
     (mark-config-resolved design D2)."""
     return _flag(ALLOW_MARK_MERGES_RESOLVED, defaults.ALLOW_MARK_MERGES_RESOLVED, env)
+
+
+def read_runner_env(env: Mapping[str, str]) -> RunnerEnvPolicy:
+    """``runner_env_allowed``, ``runner_env_forbidden`` and ``allow_unmasked_runner_env``: read by
+    the commands that start an actor run, so a malformed one never fails a command that doesn't need
+    it. Unset or empty, the first allows every name, the second forbids none and the third allows
+    ``mask: false``. Raises policy.invalid-value for a malformed item or flag."""
+    return RunnerEnvPolicy(
+        _names(RUNNER_ENV_ALLOWED, env),
+        _names(RUNNER_ENV_FORBIDDEN, env),
+        _flag(ALLOW_UNMASKED_RUNNER_ENV, defaults.ALLOW_UNMASKED_RUNNER_ENV, env),
+    )
+
+
+def _names(setting: str, env: Mapping[str, str]) -> PolicyNames:
+    name = env_name(setting)
+    raw = env.get(name, "")
+    if raw == "":
+        return PolicyNames(setting, None, "default")
+    items = env_names.split(raw)
+    shown = env_names.redacted(items, lambda item: _PATTERN.fullmatch(item) is not None)
+    for place, item in enumerate(items, 1):
+        if _PATTERN.fullmatch(item) is None:
+            what = "an empty item" if item == "" else f"<item {place}>"
+            accepted = (
+                f"variable names, or prefixes ending in * (such as AWS_*), or * alone, separated "
+                f"by commas: each {env_names.NAME_FORM}"
+            )
+            raise TroupeError(
+                "policy.invalid-value",
+                problem=f"The policy variable {name} is set to {shown!r}, which holds {what}: "
+                "not a variable's name, a prefix ending in *, or * alone.",
+                fix=f"Set {name} to {accepted}, or unset it to use the default.",
+                details={"variable": name, "value": shown, "accepted": [accepted]},
+            )
+    return PolicyNames(setting, tuple(items), "env")
 
 
 def _flag(setting: str, default: bool, env: Mapping[str, str]) -> PolicyFlag:

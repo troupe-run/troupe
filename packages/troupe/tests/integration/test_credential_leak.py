@@ -160,7 +160,9 @@ def test_a_known_credential_appears_nowhere_troupe_writes(
 def test_the_leak_test_finds_a_leak_when_masking_is_off(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("troupe.core.runners.host.Masker", lambda value: masking.Masker(None))
+    monkeypatch.setattr(
+        "troupe.core.runners.host.Masker", lambda value, passed=(): masking.Masker(None)
+    )
     printed = _drive(repo, monkeypatch)
     found = _leaks(repo, printed)
     assert any("artifacts" in leak for leak in found)

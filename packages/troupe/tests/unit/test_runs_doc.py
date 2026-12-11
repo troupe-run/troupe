@@ -12,7 +12,12 @@ from troupe.core import defaults
 from troupe.core.client.messages import State
 from troupe.core.errors import CODES
 from troupe.core.notices import CODES as NOTICE_CODES
-from troupe.core.policy import ALLOW_UNENFORCED_LOCAL_STAGE, Policy, env_name
+from troupe.core.policy import (
+    ALLOW_UNENFORCED_LOCAL_STAGE,
+    ALLOW_UNMASKED_RUNNER_ENV,
+    Policy,
+    env_name,
+)
 from troupe.core.runs.aggregate import TOPICS
 
 TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "tests")
@@ -30,6 +35,7 @@ PREFIXES = {
     "performance",
     "policy",
     "question",
+    "runner-env",
     "stage",
     "theatre",
     "workspace",
@@ -47,8 +53,11 @@ def _section(heading: str) -> str:
 POLICY = {
     field.name: str(getattr(defaults, field.name.upper())).lower()
     for field in dataclasses.fields(Policy)
+} | {
+    # Read only by the commands that start an actor run (policy.read_runner_env), not with Policy.
+    ALLOW_UNMASKED_RUNNER_ENV: str(defaults.ALLOW_UNMASKED_RUNNER_ENV).lower(),
 }
-"""Every policy setting the seam reads, and its default as the docs write it."""
+"""Every flag or choice policy setting the seam reads, and its default as the docs write it."""
 
 
 def test_the_policy_table_gives_each_settings_default_as_the_code_does() -> None:

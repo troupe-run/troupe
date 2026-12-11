@@ -75,6 +75,7 @@ from troupe.core.runs.checks import audit_for, declared_effects, expected_data, 
 from troupe.core.runs.handling import record
 from troupe.core.runs.inputs import data as inputs_data
 from troupe.core.runs.inputs import machine_recording
+from troupe.core.runs.passthrough import NONE, Passthrough, for_carried, for_step
 from troupe.core.runs.performance import Performance
 from troupe.core.runs.plan import ContextFull as ContextFull
 from troupe.core.runs.plan import (
@@ -189,14 +190,23 @@ class _Ready:
     zone: str | None = None
     """The machine's zone, for an actor that declares outputs: run/start sends it, and Output
     reads a value in it (agent-step-tools design D4). None when the actor declares none."""
+    passthrough: Passthrough = NONE
+    """The variables its run passes through, by name and with their values (env-passthrough)."""
 
 
 Ready = _Ready | _ToolStepPlan
 """A step ready to run: an actor's, with every check made, or a tool's."""
 
 
-def _readied(prepared: _Prepared, step: _StepPlan | _ToolStepPlan, merged: Merged) -> Ready:
-    return step if isinstance(step, _ToolStepPlan) else _ready(prepared, step, merged)
+def _readied(
+    prepared: _Prepared,
+    step: _StepPlan | _ToolStepPlan,
+    merged: Merged,
+    started: Mapping[str, Any] | None = None,
+) -> Ready:
+    if isinstance(step, _ToolStepPlan):
+        return step
+    return _ready(prepared, step, merged, started)
 
 
 def _actors(steps: list[Ready]) -> list[_Ready]:
@@ -553,9 +563,12 @@ def _step_id(store: EventStore, view: RunView, index: int) -> str | None:
     return str(recorded) if recorded is not None else None
 
 
-def _ready(prepared: _Prepared, step: _StepPlan, merged: Merged) -> _Ready:
+def _ready(
+    prepared: _Prepared, step: _StepPlan, merged: Merged, started: Mapping[str, Any] | None = None
+) -> _Ready:
     """``step`` with every check that can refuse it made: its actor's config, its runner, its
-    context policy and its runtime."""
+    context policy, its runtime and its pass-through list: resolved, or, for a run carried on
+    mid-step, the one its start (``started``) recorded (env-passthrough design D4)."""
     what = step.what
     argv = runner_command(what.runner)
     check_actor(what.actor, merged.config)
@@ -578,7 +591,12 @@ def _ready(prepared: _Prepared, step: _StepPlan, merged: Merged) -> _Ready:
     if zone is None and ASK in what.tools:
         # An ask's recommendation is read in it (mid-step-ask design D4).
         zone = str(machine_zone(prepared.session).key)
-    return _Ready(step, list(argv), context_full, runtime, zone)
+    env = prepared.session.env
+    if started is None:
+        passing = for_step(what, runtime, env)
+    else:
+        passing = for_carried(started, what, runtime, env)
+    return _Ready(step, list(argv), context_full, runtime, zone, passing)
 
 
 def _outputs_zone(session: Session, what: _What) -> str:
@@ -613,6 +631,7 @@ def _run_request(run_id: str, direction: str, workspace: Path, ready: _Ready) ->
         effects=what.effects,
         runtime=(p.RunStartRuntime.from_data(runtime.run_start()) if runtime is not None else None),
         credential=runtime.value if runtime is not None else None,
+        passed=ready.passthrough.masked(),
         on_context_full=ready.context_full.value,
         outputs=_declared_outputs(what),
         zone=ready.zone,
@@ -683,6 +702,7 @@ async def _run_step(
             cancel,
             context_full,
             runtime,
+            passthrough=ready.passthrough,
             step=step,
             start=start,
             read=artifacts.read,
@@ -765,7 +785,7 @@ async def _carry_out(
     worktree, shared_before = made
     artifacts, announce = backends.artifact_store(session), recorder.notice
     workspace = worktree.cwd if worktree is not None else prepared.stage.workspace(theatre)
-    environment = runner_environment(what.runner, session.env)
+    environment = runner_environment(what.runner, session.env) | dict(ready.passthrough.passed)
     if ready.runtime is not None and ready.runtime.value is not None:
         # After the table's variables, so one already in perform's environment never passes.
         environment[CREDENTIAL_VARIABLE] = ready.runtime.value

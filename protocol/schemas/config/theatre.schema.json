@@ -39,6 +39,23 @@
           ]
         }
       }
+    },
+    "env": {
+      "title": "Environment passed through",
+      "description": "The environment variables every actor's runs pass to their runner and its tools, by name, when the actor's own env doesn't say: for example GITHUB_TOKEN. Names only, never values. An item may be {name, mask: false} to pass a value that isn't secret unmasked. An actor's env wins whole over this list. Absent: TROUPE_SETTING_RUNNER_ENV, else none.",
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "actor.schema.json#/$defs/passedName"
+          },
+          {
+            "$ref": "actor.schema.json#/$defs/passedVariable"
+          }
+        ]
+      }
     }
   }
 }

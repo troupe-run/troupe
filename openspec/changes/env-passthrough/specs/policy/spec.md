@@ -45,3 +45,34 @@ recorded, never dropped. Policy SHALL NOT apply to the runner table's own names.
 - **WHEN** a run paused with `GITHUB_TOKEN` passed, then `TROUPE_POLICY_RUNNER_ENV_FORBIDDEN` is set to
   `GITHUB_TOKEN`, and the run is resumed
 - **THEN** resume fails with `policy.runner-env-forbidden`, and no runner starts
+
+### Requirement: Policy says whether a variable may pass unmasked
+The policy setting `allow_unmasked_runner_env` SHALL be read through the policy seam, from
+`TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV`: exactly `true` or `false`, unset or empty meaning `true`; anything else
+SHALL fail with `policy.invalid-value`.
+
+#### Scenario: A malformed value
+- **WHEN** `TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV` is `no`
+- **THEN** the command fails with `policy.invalid-value`, naming the variable
+
+### Requirement: A list policy forbids to pass unmasked is refused
+When `allow_unmasked_runner_env` is `false`, `perform` and resume SHALL refuse a pass-through list naming a variable
+with `mask: false` with `policy.runner-env-unmasked`, naming the layer's path, the name and the variable, before
+anything is recorded. They SHALL NOT pass the variable masked instead.
+
+#### Scenario: Unmasked allowed by default
+- **WHEN** `TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV` isn't set, and an actor whose `env` is
+  `[{"name": "CI", "mask": false}]` is performed with `CI` set to `1`
+- **THEN** the run passes `CI` with the value `1`
+
+#### Scenario: Policy forbids mask: false
+- **WHEN** `TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV` is `false`, and the theatre's `env` is
+  `[{"name": "CI", "mask": false}]`
+- **THEN** the performance fails with `policy.runner-env-unmasked`, naming `theatre.env`, `CI` and
+  `TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV`
+- **AND** nothing is recorded and no runner starts
+
+#### Scenario: A masked list under that policy
+- **WHEN** `TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV` is `false`, and an actor whose `env` is `["VIRTUAL_ENV"]` is
+  performed
+- **THEN** the run passes `VIRTUAL_ENV`, masked

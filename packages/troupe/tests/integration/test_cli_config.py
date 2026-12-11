@@ -85,6 +85,7 @@ def test_an_actors_file_holds_every_field_config_sets_in_the_schemas_order(repo:
         "actors.tester.workspace=worktree",
         'actors.tester.approvers=["director"]',
         "actors.tester.onContextFull=compact",
+        'actors.tester.env=["VIRTUAL_ENV"]',
         'actors.tester.tools=["wait"]',
         "actors.tester.runtime=ollama",
         "actors.tester.model=llama3.2",

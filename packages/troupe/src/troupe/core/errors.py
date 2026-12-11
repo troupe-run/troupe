@@ -88,6 +88,14 @@ CODES: dict[str, ExitCode] = {
     # perform, status and logs (perform-status-logs design D15). contributing/runs.md lists them.
     "policy.invalid-value": ExitCode.FAILURE,
     "policy.compaction-forbidden": ExitCode.FAILURE,
+    "policy.runner-env-forbidden": ExitCode.FAILURE,
+    "policy.runner-env-unmasked": ExitCode.FAILURE,
+    # A pass-through list troupe can't honour (env-passthrough design D6). contributing/runs.md
+    # lists them.
+    "runner-env.reserved": ExitCode.FAILURE,
+    "runner-env.duplicate": ExitCode.FAILURE,
+    "runner-env.credential": ExitCode.FAILURE,
+    "runner-env.too-short": ExitCode.FAILURE,
     # Settings (mark-config-resolved design D1). contributing/config.md lists it.
     "settings.invalid-value": ExitCode.FAILURE,
     "stage.unknown": ExitCode.FAILURE,

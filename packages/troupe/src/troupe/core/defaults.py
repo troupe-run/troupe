@@ -212,6 +212,21 @@ CREDENTIAL_MIN_BYTES = 8
 """The shortest credential a run may send. troupe masks the value in everything it keeps from a
 run, and a shorter one would match ordinary text."""
 
+RUNNER_ENV_MIN_BYTES = 8
+"""The shortest value a variable an actor passes through may have (env-passthrough design D6, D8).
+troupe masks each passed value in everything it keeps from a run, as it masks the credential, and
+a shorter one would match ordinary text. The same floor as CREDENTIAL_MIN_BYTES, for the same
+reason."""
+
+ALLOW_UNMASKED_RUNNER_ENV = True
+"""Whether an actor's or the theatre's pass-through list may name a variable with ``mask: false``,
+passing its value unmasked (owner decision on #754, env-passthrough design D7, D8). On by default:
+policy can only forbid it."""
+
+RUNNER_ENV_MAX_NAMES = 64
+"""The most variables one pass-through list may name: the actor and theatre schemas' ``env``
+maxItems (a test checks they agree)."""
+
 # Signal sources (spec: sources, source-protocol; signal-sources design D7, D8).
 # contributing/config.md lists them.
 

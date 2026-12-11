@@ -109,7 +109,9 @@ on ([Pausing](#pausing)).
   directory, plus `DISABLE_AUTOUPDATER=1` and
   `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`. troupe gives the runner only the variables it names for it: the path,
   the home and temporary directories, the locale, proxies, `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_OAUTH_TOKEN` and
-  `ANTHROPIC_API_KEY`.
+  `ANTHROPIC_API_KEY`, and any the actor's `env` passes through, such as `VIRTUAL_ENV` or `GITHUB_TOKEN`, which
+  Claude Code's tools then see too. troupe masks those values in what it keeps from the run, unless one is listed with
+  `mask: false`.
 
 ### The person's settings are left out
 

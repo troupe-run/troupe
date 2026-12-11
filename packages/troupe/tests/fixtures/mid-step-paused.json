@@ -120,6 +120,13 @@
       "source": "default",
       "value": "fail"
     },
+    "passthrough": {
+      "names": [],
+      "runner": [],
+      "source": "default",
+      "unmasked": [],
+      "unset": []
+    },
     "run_id": "<run>",
     "runner_requested": "scripted",
     "stage": {

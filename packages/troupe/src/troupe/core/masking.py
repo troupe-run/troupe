@@ -34,18 +34,25 @@ that can hold a form of the value is masked a character at a time."""
 
 @dataclass(frozen=True)
 class Masker:
-    """Masks one run's credential. With no credential it masks nothing."""
+    """Masks one run's credential, and the values of the variables its actor passes through
+    (env-passthrough design D8): every form of every one, with the one marker, so a value split
+    by an escape or meeting another in the text is still kept out whole. With none it masks
+    nothing."""
 
-    value: str | None = None
-    forms: tuple[bytes, ...] = field(init=False)
+    value: str | None = field(default=None, repr=False)
+    passed: tuple[str, ...] = field(default=(), repr=False)
+    """The passed-through variables' values, masked as the credential is."""
+    forms: tuple[bytes, ...] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         found: set[bytes] = set()
-        if self.value:
+        for value in (self.value, *self.passed):
+            if not value:
+                continue
             for text in (
-                self.value,
-                json.dumps(self.value)[1:-1],
-                json.dumps(self.value, ensure_ascii=False)[1:-1],
+                value,
+                json.dumps(value)[1:-1],
+                json.dumps(value, ensure_ascii=False)[1:-1],
             ):
                 found.add(text.encode("utf-8"))
                 found.add(text.replace("/", "\\/").encode("utf-8"))
@@ -60,8 +67,7 @@ class Masker:
         """``data`` with every form of the value replaced."""
         if not self.forms:
             return data
-        out, rest = _replace_complete(data, self.forms)
-        return out + rest
+        return _replace_runs_of(data, _form_runs(data, self.forms))
 
     def text(self, text: str) -> str:
         """``text`` with every form of the value replaced, in it and in the JSON text written for it
@@ -257,9 +263,52 @@ class Masker:
                 runs.append((start, end))
         return runs
 
+    def message(self, data: object) -> object:
+        """A runner's message ``data`` with every string masked, and a ``run/transcript``
+        message's text record masked as a record, once, so a record that is JSON stays valid JSON
+        (transcript-masking design D4, #438). The rest of the message is masked with the record
+        left empty, so the record isn't masked twice: masking it again as a string could mask
+        inside its own marker."""
+        if not (isinstance(data, dict) and data.get("method") == "run/transcript"):
+            return self.data(data)
+        params = data.get("params")
+        if not isinstance(params, dict) or params.get("encoding") == "base64":
+            return self.data(data)
+        record = params.get("record")
+        if not isinstance(record, str):
+            return self.data(data)
+        message = self.data({**data, "params": {**params, "record": ""}})
+        if not isinstance(message, dict) or len(message) < len(data):
+            return message  # two keys masked into one: merged_keys finds it
+        # Masking keeps each object's keys in order, so a key's masked form is at its own place.
+        masked_params = list(message.values())[list(data).index("params")]
+        if not isinstance(masked_params, dict) or len(masked_params) < len(params):
+            return message  # the same, in params (review of #439)
+        key = list(masked_params)[list(params).index("record")]
+        masked_params[key] = self.record(record)
+        return message
+
     def stream(self) -> StreamMask:
         """A mask for a stream of chunks, such as standard error."""
         return StreamMask(self)
+
+
+def merged_keys(data: object, masked: object) -> str | None:
+    """Where masking ``data`` into ``masked`` made two of an object's keys one, as a path ("the
+    message", or ``params.x``); None when it made none. ``masked`` is ``data`` with each string
+    masked, so the two have the same shape, item for item. Walked without recursion."""
+    waiting: list[tuple[object, object, str]] = [(data, masked, "")]
+    while waiting:
+        original, now, path = waiting.pop()
+        if isinstance(original, dict) and isinstance(now, dict):
+            if len(now) < len(original):
+                return path or "the message"
+            for (key, item), masked_item in zip(original.items(), now.values(), strict=True):
+                waiting.append((item, masked_item, f"{path}.{key}" if path else str(key)))
+        elif isinstance(original, list) and isinstance(now, list):
+            for index, (item, masked_item) in enumerate(zip(original, now, strict=True)):
+                waiting.append((item, masked_item, f"{path}[{index}]"))
+    return None
 
 
 def _raw(text: str) -> bytes:
@@ -283,25 +332,34 @@ def _writings(text: str) -> list[bytes]:
     return [write(text) for write in _WRITERS]
 
 
-def _replace_complete(data: bytes, forms: tuple[bytes, ...]) -> tuple[bytes, bytes]:
-    """``data`` with every complete form replaced, as what's done and what's left after the last
-    replacement (which holds no complete form)."""
+def _form_runs(data: bytes, forms: tuple[bytes, ...]) -> list[tuple[int, int]]:
+    """Each maximal run of ``data`` that complete forms cover, as byte offsets, in order. Every
+    match of every form counts, overlapping ones included, so two values that share bytes (one's
+    end the other's start) are one run, masked whole, as ``Masker.text`` masks them."""
+    found: list[tuple[int, int]] = []
+    for form in forms:
+        at = data.find(form)
+        while at != -1:
+            found.append((at, at + len(form)))
+            at = data.find(form, at + 1)
+    runs: list[tuple[int, int]] = []
+    for start, end in sorted(found):
+        if runs and start <= runs[-1][1]:
+            runs[-1] = (runs[-1][0], max(runs[-1][1], end))
+        else:
+            runs.append((start, end))
+    return runs
+
+
+def _replace_runs_of(data: bytes, runs: list[tuple[int, int]]) -> bytes:
+    """``data`` with each of ``runs`` (in order, apart) replaced by one marker."""
     marker = MARKER.encode("utf-8")
     out = bytearray()
-    rest = data
-    while True:
-        best: tuple[int, int] | None = None
-        for form in forms:
-            at = rest.find(form)
-            if at != -1 and (
-                best is None or at < best[0] or (at == best[0] and len(form) > best[1])
-            ):
-                best = (at, len(form))
-        if best is None:
-            return bytes(out), rest
-        at, length = best
-        out += rest[:at] + marker
-        rest = rest[at + length :]
+    done = 0
+    for start, end in runs:
+        out += data[done:start] + marker
+        done = end
+    return bytes(out + data[done:])
 
 
 _QUOTED_MARKER = json.dumps(MARKER)
@@ -500,13 +558,19 @@ class StreamMask:
         """What of the stream so far can be let go, masked."""
         if not self._masker.forms:
             return chunk
-        done, rest = _replace_complete(self._held + chunk, self._masker.forms)
-        keep = self._masker.longest - 1
-        cut = max(len(rest) - keep, 0)
-        self._held = rest[cut:]
-        return done + rest[:cut]
+        data = self._held + chunk
+        runs = _form_runs(data, self._masker.forms)
+        # A form not yet complete starts in the last longest - 1 bytes. A run that reaches them
+        # could still grow by one that overlaps it, so it's held whole until the next chunk.
+        cut = max(len(data) - (self._masker.longest - 1), 0)
+        for start, end in runs:
+            if end >= cut:
+                cut = min(cut, start)
+                break
+        self._held = data[cut:]
+        return _replace_runs_of(data[:cut], [run for run in runs if run[1] < cut])
 
     def finish(self) -> bytes:
-        """The rest of the stream, at its end."""
+        """The rest of the stream, at its end, masked."""
         held, self._held = self._held, b""
-        return held
+        return self._masker.bytes(held)

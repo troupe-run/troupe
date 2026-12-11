@@ -127,92 +127,28 @@ class Questions(StrictModel):
     """
 
 
-class Actor(StrictModel):
+class ActorPassedName(RootModel[str]):
+    root: Annotated[str, Field(pattern="^[A-Za-z_][A-Za-z0-9_]{0,127}$", title="Passed name")]
     """
-    One actor's config file, .troupe/actors/<name>.yaml. The file's name is the actor's name. Its character, when it has one, is the whole of .troupe/actors/<name>.md. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+    A variable's name: its value is passed, and masked in everything troupe keeps from the run.
+    """
+
+
+class ActorPassedVariable(StrictModel):
+    """
+    A variable's name, and whether troupe masks its value: mask: false passes it unmasked, for a value that isn't secret, such as CI=1, which is too short to mask. Policy can forbid it (TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV).
     """
 
     model_config = ConfigDict(
         extra="forbid",
-        regex_engine="python-re",
     )
-    field_schema: Annotated[
-        str | None,
-        Field(
-            alias="$schema",
-            pattern="(^|/)config/actor\\.schema\\.json$",
-            title="Schema",
-        ),
-    ] = None
+    name: Annotated[str, Field(pattern="^[A-Za-z_][A-Za-z0-9_]{0,127}$")]
     """
-    Where this file's schema is, so editors can check it: its URL on troupe.run, by the protocol's major version. troupe writes it.
+    The variable's name.
     """
-    runner: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Runner")]
+    mask: bool
     """
-    The runner that runs this actor, by name.
-    """
-    options: Annotated[dict[str, Any] | None, Field(title="Runner options")] = None
-    """
-    The runner's own options, passed to it unchanged. Absent means {}. An extension point: the runner's published options schema fills it, and without one only {} validates.
-    """
-    expect: Annotated[list[ExpectItem], Field(title="Effect check")]
-    """
-    Files, relative to the theatre's root, that a run must create or change: each must exist after the run, and differ from before it, and each must match a write or move pattern in effects. A file named twice is checked once. An empty list means no file has to change; the run's changes are still audited against its effects. It has to be written.
-    """
-    effects: Annotated[Effects | None, Field(title="Effects")] = None
-    """
-    What this actor's runs may change: write, delete and move, each a list of patterns relative to the theatre's root. Absent declares nothing, so the actor is read-only. Every path in expect must match a write or move pattern. After each run, troupe audits every change in the workspace against it. Not enforcement: only a stage that enforces effects contains a run.
-    """
-    outputs: Annotated[
-        dict[
-            Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,63}$")],
-            dict[str, Any],
-        ]
-        | None,
-        Field(min_length=1, title="Outputs"),
-    ] = None
-    """
-    What this actor's runs hand on to later steps, by name: each a type declaration, required unless it says required: false, with an optional description. The agent sets each with troupe's Output tool, checked against its type, and the run fails if a required one isn't set. A later step's with can name one ({step: <id>, output: <name>}). Needs a runner that offers the step tools. Absent: the actor declares none.
-    """
-    workspace: Annotated[Literal["worktree", "theatre"] | None, Field(title="Workspace")] = None
-    """
-    Where a run works. worktree, the default when absent: the run's own git worktree at HEAD, under .troupe/local/worktrees/, whose changes reach the theatre only when they're kept at its gate (see approvers) or accepted. theatre: the theatre itself, so what the run writes lands among your files at once.
-    """
-    approvers: Annotated[list[Literal["troupe", "director"]] | None, Field(title="Approvers")] = (
-        None
-    )
-    """
-    Who may let a worktree run's work through, in order: troupe keeps the changes by itself when they apply cleanly and passes otherwise; director, held by whoever runs troupe, gets a cue and answers it with troupe approve or troupe reject. Absent means troupe, then director. The list ends with director, troupe can come only first, and each role is named once. Not for an actor whose workspace is theatre.
-    """
-    onContextFull: Annotated[
-        Literal["fail", "compact"] | None, Field(title="When the context fills")
-    ] = None
-    """
-    What this actor's runs do when their engine's context fills. fail, the default when absent: the run ends with reason context-length, and nothing it was told is lost. compact: the run compacts its conversation and carries on, which changes what the model sees; each compaction is recorded with the run's events. Policy can turn compaction on for every actor that doesn't say fail (TROUPE_POLICY_COMPACTION=all), or forbid it (none).
-    """
-    tools: Annotated[list[Tool] | None, Field(title="Tools")] = None
-    """
-    The tools this actor's runs are offered to call mid-step, each a tool's name, listed once: calling one pauses the run until the tool's time, or until someone answers an ask's question, and troupe resume or troupe answer carries the same run on with the tool's result. In this release wait, wait-until and ask can be listed. Absent: none. Only for a runner that can resume a run; perform refuses the actor otherwise. A flow's tool steps don't need it.
-    """
-    questions: Annotated[Questions | None, Field(title="Questions")] = None
-    """
-    How a question this actor's agent asks mid-step, with ask, is asked: these win over the theatre's questions settings, and a call's own to wins over this to. A flow's ask step doesn't read them. Absent: the theatre's settings, else troupe's built-in defaults.
-    """
-    runtime: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Runtime")] = None
-    """
-    The runtime this actor's runs talk to, by name: one of troupe's built-in runtimes or one in config. Only for a runner that takes a runtime; required by one that needs it.
-    """
-    model: Annotated[
-        str | None,
-        Field(
-            max_length=256,
-            min_length=1,
-            pattern="^(?![\\s\\S]*[\\x00-\\x1f\\x7f])[\\s\\S]+$",
-            title="Model",
-        ),
-    ] = None
-    """
-    The model this actor's runs use. It overrides the person's TROUPE_RUNTIME_<NAME>_MODEL, which overrides the runtime's model in config. Only with a runtime.
+    false: pass the value unmasked. true: the same as listing the name alone.
     """
 
 
@@ -517,6 +453,31 @@ class Questions1(StrictModel):
     """
 
 
+class Env(RootModel[str]):
+    root: Annotated[str, Field(pattern="^[A-Za-z_][A-Za-z0-9_]{0,127}$", title="Passed name")]
+    """
+    A variable's name: its value is passed, and masked in everything troupe keeps from the run.
+    """
+
+
+class Env1(StrictModel):
+    """
+    A variable's name, and whether troupe masks its value: mask: false passes it unmasked, for a value that isn't secret, such as CI=1, which is too short to mask. Policy can forbid it (TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(pattern="^[A-Za-z_][A-Za-z0-9_]{0,127}$")]
+    """
+    The variable's name.
+    """
+    mask: bool
+    """
+    false: pass the value unmasked. true: the same as listing the name alone.
+    """
+
+
 class Theatre(StrictModel):
     """
     The theatre's settings file, .troupe/theatre.yaml: settings that apply across the whole theatre. Where a step or an actor can also set one, the theatre's value is the default they override, and troupe's built-in default applies when none of them sets it. troupe writes this file from the theatre's config events when the theatre has any setting, and every field is set with troupe config set theatre.<field>.
@@ -539,6 +500,13 @@ class Theatre(StrictModel):
     questions: Annotated[Questions1 | None, Field(title="Questions")] = None
     """
     How the theatre's questions are asked. Absent: each question's own settings, else troupe's built-in defaults.
+    """
+    env: Annotated[
+        list[Env | Env1] | None,
+        Field(max_length=64, title="Environment passed through"),
+    ] = None
+    """
+    The environment variables every actor's runs pass to their runner and its tools, by name, when the actor's own env doesn't say: for example GITHUB_TOKEN. Names only, never values. An item may be {name, mask: false} to pass a value that isn't secret unmasked. An actor's env wins whole over this list. Absent: TROUPE_SETTING_RUNNER_ENV, else none.
     """
 
 
@@ -607,6 +575,102 @@ class ConfigChangedFile(StrictModel):
     hash: Annotated[str | None, Field(pattern="^sha256:[0-9a-f]{64}$", title="Content hash")] = None
     """
     The SHA-256 of the file's bytes as troupe wrote them.
+    """
+
+
+class Actor(StrictModel):
+    """
+    One actor's config file, .troupe/actors/<name>.yaml. The file's name is the actor's name. Its character, when it has one, is the whole of .troupe/actors/<name>.md. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        regex_engine="python-re",
+    )
+    field_schema: Annotated[
+        str | None,
+        Field(
+            alias="$schema",
+            pattern="(^|/)config/actor\\.schema\\.json$",
+            title="Schema",
+        ),
+    ] = None
+    """
+    Where this file's schema is, so editors can check it: its URL on troupe.run, by the protocol's major version. troupe writes it.
+    """
+    runner: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Runner")]
+    """
+    The runner that runs this actor, by name.
+    """
+    options: Annotated[dict[str, Any] | None, Field(title="Runner options")] = None
+    """
+    The runner's own options, passed to it unchanged. Absent means {}. An extension point: the runner's published options schema fills it, and without one only {} validates.
+    """
+    expect: Annotated[list[ExpectItem], Field(title="Effect check")]
+    """
+    Files, relative to the theatre's root, that a run must create or change: each must exist after the run, and differ from before it, and each must match a write or move pattern in effects. A file named twice is checked once. An empty list means no file has to change; the run's changes are still audited against its effects. It has to be written.
+    """
+    effects: Annotated[Effects | None, Field(title="Effects")] = None
+    """
+    What this actor's runs may change: write, delete and move, each a list of patterns relative to the theatre's root. Absent declares nothing, so the actor is read-only. Every path in expect must match a write or move pattern. After each run, troupe audits every change in the workspace against it. Not enforcement: only a stage that enforces effects contains a run.
+    """
+    outputs: Annotated[
+        dict[
+            Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,63}$")],
+            dict[str, Any],
+        ]
+        | None,
+        Field(min_length=1, title="Outputs"),
+    ] = None
+    """
+    What this actor's runs hand on to later steps, by name: each a type declaration, required unless it says required: false, with an optional description. The agent sets each with troupe's Output tool, checked against its type, and the run fails if a required one isn't set. A later step's with can name one ({step: <id>, output: <name>}). Needs a runner that offers the step tools. Absent: the actor declares none.
+    """
+    workspace: Annotated[Literal["worktree", "theatre"] | None, Field(title="Workspace")] = None
+    """
+    Where a run works. worktree, the default when absent: the run's own git worktree at HEAD, under .troupe/local/worktrees/, whose changes reach the theatre only when they're kept at its gate (see approvers) or accepted. theatre: the theatre itself, so what the run writes lands among your files at once.
+    """
+    approvers: Annotated[list[Literal["troupe", "director"]] | None, Field(title="Approvers")] = (
+        None
+    )
+    """
+    Who may let a worktree run's work through, in order: troupe keeps the changes by itself when they apply cleanly and passes otherwise; director, held by whoever runs troupe, gets a cue and answers it with troupe approve or troupe reject. Absent means troupe, then director. The list ends with director, troupe can come only first, and each role is named once. Not for an actor whose workspace is theatre.
+    """
+    onContextFull: Annotated[
+        Literal["fail", "compact"] | None, Field(title="When the context fills")
+    ] = None
+    """
+    What this actor's runs do when their engine's context fills. fail, the default when absent: the run ends with reason context-length, and nothing it was told is lost. compact: the run compacts its conversation and carries on, which changes what the model sees; each compaction is recorded with the run's events. Policy can turn compaction on for every actor that doesn't say fail (TROUPE_POLICY_COMPACTION=all), or forbid it (none).
+    """
+    env: Annotated[
+        list[ActorPassedName | ActorPassedVariable] | None,
+        Field(max_length=64, title="Environment passed through"),
+    ] = None
+    """
+    The environment variables this actor's runs pass from troupe perform's environment to the runner, and so to the tools it runs, by name: for example VIRTUAL_ENV or GITHUB_TOKEN. Names only, never values: each run takes the value from the environment of whoever performs it. A name that isn't set there, or is empty, isn't passed, and the run's start records it as unset. Each passed value is masked as [credential] in everything troupe keeps from the run, as the runtime's key is, unless the item is {name, mask: false}, for a value that isn't secret, such as CI=1. This actor's list wins whole over the theatre's env and TROUPE_SETTING_RUNNER_ENV; [] passes none. Absent: the theatre's env, else TROUPE_SETTING_RUNNER_ENV, else none. Policy can forbid names (TROUPE_POLICY_RUNNER_ENV_ALLOWED, TROUPE_POLICY_RUNNER_ENV_FORBIDDEN) and mask: false (TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV).
+    """
+    tools: Annotated[list[Tool] | None, Field(title="Tools")] = None
+    """
+    The tools this actor's runs are offered to call mid-step, each a tool's name, listed once: calling one pauses the run until the tool's time, or until someone answers an ask's question, and troupe resume or troupe answer carries the same run on with the tool's result. In this release wait, wait-until and ask can be listed. Absent: none. Only for a runner that can resume a run; perform refuses the actor otherwise. A flow's tool steps don't need it.
+    """
+    questions: Annotated[Questions | None, Field(title="Questions")] = None
+    """
+    How a question this actor's agent asks mid-step, with ask, is asked: these win over the theatre's questions settings, and a call's own to wins over this to. A flow's ask step doesn't read them. Absent: the theatre's settings, else troupe's built-in defaults.
+    """
+    runtime: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Runtime")] = None
+    """
+    The runtime this actor's runs talk to, by name: one of troupe's built-in runtimes or one in config. Only for a runner that takes a runtime; required by one that needs it.
+    """
+    model: Annotated[
+        str | None,
+        Field(
+            max_length=256,
+            min_length=1,
+            pattern="^(?![\\s\\S]*[\\x00-\\x1f\\x7f])[\\s\\S]+$",
+            title="Model",
+        ),
+    ] = None
+    """
+    The model this actor's runs use. It overrides the person's TROUPE_RUNTIME_<NAME>_MODEL, which overrides the runtime's model in config. Only with a runtime.
     """
 
 

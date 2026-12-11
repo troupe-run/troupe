@@ -143,6 +143,7 @@ class Harness:
             "outputs",
             "tools",
             "questions",
+            "env",
         ):
             if field_ in request:
                 actor[field_] = request[field_]
@@ -152,6 +153,8 @@ class Harness:
         operations: list[tuple[list[str], Any]] = [
             (["runtimes", name], runtime) for name, runtime in request.get("runtimes", {}).items()
         ]
+        if "theatreEnv" in request:
+            operations.append((["theatre", "env"], request["theatreEnv"]))
         entries = change(merged.config, [*operations, (["actors", request["actor"]], actor)])
         if entries:
             record_change(store, [*operations, (["actors", request["actor"]], actor)])

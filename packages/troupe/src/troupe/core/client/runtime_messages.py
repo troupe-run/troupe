@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
+from troupe.core import env_names
+from troupe.core.defaults import RUNNER_ENV_MAX_NAMES
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.messages import Message, fail, json_field
 
@@ -74,3 +76,37 @@ class ResolvedRuntime(Message):
     engine: SourcedEngine | None = json_field("engine", default=None)
     """None when the runtime names no engine (local-engine-context design D1)."""
     price: SourcedPrice | None = json_field("price", default=None)
+
+
+PassthroughSource = Literal["actor", "theatre", "env", "default"]
+
+
+@dataclass(frozen=True)
+class RehearsedPassthrough(Message):
+    """The variables a run would pass through to its runner and tools, by name, and which aren't
+    set here: never a value (env-passthrough design D4). It sits beside the runtime because it is
+    the rest of what the runner's environment gets."""
+
+    names: list[str] = json_field("names", unique=True)
+    source: PassthroughSource = json_field("source")
+    unset: list[str] = json_field("unset", unique=True)
+    runner: list[str] = json_field("runner", unique=True)
+    unmasked: list[str] = json_field("unmasked", unique=True)
+    """Names listed with ``mask: false``: their values wouldn't be masked."""
+    set_by: str | None = json_field("setBy", default=None, min_length=1)
+    env: list[str] | None = json_field("env", default=None, unique=True)
+
+    def _check(self, where: str) -> None:
+        for key, names in (
+            ("names", self.names),
+            ("unset", self.unset),
+            ("runner", self.runner),
+            ("unmasked", self.unmasked),
+            ("env", self.env or []),
+        ):
+            if len(names) > RUNNER_ENV_MAX_NAMES:
+                raise fail(f"{where}.{key}", f"holds at most {RUNNER_ENV_MAX_NAMES} names")
+            if not all(env_names.is_name(name) for name in names):
+                raise fail(f"{where}.{key}", f"holds only variable names: {env_names.NAME_FORM}")
+        if (self.set_by is None) != (self.source == "default"):
+            raise fail(where, "has setBy exactly when its source isn't default")

@@ -188,10 +188,11 @@ came from (`env` or `default`). Nothing else reads a setting, and no request car
 | Setting | Default | What it does |
 |---|---|---|
 | `mark_merges_resolved` | `false` | Marks a config file troupe rewrote from a conflicted merge of its own versions resolved in git's index |
+| `runner_env` | none | The pass-through list for an actor whose own `env` and the theatre's `env` are absent: comma-separated names, spaces trimmed; `settings.invalid-value` for an empty item, a malformed name (shown by its place, never its text) or a name twice ignoring case (env-passthrough design D2) |
 
 **Setting one, for now.** Until policy files and house config bring levels (#71, #2), the only source above the
 default is the environment: `TROUPE_SETTING_` and the setting's name in capitals. The value must be exactly `true` or
-`false`. Anything else fails the command with `settings.invalid-value` and never falls back to the default; unset or
+`false` (for a flag). Anything else fails the command with `settings.invalid-value` and never falls back to the default; unset or
 empty means the default.
 
 Its default, in `troupe.core.defaults`:
@@ -249,6 +250,8 @@ Its limit, in `troupe.core.defaults`:
 | Setting | Default | What it is |
 |---|---|---|
 | `CREDENTIAL_MIN_BYTES` | 8 | The shortest credential a run may send: a shorter one would match ordinary text, so it can't be masked safely |
+| `RUNNER_ENV_MIN_BYTES` | 8 | The shortest value a variable an actor passes through may have, for the same reason: troupe masks it as it masks the credential |
+| `RUNNER_ENV_MAX_NAMES` | 64 | The most variables one pass-through list may name: the actor and theatre schemas' `env` `maxItems` |
 
 The sweep's limits, in `troupe.core.defaults` (hand-edit-sweep design D4):
 
