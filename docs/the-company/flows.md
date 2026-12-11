@@ -48,9 +48,10 @@ flow's work so far. Then:
 
 ## Tool steps
 
-A step can run a tool instead of an actor. troupe has three so far: `wait`, which waits for a duration,
+A step can run a tool instead of an actor. troupe has four so far: `wait`, which waits for a duration,
 `wait-until`, which waits until a time of day or a timestamp ([build a flow](../stagecraft/build-a-flow.md#wait-until-a-time)
-says how each is written), and `ask`, which asks a role a question ([below](#when-a-flow-asks)). A tool's step
+says how each is written), `ask`, which asks a role a question ([below](#when-a-flow-asks)), and `wait-for`, which
+waits for a pull request ([build a flow](../stagecraft/build-a-flow.md#wait-for-a-pull-request)). A tool's step
 is a run with no runner and no worktree: it changes no files, reaches no gate, and passes the work before it on to
 the next step unchanged. The next step is told what it did (`Step 2, wait for 10m: succeeded.`), and its output is
 in `.troupe/performance/2-wait/output.json`.
@@ -77,9 +78,9 @@ without asking again. If your files changed meanwhile so that the work no longer
 `director` with a cue on the landing step's run, and resume exits 4: `troupe approve <performance>` or
 `troupe reject <performance>` answers it.
 
-An agent can wait too, in the middle of its own step, when its actor or step lists `wait` or `wait-until` in its
-`tools`. The flow then waits with its run, and `troupe resume` carries the same run on with its conversation
-([Build a flow](../stagecraft/build-a-flow.md#let-an-actor-wait-mid-step)).
+An agent can wait too, in the middle of its own step, when its actor or step lists `wait`, `wait-until`, `ask` or
+`wait-for` in its `tools`. The flow then waits with its run, and `troupe resume` carries the same run on with its
+conversation ([Build a flow](../stagecraft/build-a-flow.md#let-an-actor-wait-mid-step)).
 
 A `wait-for` step waits for a pull request outside troupe instead of a time, such as PR #12 merging. troupe asks its
 [source](../stagecraft/sources.md) when the step starts and once on each `troupe resume`, never in the background:
