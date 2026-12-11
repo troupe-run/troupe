@@ -26,6 +26,7 @@ from troupe.cli.render import (
     render_gate,
     render_log_entry,
     render_notice,
+    render_observations,
     render_parts,
     render_pause,
     render_performance_line,
@@ -696,9 +697,10 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
             print(line, file=stdout)
         for line in render_gate(run):
             print(line, file=stdout)
-        for line in [] if "tool" not in run else render_pause(run):
-            # A tool's run: its pause and resume, after its start (pause-and-resume D11). An
-            # actor's are among its events (runner-resume D12).
+        for line in [] if "tool" not in run else [*render_pause(run), *render_observations(run)]:
+            # A tool's run: its pause and resume, after its start (pause-and-resume D11), and what
+            # a wait-for's source saw (wait-for D10). An actor's are among its events
+            # (runner-resume D12).
             print(line, file=stdout)
     return ExitCode.CANCELLED if session.cancel.requested else ExitCode.OK
 

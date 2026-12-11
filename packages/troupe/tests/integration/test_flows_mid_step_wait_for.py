@@ -74,20 +74,22 @@ def repo(tmp_path: Path) -> Repo:
 
 
 def _writer(
-    repo: Repo, *steps: dict[str, Any], theatre: Mapping[str, Any] | None = None
+    repo: Repo,
+    *steps: dict[str, Any],
+    theatre: Mapping[str, Any] | None = None,
+    group: str = "questions",
+    **fields: Any,  # noqa: ANN401
 ) -> _Sourced:
     """writer, offered wait-for, writes a.txt, plays ``steps``, writes b.txt and finishes;
-    ``theatre``: the theatre's questions settings."""
+    ``theatre``: the theatre's settings in ``group``; ``fields``: the actor's own."""
     made = _Sourced(repo)
     made.github = FakeSource(lambda: made.now)
     made.github.open(12)
     played = (write("src/a.txt", "before\n"), *steps, write("src/b.txt", "after\n"), OK)
-    actor(made, "writer", INIT, *played, tools=["wait-for"])
+    actor(made, "writer", INIT, *played, tools=["wait-for"], **fields)
     if theatre:
         store = git_service(made.repo, env={"TROUPE_ACTOR": ADA, **made.env})
-        record_change(
-            store, [(["theatre", "questions", key], value) for key, value in theatre.items()]
-        )
+        record_change(store, [(["theatre", group, key], value) for key, value in theatre.items()])
         flush(made.repo.path, read_config(store).config, {})
     flow(made, "release", [{"actor": "writer"}])
     return made
@@ -202,6 +204,83 @@ def test_the_theatres_question_limits_dont_limit_an_agents_wait_for(repo: Repo) 
     paused = run_flow(made, "release")
     [pause] = _all(made, paused.run_id, "Run.Paused")
     assert "limit" not in pause["cue"]
+
+
+# The limit: the actor's waitFor, else the theatre's, else none (wait-for design D9)
+
+
+def _limit(made: Harness, run: str) -> dict[str, Any] | None:
+    [pause] = _all(made, run, "Run.Paused")
+    limit: dict[str, Any] | None = pause["cue"].get("limit")
+    return limit
+
+
+def test_the_theatres_wait_for_limit_limits_an_agents_wait_for(repo: Repo) -> None:
+    made = _writer(repo, waits_for(), theatre={"timeout": "1h"}, group="waitFor")
+    paused = run_flow(made, "release")
+    limit = _limit(made, paused.run_id)
+    assert limit is not None
+    assert (limit["timeout"], limit["timeoutSource"]) == (3600, "theatre")
+    assert (limit["onTimeout"], limit["onTimeoutSource"]) == ("fail", "default")
+
+
+def test_the_actors_wait_for_limit_wins_over_the_theatres(repo: Repo) -> None:
+    made = _writer(
+        repo,
+        waits_for(),
+        theatre={"timeout": "1h", "onTimeout": "fail"},
+        group="waitFor",
+        waitFor={"timeout": "2h"},
+    )
+    paused = run_flow(made, "release")
+    limit = _limit(made, paused.run_id)
+    assert limit is not None
+    assert (limit["timeout"], limit["timeoutSource"]) == (7200, "actor")
+    assert (limit["onTimeout"], limit["onTimeoutSource"]) == ("fail", "theatre")
+
+
+def test_the_actors_never_is_no_limit_whatever_the_theatre_sets(repo: Repo) -> None:
+    made = _writer(
+        repo, waits_for(), theatre={"timeout": "1h"}, group="waitFor", waitFor={"timeout": "never"}
+    )
+    paused = run_flow(made, "release")
+    assert _limit(made, paused.run_id) is None
+
+
+def test_the_actors_question_limits_dont_limit_its_wait_for(repo: Repo) -> None:
+    made = _writer(repo, waits_for(), questions={"timeout": "1h", "onTimeout": "fail"})
+    paused = run_flow(made, "release")
+    assert _limit(made, paused.run_id) is None
+
+
+def test_resume_before_the_actors_deadline_is_still_waiting(repo: Repo) -> None:
+    made = _writer(repo, waits_for(resumed=SEEN), waitFor={"timeout": "2h"})
+    paused = run_flow(made, "release")
+    made.now += timedelta(hours=1)
+    with pytest.raises(TroupeError) as refused:
+        _resume(made, paused.run_id)
+    assert refused.value.code == "performance.still-waiting"
+
+
+def test_resume_past_the_actors_deadline_fails_the_step_and_the_performance(repo: Repo) -> None:
+    made = _writer(repo, waits_for(resumed=SEEN), waitFor={"timeout": "2h"})
+    paused = run_flow(made, "release")
+    made.now += timedelta(hours=2)
+    _resume(made, paused.run_id)
+    assert _ended(made, paused.run_id)["outcome"]["outcome"] == "failed"
+    assert [o["outcome"] for o in _all(made, paused.run_id, "Run.Observed")] == [
+        "not-yet",
+        "not-yet",
+    ]
+
+
+def test_a_merge_seen_past_the_actors_deadline_still_carries_the_agent_on(repo: Repo) -> None:
+    made = _writer(repo, waits_for(resumed=SEEN), waitFor={"timeout": "2h"})
+    paused = run_flow(made, "release")
+    made.now += timedelta(hours=3)
+    made.github.merge(12, by="ada", at="2026-12-11T10:31:00Z")
+    _resume(made, paused.run_id)
+    assert _ended(made, paused.run_id)["outcome"]["outcome"] == "succeeded"
 
 
 # Errors: an error result the agent goes on from, or a run that waits unchecked (design D7)

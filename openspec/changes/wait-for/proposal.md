@@ -68,7 +68,7 @@ in the background (#63).
 - `protocol/`: `events/run-observed.schema.json` (new); `events/run-paused.schema.json` (the event cue);
   `client/status-result`, `client/run`, `client/perform-update`, `client/logs-*` (the event cue, the logged
   observation); `config/flow.schema.json` (`timeout`, `onTimeout` on a wait-for step), `config/actor.schema.json`
-  and `config/theatre.schema.json` if the owner picks layers there (#657 question 2, see design D9);
+  and `config/theatre.schema.json` (a `waitFor` group each: owner question 2, A, 2026-12-10; design D9);
   `error/performance.schema.json` (`performance.still-waiting`), the notice catalogue (`wait-for.timed-out`,
   `wait-for.not-checked`, `wait-for.no-such-pr`).
 - `packages/troupe`: `core/tools/wait-for.json` and `core/tools/wait_for.py`; `core/tools/cues.py` (`EventCue`);

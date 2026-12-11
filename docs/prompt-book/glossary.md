@@ -12,12 +12,12 @@ prerelease: false
 | actor | Whoever holds a role: an agent or a person |
 | character | Who an actor is, in its own words: its standing prompt, kept in its config |
 | direction | What a run of an actor is asked to do: given when it's performed |
-| system | troupe acting by itself, recorded as an actor of kind `system`. It's how lineage will show a change troupe observed, such as a merge, once troupe records them |
+| system | troupe acting by itself, recorded as an actor of kind `system`. A source's checks are recorded by one named for the source and the machine, such as `github@build-01`: what a wait-for saw a pull request do, such as merge, and who did it |
 | cast | The actors assigned to a performance |
 | performance | One run of your process: every `troupe perform` records one, and each of its steps is a run |
 | flow | Steps in order, each an actor or a tool, kept in config: performing one runs its steps one after another, each actor built on the work before it |
 | step | One place in a performance, run as one run: an actor's performance has one, a flow's has one per actor or tool it names |
-| tool | Something a flow's step runs instead of an actor, built into troupe: `wait` waits for a duration, `wait-until` until a time, and `ask` asks a role a question. A tool's step changes no files; it passes the work before it on |
+| tool | Something a flow's step runs instead of an actor, built into troupe: `wait` waits for a duration, `wait-until` until a time, `ask` asks a role a question, and `wait-for` waits for a pull request to be opened, ready, blocked, merged or closed, asking its source when it starts and on each `troupe resume`. A tool's step changes no files; it passes the work before it on |
 | output | A typed value a step hands on to later steps, by name: a tool's, or one its actor declares and its agent sets with the Output tool. A later tool step's input can name one, `{step: <id>, output: <name>}` |
 | step tools | The tools troupe gives an agent besides its file tools, through a runner that offers them: `Steps` reads every earlier step of its performance, and `Output` sets its actor's declared outputs |
 | rehearsal | A dry run: any command that changes something, run with --rehearse, checks everything, shows what it would do, and changes nothing |
@@ -31,8 +31,9 @@ prerelease: false
 | approver | A role that may let a run's work through its gate. An actor, or a flow's step, lists its approvers in order: troupe, which keeps clean work (or lets a flow's step go on) by itself, then director, the role whoever runs troupe holds |
 | escalation | An agent asking a question mid-step, to get a decision it can't make itself. Not built yet: a flow's ask step asks one between steps, and an agent's instructions can tell it to research before asking |
 | question | A cue addressed to a role, carrying a brief: what it's about, what an answer is, and a recommendation. A flow's ask step asks one, troupe question shows it and troupe answer answers it |
-| cue | What lets a waiting performance carry on: an open request to a role, with a brief, or the time a wait is due. A gate raises one, a question is one, and a paused tool step, or an agent paused mid-step, waits on one. The name is provisional |
+| cue | What lets a waiting performance carry on: an open request to a role, with a brief, the time a wait is due, or a pull request transition a wait-for waits on. A gate raises one, a question is one, and a paused tool step, or an agent paused mid-step, waits on one. The name is provisional |
 | waiting | A performance stopped until something answers it: a person at its gate (`troupe approve` or `troupe reject`), its question (`troupe answer`), or its paused tool step's or agent's cue (`troupe resume`). troupe perform exits 4 when it leaves one waiting |
 | lineage | The record of who made each change, who approved it, and when |
 | guest | An installable pack that adds to troupe |
+| source | A plugin troupe asks whether something has happened outside it, such as a pull request merging. troupe comes with `github`; a wait-for names the one it asks |
 | the house | The long-lived local process that runs troupe on your machine |

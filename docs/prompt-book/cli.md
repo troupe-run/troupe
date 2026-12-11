@@ -44,7 +44,8 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   (`waiting at step 1/2`, or, paused at a tool step, `step 2/3 wait-until: waiting until 2026-12-07 09:00` and then
   `due since 2026-12-07 09:00`, the date left off when it's today, or, its agent paused mid-step,
   `step 1/1 tester called wait: waiting until 14:32`, or `step 1/1 writer called ask: waiting for an answer from
-  director`) with its runs under it. Given a flow's performance, it shows every step; given a run, it
+  director`, or, waiting for a pull request, `step 2/3 wait-for: waiting for PR #12 to merge (open, checked 10:42)`,
+  the last check troupe made, read without asking the source again) with its runs under it. Given a flow's performance, it shows every step; given a run, it
   shows that run, with its performance,
   the tokens it used and its cost, what the audit of its changes found beside its outcome, and the notices troupe
   raised while it went. A run that paused mid-step lists each part's transcript and standard error, as
@@ -54,7 +55,8 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   cost on the result's line, then its outcome and its audit; a run that paused mid-step shows each pause and resume
   among its events (`paused on wait c7 until 14:32`, then who resumed it), and an agent's question and its answer
   (`paused on ask c3: asked director: "<headline>"`, then `answered drop by ada@example.com, as director, at …:
-  <reason>`), and each part's files at the end; `--follow` waits for more until the run ends. Given a
+  <reason>`), what a wait-for's source saw at each check, by its system actor (`github@build-01 saw PR #12 open,
+  not merged yet`), and each part's files at the end; `--follow` waits for more until the run ends. Given a
   flow's performance, it shows every step's log in order, each headed by its step, and `--follow` goes on from step
   to step until the flow ends or waits.
 - **A run keeps the name its actor ran under.** When the actor has been renamed since (`troupe config mv`, or its
@@ -290,7 +292,7 @@ troupe reject <run> [--reason <reason>] [--rehearse]
 
 ### `troupe resume`
 
-Carry on a performance paused at a tool step, or by its agent mid-step, once its cue is due, or now with a reason, running the rest of its run and its remaining steps. A question is carried on once its time limit has passed, taking its recommendation or failing the step, as the limit says.
+Carry on a performance paused at a tool step, or by its agent mid-step, once its cue is due, or now with a reason, running the rest of its run and its remaining steps. A question is carried on once its time limit has passed, taking its recommendation or failing the step, as the limit says. A wait-for asks its source once, and carries on only if troupe sees the pull request's transition; otherwise resume is refused, saying what it saw.
 
 ```text
 troupe resume <run> [--reason <reason>] [--rehearse] [--now]
@@ -301,7 +303,7 @@ troupe resume <run> [--reason <reason>] [--rehearse] [--now]
 | `<run>` | Yes | A run's id, or its performance's, or at least the first 8 characters of either |
 | `--reason <reason>` | No | Why, recorded in the lineage |
 | `--rehearse` | No | Check it may go on, and show the steps that would run, recording nothing |
-| `--now` | No | Carry it on before its cue is due, cutting the wait short (needs --reason); a question isn't cut short: answer it |
+| `--now` | No | Carry it on before its cue is due, cutting the wait short (needs --reason); a question isn't cut short: answer it, and nor is a wait-for: resume checks it |
 
 ### `troupe question`
 

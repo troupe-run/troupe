@@ -85,6 +85,7 @@ FIELD_ORDER = (
     "env",
     "tools",
     "questions",
+    "waitFor",
     "runtime",
     "model",
 )
@@ -100,7 +101,7 @@ projected to its own file"). A test checks it against the schema."""
 FLOW_FIELD_ORDER = ("$schema", "inputs", "steps")
 """The flow file's keys, in its schema's order (spec: config-files, "Each flow is projected to its
 own file")."""
-THEATRE_FIELD_ORDER = ("$schema", "questions", "env")
+THEATRE_FIELD_ORDER = ("$schema", "questions", "env", "waitFor")
 """The theatre file's keys, in its schema's order (spec: config-files, "The theatre's settings are
 projected to their own file"). A test checks it against the schema."""
 

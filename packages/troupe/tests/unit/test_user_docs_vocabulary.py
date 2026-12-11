@@ -51,6 +51,21 @@ USES = (
         "a repository on GitHub, which a pull request is in",
     ),
     Use(
+        "stagecraft/build-a-flow.md",
+        "and takes `repo` |",
+        "wait-for's repo input: a repository on GitHub, which a pull request is in",
+    ),
+    Use(
+        "stagecraft/build-a-flow.md",
+        "| `repo` | No | The repository, as `owner/name`.",
+        "wait-for's repo input: a repository on GitHub, which a pull request is in",
+    ),
+    Use(
+        "stagecraft/build-a-flow.md",
+        "its outputs: `pr`, `repo`, `transition`",
+        "wait-for's repo output: a repository on GitHub, which a pull request is in",
+    ),
+    Use(
         "stagecraft/sources.md",
         "even for a public repository",
         "a repository on GitHub, which GitHub's API needs a token to read",

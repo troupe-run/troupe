@@ -17,7 +17,6 @@ from typing import Any
 from troupe.core import tools
 from troupe.core.errors import TroupeError
 from troupe.core.notices import Notice
-from troupe.core.questions.limits import Layers
 from troupe.core.runners.effects import Change, audit_failed, outside_declared
 from troupe.core.runners.host import remove_scratch
 from troupe.core.runners.limits import RunLimits
@@ -91,8 +90,8 @@ async def record_pause(
     call = outcome.result.pause if outcome.result is not None else None
     if call is not None and running.observes(call.tool):
         inputs = tools.mid_step_inputs(call.tool, call.input)
-        # A question's limits don't limit a wait (wait-for design D9).
-        context = replace(context, observed=await observe(inputs), limits=Layers())
+        # A question's limits don't limit a wait: the waitFor settings do (wait-for design D9).
+        context = replace(context, observed=await observe(inputs), limits=context.waiting)
     now, shared = None, None
     if shared_before is not None:
         now, shared = await asyncio.to_thread(_shared_now, *shared_before, announce)

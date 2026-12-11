@@ -254,7 +254,7 @@ So the issue's own words, "PR #12 merged by ada at 10:31", are in it. `output.js
 A transition seen at a resume after the deadline carries on (step 3 before 5): it happened, and the record says
 when.
 
-### D9. The time limit: settings and layers (owner question 2, pending)
+### D9. The time limit: settings and layers (owner question 2: A, 2026-12-10)
 
 A wait-for step takes `timeout` and `onTimeout` beside `tool:`, in the forms #652 set (`timeout` a duration longer
 than zero or `never`; `onTimeout: fail`). `onTimeout: recommendation` on a wait-for step is refused at set: "a
@@ -263,18 +263,22 @@ wait-for has no recommendation to take; onTimeout takes only fail". The limit is
 start plus `timeout`, written in the machine's offset only when the machine's zone is known, else in UTC (no zone is
 required for a wait-for).
 
-The layers beyond the step are the open question: the issue says "through the same layers". Recommended: a
-`waitFor: {timeout, onTimeout}` block on the theatre and on an actor (for a mid-step call), mirroring `questions`,
-resolved step → actor → theatre → none, `onTimeout` accepting only `fail` at every layer. The alternative is to
-reuse `questions.timeout` (which would make a theatre's question limit also limit PR waits, and its
-`onTimeout: recommendation` would have to be skipped for wait-for, a silent fall-through). `limits.resolve` is
-reused with its layers passed in; only the names of the settings differ.
+The layers, as the owner decided: a `waitFor: {timeout, onTimeout}` group on the theatre and on an actor, mirroring
+`questions`, resolved setting by setting step → actor → theatre → none. A flow's wait-for step reads its step and
+the theatre's `waitFor`; an agent's mid-step call reads its actor's `waitFor` and the theatre's (the plan's `Asking`
+carries both as `waiting`, and the mid-step pause puts them in the tool's context in place of the question layers).
+An actor's `timeout` may be `never`, as its `questions.timeout` may; the theatre's may not. `onTimeout` takes only
+`fail` at every layer: the theatre's and an actor's `recommendation` is refused at set in the step's words ("it's
+recommendation: a wait-for has no recommendation to take; onTimeout takes only fail"), once, before the schema's
+check, whose enum would say less. `limits.resolve` is reused with these layers; only the group's name differs.
 
-Either way, a question's settings never limit a wait-for: until the owner answers, a wait-for step's limit is its
-own `timeout` and `onTimeout` alone, and the plan gives a wait-for step no theatre `questions` layer. The schema gives
-a wait-for step its own branch (`waitForStep`, `onTimeout` enum `fail`); `onTimeout: recommendation` is taken out
-before the schema's check and refused by the rule above, so it's refused once, in those words. A layer that resolves
-to `recommendation` when the step starts is a fault, as set has refused it.
+*Alternative:* reuse `questions.timeout`. Rejected (owner question 2): a theatre's question limit would also limit
+PR waits, and its `onTimeout: recommendation` would have to be skipped for wait-for, a silent fall-through.
+
+A question's settings never limit a wait-for. The schema gives a wait-for step its own branch (`waitForStep`,
+`onTimeout` enum `fail`); `onTimeout: recommendation` is taken out before the schema's check and refused by the rule
+above, so it's refused once, in those words. A layer that resolves to `recommendation` when the step starts is a
+fault, as set has refused it.
 
 ### D10. Status, logs, perform's line and the CLI
 

@@ -47,7 +47,7 @@ a runner that offers troupe's step tools. Every runner that comes with troupe do
 that declares outputs on one that doesn't, before anything is recorded (`performance.runner-lacks-step-tools`).
 
 An actor can list **tools** its agent may call mid-step to pause its own run. In this release they're `wait`,
-`wait-until` and `ask`, the same tools a flow's [tool steps](flows.md#tool-steps) run:
+`wait-until`, `ask` and `wait-for`, the same tools a flow's [tool steps](flows.md#tool-steps) run:
 
 ```yaml
 tools: [wait]

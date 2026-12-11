@@ -12,7 +12,9 @@ theatre's history can answer: who did this, through what, when, why, as part of 
 
 - **`actor`:** who made the change: a person (`human`) or an agent (`agent`), with an id and where the id came
   from, or troupe acting by itself (`system`), with an id naming troupe's core and the computer it ran on, such as
-  `core@build-01`. It's never empty. Where nobody can be known, such as a hand edit to a file, it says so explicitly
+  `core@build-01`. What troupe sees through a [source](../stagecraft/sources.md), such as a pull request merging, is
+  recorded by that source's own `system` actor, such as `github@build-01`, inside the command of the person whose
+  `troupe perform` or `troupe resume` made the check. It's never empty. Where nobody can be known, such as a hand edit to a file, it says so explicitly
   (`unknown`) rather than guessing.
 - **`via`:** the surface it came through: the command line (`cli`), a file, a runner, or the run server.
 - **`at`:** when troupe recorded it, in UTC.
@@ -63,7 +65,5 @@ it still matches.
 - **Roles.** Work will go to roles, and lineage will record which holder acted and in which role
   ([#61](https://github.com/troupe-run/troupe/issues/61)). How a raw identity, such as an email address, maps to a
   person is open in [#44](https://github.com/troupe-run/troupe/issues/44).
-- **troupe observing changes.** troupe records its own approvals at a gate as `system` today. When it observes a
-  change by itself, such as a merge, it will record that as `system` too.
 
 [Read the lineage](../stagecraft/read-the-lineage.md) shows how to answer questions from it.

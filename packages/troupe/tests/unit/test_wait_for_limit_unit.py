@@ -258,3 +258,101 @@ def test_status_carries_the_limit_from_the_record(theatre: Theatre, github: Fake
     assert performance.cue is not None
     assert performance.cue.limit["timeout"] == 7200
     assert len(github.asked) == 1  # the start's check: status asks nothing
+
+
+# The theatre's and an actor's waitFor (wait-for design D9; owner question 2: A, 2026-12-10)
+
+WAIT_FOR_RECOMMENDATION = (
+    "it's recommendation: a wait-for has no recommendation to take; onTimeout takes only fail"
+)
+
+
+def _waiting_actor(settings: dict[str, Any]) -> dict[str, Any]:
+    return {"actors": {"writer": {**WRITER, "tools": ["wait-for"], "waitFor": settings}}}
+
+
+def _found(whole: dict[str, Any]) -> list[tuple[tuple[str, ...], str, str]]:
+    return [(p.path, p.rule, p.fix) for p in problems(whole, touched=())]
+
+
+def test_the_theatres_and_an_actors_wait_for_settings_are_valid_never_on_the_actors() -> None:
+    check({"theatre": {"waitFor": {"timeout": "2d", "onTimeout": "fail"}}})
+    check(_waiting_actor({"timeout": "never", "onTimeout": "fail"}))
+    check(_waiting_actor({"timeout": "90s"}))
+
+
+def test_a_theatre_wait_for_never_is_refused_naming_its_path() -> None:
+    [(path, rule, fix)] = _found({"theatre": {"waitFor": {"timeout": "never"}}})
+    assert path == ("theatre", "waitFor", "timeout")
+    assert rule.startswith("it can't be never")
+    assert fix.endswith("or unset it for no limit.")
+
+
+def test_an_actors_wait_for_timeout_that_isnt_a_duration_is_refused_naming_never() -> None:
+    [(path, rule, fix)] = _found(_waiting_actor({"timeout": "soon"}))
+    assert path == ("actors", "writer", "waitFor", "timeout")
+    assert rule.startswith("it isn't a duration")
+    assert "or never for no limit" in rule
+    assert fix.endswith("or unset it for the theatre's.")
+    assert "soon" not in rule + fix
+
+
+@pytest.mark.parametrize(
+    ("whole", "path"),
+    [
+        (
+            {"theatre": {"waitFor": {"onTimeout": "recommendation"}}},
+            ("theatre", "waitFor", "onTimeout"),
+        ),
+        (
+            _waiting_actor({"timeout": "1h", "onTimeout": "recommendation"}),
+            ("actors", "writer", "waitFor", "onTimeout"),
+        ),
+    ],
+)
+def test_a_wait_for_recommendation_is_refused_once_at_every_layer(
+    whole: dict[str, Any], path: tuple[str, ...]
+) -> None:
+    from troupe.core.config_paths import shown
+
+    assert _found(whole) == [
+        (path, WAIT_FOR_RECOMMENDATION, f"Set {shown(path)}=fail, or unset it.")
+    ]
+
+
+def test_a_wait_for_group_takes_no_other_field() -> None:
+    [(path, _, _)] = _found({"theatre": {"waitFor": {"to": "director"}}})
+    assert path == ("theatre", "waitFor", "to")
+    [(path, _, _)] = _found(_waiting_actor({"grace": "1h"}))
+    assert path[:3] == ("actors", "writer", "waitFor")
+
+
+def test_the_theatres_wait_for_limit_limits_a_flows_wait_for_step(
+    theatre: Theatre, github: FakeSource
+) -> None:
+    theatre.configure(["theatre", "waitFor"], {"timeout": "1h"})
+    theatre.flow("ship", [step(), wait(10)])
+    paused = theatre.perform("ship")
+    limit = theatre.event(paused.run_id, "Run.Paused")["cue"]["limit"]
+    assert (limit["timeout"], limit["timeoutSource"]) == (3600, "theatre")
+    assert (limit["onTimeout"], limit["onTimeoutSource"]) == ("fail", "default")
+
+
+def test_the_steps_limit_wins_over_the_theatres_wait_for(
+    theatre: Theatre, github: FakeSource
+) -> None:
+    theatre.configure(["theatre", "waitFor"], {"timeout": "1h", "onTimeout": "fail"})
+    theatre.flow("ship", [step(timeout="2h"), wait(10)])
+    paused = theatre.perform("ship")
+    limit = theatre.event(paused.run_id, "Run.Paused")["cue"]["limit"]
+    assert (limit["timeout"], limit["timeoutSource"]) == (7200, "step")
+    assert limit["onTimeoutSource"] == "theatre"
+
+
+def test_a_steps_never_is_no_limit_whatever_the_theatres_wait_for_sets(
+    theatre: Theatre, github: FakeSource
+) -> None:
+    theatre.configure(["theatre", "waitFor"], {"timeout": "1h"})
+    theatre.flow("ship", [step(timeout="never"), wait(10)])
+    paused = theatre.perform("ship")
+    assert "limit" not in theatre.event(paused.run_id, "Run.Paused")["cue"]
