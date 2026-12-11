@@ -97,8 +97,8 @@ from troupe.core.runs.queries import (
     summarise_performance,
 )
 from troupe.core.runs.recording import _as_troupe_error as _as_troupe_error
-from troupe.core.runs.recording import _Failure
 from troupe.core.runs.recording import _Recorder as _Recorder
+from troupe.core.runs.recording import recording_failed
 from troupe.core.runs.rehearsals import rehearsed
 from troupe.core.runs.tool_runs import pending_landing, run_tool_step
 from troupe.core.runtimes import RunRuntime
@@ -844,11 +844,11 @@ async def _carry_out(
         try:
             await recorder.end(data, changes)
         except Exception as error:
-            raise _recording_failed(
+            raise recording_failed(
                 run_id, recorder.failure, outcome, ended=_as_troupe_error(error)
             ) from error
         if recorder.failure is not None:
-            raise _recording_failed(run_id, recorder.failure, outcome, ended=None)
+            raise recording_failed(run_id, recorder.failure, outcome, ended=None)
         await _troupes_turn(
             ready.step,
             str(data.get("outcome")),
@@ -931,7 +931,7 @@ async def _run_parts(
     if ran.outcome.outcome is Outcome.PAUSED and not ran.waits:
         # Its events failed to record, so its pause isn't recorded either, and it has no end:
         # Run.Ended can't hold a paused outcome (review of 4d7cbb0d).
-        raise _recording_failed(
+        raise recording_failed(
             recorder.run_id,
             recorder.failure,
             ran.outcome,
@@ -1105,64 +1105,3 @@ async def _could_not_start(
             f"{target}",
             details={"run": run_id, "error": stopped.to_data(), "endError": failed.to_data()},
         ) from ended
-
-
-def _recording_failed(
-    run_id: str,
-    failure: _Failure | None,
-    outcome: RunOutcome,
-    *,
-    ended: TroupeError | None,
-    paused: str | None = None,
-) -> TroupeError:
-    """run.recording-failed. ``paused``: the performance of a run whose part paused after its
-    recording failed, so neither its pause nor an end was recorded."""
-    transcript = outcome.transcript
-    first = failure.error if failure is not None else ended
-    if first is None:
-        raise ValueError("a recording failure needs something that failed")
-    if failure is None:
-        where = "for the run's end"
-    elif failure.seq is not None:
-        where = f"from run event {failure.seq} on"
-    else:
-        where = f"from the notice {failure.notice} on"
-    if paused is not None:
-        end = "Its agent paused it, but neither the pause nor an end was recorded, so status "
-        end += "shows it as interrupted."
-    elif ended is not None:
-        end = "Its end couldn't be recorded either, so status shows it as interrupted."
-    else:
-        end = "Its end was recorded, saying where recording stopped."
-    settle = f" Then troupe discard {paused[:8]} removes what it left." if paused else ""
-    return TroupeError(
-        "run.recording-failed",
-        problem=f"Run {run_id} couldn't be recorded {where}: {first.problem} The run was "
-        f"stopped. {end}",
-        fix=f"{first.fix}{settle} The run's transcript is kept as {transcript or 'nothing'}.",
-        details=_recording_details(run_id, failure, first, outcome, ended=ended),
-    )
-
-
-def _recording_details(
-    run_id: str,
-    failure: _Failure | None,
-    first: TroupeError,
-    outcome: RunOutcome,
-    *,
-    ended: TroupeError | None,
-) -> dict[str, object]:
-    """run.recording-failed's details, leaving out what it can't name: no seq when no run event
-    failed, no notice when no notice failed, no end error when the end was recorded, no transcript
-    or its format when the runner never started."""
-    details: dict[str, object] = {"run": run_id, "error": first.to_data()}
-    if failure is not None and failure.seq is not None:
-        details["failedAt"] = failure.seq
-    if failure is not None and failure.notice is not None:
-        details["notice"] = failure.notice
-    if ended is not None:
-        details["endError"] = ended.to_data()
-    if outcome.transcript is not None and outcome.transcript_format is not None:
-        details["transcript"] = outcome.transcript
-        details["transcriptFormat"] = str(outcome.transcript_format)
-    return details
