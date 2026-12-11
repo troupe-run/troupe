@@ -102,8 +102,8 @@ This is decided, and not yet built ([#61](https://github.com/troupe-run/troupe/i
   [escalations](escalation.md) are addressed to a role, and whoever holds it, a person or an agent, picks them up.
 - **Config says who holds which role,** people and agents alike.
 - **Lineage records which holder acted, and in which role.**
-- **troupe can act by itself,** recorded as an actor of kind `system`: that's how lineage will show a change troupe
-  observed, such as a merge.
+- **troupe can act by itself,** recorded as an actor of kind `system`: that's how lineage shows a change troupe
+  observed, such as a merge, by the source's own actor (`github@<host>`).
 
 The same person can arrive as different ids: a git email on one computer, a login name in a container,
 `TROUPE_ACTOR` in CI. How those map to one person isn't decided yet: it's open in

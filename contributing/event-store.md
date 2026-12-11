@@ -207,7 +207,7 @@ say is left out, never written as `null`.
 
 | Field | What it says |
 |---|---|
-| `actor` | `human` or `agent` with an id and the source that resolved it, `system` with an id naming troupe's component and host (`core@<host>`) and no source, or an explicit `{kind: unknown}` (for a hand edit). Always present. |
+| `actor` | `human` or `agent` with an id and the source that resolved it, `system` with an id naming troupe's component and host (`core@<host>`), or a signal source's checks, its source and host (`github@<host>`), and no source, or an explicit `{kind: unknown}` (for a hand edit). Always present. |
 | `via` | `cli`, `file`, `runner` or `server` |
 | `at` | When troupe recorded it, in UTC with milliseconds |
 | `reason` | Why, in the actor's words. Left out when none was given |
