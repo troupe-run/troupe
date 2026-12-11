@@ -10,11 +10,10 @@ resume` and its refusals, cutting a wait short, and how status and logs show a w
 ## Requirements
 
 ### Requirement: A pause is recorded with its cue
-A tool that pauses, as a step or called by an agent mid-step, SHALL record a pause on its run, with its cue, which is
-one of two kinds:
-- a time: the absolute instant it's due, with the offset of the machine that recorded it, so it holds on any machine
-  that reads it;
-- an answer: the question as asked (spec: questions).
+A tool that pauses, as a step or mid-step, SHALL record a pause on its run with its cue, one of three kinds:
+- a time: the instant it's due, with the recording machine's offset, so it holds on any machine;
+- an answer: the question as asked (spec: questions);
+- an event: the source, the pull request and its repository, the transition, and any time limit (spec: wait-for).
 
 The run SHALL have no end while it's paused.
 
@@ -37,6 +36,11 @@ The run SHALL have no end while it's paused.
 #### Scenario: A mid-step wait recorded
 - **WHEN** tester, offered `wait`, calls `wait` with `{"for": "15m"}` at 14:32 in Sydney
 - **THEN** tester's own run records a pause whose cue is a time due at `2026-12-07T14:47:00+11:00`, and no end
+
+#### Scenario: A wait-for recorded
+- **WHEN** a flow's step 2 is `wait-for` PR 12 in `troupe-run/troupe` to merge, and PR 12 is open when it starts
+- **THEN** step 2's run records the observation, then a pause whose cue is an event naming github, PR 12 in
+  `troupe-run/troupe` and `merged`, and no end
 
 ### Requirement: Perform exits 4 at a pause
 Once a pause is recorded, `perform` SHALL stop straight away, without running the next step, and exit 4 (`WAITING`).
@@ -96,6 +100,8 @@ it's due, and a fix naming `troupe resume <performance> --now --reason "…"`. N
 `troupe resume <performance> --now --reason "…"` SHALL carry a paused performance on before it's due, recording the
 resume as early, with who did it and the reason. `--now` without `--reason` SHALL be refused as a usage error. `--now`
 on a cue already due SHALL resume it as on time. Without `--now`, `--reason` is optional and recorded when given.
+`--now` on a performance waiting for an event SHALL be refused with `performance.cannot-cut-short`, recording nothing
+(spec: wait-for).
 
 #### Scenario: Cutting a wait short
 - **WHEN** a person runs `troupe resume <performance> --now --reason "the build is green"` five minutes into a wait
@@ -104,6 +110,11 @@ on a cue already due SHALL resume it as on time. Without `--now`, `--reason` is 
 #### Scenario: --now without a reason
 - **WHEN** a person runs `troupe resume <performance> --now`
 - **THEN** it is refused as a usage error naming `--reason`, and nothing is recorded
+
+#### Scenario: --now on a wait-for
+- **WHEN** a person runs `troupe resume <performance> --now --reason "merged by hand"` on a performance waiting for
+  PR 12 to merge
+- **THEN** it is refused with `performance.cannot-cut-short`, and nothing is recorded
 
 ### Requirement: Resume is decided by the flow's decider
 Resume SHALL be decided from the performance's recorded events, as the flow's other commands are. Resuming a
@@ -216,10 +227,10 @@ was cut short and why, in the order they were recorded among the run's events.
   result, tester's later events and the end
 
 ### Requirement: A paused run records its pause and its resume
-A tool's run SHALL record at most one pause and an actor's run any number, one at a time, before its end. A pause on
-a time SHALL end with a resume, and on an answer with an answer (spec: questions), once, before the next pause or the
-end, never both. A paused run SHALL end only after its last pause's resume or answer, or `cancelled` on discard. Any
-other order SHALL be refused as out of sequence.
+A tool's run SHALL record at most one pause, an actor's run any number, one at a time. A time pause SHALL end with a
+resume, an answer pause with an answer, an event pause with a resume after a reached observation. Only an event
+pause MAY record observations. A paused run SHALL end only after its resume or answer, `failed` after a time limit's
+notice, or `cancelled` on discard. Any other order SHALL be refused as out of sequence.
 
 #### Scenario: A resume with no pause
 - **WHEN** troupe would record a resume on a run that never paused
@@ -247,6 +258,15 @@ other order SHALL be refused as out of sequence.
 
 #### Scenario: A second pause before the first is resumed
 - **WHEN** troupe would record a pause on an actor's run whose last pause has no resume
+- **THEN** it is refused with `run.out-of-sequence`, and nothing is recorded
+
+#### Scenario: A wait-for resumed before it's seen
+- **WHEN** troupe would record a resume on a run waiting on an event whose observations since its pause are all
+  not reached
+- **THEN** it is refused with `run.out-of-sequence`, and nothing is recorded
+
+#### Scenario: An observation on a run waiting for time
+- **WHEN** troupe would record an observation on a run paused on a time cue
 - **THEN** it is refused with `run.out-of-sequence`, and nothing is recorded
 
 ### Requirement: An agent's pausing call pauses its own run
