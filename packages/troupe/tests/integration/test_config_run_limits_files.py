@@ -1,7 +1,7 @@
 """Run limits through config's commands and files: setting an actor's and the theatre's ``runs``,
 refusing a malformed one with nothing recorded, and refusing it when it's swept from a hand edit
 (spec: config, "The theatre, an actor and a flow's actor step take run limits"; run-limits, "A
-malformed run limit is refused, never a fall-through", "The cancel grace has a floor"; cli,
+malformed run limit is refused, never a fall-through", "The cancel grace has a floor",
 "Perform's timeout is a parameter of the command")."""
 
 import io
@@ -117,7 +117,7 @@ def test_a_hand_edited_malformed_run_limit_is_refused_when_swept(repo: Repo) -> 
     assert _versions(repo) == before
 
 
-# spec: cli, "Perform's timeout is a parameter of the command"
+# spec: run-limits, "Perform's timeout is a parameter of the command"
 
 
 @pytest.mark.parametrize(

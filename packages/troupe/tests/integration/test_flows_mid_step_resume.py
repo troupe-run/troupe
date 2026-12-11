@@ -140,15 +140,18 @@ def test_the_resumed_part_s_timeout_is_what_the_parts_before_it_left(
     assert given == [before]
 
 
-def test_a_resumed_part_keeps_the_timeout_its_start_recorded_when_config_changed(
+def test_a_resumed_part_keeps_the_timeout_its_start_recorded_when_the_environment_changed(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Spec: run-limits, "Config edited while a run waits" (run-limits design D8).
-    made = _paused_writer(repo, runs={"timeout": "2h"})
+    # Spec: run-limits, "The environment changed while a run waits" (run-limits design D8).
+    # Resume plans with config as at the performance's start, so the environment is what can
+    # differ by then: the run keeps the timeout its start recorded.
+    made = _paused_writer(repo)
+    made.env = {**made.env, "TROUPE_SETTING_RUN_TIMEOUT": "2h"}
     paused = run_flow(made, "review")
     [pause] = [state for topic, state in events(made, paused.run_id) if topic == "Run.Paused"]
     ran = pause["part"]["activeMs"]
-    _writer(made, runs={"timeout": "10m"})
+    made.env = {**made.env, "TROUPE_SETTING_RUN_TIMEOUT": "10m"}
     held: list[ResolvedLimits] = []
     remaining = parts.remaining
 
@@ -160,7 +163,7 @@ def test_a_resumed_part_keeps_the_timeout_its_start_recorded_when_config_changed
     made.now = DUE
     _resume(made, paused.performance_id)
     [limits] = held
-    assert limits["run_timeout"].source == "actor"
+    assert limits["run_timeout"].source == "env"
     assert limits["run_timeout"].value == pytest.approx(7200.0 - ran / 1000)
 
 

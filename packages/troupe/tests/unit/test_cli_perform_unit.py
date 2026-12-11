@@ -191,7 +191,7 @@ def test_perform_sends_the_actor_and_direction(core: StandIn) -> None:
 
 
 def test_perform_sends_its_timeout_as_given_for_the_core_to_check(core: StandIn) -> None:
-    # spec: cli, "Perform's timeout is a parameter of the command"; run-limits design D4
+    # spec: run-limits, "Perform's timeout is a parameter of the command"; run-limits design D4
     core.reply("perform", _run())
     core.run("perform", "lead", "--timeout", "3hours")
     assert core.requests == [("perform", {"actor": "lead", "timeout": "3hours"})]
