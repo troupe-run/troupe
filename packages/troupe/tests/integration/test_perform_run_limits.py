@@ -1,5 +1,5 @@
-"""perform resolves each run's limits through the layers and records them (spec: run-limits; cli,
-"Perform's timeout is a parameter of the command"; run-limits design D3, D4, D8, D9)."""
+"""perform resolves each run's limits through the layers and records them (spec: run-limits,
+including "Perform's timeout is a parameter of the command"; run-limits design D3, D4, D8, D9)."""
 
 import asyncio
 import json

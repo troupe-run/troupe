@@ -1,5 +1,5 @@
-"""A step's run limits as perform resolves them before anything is recorded (spec: run-limits;
-cli, "Perform's timeout is a parameter of the command"; run-limits design D3, D4, D8).
+"""A step's run limits as perform resolves them before anything is recorded (spec: run-limits,
+including "Perform's timeout is a parameter of the command"; run-limits design D3, D4, D8).
 
 perform's ``--timeout`` is parsed here, refused as ``performance.timeout-refused`` when it isn't a
 duration; each actor step's limits resolve here, a malformed config value refused as
