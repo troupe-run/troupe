@@ -180,6 +180,11 @@ recorded run timeout. `Backends.limits` stays as the tests' own limits, but it s
 the host's tests keep their short limits, and every layer above still resolves and refuses as it would in
 production, so a test of a config, environment or flag value runs the same path a person's perform does.
 
+A run paused before this change has a `Run.Started` without `limits`. Resume refuses it with `run.cannot-carry-on`
+(`missing: ["limits"]`), whose fix is to discard the performance and perform it again, rather than guess limits it
+never recorded (owner, 2026-12-11, under the pre-1.0 rule that an old run may be refused with a clear error and fix).
+A policy ceiling lowered while a run waits refuses its resume with `policy.limit-exceeded`, as at any start.
+
 ### D9. Messages that say how to change a limit
 
 The `run.timeout`, `run.transcript-too-large` and `runner.start-timeout` errors gain the limit's source in their
