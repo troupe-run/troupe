@@ -235,21 +235,21 @@ So the issue's own words, "PR #12 merged by ada at 10:31", are in it. `output.js
 
 ### D8. Resume of an event cue: the paused phase
 
-`Resume` gains `observed: Observation | CheckFailed | None`. `flow_paused._resume` on an event cue:
+`Resume` gains `observed: Observation | CheckFailed | None`. Before deciding, `carry_on_paused` asks the source
+once (`observing.observe_paused`) and records any answer as `Run.Observed` by the source's actor, so an observation
+is kept whatever the decision (D5). `flow_paused._resume` on an event cue then decides from what was seen:
 
 1. `--now` → refused, `performance.not-due`'s sibling `performance.cannot-cut-short`: "a wait-for carries on only
-   when troupe sees PR #12 merge; resume checks it, so run troupe resume without --now".
+   when troupe sees PR #12 merge; resume checks it, so run troupe resume without --now". The source isn't asked.
 2. `CheckFailed` → refused with that error, nothing recorded.
-3. `reached` → emits `Run.Observed` (the source's actor), `Run.Resumed {early: false}` (the person), and then as for
-   any paused run: a tool's `end_tool` with the output and `Continue("carry-on")`, or an agent's
-   `Continue("re-enter", {run, output})`.
-4. `not-yet`, before the deadline (or no limit) → emits `Run.Observed`, and the result is a refusal,
-   `performance.still-waiting`: "still waiting for PR #12 to merge (open, checked 10:42 UTC)". The decider returns an
-   `Allowed` with the emits and `result.refused = <problem>`; `carry_on_paused` records it and the handler turns it
-   into the refusal, so the exit code and message are a refusal's while the observation is kept.
-5. `not-yet`, at or past the deadline → `onTimeout` is always `fail` (D9): `Run.Observed`, then the notice
-   `wait-for.timed-out` (troupe), then as a timed-out question: a tool's `end_tool` failed and the performance's end
-   failed; an agent's run ended `failed` with its changes captured before deciding (mid-step-ask D9's path).
+3. `reached` → emits `Run.Resumed {early: false}` (the person), and then as for any paused run: a tool's `end_tool`
+   with the output and `Continue("carry-on")`, or an agent's `Continue("re-enter", {run, output})`.
+4. `not-yet`, before the deadline (or no limit) → a plain `Refusal`, `performance.still-waiting`: "still waiting for
+   PR #12 to merge (open, checked 10:42 UTC)". Nothing more is emitted: the observation was already recorded, so the
+   exit code and message are a refusal's while the check is kept.
+5. `not-yet`, at or past the deadline → `onTimeout` is always `fail` (D9): the notice `wait-for.timed-out` (troupe),
+   then as a timed-out question: a tool's `end_tool` failed and the performance's end failed; an agent's run ended
+   `failed` with its changes captured before deciding (mid-step-ask D9's path).
 
 A transition seen at a resume after the deadline carries on (step 3 before 5): it happened, and the record says
 when.

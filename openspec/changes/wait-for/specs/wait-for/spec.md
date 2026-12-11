@@ -102,10 +102,17 @@ order among the run's events. Neither SHALL start a source.
 - **THEN** its cue names step 2, `wait-for`, the kind `event`, the source, PR 12 and its repository, `merged`, and
   the last state, open, with when it was seen
 
-#### Scenario: Logs of a wait-for
-- **WHEN** a person runs `troupe logs` on a wait-for run that was checked at the start, refused once, and carried on
-- **THEN** it shows the observation at the start, the pause, the refused resume's observation, the observation of the
-  merge, the resume and the end, in that order
+#### Scenario: Logs of an agent's wait-for
+- **WHEN** a person runs `troupe logs` on an agent's run whose wait-for was checked at the call, refused once, and
+  carried on
+- **THEN** it shows, among the run's events, the observation at the call, the pause, the refused resume's
+  observation, the observation of the merge, the resume and the end, in that order
+
+#### Scenario: Logs of a wait-for step
+- **WHEN** a person runs `troupe logs` on a flow whose wait-for step was checked at the start, refused once, and
+  carried on
+- **THEN** the step's run shows its pause and its resume, then each observation, by the source's actor, in the
+  order they were recorded
 
 ### Requirement: wait-for's output is typed and is the next step's brief
 `wait-for`'s output SHALL be `pr`, `repo` (as the source resolved it), `transition`, `at` (when it happened, as the
