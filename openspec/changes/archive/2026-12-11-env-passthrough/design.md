@@ -90,6 +90,9 @@ It is a list-valued twin of #753's `run_limits.resolve`. Once #753 merges (the c
 rebases, and if #753's layer-picking helper takes a generic "first layer that's set" over values with config paths,
 `passthrough.resolve` uses it rather than its own loop. No code is taken from the unmerged branch.
 
+Outcome: this change landed first (coordinator, 2026-12-11), before #753 or #657 merged, so `passthrough.resolve`
+keeps its own loop. #753 reuses this resolver's layering when it rebases onto it.
+
 ### D4. Where it resolves, and when it refuses
 
 `plan.py` reads the actor's and the theatre's `env` into each actor step's plan, as it reads question layers.
