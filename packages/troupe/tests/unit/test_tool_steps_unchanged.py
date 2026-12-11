@@ -36,7 +36,9 @@ def _lineage(lineage: object) -> dict[str, Any]:
 
 def _normalised(text: str) -> str:
     """Ids, artifact references and the machine's name as placeholders, numbered in the order
-    they first appear, so two runs of the same flow compare equal."""
+    they first appear, so two runs of the same flow compare equal. The machine's name goes first:
+    it can hold a UUID (macOS runners' do), which mustn't take a number."""
+    text = _HOST.sub(r"\1@<host>", text)
     seen: dict[str, str] = {}
 
     def placeholder(kind: str) -> Any:  # noqa: ANN401
@@ -46,8 +48,7 @@ def _normalised(text: str) -> str:
         return name
 
     text = _UUID.sub(placeholder("id"), text)
-    text = _SHA.sub(placeholder("sha"), text)
-    return _HOST.sub(r"\1@<host>", text)
+    return _SHA.sub(placeholder("sha"), text)
 
 
 def record(theatre: Theatre) -> dict[str, Any]:
@@ -103,3 +104,10 @@ def _runs(theatre: Theatre, performance: str) -> list[str]:
 
 def test_wait_wait_until_and_ask_steps_record_what_they_recorded(theatre: Theatre) -> None:
     assert record(theatre) == json.loads(FIXTURE.read_text(encoding="utf-8"))
+
+
+def test_a_machine_name_with_a_uuid_in_it_takes_no_number() -> None:
+    host = "core@mac-0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0.local"
+    run = "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+    text = json.dumps({"actor": host, "run_id": run})
+    assert json.loads(_normalised(text)) == {"actor": "core@<host>", "run_id": "<id0>"}
