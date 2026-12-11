@@ -270,7 +270,7 @@ def test_a_resumed_error_of_text_is_accepted() -> None:
     ("step", "where", "problem"),
     [
         ({"resumedError": ""}, "script.steps[0].tool.resumedError", "must not be empty"),
-        ({"resumedError": 99}, "script.steps[0].tool.resumedError", ""),
+        ({"resumedError": 99}, "script.steps[0].tool.resumedError", "must be a string"),
         (
             {"resumedError": "no pull request", "resumed": {"by": "ada"}},
             "script.steps[0].tool",
