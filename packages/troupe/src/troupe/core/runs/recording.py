@@ -17,6 +17,7 @@ from troupe.core.errors import TroupeError
 from troupe.core.events import Command, EventStore
 from troupe.core.masking import Masker
 from troupe.core.notices import Notice
+from troupe.core.runners.outcome import RunOutcome
 from troupe.core.runs import flow_turns, gate
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import Backends as Backends
@@ -511,3 +512,64 @@ class _Recorder:
         """Record the run's end, once every run event and notice raised before it is recorded."""
         await self._drain()
         await asyncio.to_thread(self._end, outcome, changes)
+
+
+def recording_failed(
+    run_id: str,
+    failure: _Failure | None,
+    outcome: RunOutcome,
+    *,
+    ended: TroupeError | None,
+    paused: str | None = None,
+) -> TroupeError:
+    """run.recording-failed. ``paused``: the performance of a run whose part paused after its
+    recording failed, so neither its pause nor an end was recorded."""
+    transcript = outcome.transcript
+    first = failure.error if failure is not None else ended
+    if first is None:
+        raise ValueError("a recording failure needs something that failed")
+    if failure is None:
+        where = "for the run's end"
+    elif failure.seq is not None:
+        where = f"from run event {failure.seq} on"
+    else:
+        where = f"from the notice {failure.notice} on"
+    if paused is not None:
+        end = "Its agent paused it, but neither the pause nor an end was recorded, so status "
+        end += "shows it as interrupted."
+    elif ended is not None:
+        end = "Its end couldn't be recorded either, so status shows it as interrupted."
+    else:
+        end = "Its end was recorded, saying where recording stopped."
+    settle = f" Then troupe discard {paused[:8]} removes what it left." if paused else ""
+    return TroupeError(
+        "run.recording-failed",
+        problem=f"Run {run_id} couldn't be recorded {where}: {first.problem} The run was "
+        f"stopped. {end}",
+        fix=f"{first.fix}{settle} The run's transcript is kept as {transcript or 'nothing'}.",
+        details=_recording_details(run_id, failure, first, outcome, ended=ended),
+    )
+
+
+def _recording_details(
+    run_id: str,
+    failure: _Failure | None,
+    first: TroupeError,
+    outcome: RunOutcome,
+    *,
+    ended: TroupeError | None,
+) -> dict[str, object]:
+    """run.recording-failed's details, leaving out what it can't name: no seq when no run event
+    failed, no notice when no notice failed, no end error when the end was recorded, no transcript
+    or its format when the runner never started."""
+    details: dict[str, object] = {"run": run_id, "error": first.to_data()}
+    if failure is not None and failure.seq is not None:
+        details["failedAt"] = failure.seq
+    if failure is not None and failure.notice is not None:
+        details["notice"] = failure.notice
+    if ended is not None:
+        details["endError"] = ended.to_data()
+    if outcome.transcript is not None and outcome.transcript_format is not None:
+        details["transcript"] = outcome.transcript
+        details["transcriptFormat"] = str(outcome.transcript_format)
+    return details
