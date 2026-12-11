@@ -37,12 +37,12 @@
 
 ## 7. Docs
 
-- [ ] 7.1 Document the agent's environment: what each runner gets, `env` on actors and the theatre, the layers, unset names, masking as `[credential]` (and why), the refusals, in `docs/the-company/performances-and-runs.md`, `docs/stagecraft/runtimes.md` and the actor and theatre reference; `TROUPE_SETTING_RUNNER_ENV` and the two policy variables beside the other settings and policy; `plugins/runner-claude-code/README.md`. Verify: the docs checks in `scripts/check.py` pass and the generated reference is current.
-- [ ] 7.2 Write in the PR body what #748 should pick up if it hasn't landed. Verify: the PR body says it.
+- [x] 7.1 Document the agent's environment: what each runner gets, `env` on actors and the theatre, the layers, unset names, masking as `[credential]` (and why), the refusals, in `docs/the-company/performances-and-runs.md`, `docs/stagecraft/runtimes.md` and the actor and theatre reference; `TROUPE_SETTING_RUNNER_ENV` and the two policy variables beside the other settings and policy; `plugins/runner-claude-code/README.md`. Verify: the docs checks in `scripts/check.py` pass and the generated reference is current.
+- [x] 7.2 Write in the PR body what #748 should pick up if it hasn't landed. Verify: the PR body says it.
 
 ## 8. The whole check
 
-- [ ] 8.1 With the slot from the coordinator, run `uv run scripts/check.py` in full in the background, keeping the log in a scratch file. Verify: every gate passes.
+- [x] 8.1 With the slot from the coordinator, run `uv run scripts/check.py` in full in the background, keeping the log in a scratch file. Verify: every gate passes.
 
 ## Workflow follow-up
 
