@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.0](https://github.com/troupe-run/troupe/compare/troupe-runner-claude-code-v0.3.0...troupe-runner-claude-code-v0.4.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **runs:** Run.Started gains passthrough on every actor run; the error catalogue gains the runner-env family, policy.runner-env-forbidden and policy.runner-env-unmasked; the notices gain run.passthrough-unset; a perform rehearsal gains passthrough.
+* **protocol:** the runner contract gains the step-tools capability, run/start's outputs and zone, and the result event's outputs; actor config gains outputs; new error codes run.step-tools-unsupported, run.output-missing, run.output-refused and performance.runner-lacks-step-tools; value.schema.json now defines fieldName, which tool/declaration.schema.json refers to.
+
+### Features
+
+* **protocol:** give agents Steps and Output, and actors outputs ([36372c7](https://github.com/troupe-run/troupe/commit/36372c735d408540dec4de1d3961fc36d82d8791))
+* **runner-claude-code:** pause on wait and carry the session on ([2260047](https://github.com/troupe-run/troupe/commit/22600471e59d5fc7b890137158f499fcd8bb6854)), closes [#655](https://github.com/troupe-run/troupe/issues/655)
+* **runners:** pause and carry on mid-step in every API runner ([fc6c4b2](https://github.com/troupe-run/troupe/commit/fc6c4b21df6bd83d7194ac334ca806d33bc400b6))
+* **runs:** pass an actor's named variables through to its runner ([e9037c4](https://github.com/troupe-run/troupe/commit/e9037c467525851e04e09fce9c8e3014302d4dc9)), closes [#754](https://github.com/troupe-run/troupe/issues/754)
+* wait for a pull request transition with wait-for ([ada4ab3](https://github.com/troupe-run/troupe/commit/ada4ab3e6f856c93f2760351c63021ab7eb188e5)), closes [#657](https://github.com/troupe-run/troupe/issues/657)
+
 ## [0.3.0](https://github.com/troupe-run/troupe/compare/troupe-runner-claude-code-v0.2.0...troupe-runner-claude-code-v0.3.0) (2026-12-04)
 
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/troupe-run/troupe/compare/troupe-runner-openai-v0.2.0...troupe-runner-openai-v0.3.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **protocol:** the runner contract gains the step-tools capability, run/start's outputs and zone, and the result event's outputs; actor config gains outputs; new error codes run.step-tools-unsupported, run.output-missing, run.output-refused and performance.runner-lacks-step-tools; value.schema.json now defines fieldName, which tool/declaration.schema.json refers to.
+
+### Features
+
+* **protocol:** give agents Steps and Output, and actors outputs ([36372c7](https://github.com/troupe-run/troupe/commit/36372c735d408540dec4de1d3961fc36d82d8791))
+* **runners:** pause and carry on mid-step in every API runner ([fc6c4b2](https://github.com/troupe-run/troupe/commit/fc6c4b21df6bd83d7194ac334ca806d33bc400b6))
+
 ## [0.2.0](https://github.com/troupe-run/troupe/compare/troupe-runner-openai-v0.1.0...troupe-runner-openai-v0.2.0) (2026-12-04)
 
 

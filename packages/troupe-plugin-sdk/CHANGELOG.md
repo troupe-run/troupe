@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.4.0](https://github.com/troupe-run/troupe/compare/troupe-plugin-sdk-v0.3.0...troupe-plugin-sdk-v0.4.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **protocol:** the runner contract gains the step-tools capability, run/start's outputs and zone, and the result event's outputs; actor config gains outputs; new error codes run.step-tools-unsupported, run.output-missing, run.output-refused and performance.runner-lacks-step-tools; value.schema.json now defines fieldName, which tool/declaration.schema.json refers to.
+* **tools:** the value types are nine, not eight, and a tool declaration's input `value` may be a list of types. A consumer that reads value records or tool declarations must accept `zone` and lists.
+
+### Features
+
+* let an agent ask a role a question mid-step ([9c4c5fa](https://github.com/troupe-run/troupe/commit/9c4c5facdf6438a7de95dd1444878d48cec86040)), closes [#654](https://github.com/troupe-run/troupe/issues/654)
+* **protocol:** add the signal source contract and its SDK types ([1748b9a](https://github.com/troupe-run/troupe/commit/1748b9a1f097482d5c39a13f9e79f2db5464a5a4)), closes [#656](https://github.com/troupe-run/troupe/issues/656)
+* **protocol:** give agents Steps and Output, and actors outputs ([36372c7](https://github.com/troupe-run/troupe/commit/36372c735d408540dec4de1d3961fc36d82d8791))
+* **runners:** pause an agent's run on a pausing tool mid-step ([9c42f09](https://github.com/troupe-run/troupe/commit/9c42f099bf606f47a1cc4affd4f42919793b61ac))
+* **sdk:** typed values, with their protocol schema ([#646](https://github.com/troupe-run/troupe/issues/646)) ([8e2eafd](https://github.com/troupe-run/troupe/commit/8e2eafd6b5b1f9f7a9f8eb06f31edd53a17e92a0))
+* **tools:** wait-until, a zone value type and the machine's zone ([aaae4b6](https://github.com/troupe-run/troupe/commit/aaae4b6424d7aa8f4fcfca1e7dfaa4ed1a6d5542))
+* wait for a pull request transition with wait-for ([ada4ab3](https://github.com/troupe-run/troupe/commit/ada4ab3e6f856c93f2760351c63021ab7eb188e5)), closes [#657](https://github.com/troupe-run/troupe/issues/657)
+
 ## [0.3.0](https://github.com/troupe-run/troupe/compare/troupe-plugin-sdk-v0.2.0...troupe-plugin-sdk-v0.3.0) (2026-12-04)
 
 

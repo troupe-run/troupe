@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.6.0](https://github.com/troupe-run/troupe/compare/troupe-v0.5.0...troupe-v0.6.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **runs:** Run.Started requires limits for an actor's run, and Run.Ended's and Run.Paused's limits are each {value, source, set_by?, env?} rather than a bare number. Performance.Started may record timeout; perform's request may carry timeout. run.timeout, run.transcript-too-large and runner.start-timeout details require source; run.limit-invalid, performance.timeout-refused and policy.limit-exceeded are new. Runs recorded before this change aren't read.
+* **runs:** Run.Started gains passthrough on every actor run; the error catalogue gains the runner-env family, policy.runner-env-forbidden and policy.runner-env-unmasked; the notices gain run.passthrough-unset; a perform rehearsal gains passthrough.
+* **protocol:** the runner contract gains the step-tools capability, run/start's outputs and zone, and the result event's outputs; actor config gains outputs; new error codes run.step-tools-unsupported, run.output-missing, run.output-refused and performance.runner-lacks-step-tools; value.schema.json now defines fieldName, which tool/declaration.schema.json refers to.
+* **questions:** a recorded question may carry `limit` (its timeout, deadline, onTimeout and their sources). The flow file's ask step takes `timeout` and `onTimeout`, and the theatre's `questions` takes both. Status's open question may carry `until`, `onTimeout` and `overdue`, all three together. A run paused on an answer may end `failed` with no answer, after a `question.timed-out` notice, a new notice code. `performance.asking`'s details may carry `until`.
+* **cli:** status's result requires `questions`, the open questions in this home, each naming its performance, run, flow, step, role, headline and when it was asked.
+* **runs:** a tool declaration's field is typed (`value`) or shaped (`shape`), and a tool run's recorded inputs and outputs may be shaped values (`{shape, data}`). A run-paused cue may be an answer cue, a tool's run may end `failed`, and a performance's status cue may be a question. Readers of these payloads must accept the new forms.
+* **flows:** Performance.Started requires inputs. The perform request gains inputs, a rehearsal gains references beside its tool, and a tool's Run.Ended may be could-not-start with an error. New error
+* **tools:** the value types are nine, not eight, and a tool declaration's input `value` may be a list of types. A consumer that reads value records or tool declarations must accept `zone` and lists.
+* **runs:** new events Run.Paused and Run.Resumed; Run.Started, Run.Ended, Run.ChangesApproved and Performance.Started gain tool forms and atEnd; run summaries name an actor or a tool, with state waiting; new client method resume and error codes performance.not-due, performance.not-paused and performance.waiting.
+
+### Features
+
+* **cli:** troupe question and troupe answer, questions in status ([cf32bd8](https://github.com/troupe-run/troupe/commit/cf32bd8fe1a339376b47329181d374853c159eeb)), closes [#651](https://github.com/troupe-run/troupe/issues/651)
+* **config:** decide config's change commands with a config decider ([548e7e9](https://github.com/troupe-run/troupe/commit/548e7e961364c6998683674cfa82a842e79aad4e))
+* **flows:** flow inputs, step ids and references in a tool's with ([d9aab31](https://github.com/troupe-run/troupe/commit/d9aab31dfbd59222c4a9a856f0f9a2d826968e15)), closes [#649](https://github.com/troupe-run/troupe/issues/649)
+* let an agent ask a role a question mid-step ([9c4c5fa](https://github.com/troupe-run/troupe/commit/9c4c5facdf6438a7de95dd1444878d48cec86040)), closes [#654](https://github.com/troupe-run/troupe/issues/654)
+* limit a wait-for through the theatre's and an actor's waitFor ([42d38d9](https://github.com/troupe-run/troupe/commit/42d38d982b319d0750a56d2d3c45d9f76f8d13cc)), closes [#657](https://github.com/troupe-run/troupe/issues/657)
+* **protocol:** add the signal source contract and its SDK types ([1748b9a](https://github.com/troupe-run/troupe/commit/1748b9a1f097482d5c39a13f9e79f2db5464a5a4)), closes [#656](https://github.com/troupe-run/troupe/issues/656)
+* **protocol:** give agents Steps and Output, and actors outputs ([36372c7](https://github.com/troupe-run/troupe/commit/36372c735d408540dec4de1d3961fc36d82d8791))
+* **questions:** give a question a time limit, set in config ([bac233f](https://github.com/troupe-run/troupe/commit/bac233fdf429c2dca2932b1487fdb37a88a9e342)), closes [#652](https://github.com/troupe-run/troupe/issues/652)
+* **runner-claude-code:** pause on wait and carry the session on ([2260047](https://github.com/troupe-run/troupe/commit/22600471e59d5fc7b890137158f499fcd8bb6854)), closes [#655](https://github.com/troupe-run/troupe/issues/655)
+* **runners:** pause an agent's run on a pausing tool mid-step ([9c42f09](https://github.com/troupe-run/troupe/commit/9c42f099bf606f47a1cc4affd4f42919793b61ac))
+* **runners:** pause and carry on mid-step in every API runner ([fc6c4b2](https://github.com/troupe-run/troupe/commit/fc6c4b21df6bd83d7194ac334ca806d33bc400b6))
+* **runs:** answer a flow's question through the client protocol ([ed2754c](https://github.com/troupe-run/troupe/commit/ed2754cc9d10d9b699f232a40bc97dd6626f8845)), closes [#651](https://github.com/troupe-run/troupe/issues/651)
+* **runs:** ask steps pause a flow on a question for a role ([7585380](https://github.com/troupe-run/troupe/commit/7585380e1d894537447feee657996f68e2ff8136)), closes [#651](https://github.com/troupe-run/troupe/issues/651)
+* **runs:** carry an agent's paused run on as the same run ([e30090e](https://github.com/troupe-run/troupe/commit/e30090eaa811a44e8c00925972f92fdee26af0df)), closes [#653](https://github.com/troupe-run/troupe/issues/653)
+* **runs:** let people set a run's limits, starting with its timeout ([688213d](https://github.com/troupe-run/troupe/commit/688213dca8688e27cc673abf72fa570481f60fc2)), closes [#753](https://github.com/troupe-run/troupe/issues/753)
+* **runs:** pass an actor's named variables through to its runner ([e9037c4](https://github.com/troupe-run/troupe/commit/e9037c467525851e04e09fce9c8e3014302d4dc9)), closes [#754](https://github.com/troupe-run/troupe/issues/754)
+* **runs:** record an agent's mid-step pause and run it in parts ([3c17e09](https://github.com/troupe-run/troupe/commit/3c17e09ef3fc9a454c33f2722e039d1b0cf129f4)), closes [#653](https://github.com/troupe-run/troupe/issues/653)
+* **runs:** show an agent's mid-step pause in status and logs ([a46fda3](https://github.com/troupe-run/troupe/commit/a46fda395ba5900b3867d2e18d0270b690300d40))
+* **runs:** tool steps, the wait tool, and troupe resume ([dd1d018](https://github.com/troupe-run/troupe/commit/dd1d0188f0c75c2d7cb4d753360cd2b9681d8a9f)), closes [#647](https://github.com/troupe-run/troupe/issues/647)
+* **sdk:** typed values, with their protocol schema ([#646](https://github.com/troupe-run/troupe/issues/646)) ([8e2eafd](https://github.com/troupe-run/troupe/commit/8e2eafd6b5b1f9f7a9f8eb06f31edd53a17e92a0))
+* **source-github:** add the GitHub signal source ([9188c52](https://github.com/troupe-run/troupe/commit/9188c5235b720c94f1e2dce520ce364cd0a725df)), closes [#656](https://github.com/troupe-run/troupe/issues/656)
+* **sources:** resolve, check and conformance-test signal sources ([d820a2c](https://github.com/troupe-run/troupe/commit/d820a2c38b4dfdeb5e856c7025f3dd555f8c384e)), closes [#656](https://github.com/troupe-run/troupe/issues/656)
+* **tools:** wait-until, a zone value type and the machine's zone ([aaae4b6](https://github.com/troupe-run/troupe/commit/aaae4b6424d7aa8f4fcfca1e7dfaa4ed1a6d5542))
+* wait for a pull request transition with wait-for ([ada4ab3](https://github.com/troupe-run/troupe/commit/ada4ab3e6f856c93f2760351c63021ab7eb188e5)), closes [#657](https://github.com/troupe-run/troupe/issues/657)
+
+
+### Bug Fixes
+
+* **runs:** read a run forked by a merge as forked, not last settle ([9dbab58](https://github.com/troupe-run/troupe/commit/9dbab58c23792fd12e8e333b459ffdf0ed1f624b))
+* **store:** never build on an append that failed part-way ([c94ee80](https://github.com/troupe-run/troupe/commit/c94ee809a5023f5fb49ada0e8ee92a6491a82ab7)), closes [#588](https://github.com/troupe-run/troupe/issues/588)
+
 ## [0.5.0](https://github.com/troupe-run/troupe/compare/troupe-v0.4.0...troupe-v0.5.0) (2026-12-04)
 
 

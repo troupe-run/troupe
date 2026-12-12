@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/troupe-run/troupe/compare/troupe-vcs-git-v0.3.0...troupe-vcs-git-v0.4.0) (2026-12-12)
+
+
+### Features
+
+* **runs:** carry an agent's paused run on as the same run ([e30090e](https://github.com/troupe-run/troupe/commit/e30090eaa811a44e8c00925972f92fdee26af0df)), closes [#653](https://github.com/troupe-run/troupe/issues/653)
+* **sources:** resolve, check and conformance-test signal sources ([d820a2c](https://github.com/troupe-run/troupe/commit/d820a2c38b4dfdeb5e856c7025f3dd555f8c384e)), closes [#656](https://github.com/troupe-run/troupe/issues/656)
+
 ## [0.3.0](https://github.com/troupe-run/troupe/compare/troupe-vcs-git-v0.2.0...troupe-vcs-git-v0.3.0) (2026-12-04)
 
 
