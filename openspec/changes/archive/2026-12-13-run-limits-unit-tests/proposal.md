@@ -6,7 +6,7 @@
 limits' changed lines. The owner queued #755 as it was on 2026-12-12, with these tests following straight after. 107 of
 the survivors are in modules a unit test can drive directly; without tests that fail for them, a later change could
 alter a refusal's wording, drop where a limit came from, or lose a problem in config's checks with nothing to notice.
-This change answers those 107. The other 148, in modules only the integration tests reach (`host`, `scratch`,
+This change answers those 107, as #763 (a sub-issue of #760) asks. The other 148, in modules only the integration tests reach (`host`, `scratch`,
 `perform`, `plan`, `carry_on`, `reentry`, `recording`, `outcome`), follow in a second change, so each pull request
 gets a quick review.
 
