@@ -189,7 +189,12 @@ production, so a test of a config, environment or flag value runs the same path 
 A run paused before this change has a `Run.Started` without `limits`. Resume refuses it with `run.cannot-carry-on`
 (`missing: ["limits"]`), whose fix is to discard the performance and perform it again, rather than guess limits it
 never recorded (owner, 2026-12-11, under the pre-1.0 rule that an old run may be refused with a clear error and fix).
-A policy ceiling lowered while a run waits refuses its resume with `policy.limit-exceeded`, as at any start.
+A policy ceiling lowered while a run waits holds its recorded limits as at any start (D7), before anything is
+recorded: a recorded value a person set (`flag`, `step`, `actor`, `theatre` or `env`) beyond it refuses the resume
+with `policy.limit-exceeded`, whose fix is to raise the ceiling or discard the performance, since a config edit
+doesn't reach a recorded limit; a recorded default, caller's value or earlier ceiling beyond it takes the ceiling,
+with source `policy`. perform's `_ready` reads the recorded limits for the step it carries on, and
+`limit_layers.capped` holds them, the same check `resolve` makes.
 
 ### D9. Messages that say how to change a limit
 

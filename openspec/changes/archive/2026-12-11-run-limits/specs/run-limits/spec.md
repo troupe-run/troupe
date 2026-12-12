@@ -139,7 +139,7 @@ recorded with source `default`.
 
 ### Requirement: A paused run's later parts keep the limits its start recorded
 A run that pauses and is carried on SHALL run each later part under the limits its start recorded, its run timeout
-less the time its earlier parts ran, whatever config or the environment says when it's carried on.
+less the time its earlier parts ran, whatever config or the environment's settings say when it's carried on.
 
 #### Scenario: The environment changed while a run waits
 - **WHEN** a run started with `TROUPE_SETTING_RUN_TIMEOUT` at `2h` pauses, the environment's
@@ -150,6 +150,22 @@ less the time its earlier parts ran, whatever config or the environment says whe
 - **WHEN** a run whose start recorded no limits, because it started before runs recorded them, is resumed
 - **THEN** resume refuses with `run.cannot-carry-on`, its `missing` is `["limits"]`, and its fix is to discard the
   performance and perform it again
+
+### Requirement: Policy's ceilings hold a paused run's recorded limits
+Policy's ceilings as they are when a paused run is carried on SHALL hold each limit its start recorded as they hold a
+start's: a recorded value a person set beyond one SHALL refuse the resume with `policy.limit-exceeded` before
+anything is recorded, and a recorded value no layer set SHALL take the ceiling, with source `policy`.
+
+#### Scenario: A ceiling lowered while a run waits caps a default
+- **WHEN** a run started with the default run timeout pauses, and `TROUPE_POLICY_MAX_RUN_TIMEOUT` is below it when
+  the run is resumed
+- **THEN** the resumed part's timeout is the ceiling less the time the first part ran, with source `policy`
+
+#### Scenario: A ceiling lowered while a run waits refuses a value set
+- **WHEN** a run started with `TROUPE_SETTING_RUN_TIMEOUT` at `2h` pauses, and `TROUPE_POLICY_MAX_RUN_TIMEOUT` is
+  `1h` when the run is resumed
+- **THEN** resume refuses with `policy.limit-exceeded`, naming `TROUPE_SETTING_RUN_TIMEOUT` and the ceiling, whose
+  fix is to raise the ceiling or discard the performance, and nothing is recorded
 
 ### Requirement: A limit's error says how to change it
 When a run ends because of its run timeout, its transcript limit or its start timeout, the error SHALL name the
