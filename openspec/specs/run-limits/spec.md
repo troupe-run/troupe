@@ -205,3 +205,9 @@ before anything is recorded.
 #### Scenario: Rehearsing with a timeout
 - **WHEN** a person runs `troupe perform coder --timeout 0s --rehearse`
 - **THEN** the rehearsal fails with `performance.timeout-refused`
+
+#### Scenario: A flow whose first step is a tool
+- **WHEN** a person runs `troupe perform release --timeout 3h`, release's first step is a `wait` and its second is
+  the actor coder, and the performance is resumed once the wait is due
+- **THEN** the performance's start records the timeout, and coder's run records its run timeout as 10800 seconds
+  with source `flag`
