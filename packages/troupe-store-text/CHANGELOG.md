@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.4.0](https://github.com/troupe-run/troupe/compare/troupe-store-text-v0.3.0...troupe-store-text-v0.4.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **runs:** Run.Started requires limits for an actor's run, and Run.Ended's and Run.Paused's limits are each {value, source, set_by?, env?} rather than a bare number. Performance.Started may record timeout; perform's request may carry timeout. run.timeout, run.transcript-too-large and runner.start-timeout details require source; run.limit-invalid, performance.timeout-refused and policy.limit-exceeded are new. Runs recorded before this change aren't read.
+* **flows:** Performance.Started requires inputs. The perform request gains inputs, a rehearsal gains references beside its tool, and a tool's Run.Ended may be could-not-start with an error. New error
+
+### Features
+
+* **config:** decide config's change commands with a config decider ([548e7e9](https://github.com/troupe-run/troupe/commit/548e7e961364c6998683674cfa82a842e79aad4e))
+* **flows:** flow inputs, step ids and references in a tool's with ([d9aab31](https://github.com/troupe-run/troupe/commit/d9aab31dfbd59222c4a9a856f0f9a2d826968e15)), closes [#649](https://github.com/troupe-run/troupe/issues/649)
+* **runs:** let people set a run's limits, starting with its timeout ([688213d](https://github.com/troupe-run/troupe/commit/688213dca8688e27cc673abf72fa570481f60fc2)), closes [#753](https://github.com/troupe-run/troupe/issues/753)
+
+
+### Bug Fixes
+
+* **store:** never build on an append that failed part-way ([c94ee80](https://github.com/troupe-run/troupe/commit/c94ee809a5023f5fb49ada0e8ee92a6491a82ab7)), closes [#588](https://github.com/troupe-run/troupe/issues/588)
+* **store:** never hand a reader an order naming unread events ([5a08c03](https://github.com/troupe-run/troupe/commit/5a08c03efe953a0db76178e5c0d0b24dbbb53f03))
+
 ## [0.3.0](https://github.com/troupe-run/troupe/compare/troupe-store-text-v0.2.0...troupe-store-text-v0.3.0) (2026-12-04)
 
 
