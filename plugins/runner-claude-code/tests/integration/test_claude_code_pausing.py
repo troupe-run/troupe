@@ -346,7 +346,7 @@ def test_a_wait_for_with_no_pr_is_an_error_result_and_the_run_goes_on(
     )
     [answer] = [e for e in events if e["type"] == "tool_result"]
     assert answer["isError"] is True
-    assert "pr" in answer["outputSummary"]
+    assert answer["outputSummary"] == "wait-for needs pr."
     assert _result(events)["status"] == "ok"
     assert not kept.exists()
 
