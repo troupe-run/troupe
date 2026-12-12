@@ -55,11 +55,24 @@ performance recorded with a timeout, so they hold before and after #761's fix.
 
 ## 5. Checking it (design D8)
 
-- [ ] 5.1 With the slot, a local mutation run of perform, plan, carry_on, reentry, recording and outcome, one
-  module at a time, unit tests only. Verify: none of the listed survivors survives.
-- [ ] 5.2 With the slot, `uv run scripts/check.py` passes (the commit's hook runs it).
+- [x] 5.1 With the slot, a local mutation run of perform, plan, carry_on, reentry, recording and outcome, one
+  module at a time, unit tests only. Verify: none of the listed survivors survives. Result: none does, and no
+  survivor in the functions run is on a line run limits' feature commit (688213dc) changed:
+
+  | Module | Functions run | Killed | Survived (all on older lines) |
+  |---|---|---|---|
+  | `runs/perform` | `_ready`, `perform`, `prepare` | 262 (and 16 timed out) | 56 |
+  | `runs/plan` | `_from_config`, `plan_steps` | 201 | 180 |
+  | `runs/carry_on` | `remaining` | 63 | 7 |
+  | `runs/reentry` | `cannot_carry_on` | 87 | 10 |
+  | `runs/recording` | `_Recorder.__init__`, `_Recorder._start` | 92 | 28 |
+  | `runners/outcome` | `derive_outcome` | 124 | 22 |
+
+  No local run of host or scratch (owner's rule): their survivors were applied by hand, as 1.1 and 4.2 say.
+- [x] 5.2 With the slot, `uv run scripts/check.py` passes (the commit's hook runs it). Result: it passed on
+  6f07b8d6 (12699 passed, 21 skipped).
 
 ## Workflow follow-up
 
-- Archive on the branch before merging. The PR says "Closes #760" only if `run-limits-unit-tests` merged first;
-  otherwise "Part of #760".
+- Archive on the branch before merging. The PR says "Closes #762" (this half's sub-issue) and "Part of #760";
+  the coordinator closes #760 once both halves are in.
