@@ -35,7 +35,10 @@ limits reach its runner, its record and its messages, with only the slow integra
 ## Impact
 
 - `packages/troupe/tests/unit/`: new unit test files for the modules above (design D1 to D5).
-- `packages/troupe/src/troupe/core/runners/host.py` and any other line design D6 or D7 names: comments only.
+- `packages/troupe/tests/integration/test_run_host.py` and `tests/fake_runner.py`: two integration tests, and a
+  fake runner mode for one of them (design D6).
+- `packages/troupe/src/troupe/core/runners/host.py`: pragmas and their reasons, `_Run(...)`'s arguments one per
+  line, and two message literals split in two, their values unchanged.
 - No behaviour, protocol, schema, error-code or spec change. A survivor that turns out to be a real bug is raised
   with the owner before anything is fixed.
-- Part of #760; it closes #760 only if `run-limits-unit-tests` has merged first.
+- Closes #762, this half's sub-issue of #760.
