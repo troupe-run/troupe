@@ -114,3 +114,41 @@ def test_a_tool_step_cant_take_run_limits() -> None:
     assert found.path == ("flows", "review", "steps")
     assert "is a tool step with runs" in found.rule
     assert "only an actor step takes runs" in found.rule
+
+
+TAKES = (
+    "timeout, startTimeout, silenceAnnounce, cancelGrace, transcriptMax, stderrMax, "
+    "failFastOnAuthRetry"
+)
+
+
+def test_each_field_runs_doesnt_take_is_refused_with_the_fix_to_unset_it() -> None:
+    found = _found(_theatre(maxTimeout="2h", minTimeout="1m"))
+    assert [(problem.path, problem.fix) for problem in found] == [
+        (
+            ("theatre", "runs", "maxTimeout"),
+            f"Unset theatre.runs.maxTimeout, and set one of {TAKES}.",
+        ),
+        (
+            ("theatre", "runs", "minTimeout"),
+            f"Unset theatre.runs.minTimeout, and set one of {TAKES}.",
+        ),
+    ]
+
+
+def test_a_malformed_field_after_a_valid_one_is_still_refused() -> None:
+    [found] = _found(_actor(timeout="3h", stderrMax="lots"))
+    assert found.path == ("actors", "coder", "runs", "stderrMax")
+
+
+def test_fail_fast_given_as_the_text_true_is_refused_in_config_naming_true_or_false() -> None:
+    [found] = _found(_actor(failFastOnAuthRetry="true"))
+    assert found.rule == "it isn't true or false: it takes true or false"
+
+
+def test_the_theatres_runs_problems_are_named_beside_its_others() -> None:
+    found = _found({"theatre": {"$schema": "x", "runs": {"timeout": "soon"}}})
+    assert [problem.path for problem in found] == [
+        ("theatre", "$schema"),
+        ("theatre", "runs", "timeout"),
+    ]

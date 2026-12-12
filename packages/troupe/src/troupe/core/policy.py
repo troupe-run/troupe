@@ -229,7 +229,9 @@ def read_run_ceilings(env: Mapping[str, str]) -> dict[str, limit_settings.Value]
                 )
             if BOOLEANS[raw]:
                 found[setting.name] = True
-            continue
+            # break reads the same while fail-fast is the last of FIELDS, both ending the loop
+            # (#760); test_policy_names_its_ceilings_after_each_limit pins that order.
+            continue  # pragma: no mutate
         try:
             found[setting.name] = limit_settings.parse(setting, raw)
         except limit_settings.Malformed as malformed:

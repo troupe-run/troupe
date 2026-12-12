@@ -9,7 +9,15 @@ import pytest
 from client_schemas import CLIENT_SCHEMAS, is_valid
 from troupe.core import defaults
 from troupe.core.errors import TroupeError
-from troupe.core.settings import Marking, SettingFlag, env_name, marking, read_settings
+from troupe.core.runners.limit_settings import SIZE_FORM
+from troupe.core.settings import (
+    Marking,
+    SettingFlag,
+    env_name,
+    marking,
+    read_run_limits,
+    read_settings,
+)
 
 VARIABLE = "TROUPE_SETTING_MARK_MERGES_RESOLVED"
 POLICY = "TROUPE_POLICY_ALLOW_MARK_MERGES_RESOLVED"
@@ -115,3 +123,12 @@ def test_a_malformed_setting_is_refused_whatever_policy_says() -> None:
     with pytest.raises(TroupeError) as caught:
         marking({VARIABLE: "yes", POLICY: "true"})
     assert caught.value.code == "settings.invalid-value"
+
+
+def test_a_malformed_run_limit_variables_fix_says_unsetting_it_uses_the_next_layer() -> None:
+    with pytest.raises(TroupeError) as caught:
+        read_run_limits({"TROUPE_SETTING_RUN_STDERR_MAX": "lots"})
+    assert caught.value.fix == (
+        f"Set TROUPE_SETTING_RUN_STDERR_MAX to {SIZE_FORM}, or unset it to use the next layer's "
+        "value."
+    )

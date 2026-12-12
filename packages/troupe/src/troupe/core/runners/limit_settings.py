@@ -148,11 +148,14 @@ def _duration(field: Field, given: str) -> float:
     if given == question_limits.NEVER:
         raise Malformed("isn't a duration: a run always has a time limit", field.valid)
     try:
-        found = question_limits.seconds(given, never=False)
+        # never is refused above, and only the inner valid differs, which is replaced by the
+        # field's: never=True or None reads the same (#760).
+        found = question_limits.seconds(given, never=False)  # pragma: no mutate
     except question_limits.Malformed as malformed:
         raise Malformed(malformed.problem, field.valid) from malformed
     if found is None:  # never is refused above
-        raise TypeError("a duration resolved to no limit")
+        # Unreachable, since seconds(never=False) never returns None: no test can see its text.
+        raise TypeError("a duration resolved to no limit")  # pragma: no mutate
     if field.floor is not None and found < field.floor:
         raise Malformed(
             f"is below the floor of {shown_seconds(field.floor)}, which every runner's own stop "
@@ -174,7 +177,9 @@ def shown(field: Field, value: Value) -> str:
 def shown_seconds(seconds: float) -> str:
     """Whole seconds in the duration form, largest units first (``1h30m``); a fraction, which only
     a caller's own limit can have, as seconds (``0.5s``)."""
-    if seconds != int(seconds) or seconds <= 0:
+    # <= 1 reads the same: 1 shows as 1s either way (#760). The rest of the line is pinned by
+    # test_zero_or_a_fraction_of_a_second_shows_as_seconds.
+    if seconds != int(seconds) or seconds <= 0:  # pragma: no mutate
         return f"{seconds:g}s"
     left = int(seconds)
     parts: list[str] = []
@@ -188,6 +193,9 @@ def shown_seconds(seconds: float) -> str:
 def shown_bytes(size: int) -> str:
     """Bytes in the largest binary unit that divides them exactly: ``2GiB``, ``1536KiB``."""
     for unit in ("GiB", "MiB", "KiB"):
-        if size > 0 and size % UNITS[unit] == 0:
+        # > 1 reads the same: 1 byte divides by no binary unit, so it's 1B either way (#760). The
+        # rest of the line is pinned by test_zero_bytes_shows_as_bytes_not_a_larger_unit and
+        # test_a_size_shows_in_its_largest_whole_binary_unit.
+        if size > 0 and size % UNITS[unit] == 0:  # pragma: no mutate
             return f"{size // UNITS[unit]}{unit}"
     return f"{size}B"

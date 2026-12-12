@@ -12,6 +12,7 @@ from hypothesis import strategies as st
 from troupe.core import defaults
 from troupe.core.errors import TroupeError
 from troupe.core.policy import read_run_ceilings
+from troupe.core.runners import limit_settings
 from troupe.core.runners.limit_layers import (
     ConfigLayer,
     Flag,
@@ -461,3 +462,176 @@ def test_a_resume_beyond_a_lower_ceiling_says_how_to_carry_the_run_on() -> None:
         "Set TROUPE_POLICY_MAX_RUN_TIMEOUT to allow 2h again to carry the run on, or discard the "
         "performance and perform it again."
     )
+
+
+# What the resolved limits carry through, and each message whole (#760).
+
+
+def test_resolved_limits_that_dont_name_every_limit_say_which_they_must() -> None:
+    names = sorted(RunLimits().to_data())
+    with pytest.raises(ValueError, match=r"^resolved limits must name exactly (.+)$") as refused:
+        ResolvedLimits({})
+    assert str(refused.value) == f"resolved limits must name exactly {names}"
+
+
+def test_a_callers_own_limits_keep_the_actor_theyre_for() -> None:
+    assert ResolvedLimits.given(RunLimits(), "coder").actor == "coder"
+
+
+def test_resolved_limits_are_of_the_layers_actor() -> None:
+    assert resolve(layers(), {}).actor == "coder"
+
+
+def test_a_later_parts_timeout_keeps_the_environments_beaten_value_and_the_actor() -> None:
+    resolved = resolve(layers(actor={"timeout": "2h"}), {"timeout": 1800.0})
+    later = resolved.with_value("run_timeout", 3600.0)
+    assert later["run_timeout"] == ResolvedLimit(
+        3600.0, "actor", "actors.coder.runs.timeout", 1800.0
+    )
+    assert later.actor == "coder"
+
+
+def test_a_malformed_layers_message_names_where_whats_wrong_and_whats_valid() -> None:
+    with pytest.raises(LayerMalformed) as refused:
+        resolve(layers(actor={"stderrMax": "lots"}), {})
+    assert str(refused.value) == (
+        f"actors.coder.runs.stderrMax isn't a size: valid is {limit_settings.SIZE_FORM}"
+    )
+
+
+def test_a_value_beyond_its_ceilings_message_names_where_and_the_policy_variable() -> None:
+    with pytest.raises(PolicyExceeded) as beyond:
+        resolve(layers(actor={"timeout": "3h"}), {}, None, None, {"timeout": 3600.0})
+    assert str(beyond.value) == "actors.coder.runs.timeout is beyond TROUPE_POLICY_MAX_RUN_TIMEOUT"
+
+
+def no_actor(*config: ConfigLayer) -> Layers:
+    return Layers(config, None)
+
+
+HOW_TO_CHANGE = [
+    ("flag", resolve(layers(), {}, Flag(60.0)), "Run it again with a longer --timeout."),
+    (
+        "policy",
+        resolve(layers(), {}, None, None, {"timeout": 60.0}),
+        "Policy caps it (TROUPE_POLICY_MAX_RUN_TIMEOUT): only a change to that policy raises it.",
+    ),
+    (
+        "actor",
+        resolve(layers(actor={"timeout": "2h"}), {}),
+        "Raise actors.coder.runs.timeout, or run it again with --timeout <longer>.",
+    ),
+    (
+        "theatre, of no actor",
+        resolve(no_actor(ConfigLayer("theatre", {"timeout": "2h"}, ("theatre", "runs"))), {}),
+        "Raise theatre.runs.timeout, or run it again with --timeout <longer>.",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("resolved", "fix"), [h[1:] for h in HOW_TO_CHANGE], ids=[h[0] for h in HOW_TO_CHANGE]
+)
+def test_the_run_timeouts_whole_fix_for_each_source(resolved: ResolvedLimits, fix: str) -> None:
+    assert how_to_change(resolved, "run_timeout") == fix
+
+
+def test_a_limit_other_than_the_run_timeouts_fix_offers_no_flag() -> None:
+    resolved = resolve(layers(actor={"transcriptMax": "2GiB"}), {})
+    assert how_to_change(resolved, "transcript_max_bytes") == (
+        "Raise actors.coder.runs.transcriptMax."
+    )
+
+
+def test_a_limits_source_details_name_what_set_it() -> None:
+    resolved = resolve(layers(actor={"timeout": "2h"}), {})
+    assert source_details(resolved, "run_timeout") == {
+        "source": "actor",
+        "setBy": "actors.coder.runs.timeout",
+    }
+
+
+# perform's resolution and its refusals, whole (#760).
+
+
+def test_the_environment_gives_both_its_settings_and_its_policys_ceilings() -> None:
+    env = {"TROUPE_SETTING_RUN_TIMEOUT": "2h", "TROUPE_POLICY_MAX_RUN_TIMEOUT": "3h"}
+    assert run_limits.read_env(env) == run_limits.FromEnv({"timeout": 7200.0}, {"timeout": 10800})
+
+
+def test_an_actor_steps_limits_stand_on_a_callers_own() -> None:
+    resolved = run_limits.resolved_for(
+        layers(), run_limits.FromEnv(), None, RunLimits(run_timeout=5.0)
+    )
+    assert resolved["run_timeout"] == ResolvedLimit(5.0, "caller")
+
+
+def test_a_malformed_layers_refusal_names_the_actor_where_and_whats_valid() -> None:
+    with pytest.raises(TroupeError) as caught:
+        run_limits.resolved_for(layers(actor={"stderrMax": "lots"}), run_limits.FromEnv(), None)
+    error = caught.value
+    assert error.problem == "actors.coder.runs.stderrMax isn't a size, so coder can't run."
+    assert error.fix == (
+        f"Set actors.coder.runs.stderrMax to {limit_settings.SIZE_FORM}, or unset it for the next "
+        "layer's."
+    )
+    assert error.details["actor"] == "coder"
+
+
+def test_a_malformed_layer_of_no_actor_is_refused_for_the_actor() -> None:
+    theatre = ConfigLayer("theatre", {"stderrMax": "lots"}, ("theatre", "runs"))
+    with pytest.raises(TroupeError) as caught:
+        run_limits.resolved_for(no_actor(theatre), run_limits.FromEnv(), None)
+    assert caught.value.problem == "theatre.runs.stderrMax isn't a size, so the actor can't run."
+    assert caught.value.details["actor"] == "the actor"
+
+
+def test_a_value_beyond_its_ceiling_at_the_start_says_the_actor_cant_run() -> None:
+    from_env = run_limits.FromEnv(ceilings={"timeout": 3600.0})
+    with pytest.raises(TroupeError) as caught:
+        run_limits.resolved_for(layers(actor={"timeout": "2h"}), from_env, None)
+    assert caught.value.problem == (
+        "actors.coder.runs.timeout is 2h, beyond the 1h TROUPE_POLICY_MAX_RUN_TIMEOUT allows, so "
+        "coder can't run."
+    )
+    assert caught.value.fix == (
+        "Set actors.coder.runs.timeout to 1h or less: only a change to "
+        "TROUPE_POLICY_MAX_RUN_TIMEOUT raises it."
+    )
+
+
+def test_a_value_beyond_its_ceiling_of_no_actor_is_refused_for_the_actor() -> None:
+    theatre = ConfigLayer("theatre", {"timeout": "2h"}, ("theatre", "runs"))
+    from_env = run_limits.FromEnv(ceilings={"timeout": 3600.0})
+    with pytest.raises(TroupeError) as caught:
+        run_limits.resolved_for(no_actor(theatre), from_env, None)
+    assert caught.value.details["actor"] == "the actor"
+    assert caught.value.problem.endswith(", so the actor can't run.")
+
+
+def test_policy_requiring_fail_fast_says_whats_required_and_its_ceiling_is_true() -> None:
+    from_env = run_limits.FromEnv({}, {"failFastOnAuthRetry": True})
+    with pytest.raises(TroupeError) as caught:
+        run_limits.resolved_for(layers(actor={"failFastOnAuthRetry": False}), from_env, None)
+    error = caught.value
+    assert error.problem == (
+        "actors.coder.runs.failFastOnAuthRetry is false, but "
+        "TROUPE_POLICY_REQUIRE_FAIL_FAST_ON_AUTH_RETRY requires it, so coder can't run."
+    )
+    assert error.fix == (
+        "Unset actors.coder.runs.failFastOnAuthRetry, or set it to true: policy decides this one."
+    )
+    assert error.details["ceiling"] == "true"
+
+
+def test_a_carried_on_run_of_no_actor_is_refused_for_the_actor() -> None:
+    recorded = ResolvedLimits(
+        {
+            **ResolvedLimits.given(RunLimits()).by_limit,
+            "run_timeout": ResolvedLimit(7200.0, "theatre", "theatre.runs.timeout"),
+        }
+    )
+    with pytest.raises(TroupeError) as caught:
+        run_limits.carried(recorded, run_limits.FromEnv(ceilings={"timeout": 3600.0}))
+    assert caught.value.details["actor"] == "the actor"
+    assert "so the actor can't carry on" in caught.value.problem
