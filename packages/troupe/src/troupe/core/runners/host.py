@@ -690,8 +690,22 @@ async def _run_actor(
     scratch_root: Path | None = None,
 ) -> RunOutcome:
     limits = as_resolved(given)
+    # Not mutated: only a runner process reaches _Run's callbacks. A mutant of each fails, in
+    # integration/test_run_host.py: store, test_an_oversized_event_is_kept_whole_out_of_line_and_
+    # the_run_carries_on; on_event, test_the_caller_receives_each_event_as_it_arrives; on_announce,
+    # test_a_quiet_runner_is_announced_as_silent; on_message, test_every_message_the_host_sends_in_
+    # a_full_run_validates; cancel, test_a_run_cancelled_by_its_caller_is_cancelled. effect is
+    # equivalent: _Run never reads it (run-limits-runtime-tests design D6, D7).
     run = _Run(
-        command, request, store, effect, limits.limits, on_event, on_announce, on_message, cancel
+        command,
+        request,
+        store,  # pragma: no mutate
+        effect,  # pragma: no mutate
+        limits.limits,
+        on_event,  # pragma: no mutate
+        on_announce,  # pragma: no mutate
+        on_message,  # pragma: no mutate
+        cancel,  # pragma: no mutate
     )
     if request.pausing or request.resume is not None:
         run.state = await asyncio.to_thread(make_state, scratch_root)
@@ -721,7 +735,9 @@ async def _supervised(
             command.argv,
             cwd=command.cwd,
             env=processes.build_environment(defaults.RUNNER_ENVIRONMENT, explicit=command.env),
-            line_limit=held.max_message_bytes,
+            # Not mutated: only a runner process reaches it. test_run_host.py's
+            # test_a_message_over_the_maximum_size_is_a_violation_naming_the_limit fails for it.
+            line_limit=held.max_message_bytes,  # pragma: no mutate
             search_path=command.search_path,
         )
     except (CommandNotFoundError, OSError) as error:
@@ -738,21 +754,30 @@ async def _supervised(
             ),
         )
     run.transcript = store.open_writer()
-    run.stderr = _StderrSink(store.open_writer(), held.stderr_max_bytes)
+    # Not mutated: only a runner process reaches it. test_run_host.py's
+    # test_standard_error_is_stored_and_kept_to_its_first_and_last_halves fails for it.
+    run.stderr = _StderrSink(store.open_writer(), held.stderr_max_bytes)  # pragma: no mutate
     stderr_task = asyncio.get_running_loop().create_task(run.drain_stderr())
     start_error: TroupeError | None = None
     try:
-        start_error = await asyncio.wait_for(_start(run), held.start_timeout)
+        # Not mutated: only a runner process reaches it. test_run_host.py's
+        # test_a_runner_that_never_answers_the_handshake_could_not_start fails for it.
+        start_error = await asyncio.wait_for(_start(run), held.start_timeout)  # pragma: no mutate
         if start_error is None:
             await _supervise(run)
     except TimeoutError:
+        # Not mutated: only a runner process reaches it. test_run_host.py's
+        # test_a_start_timeout_says_how_long_it_waited_and_to_check_the_runner_reads_its_input and
+        # test_a_start_timeout_an_actor_set_names_the_actors_field_in_its_fix fail for each line.
         start_error = _start_error(
             "runner.start-timeout",
-            f"The runner didn't answer the handshake within {held.start_timeout:g}s.",
-            "Check the runner starts and reads its standard input. If it's just slow to start: "
-            + how_to_change(limits, "start_timeout"),
-            limitSeconds=held.start_timeout,
-            **source_details(limits, "start_timeout"),
+            "The runner didn't answer the handshake "  # pragma: no mutate
+            f"within {held.start_timeout:g}s.",  # pragma: no mutate
+            "Check the runner starts and reads its standard input. "  # pragma: no mutate
+            "If it's just slow to start: "  # pragma: no mutate
+            + how_to_change(limits, "start_timeout"),  # pragma: no mutate
+            limitSeconds=held.start_timeout,  # pragma: no mutate
+            **source_details(limits, "start_timeout"),  # pragma: no mutate
         )
     except _Violation as violation:
         run.violation = violation.error
@@ -760,8 +785,11 @@ async def _supervised(
         exit_code = await _finish_process(
             run, stop_now=start_error is not None or run.violation is not None
         )
+        # Not mutated: only a runner process reaches it. test_run_host.py's
+        # test_standard_error_held_open_after_the_runner_exits_is_read_for_its_cancel_grace_only
+        # fails for it.
         with contextlib.suppress(Exception):
-            await asyncio.wait_for(stderr_task, held.cancel_grace)
+            await asyncio.wait_for(stderr_task, held.cancel_grace)  # pragma: no mutate
         stderr_task.cancel()
         transcript_ref = run.transcript.finish()
         stderr_ref = run.stderr.finish()

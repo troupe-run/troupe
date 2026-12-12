@@ -13,6 +13,8 @@ transcript-kinds. ``refuse-with-credential`` refuses every run/start with a prob
 ``TROUPE_RUNTIME_CREDENTIAL``, as a runner that echoes its key in a refusal would.
 ``careless-resume`` accepts resume and pauses on wait when offered it, but carries a run on without
 reading its conversation, whoever wrote it, and without the call's tool_result.
+``stderr-held-open`` starts a process that holds its standard error open after it exits: see its
+branch.
 """
 
 import json
@@ -231,6 +233,23 @@ def main(mode: str) -> None:
                 status = message["params"].get("direction") or "ok"
                 reason = {"reason": "other"} if status == "error" else {}
                 event(2, type="result", status=status, message="done", **reason)
+            elif mode == "stderr-held-open":
+                # A process it starts keeps its standard error open after it exits, writes "late"
+                # to it after FAKE_LATE_AFTER seconds, and lives FAKE_HELD_FOR seconds.
+                late, held = os.environ["FAKE_LATE_AFTER"], os.environ["FAKE_HELD_FOR"]
+                child = subprocess.Popen(
+                    [
+                        sys.executable,
+                        "-c",
+                        f"import sys, time; time.sleep({late}); sys.stderr.write('late\\n'); "
+                        f"sys.stderr.flush(); time.sleep({held})",
+                    ],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=sys.stderr,
+                )
+                event(1, type="log", level="info", message=str(child.pid))
+                event(2, **OK_RESULT)
             elif mode == "error-without-reason":
                 # breaks the contract: an error result says why (failure-reason)
                 event(1, type="result", status="error", message="API Error: 401")

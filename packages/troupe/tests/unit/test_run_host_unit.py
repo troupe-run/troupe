@@ -18,9 +18,12 @@ from hypothesis import strategies as st
 from masking_checks import forms_outside_the_marker, writings
 from protocol_schemas import validator_for
 from run_host_shared import STORED_RECORD, _audit, _code, _run
+from troupe.core.errors import TroupeError
 from troupe.core.masking import MARKER, Masker
 from troupe.core.runners import host as host_module
-from troupe.core.runners.host import framed_record
+from troupe.core.runners.host import framed_record, not_started
+from troupe.core.runners.limit_layers import ResolvedLimits
+from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import Ending, Outcome
 from troupe_plugin_sdk import runner as p
 
@@ -39,6 +42,21 @@ def test_a_runner_that_couldnt_be_started_has_no_audit(tmp_path: Path) -> None:
     assert (ran.outcome.outcome, _code(ran)) == (Outcome.COULD_NOT_START, "runner.start-failed")
     assert ran.outcome.audit is None
     assert "audit" not in ran.outcome.to_data()
+
+
+def test_a_runner_that_could_not_start_reports_the_limits_it_was_given(tmp_path: Path) -> None:
+    given = ResolvedLimits.given(RunLimits(start_timeout=7.0, run_timeout=42.0), "tester")
+    ran = _run(tmp_path, argv=["troupe-no-such-runner"], limits=given)
+    assert ran.outcome.outcome is Outcome.COULD_NOT_START
+    assert ran.outcome.limits is given
+
+
+def test_not_started_reports_the_limits_it_was_given() -> None:
+    given = ResolvedLimits.given(RunLimits(run_timeout=42.0), "tester")
+    error = TroupeError("runner.start-failed", problem="p", fix="f")
+    outcome = not_started("7a1c0d2e-0000-4000-8000-00000000000b", given, error)
+    assert outcome.outcome is Outcome.COULD_NOT_START
+    assert outcome.limits is given
 
 
 @settings(max_examples=200, deadline=None)

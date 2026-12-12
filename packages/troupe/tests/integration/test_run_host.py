@@ -5,7 +5,9 @@ Its tests that stay in their own process are in unit/test_run_host_unit.py."""
 import base64
 import dataclasses
 import json
+import os
 import shutil
+import signal
 import sys
 import time
 import uuid
@@ -27,7 +29,7 @@ from troupe.core.runners.effects import (
     DeclaredEffects,
     ExpectedFiles,
 )
-from troupe.core.runners.limit_layers import config_layers, resolve
+from troupe.core.runners.limit_layers import config_layers, how_to_change, resolve
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import Ending, Outcome, TranscriptFormat
 from troupe.platform import processes
@@ -409,6 +411,26 @@ def test_a_start_timeout_an_actor_set_names_the_actors_field_in_its_fix(tmp_path
     assert "actors.tester.runs.startTimeout" in ran.outcome.error.fix
 
 
+def test_a_start_timeout_says_how_long_it_waited_and_to_check_the_runner_reads_its_input(
+    tmp_path: Path,
+) -> None:
+    limits = resolve(
+        config_layers(actor="tester", actor_node={}, theatre_node=None),
+        {},
+        None,
+        RunLimits(start_timeout=1.0, cancel_grace=2.0),
+    )
+    ran = _run(tmp_path, argv=_fake("silent"), limits=limits)
+    error = ran.outcome.error
+    assert error is not None
+    assert error.problem == "The runner didn't answer the handshake within 1s."
+    assert error.fix == (
+        "Check the runner starts and reads its standard input. If it's just slow to start: "
+        + how_to_change(limits, "start_timeout")
+    )
+    assert error.details["limitSeconds"] == 1.0
+
+
 def test_a_compatible_runner_is_offered_version_1_and_answers_it(tmp_path: Path) -> None:
     ran = _run(tmp_path, {"steps": [{"event": INIT}, {"event": OK}]})
     assert ran.sent[0]["params"]["protocolVersions"] == [0]
@@ -700,6 +722,30 @@ def test_standard_error_is_stored_and_kept_to_its_first_and_last_halves(tmp_path
     assert kept.startswith(b"A" * 100)
     assert kept.endswith(b"B" * 100)
     assert b"[troupe: 1000 bytes of standard error left out]" in kept
+
+
+def test_standard_error_held_open_after_the_runner_exits_is_read_for_its_cancel_grace_only(
+    tmp_path: Path,
+) -> None:
+    """A process the runner started keeps its standard error open after the runner exits: what
+    it writes within the cancel grace is kept, and the run ends at the grace, not when the
+    process closes it (host's stderr drain, run-limits-runtime-tests design D6)."""
+    started = time.monotonic()
+    ran = _run(
+        tmp_path,
+        argv=_fake("stderr-held-open"),
+        env={"FAKE_LATE_AFTER": "0.3", "FAKE_HELD_FOR": "30"},
+        limits=RunLimits(cancel_grace=3.0),
+    )
+    took = time.monotonic() - started
+    holder = int(next(e for e in ran.events if isinstance(e, p.LogEvent)).message)
+    try:
+        assert ran.outcome.outcome is Outcome.SUCCEEDED
+        assert b"late" in ran.stderr(), f"stderr kept: {ran.stderr()!r}; the run took {took:.1f}s"
+        assert took < 20, f"the run waited {took:.1f}s for standard error to close"
+    finally:
+        if processes.is_running(holder):
+            os.kill(holder, signal.SIGTERM)
 
 
 def test_the_run_host_stores_its_transcript_in_any_store(tmp_path: Path) -> None:
