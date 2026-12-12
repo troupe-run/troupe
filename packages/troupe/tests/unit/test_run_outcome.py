@@ -16,7 +16,7 @@ from troupe.core.runners.effects import (
     NoEffectExpected,
     audit_failed,
 )
-from troupe.core.runners.limit_layers import as_resolved
+from troupe.core.runners.limit_layers import as_resolved, how_to_change
 from troupe.core.runners.outcome import (
     FAILURES,
     NOT_RETRIED_FIXES,
@@ -111,6 +111,14 @@ def test_a_run_stopped_at_its_transcript_limit_is_failed_naming_the_limit() -> N
     assert error is not None
     assert error.code == "run.transcript-too-large"
     assert str(LIMITS.limits.transcript_max_bytes) in error.problem
+
+
+def test_a_run_stopped_at_its_transcript_limit_says_how_to_raise_it_if_expected() -> None:
+    _, error = derive_outcome(_facts(stop=StopReason.TRANSCRIPT_LIMIT))
+    assert error is not None
+    assert error.fix == "If that much output is expected: " + how_to_change(
+        LIMITS, "transcript_max_bytes"
+    )
 
 
 def test_an_error_result_with_exit_code_0_is_failed() -> None:
@@ -243,6 +251,12 @@ def test_no_result_after_the_run_timeout_is_timed_out_naming_the_limit() -> None
     assert error is not None
     assert error.code == "run.timeout"
     assert f"{LIMITS.limits.run_timeout:g}s" in error.problem
+
+
+def test_a_timed_out_run_says_how_to_give_it_longer() -> None:
+    _, error = derive_outcome(_facts(stop=StopReason.RUN_TIMEOUT, exit_code=-9))
+    assert error is not None
+    assert error.fix == "If it needs longer: " + how_to_change(LIMITS, "run_timeout")
 
 
 def test_a_cancelled_runner_that_sends_no_result_is_cancelled() -> None:

@@ -130,6 +130,20 @@ def test_resume_of_a_run_that_started_before_runs_recorded_their_limits_is_refus
     assert theatre.topics(paused.run) == PAUSED
 
 
+def test_a_run_with_no_recorded_limits_is_refused_saying_why_and_to_discard_it_by_short_id(
+    theatre: Theatre, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paused = _paused(theatre, monkeypatch, limits=False)
+    refused = theatre.refused(resuming.resume, m.ResumeRequest(run=paused.performance))
+    assert refused.problem == (
+        f"Run {paused.run} started before troupe recorded a run's limits, so it can't be "
+        "carried on under the limits it started with."
+    )
+    assert refused.fix == (
+        f"Discard the performance, then perform it again: troupe discard {paused.performance[:8]}"
+    )
+
+
 # Requirement: Resume carries an agent's run on as the same run
 
 
