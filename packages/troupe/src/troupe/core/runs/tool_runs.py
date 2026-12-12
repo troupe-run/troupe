@@ -151,6 +151,7 @@ def _start_tool_run(
             direction=start.direction_ref,
             config=config,
             inputs=start.inputs_data(),
+            timeout=start.timeout,
         )
         started = list(performance.collect_events())
     run = Run(
