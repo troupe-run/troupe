@@ -47,12 +47,16 @@ A mutant no input can tell apart gets `# pragma: no mutate` on its line, with a 
 - `policy.read_run_ceilings`, `continue` to `break` after fail-fast: fail-fast is the last of `FIELDS`, so both end the
   loop.
 
-The last depends on `FIELDS`' order; the reason says so, so a reorder that makes it observable is visible there.
+The last depends on `FIELDS`' order; the reason says so, and names the test that pins the order.
+
+A pragma covers its whole line, so it also hides the line's other mutants. Where those are caught (`shown_seconds`'
+and `shown_bytes`' conditions), the comment names the tests that pin them, so the line stays tested though the
+mutation run no longer checks it.
 
 ### D3. What's carried through is asserted on the result
 
-`ResolvedLimits.given`'s and `with_value`'s actor, `with_value`'s and `_capped`'s environment value, `resolve`'s actor
-and `resolved_for`'s caller limits are checked on what each returns: the field equals the one given. `how_to_change` gets
+`ResolvedLimits.given`'s and `with_value`'s actor, `with_value`'s environment value, `resolve`'s actor and
+`resolved_for`'s caller limits are checked on what each returns: the field equals the one given. `how_to_change` gets
 a case for each source it branches on (flag, policy, step, actor, theatre with and without an actor, env, default) and
 for a limit that isn't the run timeout, so the `--timeout` clause is absent. `source_details` is checked with and
 without a `set_by`.
@@ -63,6 +67,21 @@ without a `set_by`.
 problem (the `continue` to `break` survivors). A boolean given as text (`"true"`) is refused in config, with its
 problem and what's valid, though the environment takes it (the boolean branch's survivors). The theatre with a key
 troupe writes and a malformed `runs` field reports both (`found += said`).
+
+### D5. What nothing reads is dropped, not exempted
+
+Two survivors pass a value that is never read, and a local run found a function nothing calls:
+
+- `resolve` built its bottom layer with `ResolvedLimits.given(..., layers.actor)`, but only reads that layer's limits;
+  the result takes `layers.actor` itself. The argument goes.
+- `_capped` gave the ceiling `resolved.env`, but it only reaches that line for a default, the caller's or an earlier
+  ceiling, and only a layer a person set (flag, step, actor, theatre) records the environment's value
+  (`layers.nearest`); those are refused above. The value is always None, so the argument goes.
+- `unknown_fields` is called nowhere (`run_limit_checks` names unknown fields itself), so its two mutants have no
+  test at all. It goes.
+
+None of these changes what any function returns. Alternative: a pragma on each. Rejected: each line's other mutants
+are caught, and a pragma would hide them; and code nothing calls has no reason to stay.
 
 ## Risks / Trade-offs
 

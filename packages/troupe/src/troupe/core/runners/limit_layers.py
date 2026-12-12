@@ -16,7 +16,7 @@ from typing import Any, Literal
 from troupe.core.config_paths import shown as shown_path
 from troupe.core.layers import Layer, nearest
 from troupe.core.runners import limit_settings
-from troupe.core.runners.limit_settings import BY_LIMIT, BY_NAME, FIELDS, Malformed, Value
+from troupe.core.runners.limit_settings import BY_LIMIT, FIELDS, Malformed, Value
 from troupe.core.runners.limits import RunLimits
 
 Source = Literal["flag", "step", "actor", "theatre", "env", "policy", "default", "caller"]
@@ -205,7 +205,7 @@ def resolve(
     (design D7): a value a person set beyond one is ``PolicyExceeded``, and a default (or the
     caller's) beyond one takes it, with source ``policy``. ``LayerMalformed`` for a config value
     that's present but malformed: a hand edit the sweep hasn't refused, or a merge."""
-    bottom = ResolvedLimits.given(base or RunLimits(), layers.actor)
+    bottom = ResolvedLimits.given(base or RunLimits())
     resolved: dict[str, ResolvedLimit] = {}
     for limit in fields(RunLimits):
         setting = BY_LIMIT.get(limit.name)
@@ -255,7 +255,7 @@ def _capped(
         return resolved
     if resolved.source in _SET:
         raise PolicyExceeded(resolved.set_by or setting.name, setting, resolved.value, ceiling)
-    return ResolvedLimit(ceiling, "policy", setting.policy_variable, resolved.env)
+    return ResolvedLimit(ceiling, "policy", setting.policy_variable)
 
 
 def _nearer(
@@ -275,11 +275,6 @@ def _nearer(
         except Malformed as malformed:
             raise LayerMalformed(where, malformed, source=layer.source) from malformed
         yield Layer(value, layer.source, where)
-
-
-def unknown_fields(runs: Mapping[str, object]) -> list[str]:
-    """The fields in a ``runs`` group that it doesn't take, sorted."""
-    return sorted(name for name in runs if name not in BY_NAME)
 
 
 def known_fields() -> list[str]:

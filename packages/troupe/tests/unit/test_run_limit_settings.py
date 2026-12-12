@@ -124,3 +124,89 @@ def test_a_duration_shown_parses_back_to_its_seconds(seconds: int) -> None:
 @given(st.integers(min_value=1, max_value=2**40))
 def test_a_size_shown_parses_back_to_its_bytes(size: int) -> None:
     assert parse(TRANSCRIPT, limit_settings.shown_bytes(size)) == size
+
+
+# Each refusal whole: what's wrong and what's valid, as a person reads them.
+
+
+@pytest.mark.parametrize(
+    ("field", "problem", "valid"),
+    [
+        (TIMEOUT, "isn't a duration", limit_settings.DURATION_FORM),
+        (TRANSCRIPT, "isn't a size", limit_settings.SIZE_FORM),
+    ],
+)
+def test_a_value_that_isnt_text_is_refused_naming_its_form(
+    field: limit_settings.Field, problem: str, valid: str
+) -> None:
+    with pytest.raises(Malformed) as refused:
+        parse(field, 3600)
+    assert (refused.value.problem, refused.value.valid) == (problem, valid)
+
+
+def test_a_boolean_that_isnt_true_or_false_names_true_or_false_as_valid() -> None:
+    with pytest.raises(Malformed) as refused:
+        parse(FAIL_FAST, "yes")
+    assert (refused.value.problem, refused.value.valid) == ("isn't true or false", "true or false")
+
+
+@pytest.mark.parametrize(
+    ("given", "problem"), [("lots", "isn't a size"), ("0MiB", "isn't larger than zero")]
+)
+def test_a_size_refusal_says_whats_wrong_and_names_the_size_form(given: str, problem: str) -> None:
+    with pytest.raises(Malformed) as refused:
+        parse(TRANSCRIPT, given)
+    assert (refused.value.problem, refused.value.valid) == (problem, limit_settings.SIZE_FORM)
+
+
+@pytest.mark.parametrize(
+    ("decimal", "binary"),
+    [("kB", "KiB"), ("KB", "KiB"), ("MB", "MiB"), ("GB", "GiB"), ("TB", "GiB")],
+)
+def test_each_decimal_unit_is_refused_naming_its_binary_unit(decimal: str, binary: str) -> None:
+    with pytest.raises(Malformed) as refused:
+        parse(TRANSCRIPT, f"2{decimal}")
+    assert refused.value.problem == (
+        f"uses the decimal unit {decimal}, which run limits don't take: use the binary unit "
+        f"{binary}"
+    )
+
+
+def test_never_as_a_run_limit_is_refused_saying_a_run_always_has_a_time_limit() -> None:
+    with pytest.raises(Malformed) as refused:
+        parse(TIMEOUT, "never")
+    assert refused.value.problem == "isn't a duration: a run always has a time limit"
+
+
+def test_a_cancel_grace_below_the_floor_says_why_the_floor_is_there() -> None:
+    with pytest.raises(Malformed) as refused:
+        parse(GRACE, "5s")
+    assert refused.value.problem == (
+        "is below the floor of 10s, which every runner's own stop of its engine assumes"
+    )
+
+
+# A value as a message shows it, in the form its field takes.
+
+
+def test_a_boolean_shows_as_true_or_false() -> None:
+    assert limit_settings.shown(FAIL_FAST, True) == "true"
+    assert limit_settings.shown(FAIL_FAST, False) == "false"
+
+
+def test_a_size_shows_in_its_largest_whole_binary_unit() -> None:
+    assert limit_settings.shown(TRANSCRIPT, 2 * 1024**3) == "2GiB"
+    assert limit_settings.shown_bytes(1536 * 1024) == "1536KiB"
+
+
+def test_a_duration_shows_in_whole_units_largest_first() -> None:
+    assert limit_settings.shown(TIMEOUT, 5400.0) == "1h30m"
+
+
+def test_zero_or_a_fraction_of_a_second_shows_as_seconds() -> None:
+    assert limit_settings.shown_seconds(0) == "0s"
+    assert limit_settings.shown_seconds(0.5) == "0.5s"
+
+
+def test_zero_bytes_shows_as_bytes_not_a_larger_unit() -> None:
+    assert limit_settings.shown_bytes(0) == "0B"

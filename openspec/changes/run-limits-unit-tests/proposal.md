@@ -16,7 +16,7 @@ gets a quick review.
   what's valid, every decimal unit's binary unit, and `shown`, `shown_seconds` and `shown_bytes` at their edges (zero,
   a fraction, a whole binary unit, a boolean).
 - **Unit tests for `runners/limit_layers.py`** (24, design D1, D3): what `ResolvedLimits.given`, `with_value`,
-  `resolve` and `_capped` carry through (the actor, the environment's value), each exception's message,
+  `resolve` carry through (the actor, the environment's value), each exception's message,
   `how_to_change` for every source, and `source_details`' `setBy`.
 - **Unit tests for `runs/run_limits.py`** (15, design D1, D3): `read_env` reading both settings and policy,
   `resolved_for` passing a caller's limits on, "the actor" when a run is of no actor, and `policy.limit-exceeded`'s
@@ -26,6 +26,8 @@ gets a quick review.
   in config; the theatre keeps its other problems beside its `runs` group's; and the two refusals' whole wording.
 - **`# pragma: no mutate` on equivalent mutants** (design D2), each with its reason: no input can tell the mutant from
   the code.
+- **What nothing reads is dropped** (design D5): the actor `resolve` gave its bottom layer, the environment's value
+  `_capped` gave a ceiling (always None there), and `unknown_fields`, which nothing calls.
 
 ## Capabilities
 
@@ -39,7 +41,8 @@ gets a quick review.
 
 ## Impact
 
-- `packages/troupe/tests/unit/`: tests added to `test_run_limit_settings.py`, `test_run_limit_layers.py`,
-  `test_run_limits.py`, `test_config_run_limits.py`, `test_config_kinds.py`, `test_policy.py` and `test_settings.py`.
+- `packages/troupe/tests/unit/`: tests added to `test_run_limit_settings.py`, `test_run_limit_layers.py` (which
+  holds `run_limits`' tests too), `test_config_run_limits.py`, `test_policy.py` and `test_settings.py`.
 - `packages/troupe/src/troupe/core/runners/limit_settings.py` and `policy.py`: pragma comments only.
+  `runners/limit_layers.py`: two arguments that were never read, and a function nothing calls.
 - No protocol, schema, error-code or spec change.

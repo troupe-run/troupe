@@ -11,6 +11,7 @@ from troupe.core.policy import (
     PolicyFlag,
     env_name,
     read_policy,
+    read_run_ceilings,
 )
 
 VARIABLE = "TROUPE_POLICY_ALLOW_UNENFORCED_LOCAL_STAGE"
@@ -100,3 +101,15 @@ def test_any_other_compaction_value_is_refused_naming_the_variable_the_value_and
     }
     for value in ("actors", "all", "none"):
         assert value in error.problem
+
+
+def test_a_fail_fast_requirement_that_isnt_true_or_false_is_refused_whole() -> None:
+    variable = "TROUPE_POLICY_REQUIRE_FAIL_FAST_ON_AUTH_RETRY"
+    with pytest.raises(TroupeError) as caught:
+        read_run_ceilings({variable: "yes"})
+    assert caught.value.problem == (
+        f"The policy variable {variable} is set to 'yes', which isn't true or false."
+    )
+    assert caught.value.fix == (
+        f"Set {variable} to exactly true or false, or unset it so no run is made to fail fast."
+    )
