@@ -1,0 +1,26 @@
+# Proposal
+
+## Why
+
+A probe, never to merge (owner decision, 2026-12-13): fix-queue-flakes needs troupe#777 and #779 reproduced on Windows,
+where only a ready pull request runs CI's legs. This pull request repeats both tests' old bodies with diagnostics
+(before) and the fixed tests (after), measures how soon Windows reuses an ended process's id, and samples the boot
+time behind the namespace token. It is closed unmerged once the Windows legs are read.
+
+## What Changes
+
+- `packages/troupe/tests/integration/test_probe_queue_flakes.py`, Windows only.
+
+## Capabilities
+
+### New Capabilities
+
+None.
+
+### Modified Capabilities
+
+None.
+
+## Impact
+
+Tests only, on this branch only.
