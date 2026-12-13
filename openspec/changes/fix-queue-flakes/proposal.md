@@ -23,10 +23,9 @@ and after:
   ended pid, or has to stop a process it learned only by pid, keeps a handle to it. Every test with the same
   exposure moves to it (`test_performance_lease.py`, `test_flows_races.py`, `test_run_queries.py`, `test_run_host.py`
   and any others the sweep finds).
-- #775 is checked against load-flakes' recorded limit, where FSEvents goes silent for more than 30 s under heavy load.
-  If that's confirmed, the watch-only tests stop timing the OS. They wait for the OS's own report of the change, then
-  hold the store to its bound from that report, so a silent `fseventsd` is reported as the OS's and never as the
-  store's.
+- #775 stops timing the OS (owner's decision of 2026-12-13). Its test waits for the OS's own report of each write on a
+  raw watch of the same directory, up to 120 s, then holds the store to its 30 s bound from that report, so a silent
+  `fseventsd` is reported as the OS's and never as the store's. The store's bounds are unchanged.
 - If a cause turns out to be troupe's behaviour rather than the test's, work on that cause stops and the owner is
   asked first. One candidate for #779 is the Windows namespace token, the boot time to the second, changing when the
   clock is adjusted.
@@ -39,8 +38,9 @@ None.
 
 ### Modified Capabilities
 
-None expected: the fixes are to tests and their shared support. If a cause proves to be product behaviour, the owner
-decides first, and any spec delta is added then.
+- `event-store`: the scenario for another process's events reaching a listener measures the store's 30 s from the
+  OS's own report of the append, on a watch independent of the store's, and names an OS silent for 120 s as the OS's
+  (#775, owner's decision of 2026-12-13).
 
 ## Impact
 

@@ -17,7 +17,16 @@ import pytest
 from eventsourcing.persistence import Notification
 
 from gitrepo import make_repo
-from processes_shared import Manual, listened, outcome, store_for
+from processes_shared import (
+    OS_REPORT_WITHIN,
+    Heard,
+    Manual,
+    delivered,
+    listened,
+    os_reports,
+    outcome,
+    store_for,
+)
 from protocol_schemas import check_notice
 from storetesting import (
     BOUND,
@@ -136,12 +145,17 @@ than 10 s without reporting to a loaded process (#448, and three of these tests 
 load-flakes' branch), so this is the repository's wait for a condition, not a bound on delivery:
 how fast the watch delivers is what BOUND checks (load-flakes design D5)."""
 
-WATCH_ONLY_SECONDS = max(5 * HEARD_WITHIN, SLOW_STRETCH_SECONDS + HEARD_WITHIN) + HEARD_WITHIN
-"""A poll and check interval past anything these tests can last (180 s). ``watched_delays`` takes
+MEASURE_WITHIN = OS_REPORT_WITHIN + HEARD_WITHIN
+"""The longest one measured delivery can take: the OS's own report, then the store's delivery
+after it (``delivered``, fix-queue-flakes D5)."""
+
+WATCH_ONLY_SECONDS = max(5 * MEASURE_WITHIN, SLOW_STRETCH_SECONDS + MEASURE_WITHIN) + HEARD_WITHIN
+"""A poll and check interval past anything these tests can last (780 s). ``watched_delays`` takes
 five measurements whatever the clock says, then starts more only within the slow stretch's budget,
-and each waits at most HEARD_WITHIN: so the measuring ends within the longer of five waits and the
-budget plus one wait. With HEARD_WITHIN to spare, the store's first poll or check comes after the
-test, and every delivery in it was the watch's."""
+and each takes at most MEASURE_WITHIN: so the measuring ends within the longer of five measurements
+and the budget plus one. With HEARD_WITHIN to spare, the store's first poll or check comes after
+the test, and every delivery in it was the watch's. A passing test is as fast as before: the
+interval only has to be out of reach."""
 
 
 def test_another_processs_write_wakes_this_processs_subscription(tmp_path: Path) -> None:
@@ -283,18 +297,20 @@ def refusing(directory: Path) -> DirectoryWatch:
     raise WatchUnavailableError(directory, "the platform refused (a test)")
 
 
-def delays(store: TextStore, heard: threading.Event, writer: Writer) -> list[float]:
+def delays(store: TextStore, heard: Heard, writer: Writer) -> list[float]:
     """How long each event the writer records takes to reach the listener, from when its append
     returned: five, then more while none is under BOUND (``watched_delays``). Each must arrive, and
-    be the one event the store's order gained."""
+    be the one event the store's order gained. Each delivery is waited for against the OS's own
+    report of the append, on a watch of its own (``delivered``, fix-queue-flakes D5): a store that
+    misses the report fails, and an OS that stays silent fails as the OS's (#775)."""
 
     def measure() -> float:
         before = store.max_notification_id() or 0
         heard.clear()
-        writer.record()
-        assert heard.wait(HEARD_WITHIN), f"no delivery within {HEARD_WITHIN} s"
-        woke = time.time()
-        delay = woke - writer.appended_at()
+        with os_reports(store.events_dir) as reports:
+            writer.record()
+            appended = writer.appended_at()
+            delay = delivered(heard, reports, appended) - appended
         assert store.max_notification_id() == before + 1
         return delay
 
