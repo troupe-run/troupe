@@ -26,8 +26,8 @@ for `director`.
 
 #### Scenario: What the page shows is what troupe prints
 - **WHEN** the page shows a command's output
-- **THEN** every line shown is a line that command printed in the docs check, with only performance and run ids and
-  clock times standing for the reader's own
+- **THEN** the lines shown are lines that command printed in the docs check, in the order it printed them, with only
+  run ids and clock times standing for the reader's own, and each performance's id standing for its own
 
 #### Scenario: A wrong answer is refused with its fix
 - **WHEN** the docs check runs the page's `troupe answer` with a value that isn't one of the question's options

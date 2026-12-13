@@ -120,6 +120,21 @@ USES = (
         "must be in a git repository",
         "a git repository, as git means it: where troupe init may make a theatre",
     ),
+    Use(
+        "stagecraft/walk-through-every-cue.md",
+        "Start in a new git repository",
+        "a git repository, as git means it: where troupe init may make a theatre",
+    ),
+    Use(
+        "stagecraft/walk-through-every-cue.md",
+        "repo: octo-org/my-app",
+        "wait-for's repo input: a repository on GitHub, which a pull request is in",
+    ),
+    Use(
+        "stagecraft/walk-through-every-cue.md",
+        "**Name your repository** in the step's `repo`",
+        "a repository on GitHub, which a pull request is in",
+    ),
     Use("opening-night/install.md", "a clone of its repository", "troupe's own git repository"),
     Use(
         "prompt-book/events.md",
@@ -278,6 +293,31 @@ def test_every_recorded_use_is_still_in_the_docs() -> None:
 
 def test_the_glossary_has_plain_terms_and_the_terms_it_must() -> None:
     assert glossary_problems((DOCS / GLOSSARY).read_text(encoding="utf-8")) == []
+
+
+EVERY_CUE_LINK = "(../stagecraft/walk-through-every-cue.md)"
+
+
+def unlinked_to_every_cue(text: str) -> list[str]:
+    """The terms among cue, question and waiting whose meaning doesn't link to the page that walks
+    one flow through every cue (spec: user-docs, "The glossary links the every-cue page")."""
+    meanings = dict(glossary_rows(text))
+    return [
+        term
+        for term in ("cue", "question", "waiting")
+        if EVERY_CUE_LINK not in meanings.get(term, "")
+    ]
+
+
+def test_the_glossarys_cue_question_and_waiting_link_to_the_every_cue_page() -> None:
+    assert unlinked_to_every_cue((DOCS / GLOSSARY).read_text(encoding="utf-8")) == []
+
+
+def test_a_glossary_meaning_without_the_every_cue_link_is_named() -> None:
+    text = (DOCS / GLOSSARY).read_text(encoding="utf-8")
+    (row,) = [line for line in text.splitlines() if line.startswith("| waiting |")]
+    unlinked = row.replace(f"[Walk a flow through every cue]{EVERY_CUE_LINK}", "the every-cue page")
+    assert unlinked_to_every_cue(text.replace(row, unlinked)) == ["waiting"]
 
 
 def test_neither_the_glossary_nor_the_house_page_calls_the_house_unconfirmed() -> None:

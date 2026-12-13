@@ -64,10 +64,11 @@ pull request on GitHub, which the page says to do at that point.
 ### D4. Shown output is checked line by line, with ids and times masked
 
 A `text` block straight after an `sh` block is what the last command in that `sh` block printed. The test checks
-that every non-blank line of the `text` block is a line of that command's standard output or standard error.
-Before comparing, it replaces in both: full performance and run ids with `<id>`, 8-character short ids with
-`<short>`, and clock times (`10:10`, `2026-12-15 00:05`, `03:21 UTC`) with `<time>`. The page uses real-looking
-values. Only those masks may differ.
+that the non-blank lines of the `text` block are lines of that command's standard output or standard error, in the
+order it printed them, though not necessarily next to each other. Before comparing, it reads each performance's own
+id as the one the page shows for it. Then it masks, in both, every other id: a whole run id as `<id>`, its first 8
+characters as `<short>`. It also masks clock times (`10:10`, `2026-12-15 00:05`, a timestamp) as `<time>`. So a page
+that names a run where troupe names the performance fails, and so does any other word that differs.
 
 Checking a subset of lines, not the whole output, lets the page leave out the scripted runner's event lines and the
 "follow it from another terminal" lines, which would make it hard to read. The test still runs every command.
@@ -101,4 +102,4 @@ the page's name and command list in `user_docs_pages_shared.py`. `test_user_docs
   scripted runs take well under a second each. The prototype ran the whole page in seconds.
 - [A shown line goes stale when troupe's wording changes] → that's the point: the docs check fails and names the line.
 - [Masking hides a wrong time] → the masks replace only the time's form. The text around it, such as `waiting until`
-  and `checked`, is still compared.
+  and `checked`, is still compared, and the test reads the two waits' lengths (10 and 15 minutes) from `troupe logs`.
