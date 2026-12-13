@@ -126,6 +126,9 @@ slews rather than steps in normal running. So it's not this flake's cause. Wheth
 life is a product question. It is recorded under Risks and goes to the owner with the evidence from the probes
 (tasks 1.x), never fixed here.
 
+Measured on macOS: `kern.boottime` read every 0.5 s for 10 minutes on the owner's machine didn't change. Windows is
+sampled every 50 ms for 90 s by the probe PR (task 1.3).
+
 ### D5. #775: under investigation
 
 `test_another_processs_events_each_reach_a_listener_the_fastest_under_the_bound` sets the store's poll and check to
@@ -135,7 +138,9 @@ known limit, with the owner's decision of 2026-11-18 that the waits stay at `WIT
 heavy run at a time: "more than 30 s of OS silence under heavy load". This failure came from one guard commit check,
 which is such a run.
 
-Before deciding, the hunt (tasks 1.x) checks:
+Hunted (task 1.1): `test_processes.py`, 5 workers × 15 rounds at `--load 2` (load average 4 to 10), twice: 150
+rounds, 0 failures of this test. Under the hunt's limits on a shared machine it doesn't reproduce. Only `fseventsd`
+saturation reproduces it, and the rules forbid making that load by hand. Before deciding, it was also checked:
 
 - whether the store, rather than the OS, missed the report. The store's watch is set up synchronously in
   `_Subscription.start`, and a callback of any kind, dropped-events flags included, sets `_changed`, so no lost
@@ -147,6 +152,25 @@ a raw watch of the same directory, then holds the store to its bound measured fr
 part a condition-relative check, and an OS that stays silent is reported as the OS's, with its own wait. How long
 that wait may be, and what a silent OS means for the test's verdict, is the owner's decision. It extends the decision
 of 2026-11-18, and is asked once the evidence is in.
+
+### D6. #781: a quiet test counts the subscription's start-up read as unprompted
+
+Found by #775's hunt. `test_a_listened_store_reads_a_segment_only_when_its_watch_reports_a_change` counts every
+`_sizes` call as a read. It waits for the first read (`wait_until(bool(looks))`), then for 1.5 s with none
+(`settle`), then fails on any read not preceded by a watch report. Listening reads twice as it starts.
+`_Subscription.start()` reads first, on the test's thread inside `listen()`, then runs `ensure_ordered()` and starts
+the FSEvents stream before it starts the subscription thread. The thread then reads for "anything recorded between the
+start's read and the watch". The wait is satisfied by the first read, so when the stream's start takes more than
+`SETTLE` under `fseventsd` load, `settle` returns at once, and the thread's start-up read lands in the quiet window.
+The race is between `FSEventStreamStart` (and the order rebuild) and the test's settle.
+
+Evidence: 13 of 75 rounds failed while a diagnostic probe in the same file left extra FSEvents streams open in each
+round's process. Every failure showed two reads, 1.9 to 4.5 s apart, and no report. With the probe removed, the same
+hunt passed 75 of 75.
+
+Fix: the wait is for the subscription thread's own start-up read, a read made on the thread named
+`troupe-subscription`. `settle` follows it. `test_run_queries.py`'s quiet-follow test has the same `settle(looks)`
+shape and gets the same wait.
 
 ## Risks / Trade-offs
 
