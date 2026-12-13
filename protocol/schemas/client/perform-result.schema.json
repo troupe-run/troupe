@@ -192,6 +192,22 @@
           "additionalProperties": {
             "$ref": "../config/flow.schema.json#/$defs/stepReference"
           }
+        },
+        "id": {
+          "description": "The step's id in its flow. Absent: the step has none, or it runs an actor.",
+          "$ref": "../config/flow.schema.json#/$defs/toolStep/properties/id"
+        },
+        "to": {
+          "description": "The role an ask step's question would go to, as it would resolve when the step starts, and where that came from. Present exactly when the step runs ask.",
+          "$ref": "#/$defs/rehearsedTo"
+        },
+        "timeout": {
+          "description": "An ask's or a wait-for's time limit through config's layers, as it would resolve when the step starts: no deadline, since the step hasn't started. Absent: no layer sets one, or the step runs another tool or an actor.",
+          "$ref": "#/$defs/rehearsedLimit"
+        },
+        "source": {
+          "description": "What a wait-for step would ask, without asking it: the source, its endpoint, the repository and where its credential would come from, and the notice the step would carry when one of them can't be used. Present exactly when the step runs wait-for.",
+          "$ref": "#/$defs/rehearsedSource"
         }
       },
       "dependentRequired": {
@@ -216,7 +232,11 @@
           ],
           "properties": {
             "tool": false,
-            "references": false
+            "references": false,
+            "id": false,
+            "to": false,
+            "timeout": false,
+            "source": false
           }
         },
         {
@@ -236,9 +256,356 @@
             "direction": false,
             "runtime": false,
             "approvers": false
-          }
+          },
+          "oneOf": [
+            {
+              "title": "An ask's step",
+              "required": [
+                "to"
+              ],
+              "properties": {
+                "tool": {
+                  "$ref": "#/$defs/askTool"
+                },
+                "source": false
+              }
+            },
+            {
+              "title": "A wait-for's step",
+              "required": [
+                "source"
+              ],
+              "properties": {
+                "tool": {
+                  "$ref": "#/$defs/waitForTool"
+                },
+                "to": false
+              }
+            },
+            {
+              "title": "Another tool's step",
+              "properties": {
+                "tool": {
+                  "$ref": "#/$defs/otherTool"
+                },
+                "to": false,
+                "source": false,
+                "timeout": false
+              }
+            }
+          ]
         }
       ]
+    },
+    "askTool": {
+      "title": "The ask tool",
+      "description": "A step's tool when it's ask: its name and inputs, as run-started's tool.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "inputs"
+      ],
+      "properties": {
+        "name": {
+          "const": "ask"
+        },
+        "inputs": {
+          "$ref": "../events/run-started.schema.json#/$defs/tool/properties/inputs"
+        }
+      }
+    },
+    "waitForTool": {
+      "title": "The wait-for tool",
+      "description": "A step's tool when it's wait-for: its name and inputs, as run-started's tool.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "inputs"
+      ],
+      "properties": {
+        "name": {
+          "const": "wait-for"
+        },
+        "inputs": {
+          "$ref": "../events/run-started.schema.json#/$defs/tool/properties/inputs"
+        }
+      }
+    },
+    "otherTool": {
+      "title": "Another tool",
+      "description": "A step's tool when it's neither ask nor wait-for: its name and inputs, as run-started's tool.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "inputs"
+      ],
+      "properties": {
+        "name": {
+          "allOf": [
+            {
+              "$ref": "../tool/declaration.schema.json#/properties/name"
+            },
+            {
+              "not": {
+                "enum": [
+                  "ask",
+                  "wait-for"
+                ]
+              }
+            }
+          ]
+        },
+        "inputs": {
+          "$ref": "../events/run-started.schema.json#/$defs/tool/properties/inputs"
+        }
+      }
+    },
+    "rehearsedTo": {
+      "title": "Rehearsed role",
+      "description": "The role a question would go to, and where it came from: the ask step's with.to, the theatre's questions.to, or the built-in default, director.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "source"
+      ],
+      "properties": {
+        "role": {
+          "$ref": "../question.schema.json#/$defs/role"
+        },
+        "source": {
+          "enum": [
+            "step",
+            "theatre",
+            "default"
+          ]
+        }
+      }
+    },
+    "rehearsedLimit": {
+      "title": "Rehearsed time limit",
+      "description": "A step's time limit as it would resolve, each setting with where it came from: the step's own, or the theatre's (questions for an ask, waitFor for a wait-for). onTimeout's default is fail.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timeout",
+        "timeoutSource",
+        "onTimeout",
+        "onTimeoutSource"
+      ],
+      "properties": {
+        "timeout": {
+          "description": "How long it would wait, in whole seconds.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "timeoutSource": {
+          "enum": [
+            "step",
+            "theatre"
+          ]
+        },
+        "onTimeout": {
+          "description": "What troupe resume would do after the deadline: recommendation takes the recommendation as the answer (an ask only); fail fails the step.",
+          "enum": [
+            "recommendation",
+            "fail"
+          ]
+        },
+        "onTimeoutSource": {
+          "enum": [
+            "step",
+            "theatre",
+            "default"
+          ]
+        }
+      }
+    },
+    "rehearsedSource": {
+      "title": "Rehearsed source",
+      "description": "A wait-for's source as troupe would resolve it when the step starts, never asked in a rehearsal, and never holding a credential's value.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "The source's name, as the step's with.source gives it. Absent: an earlier step's output names it, resolved only when the step starts, and nothing else is shown.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "endpoint": {
+          "description": "The endpoint troupe would ask, and where it came from. Absent: the source's settings can't be read, and notice says why.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value",
+            "source"
+          ],
+          "properties": {
+            "value": {
+              "$ref": "../runtime.schema.json#/$defs/endpoint"
+            },
+            "source": {
+              "description": "Where it came from: default (troupe's built-in source), theatre (the theatre's config) or env (TROUPE_SOURCE_<NAME>_...).",
+              "enum": [
+                "default",
+                "theatre",
+                "env"
+              ]
+            }
+          }
+        },
+        "repository": {
+          "description": "The repository it would ask about: the step's with.repo (source step), or the theatre's origin remote without user info (source remote). Absent: it can't be named, and notice says why.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "value",
+            "source"
+          ],
+          "properties": {
+            "value": {
+              "type": "string",
+              "minLength": 1
+            },
+            "source": {
+              "enum": [
+                "step",
+                "remote"
+              ]
+            }
+          }
+        },
+        "credential": {
+          "description": "Where its credential would come from, never its value: the variable, and whether it's set, and the login tool troupe would ask, which a rehearsal never runs. Absent: the source's settings can't be read, or name neither.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "dependentRequired": {
+            "env": [
+              "set"
+            ],
+            "set": [
+              "env"
+            ]
+          },
+          "properties": {
+            "env": {
+              "description": "The variable that holds it, when config or the built-in source named it; when the person's environment named it, the TROUPE_SOURCE_ variable that did, since a token put there by mistake passes for a name.",
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "value",
+                    "source"
+                  ],
+                  "properties": {
+                    "value": {
+                      "$ref": "../runtime.schema.json#/$defs/variable"
+                    },
+                    "source": {
+                      "enum": [
+                        "default",
+                        "theatre"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "namedBy",
+                    "source"
+                  ],
+                  "properties": {
+                    "namedBy": {
+                      "type": "string",
+                      "pattern": "^TROUPE_SOURCE_[A-Z0-9_]+_CREDENTIAL_ENV$"
+                    },
+                    "source": {
+                      "const": "env"
+                    }
+                  }
+                }
+              ]
+            },
+            "set": {
+              "description": "Whether the variable is set, and not empty, here. Its value is never shown.",
+              "type": "boolean"
+            },
+            "login": {
+              "description": "The tool whose login gives the credential when the variable isn't set, and where that came from. A rehearsal never runs it.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "source"
+              ],
+              "properties": {
+                "value": {
+                  "enum": [
+                    "gh"
+                  ]
+                },
+                "source": {
+                  "description": "Where it came from: default (troupe's built-in source), theatre (the theatre's config) or env (TROUPE_SOURCE_<NAME>_...).",
+                  "enum": [
+                    "default",
+                    "theatre",
+                    "env"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "notice": {
+          "description": "What the step would do instead of waiting, when the repository can't be named or the source's settings or credential can't be used: fail it (the subject isn't there) or pause it unchecked, with the notice it would carry. Absent: troupe would ask the source.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "would",
+            "notice"
+          ],
+          "properties": {
+            "would": {
+              "enum": [
+                "fail",
+                "pause"
+              ]
+            },
+            "notice": {
+              "$ref": "../notice.schema.json"
+            }
+          }
+        }
+      },
+      "dependentSchemas": {
+        "endpoint": {
+          "required": [
+            "name"
+          ]
+        },
+        "repository": {
+          "required": [
+            "name"
+          ]
+        },
+        "credential": {
+          "required": [
+            "name"
+          ]
+        },
+        "notice": {
+          "required": [
+            "name"
+          ]
+        }
+      }
     },
     "passthrough": {
       "title": "Environment passed through",

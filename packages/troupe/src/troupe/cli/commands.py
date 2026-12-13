@@ -109,18 +109,11 @@ def _render_rehearsal(rehearsal: dict[str, Any], stdout: TextIO) -> None:
 
 def _rehearsal_lines(rehearsal: dict[str, Any]) -> list[str]:
     if "tool" in rehearsal:
-        # A tool's step: its tool and inputs, as it would start (spec: tools, "Rehearsing a flow
-        # with a wait").
-        from troupe.core.value_text import value_text
+        # A tool's step: its tool and inputs, as it would start, and what its start would resolve
+        # (spec: tools, "Rehearsing a flow shows its tool steps").
+        from troupe.cli.rehearsal_lines import tool_lines
 
-        tool = rehearsal["tool"]
-        shown = {key: value_text(value) for key, value in tool["inputs"].items()}
-        # An input naming an earlier step's output is resolved only when the step starts
-        # (step-references design D7).
-        for key, ref in (rehearsal.get("references") or {}).items():
-            shown[key] = f"from step {ref['step']}'s {ref['output']}"
-        given = ", ".join(f"{key} {shown[key]}" for key in sorted(shown))
-        return [f"would run the tool {tool['name']}" + (f" ({given})" if given else "")]
+        return tool_lines(rehearsal)
     check = rehearsal["effectCheck"]
     expect = ", ".join(check["paths"]) if check["kind"] == "files" else "no effect check"
     stage = rehearsal["stage"]

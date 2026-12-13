@@ -46,6 +46,26 @@ class Use:
 USES = (
     Use(GLOSSARY, "A project directory with troupe config", "explains what a theatre is"),
     Use(
+        "prompt-book/cli.md",
+        "a wait-for's time limit, source, repository and credential",
+        "a rehearsed wait-for's repository: a repository on GitHub, which a pull request is in",
+    ),
+    Use(
+        "stagecraft/build-a-flow.md",
+        "the endpoint troupe would ask, the repository (the step's `repo`, or",
+        "a rehearsed wait-for's repository: a repository on GitHub, which a pull request is in",
+    ),
+    Use(
+        "stagecraft/build-a-flow.md",
+        "When the repository can't be named, or a source setting",
+        "a rehearsed wait-for's repository: a repository on GitHub, which a pull request is in",
+    ),
+    Use(
+        "stagecraft/build-a-flow.md",
+        "repository: git@github.com:acme/app.git (origin remote)",
+        "a rehearsal's line for a wait-for's repository on GitHub, which a pull request is in",
+    ),
+    Use(
         "stagecraft/sources.md",
         "and its repository as `owner/name`",
         "a repository on GitHub, which a pull request is in",

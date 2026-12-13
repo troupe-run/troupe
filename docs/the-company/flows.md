@@ -37,7 +37,8 @@ troupe: step 1/3 writer: run 5e1f… starting; …
   `troupe perform <flow> --timeout` wins over them all. A tool's step takes no `runs`: it starts no runner.
 - **Every check runs over every step before anything runs.** A step whose actor is missing, whose runtime has no
   credential, or that policy refuses, refuses the whole flow, and nothing is recorded. `troupe perform <flow>
-  --rehearse` shows every step as its run would start.
+  --rehearse` shows every step as its run would start, a tool's step with what it would work out as it starts, and
+  records, asks and calls nothing ([Rehearse a flow](../stagecraft/build-a-flow.md#rehearse-a-flow)).
 
 ## When a flow waits
 

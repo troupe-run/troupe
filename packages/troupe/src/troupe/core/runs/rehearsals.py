@@ -6,15 +6,21 @@ Split from perform."""
 import hashlib
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from troupe.core import tools
+from troupe.core import sources, tools
 from troupe.core.client import messages as m
+from troupe.core.client import rehearsal_messages as rm
 from troupe.core.config import references
+from troupe.core.errors import TroupeError
+from troupe.core.questions import record
 from troupe.core.runs.briefs import direction_for
 from troupe.core.runs.inputs import data as inputs_data
 from troupe.core.runs.passthrough import Passthrough
 from troupe.core.runs.plan import Performed, _rehearsed_approvers, _ToolStepPlan
+from troupe.core.runtimes import read_variable
+from troupe.core.sources.observe import CheckFailed
+from troupe.core.tools import ask, wait_for
 from troupe_plugin_sdk import values
 
 if TYPE_CHECKING:
@@ -45,7 +51,7 @@ def rehearsed(
             raise TypeError("an actor's performance has an actor's step")
         return _rehearsal(prepared, first, direction, base)
     each = [
-        _tool_rehearsal(ready, given)
+        _tool_rehearsal(prepared, ready, given)
         if isinstance(ready, _ToolStepPlan)
         else _rehearsal(
             prepared,
@@ -58,10 +64,14 @@ def rehearsed(
     return replace(each[0], flow=performed.name, steps=each)
 
 
-def _tool_rehearsal(step: _ToolStepPlan, given: Mapping[str, values.Value]) -> m.Rehearsal:
+def _tool_rehearsal(
+    prepared: _Prepared, step: _ToolStepPlan, given: Mapping[str, values.Value]
+) -> m.Rehearsal:
     """A tool step as it would start: its tool and inputs (spec: tools, "Rehearsing a flow shows
     its tool steps"), an input reference resolved from ``given`` and a step-output reference shown
-    as what it names (step-references design D7)."""
+    as what it names (step-references design D7), and what its start would resolve: an ask's role
+    and limit, a wait-for's limit and source, never asking the source (rehearse-every-cue design
+    D1-D3)."""
     resolved = {
         key: value
         for key, value in step.references.items()
@@ -76,7 +86,97 @@ def _tool_rehearsal(step: _ToolStepPlan, given: Mapping[str, values.Value]) -> m
     return m.Rehearsal(
         tool=m.ToolData(name=step.tool, inputs=dict(tools.inputs_data(inputs))),
         references=named or None,
+        step_id=step.step_id,
+        to=_to(step) if step.tool == "ask" else None,
+        timeout=_limit(step) if step.tool in ("ask", "wait-for") else None,
+        source=_source(prepared, step, inputs) if step.tool == "wait-for" else None,
     )
+
+
+def _to(step: _ToolStepPlan) -> rm.RehearsedTo:
+    """The role an ask's question would go to, as its start resolves it (questions design D7)."""
+    role, source = record.resolve_role(ask.question_of(step.inputs).get("to"), step.theatre_to)
+    return rm.RehearsedTo.from_data({"role": role, "source": source})
+
+
+def _limit(step: _ToolStepPlan) -> rm.RehearsedLimit | None:
+    """The step's time limit through its layers, as its start resolves it, with no deadline."""
+    settings = step.limits.resolve()
+    if settings is None:
+        return None
+    return rm.RehearsedLimit.from_data(
+        {
+            "timeout": settings.timeout,
+            "timeoutSource": settings.timeout_source,
+            "onTimeout": settings.on_timeout,
+            "onTimeoutSource": settings.on_timeout_source,
+        }
+    )
+
+
+def _source(
+    prepared: _Prepared, step: _ToolStepPlan, inputs: Mapping[str, tools.Recorded]
+) -> rm.RehearsedSource:
+    """What a wait-for's start would ask, as its checker resolves it (wait-for design D2), and the
+    notice it would fail or pause with when that can't be used (rehearse-every-cue design D2):
+    its source's settings, then its credential, then its subject, in the checker's order. An
+    input an earlier step's output fills is resolved only when the step starts, so what depends
+    on it isn't shown."""
+    name = inputs.get("source")
+    if not isinstance(name, values.TextValue):
+        return rm.RehearsedSource()  # an earlier step's output names it
+    data: dict[str, Any] = {"name": name.value}
+    env = prepared.session.env
+    try:
+        found = sources.resolve(name.value, step.sources, env)
+        data["endpoint"] = found.endpoint.to_data()
+        credential = _credential(found, env)
+        if credential:
+            data["credential"] = credential
+        if credential.get("set"):
+            # The variable is set, so its value is read and gh is never asked (design D3).
+            sources.credential(found, env)
+        repo = inputs.get("repo")
+        if isinstance(repo, values.TextValue):
+            data["repository"] = {"value": repo.value, "source": "step"}
+        elif "repo" not in step.references:
+            remote = sources.default_remote(prepared.store.vcs.remote_url)
+            data["repository"] = {"value": remote, "source": "remote"}
+    except TroupeError as error:
+        notice = _would(inputs, CheckFailed.of(error))
+        if notice is not None:
+            data["notice"] = notice
+    return rm.RehearsedSource.from_data(data)
+
+
+def _credential(found: sources.Resolved, env: Mapping[str, str]) -> dict[str, Any]:
+    """Where the source's credential would come from: its variable, by name unless the
+    environment named it, and whether it's set, and its login tool. Never a value."""
+    shown: dict[str, Any] = {}
+    variable = found.credential_env
+    if variable is not None:
+        if variable.source == "env":
+            named_by = sources.env_name(found.name, "credential_env")
+            shown["env"] = {"namedBy": named_by, "source": "env"}
+        else:
+            shown["env"] = variable.to_data()
+        shown["set"] = bool(read_variable(env, variable.value))
+    if found.credential_login is not None:
+        shown["login"] = found.credential_login.to_data()
+    return shown
+
+
+def _would(inputs: Mapping[str, tools.Recorded], failed: CheckFailed) -> dict[str, Any] | None:
+    """The notice the step's start would carry for ``failed``, as a real start makes it: a
+    failure when the subject isn't there, else a pause unchecked. None when an input it names
+    comes from an earlier step's output, which only the step's start resolves."""
+    try:
+        question = wait_for.asked(inputs)
+    except KeyError, TypeError:
+        return None
+    if failed.kind == "subject":
+        return {"would": "fail", "notice": wait_for.no_such_pr(question, failed).to_data()}
+    return {"would": "pause", "notice": wait_for.not_checked(question, failed).to_data()}
 
 
 def _rehearsal(
