@@ -31,7 +31,7 @@
 
 ## 4. Check
 
-- [ ] 4.1 Run the full check (`uv run scripts/check.py`) with the slot. Verify: it passes, and the new docs test runs
+- [x] 4.1 Run the full check (`uv run scripts/check.py`) with the slot. Verify: it passes, and the new docs test runs
   on Linux, macOS and Windows in CI.
 
 ## Workflow follow-up
