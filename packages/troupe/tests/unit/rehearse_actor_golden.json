@@ -1,0 +1,306 @@
+{
+  "pair": {
+    "data": {
+      "actor": "writer",
+      "approvers": {
+        "source": "actor",
+        "value": [
+          "director"
+        ]
+      },
+      "character": {
+        "hash": "sha256:89e143fcc5d32bd287cbc03f3688b10c5e1a3011858832f2075a306ecad18d26",
+        "length": 10
+      },
+      "config": [
+        "<config>"
+      ],
+      "direction": {
+        "hash": "sha256:cb01180b6c4daff22cd20887a0f4e8508210b15f162ef1b6981988c53929e1d5",
+        "length": 30
+      },
+      "effectCheck": {
+        "kind": "files",
+        "paths": [
+          "notes.md"
+        ]
+      },
+      "effects": {
+        "delete": [],
+        "move": [],
+        "write": [
+          "**"
+        ]
+      },
+      "flow": "pair",
+      "passthrough": {
+        "names": [],
+        "runner": [],
+        "source": "default",
+        "unmasked": [],
+        "unset": []
+      },
+      "runner": "scripted",
+      "stage": {
+        "allowedBy": {
+          "setting": "allow_unenforced_local_stage",
+          "source": "env"
+        },
+        "effects": "unenforced",
+        "name": "local"
+      },
+      "steps": [
+        {
+          "actor": "writer",
+          "approvers": {
+            "source": "actor",
+            "value": [
+              "director"
+            ]
+          },
+          "character": {
+            "hash": "sha256:89e143fcc5d32bd287cbc03f3688b10c5e1a3011858832f2075a306ecad18d26",
+            "length": 10
+          },
+          "config": [
+            "<config>"
+          ],
+          "direction": {
+            "hash": "sha256:cb01180b6c4daff22cd20887a0f4e8508210b15f162ef1b6981988c53929e1d5",
+            "length": 30
+          },
+          "effectCheck": {
+            "kind": "files",
+            "paths": [
+              "notes.md"
+            ]
+          },
+          "effects": {
+            "delete": [],
+            "move": [],
+            "write": [
+              "**"
+            ]
+          },
+          "passthrough": {
+            "names": [],
+            "runner": [],
+            "source": "default",
+            "unmasked": [],
+            "unset": []
+          },
+          "runner": "scripted",
+          "stage": {
+            "allowedBy": {
+              "setting": "allow_unenforced_local_stage",
+              "source": "env"
+            },
+            "effects": "unenforced",
+            "name": "local"
+          },
+          "workspace": {
+            "base": "ba5e000000000000000000000000000000000000",
+            "kind": "worktree"
+          }
+        },
+        {
+          "actor": "checker",
+          "approvers": {
+            "source": "step",
+            "value": [
+              "director"
+            ]
+          },
+          "config": [
+            "<config>"
+          ],
+          "direction": {
+            "hash": "sha256:421f990ee3b6f7365ef2464290193775fb00d2239bc555201a77164cfa808a00",
+            "length": 12
+          },
+          "effectCheck": {
+            "kind": "none"
+          },
+          "effects": {
+            "delete": [],
+            "move": [],
+            "write": [
+              "checked.md"
+            ]
+          },
+          "passthrough": {
+            "names": [],
+            "runner": [],
+            "source": "default",
+            "unmasked": [],
+            "unset": []
+          },
+          "runner": "scripted",
+          "stage": {
+            "allowedBy": {
+              "setting": "allow_unenforced_local_stage",
+              "source": "env"
+            },
+            "effects": "unenforced",
+            "name": "local"
+          },
+          "workspace": {
+            "base": "ba5e000000000000000000000000000000000000",
+            "kind": "worktree"
+          }
+        }
+      ],
+      "workspace": {
+        "base": "ba5e000000000000000000000000000000000000",
+        "kind": "worktree"
+      }
+    },
+    "lines": [
+      "would perform the flow pair, 2 steps",
+      "step 1/2: would perform writer",
+      "    runner: scripted",
+      "    stage: local, effects unenforced",
+      "    effect check: notes.md",
+      "    effects: write **",
+      "    character: 10 characters, sha256:89e143fcc5d32bd287cbc03f3688b10c5e1a3011858832f2075a306ecad18d26",
+      "    direction: 30 characters, sha256:cb01180b6c4daff22cd20887a0f4e8508210b15f162ef1b6981988c53929e1d5",
+      "    config: <config>",
+      "    workspace: its own worktree, made at ba5e000000000000000000000000000000000000",
+      "    env: none passed through",
+      "    approvers: director (actor)",
+      "step 2/2: would perform checker",
+      "    runner: scripted",
+      "    stage: local, effects unenforced",
+      "    effect check: no effect check",
+      "    effects: write checked.md",
+      "    character: none",
+      "    direction: 12 characters, sha256:421f990ee3b6f7365ef2464290193775fb00d2239bc555201a77164cfa808a00",
+      "    config: <config>",
+      "    workspace: its own worktree, made at ba5e000000000000000000000000000000000000",
+      "    env: none passed through",
+      "    approvers: director (step)",
+      "Rehearsal: nothing was started or recorded."
+    ]
+  },
+  "tidier": {
+    "data": {
+      "actor": "tidier",
+      "config": [
+        "<config>"
+      ],
+      "effectCheck": {
+        "kind": "none"
+      },
+      "effects": {
+        "delete": [
+          "old.md"
+        ],
+        "move": [],
+        "write": [
+          "notes.md"
+        ]
+      },
+      "passthrough": {
+        "names": [],
+        "runner": [],
+        "source": "default",
+        "unmasked": [],
+        "unset": []
+      },
+      "runner": "scripted",
+      "stage": {
+        "allowedBy": {
+          "setting": "allow_unenforced_local_stage",
+          "source": "env"
+        },
+        "effects": "unenforced",
+        "name": "local"
+      },
+      "workspace": {
+        "kind": "theatre"
+      }
+    },
+    "lines": [
+      "would perform tidier",
+      "  runner: scripted",
+      "  stage: local, effects unenforced",
+      "  effect check: no effect check",
+      "  effects: write notes.md; delete old.md",
+      "  character: none",
+      "  direction: none",
+      "  config: <config>",
+      "  workspace: the theatre",
+      "  env: none passed through",
+      "Rehearsal: nothing was started or recorded."
+    ]
+  },
+  "writer": {
+    "data": {
+      "actor": "writer",
+      "approvers": {
+        "source": "actor",
+        "value": [
+          "director"
+        ]
+      },
+      "character": {
+        "hash": "sha256:89e143fcc5d32bd287cbc03f3688b10c5e1a3011858832f2075a306ecad18d26",
+        "length": 10
+      },
+      "config": [
+        "<config>"
+      ],
+      "direction": {
+        "hash": "sha256:690cc521261686d9e468ac60d31aefbfa60ecc5774647f8ff7a65a9d4ed3162c",
+        "length": 7
+      },
+      "effectCheck": {
+        "kind": "files",
+        "paths": [
+          "notes.md"
+        ]
+      },
+      "effects": {
+        "delete": [],
+        "move": [],
+        "write": [
+          "**"
+        ]
+      },
+      "passthrough": {
+        "names": [],
+        "runner": [],
+        "source": "default",
+        "unmasked": [],
+        "unset": []
+      },
+      "runner": "scripted",
+      "stage": {
+        "allowedBy": {
+          "setting": "allow_unenforced_local_stage",
+          "source": "env"
+        },
+        "effects": "unenforced",
+        "name": "local"
+      },
+      "workspace": {
+        "base": "ba5e000000000000000000000000000000000000",
+        "kind": "worktree"
+      }
+    },
+    "lines": [
+      "would perform writer",
+      "  runner: scripted",
+      "  stage: local, effects unenforced",
+      "  effect check: notes.md",
+      "  effects: write **",
+      "  character: 10 characters, sha256:89e143fcc5d32bd287cbc03f3688b10c5e1a3011858832f2075a306ecad18d26",
+      "  direction: 7 characters, sha256:690cc521261686d9e468ac60d31aefbfa60ecc5774647f8ff7a65a9d4ed3162c",
+      "  config: <config>",
+      "  workspace: its own worktree, made at ba5e000000000000000000000000000000000000",
+      "  env: none passed through",
+      "  approvers: director (actor)",
+      "Rehearsal: nothing was started or recorded."
+    ]
+  }
+}
