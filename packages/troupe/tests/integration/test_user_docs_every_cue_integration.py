@@ -159,10 +159,20 @@ def _run_starting(printed: str, step: str) -> str:
     return match.group(1)
 
 
-def _span(start: str, end: str) -> timedelta:
-    """From ``start`` to ``end``, to the second: a wait's due time is recorded in whole seconds."""
-    whole = datetime.fromisoformat(start).replace(microsecond=0)
-    return datetime.fromisoformat(end) - whole
+MOMENT = timedelta(seconds=5)
+"""The most a due time may fall short of its wait, measured from when the pause was recorded."""
+
+
+def _waits(start: str, end: str, wait: timedelta) -> bool:
+    """Whether a pause recorded at ``start`` is due at ``end``, ``wait`` after the tool asked.
+
+    The tool reads the clock as it asks, to the second, and adds the wait. The pause is
+    recorded a moment later, at another read of the clock, with its milliseconds (troupe#776).
+    So the due time is at most ``wait`` after ``start``, and short of it by the second dropped
+    and the moment between the reads, which is a few seconds at most, so the wait's length is
+    still pinned to within that."""
+    span = datetime.fromisoformat(end) - datetime.fromisoformat(start)
+    return wait - MOMENT < span <= wait
 
 
 def _performance(printed: str) -> str:
@@ -229,10 +239,10 @@ def test_the_every_cue_page_runs_as_written_and_every_line_it_shows_was_printed_
     # The wait step waited writer's settle, 10 minutes; reviewer's own wait, the 15 it asked for.
     waited = re.search(r"paused at (\S+), until (\S+)\n", logs)
     assert waited is not None, logs
-    assert _span(*waited.groups()) == timedelta(minutes=10)
+    assert _waits(waited[1], waited[2], timedelta(minutes=10)), waited.groups()
     called = re.search(r"(\S+) paused on wait \S+ until (\S+)\n", logs)
     assert called is not None, logs
-    assert _span(*called.groups()) == timedelta(minutes=15)
+    assert _waits(called[1], called[2], timedelta(minutes=15)), called.groups()
     assert "gate: approved by ada@example.com as director" in logs
     # Every request reached the stand-in with the token, and none reached GitHub.
     assert stand_in.requests
