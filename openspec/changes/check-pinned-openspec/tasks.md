@@ -36,9 +36,15 @@
 - [x] 4.1 `contributing/quality-gates.md` names the gate, what it needs (Node or the pin on PATH), its cost and
   offline behaviour, and the fix for each refusal. Verify: the docs tests pass.
 
-## 5. Check
+## 5. Spec size
 
-- [ ] 5.1 `uv run scripts/check.py` passes in full, with the slot. Verify: its output ends `check: all gates passed`
+- [x] 5.1 The gate's requirements are in a new spec, `openspec-gate`, so archiving leaves `quality-check` under the
+  size limit (design D8). Verify: `openspec validate check-pinned-openspec --strict` at 2.0.0 passes, and after the
+  archive `uv run scripts/quality_gates.py size` passes.
+
+## 6. Check
+
+- [ ] 6.1 `uv run scripts/check.py` passes in full, with the slot. Verify: its output ends `check: all gates passed`
   and shows the `openspec strict` gate passing.
 
 ## Workflow follow-up

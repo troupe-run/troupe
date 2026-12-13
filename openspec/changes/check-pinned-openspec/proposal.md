@@ -22,7 +22,7 @@ check, not by each worker.
 - The gate runs on every local run, full or scoped, so a commit's check runs it. CI's legs don't run it, and say so
   in the log: the guard job already runs the same validation at the same pin, and a leg would only repeat it.
 - The quality-check requirement that only the size gate reads OpenSpec artifacts changes: the new gate reads them
-  too.
+  too. The gate's own requirements go in a new spec, `openspec-gate`.
 
 Out of scope: `guard.yml` and `scripts/guard.py` are delivered from troupe-run/infrastructure and don't change.
 website and claude-plugins have the same gap; that's a follow-up for the coordinator, not this change.
@@ -31,12 +31,13 @@ website and claude-plugins have the same gap; that's a follow-up for the coordin
 
 ### New Capabilities
 
-None.
+- `openspec-gate`: the check's `openspec strict` gate: strict validation at the guard's pinned version, its refusals,
+  and leaving it to the guard job on CI. Its own spec, because `quality-check` is at the size gate's limit (owner,
+  2026-12-13: split, never a size exception).
 
 ### Modified Capabilities
 
-- `quality-check`: the check runs OpenSpec's strict validation at the guard's pinned version, refuses when it can't
-  have that version, and skips it on CI's legs; the size gate is no longer the only gate that reads `openspec/`.
+- `quality-check`: the size gate is no longer the only gate that reads `openspec/`; the OpenSpec gate does too.
 
 ## Impact
 

@@ -1,5 +1,5 @@
 """The openspec strict gate validates with exactly guard.yml's pin, or refuses naming the pin and
-the fix (spec: quality-check; check-pinned-openspec design D1-D6). Stand-in `which` and `run` keep
+the fix (spec: openspec-gate; check-pinned-openspec design D1-D6). Stand-in `which` and `run` keep
 every test in its process; the real OpenSpec is exercised by hand (tasks 3.2)."""
 
 import io
