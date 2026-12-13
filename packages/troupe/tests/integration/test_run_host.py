@@ -5,9 +5,7 @@ Its tests that stay in their own process are in unit/test_run_host_unit.py."""
 import base64
 import dataclasses
 import json
-import os
 import shutil
-import signal
 import sys
 import time
 import uuid
@@ -19,6 +17,7 @@ import pytest
 from protocol_schemas import check_notice, validator_for
 from run_host_shared import FAST, STORED_RECORD, Ran, _audit, _code, _run, _states
 from runner_schemas import validate
+from storetesting import wait_until
 from troupe.core import defaults
 from troupe.core.artifacts import MemoryArtifactStore, load_store
 from troupe.core.errors import TroupeError
@@ -730,11 +729,12 @@ def test_standard_error_held_open_after_the_runner_exits_is_read_for_its_cancel_
     """A process the runner started keeps its standard error open after the runner exits: what
     it writes within the cancel grace is kept, and the run ends at the grace, not when the
     process closes it (host's stderr drain, run-limits-runtime-tests design D6)."""
+    release = tmp_path / "release"
     started = time.monotonic()
     ran = _run(
         tmp_path,
         argv=_fake("stderr-held-open"),
-        env={"FAKE_LATE_AFTER": "0.3", "FAKE_HELD_FOR": "30"},
+        env={"FAKE_LATE_AFTER": "0.3", "FAKE_HELD_FOR": "30", "FAKE_RELEASE": str(release)},
         limits=RunLimits(cancel_grace=3.0),
     )
     took = time.monotonic() - started
@@ -744,8 +744,11 @@ def test_standard_error_held_open_after_the_runner_exits_is_read_for_its_cancel_
         assert b"late" in ran.stderr(), f"stderr kept: {ran.stderr()!r}; the run took {took:.1f}s"
         assert took < 20, f"the run waited {took:.1f}s for standard error to close"
     finally:
-        if processes.is_running(holder):
-            os.kill(holder, signal.SIGTERM)
+        # Ended through the file, never by its id: on Windows the runner's job, closed as the run
+        # ended, is already ending it, and a kill then races that (#777, fix-queue-flakes D2).
+        release.touch()
+        if sys.platform != "win32":  # there, the job has ended it; elsewhere it ends on the file
+            wait_until(lambda: not processes.is_running(holder), f"process {holder} to end")
 
 
 def test_the_run_host_stores_its_transcript_in_any_store(tmp_path: Path) -> None:

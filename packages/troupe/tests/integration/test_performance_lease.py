@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from held_processes import ended_process
 from troupe.core.errors import TroupeError
 from troupe.core.files import directory_lock
 from troupe.core.runs.backends import PERFORM_PID_FILE, performance_lease_dir, pid_file
@@ -89,15 +90,6 @@ def test_a_claim_waits_out_a_readers_probe(theatre: Path) -> None:
     assert entered
 
 
-def _ended_pid() -> str:
-    return subprocess.run(
-        [sys.executable, "-c", "import os; print(os.getpid())"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.strip()
-
-
 # Probing (#553 deep review pass 4, P4-3)
 
 
@@ -138,8 +130,8 @@ def test_a_claim_on_a_lease_locked_by_an_ended_holder_is_refused_naming_it(theat
         pytest.skip("no namespace token here, so no pid is trusted")
     lease = performance_lease_dir(theatre, PERFORMANCE)
     lease.mkdir(parents=True)
-    dead = _ended_pid()
-    with directory_lock(lease):  # still locked, though its holder has ended
+    # Held, so the ended holder's id can't name another process before the claim reads it (#779).
+    with ended_process() as dead, directory_lock(lease):  # still locked, its holder ended
         (lease / PERFORM_PID_FILE).write_bytes(f"{dead}\n{token}\n".encode())
         with pytest.raises(TroupeError) as refused, claim_performance(theatre, PERFORMANCE):
             pass

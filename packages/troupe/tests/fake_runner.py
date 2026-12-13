@@ -235,14 +235,20 @@ def main(mode: str) -> None:
                 event(2, type="result", status=status, message="done", **reason)
             elif mode == "stderr-held-open":
                 # A process it starts keeps its standard error open after it exits, writes "late"
-                # to it after FAKE_LATE_AFTER seconds, and lives FAKE_HELD_FOR seconds.
+                # to it after FAKE_LATE_AFTER seconds, and lives FAKE_HELD_FOR seconds, or until
+                # the file FAKE_RELEASE names exists: the test ends it that way, never by its id
+                # (fix-queue-flakes design D3).
                 late, held = os.environ["FAKE_LATE_AFTER"], os.environ["FAKE_HELD_FOR"]
+                release = os.environ["FAKE_RELEASE"]
                 child = subprocess.Popen(
                     [
                         sys.executable,
                         "-c",
-                        f"import sys, time; time.sleep({late}); sys.stderr.write('late\\n'); "
-                        f"sys.stderr.flush(); time.sleep({held})",
+                        "import os, sys, time\n"
+                        f"time.sleep({late}); sys.stderr.write('late\\n'); sys.stderr.flush()\n"
+                        f"until = time.monotonic() + {held}\n"
+                        f"while time.monotonic() < until and not os.path.exists({release!r}):\n"
+                        "    time.sleep(0.05)\n",
                     ],
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL,
