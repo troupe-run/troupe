@@ -6,8 +6,6 @@ import math
 import os
 import queue
 import statistics
-import subprocess
-import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -18,6 +16,7 @@ from uuid import UUID
 import pytest
 
 from gitrepo import Repo, clone
+from held_processes import ended_process
 from platform_locks_shared import held_by_another_process
 from recorded_limits import DEFAULT_LIMITS
 from run_queries_shared import STAGE, Child, started
@@ -53,7 +52,7 @@ from troupe.core.notices import Notice
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import PERFORM_PID_FILE, lease_dir
 from troupe.platform.errors import WatchUnavailableError
-from troupe.platform.processes import is_running, namespace_token
+from troupe.platform.processes import namespace_token
 from troupe.platform.watching import DirectoryWatch
 
 HANG = script(INIT, turn("one"), {"hang": True})
@@ -115,7 +114,7 @@ def test_a_run_whose_perform_was_killed_is_interrupted_and_nothing_is_recorded_f
     repo = theatre(tmp_path)
     child = Child(repo, HANG)
     child.kill()
-    assert not is_running(child.pid), "kill() returned before perform's own process had ended"
+    assert child.ended(), "kill() returned before perform's own process had ended"
     harness = Harness(repo)
     result = harness.status(run=child.run_id)
     [run] = result.runs
@@ -383,14 +382,6 @@ def test_following_from_another_process_sees_each_event_and_stops_at_the_end(
 # perform.pid names whatever the case needs: the same state on every OS.
 
 
-def ended_pid() -> int:
-    """The id of a process that has ended: started, and waited for."""
-    process = subprocess.Popen([sys.executable, "-c", "pass"])
-    process.wait(timeout=30)
-    assert not is_running(process.pid)
-    return process.pid
-
-
 @contextlib.contextmanager
 def held_lease(repo: Repo, pid_file: bytes | None) -> Iterator[str]:
     """A run with a start and no end, whose lease another process holds, and whose lease holds
@@ -419,7 +410,7 @@ def own_token() -> str:
 
 def test_a_held_lease_whose_perform_has_ended_is_interrupted(tmp_path: Path) -> None:
     repo = theatre(tmp_path)
-    with held_lease(repo, pid_file(ended_pid(), own_token())) as run_id:
+    with ended_process() as pid, held_lease(repo, pid_file(pid, own_token())) as run_id:
         harness = Harness(repo)
         result = harness.status(run=run_id)
         [run] = result.runs
@@ -450,7 +441,7 @@ def test_a_held_lease_whose_pid_file_isnt_as_perform_writes_it_stays_running(
     tmp_path: Path, shape: str
 ) -> None:
     repo = theatre(tmp_path)
-    with held_lease(repo, MALFORMED[shape](ended_pid(), own_token())) as run_id:
+    with ended_process() as pid, held_lease(repo, MALFORMED[shape](pid, own_token())) as run_id:
         [run] = Harness(repo).status(run=run_id).runs
         assert run.state == "running"
 
@@ -464,7 +455,7 @@ def test_a_held_lease_whose_ended_pid_isnt_from_this_namespace_stays_running(
     """A theatre shared with a container: the lock holds across the mount, but the pid names a
     process in the writer's namespace, so its absence here says nothing (design D4, D5)."""
     repo = theatre(tmp_path)
-    with held_lease(repo, pid_file(ended_pid(), token)) as run_id:
+    with ended_process() as pid, held_lease(repo, pid_file(pid, token)) as run_id:
         [run] = Harness(repo).status(run=run_id).runs
         assert run.state == "running"
 
