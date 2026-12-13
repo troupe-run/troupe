@@ -129,29 +129,43 @@ life is a product question. It is recorded under Risks and goes to the owner wit
 Measured on macOS: `kern.boottime` read every 0.5 s for 10 minutes on the owner's machine didn't change. Windows is
 sampled every 50 ms for 90 s by the probe PR (task 1.3).
 
-### D5. #775: under investigation
+### D5. #775: the test timed the OS, not the store
 
 `test_another_processs_events_each_reach_a_listener_the_fastest_under_the_bound` sets the store's poll and check to
-`WATCH_ONLY_SECONDS` (180 s), so only an FSEvents report can deliver. It waits `HEARD_WITHIN` (30 s) for each
-delivery. It heard nothing within 30 s, in a full check at a 1-minute load of about 34. load-flakes recorded this as a
+`WATCH_ONLY_SECONDS`, so only an FSEvents report can deliver. It waited `HEARD_WITHIN` (30 s) from the write for each
+delivery, and heard nothing within 30 s, in a full check at a 1-minute load of about 34. load-flakes recorded this as a
 known limit, with the owner's decision of 2026-11-18 that the waits stay at `WITHIN` and that these tests need one
 heavy run at a time: "more than 30 s of OS silence under heavy load". This failure came from one guard commit check,
 which is such a run.
 
-Hunted (task 1.1): `test_processes.py`, 5 workers × 15 rounds at `--load 2` (load average 4 to 10), twice: 150
-rounds, 0 failures of this test. Under the hunt's limits on a shared machine it doesn't reproduce. Only `fseventsd`
-saturation reproduces it, and the rules forbid making that load by hand. Before deciding, it was also checked:
+What races: the write's FSEvents report, which passes through `fseventsd`, against the test's 30 s from the write.
+The store's part starts only when the OS reports. Its watch is set up synchronously in `_Subscription.start`, and a
+callback of any kind, dropped-events flags included, sets `_changed`, so no lost wake-up was found in the code.
 
-- whether the store, rather than the OS, missed the report. The store's watch is set up synchronously in
-  `_Subscription.start`, and a callback of any kind, dropped-events flags included, sets `_changed`, so no lost
-  wake-up has been found in the code;
-- whether the silence reproduces with `flake_hunt.py --load 2`, and at what rate.
+Hunted (task 1.1): `test_processes.py`, 5 workers × 15 rounds at `--load 2` (load average 4 to 10), three times, the
+third with a raw FSEvents watch beside the store's recording when the OS reported: 225 rounds, 0 failures of this
+test. Under the hunt's limits on a shared machine it doesn't reproduce; only `fseventsd` saturation does, and the rules
+forbid making that load by hand. (The third hunt's two failures were the `BOUND` check under the probe's own extra
+streams, recorded under D6.)
 
-The direction, if the OS is confirmed: the test stops timing the OS. It waits for the OS's own report of the write on
-a raw watch of the same directory, then holds the store to its bound measured from that report. That makes the store's
-part a condition-relative check, and an OS that stays silent is reported as the OS's, with its own wait. How long
-that wait may be, and what a silent OS means for the test's verdict, is the owner's decision. It extends the decision
-of 2026-11-18, and is asked once the evidence is in.
+Decided (owner, 2026-12-13, option R): measure from the OS's own report. The test opens a raw watch
+(`troupe.platform.watching.watch`) of the events directory before each write, independent of the store's, and records
+when the OS reports. Then:
+
+- the store must deliver within `HEARD_WITHIN` (30 s) of the OS's report: the store's bound, unchanged;
+- if the OS reports nothing within `OS_REPORT_WITHIN` (120 s) of the write, the test fails naming the OS's silence
+  (FSEvents' `fseventsd` on macOS), not the store's.
+
+The OS's wait is a timeout, not a condition, because the report is the condition and there is nothing earlier to wait
+on; 120 s is four times the 30 s silence load-flakes recorded. `WATCH_ONLY_SECONDS` grows to keep the poll out of every
+measurement: five measurements of up to 150 s each, or the slow stretch plus one, whichever is longer, plus 30 s (780
+s). The event-store spec's scenario says so.
+
+Checked: with the store's `_notify` planted to return at once (a store that never delivers), the test fails with "the
+store delivered nothing within 30.0 s of the OS's own report of the change … (0.013 s after the write)". With the raw
+watch's callback planted to drop every report and the OS's wait shortened to 5 s for the run, it fails with "the OS
+reported nothing on its own watch … within 5.0 s of the write (FSEvents' fseventsd on macOS): the OS was silent, not
+the store (#775)". Both plants were reverted.
 
 ### D6. #781: a quiet test counts the subscription's start-up read as unprompted
 

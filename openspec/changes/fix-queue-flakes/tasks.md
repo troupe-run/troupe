@@ -2,7 +2,7 @@
 
 ## 1. Reproduce before fixing
 
-- [ ] 1.1 #775: hunt `test_processes.py`'s watch-only tests with `scripts/flake_hunt.py --workers auto --rounds N
+- [x] 1.1 #775: hunt `test_processes.py`'s watch-only tests with `scripts/flake_hunt.py --workers auto --rounds N
   --load 2` (under the slot), with each failure recording whether a raw FSEvents watch on the same directory reported
   the write. Verify: the counts and the store-or-OS finding are in design D5
 - [ ] 1.2 #777 and #779: run each test repeated on Windows (the route the owner chooses), with the failure message
@@ -29,7 +29,7 @@
 
 ## 3. #775 (design D5)
 
-- [ ] 3.1 Settle D5 with the owner, using task 1.1's evidence, then implement the decided form with its test. Verify:
+- [x] 3.1 Settle D5 with the owner, using task 1.1's evidence, then implement the decided form with its test. Verify:
   the test passes, and a planted store that never delivers still fails it
 
 ## 4. #781: the quiet tests wait for the subscription's own start-up read (design D6)
