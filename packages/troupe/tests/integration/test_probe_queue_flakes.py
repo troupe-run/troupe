@@ -1,11 +1,9 @@
 """PROBE for fix-queue-flakes (troupe#777, #779, #780): never to merge (owner decision 2026-12-13).
 
-Repeats the two Windows flakes' bodies with diagnostics, measures how soon Windows reuses an ended
-process's id, and samples the kernel's boot time behind the namespace token. The reuse and boot
-probes always fail, to put their report in the log: read it with `grep -a PROBE`."""
+Round 2: repeats #779's old body recording the branch the claim's own check takes, and #777's and
+#780's, with diagnostics. Read the log with `grep -a PROBE`."""
 
 import asyncio
-import itertools
 import os
 import signal
 import subprocess
@@ -83,8 +81,49 @@ def _boot_raw() -> int | None:
     return ctypes.c_int64.from_buffer(buffer).value
 
 
-@pytest.mark.parametrize("attempt", range(150))
-def test_probe_779_lease_claim(tmp_path: Path, attempt: int) -> None:
+def _decision_recorder(notes: list[str]) -> Any:  # noqa: ANN401 - stands in for the claim's check
+    """queries._holder_has_ended, step for step, noting the branch it takes and, for a pid read as
+    running, the image holding it at that moment (round 2: which of reuse, a failed read, or an
+    unknown state makes the claim say running)."""
+    from troupe.core.runs import queries
+    from troupe.platform.errors import ProcessStateUnknownError
+
+    def decide(lease: Path) -> bool:
+        started = time.monotonic()
+        try:
+            data = (lease / PERFORM_PID_FILE).read_bytes()
+        except OSError as error:
+            notes.append(f"branch=read-error {error!r}")
+            return False
+        found = queries._PID_FILE.fullmatch(data)
+        token = processes.namespace_token()
+        if found is None or token is None or found[2] != token.encode("utf-8"):
+            notes.append(f"branch=file-or-token data={data!r} token={token!r}")
+            return False
+        pid = int(found[1])
+        try:
+            running = processes.is_running(pid)
+        except (ValueError, ProcessStateUnknownError) as error:
+            notes.append(f"branch=unknown {error!r}")
+            return False
+        image = _image(pid) if running else "-"
+        notes.append(
+            f"branch={'running' if running else 'ended'} pid={pid} image={image!r} "
+            f"took={time.monotonic() - started:.4f}s"
+        )
+        return not running
+
+    return decide
+
+
+@pytest.mark.parametrize("attempt", range(600))
+def test_probe_779_lease_claim(
+    tmp_path: Path, attempt: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from troupe.core.runs import queries
+
+    notes: list[str] = []
+    monkeypatch.setattr(queries, "_holder_has_ended", _decision_recorder(notes))
     (tmp_path / ".troupe" / "local").mkdir(parents=True)
     token = processes.namespace_token()
     assert token is not None
@@ -106,51 +145,16 @@ def test_probe_779_lease_claim(tmp_path: Path, attempt: int) -> None:
     code = refused.value.code
     print(
         f"PROBE 779 attempt={attempt} code={code} dead={dead} running_at_claim={running_at_claim} "
-        f"image={image!r} token_same={token == token_after}",
+        f"image={image!r} token_same={token == token_after} decision={notes}",
         flush=True,
     )
     assert code == "performance.lock-held", (
         f"PROBE 779 FAIL dead={dead} running_at_claim={running_at_claim} image={image!r} "
-        f"token={token!r} token_after={token_after!r}"
+        f"token={token!r} token_after={token_after!r} decision={notes}"
     )
 
 
-def test_probe_pid_reuse_rate() -> None:
-    """How often an id printed by an ended child reads as running at once, and to what image."""
-    reused: list[str] = []
-    for _ in range(300):
-        pid = int(
-            subprocess.run(
-                [sys.executable, "-c", "import os; print(os.getpid())"],
-                capture_output=True,
-                text=True,
-                check=True,
-            ).stdout
-        )
-        if processes.is_running(pid):
-            reused.append(f"{pid}:{_image(pid)}")
-    pytest.fail(f"PROBE reuse 300 children, {len(reused)} read running at once: {reused[:20]}")
-
-
-def test_probe_boot_time_moves() -> None:
-    if not WINDOWS:
-        pytest.skip("Windows only")
-    seen: list[int] = []
-    end = time.monotonic() + 90
-    while time.monotonic() < end:
-        value = _boot_raw()
-        assert value is not None
-        if not seen or seen[-1] != value:
-            seen.append(value)
-        time.sleep(0.05)
-    tokens = {v // 10_000_000 for v in seen}
-    pytest.fail(
-        f"PROBE boot raw values over 90 s: {len(seen)} distinct, steps (100 ns) "
-        f"{[b - a for a, b in itertools.pairwise(seen)][:30]}, seconds {sorted(tokens)}"
-    )
-
-
-@pytest.mark.parametrize("attempt", range(40))
+@pytest.mark.parametrize("attempt", range(160))
 def test_probe_777_held_stderr_cleanup(tmp_path: Path, attempt: int) -> None:
     ran = _run(
         tmp_path,
@@ -223,7 +227,7 @@ def _refusal(error: TroupeError) -> str:
     return f"PROBE 780 code={error.code} path={error.path} problem={error.problem}\n{stack}"
 
 
-@pytest.mark.parametrize("attempt", range(60))
+@pytest.mark.parametrize("attempt", range(240))
 def test_probe_780_two_answers_at_once(repo: Any, attempt: int) -> None:  # noqa: ANN401
     """The #780 test's body, failing with the refusal's lock path and the stack that took it."""
     from troupe.core.client import messages as m
