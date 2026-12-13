@@ -120,6 +120,14 @@ same one the coverage leg already relies on.
   `scripts/check-paths.toml` and a change to it runs the full check. `guard.yml` is in no scope either, so a pin
   move runs the full check, and with it this gate at the new pin.
 
+### D8. Its own spec
+
+The gate's requirements are a new spec, `openspec-gate` (`cap:development`), not part of `quality-check`: that spec
+was 21 bytes under the size gate's 48 KiB limit, and the owner's rule is to split rather than grant a size exception
+(2026-12-13). `quality-check` keeps only the change to which gates read `openspec/`. A new spec's Purpose is recorded
+in troupe-run/infrastructure's `oob/troupe-spec-purposes.json` by an infrastructure pull request after this one
+merges (`openspec/config.yaml`); the coordinator sets that up.
+
 ## Risks / Trade-offs
 
 - **A contributor without Node can no longer commit until they install it, or the pin.** Accepted: the guard

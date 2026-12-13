@@ -25,7 +25,7 @@ scripts/quality_gates.py, delivered from troupe-run/infrastructure.
 
 Every run validates OpenSpec strictly with the version .github/workflows/guard.yml pins as
 OPENSPEC_VERSION, from an `openspec` on PATH at that version or npx, and refuses when it can't
-have that version; on GitHub Actions it leaves that to the guard job (spec: quality-check;
+have that version; on GitHub Actions it leaves that to the guard job (spec: openspec-gate;
 check-pinned-openspec design D4, D6). It needs Node (npx) or the pinned OpenSpec on PATH.
 
 With --delivery, it runs the checks troupe-run/infrastructure runs on troupe's main with a
@@ -92,7 +92,7 @@ LEG = "QUALITY_GATES_LEG"
 QUALITY_GATES = str(ROOT / "scripts" / "quality_gates.py")
 OPENSPEC_GATE = str(ROOT / "scripts" / "openspec_pinned.py")
 """OpenSpec's strict validation at the version the guard pins on GitHub, read from guard.yml, so a
-change the guard would refuse is refused here first (spec: quality-check; check-pinned-openspec)."""
+change the guard would refuse is refused here first (spec: openspec-gate; check-pinned-openspec)."""
 BUNDLE_GATE = str(ROOT / "scripts" / "bundle_gate.py")
 """Refuses work that releases the bundle at pins that lag its components, against the same base
 (spec: releases; bundle-stale-pins design D2): the safety net behind the release workflow's gate."""
