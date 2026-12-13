@@ -88,6 +88,7 @@ languages = ["python"]
 exclude = [
     "**/tests/**",
     "packages/troupe/src/troupe/core/config/models.py",
+    "packages/troupe/src/troupe/core/config/generated/**",
 ]
 
 # The size in bytes of each file a change adds or changes (troupe-run/infrastructure#271): above block_above it may not

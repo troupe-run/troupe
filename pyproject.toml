@@ -134,6 +134,7 @@ extend-immutable-calls = ["troupe_plugin_sdk.messages.json_field"]
 # Generated from the config schemas (scripts/generate_models.py): docstrings are the schemas' descriptions, unwrapped,
 # and field names are the schemas' JSON names, camelCase included (a price's cacheRead).
 "packages/troupe/src/troupe/core/config/models.py" = ["E501", "UP007", "N815"]
+"packages/troupe/src/troupe/core/config/generated/**" = ["E501", "UP007", "N815"]
 
 [tool.mypy]
 strict = true
