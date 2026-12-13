@@ -34,10 +34,10 @@
 
 ## 4. #781: the quiet tests wait for the subscription's own start-up read (design D6)
 
-- [ ] 4.1 `test_a_listened_store_reads_a_segment_only_when_its_watch_reports_a_change` and `test_run_queries.py`'s
+- [x] 4.1 `test_a_listened_store_reads_a_segment_only_when_its_watch_reports_a_change` and `test_run_queries.py`'s
   quiet-follow test wait for a read on the `troupe-subscription` thread before `settle`. Verify: both pass, and with
   the subscription thread's start delayed by 2 s (a scratch patch) the old tests fail and the new ones pass
-- [ ] 4.2 Re-run task 1.1's hunt with the probe that exposed it. Verify: 0 failures of #781's test, counts in design D6
+- [x] 4.2 Re-run task 1.1's hunt with the probe that exposed it. Verify: 0 failures of #781's test, counts in design D6
 
 ## 5. Prove it
 

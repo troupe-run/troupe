@@ -619,6 +619,7 @@ def test_following_a_quiet_run_reads_a_segment_only_when_the_watch_reports_a_cha
     repo = theatre(tmp_path)
     child = Child(repo, HANG)
     looks: list[float] = []
+    subscribed: list[float] = []  # the reads the store's subscription thread made
     reports = watch_reports(monkeypatch, repo.path)
 
     def counting(store: EventStore) -> EventStore:
@@ -626,6 +627,8 @@ def test_following_a_quiet_run_reads_a_segment_only_when_the_watch_reports_a_cha
 
         def counted() -> dict[str, int]:
             looks.append(time.monotonic())
+            if threading.current_thread().name == "troupe-subscription":
+                subscribed.append(looks[-1])
             return sizes()  # type: ignore[no-any-return]
 
         monkeypatch.setattr(store.recorder, "_sizes", counted)
@@ -639,6 +642,9 @@ def test_following_a_quiet_run_reads_a_segment_only_when_the_watch_reports_a_cha
             lambda: any(u["kind"] == "event" and u["seq"] == 1 for u in harness.updates),
             "following sending the turn HANG records before it hangs (seq 1)",
         )
+        # The subscription's thread reads once when it starts, after the stream's start, which
+        # can take seconds under load: wait for that read, not only listen()'s own (#781).
+        wait_until(lambda: bool(subscribed), "the store's subscription thread's first read")
         settle(looks)
         quiet = time.monotonic()
         time.sleep(2.0)
