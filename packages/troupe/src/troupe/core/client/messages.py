@@ -11,6 +11,15 @@ import re
 from dataclasses import dataclass
 from typing import Any, ClassVar, Literal
 
+from troupe.core.client.rehearsal_messages import CODE as CODE
+from troupe.core.client.rehearsal_messages import COMMIT as COMMIT
+from troupe.core.client.rehearsal_messages import NoticeData as NoticeData
+from troupe.core.client.rehearsal_messages import RehearsedLimit as RehearsedLimit
+from troupe.core.client.rehearsal_messages import RehearsedSource as RehearsedSource
+from troupe.core.client.rehearsal_messages import RehearsedTo as RehearsedTo
+from troupe.core.client.rehearsal_messages import RehearsedWorkspace as RehearsedWorkspace
+from troupe.core.client.rehearsal_messages import TextSummary as TextSummary
+from troupe.core.client.rehearsal_messages import check_tool_parts
 from troupe.core.client.runtime_messages import RUNTIME_NAME as RUNTIME_NAME
 from troupe.core.client.runtime_messages import CredentialName as CredentialName
 from troupe.core.client.runtime_messages import PassthroughSource as PassthroughSource
@@ -21,10 +30,8 @@ from troupe.core.client.runtime_messages import RuntimeSource as RuntimeSource
 from troupe.core.client.runtime_messages import SourcedEngine as SourcedEngine
 from troupe.core.client.runtime_messages import SourcedPrice as SourcedPrice
 from troupe.core.client.runtime_messages import SourcedValue as SourcedValue
-from troupe.core.notices import CODES as NOTICE_CODES
-from troupe.core.notices import Notice
 from troupe_plugin_sdk import runner as p
-from troupe_plugin_sdk.messages import Message, ProtocolError, decode, fail, json_field
+from troupe_plugin_sdk.messages import Message, decode, fail, json_field
 
 ACTOR_NAME: re.Pattern[str] = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
 RUNNER_NAME = ACTOR_NAME
@@ -41,7 +48,6 @@ TIME: re.Pattern[str] = re.compile(
 )
 SETTING = re.compile(r"\A[a-z][a-z0-9_]*\Z")
 STAGE_NAME = re.compile(r"\A[a-z][a-z0-9-]*\Z")
-CODE = re.compile(r"\A[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+\Z")
 STATUS_LIMIT_MAX = 10000
 """The schema's upper bound on status's limit."""
 
@@ -180,7 +186,6 @@ class RecordingFailure(Message):
             raise fail(where, "a recording failure names exactly one of failedAt and notice")
 
 
-COMMIT: re.Pattern[str] = re.compile(r"\A[0-9a-f]{40}([0-9a-f]{24})?\Z")
 PREFIX = re.compile(r"\A(?![/\\])(?!.*\\)(?!(.*/)?\.\.(/|\Z)).+/\Z")
 CloneMechanism = Literal["clonefile", "ficlone", "copyfile2", "copy", "symlink"]
 
@@ -394,26 +399,6 @@ class AuditData(Message):
     def _check(self, where: str) -> None:
         if (self.outside is None) == (self.error is None):
             raise fail(where, "an audit holds either outside or error")
-
-
-@dataclass(frozen=True)
-class NoticeData(Message):
-    """A notice (notice.schema.json)."""
-
-    code: str = json_field("code", pattern=CODE)
-    problem: str = json_field("problem", min_length=1)
-    fix: str = json_field("fix", min_length=1)
-    path: str | None = json_field("path", default=None, min_length=1)
-    details: dict[str, object] | None = json_field("details", default=None)
-
-    @classmethod
-    def of(cls, notice: Notice) -> NoticeData:
-        return cls.from_data(notice.to_data())
-
-    def to_notice(self) -> Notice:
-        if self.code not in NOTICE_CODES:
-            raise ProtocolError(f"notice: {self.code!r} isn't a notice code troupe declares")
-        return Notice(self.code, self.problem, self.fix, self.path, dict(self.details or {}))
 
 
 @dataclass(frozen=True)
@@ -973,26 +958,6 @@ LogsUpdate = (
 # Results and the queries' requests.
 
 
-@dataclass(frozen=True)
-class TextSummary(Message):
-    """Text a rehearsal names without showing: its hash and length."""
-
-    hash: str = json_field("hash", pattern=p.REF_PATTERN)
-    length: int = json_field("length", minimum=0)
-
-
-@dataclass(frozen=True)
-class RehearsedWorkspace(Message):
-    """Where a rehearsed perform would work: its own worktree made at ``base``, or the theatre."""
-
-    kind: Literal["worktree", "theatre"] = json_field("kind")
-    base: str | None = json_field("base", default=None, pattern=COMMIT)
-
-    def _check(self, where: str) -> None:
-        if (self.kind == "worktree") != (self.base is not None):
-            raise fail(where, "base is present exactly when kind is worktree")
-
-
 @dataclass(frozen=True, kw_only=True)
 class Rehearsal(Message):
     """What a perform would run, after every check it makes before starting the runner."""
@@ -1012,6 +977,11 @@ class Rehearsal(Message):
     references: dict[str, StepReferenceData] | None = json_field("references", default=None)
     """A tool step's inputs that name an earlier step's output, resolved only when the step
     starts (step-references design D7); None when none does."""
+    step_id: str | None = json_field("id", default=None, pattern=ACTOR_NAME)
+    to: RehearsedTo | None = json_field("to", default=None)
+    timeout: RehearsedLimit | None = json_field("timeout", default=None)
+    source: RehearsedSource | None = json_field("source", default=None)
+    """What a tool step would resolve as it starts (rehearse-every-cue design D5)."""
     runtime: ResolvedRuntime | None = json_field("runtime", default=None)
     passthrough: RehearsedPassthrough | None = json_field("passthrough", default=None)
     """The variables an actor's run would pass through; None for a tool's step."""
@@ -1053,6 +1023,8 @@ class Rehearsal(Message):
                         f"{where}.references",
                         "each name is lowercase letters, digits and -, starting with a letter",
                     )
+        name = self.tool.name if self.tool is not None else None
+        check_tool_parts(name, self.step_id, self.to, self.timeout, self.source, where)
         if (self.flow is None) != (self.steps is None):
             raise fail(where, "flow and steps are present together")
         for step in self.steps or ():

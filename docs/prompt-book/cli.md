@@ -149,6 +149,9 @@ can be the value.
 **`--rehearse`** on any command that changes anything runs its checks, shows what it would do, and changes nothing.
 It exits 3 when it would change something, 0 when there's nothing to do, and with the refusal's own code when the
 command would be refused.
+`troupe perform <flow> --rehearse` shows each tool step with what it would work out as it starts: an ask's role and
+time limit, and a wait-for's time limit, source, repository and credential (never its value), asking no source
+([Build a flow](../stagecraft/build-a-flow.md#rehearse-a-flow)).
 
 The local stage runs an actor only when policy allows it (`TROUPE_POLICY_ALLOW_UNENFORCED_LOCAL_STAGE=true`; see
 [Policy](../the-company/performances-and-runs.md#policy)).

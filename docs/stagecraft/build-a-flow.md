@@ -353,6 +353,44 @@ troupe config set theatre.waitFor.timeout=1d
 troupe config set actors.writer.waitFor.timeout=2h
 ```
 
+## Rehearse a flow
+
+`troupe perform <flow> --rehearse` runs every check a perform makes and starts nothing: it records no event, asks
+no question and asks no source. It shows each step as it would start. An actor's step shows its runner, stage,
+effects, workspace and approvers. A tool's step shows its inputs and its `id`, and what it would work out as it
+starts:
+
+- an `ask`: who it would go to (`to`), and its time limit, each with where it came from;
+- a `wait-for`: its time limit, the source and the endpoint troupe would ask, the repository (the step's `repo`, or
+  your `origin` remote), and where its credential would come from. It never shows the credential, and never runs
+  `gh` to find one. When the repository can't be named, or a source setting can't be used, it shows the notice the
+  step would fail or pause with.
+
+For a flow of an actor's step, two waits, a wait-until, an ask and a wait-for, given its input `delay`:
+
+```text
+$ troupe perform cues --input delay=5m --rehearse
+would perform the flow cues, 6 steps
+step 1/6: would perform writer
+    ...
+step 2/6: would run the tool wait (for 5m)
+    id: pause
+step 3/6: would run the tool wait-until (until 09:00:00 Europe/London, zone Europe/London)
+step 4/6: would run the tool ask (answer yes-no, headline Ship it?, synopsis The build is done.)
+    to: director (default)
+    timeout: 1h (step), then fail (default)
+step 5/6: would run the tool wait-for (pr 12, source github, transition merged)
+    timeout: 2h (step), then fail (default)
+    source: github at https://api.github.com (default)
+    repository: git@github.com:acme/app.git (origin remote)
+    credential: GITHUB_TOKEN (default, not set), else the gh login (default, not asked in a rehearsal)
+step 6/6: would run the tool wait (for from step pause's for)
+Rehearsal: nothing was started or recorded.
+```
+
+It exits 3. Anything a perform would refuse before a step starts, such as a missing input or a reference to an
+output the step doesn't have, the rehearsal refuses with the same code.
+
 ## What a flow must hold
 
 troupe refuses a flow it couldn't perform, when you set it or when it sweeps a hand edit, naming the flow, the step
