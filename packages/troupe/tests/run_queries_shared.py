@@ -13,15 +13,14 @@ from pathlib import Path
 from typing import Any
 
 from gitrepo import Repo
+from held_processes import HeldProcess
 from recorded_limits import DEFAULT_LIMITS
 from runtesting import PERFORMANCE, ensure_performance, request
 from storetesting import (
     WITHIN,
-    wait_until,
 )
 from troupe.core.events import EventStore
 from troupe.core.runs.aggregate import Run
-from troupe.platform.processes import is_running
 from troupe_vcs_git.defaults import GIT_TIMEOUT_SECONDS
 
 CHILD = Path(__file__).with_name("perform_child.py")
@@ -84,6 +83,11 @@ class Child:
         self.pid = int(line[2])
         """The process running perform, which on Windows isn't ``self.process`` when that is the
         venv's python.exe: a launcher, whose child is the interpreter (#405)."""
+        self.perform = HeldProcess(self.pid, may_have_ended=True)
+        """perform's process, held from its STARTED line, which it prints mid-run, so its id can't
+        name another process once it has ended (fix-queue-flakes design D3). A run that finishes on
+        its own may end first; only ``kill`` relies on the hold, and it kills a perform that
+        blocks. The hold lasts as long as the test's process, which ends soon after."""
         self.killed_in: float | None = None
         """Seconds from the kill until perform's own process had ended, once killed."""
 
@@ -121,13 +125,20 @@ class Child:
         started = time.monotonic()
         self.process.kill()
         self.process.wait(timeout=30)
-        if is_running(self.pid):
+        if not self.perform.ended():
             # The launcher's job normally ends it. If not, end it here: nothing should depend on
-            # how the launcher is built. OSError: it ended between the look and the kill.
+            # how the launcher is built. Held, the id is still perform's. OSError: perform ended
+            # between the look and the kill, or is already ending, which Windows refuses (#777).
             with contextlib.suppress(OSError):
                 os.kill(self.pid, signal.SIGTERM)
-        wait_until(lambda: not is_running(self.pid), f"perform's process {self.pid} to end")
+        assert self.perform.wait_ended(WITHIN), (
+            f"perform's process {self.pid} didn't end within {WITHIN} s"
+        )
         self.killed_in = time.monotonic() - started
+
+    def ended(self) -> bool:
+        """Whether perform's own process has ended, read through the hold, not the bare id."""
+        return self.perform.ended()
 
     def finish(self) -> str:
         assert self.process.stdout is not None

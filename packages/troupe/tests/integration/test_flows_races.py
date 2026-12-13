@@ -10,7 +10,6 @@ import asyncio
 import contextlib
 import os
 import subprocess
-import sys
 import threading
 import time
 from pathlib import Path
@@ -22,6 +21,7 @@ from cli_runs_shared import TROUPE
 from flowstates import Built, F, S, T, built
 from flowtesting import actor, events, flow, run_flow, runs_of
 from gitrepo import Repo
+from held_processes import ended_process
 from run_workspaces_shared import Recording, write
 from runtesting import ADA, ALLOW, INIT, OK, Harness, committed
 from troupe.core.client import messages as m
@@ -368,20 +368,15 @@ def test_a_lease_still_locked_by_an_ended_holder_refuses_a_settle_until_released
     state = built(tmp_path, "ended-unsettled", *FAILED_AT_TWO)
     lease = performance_lease_dir(tmp_path, state.performance)
     lease.mkdir(parents=True, exist_ok=True)
-    ended = subprocess.run(
-        [sys.executable, "-c", "import os; print(os.getpid())"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
     token = namespace_token()
     if token is None:
         pytest.skip("no namespace token here, so no pid is trusted")
-    with directory_lock(lease):
+    # Held, so the ended holder's id can't name another process before the settle reads it (#779).
+    with ended_process() as ended, directory_lock(lease):
         # Still locked, but its perform.pid names a process that has ended: the OS hasn't let go
         # yet. The settle is refused, saying so, and goes through once it has (owner decision
         # 2026-11-29, "Stop riding; refuse clearly").
-        (lease / PERFORM_PID_FILE).write_bytes(f"{ended.stdout.strip()}\n{token}\n".encode())
+        (lease / PERFORM_PID_FILE).write_bytes(f"{ended}\n{token}\n".encode())
         assert _refused(state, "accept").code == "performance.lock-held"
         assert state.git is not None
         assert "apply" not in [call for call, _ in state.git.calls]
