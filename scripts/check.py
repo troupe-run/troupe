@@ -23,6 +23,11 @@ dependency audit run only on CI's coverage leg, which sets QUALITY_GATES_LEG=tru
 (troupe-run/infrastructure spec: quality-gates; owner, 2026-11-18). The measures are
 scripts/quality_gates.py, delivered from troupe-run/infrastructure.
 
+Every run validates OpenSpec strictly with the version .github/workflows/guard.yml pins as
+OPENSPEC_VERSION, from an `openspec` on PATH at that version or npx, and refuses when it can't
+have that version; on GitHub Actions it leaves that to the guard job (spec: quality-check;
+check-pinned-openspec design D4, D6). It needs Node (npx) or the pinned OpenSpec on PATH.
+
 With --delivery, it runs the checks troupe-run/infrastructure runs on troupe's main with a
 delivery written over it, uncommitted: lint and format, mypy on scripts/, and the tests of the
 `scripts` scope. It uses no git history and changes nothing (spec: python-support;
@@ -85,6 +90,9 @@ LEG = "QUALITY_GATES_LEG"
 (quality-gates design D3)."""
 
 QUALITY_GATES = str(ROOT / "scripts" / "quality_gates.py")
+OPENSPEC_GATE = str(ROOT / "scripts" / "openspec_pinned.py")
+"""OpenSpec's strict validation at the version the guard pins on GitHub, read from guard.yml, so a
+change the guard would refuse is refused here first (spec: quality-check; check-pinned-openspec)."""
 BUNDLE_GATE = str(ROOT / "scripts" / "bundle_gate.py")
 """Refuses work that releases the bundle at pins that lag its components, against the same base
 (spec: releases; bundle-stale-pins design D2): the safety net behind the release workflow's gate."""
@@ -173,6 +181,7 @@ def gates(
         ("complexity", [sys.executable, QUALITY_GATES, "complexity", *on_base]),
         ("size", [sys.executable, QUALITY_GATES, "size", *on_base]),
         ("bundle pins", [sys.executable, BUNDLE_GATE, *on_base]),
+        ("openspec strict", [sys.executable, OPENSPEC_GATE]),
         ("tests", pytest),
     ]
     if measure:

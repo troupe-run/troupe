@@ -1,7 +1,7 @@
 # Merge gates and mutation testing
 
 Besides its linters and tests, `uv run scripts/check.py` runs troupe's merge gates: complexity and file size on every
-check, and coverage and the dependency audit on one CI leg. Mutation testing reports on what the tests miss, and never blocks a
+check, OpenSpec's strict validation on every local check, and coverage and the dependency audit on one CI leg. Mutation testing reports on what the tests miss, and never blocks a
 merge. This page says where each one runs, what its failure looks like and what to do about it.
 
 The gates' measures are `scripts/quality_gates.py` and `scripts/quality_audit.py`, and mutation testing's are `scripts/mutation_*.py` and
@@ -16,6 +16,7 @@ delivered. The gates read it strictly: a misspelt key or a wrong type fails the 
 |---|---|---|
 | Complexity | A function the work adds or edits whose cyclomatic complexity is above 25 and is new or higher than before | Every check, local or CI, scoped or full |
 | Size | A file the work adds or makes larger that is above 48 KiB, or above its own ceiling; an allowance a file no longer needs | Every check, local or CI, scoped or full |
+| OpenSpec | A main spec or active change that fails OpenSpec's strict validation at the version the guard pins | Every local check, scoped or full; on CI, the guard job instead |
 | Coverage | A package more than 0.6 points below its baseline, a package with no baseline below 80%, or a source file in no package | CI's Linux, Python 3.15 leg, on a full check only |
 | Dependency audit | A changed `uv.lock` with a high or critical advisory, or one of unknown severity, that has a fix | CI's Linux, Python 3.15 leg, when `uv.lock` changed |
 | Mutation report | Never fails on survivors: it's a report | Each ready pull request, and weekly on `main` |
@@ -85,6 +86,35 @@ archive commit stages only `openspec/**`, a scope no test is tagged with in `scr
 gate but no tests, and its size gate refuses a spec the archive grew past its limit (#733). For a large delta, estimate
 the main spec's size when proposing, and raise a split into a new capability early, since a new spec needs its Purpose
 recorded in infrastructure's `oob/troupe-spec-purposes.json` (`openspec/config.yaml` says how).
+
+## OpenSpec
+
+The guard on GitHub validates every OpenSpec spec and active change strictly (`openspec-strict`), with exactly the
+OpenSpec version `.github/workflows/guard.yml` pins as `OPENSPEC_VERSION`. Another version can judge differently, so
+the check's `openspec strict` gate (`scripts/openspec_pinned.py`) reads that pin on every run and validates with it,
+whatever OpenSpec you have installed. Its failure is the guard's own:
+
+```text
+guard: openspec-strict: 1 item(s) fail OpenSpec's strict validation: spec run-limits: requirement "A paused run's later parts keep the limits its start recorded" (requirements[6]): [warning] Requirement text is very long (>500 characters). ...
+  fix: Run `openspec validate run-limits --type spec --strict` with OpenSpec 2.0.0 and fix what it reports. For a long requirement, move examples into scenarios, or split it.
+```
+
+It needs one of two things: an `openspec` on PATH that reports the pin, which it uses first, or Node, whose `npx`
+fetches the pin (`npx --yes --prefer-offline @fission-ai/openspec@<pin>`). The first run after the pin moves fetches
+it into npm's cache, shared by every worktree; after that the gate takes about a second and works offline. It never
+validates with another version and never skips locally:
+
+- **"... isn't on PATH, and npx isn't either"**: install Node, or the pin itself:
+  `npm install --global @fission-ai/openspec@<pin>`.
+- **"npx couldn't run OpenSpec <pin>"**, with npm's error (`ENOTCACHED` offline): run the check once online so npm
+  caches the pin, or install the pin.
+- **"what ran reports <version>"**: npm resolved something else; run `npx --yes @fission-ai/openspec@<pin> --version`
+  to see why.
+- **"guard.yml must set OPENSPEC_VERSION exactly once"** or **"isn't an exact version"**: `guard.yml` is delivered
+  from troupe-run/infrastructure; fix it there.
+
+CI's legs don't run it, and their log says so: the guard job runs the same validation at the same pin. To run the
+gate on its own: `uv run scripts/openspec_pinned.py`.
 
 ## Coverage
 

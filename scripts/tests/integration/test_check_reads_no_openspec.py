@@ -1,6 +1,7 @@
-"""No gate but the size gate reads a file under openspec/, so the `openspec` scope's check fails
-only on a file's size (spec: quality-check, "Only the size gate reads OpenSpec artifacts";
-openspec-size-scope design D1)."""
+"""No gate but the size gate and the OpenSpec gate reads a file under openspec/, so the `openspec`
+scope's check fails only on a file's size or on OpenSpec's strict validation (spec: quality-check,
+"Only the size gate reads OpenSpec artifacts"; openspec-size-scope design D1;
+check-pinned-openspec). The OpenSpec gate's own tests are in test_openspec_pinned.py."""
 
 import shutil
 import subprocess
