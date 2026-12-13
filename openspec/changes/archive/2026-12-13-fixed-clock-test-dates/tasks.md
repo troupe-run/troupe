@@ -23,5 +23,5 @@
 
 ## 3. Check
 
-- [ ] 3.1 `uv run scripts/check.py` passes in full, with the slot, through the commit's guard. Verify: the commit
+- [x] 3.1 `uv run scripts/check.py` passes in full, with the slot, through the commit's guard. Verify: the commit
   lands.
