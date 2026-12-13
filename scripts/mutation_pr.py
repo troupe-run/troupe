@@ -2,12 +2,20 @@
 (spec: mutation-testing; lint-mutation design D9).
 
 Usage:
-    python scripts/mutation_pr.py run BASE HEAD OUT    # mutate what changed; write its report
-    python scripts/mutation_pr.py comment REPORT       # the comment's text, from a report
+    python scripts/mutation_pr.py run BASE HEAD OUT --pr-head SHA
+        # mutate what changed between BASE and HEAD (the merge); write its report, naming SHA, the
+        # pull request's head it measured
+    python scripts/mutation_pr.py comment REPORT [--current SHA]
+        # the comment's text, from a report; with the notice if the head is now SHA, not the one
+        # it measured
+    python scripts/mutation_pr.py mark BODY --current SHA
+        # an existing comment's text, with the notice put in, replaced or taken out for head SHA
 
 It runs in the repository the pull request is in, which names itself in GITHUB_REPOSITORY, and
 reads that repository's targets from scripts/mutation.json. `run` is the job that runs the pull
 request's code, with a read-only token; `comment` reads only the report it handed on, as data.
+The pull request's changes are mutated once, when it's ready (#553); `mark` runs on each later push,
+and says in the comment that the report measured an older head (design mutation-once-at-ready D5).
 
 It never blocks: it reports. Only its own failure to run exits non-zero.
 
@@ -34,10 +42,17 @@ import mutation_settings as ms
 ROOT = Path(__file__).resolve().parent.parent
 SETTINGS = ROOT / "scripts" / "mutation.json"
 MARKER = "<!-- mutation-pr-report -->"
+HEAD_LINE = "<!-- mutation-pr-head: {} -->"
+"""The comment's second line: the pull request's head the report measured."""
+HEAD_PREFIX = "<!-- mutation-pr-head"
+STALE_BEGIN = "<!-- mutation-pr-stale -->"
+STALE_END = "<!-- /mutation-pr-stale -->"
+"""Around the notice that the report isn't for the pull request's head now."""
+COMMIT = re.compile(r"[0-9a-f]{40}")
 SEPARATOR = "\u01c1"
 """mutmut 3's separator between a class and its method in a mutant's name."""
 SHOWN = 30
-REPORT_VERSION = 1
+REPORT_VERSION = 2
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(?P<start>\d+)(?:,(?P<count>\d+))? @@")
 
 
@@ -176,13 +191,36 @@ def code(text: str) -> str:
     return text.replace("`", "'")
 
 
-def comment(report: Mapping[str, object]) -> str:
-    """The pull request comment, from a report `run` wrote (read as data by load_pr_report)."""
+def commit_hash(value: object, what: str) -> str:
+    """A full commit hash, as git prints it, or an error naming `what` and the value."""
+    if not isinstance(value, str) or not COMMIT.fullmatch(value):
+        raise ms.SettingsError(
+            f"{what} {value!r} isn't a full commit hash (40 lowercase hexadecimal characters)"
+        )
+    return value
+
+
+def comment(report: Mapping[str, object], current: str | None = None) -> str:
+    """The pull request comment, from a report `run` wrote (read as data by load_pr_report). Given
+    `current`, the pull request's head now, it says so if that isn't the head the report measured.
+    """
     survivors = report["survivors"]
     timings = report["timings"]
-    if not isinstance(survivors, list) or not isinstance(timings, dict):
+    head = report["head"]
+    if (
+        not isinstance(survivors, list)
+        or not isinstance(timings, dict)
+        or not isinstance(head, str)
+    ):
         raise ms.SettingsError("the pull request report isn't one load_pr_report read")
-    lines = [MARKER, "### Mutation testing of this pull request's changes", ""]
+    lines = [
+        MARKER,
+        HEAD_LINE.format(head),
+        "### Mutation testing of this pull request's changes",
+        "",
+        f"Measured at `{head[:7]}`, the pull request's head this run mutated.",
+        "",
+    ]
     if report["nothing"]:
         lines.append("No file this repository mutation tests changed, so nothing was mutated.")
     else:
@@ -219,7 +257,52 @@ def comment(report: Mapping[str, object]) -> str:
             if isinstance(seconds, int | float)
         )
     )
-    return "\n".join(lines) + "\n"
+    text = "\n".join(lines) + "\n"
+    return mark(text, current) if current is not None else text
+
+
+STALE = re.compile(re.escape(STALE_BEGIN) + r"\n.*?" + re.escape(STALE_END) + r"\n", re.DOTALL)
+
+
+def mark(body: str, current: str) -> str:
+    """A comment's text with the notice that it's not current put in, replaced, or taken out, for
+    the pull request's head `current` (design mutation-once-at-ready D5). The same body and head
+    always give the same text, so marking twice changes nothing."""
+    current = commit_hash(current, "the pull request's head")
+    # GitHub may give the body back with CRLFs or without its last newline: one newline, always.
+    body = body.replace("\r\n", "\n").rstrip("\n") + "\n"
+    lines = STALE.sub("", body).split("\n")
+    if lines[0] != MARKER:
+        raise ms.SettingsError(
+            "the body isn't the mutation report's comment: its first line isn't the marker"
+        )
+    measured = None
+    if len(lines) > 1 and lines[1].startswith(HEAD_PREFIX):
+        found = re.fullmatch(re.escape(HEAD_LINE).replace(r"\{\}", "(.*)"), lines[1])
+        if found is None or not COMMIT.fullmatch(found.group(1)):
+            raise ms.SettingsError(
+                f"the comment's head line {lines[1]!r} doesn't name a full commit hash"
+            )
+        measured = found.group(1)
+    if measured == current:
+        return "\n".join(lines)
+    heading = next((n for n, line in enumerate(lines) if line.startswith("### ")), None)
+    if heading is None:
+        raise ms.SettingsError("the comment has no '### ' heading to put the notice under")
+    if measured is None:
+        notice = (
+            "> **Not current.** This report doesn't name the head it measured, and pushes since it "
+            f"was written weren't mutated (the pull request's head is now `{current[:7]}`). To "
+            "mutate the current head, add the `mutate` label."
+        )
+    else:
+        notice = (
+            f"> **Not current.** This report measured `{measured[:7]}`, and the pull request's "
+            f"head is now `{current[:7]}`. Later pushes weren't mutated: to mutate the current "
+            "head, add the `mutate` label."
+        )
+    block = [STALE_BEGIN, "", notice, "", STALE_END]
+    return "\n".join(lines[: heading + 1] + block + lines[heading + 1 :])
 
 
 STEPS = {"plan", "mutation", "total"}
@@ -227,6 +310,7 @@ STEPS = {"plan", "mutation", "total"}
 
 PR_REPORT_KEYS = {
     "version",
+    "head",
     "repository",
     "nothing",
     "finished",
@@ -243,6 +327,7 @@ def load_pr_report(source: str) -> dict[str, object]:
     fields = ms.closed(loaded, PR_REPORT_KEYS, "the pull request report")
     if fields["version"] != REPORT_VERSION:
         raise ms.SettingsError(f"the pull request report's version is {fields['version']!r}")
+    commit_hash(fields["head"], "the pull request report's head")
     for key in ("nothing", "finished"):
         if not isinstance(fields[key], bool):
             raise ms.SettingsError(f"the pull request report's {key} isn't true or false")
@@ -292,8 +377,11 @@ def pr_report(
     targets: Sequence[Target],
     report: mr.Report | None,
     timings: Mapping[str, float],
+    *,
+    head: str,
 ) -> dict[str, object]:
-    """The pull request report: survivors on changed lines only."""
+    """The pull request report: survivors on changed lines only, and `head`, the pull request's
+    head commit the run measured."""
     lines: dict[str, list[int]] = {}
     for target in targets:
         for path, changed in target.lines.items():
@@ -302,6 +390,7 @@ def pr_report(
     survivors = on_changed_lines(modules, lines)
     return {
         "version": REPORT_VERSION,
+        "head": head,
         "repository": repository,
         "nothing": not targets,
         "finished": all(module.finished for module in modules.values()),
@@ -329,14 +418,25 @@ def main(
     run.add_argument("base")
     run.add_argument("head")
     run.add_argument("out", type=Path)
+    run.add_argument("--pr-head", required=True)
     show = commands.add_parser("comment")
     show.add_argument("report", type=Path)
+    show.add_argument("--current")
+    marking = commands.add_parser("mark")
+    marking.add_argument("body", type=Path)
+    marking.add_argument("--current", required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "comment":
+            current = None if args.current is None else commit_hash(args.current, "--current")
             fields = load_pr_report(args.report.read_text(encoding="utf-8"))
-            print(comment(fields), end="")
+            print(comment(fields, current), end="")
             return 0
+        if args.command == "mark":
+            current = commit_hash(args.current, "--current")
+            print(mark(args.body.read_text(encoding="utf-8"), current), end="")
+            return 0
+        pr_head = commit_hash(args.pr_head, "--pr-head")
         settings = ms.load_settings(SETTINGS.read_text(encoding="utf-8"))
         name = env.get("GITHUB_REPOSITORY", "").removeprefix("troupe-run/")
         if name not in settings.repositories:
@@ -368,7 +468,7 @@ def main(
                 raise ms.SettingsError(f"mutation_run.py failed (exit {code})")
             report = mr.load_report(out.read_text(encoding="utf-8"), name)
         timings["total"] = time.monotonic() - started
-        fields = pr_report(name, targets, report, timings)
+        fields = pr_report(name, targets, report, timings, head=pr_head)
     except (ms.SettingsError, mr.ReportError) as error:
         print(f"mutation_pr: {error}", file=sys.stderr)
         return 2
