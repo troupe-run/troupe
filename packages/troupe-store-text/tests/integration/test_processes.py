@@ -439,16 +439,21 @@ def test_a_listened_store_reads_a_segment_only_when_its_watch_reports_a_change(
     store = store_for(tmp_path, poll_seconds=60, check_seconds=60)
     reports = watch_reports(monkeypatch, tmp_path)
     looks: list[float] = []
+    subscribed: list[float] = []  # the reads the subscription thread made
     sizes = store._sizes
 
     def counted() -> dict[str, int]:
         looks.append(time.monotonic())
+        if threading.current_thread().name == "troupe-subscription":
+            subscribed.append(looks[-1])
         return sizes()
 
     monkeypatch.setattr(store, "_sizes", counted)
     with listened(store):
-        # Listening's thread reads once when it starts, and a fresh watch may wake spuriously.
-        wait_until(lambda: bool(looks), "listening's first read")
+        # Listening reads in listen() itself, then its thread reads once more when it starts, after
+        # the stream's start, which can take seconds under load (#781). Wait for the thread's own
+        # read, then for a fresh watch's spurious wakes to end.
+        wait_until(lambda: bool(subscribed), "the subscription thread's first read")
         settle(looks)
         quiet = time.monotonic()
         time.sleep(2)

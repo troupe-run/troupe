@@ -172,6 +172,16 @@ Fix: the wait is for the subscription thread's own start-up read, a read made on
 `troupe-subscription`. `settle` follows it. `test_run_queries.py`'s quiet-follow test has the same `settle(looks)`
 shape and gets the same wait.
 
+Checked by mutation: with the subscription thread's start delayed 2 s (a scratch patch), both old tests fail and both
+new ones pass. Proved by the same hunt with the same exposing probe on the fixed test: 75 rounds, 0 failures of this
+test, against 13 of 75 before.
+
+That hunt also failed #775's test twice, on its delivery bound and not its 30 s wait: the fastest delivery in a
+minute was 0.2502 s against `BOUND` 0.25 s. The two rounds ran at once and logged the same delays to the millisecond
+(0.888 s, 2.489 s), so `fseventsd` was delivering on its own shared schedule, with the probe's leaked streams loading
+it. That's the recorded slow-stretch limit (listener-bound-on-windows D1) under load the probe made. The baseline
+without the probe had 0 failures in 75.
+
 ## Risks / Trade-offs
 
 - [`ended_process()` holds a handle for the block's length] → Bounded by the test. Nothing else depends on that
