@@ -6,6 +6,7 @@ pause-and-resume tasks 8.1)."""
 import json
 import os
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -134,12 +135,15 @@ def test_perform_and_resume_say_what_landed_after_a_tool_step_or_why_it_waits(re
 
 
 def test_perform_pauses_at_a_wait_until_in_the_zone_tz_names(repo: Repo) -> None:
+    # perform runs in its own process on the wall clock, so the wait ends on 1 January next year,
+    # always still to come, rather than on a fixed date that one day passes (#768).
+    year = datetime.now(UTC).year + 1
     made = Harness(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     flow(
         made,
         "later",
-        [{"actor": "writer"}, {"tool": "wait-until", "with": {"until": "2099-01-01T09:00"}}],
+        [{"actor": "writer"}, {"tool": "wait-until", "with": {"until": f"{year}-01-01T09:00"}}],
     )
 
     performed = subprocess.run(
@@ -156,7 +160,7 @@ def test_perform_pauses_at_a_wait_until_in_the_zone_tz_names(repo: Repo) -> None
     short = performed.stdout.split()[1].rstrip(":")[:8]
     shown = json.loads(_troupe(repo, "status", short, "--json").stdout)["performances"][0]
     # A local timestamp is read in TZ's zone: 09:00 in London on 1 January is 09:00 UTC.
-    assert shown["cue"]["until"] == "2099-01-01T09:00:00+00:00"
+    assert shown["cue"]["until"] == f"{year}-01-01T09:00:00+00:00"
 
 
 def _perform_with_tz(
