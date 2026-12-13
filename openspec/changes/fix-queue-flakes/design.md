@@ -1,0 +1,160 @@
+# Design
+
+## Context
+
+See proposal.md, Why. Three tests failed once each on 2026-12-13, two of them in the merge queue on Windows. The
+repository already knows how a Windows test keeps a process's id trustworthy: `platform_processes_shared._exit_of`
+opens a handle "while the child runs", which "pins that process, so a reused pid can't stand in for it". It's used
+only by the platform-process tests. Other tests still act on bare pids. Earlier hunts recorded two related lessons:
+#405, a launcher's pid standing in for the real process, and #55, where a terminated job's counts lie, so each pid is
+held and waited on.
+
+On Windows a process id stays bound to its process only while some handle to the process is open. Once the last
+handle closes the id is free, and a busy machine soon hands it to another process. `troupe.platform.processes.
+is_running` reads a pid as running when `OpenProcess` succeeds and the handle isn't signalled, or when the open is
+refused (`ERROR_ACCESS_DENIED`). Both are true of a stranger that has taken the id.
+
+On CI's Windows legs `sys.executable` is the venv's launcher (`.venv\Scripts\python.exe`, #405). A child started as
+`[sys.executable, ...]` is the launcher, which starts the real interpreter as its own child. `Popen.pid` is the
+launcher's id, and `os.getpid()` inside the child is the interpreter's.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- For each failure, name what races with what, with the evidence. Fix by kind: once, in shared test support, for
+  every test with the same exposure.
+- Each fixed test waits on its real condition. Where a bound remains, say why it can't be a condition.
+- Reproduce before the fix where possible, and run the same stress after, with the counts reported (tasks.md).
+
+**Non-Goals:**
+
+- Changing troupe's behaviour. If a cause turns out to be the product's, that cause stops here and goes to the owner
+  first (owner's brief, 2026-12-13).
+- POSIX pid reuse. Linux and macOS hand out ids in sequence and reuse one only after wrapping the whole id space
+  (99,998 on macOS, `pid_max` on Linux, 4,194,304 by default on 64-bit). A test's few milliseconds can't span a wrap.
+  Holding a POSIX pid is impossible anyway, because a zombie reads as running (platform spec).
+
+## Decisions
+
+### D1. #779: the ended holder's pid is reused before the claim reads it
+
+`test_a_claim_on_a_lease_locked_by_an_ended_holder_is_refused_naming_it` gets its "ended" pid from `_ended_pid()`:
+`subprocess.run([sys.executable, "-c", "print(os.getpid())"])`. On CI that prints the interpreter's id, the
+launcher's child. `run` returns once the launcher has exited, and the launcher has by then closed its handle to the
+interpreter. No handle to that process remains, so its id is free. The test then writes the id into `perform.pid`,
+and `claim_performance` asks `is_running(id)`. A process that started in between, on a runner busy with xdist
+workers and their children, can hold that id. It reads as running, so `_holder_has_ended` says no and the claim is
+refused as `performance.running`. The race is between the id's reuse by any other process on the runner and the
+claim's read of it, about a millisecond later.
+
+That's the test's mistake, not the product's. `_holder_has_ended` is documented to read "a pid still running" as not
+ended, because "a wrong 'running' only lasts until the OS releases the lock" (run-test-timing D4). With a reused id,
+a crashed perform reads as running until the OS releases its lock, which is the documented, safe direction.
+
+The other candidate was the namespace token changing between the write and the read. It's checked and set aside in
+D4.
+
+To confirm on Windows (tasks 1.x), the test is repeated with the failure message recording, at the claim:
+`is_running(dead)`, the image now holding that id, and the token at write and at read.
+
+### D2. #777: the cleanup kills a process that troupe's job close is already ending
+
+The test's assertions passed. The failure is in its `finally`: `if processes.is_running(holder): os.kill(holder,
+SIGTERM)`. The holder is the process the fake runner started with `[sys.executable, ...]`, so on CI it's the
+launcher, and the id the runner reported is the launcher's. When the run ends, `_finish_process` calls
+`run._child().release()`. On Windows that closes the runner's kill-on-close job, which terminates every process in it,
+the holder included. Termination is asynchronous. The test's `is_running` can find the holder not yet signalled,
+and `os.kill` then calls `TerminateProcess` on a process that is already exiting, which Windows refuses with
+`ERROR_ACCESS_DENIED` (`PermissionError`, WinError 5). So the race is between troupe's job close ending the holder and
+the test's own kill of it.
+
+The same `finally` has a worse latent fault. If the holder has fully ended and its id has been reused, it
+terminates a stranger, possibly another xdist worker.
+
+This is the same kind as D1: the test acts on an id it doesn't hold.
+
+### D3. One fix for the kind: tests hold the processes whose ids they use
+
+`packages/troupe/tests/held_processes.py` (new, shared test support) takes `_exit_of`'s pattern out of the platform
+tests:
+
+- **`ended_process()`**, a context manager yielding the id of a process that has ended, which the test holds so the
+  id can't be reused while the block runs. The child prints `os.getpid()`, then blocks reading its standard input.
+  The helper reads the id and, on Windows, opens a `SYNCHRONIZE` handle to it while the child is certainly alive. It
+  then closes the child's input, waits on that handle (the real condition: the process object is signalled), and
+  waits for `Popen`. The handle is closed when the block ends. On POSIX it waits for the child and yields its id, for
+  the reason in Non-Goals. Waiting on the handle is bounded by `WITHIN`, and a miss fails as a precondition not
+  reached, never as a wrong answer about troupe.
+- **Processes a test only learns by id after troupe may have ended them** aren't killed by id. #777's holder is told
+  to end through something the test owns. Its fake-runner mode gets a release file: the holder ends when the file
+  appears, or after `FAKE_HELD_FOR`, whichever is first. The test's cleanup creates the file. There's no kill, no
+  id, and so no race with the job close on any platform.
+- **Processes a test learns while they're alive** (perform's child in `run_queries_shared.Child`, which prints its
+  id with `STARTED`) are held from that moment (`HeldProcess`), and `kill()` waits on the held handle rather than
+  polling `is_running` on a bare id.
+
+Every test with the exposure moves to these. The sweep so far (`grep` for `os.kill(`, `getpid())`, `ended_pid`, and
+Windows-reachable `is_running(` on an id from another process):
+
+| Test | Exposure | Fix |
+|---|---|---|
+| `test_performance_lease.py` `_ended_pid` (#779) | ended id, unheld | `ended_process()` |
+| `test_flows_races.py`, the lock-held settle test | same pattern as #779 | `ended_process()` |
+| `test_run_queries.py` `ended_pid()` | `Popen.pid` (the launcher's on CI), unheld | `ended_process()` |
+| `test_run_host.py`, the held-stderr test (#777) | kills by id, racing the job close | release file |
+| `run_queries_shared.Child.kill` | kills and polls a bare id | `HeldProcess` |
+
+POSIX-only kills (`test_platform_locks.py`, `test_claude_code_runner.py`'s SIGTERM test) are outside this kind (see
+Non-Goals), and stay as they are.
+
+Alternatives considered:
+
+- Suppress `PermissionError` in #777's cleanup. Rejected: it hides the race and keeps the stranger-kill hazard.
+- Retry the claim, or loop `_ended_pid()` until the id reads as ended. Rejected: the id can be reused after the
+  check as easily as before it.
+- Product-side handling in `is_running`, for example comparing a process's creation time. Rejected here, because the
+  product's reading is documented and safe (D1). Whether `perform.pid` should also record a creation time is a product
+  question for the owner, not a flake fix.
+
+### D4. The Windows and macOS namespace token: checked, not this flake's cause
+
+On macOS and Windows the token is the host name and the boot time to the second. The kernel moves its stored boot
+time when the wall clock is stepped, so the token could change between a write and a read. For #779 that would need
+a step that crosses a second boundary within the millisecond between the test's two reads, and Windows' time service
+slews rather than steps in normal running. So it's not this flake's cause. Whether the token is stable over a lease's
+life is a product question. It is recorded under Risks and goes to the owner with the evidence from the probes
+(tasks 1.x), never fixed here.
+
+### D5. #775: under investigation
+
+`test_another_processs_events_each_reach_a_listener_the_fastest_under_the_bound` sets the store's poll and check to
+`WATCH_ONLY_SECONDS` (180 s), so only an FSEvents report can deliver. It waits `HEARD_WITHIN` (30 s) for each
+delivery. It heard nothing within 30 s, in a full check at a 1-minute load of about 34. load-flakes recorded this as a
+known limit, with the owner's decision of 2026-11-18 that the waits stay at `WITHIN` and that these tests need one
+heavy run at a time: "more than 30 s of OS silence under heavy load". This failure came from one guard commit check,
+which is such a run.
+
+Before deciding, the hunt (tasks 1.x) checks:
+
+- whether the store, rather than the OS, missed the report. The store's watch is set up synchronously in
+  `_Subscription.start`, and a callback of any kind, dropped-events flags included, sets `_changed`, so no lost
+  wake-up has been found in the code;
+- whether the silence reproduces with `flake_hunt.py --load 2`, and at what rate.
+
+The direction, if the OS is confirmed: the test stops timing the OS. It waits for the OS's own report of the write on
+a raw watch of the same directory, then holds the store to its bound measured from that report. That makes the store's
+part a condition-relative check, and an OS that stays silent is reported as the OS's, with its own wait. How long
+that wait may be, and what a silent OS means for the test's verdict, is the owner's decision. It extends the decision
+of 2026-11-18, and is asked once the evidence is in.
+
+## Risks / Trade-offs
+
+- [`ended_process()` holds a handle for the block's length] → Bounded by the test. Nothing else depends on that
+  process.
+- [The release file leaves the holder running until it sees the file] → It polls every 50 ms and ends within one
+  poll. On Windows the job close has already ended it.
+- [The namespace token's stability over time (D4)] → A product question for the owner, raised separately with the
+  evidence. Not fixed in this change.
+- [#775 may remain the OS's limit] → If so, the test's verdict on a silent OS is the owner's decision (D5), asked with
+  the hunt's counts.
