@@ -6,28 +6,49 @@ name: mutation-pr
 # required check, and it succeeds when it finds survivors. Only its own failure to run fails it.
 # Its comment and summary give its runtime, so the owner can decide later whether it should block.
 #
+# A pull request's changes are mutated once, when it's ready: on ready_for_review, or opened as
+# ready. A later push or a reopen mutates nothing: `mark` edits the comment to say which head it
+# measured and that later pushes weren't mutated. Adding the `mutate` label mutates the current head
+# again, and `unlabel` takes it off so it can be added again (#553; mutation-once-at-ready D1-D6).
+#
 #   mutate   contents read, no secret   runs the pull request's code under mutation, within
 #                                       pr_budget_minutes (scripts/mutation.json), and hands on
-#                                       only its report
+#                                       only its report, naming the head it measured
 #   comment  pull-requests write        checks out the base commit only, reads the report as data,
 #                                       and keeps one comment on the pull request
+#   mark     pull-requests write        on a later push: checks out the base commit only, runs no
+#                                       pull request code, and edits only that comment
+#   unlabel  pull-requests write        checks out nothing, and takes the `mutate` label off
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
 
 permissions: {}
 
-# A newer push replaces the run for the older one.
+# Grouped by what a run does (design D2): a newer mutation replaces an older one, a newer push's
+# mark replaces an older push's, and a push never cancels a mutation. Any other label's run, and
+# `mutate` added to a draft, which mutate nothing, have a group of their own, so they cancel nothing.
 concurrency:
-  group: mutation-pr-${{ github.event.pull_request.number }}
+  group: >-
+    mutation-pr-${{ github.event.pull_request.number }}-${{
+    (github.event.action == 'synchronize' || github.event.action == 'reopened') && 'mark'
+    || (github.event.action == 'labeled'
+    && (github.event.label.name != 'mutate' || github.event.pull_request.draft)) && github.run_id
+    || 'mutate' }}
   cancel-in-progress: true
 
 jobs:
   # Only the repositories scripts/mutation.json lists get mutation testing (#332). infrastructure
   # holds this workflow as its source without being listed, so its own pull requests stop here.
+  #
+  # It runs when the pull request is ready (opened as ready, or marked ready) and when the `mutate`
+  # label is added, never on a draft or a closed pull request: the jobs after it run only when it did.
   listed:
     name: is this repository mutation tested?
-    if: ${{ !github.event.pull_request.draft }}
+    if: >-
+      ${{ !github.event.pull_request.draft && github.event.pull_request.state == 'open'
+      && (github.event.action == 'opened' || github.event.action == 'ready_for_review'
+      || github.event.action == 'labeled' && github.event.label.name == 'mutate') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -160,6 +181,8 @@ jobs:
           # resources: end
           BASE=$(git rev-parse "$MERGE^1")
           HEAD=$MERGE
+          # The pull request's head this run measures, as checked out: the merge's second parent (D4).
+          PR_HEAD=$(git rev-parse "$MERGE^2")
           mkdir -p out
           # containment: begin
           # The mutation runs in a PID namespace, a session and a cgroup of its own, as the runner's user with the
@@ -196,9 +219,11 @@ jobs:
           }
           # containment: end
           if [[ -f package-lock.json ]]; then
-            run_contained uv run --no-config --no-project --python 3.14 scripts/mutation_pr.py run "$BASE" "$HEAD" out/pr-report.json
+            run_contained uv run --no-config --no-project --python 3.14 scripts/mutation_pr.py run "$BASE" "$HEAD" out/pr-report.json \
+              --pr-head "$PR_HEAD"
           else
-            run_contained uv run --no-sync python scripts/mutation_pr.py run "$BASE" "$HEAD" out/pr-report.json
+            run_contained uv run --no-sync python scripts/mutation_pr.py run "$BASE" "$HEAD" out/pr-report.json \
+              --pr-head "$PR_HEAD"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -242,9 +267,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.pull_request.number }}
+        # The comment says when the pull request has moved on from the head the run measured: the
+        # head is read before writing, and again after, so a push while it wrote is seen too (D6).
         run: |
           set -euo pipefail
-          uv run --no-config --no-project --python 3.14 scripts/mutation_pr.py comment out/pr-report.json > "$RUNNER_TEMP/comment.md"
+          head_now() { gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .head.sha; }
+          render() {
+            uv run --no-config --no-project --python 3.14 scripts/mutation_pr.py comment out/pr-report.json \
+              --current "$1" > "$RUNNER_TEMP/comment.md"
+          }
+          current=$(head_now)
+          render "$current"
           marker=$(head -n1 "$RUNNER_TEMP/comment.md")
           existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n1)
@@ -253,6 +286,128 @@ jobs:
           elif [[ "$(jq -r '.nothing' out/pr-report.json)" == true ]]; then
             # Nothing was mutated and nothing was said before: no comment (spec: "No source changed").
             echo "No file this repository mutation tests changed: no comment."
+            exit 0
           else
-            gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -F "body=@$RUNNER_TEMP/comment.md" > /dev/null
+            existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -F "body=@$RUNNER_TEMP/comment.md" --jq .id)
+          fi
+          after=$(head_now)
+          if [[ "$after" != "$current" ]]; then
+            render "$after"
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -F "body=@$RUNNER_TEMP/comment.md" > /dev/null
+          fi
+
+  # A later push, or a reopen, mutates nothing: this edits the comment to say which head it measured
+  # and that later pushes weren't mutated, or takes that out once the head is back (D5). It checks out
+  # the base commit only and runs no pull request code. Not on a fork's pull request, whose token
+  # can't comment.
+  mark:
+    name: mark the report after a push
+    if: >-
+      ${{ (github.event.action == 'synchronize' || github.event.action == 'reopened')
+      && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Find the report's comment
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          MARKER: "<!-- mutation-pr-report -->"
+        run: |
+          set -euo pipefail
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\"))) | .id" | head -n1)
+          echo "comment=$existing" >> "$GITHUB_OUTPUT"
+          if [[ -z "$existing" ]]; then
+            echo "This push wasn't mutated, and there's no report to mark: a pull request's changes are mutated once, when it's marked ready, or when the \`mutate\` label is added." \
+              | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          fi
+      # The base commit only: never the pull request's own code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.find.outputs.comment != '' }}
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        if: ${{ steps.find.outputs.comment != '' }}
+      - name: Say the report measured an older head
+        if: ${{ steps.find.outputs.comment != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          COMMENT: ${{ steps.find.outputs.comment }}
+        # The head is read from the pull request now, not the event's, which an older push's run
+        # may hold (D5). The body is written back only when it changed, and only if the comment is
+        # still the body it marked: a run of the comment job may have written a new report since,
+        # which this must not overwrite with the old one (D6). Then it marks the new body.
+        run: |
+          set -euo pipefail
+          read_body() {
+            local body
+            body=$(gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT" --jq .body)
+            printf '%s\n' "$body" > "$1"
+          }
+          read_body "$RUNNER_TEMP/body.md"
+          for attempt in 1 2 3; do
+            current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .head.sha)
+            uv run --no-config --no-project --python 3.14 scripts/mutation_pr.py mark "$RUNNER_TEMP/body.md" \
+              --current "$current" > "$RUNNER_TEMP/marked.md"
+            if cmp -s "$RUNNER_TEMP/body.md" "$RUNNER_TEMP/marked.md"; then
+              echo "The comment already says this."
+              break
+            fi
+            read_body "$RUNNER_TEMP/again.md"
+            if cmp -s "$RUNNER_TEMP/body.md" "$RUNNER_TEMP/again.md"; then
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT" -F "body=@$RUNNER_TEMP/marked.md" > /dev/null
+              break
+            fi
+            if (( attempt == 3 )); then
+              echo "::error::the report's comment kept changing while it was marked; the comment job's own check of the head covers it"
+              exit 1
+            fi
+            echo "The comment changed while it was marked: marking the new one."
+            mv "$RUNNER_TEMP/again.md" "$RUNNER_TEMP/body.md"
+          done
+          measured=$(sed -n 's/^<!-- mutation-pr-head: \([0-9a-f]\{40\}\) -->$/\1/p' "$RUNNER_TEMP/marked.md")
+          if [[ "$measured" == "$current" ]]; then
+            echo "This push (\`${current:0:7}\`) wasn't mutated, but the report on the pull request measured this head, so it's current." \
+              | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            exit 0
+          elif [[ -n "$measured" ]]; then
+            said="the report on the pull request measured \`${measured:0:7}\`"
+          else
+            said="the report on the pull request doesn't name the head it measured"
+          fi
+          echo "This push (\`${current:0:7}\`) wasn't mutated: $said. To mutate the current head, add the \`mutate\` label." \
+            | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+  # Adding `mutate` asks for a fresh run (D3): this takes the label off, so it can be added again.
+  # It runs on a draft too, where nothing is mutated, so the label doesn't linger. Not on a fork's
+  # pull request, whose token can't write.
+  unlabel:
+    name: take the mutate label off
+    if: >-
+      ${{ github.event.action == 'labeled' && github.event.label.name == 'mutate'
+      && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Take the label off
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels/mutate" > /dev/null 2> "$RUNNER_TEMP/error"; then
+            echo "Took the mutate label off: add it again to ask for another run."
+          elif grep -q "HTTP 404" "$RUNNER_TEMP/error"; then
+            echo "The mutate label was already off."
+          else
+            cat "$RUNNER_TEMP/error" >&2
+            exit 1
           fi
