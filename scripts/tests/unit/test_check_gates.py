@@ -85,3 +85,23 @@ def test_the_bundle_gate_runs_after_size_before_the_tests_with_the_base() -> Non
         assert order.index("size") + 1 == order.index("bundle pins") < order.index("tests")
         assert dict(steps)["bundle pins"][1:] == [check.BUNDLE_GATE, "--base", "abc123"]
     assert dict(check.gates())["bundle pins"][1:] == [check.BUNDLE_GATE]
+
+
+@pytest.mark.parametrize(
+    ("scopes", "leg"),
+    [((), False), (("openspec",), False), ((), True)],
+    ids=["full", "scoped", "leg"],
+)
+def test_the_openspec_gate_runs_after_the_bundle_gate_before_the_tests(
+    scopes: tuple[str, ...], leg: bool
+) -> None:
+    """Every run has the gate, scoped ones too, so a commit's check runs it (check-pinned-openspec
+    design D7); on CI's legs the script itself says the guard job runs it (design D6)."""
+    steps = check.gates(scopes, leg=leg)
+    order = labels(steps)
+    assert order.index("bundle pins") + 1 == order.index("openspec strict") < order.index("tests")
+    assert dict(steps)["openspec strict"][1:] == [check.OPENSPEC_GATE]
+
+
+def test_a_delivery_check_runs_no_openspec_gate() -> None:
+    assert "openspec strict" not in labels(check.delivery_gates())
