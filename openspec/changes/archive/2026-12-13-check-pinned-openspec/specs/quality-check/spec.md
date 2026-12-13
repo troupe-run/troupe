@@ -1,6 +1,11 @@
+## RENAMED Requirements
+
+- FROM: `### Requirement: Only the size gate reads OpenSpec artifacts`
+- TO: `### Requirement: Only two gates read OpenSpec artifacts`
+
 ## MODIFIED Requirements
 
-### Requirement: Only the size gate reads OpenSpec artifacts
+### Requirement: Only two gates read OpenSpec artifacts
 Only the size and OpenSpec gates of `scripts/check.py` SHALL read files under `openspec/`, so the `openspec` scope's
 check fails only on a file's size or on OpenSpec.
 
