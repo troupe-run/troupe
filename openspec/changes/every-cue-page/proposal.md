@@ -33,8 +33,9 @@ tested walkthrough to 0.6.0 (troupe-run/troupe#672).
   instead: a pull request in a GitHub repository, and a token from `gh auth login` or `GITHUB_TOKEN`.
 - **Link the page from the glossary** for cue, question and waiting, and from `build-a-flow.md`.
 - **The docs navigation.** The site's sidebar lists every page under `docs/stagecraft/`, and puts a page its order
-  doesn't name after the ones it does, sorted by title. So the page appears in Stagecraft with no other change. Placing
-  it beside Build a flow means a change to the website's `docs-nav.ts`, which has been asked of the owner.
+  doesn't name after the ones it does, sorted by title. So the page appears in Stagecraft with no other change.
+  troupe-run/website#217 places it straight after Build a flow, in the website's `docs-nav.ts` (coordinator
+  decision, 2026-12-13).
 
 Found while writing it: an `ask` step's `answer` and `recommendation` inputs read as `None` in `troupe status`, briefs
 and `Steps` (troupe-run/troupe#767). The page doesn't show that line, and doesn't work around the bug. #767 fixes it.

@@ -7,7 +7,8 @@ prerelease: true
 
 A flow runs several actors one after another, as one [performance](../the-company/performances-and-runs.md). Each
 step builds on the work of the steps before it. This page shows how to write one. [Flows](../the-company/flows.md)
-says how they work.
+says how they work, and [Walk a flow through every cue](walk-through-every-cue.md) performs one from start to
+finish.
 
 ## Write a flow
 

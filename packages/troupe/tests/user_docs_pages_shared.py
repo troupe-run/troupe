@@ -1,6 +1,7 @@
 """What test_user_docs_pages.py and test_user_docs_pages_integration.py share."""
 
 import re
+from collections.abc import Collection
 from pathlib import Path
 
 from userdocs import DOCS
@@ -47,3 +48,63 @@ def section(page: str, heading: str) -> str:
 # Point actors at a service (runtimes design; spec: runtimes).
 
 RUNTIMES_PAGE = "stagecraft/runtimes.md"
+
+
+# Walk a flow through every cue (every-cue-page design D4).
+
+EVERY_CUE_PAGE = "stagecraft/walk-through-every-cue.md"
+
+_IDS = re.compile(r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\b")
+
+
+def _id(match: re.Match[str], keep: Collection[str]) -> str:
+    found = match.group(0)
+    if found in keep:
+        return found
+    return "<id>" if len(found) > 8 else "<short>"
+
+
+_TIMES = (
+    re.compile(r"\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})"),
+    re.compile(r"\b(?:\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}(?::\d{2})?\b"),
+)
+
+
+def masked(line: str, keep: Collection[str] = ()) -> str:
+    """``line`` with its ids and clock times masked, its trailing space dropped: what stands for the
+    reader's own on the page. An id becomes ``<id>``, and its first 8 characters ``<short>``,
+    unless it's in ``keep``. A clock time, alone, with its date, or as a timestamp, becomes
+    ``<time>``. Nothing else is masked."""
+    line = _IDS.sub(lambda match: _id(match, keep), line)
+    for pattern in _TIMES:
+        line = pattern.sub("<time>", line)
+    return line.rstrip()
+
+
+def shown_outputs(text: str) -> list[tuple[int, str]]:
+    """Each ``text`` block in ``text``, with the command it shows the output of: the last line of
+    the ``sh`` block before it, by its index in ``sh_lines(text)``."""
+    pairs: list[tuple[int, str]] = []
+    count = 0
+    for lang, _, body in blocks_in(text):
+        if lang == "sh":
+            count += len(body.splitlines())
+        elif lang == "text":
+            assert count, "a text block before any command"
+            pairs.append((count - 1, body))
+    return pairs
+
+
+def unprinted(shown: str, printed: str, keep: Collection[str] = ()) -> list[str]:
+    """The non-blank lines of ``shown`` that aren't lines of ``printed`` in the same order, ids and
+    times masked (``keep`` names the ids that aren't): the first shown line not found after the
+    one before it, and every shown line after it."""
+    lines = [masked(line, keep) for line in printed.splitlines()]
+    wanted = [line for line in shown.splitlines() if line.strip()]
+    at = 0
+    for index, line in enumerate(wanted):
+        try:
+            at = lines.index(masked(line, keep), at) + 1
+        except ValueError:
+            return wanted[index:]
+    return []
