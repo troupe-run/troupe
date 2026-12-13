@@ -1,15 +1,18 @@
-"""PROBE for fix-queue-flakes (troupe#777, #779): never to merge (owner decision 2026-12-13).
+"""PROBE for fix-queue-flakes (troupe#777, #779, #780): never to merge (owner decision 2026-12-13).
 
 Repeats the two Windows flakes' bodies with diagnostics, measures how soon Windows reuses an ended
 process's id, and samples the kernel's boot time behind the namespace token. The reuse and boot
 probes always fail, to put their report in the log: read it with `grep -a PROBE`."""
 
+import asyncio
 import itertools
 import os
 import signal
 import subprocess
 import sys
+import threading
 import time
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -208,3 +211,45 @@ def test_probe_after_777_fixed_host_test(tmp_path: Path, attempt: int) -> None:
     HOST.test_standard_error_held_open_after_the_runner_exits_is_read_for_its_cancel_grace_only(
         tmp_path
     )
+
+
+ANSWER = _module("test_flows_answer")
+repo = ANSWER.repo
+
+
+def _refusal(error: TroupeError) -> str:
+    """The refusal as the probe reports it: its code, its path, and where the lock was taken."""
+    stack = "".join(traceback.format_exception(error))
+    return f"PROBE 780 code={error.code} path={error.path} problem={error.problem}\n{stack}"
+
+
+@pytest.mark.parametrize("attempt", range(60))
+def test_probe_780_two_answers_at_once(repo: Any, attempt: int) -> None:  # noqa: ANN401
+    """The #780 test's body, failing with the refusal's lock path and the stack that took it."""
+    from troupe.core.client import messages as m
+    from troupe.core.runs.answer import answer
+
+    made, performance, ask = ANSWER._asked(repo)
+    start = threading.Barrier(2)
+    outcomes: list[object] = []
+
+    def answering(value: str) -> None:
+        request = m.AnswerRequest.from_data({"run": performance, "value": value, "reason": "go"})
+        start.wait()
+        try:
+            outcomes.append(
+                asyncio.run(answer(request, made.session(), made.send, backends=made.backends()))
+            )
+        except TroupeError as error:
+            outcomes.append(error)
+
+    threads = [threading.Thread(target=answering, args=(value,)) for value in ("yes", "no")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=120)
+    refused = [o for o in outcomes if isinstance(o, TroupeError)]
+    wrong = [r for r in refused if r.code != "performance.not-asking"]
+    assert not wrong, "\n".join(_refusal(r) for r in wrong)
+    assert len(refused) == 1, f"PROBE 780 outcomes={outcomes!r}"
+    assert ANSWER._topics(made, ask).count("Run.Answered") == 1
