@@ -113,7 +113,15 @@ def _status(questions: list[dict[str, Any]]) -> StatusResult:
 # Requirement: Status lists open questions first
 
 
-def test_status_lists_a_question_before_a_gates_cue_a_wait_and_the_runs(core: StandIn) -> None:
+def test_status_lists_a_question_before_a_gates_cue_a_wait_and_the_runs(
+    core: StandIn, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The reader's clock decides whether the wait is still to come, so it's held at the pause,
+    # before UNTIL, rather than left on the wall clock, which one day passes UNTIL (#768).
+    paused_at = datetime.fromisoformat(AT)
+    monkeypatch.setattr(
+        "troupe.cli.render._reader_now", lambda now: now if now is not None else paused_at
+    )
     core.reply("status", _status([OPEN_QUESTION]))
     ran = core.run("status")
     assert ran.code == ExitCode.OK

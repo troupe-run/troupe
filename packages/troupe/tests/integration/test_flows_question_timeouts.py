@@ -23,6 +23,7 @@ from run_workspaces_shared import write
 from runtesting import INIT, OK, Harness, committed
 from storetesting import git_service
 from troupe.core.client import messages as m
+from troupe.core.client import session as client_session
 from troupe.core.client.session import Session
 from troupe.core.config.projection import flush
 from troupe.core.config.stream import read as read_config
@@ -268,10 +269,13 @@ def test_answering_a_question_that_timed_out_and_failed_is_refused_not_asking(
 
 
 def test_a_recommendation_that_no_longer_fits_after_the_deadline_fails_the_step(
-    repo: Repo,
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Owner, 2026-12-08, on #709: as `troupe answer --recommended` would refuse it, resume
     # doesn't take it; the step fails as onTimeout: fail would, and the work waits.
+    # Setting the flow checks the recommendation's `today` bound against the wall clock, so it's
+    # held at NOW: the recommendation fits when the flow is set, whatever today is (#768).
+    monkeypatch.setattr(client_session, "utc_now", lambda: NOW)
     dated = {
         **QUESTION,
         "answer": {"type": "date", "min": "today"},
