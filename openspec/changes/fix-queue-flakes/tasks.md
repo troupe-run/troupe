@@ -14,17 +14,17 @@
 
 ## 2. Tests hold the processes whose ids they use (design D3)
 
-- [ ] 2.1 Add `packages/troupe/tests/held_processes.py` with `ended_process()` and `HeldProcess`, with unit tests:
+- [x] 2.1 Add `packages/troupe/tests/held_processes.py` with `ended_process()` and `HeldProcess`, with unit tests:
   the yielded id reads as ended for the whole block, and on Windows a handle to it is open until the block ends.
   Verify: its tests pass, and `mypy --platform win32` and `--platform linux` are clean
-- [ ] 2.2 #779: `test_performance_lease.py` uses `ended_process()`. Verify: the test passes locally, and a planted
+- [x] 2.2 #779: `test_performance_lease.py` uses `ended_process()`. Verify: the test passes locally, and a planted
   reuse (the id swapped for a live process's) turns it red with the documented `performance.running`, showing the
   test depends on the id being held
-- [ ] 2.3 The same exposure: `test_flows_races.py` and `test_run_queries.py` use `ended_process()`. Verify: they pass
-- [ ] 2.4 #777: the `stderr-held-open` fake mode ends on a release file, and the test's cleanup creates it instead of
+- [x] 2.3 The same exposure: `test_flows_races.py` and `test_run_queries.py` use `ended_process()`. Verify: they pass
+- [x] 2.4 #777: the `stderr-held-open` fake mode ends on a release file, and the test's cleanup creates it instead of
   killing by id. Verify: the test passes. The holder ends within one poll of the file on macOS (checked with a held
   handle on Windows, or `is_running` on POSIX, in the test)
-- [ ] 2.5 `run_queries_shared.Child` holds perform's process from `STARTED`, and `kill()` waits on it. Verify: the
+- [x] 2.5 `run_queries_shared.Child` holds perform's process from `STARTED`, and `kill()` waits on it. Verify: the
   `test_cli_runs.py` tests that kill a perform pass
 
 ## 3. #775 (design D5)
@@ -32,11 +32,18 @@
 - [ ] 3.1 Settle D5 with the owner, using task 1.1's evidence, then implement the decided form with its test. Verify:
   the test passes, and a planted store that never delivers still fails it
 
-## 4. Prove it
+## 4. #781: the quiet tests wait for the subscription's own start-up read (design D6)
 
-- [ ] 4.1 After the fix, run the same stress as task 1: the local hunt with the same rounds and load, and the Windows
+- [ ] 4.1 `test_a_listened_store_reads_a_segment_only_when_its_watch_reports_a_change` and `test_run_queries.py`'s
+  quiet-follow test wait for a read on the `troupe-subscription` thread before `settle`. Verify: both pass, and with
+  the subscription thread's start delayed by 2 s (a scratch patch) the old tests fail and the new ones pass
+- [ ] 4.2 Re-run task 1.1's hunt with the probe that exposed it. Verify: 0 failures of #781's test, counts in design D6
+
+## 5. Prove it
+
+- [ ] 5.1 After the fix, run the same stress as task 1: the local hunt with the same rounds and load, and the Windows
   repeats. Verify: zero failures, with the counts reported in design.md and on the issues
-- [ ] 4.2 The full check passes (`uv run scripts/check.py`, under the slot)
+- [ ] 5.2 The full check passes (`uv run scripts/check.py`, under the slot)
 
 ## Workflow follow-up
 
