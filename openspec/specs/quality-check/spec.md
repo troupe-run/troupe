@@ -472,8 +472,8 @@ were skipped for any other reason.
 - **THEN** `check` passes
 
 ### Requirement: Only the size gate reads OpenSpec artifacts
-No gate in `scripts/check.py` but the size gate SHALL read a file under `openspec/`, so the `openspec` scope's check
-fails only on a file's size.
+Only the size and OpenSpec gates of `scripts/check.py` SHALL read files under `openspec/`, so the `openspec` scope's
+check fails only on a file's size or on OpenSpec.
 
 #### Scenario: A badly formatted code block in an OpenSpec artifact
 - **WHEN** a Markdown file under `openspec/` holds a Python code block that ruff would reformat

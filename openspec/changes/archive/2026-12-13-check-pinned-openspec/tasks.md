@@ -44,7 +44,7 @@
 
 ## 6. Check
 
-- [ ] 6.1 `uv run scripts/check.py` passes in full, with the slot. Verify: its output ends `check: all gates passed`
+- [x] 6.1 `uv run scripts/check.py` passes in full, with the slot. Verify: its output ends `check: all gates passed`
   and shows the `openspec strict` gate passing.
 
 ## Workflow follow-up
