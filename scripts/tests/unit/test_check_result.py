@@ -1,5 +1,5 @@
 """The one required `check` passes only when the legs passed, or were skipped because nothing
-needed checking (spec: quality-check; ci-check-scope design D3).
+needed checking (spec: ci-legs; ci-check-scope design D3).
 
 Its tests that start a process, open a socket or use a git theatre are in
 integration/test_check_result_integration.py."""

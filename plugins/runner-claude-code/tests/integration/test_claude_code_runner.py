@@ -1,5 +1,5 @@
 """The Claude Code runner's process, driven over pipes with the stand-in claude on its PATH (spec:
-claude-code-runner; design D2, D3, D6, D7).
+claude-code-runner, claude-code-events, claude-code-effects; design D2, D3, D6, D7).
 
 Its tests that stay in their own process are in unit/test_claude_code_runner_unit.py."""
 
@@ -117,7 +117,7 @@ def test_offered_the_step_tools_it_accepts_them_and_nothing_else(
 def test_offered_resume_it_accepts_it_and_not_transcript_kinds(
     tmp_path: Path, workspace: Path, record: Path, sessions: list[Session]
 ) -> None:
-    # It keeps and restores Claude Code's session (spec: claude-code-runner, "The Claude Code
+    # It keeps and restores Claude Code's session (spec: claude-code-pausing, "The Claude Code
     # runner can carry a run on"; claude-code-resume design D9).
     session = _session(sessions, workspace, _env(tmp_path, record))
     answer = session.initialize(capabilities=["transcript-kinds", "resume", "step-tools"])

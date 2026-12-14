@@ -4,7 +4,7 @@ Usage (in .github/workflows/ci.yml's `changes` job, on a push to main):
     uv run scripts/queue_passed.py --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" \
         >> "$GITHUB_OUTPUT"
 
-Prints the `changes` job's answers (spec: quality-check, "A push to main skips a commit the merge
+Prints the `changes` job's answers (spec: ci-legs, "A push to main skips a commit the merge
 queue passed"; ci-once-per-commit design D1):
 - `scope=none` and `check-args=` when CI's merge-queue run on this commit succeeded: the queue ran
   the full check on every leg, so the legs skip and `check` passes;

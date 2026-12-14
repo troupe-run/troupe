@@ -1,5 +1,5 @@
 """dependency-report.yml audits the lock file weekly and keeps one issue, and only its board job
-holds the board App's key (spec: quality-check, "Advisories no gate blocks on are reported weekly";
+holds the board App's key (spec: ci-legs, "Advisories no gate blocks on are reported weekly";
 quality-gates design D4)."""
 
 from typing import Any

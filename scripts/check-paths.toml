@@ -1,5 +1,5 @@
 # What a change to these paths needs from scripts/check.py. Read by scripts/guard.py, before each commit and for
-# CI (`guard.py check-scope`), and by the guard_pytest plugin on every test run (spec: quality-check). A path in no
+# CI (`guard.py check-scope`), and by the guard_pytest plugin on every test run (spec: check-scopes). A path in no
 # group needs the full check. This file is troupe's own; it isn't delivered. Changing it runs the full check.
 version = 1
 
@@ -19,7 +19,7 @@ paths = ["openspec/**"]
 [scopes.docs]
 paths = ["docs/**", "contributing/**", "plugins/runner-scripted/README.md"]
 
-# One scope per package outside core (spec: quality-check; package-check-scopes design D1). Each covers its package's
+# One scope per package outside core (spec: check-scopes; package-check-scopes design D1). Each covers its package's
 # files except pyproject.toml, which holds the dependencies and entry points, so changing it runs the full check, as
 # does core (packages/troupe) and any file a scope doesn't list. `tests` names every suite that reaches the package,
 # and guard_pytest tags the tests there with the scope. scripts/check_paths_reach.py works the reach out from the

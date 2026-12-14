@@ -95,7 +95,7 @@ def test_a_question_with_detail_and_to_director_pauses(tmp_path: Path) -> None:
     assert isinstance(_tools(tmp_path).call("q1", "ask", question, _numbering()), PauseStep)
 
 
-# Requirement: An agent's question brings a recommendation (questions)
+# Requirement: An agent's question brings a recommendation (agent-questions)
 
 
 def test_a_question_without_a_recommendation_is_refused_saying_why_one_is_required(
@@ -195,7 +195,7 @@ def test_a_question_to_another_role_is_refused_naming_director(tmp_path: Path) -
     assert "director" in said
 
 
-# Requirement: A question's time limit is never in the call (questions)
+# Requirement: A question's time limit is never in the call (agent-questions)
 
 
 @pytest.mark.parametrize("limit", ["timeout", "onTimeout"])

@@ -169,7 +169,7 @@ def test_the_code_and_the_published_schema_accept_exactly_the_same_options(
     assert _accepted(options) == SCHEMA.is_valid(options)
 
 
-# Requirement: Options can't widen the effects (spec: claude-code-runner; declared-effects D8)
+# Requirement: Options can't widen the effects (spec: claude-code-effects; declared-effects D8)
 
 
 @pytest.mark.parametrize("mode", WIDENING_MODES)

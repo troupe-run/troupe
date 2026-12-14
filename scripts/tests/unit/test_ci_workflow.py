@@ -1,5 +1,5 @@
 """CI's workflow runs the full check on every merge group, so troupe's merge queue always gets a
-`check` to land on (spec: quality-check; ci-on-merge-queue design D1, D2). It runs no legs on a
+`check` to land on (spec: ci-legs; ci-on-merge-queue design D1, D2). It runs no legs on a
 draft and skips its `check`, runs them once the draft is marked ready, and asks the merge queue
 before running them again on main (ci-once-per-commit design D1 to D4). These tests read the
 workflow's structure, and each fails naming what would skip or narrow the check on the queue, or
@@ -198,7 +198,7 @@ DECIDES = "The legs' result"
 
 def capacity_problems(workflow: dict[Any, Any]) -> list[str]:
     """`check` names a leg that never got a runner before it decides, with the delivered script,
-    so rerun-capacity.yml can tell its failure follows the lost leg (spec: quality-check;
+    so rerun-capacity.yml can tell its failure follows the lost leg (spec: ci-legs;
     capacity-legs design D1, D2)."""
     check = workflow["jobs"]["check"]
     names = [str(step.get("name", "")) for step in check["steps"]]
@@ -304,7 +304,7 @@ def test_only_the_changes_job_reads_the_event_and_only_on_pull_requests() -> Non
 LEGS_CONDITION = "    if: ${{ !cancelled() && needs.changes.outputs.scope != 'none' }}\n"
 
 
-# The Windows shards (spec: quality-check, "CI runs each Windows Python's tests as two shards";
+# The Windows shards (spec: ci-legs, "CI runs each Windows Python's tests as two shards";
 # windows-legs design D5)
 
 SHARDED = {"windows-latest": 2}
@@ -554,7 +554,7 @@ def test_a_capacity_step_after_the_decision_is_named() -> None:
     assert f"before {DECIDES!r}" in problem
 
 
-# The coverage leg (spec: quality-check, "One CI leg measures coverage and audits the lock file";
+# The coverage leg (spec: ci-legs, "One CI leg measures coverage and audits the lock file";
 # quality-gates design D3)
 
 

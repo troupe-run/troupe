@@ -1,8 +1,8 @@
 """A question's time limit end to end through troupe's own command line, each command its own
 process: status and question show the limit, resume is refused before the deadline, and after it
 resume takes the recommendation (the next step told troupe answered) or fails the step and exits 1,
-the failed performance listed and its notice in the logs (spec: questions, "Troupe question shows
-the limit", "Status shows an open question's limit", "Resume before a question's deadline is
+the failed performance listed and its notice in the logs (spec: question-limits, "Troupe question
+shows the limit", "Status shows an open question's limit", "Resume before a question's deadline is
 refused", "After the deadline, resume can take the recommendation", "After the deadline, resume
 can fail the step", "Logs show a question that timed out"; question-timeouts tasks 4.3).
 

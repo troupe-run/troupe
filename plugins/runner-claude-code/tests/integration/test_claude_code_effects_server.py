@@ -1,5 +1,5 @@
 """troupe's Delete and Move as an MCP server Claude Code calls, driven over stdio as Claude Code
-would (spec: claude-code-runner, "Delete and move effects are troupe's own tools"; declared-effects
+would (spec: claude-code-effects, "Delete and move effects are troupe's own tools"; declared-effects
 design D8).
 
 Its tests that stay in their own process are in unit/test_claude_code_effects_server_unit.py."""

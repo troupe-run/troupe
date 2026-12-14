@@ -1,5 +1,5 @@
-"""troupe perform, status and logs on the command line (spec: cli; perform-status-logs design D3,
-D4, D14).
+"""troupe perform, status and logs on the command line (spec: cli, status-and-logs;
+perform-status-logs design D3, D4, D14).
 
 Its tests that start a process, open a socket or use a git theatre are in
 integration/test_cli_runs.py."""

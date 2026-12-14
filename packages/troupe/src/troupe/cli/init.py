@@ -1,4 +1,4 @@
-"""troupe init on the command line (spec: cli; init-and-audition design D1, D4, D8, D9).
+"""troupe init on the command line (spec: init; init-and-audition design D1, D4, D8, D9).
 
 It builds the request as data and calls the core's ``init`` through the dispatcher, in a session
 whose theatre is the working directory: there's no theatre to find yet, and the core checks for

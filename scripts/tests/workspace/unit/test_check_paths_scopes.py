@@ -1,5 +1,5 @@
 """troupe's declaration scopes each runner plugin, and the plugin SDK's scope reaches every runner's
-suite (spec: quality-check, "Each package outside core has a scope"). Here, not in scripts/tests,
+suite (spec: check-scopes, "Each package outside core has a scope"). Here, not in scripts/tests,
 because naming a package's path makes a suite reach it (package-check-scopes design D6)."""
 
 import tomllib

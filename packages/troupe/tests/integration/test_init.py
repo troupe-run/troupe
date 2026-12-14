@@ -1,4 +1,4 @@
-"""troupe init, and troupe init --audition, in the core (spec: cli, auditions, client-protocol;
+"""troupe init, and troupe init --audition, in the core (spec: init, auditions, client-protocol;
 init-and-audition design D1, D2, D6, D8).
 
 Its tests that stay in their own process are in unit/test_init_unit.py."""
@@ -308,7 +308,7 @@ def test_the_mistralrs_actor_names_the_in_process_runtime_and_no_model(repo: Rep
     }
 
 
-# Requirement: Init with an audition warms its runner's engine (spec: cli; in-process-runner D4)
+# Requirement: Init with an audition warms its runner's engine (spec: init; in-process-runner D4)
 
 
 def _warming(monkeypatch: pytest.MonkeyPatch, answer: dict[str, object]) -> None:

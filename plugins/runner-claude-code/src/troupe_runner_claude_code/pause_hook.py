@@ -1,5 +1,5 @@
 """The runner's PreToolUse hook, which defers a pausing tool's call so Claude Code ends the part
-with the call pending (spec: claude-code-runner, "A pausing call is deferred by the runner's own
+with the call pending (spec: claude-code-pausing, "A pausing call is deferred by the runner's own
 hook"; claude-code-resume design D1, D2).
 
 Claude Code runs it, for each call to an offered pausing tool, from the hook the runner puts in its

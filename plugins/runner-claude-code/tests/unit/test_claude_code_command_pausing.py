@@ -1,4 +1,4 @@
-"""The command line, settings and hook config of a part that can pause (spec: claude-code-runner,
+"""The command line, settings and hook config of a part that can pause (spec: claude-code-pausing,
 "A pausing call is deferred by the runner's own hook"; claude-code-resume design D1, D5)."""
 
 import json

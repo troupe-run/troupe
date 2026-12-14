@@ -1,5 +1,5 @@
 """A push to main skips the legs only when the merge queue passed that exact commit, and a read
-that fails runs everything without failing the job (spec: quality-check; ci-once-per-commit design
+that fails runs everything without failing the job (spec: ci-legs; ci-once-per-commit design
 D1).
 
 GitHub's runs come from a fake `gh`, and time from a fake clock, so nothing waits for real."""

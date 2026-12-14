@@ -1,4 +1,4 @@
-"""The actor's declared effects as Claude Code's permission rules (spec: claude-code-runner;
+"""The actor's declared effects as Claude Code's permission rules (spec: claude-code-effects;
 declared-effects design D8).
 
 This is the runner's ``translated`` way of applying a declaration, through the plugin SDK's

@@ -271,7 +271,7 @@ def test_a_malformed_key_is_refused_without_any_part_of_it_before_any_request(
 
 
 # Requirement: The credential goes only in the Authorization header; A service's echo of the
-# credential is masked
+# credential is masked (spec: anthropic-runner-service)
 
 SCRIPTS: dict[str, list[Reply]] = {
     "success": [tool_reply([("t1", "Glob", {"pattern": "*"})]), text_reply(f"done {CANARY}")],
@@ -409,8 +409,8 @@ def test_an_error_body_that_isnt_utf_8_is_recorded_as_the_library_decoded_it_and
     assert CANARY not in json.dumps(messages)
 
 
-# Requirement: The library finds nothing of its own; The library's own logging stays out of the
-# run's output
+# Requirement: The library finds nothing of its own (spec: anthropic-runner-service); The
+# library's own logging stays out of the run's output
 
 ENV_KEY = "sk-ant-env-key-canary-987"
 ENV_TOKEN = "env-auth-token-canary-987"  # noqa: S105 - a canary, not a secret

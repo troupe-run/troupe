@@ -1,4 +1,4 @@
-"""Claude Code's stream-json mapped onto run events (spec: claude-code-runner; design D5)."""
+"""Claude Code's stream-json mapped onto run events (spec: claude-code-events; design D5)."""
 
 import json
 from typing import Any

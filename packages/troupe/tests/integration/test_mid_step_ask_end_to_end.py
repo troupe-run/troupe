@@ -2,8 +2,9 @@
 writer, offered ask, asks whether to keep the v1 flag, recommending drop; perform exits 4 saying
 so; status lists the question and question shows it, asked by writer; ada answers drop; writer is
 carried on with the answer, checks it and finishes, and logs show the question and the answer in
-order (spec: questions, "An agent can ask a question mid-step", "Answering an agent's question
-carries the agent on", "An agent's question is shown as the agent's"; mid-step-ask tasks 10.1).
+order (spec: agent-questions, "An agent can ask a question mid-step", "Answering an agent's
+question carries the agent on", "An agent's question is shown as a flow's is, naming the agent";
+mid-step-ask tasks 10.1).
 
 A command-line process reads the real clock, so here the answer comes straight away; the answer
 two days later is test_flows_mid_step_ask.py's, whose clock the test moves."""

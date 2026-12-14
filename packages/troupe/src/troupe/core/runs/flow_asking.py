@@ -206,9 +206,9 @@ def _resume(
     recording: Callable[[], values.Recording] | None,
     changes: Mapping[str, Any] | None = None,
 ) -> Allowed | Refusal:
-    """Resume on a question (spec: questions, "Resume before a question's deadline is refused",
-    "After the deadline, resume can take the recommendation", "After the deadline, resume can fail
-    the step"; question-timeouts design D6). ``--now`` never cuts a question short."""
+    """Resume on a question (spec: question-limits, "Resume before a question's deadline is
+    refused", "After the deadline, resume can take the recommendation", "After the deadline, resume
+    can fail the step"; question-timeouts design D6). ``--now`` never cuts a question short."""
     question = question_of(asked)
     limit = question.limit
     if limit is None or not limit.overdue(at):

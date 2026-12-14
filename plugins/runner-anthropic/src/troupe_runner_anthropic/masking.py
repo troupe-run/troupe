@@ -1,5 +1,5 @@
-"""Keeping the credential out of everything the runner sends troupe (spec: anthropic-runner, "A
-service's echo of the credential is masked"; anthropic-runner design D4).
+"""Keeping the credential out of everything the runner sends troupe (spec: anthropic-runner-service,
+"A service's echo of the credential is masked"; anthropic-runner design D4).
 
 The runner writes every message through one Mask, so events, transcript records, logs and errors
 can't carry the credential however they were made. A service may also echo the key back with part

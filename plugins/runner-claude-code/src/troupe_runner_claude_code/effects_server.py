@@ -1,5 +1,5 @@
 """troupe's Delete and Move, and the step tools Steps and Output, as an MCP server Claude Code can
-call (spec: claude-code-runner, "Delete and move effects are troupe's own tools"; declared-effects
+call (spec: claude-code-effects, "Delete and move effects are troupe's own tools"; declared-effects
 design D8; spec: step-tools, agent-step-tools design D6).
 
 Claude Code has no tool for deleting or moving a file, only its shell, and a shell rule matches a

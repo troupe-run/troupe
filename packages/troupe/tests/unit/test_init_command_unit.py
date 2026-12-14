@@ -1,6 +1,6 @@
 """troupe init in the core, in this process: over a theatre with the files version control,
 opened by name as troupe opens git, and a stand-in for the runner's warm-up, so nothing starts
-(spec: cli, config, client-protocol; init-and-audition design D1-D3, D8; in-process-runner
+(spec: init, config, client-protocol; init-and-audition design D1-D3, D8; in-process-runner
 design D4).
 
 The same command against a git theatre, through the CLI, is in integration/test_init.py; the

@@ -1,6 +1,6 @@
-"""The credential, and a service's masked echo of it, never reach troupe (spec: anthropic-runner,
-"A service's echo of the credential is masked", "The credential goes only in the Authorization
-header"; design D4).
+"""The credential, and a service's masked echo of it, never reach troupe (spec:
+anthropic-runner-service, "A service's echo of the credential is masked", "The credential goes only
+in the Authorization header"; design D4).
 
 These check the Mask itself. That every event, record and error the runner sends goes through it
 is the runner tests' to show, with the canary."""

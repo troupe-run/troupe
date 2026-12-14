@@ -1,7 +1,7 @@
 name: CI
 
 # Each push to a pull request that's ready for review runs what its changed paths need (#101;
-# spec: quality-check; ci-check-scope design):
+# spec: ci-legs; ci-check-scope design):
 #
 #   changes  what the changed paths need. When the latest `check` on the pull request's previous
 #            head passed, only what this push changed decides, so an archive push after green code
@@ -130,7 +130,7 @@ jobs:
   check-legs:
     # troupe supports Linux, macOS and Windows from the first commit (decision #17). Not required
     # themselves: `check` below reports for them. A Windows leg is two jobs, each running every gate
-    # and one shard of the tests, so its name says which (spec: quality-check; windows-legs design D5).
+    # and one shard of the tests, so its name says which (spec: ci-legs; windows-legs design D5).
     name: check (${{ matrix.os }}, Python ${{ matrix.python }}${{ matrix.shard && format(', shard {0}', matrix.shard) || '' }})
     # Skipped only when `changes` succeeded and answered none: only skipped paths changed, a draft,
     # or a push to main the merge queue passed. With no answer (a merge group, or a failed

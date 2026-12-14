@@ -1,6 +1,7 @@
 """The Anthropic runner through troupe's own host, against a stand-in service serving the plugin's
-fixtures (spec: anthropic-runner, "Fixtures pair service output with protocol events", "A service's
-echo of the credential is masked"; runner-protocol; actor-runners; anthropic-runner design D14).
+fixtures (spec: anthropic-runner, "Fixtures pair service output with protocol events";
+anthropic-runner-service, "A service's echo of the credential is masked"; runner-protocol;
+actor-runners; anthropic-runner design D14).
 
 Its tests that stay in their own process are in unit/test_anthropic_host_unit.py."""
 

@@ -1,4 +1,4 @@
-"""Mapping a part that can pause (spec: claude-code-runner, "A deferred call maps to a paused
+"""Mapping a part that can pause (spec: claude-code-pausing, "A deferred call maps to a paused
 result", "A pausing tool's call is reported by troupe's name", "A resumed run carries Claude
 Code's session on" and "Each part reports only its own cost"; claude-code-resume design D4, D6,
 D7, D11).

@@ -234,7 +234,7 @@ class Mapper:
         )
         self._noted: set[str] = set()
         self._served = ServedModels(None)
-        """The models that answered, against system/init's (spec: claude-code-runner, "An
+        """The models that answered, against system/init's (spec: claude-code-events, "An
         assistant message's other model is a served_model event")."""
         self._result_sent = False
         self._silenced = False

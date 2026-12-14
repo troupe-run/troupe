@@ -126,7 +126,7 @@ can't set it, and the refusal says where it goes (question-timeouts design D1)."
 
 def limit_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any]) -> list[Problem]:
     """An ask or wait-for step's ``timeout`` that isn't a duration longer than zero or ``never``
-    (spec: questions, "A question's time limit is set only in config"), and a wait-for's
+    (spec: question-limits, "A question's time limit is set only in config"), and a wait-for's
     ``onTimeout: recommendation``, which it has none to take (wait-for design D9). ``onTimeout``'s
     enum is otherwise the schema's. Named by the step and what's valid, never repeated."""
     from troupe.core.questions import limits

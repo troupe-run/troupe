@@ -1,5 +1,5 @@
 """`check` names a leg that never got a runner, so the delivered rerun-capacity.yml re-runs the run
-(spec: quality-check; capacity-legs design D3).
+(spec: ci-legs; capacity-legs design D3).
 
 A capacity drop can't be caused on demand, so these run the command `ci.yml`'s capacity step
 writes, with its `env` resolved as GitHub would, through the delivered scripts/runner_capacity.py,

@@ -352,9 +352,9 @@ def test_answering_a_performance_that_asks_nothing_is_refused_with_its_states_fi
     assert "troupe answer" not in refusal.fix
 
 
-# Resume by a question's limit (spec: questions, "Resume before a question's deadline is refused",
-# "After the deadline, resume can take the recommendation", "After the deadline, resume can fail
-# the step"; question-timeouts design D6)
+# Resume by a question's limit (spec: question-limits, "Resume before a question's deadline is
+# refused", "After the deadline, resume can take the recommendation", "After the deadline, resume
+# can fail the step"; question-timeouts design D6)
 
 UNTIL = datetime(2026, 12, 7, 9, 0, tzinfo=SYDNEY)
 RECOMMEND_YES = {"answer": {"type": "yes-no", "value": "yes"}, "rationale": "the tests pass"}
@@ -458,7 +458,8 @@ def test_an_answer_after_the_deadline_is_still_the_persons() -> None:
     assert "troupeReason" not in decision.result
 
 
-# A recommendation that no longer fits after the deadline fails the step (owner, 2026-12-08)
+# A recommendation that no longer fits after the deadline fails the step (spec: question-limits;
+# owner, 2026-12-08)
 
 STALE_DATE = {"answer": {"type": "date", "value": "2026-12-06"}, "rationale": "before the freeze"}
 

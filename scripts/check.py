@@ -5,7 +5,7 @@ Usage: uv run scripts/check.py [--scope NAME ...] [--shard K/N] [--base REV]
 
 With --scope, every gate still runs, but the tests narrow to those marked with any of the scopes
 declared in scripts/check-paths.toml. The guard passes scopes when a commit stages only paths
-they cover (spec: quality-check; troupe-run/infrastructure commit-check-paths design D8).
+they cover (spec: check-scopes; troupe-run/infrastructure commit-check-paths design D8).
 
 With --shard K/N, every gate still runs, but the tests narrow to shard K of N, chosen by a hash of
 each test's node id (scripts/shard_pytest.py). CI's Windows legs each run one of two shards, and the

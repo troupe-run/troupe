@@ -630,7 +630,8 @@ def test_the_runtimes_own_model_sends_no_served_model(tmp_path: Path) -> None:
     assert run(tmp_path, [text_reply("ok", model=MODEL)]).of("served_model") == []
 
 
-# Requirement: A context-length refusal ends the run with context-length
+# Requirement: A context-length refusal ends the run with context-length (spec:
+# anthropic-runner-failures)
 
 PROMPT_TOO_LONG = error_reply(400, "prompt is too long: 210000 tokens > 200000 maximum")
 LM_STUDIO_TOO_LONG = stream_error_reply(

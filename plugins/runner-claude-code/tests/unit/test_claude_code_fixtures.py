@@ -1,5 +1,5 @@
 """The Claude Code fixtures hold no secrets and record their provenance (spec:
-claude-code-runner)."""
+claude-code-runner, claude-code-events)."""
 
 import json
 import re

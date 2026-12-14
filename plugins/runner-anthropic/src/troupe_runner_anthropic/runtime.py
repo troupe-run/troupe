@@ -1,5 +1,5 @@
-"""The run's runtime: the service the runner talks to (spec: anthropic-runner, "The service comes
-from the run's runtime"; anthropic-runner design D3, D4).
+"""The run's runtime: the service the runner talks to (spec: anthropic-runner-service, "The service
+comes from the run's runtime"; anthropic-runner design D3, D4).
 
 The runtime's endpoint, model and credential come from troupe (#278), never from the runner's
 options. run/start carries the runtime as troupe resolved it, and the credential's value is in the

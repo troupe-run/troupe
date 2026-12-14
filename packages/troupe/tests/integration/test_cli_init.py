@@ -1,4 +1,4 @@
-"""troupe init on the command line (spec: cli; init-and-audition design D4, D8, D9).
+"""troupe init on the command line (spec: init; init-and-audition design D4, D8, D9).
 
 Its tests that stay in their own process are in unit/test_cli_init_unit.py."""
 
@@ -438,7 +438,7 @@ def test_the_printed_steps_of_a_scripted_audition_perform_the_flow_to_reviewers_
     assert argv[:3] == ["troupe", "perform", "review"]
     code, out, err = cli(*argv[1:])
     # lead runs and troupe lets its work through; reviewer runs and waits at its gate for
-    # director (spec: cli, "Init prints the next steps for its audition").
+    # director (spec: init, "Init prints the next steps for its audition").
     assert code == ExitCode.WAITING, err
     assert "step 1/2 lead" in err
     assert "step 2/2 reviewer" in err
@@ -528,7 +528,7 @@ def test_the_printed_steps_of_an_ollama_audition_give_a_successful_run_with_a_st
         server.stop()
 
 
-# Requirement: An audition on a runner in an extra names the extra (spec: cli; runner-extras D8)
+# Requirement: An audition on a runner in an extra names the extra (spec: init; runner-extras D8)
 
 
 def test_an_audition_on_a_runner_in_an_extra_names_the_extra_in_the_perform_step(

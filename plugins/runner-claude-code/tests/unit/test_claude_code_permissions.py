@@ -1,4 +1,4 @@
-"""The actor's declared effects as Claude Code's permission rules (spec: claude-code-runner, "Write
+"""The actor's declared effects as Claude Code's permission rules (spec: claude-code-effects, "Write
 effects become edit rules", "The scratch directory is Claude Code's to use", "Delete and move
 effects are troupe's own tools", "What the translation can't cover is said, not hidden" and "A
 pattern Claude Code would read differently is refused"; declared-effects design D8)."""

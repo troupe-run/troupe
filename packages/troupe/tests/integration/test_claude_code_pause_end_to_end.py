@@ -1,8 +1,8 @@
 """A Claude Code actor pauses mid-step and is carried on, through troupe's command line, with the
 stand-in claude in its defer mode first on PATH: it runs the runner's real pause hook and MCP
-server, and keeps its session under a CLAUDE_CONFIG_DIR of the test's own (spec: claude-code-runner,
-"The Claude Code runner can carry a run on"; pauses, "Perform exits 4 at a pause", "Resume carries
-an agent's run on as the same run"; claude-code-resume task 10.1)."""
+server, and keeps its session under a CLAUDE_CONFIG_DIR of the test's own (spec:
+claude-code-pausing, "The Claude Code runner can carry a run on"; pauses, "Perform exits 4 at a
+pause", "Resume carries an agent's run on as the same run"; claude-code-resume task 10.1)."""
 
 import json
 import os

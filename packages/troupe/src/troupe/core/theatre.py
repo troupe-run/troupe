@@ -42,7 +42,7 @@ def find_theatre(start: Path) -> Path:
 
 def refuse_existing(start: Path) -> None:
     """Refuse to make a theatre at ``start`` when one is there or above it, or when a ``.troupe``
-    that isn't a directory is in the way (spec: cli; init-and-audition design D2)."""
+    that isn't a directory is in the way (spec: init; init-and-audition design D2)."""
     start = start.absolute()
     in_the_way = start / THEATRE_DIR
     if in_the_way.exists() and not in_the_way.is_dir():

@@ -130,7 +130,7 @@ def _recommendation_problems(
     at: tuple[str, ...], index: int, step: Mapping[str, Any], theatre: Mapping[str, Any]
 ) -> list[Problem]:
     """An ask step with no recommendation whose limit, resolved through the layers, takes the
-    recommendation (spec: questions, "A limit that takes a recommendation needs one";
+    recommendation (spec: question-limits, "A limit that takes a recommendation needs one";
     question-timeouts design D3). It names the settings that made the limit, and in ``related``
     the theatre's that took part, so a change to either side is refused, and a merge of the two
     is a conflict. A malformed setting is refused by its own check, and isn't judged here."""

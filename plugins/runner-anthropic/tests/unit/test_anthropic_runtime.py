@@ -1,6 +1,7 @@
-"""The runtime the runner talks to, read from run/start (spec: anthropic-runner, "The service comes
-from the run's runtime", "The runtime's endpoint is the API's base URL", "The credential is read
-from TROUPE_RUNTIME_CREDENTIAL", "A credential never travels in the clear"; design D3, D4).
+"""The runtime the runner talks to, read from run/start (spec: anthropic-runner-service, "The
+service comes from the run's runtime", "The runtime's endpoint is the API's base URL", "The
+credential is read from TROUPE_RUNTIME_CREDENTIAL", "A credential never travels in the clear";
+design D3, D4).
 
 Only what runtime.py decides is checked here: the Runtime the runner builds, and each refusal's
 code, details and words. That no request is sent after a refusal is the runner's, checked where it
