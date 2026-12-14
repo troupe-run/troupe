@@ -18,9 +18,9 @@ wrote (watch-event-segments design D7: delays are timed from the write, not from
 With TROUPE_TEST_SHOWN set to a file outside the theatre, it waits after each run event is recorded
 until that file lists the event's seq, one per line, so it records the next only once the test's
 follower has shown this one (windows-follow-flake design D1, D5). A line ``stop`` ends the waiting:
-it plays the rest of its script at once. If WITHIN passes first, it prints ``UNSHOWN <seq>`` and
-waits no more. Its run's time limits are raised to cover the waits, so a slow follower fails in the
-test, never as a timed-out run.
+it plays the rest of its script at once. If SHOWN_WITHIN passes first, it prints ``UNSHOWN <seq>``
+and waits no more. Its run's time limits are raised to cover the waits, so a slow follower fails in
+the test, never as a timed-out run.
 
 With TROUPE_TEST_SILENCE_SECONDS set, its run announces a silence after that many seconds, so a test
 can follow a run that records a run.silent notice without waiting the usual threshold.
@@ -45,13 +45,19 @@ from typing import Any
 import troupe_store_text.store as text_store
 from gitrepo import Repo
 from runtesting import LIMITS, Harness
-from storetesting import SLOW_STRETCH_SECONDS, WITHIN
+from storetesting import MEASURE_WITHIN, WITHIN, watch_only_seconds
 from troupe.core.events import EventStore
 from troupe.core.vcs import SharedState
 from troupe_plugin_sdk.messages import Message
 
 STOP = os.environ.get("TROUPE_TEST_STOP")
 SHOWN = os.environ.get("TROUPE_TEST_SHOWN")
+
+SHOWN_WITHIN = MEASURE_WITHIN + WITHIN
+"""How long the handshake waits for the test to say an event was shown: as long as showing it may
+lawfully take, the OS's report and following's WITHIN after it (MEASURE_WITHIN, fix-queue-flakes
+D8), plus WITHIN for the test's own steps. Giving up sooner writes the next event before the test
+has started timing it, so its delay can't be timed from the OS's report (D10)."""
 SILENCE = os.environ.get("TROUPE_TEST_SILENCE_SECONDS")
 START_WITHIN = os.environ.get("TROUPE_TEST_START_WITHIN")
 BLOCK_SECONDS = 600  # far longer than any test waits: the test kills it first
@@ -107,7 +113,7 @@ class Handshake:
         return text[: text.rfind("\n") + 1].split()
 
     def wait(self, seq: int) -> None:
-        deadline = time.monotonic() + WITHIN
+        deadline = time.monotonic() + SHOWN_WITHIN
         while self._waiting:
             lines = self._lines()
             if "stop" in lines:
@@ -179,8 +185,9 @@ def main() -> None:
         time_appends(Path(sys.argv[4]))
     limits = LIMITS
     if HANDSHAKE is not None:
-        # Seq 0's wait, the slow-stretch budget and the last measurement (design D5).
-        waits = SLOW_STRETCH_SECONDS + 2 * WITHIN
+        # As long as the test can take, each measurement waiting up to SHOWN_WITHIN (design D5;
+        # fix-queue-flakes D8, D10).
+        waits = watch_only_seconds(SHOWN_WITHIN)
         limits = replace(
             LIMITS,
             run_timeout=LIMITS.run_timeout + waits,

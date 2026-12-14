@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from platform_watching_shared import drain, settled
-from storetesting import BOUND, SLOW_STRETCH_SECONDS, WITHIN
+from storetesting import BOUND, SLOW_STRETCH_SECONDS, heard, os_reports
 from troupe.platform import watching
 from troupe.platform.errors import WatchDirectoryMissingError, WatchUnavailableError
 from troupe.platform.watching import DirectoryWatch, watch
@@ -65,9 +65,10 @@ def test_removing_the_watched_directory_during_a_wait_wakes_it_and_the_next_wait
 ) -> None:
     directory = tmp_path / "events"
     directory.mkdir()
-    with settled(directory) as watched:
+    with os_reports(directory) as witness, settled(directory) as watched:
+        since = time.time()
         threading.Timer(0.3, directory.rmdir).start()
-        assert watched.wait(WITHIN)
+        heard(watched, witness, since)
         with pytest.raises(WatchDirectoryMissingError) as raised:
             drain(watched)
     assert raised.value.directory == directory
@@ -184,3 +185,34 @@ def test_a_wait_returns_after_its_timeout_even_when_the_platform_gives_up_early(
     # Never more than the timeout, give or take float rounding: (t + 0.3) - t can come out as
     # 0.30000000000000004 when time.monotonic hasn't ticked between the two reads.
     assert all(each is not None and 0 <= each <= 0.3 + 1e-9 for each in backend.asked)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the FSEvents stream is macOS's own")
+def test_on_macos_the_watch_asks_fsevents_for_every_change_at_once_with_no_latency(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The watched-delivery tests time troupe from a witness watch's report, which uses this same
+    # code (fix-queue-flakes D10). So a slower stream setup would slow both alike and pass them:
+    # this pins what makes the stream report at once. Latency 0 and NoDefer: FSEvents delivers
+    # each change as it comes, not batched over an interval; FileEvents: per file, not per
+    # directory; SinceNow: no history.
+    calls: list[tuple[object, ...]] = []
+    services = getattr(watching, "_cs")  # noqa: B009 (macOS only, so typed elsewhere as absent)
+
+    class Recorded:
+        def __getattr__(self, name: str) -> object:
+            return getattr(services, name)
+
+        def FSEventStreamCreate(self, *arguments: object) -> object:  # noqa: N802 (the OS's name)
+            calls.append(arguments)
+            return services.FSEventStreamCreate(*arguments)
+
+    monkeypatch.setattr(watching, "_cs", Recorded())
+    with watch(tmp_path):
+        pass
+    [(_, _, _, _, since_when, latency, flags)] = calls
+    assert isinstance(flags, int)
+    assert since_when == 0xFFFFFFFFFFFFFFFF  # kFSEventStreamEventIdSinceNow
+    assert latency == 0.0
+    assert flags & 0x02, "kFSEventStreamCreateFlagNoDefer"
+    assert flags & 0x10, "kFSEventStreamCreateFlagFileEvents"

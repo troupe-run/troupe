@@ -1,11 +1,17 @@
 """The sampling the watched-delivery tests share (listener-bound-on-windows design D1, D3): five
 deliveries, then one at a time while none is under the bound (BOUND unless another is passed),
 until the slow-stretch budget runs out. Driven by scripted delays and a clock that advances by each
-one, so no machine is measured."""
+one, so no machine is measured. And the timing of a delivery from the OS's own report of its
+change (fix-queue-flakes D10), from a witness whose reports are scripted."""
 
+import threading
+import time
 from collections.abc import Callable
+from pathlib import Path
 
-from storetesting import BOUND, watched_delays
+import pytest
+
+from storetesting import BOUND, OS_REPORT_WITHIN, OsReports, from_report, watched_delays
 
 FAST = BOUND / 2
 SLOW = BOUND * 4
@@ -66,3 +72,41 @@ def test_a_bound_passed_in_decides_which_delivery_is_fast() -> None:
     script = Scripted(lambda index: 0.5)
     delays = watched_delays(script.measure, clock=script.clock, slow_stretch=60, bound=1.0)
     assert delays == [0.5] * 5
+
+
+def witness(*reported: float) -> OsReports:
+    """An ``OsReports`` with no watch behind it, that holds ``reported`` as its reports."""
+    reports = object.__new__(OsReports)
+    reports.directory = Path("events")
+    reports._times = list(reported)
+    reports._changed = threading.Condition()
+    return reports
+
+
+def test_a_delivery_is_timed_from_the_first_report_of_its_change() -> None:
+    since = time.time() - 10
+    assert from_report(since + 3.5, witness(since - 1, since + 3.0, since + 3.2), since) == 0.5
+
+
+def test_a_delivery_the_witness_recorded_later_than_troupe_counts_as_no_delay() -> None:
+    since = time.time() - 10
+    assert from_report(since + 3.0, witness(since + 3.1), since) == 0.0
+
+
+def test_a_witness_silent_past_the_os_bound_skips_naming_the_os() -> None:
+    since = time.time() - OS_REPORT_WITHIN - 1
+    with pytest.raises(pytest.skip.Exception, match="fseventsd"):
+        from_report(since + 3.0, witness(since - 1), since)
+
+
+def test_a_report_that_comes_while_the_delay_waits_for_it_is_taken() -> None:
+    since = time.time()
+    reports = witness()
+
+    def report() -> None:
+        with reports._changed:
+            reports._times.append(since + 0.25)
+            reports._changed.notify_all()
+
+    threading.Timer(0.1, report).start()
+    assert from_report(since + 0.3, reports, since) == pytest.approx(0.05)

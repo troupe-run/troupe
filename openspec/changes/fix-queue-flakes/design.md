@@ -181,7 +181,8 @@ Checked: with the store's `_notify` planted to return at once (a store that neve
 store delivered nothing within 30.0 s of the OS's own report of the change … (0.013 s after the write)". With the raw
 watch's callback planted to drop every report and the OS's wait shortened to 5 s for the run, it fails with "the OS
 reported nothing on its own watch … within 5.0 s of the write (FSEvents' fseventsd on macOS): the OS was silent, not
-the store (#775)". Both plants were reverted.
+the store (#775)". Both plants were reverted. (D8 moved these messages into `storetesting.within_os_report`,
+which names whoever is waiting and adds #783 and #798 to the OS's.)
 
 ### D6. #781: a quiet test counts the subscription's start-up read as unprompted
 
@@ -238,6 +239,156 @@ failed the test with the lock's path, the other thread's taking stack and the re
 that two commands running at once in one process can both take, that's troupe's behaviour, and goes to the owner before
 any fix.
 
+### D8. #783 and the other watch-only tests: the same OS bound, by kind
+
+`test_a_change_made_while_nobody_waits_is_reported_by_the_next_wait_at_once` failed a guard check on this change's probe
+branch with "a change made while nobody waited was lost": a raw `troupe.platform.watching` watch heard nothing for
+30 s (`WITHIN`) after another process appended. It's D5's kind: the OS's `fseventsd` silent for more than 30 s under
+load, timed as if it were troupe's. The same exposure is in every test that waits on the OS alone: the raw-watch tests
+in `test_platform_watching_integration.py` (append, create, remove, the change between waits, and the 10,000-file
+watcher child, which waited only 10 s), the unit test of a removed watched directory, and the store's two other
+watch-only tests, `test_another_processs_write_wakes_this_processs_subscription` and
+`test_the_first_event_reaches_a_listener_that_subscribed_before_events_existed`.
+
+Coordinator decision (2026-12-14, option 1): D5's bound, by kind. `OS_REPORT_WITHIN` (120 s) moves to `storetesting.py`
+with `os_silent()`, the failure that names `fseventsd`. A raw watch is the OS's report, so a raw-watch test waits up to
+`OS_REPORT_WITHIN` and fails naming the OS, never "lost": a change still unreported at 120 s can't be told apart from
+one the OS is still holding, and the test's claim (kept, not fast) doesn't need it told. The fastest-delivery bound
+(`BOUND`) is unchanged. The store's two tests hold the store to `WITHIN` from the OS's own report, through D5's
+`delivered()`. Both subscribe before the events directory exists, so the OS's watch is on its nearest existing
+ancestor, as the store's is (`nearest_existing`, mirroring `TextStore._watch_nearest`), and the store's clock starts at
+the first report after the write began (a time taken before it), since a report can come before the append returns.
+The subscription test's go file moves outside the theatre, so touching it isn't a report. Bounds in troupe's code are
+unchanged.
+
+troupe#798 is the same kind, in following's test
+(`test_following_shows_another_processs_events_each_before_the_next_the_fastest_under_the_bound`): "following didn't
+show seq 1 within 30.0 s" twice in local full checks at a 1-minute load of 41 to 46. With the store's poll and check
+at 60 s (following's lease check only checks the run, and doesn't read), only the store's watch can wake following,
+so 30 s with no report was `fseventsd` silent, timed as following. The test now waits for each event after the first
+against the OS's own report of its write on the events directory, made from when the child was told the event
+before it was shown. Following gets `WITHIN` from that report. Seq 0 is read as following starts, not on a watch,
+and keeps `WITHIN`. The store's poll and check move past anything the test can last (`watch_only_seconds`, 930 s,
+since each measurement here also waits up to `WITHIN` for the child's note of its append), so the 120 s the OS may
+take can't let a timer deliver instead. `FOLLOW_BOUND` and the handshake's order are unchanged. To share them, the
+OS-report helpers (`OsReports`, `nearest_existing`, `within_os_report`, `watch_only_seconds`) move from
+troupe-store-text's `processes_shared.py` to `storetesting.py`.
+
+Checked with planted faults, each reverted: an OS that reports nothing (the changer changes nothing, the OS's watch
+hears nothing, the store delivers nothing, the bound cut to 3 s) fails #783's test and both store tests naming the OS;
+a store that never delivers while the OS reports fails both store tests as the store's, 0.5 s and 1.9 s after the
+write.
+After #798's change moved the helpers, the same plants were run again on #798's test, both store tests and #775's: an
+OS that reports nothing while the store tells no listener fails all four naming the OS, and a store that never tells
+its listeners while the OS reports fails #798's as following's ("following (seq 1) delivered nothing within 30.0 s of
+the OS's own report") and the three store tests as the store's.
+
+D9 later turned the OS's silence from a failure into a skip, judged by an independent witness watch.
+
+### D9. An OS silent past its bound skips the test, judged by an independent witness
+
+The guard's full check for D8's commit failed `test_another_processs_events_each_reach_a_listener_the_fastest_under_the_bound`
+with D8's message: neither the store's watch nor the test's own `OsReports` watch heard the append for 120 s. So
+`fseventsd` can go silent for longer than `OS_REPORT_WITHIN` under a full check's load, and a failure that names the OS
+still drops a merge-queue run for something troupe didn't do. A longer bound would only move the line.
+
+Owner decision (2026-12-14, option 1): when the OS is silent past the 120 s bound, the test skips (`pytest.skip`, the
+reason naming `fseventsd`), but only when an independent witness watch heard nothing either. A change that only
+troupe's watch missed still fails. `within_os_report` already held the store and following to `OsReports`, a second
+watch of the same directory; its silence branch now skips with `os_silent(directory, who)` instead of failing. The
+raw-watch tests had no witness: each now opens `os_reports()` on its directory before its `settled()` watch (so the
+witness's own first wakes are over before the change), takes the time before the change, and waits through `heard()`,
+which is `within_os_report` with troupe's watch as the side under test: troupe's watch gets `WITHIN` from the witness's
+first report, and fails naming itself if it misses. The 10,000-file test's watch is in a child process, so the parent
+holds the witness, and the child waits `OS_REPORT_WITHIN + 2 * WITHIN`. A QUIET child fails as a broken watch when the
+witness heard the change within `OS_REPORT_WITHIN`, which leaves the child at least `WITHIN` after the report, and
+skips naming the OS otherwise.
+
+A skip isn't a pass: pytest reports it with the reason, so a run that skips often shows it. The witness is a second
+stream from the same `fseventsd`, so it's independent of troupe's watch and its reading, not of the OS: that is the
+point, since what it tells apart is the OS's silence from troupe's miss. One residual: a late report of an earlier
+change reaching the witness after the next change began starts that change's clock early. That can fail a test as
+troupe's only if the OS then holds the new change past `WITHIN`, and the failure still names what happened.
+
+Checked with planted faults, each reverted, with `OS_REPORT_WITHIN` cut to 3 s: an OS that reports nothing (the changer
+changes nothing, the witness hears nothing, the store tells no listener) skips the append, create, remove and
+change-between-waits tests, #775's three store tests and #798's test, each naming the OS. With the witness hearing,
+`WITHIN` cut to 5 s, troupe's watch planted to hear nothing, the child planted to print QUIET and the store planted to
+tell no listener: the five in-process raw-watch tests fail as "troupe's watch of … delivered nothing within 5.0 s of
+the OS's own report" (0.3 s to 3.5 s after the write), the 10,000-file test as "the child's watch reported nothing,
+though a second watch … heard the change 2.559 s after it: the watch broke", the store tests as the store's, and #798's
+as "following (seq 1) delivered nothing". Unplanted, the changed files gave 22 passed and 2 skipped at a load of about
+12: one skip is Windows-only, and the other was the create test, whose two watches both heard nothing for 120 s. Run
+alone straight after, it passed three times, the first only after 70 s.
+
+### D10. #800 and #801: the fastest delivery is timed from the OS's report
+
+Three local commit checks in a row each failed one "fastest under the bound" test: the raw watch's append test
+(troupe#800, the fastest 0.35 s at a load of about 15), the port subscriber's (troupe#801, at a load of about 5), and
+the store listener's (#775's, at 14 to 19). Each samples deliveries until one is under `BOUND` or the 60 s slow
+stretch passes (`watched_delays`), with every delay measured from when the writer's call returned. So each failure
+was a whole minute in which no delivery came within 0.25 s of the write. That's D5's kind again: `fseventsd`'s lag
+under load counted as troupe's. Following's test (`FOLLOW_BOUND`) has the same exposure and hasn't failed yet.
+
+Owner decision (2026-12-15): time each fastest delivery from the witness watch's first report of the change, not from
+the writer's return, and say so in the four scenarios ("within the bound of the OS reporting the write").
+`from_report()` in `storetesting.py` does it, waiting on `OsReports.first()`. Each test takes its `since` before the
+change begins, so a report that comes before the writer's call returns still counts. If the witness's own thread
+records its report after troupe's delivery, troupe added nothing measurable and the delay is 0. A witness silent past
+`OS_REPORT_WITHIN` skips the test naming the OS (D9). `BOUND`, `FOLLOW_BOUND`, `STALL_SECONDS` and the slow stretch
+are unchanged: only where each delay starts moves. The median of the first five is timed the same way.
+
+The port test also guards against a store that only polls, by counting a delivery only when its event came soon after
+the subscriber's last notification (load-flakes D4). Timed from the report, that guard has to count from the report
+too: a poller delivers no sooner than `SUBSCRIBE_POLL_SECONDS` after its last notification, so a delivery counts only
+if the OS reported its event less than `SUBSCRIBE_POLL_SECONDS - BOUND` after the last notification before the write
+began. A notification at or after that start can't be the last one, since the delivery's own may come before a late
+witness records its report. So a poller's delay from the report is never under `BOUND`, whatever the OS's lag. The
+port test needs to know where the installed store writes for its witness, so it now asserts the store is the text
+store and watches its `events_dir`. A residual: if the OS takes more than about 0.65 s to report every write for a
+whole slow stretch, the port test can't count any delivery, so it still fails. Then no delay can tell a watch from a
+poller.
+
+The witness runs troupe's own watching code, so a slower stream setup would slow both watches alike and pass every
+one of these tests. A unit test now pins what makes the macOS stream report at once: latency 0, `NoDefer`,
+`FileEvents` and `SinceNow`, recorded from the `FSEventStreamCreate` call. Linux's inotify and Windows'
+`ReadDirectoryChangesW` have no latency setting to pin.
+
+The first planted run, at a load of 46, also showed D3's kind once more: following's test timed out in
+`Child.finish()`, which runs after the test's own cleanup, and perform and its runner outlived the test. `finish()`
+now kills perform before it raises its timeout, so that can't happen to any of the three tests that call it.
+
+The guard's full check for this commit then failed following's test once more, and it was the test's fault. The
+child's handshake gave up waiting for the test to say an event was shown after `WITHIN` (30 s), printed `UNSHOWN` and
+wrote its remaining events at once. Since D8, showing an event may lawfully take up to `MEASURE_WITHIN` (the OS's
+120 s, then following's 30 s). So under load the child wrote seq k before the test had told it k − 1 was shown,
+k's report came before the test began timing it, and `from_report` waited out the OS's bound and skipped. The
+handshake now waits `SHOWN_WITHIN` (`MEASURE_WITHIN + WITHIN`), and the child's run limits grow by
+`watch_only_seconds(SHOWN_WITHIN)`, the longest the test can run. An event shown before the child was told its
+predecessor was now fails naming that, instead of waiting out the OS's bound. Planted with the handshake giving up
+after 0.5 s and the test 1 s slow to answer, it fails: "following showed seq 2 before the child was told seq 1 was
+shown".
+
+That skip then failed in the test's cleanup, in troupe's own code: `CancelSignal.bind()` keeps each call's loop and
+never lets it go, so `request()` after the call has ended and its loop has closed raises "Event loop is closed". That's
+a product bug, filed as troupe#802 (coordinator decision 2026-12-15) and left alone here. Following's test now asks
+for the cancel only while following still runs, citing #802. With the planted handshake, it then fails with the
+handshake's message alone.
+
+Checked with planted faults, each reverted. A delivery 1 s late fails each of the four on its bound, with delays
+of about 1.005 s. For the raw watch, troupe's side of `heard()` waited 1 s. For the store and port tests, the store's
+`_notify` slept 1 s. For following, the test's receipt of each event slept 1 s and counted it 1 s later. Slowing
+following's output instead trips the test's stop check first. Shifting only the time, without the wait, trips its order
+check, or uses up the child's turns: those are sized on the fact that a delay from the report can't be longer than the
+measurement takes. Run under the slot, each of these failed the same way again. One combined run is worth recording:
+with the FSEvents latency also planted at 1 s, following's 1 s late delivery passed. The latency delays the witness's
+report too, which is the hiding the pinning test exists for. A store whose watch is refused, so
+that it only polls, still fails the port test: every counted delay was 0.33 s or more, while two uncounted ones were
+0.0 s and 0.24 s, which the guard rightly didn't count. An FSEvents latency of 1 s fails the pinning test
+(`assert 1.0 == 0.0`). Unplanted, the changed files and the three tests that call `Child.finish()` gave 97 passed and
+1 skipped (Windows-only) at a load of about 4, and 34 passed and 2 skipped at 13 to 25, where the store listener's two
+watches both heard nothing for 120 s.
+
 ## Risks / Trade-offs
 
 - [`ended_process()` holds a handle for the block's length] → Bounded by the test. Nothing else depends on that
@@ -246,5 +397,5 @@ any fix.
   poll. On Windows the job close has already ended it.
 - [The namespace token's stability over time (D4)] → A product question for the owner, raised separately with the
   evidence. Not fixed in this change.
-- [#775 may remain the OS's limit] → If so, the test's verdict on a silent OS is the owner's decision (D5), asked with
-  the hunt's counts.
+- [#775 may remain the OS's limit] → It did, in a full check: the OS was silent past 120 s. The owner's decision (D9)
+  skips the test then, but only when an independent witness watch heard nothing either.

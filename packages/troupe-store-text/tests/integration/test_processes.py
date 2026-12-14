@@ -18,22 +18,23 @@ from eventsourcing.persistence import Notification
 
 from gitrepo import make_repo
 from processes_shared import (
-    OS_REPORT_WITHIN,
     Heard,
     Manual,
     delivered,
     listened,
-    os_reports,
     outcome,
     store_for,
 )
 from protocol_schemas import check_notice
 from storetesting import (
     BOUND,
-    SLOW_STRETCH_SECONDS,
     STALL_SECONDS,
+    WATCH_ONLY_SECONDS,
     WITHIN,
     event,
+    from_report,
+    nearest_existing,
+    os_reports,
     settle,
     unprompted,
     wait_until,
@@ -145,21 +146,13 @@ than 10 s without reporting to a loaded process (#448, and three of these tests 
 load-flakes' branch), so this is the repository's wait for a condition, not a bound on delivery:
 how fast the watch delivers is what BOUND checks (load-flakes design D5)."""
 
-MEASURE_WITHIN = OS_REPORT_WITHIN + HEARD_WITHIN
-"""The longest one measured delivery can take: the OS's own report, then the store's delivery
-after it (``delivered``, fix-queue-flakes D5)."""
 
-WATCH_ONLY_SECONDS = max(5 * MEASURE_WITHIN, SLOW_STRETCH_SECONDS + MEASURE_WITHIN) + HEARD_WITHIN
-"""A poll and check interval past anything these tests can last (780 s). ``watched_delays`` takes
-five measurements whatever the clock says, then starts more only within the slow stretch's budget,
-and each takes at most MEASURE_WITHIN: so the measuring ends within the longer of five measurements
-and the budget plus one. With HEARD_WITHIN to spare, the store's first poll or check comes after
-the test, and every delivery in it was the watch's. A passing test is as fast as before: the
-interval only has to be out of reach."""
-
-
-def test_another_processs_write_wakes_this_processs_subscription(tmp_path: Path) -> None:
-    # The poll and the check are far longer than the test, so only a notification can wake it.
+def test_another_processs_write_wakes_this_processs_subscription(
+    tmp_path: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    # The poll and the check are far longer than the test, so only a notification can wake it. The
+    # delivery is held to the OS's own report of the write (fix-queue-flakes D5, D8), so an OS
+    # silent under load fails as the OS's (#783).
     store = shared_store(
         tmp_path,
         lambda: load_vcs("files", tmp_path),
@@ -168,16 +161,21 @@ def test_another_processs_write_wakes_this_processs_subscription(tmp_path: Path)
     )
     recorder = TextApplicationRecorder(store)
     received: list[Notification] = []
+    heard = Heard()
     with recorder.subscribe(gt=0) as subscription:
 
         def first() -> None:
             received.append(next(subscription))
+            heard.set()
 
         reader = threading.Thread(target=first, daemon=True)
         reader.start()
-        go = tmp_path / "go"
-        go.touch()
-        writer = child(tmp_path, go, str(uuid4()))
+        go = tmp_path_factory.mktemp("go") / "go"  # outside the theatre: no report of its own
+        with os_reports(nearest_existing(store.events_dir)) as reports:
+            started = time.time()  # before the child writes, so every report of its write counts
+            go.touch()
+            writer = child(tmp_path, go, str(uuid4()))
+            delivered(heard, reports, started)
         assert outcome(writer.communicate(timeout=60)[0]) == "recorded"
         reader.join(timeout=HEARD_WITHIN)
         subscription.stop()
@@ -298,19 +296,21 @@ def refusing(directory: Path) -> DirectoryWatch:
 
 
 def delays(store: TextStore, heard: Heard, writer: Writer) -> list[float]:
-    """How long each event the writer records takes to reach the listener, from when its append
-    returned: five, then more while none is under BOUND (``watched_delays``). Each must arrive, and
-    be the one event the store's order gained. Each delivery is waited for against the OS's own
-    report of the append, on a watch of its own (``delivered``, fix-queue-flakes D5): a store that
-    misses the report fails, and an OS that stays silent fails as the OS's (#775)."""
+    """How long each event the writer records takes to reach the listener, from the OS's own
+    report of its append, on a watch of its own: five, then more while none is under BOUND
+    (``watched_delays``). Each must arrive, and be the one event the store's order gained. Each
+    delivery is waited for against that report (``delivered``, fix-queue-flakes D5): a store that
+    misses it fails, and an OS that stays silent skips as the OS's (#775, D9). Timing from the
+    report keeps fseventsd's lag out of the store's delay (D10, #801)."""
 
     def measure() -> float:
         before = store.max_notification_id() or 0
         heard.clear()
         with os_reports(store.events_dir) as reports:
+            started = time.time()  # before the append, so a report before it returns counts
             writer.record()
-            appended = writer.appended_at()
-            delay = delivered(heard, reports, appended) - appended
+            writer.appended_at()
+            delay = from_report(delivered(heard, reports, started), reports, started)
         assert store.max_notification_id() == before + 1
         return delay
 
@@ -438,10 +438,13 @@ def test_the_first_event_reaches_a_listener_that_subscribed_before_events_existe
 ) -> None:
     store = store_for(tmp_path, poll_seconds=WATCH_ONLY_SECONDS, check_seconds=WATCH_ONLY_SECONDS)
     assert not store.events_dir.exists()
-    with listened(store) as heard:
+    # The store watches the nearest existing ancestor until events/ is made, and so does the OS's
+    # own report (fix-queue-flakes D5, D8): an OS silent under load fails as the OS's (#783).
+    with listened(store) as heard, os_reports(nearest_existing(store.events_dir)) as reports:
+        started = time.time()  # before the write, so every report of it counts
         writer.record()
         writer.appended_at()
-        assert heard.wait(HEARD_WITHIN), f"no delivery within {HEARD_WITHIN} s"
+        delivered(heard, reports, started)
         assert store.max_notification_id() == 1
 
 

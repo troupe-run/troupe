@@ -2,8 +2,10 @@
 
 import hashlib
 import math
+import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -17,6 +19,8 @@ from gitrepo import Repo
 from troupe.core import strict_json
 from troupe.core.events import EventStore
 from troupe.core.vcs import Vcs, load_vcs
+from troupe.platform import watching
+from troupe.platform.errors import WatchDirectoryMissingError
 from troupe.platform.watching import DirectoryWatch
 from troupe_store_text.store import TextStore
 from troupe_vcs_git import GitAdapter
@@ -94,6 +98,25 @@ WITHIN = 30.0
 """Seconds a test waits for a condition before failing: far past what a loaded machine takes, and
 bounded, since nothing else stops a test that waits (quiet-run-under-load design D3)."""
 
+OS_REPORT_WITHIN = 120.0
+"""How long a test waits for the OS's own report of a change on a watch (#775, owner decision
+2026-12-13; #783, coordinator decision 2026-12-14; fix-queue-flakes design D5, D8, D9). The OS
+promises no bound: FSEvents has gone more than 120 s without reporting to a loaded process. So this
+isn't a bound on troupe, which is held to WITHIN or BOUND from the report, but the point past which
+a test whose independent witness watch heard nothing either skips, naming the OS (``os_silent``)."""
+
+
+def os_silent(directory: Path, who: str) -> str:
+    """Why a test skips when the OS reported nothing on ``directory`` for OS_REPORT_WITHIN after a
+    change, on troupe's watch and on an independent second watch alike: the OS's silence, not a
+    lost change, and not ``who`` (fix-queue-flakes D9, owner decision 2026-12-14)."""
+    return (
+        f"the OS reported nothing on {who} or on a second, independent watch of {directory} "
+        f"within {OS_REPORT_WITHIN} s of the change (FSEvents' fseventsd on macOS): the OS was "
+        "silent past what a loaded machine takes, so nothing about troupe was measured "
+        "(#775, #783, #798)"
+    )
+
 
 BOUND = 0.25
 """Seconds within which a watched delivery must arrive: a quarter of the 1 s subscription poll the
@@ -138,6 +161,141 @@ def watched_delays(
     while min(delays) >= bound and clock() - started < slow_stretch:
         delays.append(measure())
     return delays
+
+
+MEASURE_WITHIN = OS_REPORT_WITHIN + WITHIN
+"""The longest one measured delivery can take: the OS's own report, then the delivery after it
+(``within_os_report``, fix-queue-flakes D5)."""
+
+
+def watch_only_seconds(measure_within: float) -> float:
+    """A poll and check interval past anything a watched-delivery test can last, when one
+    measurement takes at most ``measure_within``, so only the watch can deliver in it.
+    ``watched_delays`` takes five measurements whatever the clock says, then starts more only
+    within the slow stretch's budget: so the measuring ends within the longer of five measurements
+    and the budget plus one. With WITHIN to spare, the first poll or check comes after the test. A
+    passing test is as fast as before: the interval only has to be out of reach."""
+    return max(5 * measure_within, SLOW_STRETCH_SECONDS + measure_within) + WITHIN
+
+
+WATCH_ONLY_SECONDS = watch_only_seconds(MEASURE_WITHIN)
+"""The interval for a test whose measurement is one delivery held to the OS's report (780 s)."""
+
+
+class OsReports:
+    """The OS's own reports of changes in ``directory``, on a watch independent of the store's:
+    each one's ``time.time()``. Close it to end the watch and its thread."""
+
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+        self._watch = watching.watch(directory)
+        self._times: list[float] = []
+        self._changed = threading.Condition()
+        self._thread = threading.Thread(target=self._run, daemon=True, name="os-reports")
+        self._thread.start()
+
+    def _run(self) -> None:
+        while True:
+            try:
+                changed = self._watch.wait(None)
+            except WatchDirectoryMissingError:
+                return
+            if not changed:  # closed
+                return
+            with self._changed:
+                self._times.append(time.time())
+                self._changed.notify_all()
+
+    def since(self, at: float) -> list[float]:
+        """The reports made at or after ``at``."""
+        with self._changed:
+            return [t for t in self._times if t >= at]
+
+    def first(self, since: float, until: float) -> float | None:
+        """The first report made at or after ``since``, waiting for it until ``until`` (both by
+        ``time.time()``); None if none has come by then."""
+        with self._changed:
+            while True:
+                reported = [t for t in self._times if t >= since]
+                if reported:
+                    return reported[0]
+                left = until - time.time()
+                if left <= 0:
+                    return None
+                self._changed.wait(left)
+
+    def close(self) -> None:
+        self._watch.close()
+        self._thread.join(WITHIN)
+
+
+@contextmanager
+def os_reports(directory: Path) -> Iterator[OsReports]:
+    reports = OsReports(directory)
+    try:
+        yield reports
+    finally:
+        reports.close()
+
+
+def nearest_existing(directory: Path) -> Path:
+    """``directory``, or while it doesn't exist yet, its nearest existing ancestor: where the store
+    watches before its segments directory is made (``TextStore._watch_nearest``), and so where the
+    OS's report of the first change in it comes."""
+    while not directory.exists():
+        directory = directory.parent
+    return directory
+
+
+def within_os_report(
+    arrived: Callable[[], bool], reports: OsReports, since: float, *, who: str
+) -> None:
+    """Return once ``arrived`` (which may block briefly) says the change made from ``since`` on
+    has reached ``who``. The real condition is the OS's own report of the change on ``reports``, a
+    witness watch independent of ``who``'s (fix-queue-flakes D5, D8, D9): ``who`` gets WITHIN from
+    the witness's first report made at or after ``since``, and fails as its own if nothing has
+    arrived by then. A report from before ``since`` may be of an earlier change, so it doesn't start
+    the clock. If the witness hears nothing for OS_REPORT_WITHIN either, the OS was silent, and the
+    test skips naming it (owner decision 2026-12-14): a change only ``who`` missed still fails.
+    Any report wakes ``who``'s own watch too, and a read then finds the change."""
+    os_deadline = since + OS_REPORT_WITHIN
+    while not arrived():
+        now = time.time()
+        reported = reports.since(since)
+        if reported:
+            assert now < reported[0] + WITHIN, (
+                f"{who} delivered nothing within {WITHIN} s of the OS's own report of the change "
+                f"on {reports.directory} ({reported[0] - since:.3f} s after the write)"
+            )
+        elif now >= os_deadline:
+            pytest.skip(os_silent(reports.directory, who))
+
+
+def from_report(at: float, reports: OsReports, since: float) -> float:
+    """How long after the OS reported the change made from ``since`` on ``at`` came: a delivery's
+    delay without the OS's own lag, timed from the witness watch's first report of the change
+    (fix-queue-flakes D10, owner decision 2026-12-15). Taking ``since`` before the change begins
+    keeps a report that comes before the writer's call returns. The witness's own thread may record
+    its report after troupe's delivery: troupe then added nothing measurable, so the delay is 0. If
+    the witness reports nothing for OS_REPORT_WITHIN, the delivery can't be timed from the OS, and
+    the test skips naming the OS's silence (D9)."""
+    reported = reports.first(since, since + OS_REPORT_WITHIN)
+    if reported is None:
+        pytest.skip(
+            f"the witness watch of {reports.directory} reported nothing within "
+            f"{OS_REPORT_WITHIN} s of a change troupe delivered (FSEvents' fseventsd on macOS), "
+            "so the delivery can't be timed from the OS's report: the OS was silent (#800, #801)"
+        )
+    return max(0.0, at - reported)
+
+
+def heard(watched: DirectoryWatch, witness: OsReports, since: float) -> None:
+    """Return once ``watched`` reports the change made from ``since`` on, held to ``witness``'s
+    report of it (``within_os_report``): a raw-watch test's wait, with a second watch on the same
+    directory as the witness that tells the OS's silence from a change troupe's watch missed."""
+    within_os_report(
+        lambda: watched.wait(0.05), witness, since, who=f"troupe's watch of {watched.directory}"
+    )
 
 
 def wait_until(condition: Callable[[], bool], what: str) -> None:

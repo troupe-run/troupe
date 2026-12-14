@@ -45,10 +45,38 @@
   path, thread and stack, and a `lock.already-held` refusal fails with them. Verify: the test passes, and a planted
   plain `directory_lock` both answers take at once fails it naming the lock, the other thread's stack and the refusal's
 
+## 4b. #783: every test that waits on the OS alone uses the OS's bound (design D8)
+
+- [x] 4b.1 `OS_REPORT_WITHIN` and `os_silent()` in `storetesting.py`; the raw-watch tests (and the watcher child) wait
+  for it and fail naming the OS; the store's subscription and first-event tests are held to `WITHIN` from the OS's
+  own report on the nearest existing directory. Verify: the tests pass; a planted silent OS fails #783's test and both
+  store tests naming the OS, and a planted store that never delivers fails both store tests as the store's
+
+- [x] 4b.2 #798: following's watch-only test waits for each later event against the OS's own report, with the store's
+  intervals past the test's length, the OS-report helpers moved to `storetesting.py`. Verify: the test passes; a
+  planted silent OS fails it naming the OS, and a planted following that never shows a later event fails it as
+  following's
+
+## 4c. An OS silent past its bound skips the test, judged by a witness watch (design D9)
+
+- [x] 4c.1 `within_os_report` skips naming `fseventsd` when its independent watch hears nothing for `OS_REPORT_WITHIN`;
+  the raw-watch tests wait through `heard()`, held to a second watch of the same directory, and the 10,000-file test
+  judges its child's QUIET by a witness in the parent. Verify: the tests pass; a planted silent OS skips the raw-watch,
+  store and following tests naming the OS, and a planted watch, store or following that never delivers while the
+  witness hears fails naming its own side
+
+## 4d. The fastest delivery is timed from the OS's report (design D10)
+
+- [x] 4d.1 `from_report()` and `OsReports.first()`; the raw append, store listener, port and following tests time each
+  delay from the witness's first report; the port test counts a delivery by the report and the last notification
+  before the write; a unit test pins the macOS stream's latency 0 and `NoDefer`. Verify: the tests pass; a planted
+  delivery 1 s late fails each of the four on its bound, a planted store that only polls still fails the port test,
+  and a planted latency of 1 s fails the pinning test
+
 ## 5. Prove it
 
-- [ ] 5.1 After the fix, run the same stress as task 1: the local hunt with the same rounds and load, and the Windows
-  repeats. Verify: zero failures, with the counts reported in design.md and on the issues
+- [ ] 5.1 After the fix, run the same stress as task 1: the local hunt with the same rounds and load (with #783's,
+  #798's and #801's test files added), and the Windows repeats. Verify: zero failures, with the counts reported in design.md and on the issues
 - [ ] 5.2 The full check passes (`uv run scripts/check.py`, under the slot)
 
 ## Workflow follow-up
