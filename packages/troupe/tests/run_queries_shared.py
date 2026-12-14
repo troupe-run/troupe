@@ -141,8 +141,14 @@ class Child:
         return self.perform.ended()
 
     def finish(self) -> str:
+        """perform's output once it has ended. If it hasn't within 60 s, it's killed before the
+        failure is raised, so nothing outlives the test (fix-queue-flakes D3, D10)."""
         assert self.process.stdout is not None
-        out, _ = self.process.communicate(timeout=60)
+        try:
+            out, _ = self.process.communicate(timeout=60)
+        except subprocess.TimeoutExpired:
+            self.kill()
+            raise
         return out
 
 

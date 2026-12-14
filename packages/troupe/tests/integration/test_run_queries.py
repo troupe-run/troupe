@@ -34,15 +34,20 @@ from runtesting import (
 )
 from storetesting import (
     FOLLOW_BOUND,
+    MEASURE_WITHIN,
     SLOW_STRETCH_SECONDS,
     STALL_SECONDS,
     WITHIN,
+    OsReports,
+    from_report,
     git_service,
     settle,
     unprompted,
     wait_until,
+    watch_only_seconds,
     watch_reports,
     watched_delays,
+    within_os_report,
 )
 from troupe.core import defaults
 from troupe.core.client import messages as m
@@ -504,6 +509,14 @@ def test_following_stops_when_cancelled(tmp_path: Path) -> None:
 QUIET = {"poll_seconds": 60, "check_seconds": 60}
 """Store settings under which only a notification can wake a follower within a test's bounds."""
 
+FOLLOWED_WITHIN = watch_only_seconds(MEASURE_WITHIN + WITHIN)
+"""The store's poll and check while following is timed (930 s): each measurement is one delivery
+held to the OS's own report (MEASURE_WITHIN), then the wait for the child's note of its append."""
+
+WATCH_ONLY = {"poll_seconds": FOLLOWED_WITHIN, "check_seconds": FOLLOWED_WITHIN}
+"""Store settings under which only a notification can wake a follower in a test that waits for the
+OS's own report (fix-queue-flakes D8), which can take longer than QUIET's 60 s."""
+
 
 def refusing(directory: Path) -> DirectoryWatch:
     raise WatchUnavailableError(directory, "the platform refused (a test)")
@@ -524,11 +537,14 @@ def test_following_shows_another_processs_events_each_before_the_next_the_fastes
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The child records each event only once following has shown the one before (windows-follow-
-    flake design D1). With the store's poll and check (QUIET) and following's lease check all at
-    60 s, only the store's subscription can wake following inside the test (D4), and the next
-    event isn't written yet: so each event shown was shown on its own write's wake, however
-    loaded the machine. Speed is sampled like the store's watched deliveries (D2): five, then
-    more while none is under FOLLOW_BOUND, until a slow stretch's budget runs out."""
+    flake design D1). With the store's poll and check past the test's length (FOLLOWED_WITHIN)
+    and following's lease check at 60 s, which doesn't read, only the store's subscription can
+    wake following inside the test (D4), and the next event isn't written yet: so each event shown
+    was shown on its own write's wake, however loaded the machine. Each is waited for against the
+    OS's own report of its write, so an OS silent under load skips as the OS's (fix-queue-flakes
+    D8, D9, #798). Speed is sampled like the store's watched deliveries (D2): five, then more while
+    none is under FOLLOW_BOUND, until a slow stretch's budget runs out, each timed from that report
+    so the OS's own lag isn't counted as following's (D10)."""
     monkeypatch.setattr(defaults, "LOGS_LEASE_CHECK_SECONDS", 60)
     repo = theatre(tmp_path / "theatre")
     appends, shown = tmp_path / "appends.txt", tmp_path / "shown.txt"
@@ -551,15 +567,41 @@ def test_following_shows_another_processs_events_each_before_the_next_the_fastes
             out.write(f"{line}\n")
 
     received: dict[int, float] = {}
+    told: dict[
+        int, float
+    ] = {}  # when the child was told each seq was shown: it then writes the next
+    reports = OsReports(repo.path / ".troupe" / "events")  # seq 0 is recorded by STARTED
 
     def receive(seq: int) -> None:
-        """Wait for following to show ``seq``, the next event, and tell the child it has."""
-        try:
-            got, at = arrivals.get(timeout=WITHIN)
-        except queue.Empty:
-            pytest.fail(f"following didn't show seq {seq} within {WITHIN} s; shown: {followed}")
+        """Wait for following to show ``seq``, the next event, and tell the child it has. Seq 0 was
+        recorded before following began, so following reads it as it starts. Each later one is
+        written only once the one before is shown, and only the store's watch can wake following
+        for it, so it's held to the OS's own report of its write (``within_os_report``)."""
+        arrived: list[tuple[int, float]] = []
+
+        def take(timeout: float) -> bool:
+            try:
+                arrived.append(arrivals.get(timeout=timeout))
+            except queue.Empty:
+                return False
+            return True
+
+        if seq == 0:
+            if not take(WITHIN):
+                pytest.fail(f"following didn't show seq 0 within {WITHIN} s; shown: {followed}")
+        else:
+            within_os_report(
+                lambda: take(0.05), reports, told[seq - 1], who=f"following (seq {seq})"
+            )
+        [(got, at)] = arrived
         assert got == seq, followed
+        # Shown before the child was told the one before was: its handshake gave up (UNSHOWN), so
+        # this event can't be timed from its own report (fix-queue-flakes D10).
+        assert seq == 0 or at >= told[seq - 1], (
+            f"following showed seq {seq} before the child was told seq {seq - 1} was shown"
+        )
         received[seq] = at
+        told[seq] = time.time()
         show(str(seq))
 
     def appended_at(seq: int) -> float:
@@ -583,19 +625,25 @@ def test_following_shows_another_processs_events_each_before_the_next_the_fastes
         seq = len(received)
         receive(seq)
         appended[seq] = appended_at(seq)
-        return received[seq] - appended[seq]
+        # Timed from the OS's report of the write, not the write: fseventsd's lag isn't troupe's
+        # (fix-queue-flakes D10). The child writes seq once told seq - 1 was shown.
+        return from_report(received[seq], reports, told[seq - 1])
 
-    harness = Timing(repo, store_options=QUIET)
+    harness = Timing(repo, store_options=WATCH_ONLY)
+    thread: threading.Thread | None = None
     try:
         thread, result = follow_in_background(harness, child.run_id)
         receive(0)  # recorded before following began; seq 1 is written only after it's shown
         delays = watched_delays(measure, bound=FOLLOW_BOUND)
     except BaseException:
-        harness.cancel.request()
+        # Only while following still runs: a cancel after its loop has closed raises (#802).
+        if thread is not None and thread.is_alive():
+            harness.cancel.request()
         child.kill()
         raise
     finally:
         show("stop")
+        reports.close()
     out = child.finish()
     thread.join(timeout=WITHIN)
     assert not thread.is_alive(), "following didn't stop once the run ended"
