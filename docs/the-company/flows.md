@@ -117,8 +117,9 @@ troupe: step 1/2 ask: waiting for an answer from director.
 - **`troupe question <performance>`** shows the question whole: what it's about, what an answer is, the
   recommendation, who it's for, and who asked and when.
 - **`troupe answer <performance> <value> --reason TEXT`** answers it, and runs the rest of the flow in your terminal,
-  as resume does, with config as it was when the flow started. The next step is told the question and the answer,
-  who gave it, in which role, and why (`Answered yes by ada@example.com, as director: looks fine.`), and the ask's
+  as resume does, with config as it was when the flow started. The next step is told the question, what it asked
+  for and recommended (`It asked for yes-no, recommending yes (the tests pass).`), and the answer, who gave it, in
+  which role, and why (`Answered yes by ada@example.com, as director: looks fine.`), and the ask's
   `question.json` and `output.json` are in `.troupe/performance/1-ask/`. `--rehearse` checks the answer and shows the
   steps that would run.
 - **`troupe discard <performance>`** ends a flow that asks, as it ends a paused one. `troupe approve`, `reject` and

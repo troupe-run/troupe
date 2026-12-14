@@ -1,6 +1,6 @@
-"""A rehearsed tool step as the CLI shows it: its tool and inputs, an ask's answer by its type, and
-a line for each thing its start would resolve (spec: tools, "Rehearsing a flow shows its tool
-steps"; rehearse-every-cue design D6)."""
+"""A rehearsed tool step as the CLI shows it: its tool and inputs, read as every surface reads them
+(an ask's answer by its type), and a line for each thing its start would resolve (spec: tools,
+"Rehearsing a flow shows its tool steps"; rehearse-every-cue design D6; ask-inputs-text D7)."""
 
 from typing import Any
 
@@ -47,12 +47,23 @@ def _wait_for(source: dict[str, Any], **more: Any) -> dict[str, Any]:  # noqa: A
     return {"tool": {"name": "wait-for", "inputs": inputs}, "source": source, **more}
 
 
-def test_an_ask_shows_its_answer_type_recommendation_and_detail_as_what_they_are() -> None:
+def test_an_asks_answer_recommendation_and_detail_read_by_their_shape() -> None:
     [first, *_] = tool_lines(_ask())
     assert first == (
         "would run the tool ask (answer yes-no, detail 2 items, headline Ship it?, "
-        "recommendation yes)"
+        "recommendation yes (It's green.))"
     )
+
+
+def test_an_ask_with_a_choice_shows_its_options_and_the_recommended_label() -> None:
+    # spec: tools, "Rehearsing an ask with a choice and a recommendation"; ask-inputs-text D7.
+    ask = _ask()
+    choice = {"type": "choice", "options": [{"label": "ship"}, {"label": "hold"}]}
+    ask["tool"]["inputs"]["answer"]["data"] = choice
+    ask["tool"]["inputs"]["recommendation"]["data"]["answer"] = "ship"
+    first = tool_lines(ask)[0]
+    assert "answer choice: ship, hold," in first
+    assert "recommendation ship (It's green.)" in first
 
 
 def test_an_ask_with_one_detail_says_item_not_items() -> None:

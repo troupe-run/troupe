@@ -78,14 +78,27 @@ class ToolBrief:
         """Its inputs as a phrase: ``for 10m``."""
         return ", ".join(f"{key} {value_text(value)}" for key, value in self.inputs.items())
 
+    def asked_for(self) -> str | None:
+        """What an ask asked for, and what it recommended, as its inputs read: ``It asked for
+        choice: ship, hold, recommending ship (it's one line).`` (ask-inputs-text design D6). None
+        when it has no answer input, as no other tool does."""
+        if "answer" not in self.inputs:
+            return None
+        said = f"It asked for {value_text(self.inputs['answer'])}"
+        if "recommendation" in self.inputs:
+            said += f", recommending {value_text(self.inputs['recommendation'])}"
+        return said + "."
+
     def said(self) -> str:
-        """What it did, in a sentence."""
+        """What it did, in a sentence: for an answered ask, what it asked for, then its answer."""
         if self.question is not None and "answer" in self.output:
             output = self.output
-            return (
+            answered = (
                 f"Answered {value_text(output['answer'])} by {value_text(output.get('by'))}, as "
                 f"{value_text(output.get('role'))}: {value_text(output.get('reason'))}."
             )
+            asked = self.asked_for()
+            return answered if asked is None else f"{asked}\n{answered}"
         if {"pr", "transition", "at"} <= self.output.keys():
             return _saw(self.output)
         due, resumed = self.output.get("due"), self.output.get("resumed")
