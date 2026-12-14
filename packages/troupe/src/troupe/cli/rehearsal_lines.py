@@ -1,21 +1,18 @@
-"""A rehearsed tool step as the CLI shows it: its tool and inputs, then what its start would
-resolve, one line each (spec: tools, "Rehearsing a flow shows its tool steps"; rehearse-every-cue
-design D6). Split from commands, which shows the rest of a rehearsal."""
+"""A rehearsed tool step as the CLI shows it: its tool and inputs, each read by ``value_text`` as
+every surface reads it, then what its start would resolve, one line each (spec: tools, "Rehearsing
+a flow shows its tool steps"; rehearse-every-cue design D6; ask-inputs-text design D7). Split from
+commands, which shows the rest of a rehearsal."""
 
 from typing import Any
 
 from troupe.core.value_text import duration_text, value_text
-
-DECLARATION = "#/$defs/declaration"
-RECOMMENDATION = "#/$defs/recommendation"
-DETAIL = "#/$defs/detail"
 
 
 def tool_lines(rehearsal: dict[str, Any]) -> list[str]:
     """The tool step's first line, its tool and inputs, and a line for each thing its start would
     resolve: an earlier step's output is resolved only then (step-references design D7)."""
     tool = rehearsal["tool"]
-    shown = {key: _input_text(value) for key, value in tool["inputs"].items()}
+    shown = {key: value_text(value) for key, value in tool["inputs"].items()}
     for key, ref in (rehearsal.get("references") or {}).items():
         shown[key] = f"from step {ref['step']}'s {ref['output']}"
     given = ", ".join(f"{key} {shown[key]}" for key in sorted(shown))
@@ -29,20 +26,6 @@ def tool_lines(rehearsal: dict[str, Any]) -> list[str]:
     if "source" in rehearsal:
         lines += _source_lines(rehearsal["source"])
     return lines
-
-
-def _input_text(value: dict[str, Any]) -> str:
-    """An input as a person reads it: a typed value as ``value_text`` shows it, and an ask's
-    answer type, recommendation and detail by what they are, not as raw JSON."""
-    shape = value.get("shape")
-    data = value.get("data")
-    if isinstance(shape, str) and isinstance(data, dict) and shape.endswith(DECLARATION):
-        return str(data["type"])
-    if isinstance(shape, str) and isinstance(data, dict) and shape.endswith(RECOMMENDATION):
-        return value_text(data["answer"])
-    if isinstance(shape, str) and isinstance(data, list) and shape.endswith(DETAIL):
-        return f"{len(data)} item" + ("" if len(data) == 1 else "s")
-    return value_text(value)
 
 
 def _limit(limit: dict[str, Any] | None) -> str:

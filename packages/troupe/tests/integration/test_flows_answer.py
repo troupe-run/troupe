@@ -145,6 +145,7 @@ def test_the_next_step_is_told_the_answer_and_reads_the_question_and_output(
     assert (
         "The step before this one:\n"
         'Step 1, ask director "Ship the writer\'s change to reviewers?": succeeded.\n'
+        "It asked for yes-no, recommending yes (the tests pass).\n"
         "Answered yes by human:ada@example.com, as director: looks fine."
     ) in told
     assert "1 ask, succeeded: .troupe/performance/1-ask/" in told

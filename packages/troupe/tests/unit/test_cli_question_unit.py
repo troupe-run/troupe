@@ -222,3 +222,24 @@ def test_question_json_carries_the_recorded_limit(core: StandIn) -> None:
     core.reply("question", QuestionResult.from_data(_result({**SHIP, "limit": _limit("fail")})))
     printed = json.loads("\n".join(core.run("question", SHORT, "--json").out))
     assert printed["question"]["limit"] == _limit("fail")
+
+
+@pytest.mark.parametrize(
+    ("recommended", "shown"),
+    [
+        ({"type": "choice", "value": ["Keep", "Discard"]}, "Keep, Discard"),
+        ({"type": "choice", "other": "later"}, 'other: "later"'),
+    ],
+)
+def test_a_recommendation_of_several_labels_or_other_text_reads_as_status_reads_it(
+    recommended: dict[str, object], shown: str
+) -> None:
+    # A question records its recommendation typed (ask's start), which reads as every other
+    # surface reads it (spec: tools, "A tool step's inputs read as given wherever they're shown").
+    several = {**KEEP_OR_DISCARD, "several": True, "other": "allowed"}
+    question = {
+        **SHIP,
+        "answer": several,
+        "recommendation": {"answer": recommended, "rationale": "the tests pass"},
+    }
+    assert f"Recommended: {shown}, because the tests pass" in question_lines(_result(question), NOW)

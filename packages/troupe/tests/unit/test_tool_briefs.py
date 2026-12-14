@@ -165,7 +165,28 @@ QUESTION = {
 VALUE = "https://troupe.run/protocol/value.schema.json#/$defs/value"
 
 
-def _ask(answer: dict[str, object]) -> Earlier:
+QUESTIONS = "https://troupe.run/protocol/question.schema.json#/$defs/"
+DECLARATION = "https://troupe.run/protocol/value.schema.json#/$defs/declaration"
+CHOICE: dict[str, object] = {"type": "choice", "options": [{"label": "ship"}, {"label": "hold"}]}
+
+
+def _asked(
+    declaration: dict[str, object], recommended: object | None = None
+) -> dict[str, dict[str, object]]:
+    """An ask's inputs as its run's start records them: shaped, as ask.json declares them."""
+    inputs: dict[str, dict[str, object]] = {
+        "headline": {"shape": QUESTIONS + "headline", "data": QUESTION["headline"]},
+        "answer": {"shape": DECLARATION, "data": declaration},
+    }
+    if recommended is not None:
+        inputs["recommendation"] = {
+            "shape": QUESTIONS + "recommendation",
+            "data": {"answer": recommended, "rationale": "it's one line"},
+        }
+    return inputs
+
+
+def _ask(answer: dict[str, object], inputs: dict[str, dict[str, object]] | None = None) -> Earlier:
     output = {
         "answer": {"shape": VALUE, "data": answer},
         "reason": {"type": "text", "value": "looks fine"},
@@ -181,7 +202,7 @@ def _ask(answer: dict[str, object]) -> Earlier:
         None,
         (),
         tool=ToolBrief(
-            inputs={},
+            inputs=inputs if inputs is not None else _asked({"type": "yes-no"}),
             output=output,
             pause={"cue": {"kind": "answer", "question": QUESTION}, "pausedAt": "x"},
         ),
@@ -192,7 +213,35 @@ def test_an_asks_brief_names_the_role_the_question_and_who_answered_what_and_why
     # questions D12: the step after is told the question, the answer, who, in which role, why.
     assert _ask({"type": "yes-no", "value": "yes"}).brief() == (
         'Step 1, ask director "Ship the writer\'s change to reviewers?": succeeded.\n'
+        "It asked for yes-no.\n"
         "Answered yes by human:ada@example.com, as director: looks fine."
+    )
+
+
+def test_an_asks_brief_says_what_it_asked_for_and_recommended_before_its_answer() -> None:
+    # spec: tools, "An ask's brief says what it asked for"; ask-inputs-text design D6.
+    asked = _ask({"type": "choice", "value": ["ship"]}, _asked(CHOICE, "ship"))
+    assert asked.brief().split("\n")[1:] == [
+        "It asked for choice: ship, hold, recommending ship (it's one line).",
+        "Answered ship by human:ada@example.com, as director: looks fine.",
+    ]
+
+
+def test_an_ask_that_ended_before_it_paused_names_its_inputs_as_given() -> None:
+    # No question was recorded, so its brief is a tool's: its inputs, none of them None (#767).
+    failed = Earlier(
+        1,
+        "ask",
+        "failed",
+        (),
+        None,
+        None,
+        (),
+        tool=ToolBrief(inputs=_asked(CHOICE, ["ship"]), output={}),
+    )
+    assert failed.brief() == (
+        "Step 1, ask headline Ship the writer's change to reviewers?, answer choice: ship, hold, "
+        "recommendation ship (it's one line): failed.\nIt had no output."
     )
 
 
