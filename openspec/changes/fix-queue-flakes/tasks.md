@@ -5,10 +5,10 @@
 - [x] 1.1 #775: hunt `test_processes.py`'s watch-only tests with `scripts/flake_hunt.py --workers auto --rounds N
   --load 2` (under the slot), with each failure recording whether a raw FSEvents watch on the same directory reported
   the write. Verify: the counts and the store-or-OS finding are in design D5
-- [ ] 1.2 #777 and #779: run each test repeated on Windows (the route the owner chooses), with the failure message
+- [x] 1.2 #777 and #779: run each test repeated on Windows (the route the owner chooses), with the failure message
   recording the id's state, the image now holding it, and the namespace token at write and read. Verify: the counts,
   and either the reuse or the job-close race observed, are in design D1/D2
-- [ ] 1.3 D4: measure whether the boot time behind the macOS and Windows tokens moves while a machine runs (macOS
+- [x] 1.3 D4: measure whether the boot time behind the macOS and Windows tokens moves while a machine runs (macOS
   locally, Windows in the same CI run). Verify: the result is in design D4, and it is raised with the owner if it
   moves
 
@@ -38,6 +38,12 @@
   quiet-follow test wait for a read on the `troupe-subscription` thread before `settle`. Verify: both pass, and with
   the subscription thread's start delayed by 2 s (a scratch patch) the old tests fail and the new ones pass
 - [x] 4.2 Re-run task 1.1's hunt with the probe that exposed it. Verify: 0 failures of #781's test, counts in design D6
+
+## 4a. #780: name the lock if the refusal comes back (design D7)
+
+- [x] 4a.1 `test_two_answers_at_once_record_one_and_refuse_the_other_not_asking` records every `locks.hold` with its
+  path, thread and stack, and a `lock.already-held` refusal fails with them. Verify: the test passes, and a planted
+  plain `directory_lock` both answers take at once fails it naming the lock, the other thread's stack and the refusal's
 
 ## 5. Prove it
 
