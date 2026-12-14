@@ -37,16 +37,17 @@ launcher's id, and `os.getpid()` inside the child is the interpreter's.
 
 ## Decisions
 
-### D1. #779: the ended holder's pid is reused before the claim reads it
+### D1. #779: the ended holder's pid is reused while the claim waits
 
 `test_a_claim_on_a_lease_locked_by_an_ended_holder_is_refused_naming_it` gets its "ended" pid from `_ended_pid()`:
 `subprocess.run([sys.executable, "-c", "print(os.getpid())"])`. On CI that prints the interpreter's id, the
 launcher's child. `run` returns once the launcher has exited, and the launcher has by then closed its handle to the
 interpreter. No handle to that process remains, so its id is free. The test then writes the id into `perform.pid`,
-and `claim_performance` asks `is_running(id)`. A process that started in between, on a runner busy with xdist
-workers and their children, can hold that id. It reads as running, so `_holder_has_ended` says no and the claim is
-refused as `performance.running`. The race is between the id's reuse by any other process on the runner and the
-claim's read of it, about a millisecond later.
+and holds the lease's lock itself, so `claim_performance` first waits out its `CLAIM_WAIT_SECONDS` (5 s) and only
+then asks `is_running(id)`. A process started in those 5 s, on a runner busy with xdist workers and their children,
+can hold that id. It reads as running, so `_holder_has_ended` says no and the claim is refused as
+`performance.running`. The race is between the id's reuse by any other process on the runner and the claim's read of
+it, 5 s after the id was freed.
 
 That's the test's mistake, not the product's. `_holder_has_ended` is documented to read "a pid still running" as not
 ended, because "a wrong 'running' only lasts until the OS releases the lock" (run-test-timing D4). With a reused id,
@@ -55,8 +56,16 @@ a crashed perform reads as running until the OS releases its lock, which is the 
 The other candidate was the namespace token changing between the write and the read. It's checked and set aside in
 D4.
 
-To confirm on Windows (tasks 1.x), the test is repeated with the failure message recording, at the claim:
-`is_running(dead)`, the image now holding that id, and the token at write and at read.
+Confirmed on Windows by the probe pull request troupe#782 (task 1.2), which repeated the old body with diagnostics:
+
+- Round 1 (150 repeats on each of Python 3.14 and 3.15): 1 failure in 300. The id read as ended just before the
+  claim, and the token was the same at write and read, so the failure happened during the claim's wait. The log
+  couldn't tell reuse from a failed read of `perform.pid` or a `ProcessStateUnknownError`, both of which also read as
+  running.
+- Round 2 (600 repeats on each Python), recording the branch the claim's own check took and the image holding the id
+  at that moment: 6 failures in 1200, on both Pythons. Every failure took the "still running" branch, with the id then held by `git.exe`,
+  started by another test on the runner. Reuse, and nothing else: no failed read, no unknown state.
+- An id read straight after its process ended was never reused: 0 of 600. Reuse needs the claim's 5 s.
 
 ### D2. #777: the cleanup kills a process that troupe's job close is already ending
 
@@ -71,6 +80,11 @@ the test's own kill of it.
 
 The same `finally` has a worse latent fault. If the holder has fully ended and its id has been reused, it
 terminates a stranger, possibly another xdist worker.
+
+Confirmed on Windows by troupe#782 (task 1.2), which repeated the old body with the holder's image read at the look:
+0 failures in 80 in round 1, 2 in 320 in round 2 (Python 3.15). In each failure, `TerminateProcess` was refused 0.4 to 0.6 ms
+after the look, the image at the look was the holder itself (the venv's launcher, `.venv\Scripts\python.exe`), and
+it still read as running just after the refusal. So it's the job close's kill already under way, not a reused id.
 
 This is the same kind as D1: the test acts on an id it doesn't hold.
 
@@ -121,13 +135,15 @@ Alternatives considered:
 
 On macOS and Windows the token is the host name and the boot time to the second. The kernel moves its stored boot
 time when the wall clock is stepped, so the token could change between a write and a read. For #779 that would need
-a step that crosses a second boundary within the millisecond between the test's two reads, and Windows' time service
-slews rather than steps in normal running. So it's not this flake's cause. Whether the token is stable over a lease's
+a step that crosses a second boundary within the claim's 5 s wait, and Windows' time service slews rather than steps
+in normal running. The probe saw the same token at write and read in every failure. So it's not this flake's
+cause. Whether the token is stable over a lease's
 life is a product question. It is recorded under Risks and goes to the owner with the evidence from the probes
 (tasks 1.x), never fixed here.
 
-Measured on macOS: `kern.boottime` read every 0.5 s for 10 minutes on the owner's machine didn't change. Windows is
-sampled every 50 ms for 90 s by the probe PR (task 1.3).
+Measured on macOS: `kern.boottime` read every 0.5 s for 10 minutes on the owner's machine didn't change. On Windows, the
+probe PR read the kernel's boot time every 50 ms for 90 s on each of Python 3.14 and 3.15 (task 1.3): one value
+throughout, on both. The token didn't move.
 
 ### D5. #775: the test timed the OS, not the store
 
@@ -195,6 +211,32 @@ minute was 0.2502 s against `BOUND` 0.25 s. The two rounds ran at once and logge
 (0.888 s, 2.489 s), so `fseventsd` was delivering on its own shared schedule, with the probe's leaked streams loading
 it. That's the recorded slow-stretch limit (listener-bound-on-windows D1) under load the probe made. The baseline
 without the probe had 0 failures in 75.
+
+### D7. #780: two answers at once refused as lock.already-held; not reproduced
+
+`test_two_answers_at_once_record_one_and_refuse_the_other_not_asking` (Windows, Python 3.14, merge-queue run
+49112640374) expected the second answer refused as `performance.not-asking`, and got `lock.already-held`. That's
+`directory_lock`'s translation of `LockAlreadyHeldError`: `locks.hold` refuses at once a lock this process already
+holds, whichever thread holds it. The two answers run as two threads of one process.
+
+What it can't be: the performance's claim. `claim_performance` takes the lease through `_take_within`, which waits out
+a holder in the same process as it does another process's, and a claim it can't take says `performance.running`,
+never `lock.already-held`. What it can be: a lock that both answers' paths take with a plain `directory_lock`, which
+doesn't wait out the same process, such as a run's settle lock (`gate.py`, `carry_on.py`) or the lease of a run taken
+again (`reentry.py`). The CI log doesn't name the lock's path.
+
+Hunted: on macOS, 500 runs of the test's body under `flake_hunt.py --load 2` (5 workers × 10 rounds × 10), 0 failures;
+on Windows, troupe#782 repeated it 120 times (round 1) and 480 times (round 2), failing on any other refusal with the
+lock's path and the stack that took it: 0 failures in 600. So the cause isn't found, and nothing is fixed here: #780
+stays open (coordinator decision, 2026-12-14, option 1).
+
+What the test gains instead is a diagnostic, test-only: while it runs, every `locks.hold` is recorded with its lock's
+path, its thread and the stack that took it. If the losing answer is refused `lock.already-held` again, the failure
+names the lock, every stack that took it, and the refusal's own stack, so the next CI failure says which lock two
+answers in one process both take. Checked with a planted fault: both answers taking one plain `directory_lock` at once
+failed the test with the lock's path, the other thread's taking stack and the refused one's. If the lock it names is one
+that two commands running at once in one process can both take, that's troupe's behaviour, and goes to the owner before
+any fix.
 
 ## Risks / Trade-offs
 

@@ -26,6 +26,9 @@ and after:
 - #775 stops timing the OS (owner's decision of 2026-12-13). Its test waits for the OS's own report of each write on a
   raw watch of the same directory, up to 120 s, then holds the store to its 30 s bound from that report, so a silent
   `fseventsd` is reported as the OS's and never as the store's. The store's bounds are unchanged.
+- troupe#780 (two answers at once refused `lock.already-held` on Windows) was hunted with the rest and didn't
+  reproduce. It stays open: its test gains a test-only diagnostic that, if the refusal comes back, names the lock's
+  path and every stack that took it (coordinator decision of 2026-12-14).
 - If a cause turns out to be troupe's behaviour rather than the test's, work on that cause stops and the owner is
   asked first. One candidate for #779 is the Windows namespace token, the boot time to the second, changing when the
   clock is adjusted.
@@ -45,7 +48,7 @@ None.
 ## Impact
 
 - Tests: `packages/troupe/tests/integration/test_performance_lease.py`, `test_run_host.py`, `test_run_queries.py`,
-  `test_flows_races.py`, `packages/troupe-store-text/tests/integration/test_processes.py`, and shared helpers under
+  `test_flows_races.py`, `test_flows_answer.py`, `packages/troupe-store-text/tests/integration/test_processes.py`, and shared helpers under
   `packages/troupe/tests/`.
 - No product code unless the owner decides a cause is a product bug.
 - Evidence: local flake hunts (`scripts/flake_hunt.py --load 2`, under the slot) and repeated Windows CI legs, with

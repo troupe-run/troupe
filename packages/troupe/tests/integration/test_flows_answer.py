@@ -8,9 +8,12 @@ answer is recorded leaves the question open"; questions design D6, D9, D11)."""
 import asyncio
 import dataclasses
 import json
+import os
 import shutil
 import threading
-from collections.abc import Mapping
+import traceback
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import AbstractContextManager, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -29,7 +32,9 @@ from troupe.core.errors import TroupeError
 from troupe.core.runs.answer import answer
 from troupe.core.runs.backends import lease_dir
 from troupe.core.runs.queries import claim_performance
+from troupe.platform import locks
 from troupe.platform.errors import ZoneUnknownError
+from troupe.platform.files import WaitCallback
 
 NOW = datetime(2026, 12, 11, 9, 0, tzinfo=UTC)
 ASK: dict[str, Any] = {
@@ -207,8 +212,61 @@ def test_a_second_answer_is_refused_not_asking_and_records_nothing(repo: Repo) -
     assert _topics(made, ask).count("Run.Answered") == 1
 
 
-def test_two_answers_at_once_record_one_and_refuse_the_other_not_asking(repo: Repo) -> None:
+_Hold = Callable[..., AbstractContextManager[Path]]
+
+
+class _LockTakes:
+    """Every lock taken while recording, with its thread and the stack that took it. #780 saw the
+    losing answer refused lock.already-held on Windows CI and couldn't reproduce it: the refusal
+    named no lock. If it comes back, the failure names the lock and every stack that took it, so the
+    lock two answers in one process both take is found (#780 stays open until it is)."""
+
+    def __init__(self) -> None:
+        self._guard = threading.Lock()
+        self.takes: list[tuple[str, str, str]] = []
+
+    def around(self, hold: _Hold) -> _Hold:
+        @contextmanager
+        def recording(
+            directory: str | os.PathLike[str],
+            *,
+            timeout: float,
+            announce_after: float,
+            on_wait: WaitCallback | None = None,
+        ) -> Iterator[Path]:
+            stack = "".join(traceback.format_stack(limit=30)[:-2])
+            with hold(
+                directory, timeout=timeout, announce_after=announce_after, on_wait=on_wait
+            ) as lock_path:
+                with self._guard:
+                    self.takes.append(
+                        (str(lock_path.absolute()), threading.current_thread().name, stack)
+                    )
+                yield lock_path
+
+        return recording
+
+    def explain(self, refused: TroupeError) -> str:
+        if refused.code != "lock.already-held":
+            return f"refused {refused.code}"
+        with self._guard:
+            takers = [
+                f"-- taken on {name}:\n{stack}"
+                for path, name, stack in self.takes
+                if path == refused.path
+            ]
+        refusal = "".join(traceback.format_exception(refused))
+        return "\n".join(
+            [f"refused lock.already-held on {refused.path} (#780)", *takers, "-- refused:", refusal]
+        )
+
+
+def test_two_answers_at_once_record_one_and_refuse_the_other_not_asking(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
     made, performance, ask = _asked(repo)
+    takes = _LockTakes()
+    monkeypatch.setattr(locks, "hold", takes.around(locks.hold))
     start = threading.Barrier(2)
     outcomes: list[object] = []
 
@@ -229,7 +287,7 @@ def test_two_answers_at_once_record_one_and_refuse_the_other_not_asking(repo: Re
         thread.join(timeout=120)
     [refused] = [o for o in outcomes if isinstance(o, TroupeError)]
     assert [type(o) for o in outcomes if not isinstance(o, TroupeError)] == [m.AnswerResult]
-    assert refused.code == "performance.not-asking"
+    assert refused.code == "performance.not-asking", takes.explain(refused)
     assert _topics(made, ask).count("Run.Answered") == 1
 
 
