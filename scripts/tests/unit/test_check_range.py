@@ -1,5 +1,5 @@
 """A push is judged on its own only when its previous head's latest `check` passed; anything else
-diffs the whole pull request, and a malformed input is refused (spec: quality-check; ci-check-scope
+diffs the whole pull request, and a malformed input is refused (spec: ci-legs; ci-check-scope
 D1, ci-once-per-commit D3).
 
 Its tests that start a process, open a socket or use a git theatre are in

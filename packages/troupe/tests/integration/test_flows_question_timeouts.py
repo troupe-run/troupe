@@ -1,10 +1,10 @@
 """A question's time limit, in process against a real git theatre: the limit recorded when it's
 asked, resume refused before the deadline, and after it taking the recommendation as troupe or
-failing the step, a late answer winning, and each rehearsed (spec: questions, "A question records
-its limit when it's asked", "Resume before a question's deadline is refused", "After the deadline,
-resume can take the recommendation", "After the deadline, resume can fail the step", "An answer
-given after the deadline still wins", "Resume after a deadline can be rehearsed"; pauses, "A paused
-run records its pause and its resume"; question-timeouts design D4, D6, D7, D8)."""
+failing the step, a late answer winning, and each rehearsed (spec: question-limits, "A question
+records its limit when it's asked", "Resume before a question's deadline is refused", "After the
+deadline, resume can take the recommendation", "After the deadline, resume can fail the step", "An
+answer given after the deadline still wins", "Resume after a deadline can be rehearsed"; pauses, "A
+paused run records its pause and its resume"; question-timeouts design D4, D6, D7, D8)."""
 
 import dataclasses
 from collections.abc import Mapping

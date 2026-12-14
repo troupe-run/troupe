@@ -1,4 +1,4 @@
-"""Warming a runner's engine outside any run, and troupe init --audition doing it once (spec: cli,
+"""Warming a runner's engine outside any run, and troupe init --audition doing it once (spec: init,
 "Init with an audition warms its runner's engine"; in-process-runner design D4; owner, 2026-11-14).
 
 Each case stands a small Python script in for the runner, saying what a real warm-up would.

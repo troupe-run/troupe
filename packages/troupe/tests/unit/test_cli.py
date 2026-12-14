@@ -1,5 +1,6 @@
-"""Tests for the cli spec. Every command line goes through run_cli, which checks that the exit code
-it returns is one of the documented codes ("Every returned code is documented").
+"""Tests for the cli and cli-errors specs. Every command line goes through run_cli, which checks
+that the exit code it returns is one of the documented codes ("Every returned code is
+documented").
 
 Its tests that start a process, open a socket or use a git theatre are in
 integration/test_cli_integration.py."""

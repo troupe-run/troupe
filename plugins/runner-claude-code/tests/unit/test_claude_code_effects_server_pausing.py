@@ -1,4 +1,4 @@
-"""The MCP server's pausing tools (spec: claude-code-runner, "Pausing tools are offered through
+"""The MCP server's pausing tools (spec: claude-code-pausing, "Pausing tools are offered through
 troupe's MCP server" and "A pausing call that reaches the server doesn't hang"; claude-code-resume
 design D3)."""
 

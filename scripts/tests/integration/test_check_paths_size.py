@@ -1,5 +1,5 @@
 """The declaration skips no file the size gate measures, so a commit of OpenSpec files alone still
-runs the size gate (spec: quality-check, "The declaration skips no file the size gate measures";
+runs the size gate (spec: check-scopes, "The declaration skips no file the size gate measures";
 openspec-size-scope design D2; #733). Ported from troupe-run/infrastructure's
 scripts/tests/test_guard_check_paths.py (#548)."""
 

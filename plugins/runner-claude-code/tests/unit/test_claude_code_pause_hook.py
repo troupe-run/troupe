@@ -1,5 +1,5 @@
-"""The runner's PreToolUse hook: what it decides for each pausing call (spec: claude-code-runner, "A
-pausing call is deferred by the runner's own hook"; claude-code-resume design D2).
+"""The runner's PreToolUse hook: what it decides for each pausing call (spec: claude-code-pausing,
+"A pausing call is deferred by the runner's own hook"; claude-code-resume design D2).
 
 Each input is the shape real Claude Code 2.1.336 sent the hook in the #655 spike, with its paths
 replaced."""

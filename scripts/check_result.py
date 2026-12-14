@@ -1,4 +1,4 @@
-"""Judge CI's check legs for the one required `check` (spec: quality-check; ci-check-scope D3).
+"""Judge CI's check legs for the one required `check` (spec: ci-legs; ci-check-scope D3).
 
 Usage: uv run scripts/check_result.py LEGS CHANGES SCOPE
 

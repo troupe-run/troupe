@@ -1,6 +1,7 @@
 """``troupe question`` through the CLI against a stand-in core: the whole brief in the order a
 person answering reads it, each answer type in words, and ``--json`` (spec: questions, "Troupe
-question shows the whole brief", "Troupe question shows the limit"; questions design D13;
+question shows the whole brief"; question-limits, "Troupe question shows the limit"; questions
+design D13;
 question-timeouts design D9)."""
 
 import json

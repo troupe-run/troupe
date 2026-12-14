@@ -1,11 +1,11 @@
 """One exchange with the service: classify's one table, retry_after, and exchange's retries and
-transcript, driven through a stub ``open_`` with no network (spec: anthropic-runner, "Transient
-failures are retried by the runner, not the library", "A rate limit's Retry-After is honoured within
-a named cap", "Failures retrying can't fix end the run at once", "An endpoint or service that can't
-serve the run is a configuration failure", "A broken stream is retried as a network failure", "A
-reply the runner can't read ends the run", "A context-length refusal ends the run with
-context-length", "Redirects are never followed", "The transcript is what the library exposes";
-design D7, D8, D10, D11).
+transcript, driven through a stub ``open_`` with no network (spec: anthropic-runner-failures,
+"Transient failures are retried by the runner, not the library", "A rate limit's Retry-After is
+honoured within a named cap", "Failures retrying can't fix end the run at once", "An endpoint or
+service that can't serve the run is a configuration failure", "A broken stream is retried as a
+network failure", "A reply the runner can't read ends the run", "A context-length refusal ends the
+run with context-length"; anthropic-runner-service, "Redirects are never followed";
+anthropic-runner, "The transcript is what the library exposes"; design D7, D8, D10, D11).
 
 The stub stands where Service.stream does: it raises the service module's failures, or returns an
 Opened whose events are the dicts the library's ``to_dict`` would give. That the real Service turns
@@ -144,7 +144,7 @@ def _classified(failure: StatusError) -> ExchangeFailedError:
 
 @pytest.mark.parametrize("status", [301, 302, 307, 308])
 def test_a_redirect_is_configuration_naming_the_status_and_location(status: int) -> None:
-    """Requirement: Redirects are never followed."""
+    """Requirement: Redirects are never followed (spec: anthropic-runner-service)."""
     failure = _classified(
         _status(status, headers={"Location": "https://elsewhere.example/v1/messages"})
     )

@@ -1,5 +1,5 @@
 """A Claude Code run pauses on a pausing call, keeps its session in troupe's conversation file, and
-is carried on from it (spec: claude-code-runner, "A deferred call maps to a paused result", "The
+is carried on from it (spec: claude-code-pausing, "A deferred call maps to a paused result", "The
 session is kept only in troupe's store", "A resumed run carries Claude Code's session on" and
 "Each part reports only its own cost"; claude-code-resume design D3 to D7).
 

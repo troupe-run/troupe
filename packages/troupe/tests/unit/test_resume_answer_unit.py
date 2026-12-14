@@ -1,7 +1,8 @@
 """A question answered, and its time limit taken by resume, through ``carry_on_paused`` in this
-process, on a theatre with no version control (spec: questions, "After the deadline, resume can
-take the recommendation", "After the deadline, resume can fail the step", "Resume after a deadline
-can be rehearsed"; question-timeouts design D6, D7; #694, unit-tests-runs-resume design D2).
+process, on a theatre with no version control (spec: question-limits, "After the deadline, resume
+can take the recommendation", "After the deadline, resume can fail the step", "Resume after a
+deadline can be rehearsed"; question-timeouts design D6, D7;
+#694, unit-tests-runs-resume design D2).
 
 The same against a git theatre, with actor steps either side of the question, is in
 integration/test_flows_question_timeouts.py and test_flows_answer.py."""

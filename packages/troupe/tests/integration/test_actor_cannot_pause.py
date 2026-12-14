@@ -5,7 +5,7 @@ resume"; runner-resume design D1, D3, D12).
 
 Every runner troupe ships can resume since #655, so these tests patch Claude Code's entry to one
 that can't (claude-code-resume task 2.2). A Claude Code actor as it ships is rehearsed with its
-tools (spec: claude-code-runner, "The Claude Code runner can carry a run on")."""
+tools (spec: claude-code-pausing, "The Claude Code runner can carry a run on")."""
 
 import dataclasses
 

@@ -1,6 +1,6 @@
 """A question's time limit in config: the ask step's and the theatre's settings, and the check that
-a limit taking the recommendation has one to take (spec: questions, "A question's time limit is set
-only in config", "A limit that takes a recommendation needs one"; config, "The theatre sets a
+a limit taking the recommendation has one to take (spec: question-limits, "A question's time limit
+is set only in config", "A limit that takes a recommendation needs one"; config, "The theatre sets a
 question's default time limit"; question-timeouts design D1, D3)."""
 
 from typing import Any

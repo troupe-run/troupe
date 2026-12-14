@@ -1,7 +1,7 @@
 """A question's time limit through config's commands, files and merges: setting the theatre's limit,
 and the check that a limit taking the recommendation has one, both ways, swept from a hand edit and
-across a git merge (spec: questions, "A limit that takes a recommendation needs one"; config, "The
-theatre sets a question's default time limit"; question-timeouts design D3)."""
+across a git merge (spec: question-limits, "A limit that takes a recommendation needs one"; config,
+"The theatre sets a question's default time limit"; question-timeouts design D3)."""
 
 import io
 import json

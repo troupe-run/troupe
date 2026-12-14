@@ -258,8 +258,8 @@ LIMITS = ("timeout", "onTimeout")
 
 def call_problems(question: Mapping[str, object], *, recording: values.Recording) -> list[str]:
     """Every way an agent's ``ask`` call breaks the question's rules, one line each, naming the
-    field without ``with.``, as the error result gives them (spec: questions, "A malformed question
-    from an agent is an error result"; mid-step-ask design D3). An agent's question needs a
+    field without ``with.``, as the error result gives them (spec: agent-questions, "A malformed
+    question from an agent is an error result"; mid-step-ask design D3). An agent's question needs a
     recommendation, and can't set its own time limit. Empty: the call can be asked."""
     lines = [
         f"{problem.field} {problem.problem}; valid: {problem.valid}"

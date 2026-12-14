@@ -1,5 +1,5 @@
 """check.py --scope runs every gate, narrows only the tests, and refuses what isn't declared
-(spec: quality-check; commit-check-paths design D8).
+(spec: check-scopes; commit-check-paths design D8).
 
 Its tests that start a process, open a socket or use a git theatre are in
 integration/test_check_scope_integration.py."""
@@ -182,7 +182,7 @@ def troupes_declaration() -> guard.CheckPaths:
 def test_troupes_declaration_scopes_the_docs_to_docs_and_openspec_to_openspec(
     paths: list[str], scopes: tuple[str, ...]
 ) -> None:
-    # spec: quality-check, "The declaration scopes OpenSpec artifacts and the docs" (#733).
+    # spec: check-scopes, "The declaration scopes OpenSpec artifacts and the docs" (#733).
     assert guard.check_scope(paths, troupes_declaration()).names == scopes
 
 

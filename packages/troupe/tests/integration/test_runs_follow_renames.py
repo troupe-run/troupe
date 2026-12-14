@@ -1,6 +1,6 @@
 """Runs follow a rename: status and logs show the name a run's actor has now, and perform names it
-for the old name (spec: cli, "Status and logs show an actor's current name", "Perform names the
-new name of a renamed actor"; config-mv design D4)."""
+for the old name (spec: status-and-logs, "Status and logs show an actor's current name"; cli,
+"Perform names the new name of a renamed actor"; config-mv design D4)."""
 
 import io
 import json

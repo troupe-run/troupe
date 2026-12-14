@@ -1,8 +1,9 @@
 """Status, ``status <run>`` and logs showing questions, through the CLI against a stand-in core:
 open questions listed first, before open cues and runs, a waiting performance's line naming who
 it waits for, and an ask run's question then its answer (spec: questions, "Status lists open
-questions first", "Logs show the question and its answer", "Status shows an open question's
-limit", "Logs show a question that timed out"; questions design D13; question-timeouts D9)."""
+questions first", "Logs show the question and its answer"; question-limits, "Status shows an open
+question's limit", "Logs show a question that timed out"; questions design D13; question-timeouts
+D9)."""
 
 from datetime import datetime, timedelta
 from pathlib import Path

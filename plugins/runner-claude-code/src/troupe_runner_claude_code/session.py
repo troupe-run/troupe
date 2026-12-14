@@ -1,5 +1,5 @@
 """Claude Code's session, kept in troupe's conversation file at a pause and restored on resume
-(spec: claude-code-runner, "The session is kept only in troupe's store" and "A resumed run carries
+(spec: claude-code-pausing, "The session is kept only in troupe's store" and "A resumed run carries
 Claude Code's session on"; claude-code-resume design D5).
 
 The conversation's ``data`` is the session file's lines, as text, byte for byte (never parsed and

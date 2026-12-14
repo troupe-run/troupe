@@ -1,6 +1,6 @@
 """Which runners warm their engine, and how it's announced: a runner without a warm-up starts no
 process, only the mistralrs runner has one (its --warm-up argument), and a runner.warming-up
-notice naming the runner comes before it starts (spec: cli; in-process-runner design D4; owner,
+notice naming the runner comes before it starts (spec: init; in-process-runner design D4; owner,
 2026-11-14).
 
 Its tests that start a process, open a socket or use a git theatre are in

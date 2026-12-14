@@ -1,4 +1,4 @@
-"""Decide which revisions CI's `changes` job diffs (spec: quality-check; ci-check-scope D1).
+"""Decide which revisions CI's `changes` job diffs (spec: ci-legs; ci-check-scope D1).
 
 Usage: uv run scripts/check_range.py ACTION BEFORE BASE HEAD CHECK_RUNS
 

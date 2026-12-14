@@ -44,9 +44,9 @@ def _amounts(event: Mapping[str, Any]) -> str:
     return "".join(f", {part}" for part in parts)
 
 
-# A run's tokens and cost (spec: cli, "Status shows a run's tokens and cost" and the requirements
-# after it; run-usage-display design D3, D4). One table names each counter, in both forms, so status
-# and logs can't name one differently.
+# A run's tokens and cost (spec: status-and-logs, "Status shows a run's tokens and cost" and the
+# requirements after it; run-usage-display design D3, D4). One table names each counter, in both
+# forms, so status and logs can't name one differently.
 COUNTERS = (
     ("inputTokens", "input", "in"),
     ("outputTokens", "output", "out"),
@@ -409,7 +409,7 @@ ON_TIMEOUT_SAID = {"recommendation": "takes the recommendation", "fail": "fails 
 def limit_said(until: str, on_timeout: str, *, overdue: bool, now: datetime | None = None) -> str:
     """A question's limit as status ends its line: ``until 09:00, then fails the step`` before the
     deadline, ``overdue since 09:00: resume takes the recommendation`` after it, the time read as
-    a wait's is (spec: questions, "Status shows an open question's limit")."""
+    a wait's is (spec: question-limits, "Status shows an open question's limit")."""
     when, action = when_text(until, now), ON_TIMEOUT_SAID[on_timeout]
     return f"overdue since {when}: resume {action}" if overdue else f"until {when}, then {action}"
 
@@ -527,8 +527,8 @@ def render_cue(cue: Mapping[str, Any]) -> str:
 
 
 def render_audit(run: Mapping[str, Any]) -> list[str]:
-    """What the audit of a run's changes found, for its summary and its logs (spec: cli, "Status
-    and logs show a run's audit"). A run with no audit recorded shows nothing."""
+    """What the audit of a run's changes found, for its summary and its logs (spec: status-and-logs,
+    "Status and logs show a run's audit"). A run with no audit recorded shows nothing."""
     # Loaded only to show an audit: the effects module is slow to load (cli-starts-fast D4).
     from troupe.core.runners.effects import Change
 

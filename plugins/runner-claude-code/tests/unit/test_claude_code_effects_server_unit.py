@@ -1,6 +1,6 @@
 """Declaring a delete effect builds Claude Code's command line with an MCP config naming troupe's
 effects server, passed with --strict-mcp-config, and allows its Delete tool in the settings
-(spec: claude-code-runner, "Delete and move effects are troupe's own tools"; declared-effects
+(spec: claude-code-effects, "Delete and move effects are troupe's own tools"; declared-effects
 design D8).
 
 Its tests that start a process, open a socket or use a git theatre are in

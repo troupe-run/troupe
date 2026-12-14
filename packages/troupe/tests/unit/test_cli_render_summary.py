@@ -1,7 +1,7 @@
 """A run's summary in troupe status and logs, one fact per line, and its line in a list of runs
-(spec: cli, "Status and logs commands" and "Status and logs show a run's audit"). Each summary is
-checked against the protocol's RunSummary first, so the lines are those of a shape troupe really
-sends."""
+(spec: status-and-logs, "Status and logs commands" and "Status and logs show a run's audit"). Each
+summary is checked against the protocol's RunSummary first, so the lines are those of a shape troupe
+really sends."""
 
 import copy
 from typing import Any

@@ -165,8 +165,8 @@ def _unicode_error(failure: StatusError, on_lost: Callable[[str, int], None]) ->
 
 def classify(failure: StatusError, url: str = "") -> _Retryable:
     """A status the exchange may retry, as a _Retryable. Raises ExchangeFailedError for one it
-    mustn't, with its reason from this one table (spec: anthropic-runner, "Failures retrying can't
-    fix end the run at once")."""
+    mustn't, with its reason from this one table (spec: anthropic-runner-failures, "Failures
+    retrying can't fix end the run at once")."""
     status, kind = failure.status, failure.error_type
     message = _message(failure)
     named = (

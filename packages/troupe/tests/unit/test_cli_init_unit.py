@@ -1,5 +1,5 @@
 """troupe init on the command line, run in-process against a stand-in core: the request it sends,
-what it prints and its exit code (spec: cli; init-and-audition design D1, D4, D8, D9;
+what it prints and its exit code (spec: init; init-and-audition design D1, D4, D8, D9;
 unit-tests-cli-commands-config-init design D1-D3).
 
 Each result is the protocol's InitResult, copied from what the core returned for that request in a

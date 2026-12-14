@@ -1,7 +1,7 @@
 """The one module that uses the anthropic package, against the fake Messages API (spec:
-anthropic-runner, "The library finds nothing of its own", "The credential goes only in the
-Authorization header", "Redirects are never followed", "Every timeout the library applies is one
-of the runner's named settings"; design D4, D10).
+anthropic-runner-service, "The library finds nothing of its own", "The credential goes only in
+the Authorization header", "Redirects are never followed"; anthropic-runner, "Every timeout the
+library applies is one of the runner's named settings"; design D4, D10).
 
 Where it's cheap, each guarantee is also shown failing for the library's own default client, so a
 test here fails if the runner's setting is lost rather than passing because the library happened to

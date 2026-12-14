@@ -1,5 +1,5 @@
 """guard_pytest's tag rule holds when the tests run across pytest-xdist workers, as scripts/check.py
-runs them (spec: quality-check; parallel-tests design D5). guard_pytest itself is maintained in
+runs them (spec: check-scopes; parallel-tests design D5). guard_pytest itself is maintained in
 troupe-run/infrastructure; this checks the way troupe runs it."""
 
 import os

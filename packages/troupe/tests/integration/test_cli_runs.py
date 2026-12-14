@@ -1,5 +1,5 @@
-"""troupe perform, status and logs on the command line (spec: cli; perform-status-logs design D3,
-D4, D14).
+"""troupe perform, status and logs on the command line (spec: cli, status-and-logs;
+perform-status-logs design D3, D4, D14).
 
 Its tests that stay in their own process are in unit/test_cli_runs_unit.py."""
 
@@ -453,8 +453,9 @@ def test_a_failed_audit_names_the_path_the_effect_and_the_config_set_that_declar
     assert 'troupe config set actors.tester.effects.write=\'["out/**", "src/a.py"]\'' in shown
 
 
-# Requirement: Status and logs show a run's audit (spec: cli; failed-run-audit design D4). Each run
-# is performed in process, as the perform tests do, and then read through the command line.
+# Requirement: Status and logs show a run's audit (spec: status-and-logs; failed-run-audit design
+# D4). Each run is performed in process, as the perform tests do, and then read through the command
+# line.
 
 
 def _harnessed(repo: Repo, asked: dict[str, Any], harness: Harness | None = None) -> str:
@@ -540,7 +541,7 @@ def test_logs_of_an_interrupted_run_show_its_recorded_notice_on_stdout_and_why_o
 
 
 # Requirements: Status shows a run's tokens and cost; The list of runs shows each run's cost; Logs
-# show a run's tokens and cost on its result (spec: cli; run-usage-display)
+# show a run's tokens and cost on its result (spec: status-and-logs; run-usage-display)
 
 USAGE = {
     "inputTokens": 1204,

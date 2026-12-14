@@ -1,6 +1,6 @@
-"""The context guard's three judgements (spec: anthropic-runner, "A context-length refusal ends the
-run with context-length", "A reply from a conversation the engine shrank isn't acted on", "A run
-stops before the context window the person named"; design D8).
+"""The context guard's three judgements (spec: anthropic-runner-failures, "A context-length refusal
+ends the run with context-length"; anthropic-runner, "A reply from a conversation the engine shrank
+isn't acted on", "A run stops before the context window the person named"; design D8).
 
 These check context.py's table and arithmetic. That the loop acts on them (no turn, no tool call,
 the result's reason) is the loop tests' to show."""

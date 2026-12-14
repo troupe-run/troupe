@@ -1,6 +1,6 @@
 """Parse a command line into a command and its arguments, or a structured usage error.
 
-Rules (spec: cli):
+Rules (spec: cli, cli-errors):
 - Global flags are accepted anywhere, before or after the subcommand.
 - A value that starts with ``-`` must come after ``--``. Without it, troupe refuses rather than
   guessing whether a value or an option was meant.

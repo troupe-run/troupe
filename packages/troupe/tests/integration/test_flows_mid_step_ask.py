@@ -2,8 +2,8 @@
 an answer cue, with its role and limit from the call's, the actor's and the theatre's layers; an
 answer carries the same run on with the answer as the call's result; after the deadline, resume
 takes the recommendation or fails the step; discard ends it cancelled; a malformed call costs the
-agent a turn, not the run (spec: questions, "An agent can ask a question mid-step", "Answering an
-agent's question carries the agent on", "After the deadline, an agent's question takes its
+agent a turn, not the run (spec: agent-questions, "An agent can ask a question mid-step", "Answering
+an agent's question carries the agent on", "After the deadline, an agent's question takes its
 recommendation", "After the deadline, an agent's question can fail its step"; pauses; mid-step-ask
 design D5 to D9, D11)."""
 

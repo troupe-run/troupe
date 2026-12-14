@@ -86,7 +86,8 @@ def _result(name: str) -> dict[str, object]:
 
 
 def test_lm_studios_streamed_context_refusal_ends_with_context_length_unretried() -> None:
-    # Requirement: A context-length refusal ends the run with context-length.
+    # Requirement: A context-length refusal ends the run with context-length (spec:
+    # anthropic-runner-failures).
     expected = load("lm-studio-context-refused", "expected.json")
     assert expected["requests"] == 1
     result = _result("lm-studio-context-refused")
@@ -94,8 +95,9 @@ def test_lm_studios_streamed_context_refusal_ends_with_context_length_unretried(
 
 
 def test_claudes_context_refusal_ends_with_context_length_unretried() -> None:
-    # Requirement: A context-length refusal ends the run with context-length. Recorded from Claude's
-    # API by the owner, with a working key (task 7.3).
+    # Requirement: A context-length refusal ends the run with context-length (spec:
+    # anthropic-runner-failures). Recorded from Claude's API by the owner, with a working key (task
+    # 7.3).
     expected = load("claude-context-refused", "expected.json")
     assert expected["requests"] == 1
     result = _result("claude-context-refused")

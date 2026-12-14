@@ -1,4 +1,4 @@
-"""A question's time limit (spec: questions, "A question's time limit is set only in config",
+"""A question's time limit (spec: question-limits, "A question's time limit is set only in config",
 "Each limit setting resolves through the layers on its own", "A question records its limit when
 it's asked"; question-timeouts design D1, D2, D5).
 

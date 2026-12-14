@@ -1,6 +1,6 @@
 """check.py's gates run for real: a scoped check passes when no tests were tagged and says so, the
 full check fails when no tests ran, and a failing gate stops the check and names itself, scoped
-or not (spec: quality-check; commit-check-paths design D8).
+or not (spec: quality-check, check-scopes; commit-check-paths design D8).
 
 Its tests that stay in their own process are in unit/test_check_scope.py."""
 

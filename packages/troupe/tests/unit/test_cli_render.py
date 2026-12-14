@@ -1,6 +1,6 @@
-"""One line per run event in troupe logs (spec: cli, "Status and logs commands"), and a run's
-tokens and cost in status and logs (spec: cli, "Status shows a run's tokens and cost" and the
-requirements after it; run-usage-display design, the approved look)."""
+"""One line per run event in troupe logs (spec: status-and-logs, "Status and logs commands"), and a
+run's tokens and cost in status and logs (spec: status-and-logs, "Status shows a run's tokens and
+cost" and the requirements after it; run-usage-display design, the approved look)."""
 
 import copy
 import json
