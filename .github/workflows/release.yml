@@ -91,7 +91,7 @@ jobs:
           ref: ${{ steps.release-pr.outputs.head }}
           fetch-depth: 2
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: ${{ steps.release-pr.outputs.head != '' }}
       - name: Would it release the bundle at pins that lag?
         id: gate
@@ -147,7 +147,7 @@ jobs:
           # of .git/config while the script runs; only the push below uses it.
           ref: main
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Move the pins
         id: pin
         run: |
@@ -203,7 +203,7 @@ jobs:
           # The manifest as release-please left it, this run's release included.
           ref: main
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Check every recorded version has its tag
         env:
           GH_TOKEN: ${{ github.token }}
@@ -231,7 +231,7 @@ jobs:
           # The manifest and changelogs as release-please left them, this run's release included.
           ref: main
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Check every recorded version's notes match its changelog
         env:
           GH_TOKEN: ${{ github.token }}
