@@ -15,11 +15,13 @@ import pytest
 from storetesting import (
     BOUND,
     OS_REPORT_WITHIN,
+    SETTLE,
     WITHIN,
     OsReports,
     from_report,
     os_reports,
     os_silent,
+    wait_until,
     watched_delays,
     within_os_report,
 )
@@ -149,9 +151,14 @@ def test_a_witness_toward_a_directory_not_made_yet_hears_a_write_in_it_once_it_i
             elif time.time() >= made + OS_REPORT_WITHIN:
                 pytest.skip(os_silent(tmp_path, "the witness"))
             time.sleep(0.01)
-        # The move's own report came before the witness named events/, so only a report of the
-        # write can come after this.
+        # The move's own report came before the witness named events/. FSEvents may still report
+        # events/ itself on the new watch, made just before it was watched, up to about half a
+        # second on (SETTLE): let that pass, so only a report of the write can come after this.
         with os_reports(events) as judge:
+            wait_until(
+                lambda: time.time() - max(reports.since(0.0)) >= SETTLE,
+                f"{SETTLE} s without a report from the witness",
+            )
             since = time.time()
             (events / "segment.jsonl").write_bytes(b"recorded\n")
             within_os_report(

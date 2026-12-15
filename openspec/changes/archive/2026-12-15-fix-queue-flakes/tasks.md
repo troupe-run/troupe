@@ -50,7 +50,7 @@
 
 - [x] 4b.1 `OS_REPORT_WITHIN` and `os_silent()` in `storetesting.py`; the raw-watch tests (and the watcher child) wait
   for it and fail naming the OS; the store's subscription and first-event tests are held to `WITHIN` from the OS's
-  own report on the nearest existing directory. Verify: the tests pass; a planted silent OS fails #783's test and both
+  own report on the nearest existing directory, which the witness follows toward `events/` (4e.1). Verify: the tests pass; a planted silent OS fails #783's test and both
   store tests naming the OS, and a planted store that never delivers fails both store tests as the store's
 
 - [x] 4b.2 #798: following's watch-only test waits for each later event against the OS's own report, with the store's
@@ -73,6 +73,18 @@
   before the write, and skips naming the OS's lag when no delivery could count; a unit test pins the macOS stream's latency 0 and `NoDefer`. Verify: the tests pass; a planted
   delivery 1 s late fails each of the four on its bound, a planted store that only polls still fails the port test,
   and a planted latency of 1 s fails the pinning test
+
+## 4e. The witness follows the store, and a wait spans the removal (design D10, #803's review and CI)
+
+- [x] 4e.1 `OsReports(..., toward=)` moves the witness's watch toward a directory not made yet, as
+  `TextStore._rearm` does, looking again after each move and reporting each move before naming the new directory; the
+  first-event and cross-process subscription tests use it. Verify: the tests pass; a unit test of the witness, judged
+  by a second witness on the new directory, passes on Linux, macOS and Windows; a planted witness that never moves
+  fails it, and so does one that moves and then hears nothing; a planted store that never delivers fails both store
+  tests
+- [x] 4e.2 The removed-directory unit test keeps one wait under way while the directory goes, held to the witness
+  afterwards. Verify: the test passes; a planted watch that sleeps through the removal while the witness hears it
+  fails
 
 ## 5. Prove it
 
