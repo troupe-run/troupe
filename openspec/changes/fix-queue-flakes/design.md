@@ -344,10 +344,19 @@ too: a poller delivers no sooner than `SUBSCRIBE_POLL_SECONDS` after its last no
 if the OS reported its event less than `SUBSCRIBE_POLL_SECONDS - BOUND` after the last notification before the write
 began. A notification at or after that start can't be the last one, since the delivery's own may come before a late
 witness records its report. So a poller's delay from the report is never under `BOUND`, whatever the OS's lag. The
-port test needs to know where the installed store writes for its witness, so it now asserts the store is the text
-store and watches its `events_dir`. A residual: if the OS takes more than about 0.65 s to report every write for a
-whole slow stretch, the port test can't count any delivery, so it still fails. Then no delay can tell a watch from a
-poller.
+port test needs to know where the installed store writes for its witness, so it asserts the store is the text store
+and watches its `events_dir`.
+
+That leaves a residual: when the OS takes longer than about 0.65 s to report every write for a whole slow stretch, no
+delivery can count, because no delay can then tell a watch from a poller. #775's hunt (below) hit it twice in 75
+rounds: every delay was 0 to 0.03 s from the report, and the guard counted none. Coordinator decision (2026-12-15):
+keep the timing guard, and when no sample could count because of the OS's lag, skip naming it, by the owner's rule
+for silence in D9. The skip message lists each sample's lead. Asking the store whether it said it polls was weighed
+and turned down: it trusts the code under test to report its own polling, so a store that polls without saying so
+would pass, and the independent timing check is the guard's point. Planted, with `fseventsd` pinned near 100% CPU
+and reporting each write 2 to 14 s late, a store that only polls skips, as it should. With the report taken as the
+writer's record returning, a prompt OS, it fails: counted delays of about 0.89 s, leads of about 0.13 s. A delivery
+1 s late fails. A witness planted to record every report 1 s late skips, with leads of about 0.995 s.
 
 The witness runs troupe's own watching code, so a slower stream setup would slow both watches alike and pass every
 one of these tests. A unit test now pins what makes the macOS stream report at once: latency 0, `NoDefer`,
@@ -375,6 +384,25 @@ a product bug, filed as troupe#802 (coordinator decision 2026-12-15) and left al
 for the cancel only while following still runs, citing #802. With the planted handshake, it then fails with the
 handshake's message alone.
 
+The full check for the review's fix then failed #783's own test, `test_a_change_made_while_nobody_waits_is_reported_by_
+the_next_wait_at_once`, with "no zero-timeout wait reported its change in 2 tries". That's this decision's kind again.
+Each try slept a fixed half second and then asked a zero-timeout wait, which can't report a change the OS hasn't
+reported yet. When `fseventsd` took longer, each try waited out the OS, and the 60 s budget ended after two. Now each
+try waits for the witness's report of the change, and only then keeps the quiet half second before the zero-timeout
+wait. The slow stretch's budget counts from each report on, and a witness silent for `OS_REPORT_WITHIN` skips (D9).
+Planted, a watch that only notices changes while someone waits fails: "no zero-timeout wait reported its change in
+85 tries". A silent witness skips. Unplanted at a load of 3 the witness reported 0.23 s after the change and the test
+took 5 s; at 11 to 15 it took 38 s twice and skipped twice, the witness silent for 120 s.
+
+The same pattern was then looked for across every test that waits on a watch (coordinator, 2026-12-15): a fixed
+sleep, or a fixed timeout, followed by an expectation that the OS has already reported. Every other fixed wait on a
+delivery runs against a fake, silent or polling watch, and the quiet tests sleep only to show that nothing happens.
+One more was found, in the port test: a 0.5 s sleep after each subscription "for a fresh subscription's own wake",
+then the first wake taken as the delivery. A wake the OS reports late lands after the write and is timed as the
+delivery before the store has the event. Now `delivered()` waits past any wake that doesn't carry the event, and takes
+the delivery's time from the first wake after which the store has it. Planted, a spurious wake just after each write
+passes. A delivery 1 s late and a store that only polls still fail.
+
 Checked with planted faults, each reverted. A delivery 1 s late fails each of the four on its bound, with delays
 of about 1.005 s. For the raw watch, troupe's side of `heard()` waited 1 s. For the store and port tests, the store's
 `_notify` slept 1 s. For following, the test's receipt of each event slept 1 s and counted it 1 s later. Slowing
@@ -383,11 +411,35 @@ check, or uses up the child's turns: those are sized on the fact that a delay fr
 measurement takes. Run under the slot, each of these failed the same way again. One combined run is worth recording:
 with the FSEvents latency also planted at 1 s, following's 1 s late delivery passed. The latency delays the witness's
 report too, which is the hiding the pinning test exists for. A store whose watch is refused, so
-that it only polls, still fails the port test: every counted delay was 0.33 s or more, while two uncounted ones were
-0.0 s and 0.24 s, which the guard rightly didn't count. An FSEvents latency of 1 s fails the pinning test
+that it only polls, still fails the port test whenever the OS is prompt (above). An FSEvents latency of 1 s fails the pinning test
 (`assert 1.0 == 0.0`). Unplanted, the changed files and the three tests that call `Child.finish()` gave 97 passed and
 1 skipped (Windows-only) at a load of about 4, and 34 passed and 2 skipped at 13 to 25, where the store listener's two
 watches both heard nothing for 120 s.
+
+#775's hunt then ran on the working tree, with a diagnostic in following's failure message: when the child's append
+returned, when the witness reported, when the store's own watch reported, when the store woke following, and when
+following read the run. A planted drop of following's wakes shows it naming the gap ("the store's watch at [0.035],
+the store woke following at [0.036], and following read the run at []"). `scripts/flake_hunt.py --workers 5 --rounds
+15 --load 2` over `test_processes.py`, `test_platform_watching_integration.py`, `test_run_queries.py` and
+`test_event_subscription.py` gave 75 rounds, 67 passed and 8 failed, with the machine's own load peaking at about 80
+(`fseventsd` at about 93% CPU). Following's test passed in all 75. The port test failed twice: its guard could count no sample while the OS lagged (above).
+Three failures belong to other tests, with other kinds, and are filed on their own (coordinator decision,
+2026-12-15): troupe#805, following a killed perform stops just past a fixed 4 s bound (5 rounds); troupe#806, a
+refused watch's poll test waits a fixed 10 s for the writer (1 round); troupe#807, a perform child ends
+`could-not-start` (1 round).
+
+The last failure was this decision's kind once more: `test_the_first_event_reaches_a_listener_that_subscribed_before_
+events_existed` held the store to a report 1.6 s after the write began and failed 30 s later. Its witness watches the
+nearest existing ancestor, the theatre itself, because `events/` doesn't exist yet. The writer takes its lock in
+`.troupe/local/`, writes `.troupe/`'s dotfiles and makes `events/` before it appends, and the witness reports each of
+those. So the clock can start on a change that isn't the event's, and a writer stalled between them (the poll test
+failed in the same round, with no OS watch at all) leaves the store held to the wrong report. The cross-process
+subscription test watched the ancestor the same way. Both now use the timed writer, which prints when its append
+begins as well as when it returns, and start the clock from the first report at or after the append began: every
+change before it is the writer's preparation. Planted, a store whose watch never reports still fails: "the store
+delivered nothing within 30.0 s of the OS's own report of the change (5.187 s after the write)". The same run's
+StopIteration warning, from the cross-process test's reader thread after a skip, is gone: the reader ends with the
+subscription.
 
 ## Risks / Trade-offs
 

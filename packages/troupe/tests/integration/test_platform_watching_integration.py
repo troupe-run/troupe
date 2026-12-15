@@ -110,31 +110,37 @@ def test_a_change_made_while_nobody_waits_is_reported_by_the_next_wait_at_once(
     tmp_path: Path, changer: Changer
 ) -> None:
     # "At once" is checked with a zero timeout, not a clock, so a stalled thread can't fail it
-    # (#446, load-flakes design D2). Load can still make the OS deliver the change after the quiet
-    # half second; then a wait with a timeout must still report it, and the next change is tried,
-    # until one is reported with no waiting or the slow stretch's budget is spent. A wait that
-    # blocks on a pending change, or that only notices changes while someone waits, fails every try.
+    # (#446, load-flakes design D2). The quiet half second starts once the OS has reported the
+    # change, on a second, independent watch (fix-queue-flakes D10): until then a zero-timeout wait
+    # can't report it, and fseventsd can take far longer than half a second under load (#783). Load
+    # can still make troupe's own watch hear it after the quiet half second; then a wait with a
+    # timeout must still report it, and the next change is tried, until one is reported with no
+    # waiting or the slow stretch's budget, counted from each report on, is spent. A wait that
+    # blocks on a pending change, or that only notices changes while someone waits, fails every
+    # try. A witness that hears nothing for OS_REPORT_WITHIN skips the test, naming the OS (D9).
     segment = tmp_path / "segment.jsonl"
     segment.write_bytes(b"")
+    spent = 0.0
     with os_reports(tmp_path) as witness, settled(tmp_path) as watched:
 
         def reported_without_waiting() -> bool:
+            nonlocal spent
             since = time.time()
             changer.send("append", segment)
             changer.done_at()
-            time.sleep(0.5)  # the change is made, and delivered, while nobody waits
+            if witness.first(since, since + OS_REPORT_WITHIN) is None:
+                pytest.skip(os_silent(tmp_path, "troupe's watch"))
+            reported = time.monotonic()
+            time.sleep(0.5)  # the change is made, and reported, while nobody waits
             at_once = watched.wait(0)
             if not at_once:
-                # A change the OS hasn't reported yet isn't lost: the OS may be silent for over 30 s
-                # under load (#783), so this waits for the witness's report of it, and skips if the
-                # witness hears nothing either (fix-queue-flakes D9).
                 heard(watched, witness, since)
             drain(watched)
+            spent += time.monotonic() - reported
             return at_once
 
-        started = time.monotonic()
         tries = [reported_without_waiting()]
-        while not tries[-1] and time.monotonic() - started < SLOW_STRETCH_SECONDS:
+        while not tries[-1] and spent < SLOW_STRETCH_SECONDS:
             tries.append(reported_without_waiting())
     assert tries[-1], f"no zero-timeout wait reported its change in {len(tries)} tries"
 

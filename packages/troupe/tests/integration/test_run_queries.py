@@ -54,8 +54,10 @@ from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore
 from troupe.core.notices import Notice
+from troupe.core.runs import queries
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import PERFORM_PID_FILE, lease_dir
+from troupe.core.runs.projections import RunView
 from troupe.platform.errors import WatchUnavailableError
 from troupe.platform.processes import namespace_token
 from troupe.platform.watching import DirectoryWatch
@@ -571,6 +573,52 @@ def test_following_shows_another_processs_events_each_before_the_next_the_fastes
         int, float
     ] = {}  # when the child was told each seq was shown: it then writes the next
     reports = OsReports(repo.path / ".troupe" / "events")  # seq 0 is recorded by STARTED
+    # Where a change stopped on its way to following, for a failure's message: the store's own
+    # watch reporting it, the store telling following, following reading the run (#775).
+    store_reports: list[float] = []
+    wakes: list[float] = []
+    reads: list[float] = []
+    wait, wake, log = DirectoryWatch.wait, queries._Wakeup.set, queries._log
+
+    def reported(self: DirectoryWatch, timeout: float | None) -> bool:
+        changed = wait(self, timeout)
+        if changed and not reports.is_witness(self):
+            store_reports.append(time.time())
+        return changed
+
+    def woke(self: queries._Wakeup) -> None:
+        wakes.append(time.time())
+        wake(self)
+
+    def read(store: EventStore, run_id: str) -> RunView:
+        reads.append(time.time())
+        return log(store, run_id)
+
+    monkeypatch.setattr(DirectoryWatch, "wait", reported)
+    monkeypatch.setattr(queries._Wakeup, "set", woke)
+    monkeypatch.setattr(queries, "_log", read)
+
+    def after(seq: int) -> Callable[[], str]:
+        def detail() -> str:
+            since = told[seq - 1]
+
+            def at(times: list[float]) -> str:
+                return str([round(t - since, 3) for t in times if t >= since])
+
+            noted = appends.read_text(encoding="utf-8") if appends.exists() else ""
+            written = [
+                round(float(line.split()[0]) - since, 3)
+                for line in noted.splitlines()
+                if str(seq) in line.split()[1:]
+            ]
+            return (
+                f"from the child's being told seq {seq - 1} was shown: its append of seq {seq} "
+                f"returned at {written}, the OS reported at {at(reports.since(since))}, the "
+                f"store's watch at {at(store_reports)}, the store woke following at "
+                f"{at(wakes)}, and following read the run at {at(reads)}"
+            )
+
+        return detail
 
     def receive(seq: int) -> None:
         """Wait for following to show ``seq``, the next event, and tell the child it has. Seq 0 was
@@ -591,7 +639,11 @@ def test_following_shows_another_processs_events_each_before_the_next_the_fastes
                 pytest.fail(f"following didn't show seq 0 within {WITHIN} s; shown: {followed}")
         else:
             within_os_report(
-                lambda: take(0.05), reports, told[seq - 1], who=f"following (seq {seq})"
+                lambda: take(0.05),
+                reports,
+                told[seq - 1],
+                who=f"following (seq {seq})",
+                detail=after(seq),
             )
         [(got, at)] = arrived
         assert got == seq, followed

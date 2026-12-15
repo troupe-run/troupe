@@ -25,6 +25,8 @@ SHALL see only the store port's subscription, never how a store learns of writes
 - **THEN** each event reaches the subscriber, the fastest counted delay is within 0.25 s of the OS reporting the
   record on that watch, so a store that only polls can't pass, and the median of the first five delays is within
   0.25 s of it plus an allowance for a loaded machine
+- **AND** when the OS reported every event `SUBSCRIBE_POLL_SECONDS` minus 0.25 s or more after the subscriber was
+  last notified, so no delay could count, the test skips naming the OS's lag, not the store's
 
 #### Scenario: The text store's first write creates its events directory
 - **WHEN** a process subscribes to a text store that has no events yet, and another process records the first event

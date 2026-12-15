@@ -109,4 +109,6 @@ def test_a_report_that_comes_while_the_delay_waits_for_it_is_taken() -> None:
             reports._changed.notify_all()
 
     threading.Timer(0.1, report).start()
-    assert from_report(since + 0.3, reports, since) == pytest.approx(0.05)
+    # A wall-clock time near 1.8e9 rounds ``since + 0.3`` by up to about 1.2e-7, so the tolerance is
+    # absolute: approx's default, relative to 0.05, is tighter than that rounding.
+    assert from_report(since + 0.3, reports, since) == pytest.approx(0.05, abs=1e-3)
