@@ -34,7 +34,7 @@ from pathlib import Path
 from uuid import uuid4
 sys.path.insert(0, {tests!r})
 from storetesting import event
-from troupe.core.events import EventRecorder, load_store
+from troupe.core.events import load_store
 from troupe.core.vcs import load_vcs
 
 theatre = Path({theatre!r})

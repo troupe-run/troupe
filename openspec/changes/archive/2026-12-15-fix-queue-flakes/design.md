@@ -441,6 +441,33 @@ delivered nothing within 30.0 s of the OS's own report of the change (5.187 s af
 StopIteration warning, from the cross-process test's reader thread after a skip, is gone: the reader ends with the
 subscription.
 
+## Proof after the fix (task 5.1)
+
+Windows, from the probe pull request troupe#782, which ran the fixed tests from their own files beside the old
+bodies, on Python 3.14 and 3.15, in both of its rounds:
+
+| Test | Before (old body) | After (fixed test) |
+|---|---|---|
+| #779, `test_performance_lease.py`'s ended-holder claim | 7 failures in 1500 | 0 failures in 600 |
+| #777, `test_run_host.py`'s held standard error | 2 failures in 400 | 0 failures in 160 |
+
+macOS, the local hunt: `scripts/flake_hunt.py --workers 5 --rounds 15 --load 2` over `test_processes.py`,
+`test_platform_watching_integration.py`, `test_run_queries.py` and `test_event_subscription.py` (#775's file, with
+#783's, #798's and #801's added), on 0da9ab5e with this commit's two test nits, with `fseventsd` quiet (owner
+decision, 2026-12-15: the proof runs once `fseventsd` has settled). Sampled each minute, `fseventsd` stayed under 8%
+CPU for most of the run, and reached 44% and 53% only in its last two minutes. The machine's load ranged from 5 to 28.
+75 rounds, 75 passed: 0 failures and 0 skips, so the witness heard every write within its 120 s.
+
+An earlier run of the same hunt on 0da9ab5e, with `fseventsd` pinned near 100% CPU, can't stand as the proof, but it
+shows the skips doing their job: 73 of 75 rounds passed, with 0 failures in the tests of #775, #781, #783, #798, #800
+and #801, and 16 skips each naming the OS (14 with the witness silent for 120 s, 2 in the raw-watch tests). Its two
+failures were fixed wall-clock bounds on following under load, in tests this change doesn't touch, now troupe#805
+(following a killed perform) and troupe#808 (following an interrupted run, 6.2 s against
+`SUBSCRIBE_POLL_SECONDS + 5`).
+
+The guard's full check of 0da9ab5e passed: 12933 passed, 23 skipped, one of them the port test's witness silent for
+120 s.
+
 ## Risks / Trade-offs
 
 - [`ended_process()` holds a handle for the block's length] → Bounded by the test. Nothing else depends on that

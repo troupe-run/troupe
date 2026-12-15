@@ -22,8 +22,9 @@
   test depends on the id being held
 - [x] 2.3 The same exposure: `test_flows_races.py` and `test_run_queries.py` use `ended_process()`. Verify: they pass
 - [x] 2.4 #777: the `stderr-held-open` fake mode ends on a release file, and the test's cleanup creates it instead of
-  killing by id. Verify: the test passes. The holder ends within one poll of the file on macOS (checked with a held
-  handle on Windows, or `is_running` on POSIX, in the test)
+  killing by id. Verify: the test passes. On POSIX the test waits for the holder to end (`is_running`) once the file
+  is there, and it ended within one poll on macOS. On Windows the runner's job close has already ended it, so the
+  test doesn't act on its id at all
 - [x] 2.5 `run_queries_shared.Child` holds perform's process from `STARTED`, and `kill()` waits on it. Verify: the
   `test_cli_runs.py` tests that kill a perform pass
 
@@ -75,9 +76,9 @@
 
 ## 5. Prove it
 
-- [ ] 5.1 After the fix, run the same stress as task 1: the local hunt with the same rounds and load (with #783's,
+- [x] 5.1 After the fix, run the same stress as task 1: the local hunt with the same rounds and load (with #783's,
   #798's and #801's test files added), and the Windows repeats. Verify: zero failures, with the counts reported in design.md and on the issues
-- [ ] 5.2 The full check passes (`uv run scripts/check.py`, under the slot)
+- [x] 5.2 The full check passes (`uv run scripts/check.py`, under the slot)
 
 ## Workflow follow-up
 
