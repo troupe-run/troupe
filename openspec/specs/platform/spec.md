@@ -283,11 +283,15 @@ SHALL take a timeout and SHALL say whether anything changed. It MAY report a cha
 
 #### Scenario: Another process creates a file
 - **WHEN** a process waits on a watched directory and another process creates a file in it
-- **THEN** the wait returns saying something changed, before its timeout
+- **THEN** the wait returns saying something changed, within 30 s of a second, independent watch's report of it
+- **AND** an OS that reports nothing for 120 s after the change, on the watch and on the second watch alike, skips the
+  test naming the OS's silence, not a lost change; a change the second watch reported and the wait didn't still fails
 
 #### Scenario: A file is removed
 - **WHEN** a file in a watched directory is removed while a process waits
-- **THEN** the wait returns, saying something changed
+- **THEN** the wait returns, saying something changed, within 30 s of a second, independent watch's report of it
+- **AND** an OS that reports nothing for 120 s after the change, on the watch and on the second watch alike, skips the
+  test naming the OS's silence, not a lost change; a change the second watch reported and the wait didn't still fails
 
 #### Scenario: A change between waits is kept
 - **WHEN** another process appends to a file in a watched directory while nobody is waiting, and half a second later
@@ -315,7 +319,10 @@ Closing a watch SHALL release them and SHALL wake any wait on it.
 #### Scenario: A directory with many files
 - **WHEN** a directory holding 10,000 files, more than the default open-file limit on Linux and macOS, is watched,
   and one of them grows
-- **THEN** the watch is set up and the wait returns, saying something changed
+- **THEN** the watch is set up and the wait returns, saying something changed, waiting up to 30 s past the 120 s a
+  second, independent watch of the directory has to report it
+- **AND** when neither watch reports the change, the test skips naming the OS's silence; a wait that saw nothing
+  while the second watch reported the change still fails, as a watch the file limit broke
 
 #### Scenario: Closing wakes a waiter
 - **WHEN** a watch is closed while another thread waits on it
@@ -338,6 +345,8 @@ never return a watch that doesn't wake.
 - **WHEN** the watched directory is removed, including on Windows while the watch still holds it open and it is
   pending deletion
 - **THEN** the next wait fails with an error saying the directory is missing, not that it can't be watched
+- **AND** a wait during the removal returns within 30 s of a second, independent watch's report of it, and an OS that
+  reports nothing for 120 s on either skips the test naming the OS's silence
 
 ### Requirement: A file can be cloned copy-on-write
 The platform seam SHALL clone a file copy-on-write where the filesystem supports it: `clonefile` on macOS, the
