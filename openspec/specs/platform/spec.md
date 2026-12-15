@@ -277,8 +277,9 @@ SHALL take a timeout and SHALL say whether anything changed. It MAY report a cha
 #### Scenario: Another process appends to a file
 - **WHEN** a process waits on a watched directory and another process appends a line to a file in it, five times,
   and then, while no delay so far is under 0.25 s, once more at a time for up to a 60 s allowance for a slow stretch
-- **THEN** each wait returns saying something changed, the fastest of the delays, measured from when the append
-  returned, is under 0.25 s, and the median of the first five is within 0.25 s plus an allowance for a loaded machine
+- **THEN** each wait returns saying something changed, the fastest of the delays is within 0.25 s of the OS reporting
+  the append, on a second, independent watch of the directory, and the median of the first five is within 0.25 s of
+  it plus an allowance for a loaded machine
 
 #### Scenario: Another process creates a file
 - **WHEN** a process waits on a watched directory and another process creates a file in it
@@ -293,7 +294,9 @@ SHALL take a timeout and SHALL say whether anything changed. It MAY report a cha
   a process waits with a timeout of zero, and, while that wait hasn't reported a change, the same again for up to a
   60 s allowance for a slow stretch
 - **THEN** a wait with a timeout of zero says something changed, and every change a zero-timeout wait didn't report
-  yet is reported by the next wait that has a timeout
+  yet is reported by the next wait that has a timeout, within 30 s of a second, independent watch's report of it
+- **AND** an OS that reports nothing for 120 s after the change, on the watch and on the second watch alike, skips the
+  test naming the OS's silence, not a lost change; a change the second watch reported and the wait didn't still fails
 
 #### Scenario: Nothing changes
 - **WHEN** a process waits on a watched directory with a timeout and nothing in it changes, waiting again after any
