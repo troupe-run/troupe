@@ -155,7 +155,7 @@ def test_perform_refuses_a_conflicted_file_naming_sync_and_starts_no_run(repo: R
     _yaml_conflicted(repo)
     conflicted = (repo.path / YAML).read_bytes()
     code, _, err = cli("perform", "tester")
-    assert code == CODES["config.file-not-troupes"]
+    assert code == CODES["config.file-not-troupes"].exit
     assert "git merged it from versions troupe wrote" in err
     assert "Run troupe sync" in err
     assert (repo.path / YAML).read_bytes() == conflicted
@@ -196,7 +196,7 @@ def test_a_config_set_that_doesnt_write_the_file_is_refused_naming_sync_and_reco
         "actors.reviewer.expect=[]",
         STEPS.replace("tester", "reviewer") % 0,
     )
-    assert code == CODES["config.file-not-troupes"]
+    assert code == CODES["config.file-not-troupes"].exit
     assert "Run troupe sync" in err
     assert _events(repo) == events
     assert not (repo.path / ".troupe/actors/reviewer.yaml").exists()
@@ -330,7 +330,7 @@ def test_a_malformed_setting_fails_sync_and_writes_and_stages_nothing(
     conflicted = (repo.path / YAML).read_bytes()
     index = _index(repo)
     code, _, err = cli("sync")
-    assert code == CODES["settings.invalid-value"]
+    assert code == CODES["settings.invalid-value"].exit
     assert SETTING in err
     assert (repo.path / YAML).read_bytes() == conflicted
     assert _index(repo) == index

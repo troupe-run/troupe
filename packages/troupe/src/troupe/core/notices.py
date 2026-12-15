@@ -41,8 +41,9 @@ CODES: dict[str, str] = {
     "run.scratch-not-removed": "A run's scratch directory couldn't be removed when it ended.",
     "run.scratch-lost": "A run carried on after a pause found its scratch directory gone, and "
     "made it again, empty.",
+    # env-passthrough design D5.
     "run.passthrough-unset": "Variables a run's pass-through list names aren't set where it "
-    "started, so its runner doesn't get them (env-passthrough design D5).",
+    "started, so its runner doesn't get them.",
     "question.no-longer-fits": "An ask's recommendation fitted its answer type when the flow was "
     "set, or when an agent asked, but not when troupe recorded the question (a today bound moved "
     "past it): the step failed.",
