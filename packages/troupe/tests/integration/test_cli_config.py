@@ -434,7 +434,7 @@ def test_a_rehearsal_that_would_be_refused_exits_with_the_refusals_code(repo: Re
     _tester()
     (repo.path / ".troupe" / "actors" / "tester.yaml").write_text("# mine\n", encoding="utf-8")
     code, _, err = cli("sync", "--rehearse")
-    assert code == CODES["config.file-invalid"]
+    assert code == CODES["config.file-invalid"].exit
     assert ".troupe/actors/tester.yaml" in err
 
 
@@ -699,7 +699,7 @@ def test_resolved_with_a_key_where_a_variables_name_should_be_never_shows_the_ke
     monkeypatch.setenv("TROUPE_RUNTIME_OPENAI_CREDENTIAL_ENV", "sk-test q7ZxW9pL4vR2")
     flags = ["--json"] if as_json else []
     code, out, err = cli("config", "get", "--resolved", *flags, "runtimes.openai")
-    assert code == CODES["runtime.invalid-value"]
+    assert code == CODES["runtime.invalid-value"].exit
     assert "TROUPE_RUNTIME_OPENAI_CREDENTIAL_ENV" in out + err
     assert "q7ZxW9pL4vR2" not in out + err
 

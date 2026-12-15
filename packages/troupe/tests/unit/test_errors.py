@@ -1,3 +1,5 @@
+import re
+
 import jsonschema
 import pytest
 
@@ -6,6 +8,7 @@ from protocol_guard import ProtocolGuardError, unchecked
 from protocol_schemas import check_error
 from troupe.core.errors import CODES, TroupeError
 from troupe.core.exit_codes import ExitCode
+from troupe.core.notices import CODES as NOTICE_CODES
 
 # Requirement: Every error and notice code is catalogued with its details
 
@@ -63,9 +66,57 @@ def test_an_undeclared_error_code_is_refused() -> None:
 
 
 def test_each_error_code_maps_to_a_defined_exit_code() -> None:
-    assert all(isinstance(exit_code, ExitCode) for exit_code in CODES.values())
+    assert all(isinstance(entry.exit, ExitCode) for entry in CODES.values())
     usage = TroupeError("usage.invalid", problem="p", fix="f")
     assert usage.exit_code is ExitCode.USAGE
+
+
+# The codes whose exit code is USAGE on main before meanings were added (generated-code-references
+# design D1): giving each code a meaning changes no code's exit code.
+USAGE_EXITS = {
+    "usage.invalid",
+    "usage.unknown-command",
+    "usage.unknown-flag",
+    "usage.dash-value",
+    "usage.missing-argument",
+    "usage.missing-one-of",
+    "usage.conflicting-options",
+    "usage.extra-argument",
+    "usage.missing-value",
+    "usage.invalid-value",
+    "config.not-resolvable",
+    "performance.input-refused",
+    "performance.timeout-refused",
+    "client.invalid-request",
+    "client.unknown-method",
+}
+
+
+def test_exactly_the_usage_codes_exit_with_usage_and_every_other_code_with_failure() -> None:
+    assert {code for code, entry in CODES.items() if entry.exit is ExitCode.USAGE} == USAGE_EXITS
+    assert {entry.exit for code, entry in CODES.items() if code not in USAGE_EXITS} == {
+        ExitCode.FAILURE
+    }
+
+
+# Requirement: Every error and notice code has a one-line meaning
+
+
+MEANINGS = sorted(
+    [(f"error {code}", entry.meaning) for code, entry in CODES.items()]
+    + [(f"notice {code}", meaning) for code, meaning in NOTICE_CODES.items()]
+)
+
+
+@pytest.mark.parametrize(("code", "meaning"), MEANINGS, ids=[code for code, _ in MEANINGS])
+def test_every_code_has_a_one_line_meaning_a_reader_can_follow(code: str, meaning: str) -> None:
+    # The codes page shows these to users: one sentence, with no design or issue references a
+    # reader can't follow.
+    assert meaning.strip() == meaning
+    assert meaning, f"{code} has no meaning: give it one line saying what the code identifies"
+    assert "\n" not in meaning, f"{code}'s meaning is more than one line: a meaning is one line"
+    assert meaning.endswith(".")
+    assert not re.search(r"\bdesign\b|\bD[0-9]+\b|#[0-9]+", meaning)
 
 
 # Requirement: Every error, notice and recorded event is checked as tests make it
