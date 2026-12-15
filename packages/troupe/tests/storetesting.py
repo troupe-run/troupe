@@ -218,7 +218,7 @@ class OsReports:
             # Look again after each move: a directory made before the new watch was armed is one
             # it can't report.
             while self._move_nearer():
-                self._report()
+                pass
 
     def _report(self) -> None:
         with self._changed:
@@ -227,7 +227,8 @@ class OsReports:
 
     def _move_nearer(self) -> bool:
         """Watch the directory nearest ``toward`` that exists, if it's nearer than the one watched;
-        whether the watch moved."""
+        whether the watch moved. The move's report is made before ``directory`` names the new one,
+        so a time taken once it does comes after every move's report."""
         if self._toward is None:
             return False
         nearest = nearest_existing(self._toward)
@@ -237,6 +238,7 @@ class OsReports:
             nearer = watching.watch(nearest)
         except WatchDirectoryMissingError:  # removed again; the next report looks again
             return False
+        self._report()
         with self._lock:
             if self._closed:
                 nearer.close()
