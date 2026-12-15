@@ -2,7 +2,8 @@
 deliveries, then one at a time while none is under the bound (BOUND unless another is passed),
 until the slow-stretch budget runs out. Driven by scripted delays and a clock that advances by each
 one, so no machine is measured. And the timing of a delivery from the OS's own report of its
-change (fix-queue-flakes D10), from a witness whose reports are scripted."""
+change (fix-queue-flakes D10), from a witness whose reports are scripted. And a real witness that
+moves its watch toward a directory not made yet, as the store does (#803 review)."""
 
 import threading
 import time
@@ -11,7 +12,16 @@ from pathlib import Path
 
 import pytest
 
-from storetesting import BOUND, OS_REPORT_WITHIN, OsReports, from_report, watched_delays
+from storetesting import (
+    BOUND,
+    OS_REPORT_WITHIN,
+    OsReports,
+    from_report,
+    os_reports,
+    os_silent,
+    watched_delays,
+    within_os_report,
+)
 
 FAST = BOUND / 2
 SLOW = BOUND * 4
@@ -112,3 +122,26 @@ def test_a_report_that_comes_while_the_delay_waits_for_it_is_taken() -> None:
     # A wall-clock time near 1.8e9 rounds ``since + 0.3`` by up to about 1.2e-7, so the tolerance is
     # absolute: approx's default, relative to 0.05, is tighter than that rounding.
     assert from_report(since + 0.3, reports, since) == pytest.approx(0.05, abs=1e-3)
+
+
+def test_a_witness_toward_a_directory_not_made_yet_hears_a_write_in_it_once_it_is_made(
+    tmp_path: Path,
+) -> None:
+    # A watch sees only its own directory's entries on Linux and Windows, so a witness left on the
+    # ancestor would never hear the write (#803 review). The witness moves as the store does, and a
+    # second witness on the directory itself judges it, as the store's tests judge the store.
+    events = tmp_path / ".troupe" / "events"
+    with os_reports(tmp_path, toward=events) as reports:
+        before = time.time()
+        events.mkdir(parents=True)
+        if reports.first(before, before + OS_REPORT_WITHIN) is None:
+            pytest.skip(os_silent(tmp_path, "the witness"))
+        with os_reports(events) as judge:
+            since = time.time()
+            (events / "segment.jsonl").write_bytes(b"recorded\n")
+            within_os_report(
+                lambda: reports.first(since, time.time() + 0.1) is not None,
+                judge,
+                since,
+                who="the witness moving toward events/",
+            )
