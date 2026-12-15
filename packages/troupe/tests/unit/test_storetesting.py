@@ -15,6 +15,7 @@ import pytest
 from storetesting import (
     BOUND,
     OS_REPORT_WITHIN,
+    WITHIN,
     OsReports,
     from_report,
     os_reports,
@@ -130,12 +131,26 @@ def test_a_witness_toward_a_directory_not_made_yet_hears_a_write_in_it_once_it_i
     # A watch sees only its own directory's entries on Linux and Windows, so a witness left on the
     # ancestor would never hear the write (#803 review). The witness moves as the store does, and a
     # second witness on the directory itself judges it, as the store's tests judge the store.
-    events = tmp_path / ".troupe" / "events"
+    events = tmp_path / "events"
     with os_reports(tmp_path, toward=events) as reports:
-        before = time.time()
-        events.mkdir(parents=True)
-        if reports.first(before, before + OS_REPORT_WITHIN) is None:
-            pytest.skip(os_silent(tmp_path, "the witness"))
+        events.mkdir()
+        made = time.time()
+        (tmp_path / "nudge").write_bytes(b"")  # a change the ancestor's watch reports, after mkdir
+        # A report stamped once events/ existed is handled with it there, and the witness moves on
+        # it in the same pass. None in the OS's bound is the OS's silence; one the witness didn't
+        # move on is the witness's failure.
+        while reports.directory != events:
+            heard = reports.since(made)
+            if heard:
+                assert time.time() < heard[0] + WITHIN, (
+                    f"the witness still watches {reports.directory}, {WITHIN} s after a report "
+                    f"made once {events} existed"
+                )
+            elif time.time() >= made + OS_REPORT_WITHIN:
+                pytest.skip(os_silent(tmp_path, "the witness"))
+            time.sleep(0.01)
+        # The move's own report came before the witness named events/, so only a report of the
+        # write can come after this.
         with os_reports(events) as judge:
             since = time.time()
             (events / "segment.jsonl").write_bytes(b"recorded\n")
@@ -143,5 +158,5 @@ def test_a_witness_toward_a_directory_not_made_yet_hears_a_write_in_it_once_it_i
                 lambda: reports.first(since, time.time() + 0.1) is not None,
                 judge,
                 since,
-                who="the witness moving toward events/",
+                who="the witness moved to events/",
             )

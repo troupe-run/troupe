@@ -451,7 +451,12 @@ and looks again after each move, since a directory made before the new watch was
 report. The move itself counts as a report: an append made before the new watch was armed can't be reported by it,
 and the store, moving on the same report, reads then and finds it. Planted, a store that never delivers fails both
 tests on macOS, the witness now on `.troupe/events`. A test of the witness itself, judged by a second witness on
-`events/`, fails on Linux and Windows if the moving witness doesn't hear a write there.
+`events/`, fails on Linux and Windows if the moving witness doesn't hear a write there. The move's report is made
+before the witness names its new directory, so that test, taking its start once the witness names `events/`, counts
+only a report of the write, not of the move (#803's second review). It requires the move on any report made once
+`events/` exists, after a second change in the ancestor that comes after the mkdir, so a spurious early report on a
+fresh watch can't start its clock. Planted, a witness that never moves fails ("still watches …, 30.0 s after a
+report made once … existed"), and so does one that moves and then hears nothing ("delivered nothing within 30.0 s").
 
 ## Proof after the fix (task 5.1)
 
