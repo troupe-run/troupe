@@ -76,7 +76,18 @@ BLOCKED_RULE = "blocked-by"
 """Fails the GitHub check while an issue a pull request closes is blocked by an issue that's still
 open, in any repository (#275; auto-merge design D7). Checked only on GitHub, where no override is
 consumed, so it isn't overridable."""
-RULES = (*OVERRIDABLE_RULES, TAMPER_RULE, OPENSPEC_RULE, CAPABILITY_RULE, BLOCKED_RULE)
+SKILL_LINKS_RULE = "skill-links"
+"""Fails the GitHub check when a skill in .agents/skills/ has no symlink to it from .claude/skills/,
+so Claude can't find it. Checked only on GitHub, so it isn't overridable (openspec-2-4-1 design
+D9)."""
+RULES = (
+    *OVERRIDABLE_RULES,
+    TAMPER_RULE,
+    OPENSPEC_RULE,
+    CAPABILITY_RULE,
+    BLOCKED_RULE,
+    SKILL_LINKS_RULE,
+)
 
 HOOKS_PATH = ".githooks"
 SOURCE_REPOSITORY = "troupe-run/infrastructure"
@@ -4401,6 +4412,74 @@ def changed_paths(root: Path, commits: Iterable[str]) -> list[str]:
     return changed
 
 
+# --- every skill has its link from .claude/skills (openspec-2-4-1 D9, D10) ----------------------
+
+SKILLS_DIR = ".agents/skills"
+SKILL_LINKS_DIR = ".claude/skills"
+SYMLINK_MODE = "120000"
+# Skills whose link may be missing, until each governed repository adds it: the /openspec router,
+# delivered before troupe's, website's and claude-plugins' follow-ups add its link (design D10).
+# A wrong link fails all the same. Emptied by the follow-up that the three block.
+SKILL_LINKS_PENDING = frozenset({"openspec"})
+
+
+def skill_links(
+    root: Path,
+    head: str,
+    pending: frozenset[str] = SKILL_LINKS_PENDING,
+    notes: list[str] | None = None,
+) -> Decision:
+    """Refuse a head whose skills in .agents/skills/ lack their .claude/skills/<name> symlink to
+    ../../.agents/skills/<name>. Read from git's tree, so every OS judges alike (design D9)."""
+    listing = git(
+        root, "ls-tree", "-r", "-z", "--full-tree", head, "--", SKILLS_DIR, SKILL_LINKS_DIR
+    )
+    entries: dict[str, tuple[str, str]] = {}
+    for record in listing.split("\0"):
+        if not record:
+            continue
+        meta, path = record.split("\t", 1)
+        mode, _, sha = meta.split(" ")
+        entries[path] = (mode, sha)
+    skills = sorted(
+        parts[2]
+        for path in entries
+        if len(parts := path.split("/")) == 4 and f"{parts[0]}/{parts[1]}" == SKILLS_DIR
+        and parts[3] == "SKILL.md"
+    )  # fmt: skip
+    faults: list[str] = []
+    for name in skills:
+        path = f"{SKILL_LINKS_DIR}/{name}"
+        expected = f"../../{SKILLS_DIR}/{name}"
+        found = entries.get(path)
+        if found is None and any(other.startswith(f"{path}/") for other in entries):
+            faults.append(f"{name}: {path} isn't a symlink")
+        elif found is None:
+            if name in pending:
+                if notes is not None:
+                    notes.append(
+                        f"guard: {SKILL_LINKS_RULE}: {path} is pending: it isn't there yet, and is "
+                        "accepted until it is (SKILL_LINKS_PENDING)."
+                    )
+                continue
+            faults.append(f"{name}: {path} is missing")
+        elif found[0] != SYMLINK_MODE:
+            faults.append(f"{name}: {path} isn't a symlink")
+        elif (target := git(root, "cat-file", "blob", found[1])) != expected:
+            faults.append(f"{name}: {path} links to {target!r}, not {expected!r}")
+    if not faults:
+        return Decision()
+    names = [fault.split(":", 1)[0] for fault in faults]
+    fixes = "; ".join(f"ln -s ../../{SKILLS_DIR}/{name} {SKILL_LINKS_DIR}/{name}" for name in names)
+    return Decision(
+        SKILL_LINKS_RULE,
+        f"each skill in {SKILLS_DIR}/ needs a symlink from {SKILL_LINKS_DIR}/, or Claude can't "
+        f"find it: {'; '.join(faults)}.",
+        f"Replace each with a symlink, from the repository's root (after `git rm` of anything in "
+        f"the way): {fixes}. Then commit the links; git stores them as symlinks on every OS.",
+    )
+
+
 # --- strict OpenSpec validation on GitHub (guard-strict-openspec) -----------------------------
 
 
@@ -5272,6 +5351,13 @@ def run_ci_entry(
         print(note)
     if labels.refused:
         refusals.append(labels)
+    # Every skill's link, read from the head's tree (openspec-2-4-1 design D9).
+    link_notes: list[str] = []
+    links = skill_links(root, head, notes=link_notes)
+    for note in link_notes:
+        print(note)
+    if links.refused:
+        refusals.append(links)
     # The repository the run is in resolves a bare #n, as GitHub's own closing keywords do. A
     # release pull request is exempt, as from pr-closes-issue: its body is release-please's
     # changelog, whose words aren't closing lines (#359's review).
