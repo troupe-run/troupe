@@ -69,7 +69,7 @@
 
 - [x] 4d.1 `from_report()` and `OsReports.first()`; the raw append, store listener, port and following tests time each
   delay from the witness's first report; the port test counts a delivery by the report and the last notification
-  before the write; a unit test pins the macOS stream's latency 0 and `NoDefer`. Verify: the tests pass; a planted
+  before the write, and skips naming the OS's lag when no delivery could count; a unit test pins the macOS stream's latency 0 and `NoDefer`. Verify: the tests pass; a planted
   delivery 1 s late fails each of the four on its bound, a planted store that only polls still fails the port test,
   and a planted latency of 1 s fails the pinning test
 

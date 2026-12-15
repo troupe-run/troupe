@@ -21,7 +21,7 @@ import pytest
 
 from storetesting import BOUND, STALL_SECONDS, OsReports, from_report, watched_delays
 from troupe.core import defaults
-from troupe.core.events import load_store
+from troupe.core.events import EventRecorder, load_store
 from troupe.core.vcs import load_vcs
 from troupe_store_text.store import TextStore
 
@@ -34,7 +34,7 @@ from pathlib import Path
 from uuid import uuid4
 sys.path.insert(0, {tests!r})
 from storetesting import event
-from troupe.core.events import load_store
+from troupe.core.events import EventRecorder, load_store
 from troupe.core.vcs import load_vcs
 
 theatre = Path({theatre!r})
@@ -47,6 +47,23 @@ for version, _ in enumerate(sys.stdin, start=1):
 """
 """Records one event through the port per line read, printing when each call to record returned.
 The record call returns after the write, so timing from it can only shorten the measured delay."""
+
+
+def delivered(store: EventRecorder, heard: threading.Event, expected: int, within: float) -> float:
+    """When the store first had notification ``expected`` after a wake: the delivery's time. A wake
+    that doesn't carry it, such as a fresh subscription's own, which the OS can report late under
+    load, is waited past rather than timed (fix-queue-flakes D10). The store orders an event before
+    it notifies, so the order is read after each wake, and again after each clear, so a delivery
+    between the two isn't missed. Fails if none comes ``within`` seconds."""
+    deadline = time.monotonic() + within
+    while True:
+        assert heard.wait(max(0.0, deadline - time.monotonic())), f"no delivery within {within} s"
+        if (store.max_notification_id() or 0) >= expected:
+            return time.time()
+        heard.clear()
+        if (store.max_notification_id() or 0) >= expected:
+            return time.time()
+
 
 HEARD_WITHIN = defaults.SUBSCRIBE_CHECK_SECONDS + STALL_SECONDS
 """How long one delivery may take before the store counts as not delivering. A report the OS drops
@@ -95,7 +112,9 @@ class Notified(threading.Event):
     bound, so a poller's delay from the report can never be under it, however the writer or the OS
     is scheduled (load-flakes design D4, fix-queue-flakes D10). Each write follows a notification
     by about 0.1 s, the writer's own pause, so on a working store a delivery counts unless the OS
-    took more than about 0.65 s to report it."""
+    took more than about 0.65 s to report it. When the OS was that slow for every sample, no delay
+    could tell a watch from a poller, and the test skips naming the OS's lag (coordinator decision
+    2026-12-15, by the owner's rule for silence in D9)."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -105,12 +124,17 @@ class Notified(threading.Event):
         self.times.append(time.time())
         super().set()
 
-    def counts(self, reported: float, since: float) -> bool:
-        """Whether a delivery of an event written from ``since`` on, which the OS reported at
-        ``reported``, counts towards the bound. Only notifications before ``since`` count as the
-        last one: a witness may record its report after the delivery's own notification."""
+    def lead(self, reported: float, since: float) -> float:
+        """How long after the last notification before ``since`` the OS reported, at ``reported``,
+        an event written from ``since`` on; inf if there was none. Only notifications before
+        ``since`` count as the last one: a witness may record its report after the delivery's own
+        notification."""
         before = [at for at in self.times if at < since]
-        return bool(before) and reported - max(before) < defaults.SUBSCRIBE_POLL_SECONDS - BOUND
+        return reported - max(before) if before else math.inf
+
+
+CHECKABLE_LEAD = defaults.SUBSCRIBE_POLL_SECONDS - BOUND
+"""The longest lead (``Notified.lead``) a delivery can have and still count towards the bound."""
 
 
 def test_another_writers_events_reach_a_port_subscriber_the_fastest_under_the_bound(
@@ -123,9 +147,9 @@ def test_another_writers_events_reach_a_port_subscriber_the_fastest_under_the_bo
     heard = Notified()
     store.listen(heard)
     delays: list[float] = []
+    leads: list[float] = []
     reports = OsReports(store.events_dir)
     try:
-        time.sleep(0.5)  # a fresh subscription may wake once on its own
         recorded_count = 1
 
         def measure() -> float:
@@ -136,14 +160,13 @@ def test_another_writers_events_reach_a_port_subscriber_the_fastest_under_the_bo
             assert writer.stdin is not None
             writer.stdin.write("record\n")
             writer.stdin.flush()
-            assert heard.wait(HEARD_WITHIN), f"no delivery within {HEARD_WITHIN} s"
-            woke = time.time()
+            woke = delivered(store, heard, recorded_count + 1, HEARD_WITHIN)
             assert writer.stdout is not None
             writer.stdout.readline()  # RECORDED <when the call returned>
             recorded_count += 1
             assert store.max_notification_id() == recorded_count
             delays.append(from_report(woke, reports, since))
-            counted = heard.counts(reports.since(since)[0], since)
+            leads.append(heard.lead(reports.since(since)[0], since))
             if any(n.code == "events.subscription-polling" for n in store.notices()):
                 # The OS was silent for a whole check interval and the store now polls (D8).
                 # Subscribe afresh. The restart counts as a notification, taken before the new
@@ -151,12 +174,17 @@ def test_another_writers_events_reach_a_port_subscriber_the_fastest_under_the_bo
                 store.unlisten(heard)
                 heard.times.append(time.time())
                 store.listen(heard)
-                time.sleep(0.5)  # a fresh subscription may wake once on its own
-            return delays[-1] if counted else math.inf
+            return delays[-1] if leads[-1] < CHECKABLE_LEAD else math.inf
 
         counted = watched_delays(measure)
     finally:
         store.unlisten(heard)
         reports.close()
-    assert min(counted) < BOUND, (counted, delays)
+    if not any(lead < CHECKABLE_LEAD for lead in leads):
+        pytest.skip(
+            f"the OS reported every write {CHECKABLE_LEAD:.2f} s or more after the subscriber's "
+            f"last notification (leads {[round(lead, 3) for lead in leads]}), so no delivery "
+            "could be told from a poll's: the OS's lag, not the store's (fix-queue-flakes D10)"
+        )
+    assert min(counted) < BOUND, (counted, delays, leads)
     assert statistics.median(delays[:5]) < BOUND + STALL_SECONDS, delays

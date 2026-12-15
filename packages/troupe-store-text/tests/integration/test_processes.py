@@ -148,11 +148,12 @@ how fast the watch delivers is what BOUND checks (load-flakes design D5)."""
 
 
 def test_another_processs_write_wakes_this_processs_subscription(
-    tmp_path: Path, tmp_path_factory: pytest.TempPathFactory
+    tmp_path: Path, writer: Writer
 ) -> None:
     # The poll and the check are far longer than the test, so only a notification can wake it. The
     # delivery is held to the OS's own report of the write (fix-queue-flakes D5, D8), so an OS
-    # silent under load fails as the OS's (#783).
+    # silent under load fails as the OS's (#783). The writer is another process, and only its
+    # append's own start begins the clock: its lock, dotfiles and events/ come before (#775).
     store = shared_store(
         tmp_path,
         lambda: load_vcs("files", tmp_path),
@@ -165,18 +166,20 @@ def test_another_processs_write_wakes_this_processs_subscription(
     with recorder.subscribe(gt=0) as subscription:
 
         def first() -> None:
-            received.append(next(subscription))
-            heard.set()
+            # A skip or failure stops the subscription before anything arrives: its iterator then
+            # ends, and the reader ends with it rather than raising in its thread.
+            for notification in subscription:
+                received.append(notification)
+                heard.set()
+                return
 
         reader = threading.Thread(target=first, daemon=True)
         reader.start()
-        go = tmp_path_factory.mktemp("go") / "go"  # outside the theatre: no report of its own
         with os_reports(nearest_existing(store.events_dir)) as reports:
-            started = time.time()  # before the child writes, so every report of its write counts
-            go.touch()
-            writer = child(tmp_path, go, str(uuid4()))
-            delivered(heard, reports, started)
-        assert outcome(writer.communicate(timeout=60)[0]) == "recorded"
+            writer.record()
+            writer.appended_at()
+            assert writer.began is not None
+            delivered(heard, reports, writer.began)
         reader.join(timeout=HEARD_WITHIN)
         subscription.stop()
     assert [n.id for n in received] == [1]
@@ -211,6 +214,7 @@ import troupe_store_text.store as text_store
 append = text_store.append_bytes
 
 def timed(path, data, *args, **kwargs):
+    print("APPENDING", repr(time.time()), flush=True)
     result = append(path, data, *args, **kwargs)
     print("APPENDED", repr(time.time()), flush=True)
     return result
@@ -225,7 +229,9 @@ for version, _ in enumerate(sys.stdin, start=1):
     print("recorded", flush=True)
 """
 """Records one event per line read, in one session (so the first creates a segment and later ones
-append to it), printing the wall-clock time each segment append returned (design D7)."""
+append to it), printing the wall-clock time each segment append began and returned (design D7).
+A report from the append's start on is of the segment itself: the store's lock, its dotfiles and
+``events/`` all come before it (fix-queue-flakes D10)."""
 
 
 class Writer:
@@ -238,6 +244,7 @@ class Writer:
             stderr=subprocess.PIPE,
             text=True,
         )
+        self.began: float | None = None  # when the last recording's append began
 
     def record(self) -> None:
         assert self.process.stdin is not None
@@ -249,6 +256,9 @@ class Writer:
         assert self.process.stdout is not None
         appended: float | None = None
         while (line := self.process.stdout.readline()) != "recorded\n":
+            if line.startswith("APPENDING "):
+                self.began = float(line.split()[1])
+                continue
             assert line.startswith("APPENDED "), (line, self.stderr())
             appended = float(line.split()[1])
         assert appended is not None
@@ -440,11 +450,13 @@ def test_the_first_event_reaches_a_listener_that_subscribed_before_events_existe
     assert not store.events_dir.exists()
     # The store watches the nearest existing ancestor until events/ is made, and so does the OS's
     # own report (fix-queue-flakes D5, D8): an OS silent under load fails as the OS's (#783).
+    # A report from before the append began is of the writer's lock, dotfiles or events/, which
+    # come first: only the append's own start begins the clock (#775).
     with listened(store) as heard, os_reports(nearest_existing(store.events_dir)) as reports:
-        started = time.time()  # before the write, so every report of it counts
         writer.record()
         writer.appended_at()
-        delivered(heard, reports, started)
+        assert writer.began is not None
+        delivered(heard, reports, writer.began)
         assert store.max_notification_id() == 1
 
 

@@ -224,6 +224,10 @@ class OsReports:
                     return None
                 self._changed.wait(left)
 
+    def is_witness(self, watch: DirectoryWatch) -> bool:
+        """Whether ``watch`` is this witness's own, rather than one of troupe's."""
+        return watch is self._watch
+
     def close(self) -> None:
         self._watch.close()
         self._thread.join(WITHIN)
@@ -248,7 +252,12 @@ def nearest_existing(directory: Path) -> Path:
 
 
 def within_os_report(
-    arrived: Callable[[], bool], reports: OsReports, since: float, *, who: str
+    arrived: Callable[[], bool],
+    reports: OsReports,
+    since: float,
+    *,
+    who: str,
+    detail: Callable[[], str] | None = None,
 ) -> None:
     """Return once ``arrived`` (which may block briefly) says the change made from ``since`` on
     has reached ``who``. The real condition is the OS's own report of the change on ``reports``, a
@@ -257,7 +266,8 @@ def within_os_report(
     arrived by then. A report from before ``since`` may be of an earlier change, so it doesn't start
     the clock. If the witness hears nothing for OS_REPORT_WITHIN either, the OS was silent, and the
     test skips naming it (owner decision 2026-12-14): a change only ``who`` missed still fails.
-    Any report wakes ``who``'s own watch too, and a read then finds the change."""
+    Any report wakes ``who``'s own watch too, and a read then finds the change. ``detail``, if
+    given, adds what ``who`` did meanwhile to a failure, to tell where the change stopped."""
     os_deadline = since + OS_REPORT_WITHIN
     while not arrived():
         now = time.time()
@@ -266,6 +276,7 @@ def within_os_report(
             assert now < reported[0] + WITHIN, (
                 f"{who} delivered nothing within {WITHIN} s of the OS's own report of the change "
                 f"on {reports.directory} ({reported[0] - since:.3f} s after the write)"
+                + (f"; {detail()}" if detail is not None else "")
             )
         elif now >= os_deadline:
             pytest.skip(os_silent(reports.directory, who))
