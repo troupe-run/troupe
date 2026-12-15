@@ -441,6 +441,18 @@ delivered nothing within 30.0 s of the OS's own report of the change (5.187 s af
 StopIteration warning, from the cross-process test's reader thread after a skip, is gone: the reader ends with the
 subscription.
 
+Starting the clock at the append left the witness deaf to it on Linux and Windows (#803's review). A watch there sees
+only its own directory's entries: inotify, and `ReadDirectoryChangesW` without its subtree. The append is in
+`events/`, below the ancestor, so the witness's only reports were of the preparation, all before the clock. A store
+that never delivered would then skip as the OS's silence instead of failing. macOS's FSEvents stream sees the
+subtree, which is why the plant failed here. The witness now moves its watch toward `events/` as the store does
+(`OsReports(..., toward=)`, after `TextStore._rearm`): on each report it watches the nearest directory that exists,
+and looks again after each move, since a directory made before the new watch was armed is one that watch can't
+report. The move itself counts as a report: an append made before the new watch was armed can't be reported by it,
+and the store, moving on the same report, reads then and finds it. Planted, a store that never delivers fails both
+tests on macOS, the witness now on `.troupe/events`. A test of the witness itself, judged by a second witness on
+`events/`, fails on Linux and Windows if the moving witness doesn't hear a write there.
+
 ## Proof after the fix (task 5.1)
 
 Windows, from the probe pull request troupe#782, which ran the fixed tests from their own files beside the old

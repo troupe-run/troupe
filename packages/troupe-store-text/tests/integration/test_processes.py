@@ -153,7 +153,9 @@ def test_another_processs_write_wakes_this_processs_subscription(
     # The poll and the check are far longer than the test, so only a notification can wake it. The
     # delivery is held to the OS's own report of the write (fix-queue-flakes D5, D8), so an OS
     # silent under load fails as the OS's (#783). The writer is another process, and only its
-    # append's own start begins the clock: its lock, dotfiles and events/ come before (#775).
+    # append's own start begins the clock: its lock, dotfiles and events/ come before (#775). The
+    # witness moves nearer events/ as the store does, or on Linux and Windows it would never hear
+    # the append in it (#803 review).
     store = shared_store(
         tmp_path,
         lambda: load_vcs("files", tmp_path),
@@ -175,7 +177,7 @@ def test_another_processs_write_wakes_this_processs_subscription(
 
         reader = threading.Thread(target=first, daemon=True)
         reader.start()
-        with os_reports(nearest_existing(store.events_dir)) as reports:
+        with os_reports(nearest_existing(store.events_dir), toward=store.events_dir) as reports:
             writer.record()
             writer.appended_at()
             assert writer.began is not None
@@ -448,11 +450,15 @@ def test_the_first_event_reaches_a_listener_that_subscribed_before_events_existe
 ) -> None:
     store = store_for(tmp_path, poll_seconds=WATCH_ONLY_SECONDS, check_seconds=WATCH_ONLY_SECONDS)
     assert not store.events_dir.exists()
-    # The store watches the nearest existing ancestor until events/ is made, and so does the OS's
-    # own report (fix-queue-flakes D5, D8): an OS silent under load fails as the OS's (#783).
-    # A report from before the append began is of the writer's lock, dotfiles or events/, which
-    # come first: only the append's own start begins the clock (#775).
-    with listened(store) as heard, os_reports(nearest_existing(store.events_dir)) as reports:
+    # The store watches the nearest existing ancestor until events/ is made, then moves nearer, and
+    # so does the OS's own report (fix-queue-flakes D5, D8): an OS silent under load fails as the
+    # OS's (#783). A report from before the append began is of the writer's lock, dotfiles or
+    # events/, which come first: only the append's own start begins the clock (#775). The witness
+    # moves with the store, or on Linux and Windows it would never hear the append (#803 review).
+    with (
+        listened(store) as heard,
+        os_reports(nearest_existing(store.events_dir), toward=store.events_dir) as reports,
+    ):
         writer.record()
         writer.appended_at()
         assert writer.began is not None

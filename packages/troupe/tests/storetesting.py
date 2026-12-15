@@ -184,11 +184,23 @@ WATCH_ONLY_SECONDS = watch_only_seconds(MEASURE_WITHIN)
 
 class OsReports:
     """The OS's own reports of changes in ``directory``, on a watch independent of the store's:
-    each one's ``time.time()``. Close it to end the watch and its thread."""
+    each one's ``time.time()``. Close it to end the watch and its thread.
 
-    def __init__(self, directory: Path) -> None:
+    Given ``toward``, a directory under ``directory`` that doesn't exist yet, the witness moves its
+    watch nearer ``toward`` as each report finds a nearer directory made, as the store moves its own
+    (``TextStore._watch_nearest``, ``_rearm``). A watch sees only its directory's own entries on
+    Linux (inotify) and Windows (``ReadDirectoryChangesW`` without its subtree), so a witness left
+    on an ancestor never hears a write in ``toward`` there (#803 review). The move counts as a
+    report: a change made in the new directory before its watch was armed is one the new watch
+    can't report, and the store, moving on the same report, reads then and finds it."""
+
+    def __init__(self, directory: Path, toward: Path | None = None) -> None:
         self.directory = directory
+        self._toward = toward
         self._watch = watching.watch(directory)
+        self._watches = [self._watch]
+        self._closed = False
+        self._lock = threading.Lock()
         self._times: list[float] = []
         self._changed = threading.Condition()
         self._thread = threading.Thread(target=self._run, daemon=True, name="os-reports")
@@ -202,9 +214,37 @@ class OsReports:
                 return
             if not changed:  # closed
                 return
-            with self._changed:
-                self._times.append(time.time())
-                self._changed.notify_all()
+            self._report()
+            # Look again after each move: a directory made before the new watch was armed is one
+            # it can't report.
+            while self._move_nearer():
+                self._report()
+
+    def _report(self) -> None:
+        with self._changed:
+            self._times.append(time.time())
+            self._changed.notify_all()
+
+    def _move_nearer(self) -> bool:
+        """Watch the directory nearest ``toward`` that exists, if it's nearer than the one watched;
+        whether the watch moved."""
+        if self._toward is None:
+            return False
+        nearest = nearest_existing(self._toward)
+        if nearest == self.directory:
+            return False
+        try:
+            nearer = watching.watch(nearest)
+        except WatchDirectoryMissingError:  # removed again; the next report looks again
+            return False
+        with self._lock:
+            if self._closed:
+                nearer.close()
+                return False
+            current, self._watch, self.directory = self._watch, nearer, nearest
+            self._watches.append(nearer)
+        current.close()
+        return True
 
     def since(self, at: float) -> list[float]:
         """The reports made at or after ``at``."""
@@ -226,16 +266,19 @@ class OsReports:
 
     def is_witness(self, watch: DirectoryWatch) -> bool:
         """Whether ``watch`` is this witness's own, rather than one of troupe's."""
-        return watch is self._watch
+        return any(watch is own for own in self._watches)
 
     def close(self) -> None:
-        self._watch.close()
+        with self._lock:
+            self._closed = True
+            current = self._watch
+        current.close()
         self._thread.join(WITHIN)
 
 
 @contextmanager
-def os_reports(directory: Path) -> Iterator[OsReports]:
-    reports = OsReports(directory)
+def os_reports(directory: Path, toward: Path | None = None) -> Iterator[OsReports]:
+    reports = OsReports(directory, toward)
     try:
         yield reports
     finally:
