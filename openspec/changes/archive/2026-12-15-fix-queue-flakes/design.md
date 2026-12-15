@@ -458,6 +458,15 @@ only a report of the write, not of the move (#803's second review). It requires 
 fresh watch can't start its clock. Planted, a witness that never moves fails ("still watches …, 30.0 s after a
 report made once … existed"), and so does one that moves and then hears nothing ("delivered nothing within 30.0 s").
 
+The removed-directory unit test had moved to `heard()`, which polls short waits, and #803's CI on macOS (Python
+3.15) failed it once: the removal fell between two waits before the OS had reported it, and the next wait rightly
+raised that the directory was missing, as a wait that starts after the removal does. Its scenario is a wait under way
+while the directory goes. So one wait spans the removal again, and is held to the witness afterwards: it must have
+returned within 30 s of the witness's report, and if it times out it skips only when the witness heard nothing too.
+The removal waits until the wait is under way (its lock held, and still held after a pause), and a spurious wake
+before the removal is waited past. Planted, a watch that sleeps through the removal while the witness hears it fails
+("the wait slept through the removal, which the witness heard").
+
 ## Proof after the fix (task 5.1)
 
 Windows, from the probe pull request troupe#782, which ran the fixed tests from their own files beside the old
