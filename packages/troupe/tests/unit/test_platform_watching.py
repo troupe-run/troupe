@@ -17,7 +17,14 @@ from pathlib import Path
 import pytest
 
 from platform_watching_shared import drain, settled
-from storetesting import BOUND, SLOW_STRETCH_SECONDS, heard, os_reports
+from storetesting import (
+    BOUND,
+    OS_REPORT_WITHIN,
+    SLOW_STRETCH_SECONDS,
+    WITHIN,
+    os_reports,
+    os_silent,
+)
 from troupe.platform import watching
 from troupe.platform.errors import WatchDirectoryMissingError, WatchUnavailableError
 from troupe.platform.watching import DirectoryWatch, watch
@@ -66,9 +73,36 @@ def test_removing_the_watched_directory_during_a_wait_wakes_it_and_the_next_wait
     directory = tmp_path / "events"
     directory.mkdir()
     with os_reports(directory) as witness, settled(directory) as watched:
-        since = time.time()
-        threading.Timer(0.3, directory.rmdir).start()
-        heard(watched, witness, since)
+        waiting = getattr(watched, "_waiting")  # noqa: B009 (held while a wait is under way)
+
+        def remove() -> None:
+            # Only once the wait is under way: a wait that starts after the directory has gone
+            # raises at once instead (the next scenario), which isn't this test's claim. The pause
+            # covers the few steps from taking the lock to the platform's wait.
+            while True:
+                while not waiting.locked():
+                    time.sleep(0.01)
+                time.sleep(0.3)
+                if waiting.locked():  # still under way, not ended by a spurious wake meanwhile
+                    break
+            removed.append(time.time())
+            directory.rmdir()
+
+        removed: list[float] = []
+        threading.Thread(target=remove, daemon=True).start()
+        # One wait spans the removal, as the scenario says. It is held to the OS's own report on
+        # the witness afterwards (fix-queue-flakes D8, D9): polling short waits instead lets the
+        # removal fall between two, and the next then rightly raises (#803's CI, macOS).
+        woke = watched.wait(OS_REPORT_WITHIN + WITHIN)
+        while woke and not removed:  # a spurious wake before the removal isn't its report
+            woke = watched.wait(OS_REPORT_WITHIN + WITHIN)
+        returned = time.time()
+        [since] = removed
+        reported = witness.since(since)
+        if not woke and not reported:
+            pytest.skip(os_silent(directory, f"troupe's watch of {directory}"))
+        assert woke, f"the wait slept through the removal, which the witness heard: {reported}"
+        assert not reported or returned < reported[0] + WITHIN, (returned, reported)
         with pytest.raises(WatchDirectoryMissingError) as raised:
             drain(watched)
     assert raised.value.directory == directory
