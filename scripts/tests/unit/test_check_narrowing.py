@@ -223,7 +223,10 @@ def test_main_prints_each_narrowing_and_passes_the_plan_to_the_tests_gate(
     (root / "scripts").mkdir()
     (root / "scripts" / "check-paths.toml").write_text(DECLARATION, encoding="utf-8")
     monkeypatch.setattr(check, "changed_paths", lambda root: (f"{UNIT}/test_policy.py",))
+    # Off GitHub Actions, so the changes are listed; and off the coverage leg's variable, which
+    # main refuses anywhere but GitHub Actions (CI's coverage leg sets it for this process too).
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv(check.LEG, raising=False)
     recorded: list[list[tuple[str, list[str]]]] = []
 
     def run_gates(steps: list[tuple[str, list[str]]], *args: object) -> int:
