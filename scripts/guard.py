@@ -80,6 +80,10 @@ SKILL_LINKS_RULE = "skill-links"
 """Fails the GitHub check when a skill in .agents/skills/ has no symlink to it from .claude/skills/,
 so Claude can't find it. Checked only on GitHub, so it isn't overridable (openspec-2-4-1 design
 D9)."""
+SKILLS_SCOPE_RULE = "skills-scope"
+"""Fails the GitHub check when an OpenSpec repository's openspec/config.yaml doesn't set the
+top-level skillsScope exactly once, to project, so OpenSpec would ask where its skills go. Checked
+only on GitHub, so it isn't overridable (skill-links-strict design D2)."""
 RULES = (
     *OVERRIDABLE_RULES,
     TAMPER_RULE,
@@ -87,6 +91,7 @@ RULES = (
     CAPABILITY_RULE,
     BLOCKED_RULE,
     SKILL_LINKS_RULE,
+    SKILLS_SCOPE_RULE,
 )
 
 HOOKS_PATH = ".githooks"
@@ -4417,10 +4422,11 @@ def changed_paths(root: Path, commits: Iterable[str]) -> list[str]:
 SKILLS_DIR = ".agents/skills"
 SKILL_LINKS_DIR = ".claude/skills"
 SYMLINK_MODE = "120000"
-# Skills whose link may be missing, until each governed repository adds it: the /openspec router,
-# delivered before troupe's, website's and claude-plugins' follow-ups add its link (design D10).
-# A wrong link fails all the same. Emptied by the follow-up that the three block.
-SKILL_LINKS_PENDING = frozenset({"openspec"})
+# Skills whose link may be missing, until each governed repository adds it: a new skill that a
+# move of the OpenSpec pin delivers before each repository's follow-up adds its link
+# (openspec-2-4-1 design D10). A wrong link fails all the same. Empty since every repository
+# links the /openspec router (skill-links-strict design D1).
+SKILL_LINKS_PENDING: frozenset[str] = frozenset()
 
 
 def skill_links(
@@ -4478,6 +4484,58 @@ def skill_links(
         f"Replace each with a symlink, from the repository's root (after `git rm` of anything in "
         f"the way): {fixes}. Then commit the links; git stores them as symlinks on every OS.",
     )
+
+
+# --- OpenSpec keeps its skills in the repository (skill-links-strict D2-D4) --------------------
+
+OPENSPEC_CONFIG = "openspec/config.yaml"
+SKILLS_SCOPE = "project"
+# A top-level `skillsScope:` line: the key at column 0, then a colon that ends the line or is
+# followed by a space, as YAML reads a mapping key (design D3).
+SKILLS_SCOPE_LINE = re.compile(r"skillsScope[ \t]*:(?:[ \t]+(.*))?")
+YAML_COMMENT = re.compile(r"[ \t]+#.*")
+
+
+def _skills_scope_value(raw: str | None) -> str:
+    """The value as YAML reads a plain or quoted scalar: no trailing comment, no outer quotes."""
+    value = YAML_COMMENT.sub("", raw or "").strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        return value[1:-1]
+    return value
+
+
+def skills_scope(root: Path, head: str) -> Decision:
+    """Refuse a head with an openspec/ folder whose openspec/config.yaml doesn't set the top-level
+    skillsScope exactly once, to project. Read from git's tree, like skill-links (design D2-D4)."""
+    if not git(root, "ls-tree", "--full-tree", head, "--", "openspec"):
+        return ALLOW
+    fix = (
+        f"Put `skillsScope: {SKILLS_SCOPE}` on a line of its own, unindented, in "
+        f"{OPENSPEC_CONFIG}, once, and commit it. It keeps OpenSpec's skills in the repository."
+    )
+    text = _show(root, head, OPENSPEC_CONFIG)
+    if text is None:
+        problem = f"{OPENSPEC_CONFIG} is missing, so nothing says where OpenSpec keeps its skills."
+        return Decision(SKILLS_SCOPE_RULE, problem, fix)
+    values = [
+        _skills_scope_value(match.group(1))
+        for line in text.splitlines()
+        if (match := SKILLS_SCOPE_LINE.fullmatch(line.rstrip()))
+    ]
+    if not values:
+        problem = (
+            f"{OPENSPEC_CONFIG} has no top-level skillsScope, so OpenSpec asks where its skills go."
+        )
+    elif len(values) > 1:
+        problem = (
+            f"{OPENSPEC_CONFIG} sets skillsScope {len(values)} times; YAML keeps only the last, "
+            "so set it once."
+        )
+    elif values[0] != SKILLS_SCOPE:
+        problem = f"{OPENSPEC_CONFIG} sets skillsScope to {values[0]!r}, not {SKILLS_SCOPE!r}."
+    else:
+        return ALLOW
+    return Decision(SKILLS_SCOPE_RULE, problem, fix)
 
 
 # --- strict OpenSpec validation on GitHub (guard-strict-openspec) -----------------------------
@@ -5358,6 +5416,10 @@ def run_ci_entry(
         print(note)
     if links.refused:
         refusals.append(links)
+    # OpenSpec keeps its skills in the repository (skill-links-strict design D2).
+    scope_setting = skills_scope(root, head)
+    if scope_setting.refused:
+        refusals.append(scope_setting)
     # The repository the run is in resolves a bare #n, as GitHub's own closing keywords do. A
     # release pull request is exempt, as from pr-closes-issue: its body is release-please's
     # changelog, whose words aren't closing lines (#359's review).
