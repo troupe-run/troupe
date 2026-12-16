@@ -150,6 +150,21 @@ wide. The merge queue still runs the full check. The owner accepted this, the sa
 
 ## Measurements
 
-Before (from #823): any change under `packages/troupe/` ran the full check, about 13,000 tests (median 510 s). After:
-timed on this branch with the slot, for a staged commit of each kind, and recorded here and in the pull request at
-task 4.
+Timed on this branch at 894b1306 on 2026-12-16, on the owner's Mac (6 xdist workers). Other sessions kept the
+1-minute load between 30 and 38 throughout, so every figure is slower than on a quiet machine. Each scoped run
+includes about 25–45 s of collecting all ~13,300 tests and the gates (ruff, mypy, import contracts, complexity,
+size, bundle pins, openspec strict) before any test runs.
+
+| Kind of commit | What runs | Tests | Wall time |
+|---|---|---|---|
+| Before: any change under `packages/troupe/` | full check | ~13,300 | median 510 s (#823) |
+| Unit test (`test_policy.py`), through the commit guard | `--scope troupe_unit`, narrowed | 38 | 29 s |
+| Integration test (`test_run_host.py`) | `--scope troupe_integration`, narrowed | 122 | 35 s |
+| Unit test, on a PR's CI legs (whole scope) | `--scope troupe_unit` | 6,290 | 74 s |
+| Integration test, on a PR's CI legs (whole scope) | `--scope troupe_integration` | 1,735 | 395 s |
+| Docs (unchanged by this change) | `--scope docs` | 391 | 56 s |
+| Comment-only core source, or source | full check | 13,325 | 772 s (tests 756 s) |
+
+The narrowed unit run counts `test_policy.py`'s tests, the flake campaign's selection tests and the tagged
+`test_hypothesis_profiles.py` test. The guard's own run of the narrowed commit (task 3.2) announced
+`--scope troupe_unit`, and check.py printed `narrowing troupe_unit to packages/troupe/tests/unit/test_policy.py`.

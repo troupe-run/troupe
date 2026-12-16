@@ -46,14 +46,14 @@
 
 ## 3. Checks
 
-- [ ] 3.1 Run the full check with the slot (`uv run scripts/check.py`), which runs guard_pytest's read check over both
+- [x] 3.1 Run the full check with the slot (`uv run scripts/check.py`), which runs guard_pytest's read check over both
   new scopes. Fix any untagged reads it finds. Verify: all gates pass.
-- [ ] 3.2 Run the commit guard's path for real: stage a one-line change to a core unit test, and confirm the guard
+- [x] 3.2 Run the commit guard's path for real: stage a one-line change to a core unit test, and confirm the guard
   announces `--scope troupe_unit` and that check.py names the narrowed file. Verify from the hook output.
 
 ## 4. Measurements
 
-- [ ] 4.1 With the slot, time each kind of commit through check.py, as the guard would run it:
+- [x] 4.1 With the slot, time each kind of commit through check.py, as the guard would run it:
   - a unit test (`--scope troupe_unit`, narrowed);
   - an integration test (`--scope troupe_integration`, narrowed);
   - each whole scope (what PR CI runs);
