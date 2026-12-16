@@ -2,7 +2,7 @@
 """Say which paths a pull request's CI scopes its check by (spec: ci-paths, "A ready pull request's
 OpenSpec-only push runs only what that push changed"; archive-in-last-commit design D4).
 
-    uv run --no-config --no-project --python 3.14 scripts/ci_paths.py \\
+    uv run --no-config --no-project --python 3.15 scripts/ci_paths.py \\
         --repository R --workflow ci.yml --job check \\
         --action A --base BASE --head HEAD --before BEFORE > "$RUNNER_TEMP/paths"
 
