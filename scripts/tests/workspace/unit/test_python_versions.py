@@ -40,8 +40,18 @@ NEXT = minor_after(HIGHEST)
 """The first version the bound doesn't allow."""
 OLDER = minor_after(LOWEST, -1)
 """The version the bound last dropped."""
-NEEDS = f"Python {LOWEST} to {HIGHEST}"
-"""What the README and the install page say troupe needs."""
+
+
+def needs(versions: list[str]) -> str:
+    """What the README and the install page say troupe needs: one version, or a range during a
+    transition (python-3-15-only design D2)."""
+    return (
+        f"Python {versions[0]}" if len(versions) == 1 else f"Python {versions[0]} to {versions[-1]}"
+    )
+
+
+NEEDS = needs(SUPPORTED)
+"""What the README and the install page say troupe needs today."""
 INSTALL_PAGE = DOCS[1]
 COVERAGE_LEG = f'python: "{HIGHEST}"\n            gates: true'
 REPORT = f"{WORKFLOWS}/dependency-report.yml"
@@ -235,82 +245,227 @@ DELIVERED_PIN = re.compile(r"--python 3\.\d+ ")
 
 
 def pin_delivered(root: Path, version: str) -> None:
-    """Infrastructure's half of the move: it pins every delivered file to a version both windows
-    support, before troupe moves its own."""
+    """Infrastructure's half of the move: it pins every delivered file to a version both bounds
+    allow, before troupe moves its own."""
     for name in delivered(root):
         path = root / name
         text = path.read_text(encoding="utf-8")
         path.write_text(DELIVERED_PIN.sub(f"--python {version} ", text), encoding="utf-8")
 
 
-def move_window(root: Path) -> list[str]:
-    """What next October's change does: add the next version and drop the lowest, in every place
-    troupe owns that names them. Delivered files are infrastructure's, so they're left alone.
-    Single-version pins on the highest stay supported."""
-    moved = [*SUPPORTED[1:], NEXT]
-    bound = f">={moved[0]},<{minor_after(NEXT)}"
+SINGLE_PIN = re.compile(r'(python(?:-version)?: )"3\.\d+"')
+"""A one-version pin in a workflow: a step's python-version, or a matrix include's python."""
+
+
+def set_versions(root: Path, versions: list[str]) -> str:
+    """Move every place troupe owns that names the supported versions to versions, as one change
+    does: the bounds, the matrices, the default, the targets, troupe's own --python pins and the
+    docs. Delivered files are infrastructure's, so their --python pins are left alone. One-version
+    pins move only if they'd name a dropped version. Returns the new bound."""
+    old = python_versions.supported(root)
+    old_bound = python_versions.bound(root)
+    lowest = versions[0]
+    bound = f">={lowest},<{minor_after(versions[-1])}"
     for path in ["", *(f"{member}/" for member in release_config.members(root))]:
-        set_bound(root, f"{path}{PYPROJECT}", bound)
-    for workflow in (CI, RELEASE_CHECK):
-        set_matrix(root, ", ".join(f'"{version}"' for version in moved), workflow)
-    (root / PIN).write_text(f"{moved[0]}\n", encoding="utf-8")
-    py = "py" + moved[0].replace(".", "")
-    replace(root, PYPROJECT, f'target-version = "{PY_LOWEST}"', f'target-version = "{py}"')
-    replace(root, PYPROJECT, f'python_version = "{LOWEST}"', f'python_version = "{moved[0]}"')
-    replace(root, DOCKERFILE, f"ARG PY={LOWEST}", f"ARG PY={moved[0]}")
-    replace(root, GENERATOR, f'"{LOWEST}",', f'"{moved[0]}",')
-    for yml in sorted((root / WORKFLOWS).glob("*.yml")):
-        if yml.relative_to(root).as_posix() in delivered(root):
-            continue
-        text = yml.read_text(encoding="utf-8")
-        yml.write_text(
-            text.replace(f"--python {LOWEST} ", f"--python {moved[0]} "), encoding="utf-8"
+        replace(
+            root,
+            f"{path}{PYPROJECT}",
+            f'requires-python = "{old_bound}"',
+            f'requires-python = "{bound}"',
         )
+    for workflow in (CI, RELEASE_CHECK):
+        replace(root, workflow, matrix(old), matrix(versions))
+    (root / PIN).write_text(f"{lowest}\n", encoding="utf-8")
+    old_py, py = "py" + old[0].replace(".", ""), "py" + lowest.replace(".", "")
+    replace(root, PYPROJECT, f'target-version = "{old_py}"', f'target-version = "{py}"')
+    replace(root, PYPROJECT, f'python_version = "{old[0]}"', f'python_version = "{lowest}"')
+    replace(root, DOCKERFILE, f"ARG PY={old[0]}", f"ARG PY={lowest}")
+    replace(root, GENERATOR, f'"{old[0]}",', f'"{lowest}",')
+    shipped = delivered(root)
+    for yml in sorted((root / WORKFLOWS).glob("*.yml")):
+        text = yml.read_text(encoding="utf-8")
+        text = SINGLE_PIN.sub(
+            lambda pin: pin[0] if pin[0].split('"')[1] in versions else f'{pin[1]}"{versions[-1]}"',
+            text,
+        )
+        if yml.relative_to(root).as_posix() not in shipped:
+            text = text.replace(f"--python {old[0]} ", f"--python {lowest} ")
+        yml.write_text(text, encoding="utf-8")
     for page in DOCS:
         text = (
-            (root / page).read_text(encoding="utf-8").replace(NEEDS, f"Python {moved[0]} to {NEXT}")
+            (root / page)
+            .read_text(encoding="utf-8")
+            .replace(f"troupe needs {needs(old)}", f"troupe needs {needs(versions)}")
         )
-        (root / page).write_text(text.replace(BOUND, bound), encoding="utf-8")
-    return moved
+        (root / page).write_text(text.replace(old_bound, bound), encoding="utf-8")
+    return bound
 
 
-def test_moving_the_window_in_every_place_together_has_no_problems(copy: Path) -> None:
-    """The way the next version is added: infrastructure moves its delivered pins first, to a
-    version both windows support; then troupe's version comes in, the oldest goes, in one change."""
+def test_a_transition_and_its_end_in_every_place_have_no_problems(copy: Path) -> None:
+    """The way the next version comes in: troupe supports one version; infrastructure moves its
+    delivered pins first, to one both bounds allow; then troupe adds the new version for the
+    transition, and later drops the old one, once infrastructure's pins have moved on."""
+    set_versions(copy, [HIGHEST])
     pin_delivered(copy, HIGHEST)
     assert python_versions.problems(copy) == []
-    moved = move_window(copy)
+    set_versions(copy, [HIGHEST, NEXT])
     assert python_versions.problems(copy) == []
-    assert python_versions.supported(copy) == moved
+    assert python_versions.supported(copy) == [HIGHEST, NEXT]
+    pin_delivered(copy, NEXT)
+    set_versions(copy, [NEXT])
+    assert python_versions.problems(copy) == []
+    assert python_versions.supported(copy) == [NEXT]
+
+
+def test_a_bound_allowing_one_version_passes(copy: Path) -> None:
+    pin_delivered(copy, HIGHEST)
+    set_versions(copy, [HIGHEST])
+    assert python_versions.problems(copy) == []
 
 
 def test_a_bound_allowing_a_third_version_names_the_rule(copy: Path) -> None:
-    widened = [*SUPPORTED, NEXT]
-    bound = f">={LOWEST},<{minor_after(NEXT)}"
-    for path in ["", *(f"{member}/" for member in release_config.members(copy))]:
-        set_bound(copy, f"{path}{PYPROJECT}", bound)
-    for workflow in (CI, RELEASE_CHECK):
-        set_matrix(copy, ", ".join(f'"{version}"' for version in widened), workflow)
-    for page in DOCS:
-        text = (
-            (copy / page).read_text(encoding="utf-8").replace(NEEDS, f"Python {LOWEST} to {NEXT}")
-        )
-        (copy / page).write_text(text.replace(BOUND, bound), encoding="utf-8")
+    pin_delivered(copy, HIGHEST)
+    widened = [HIGHEST, NEXT, minor_after(NEXT)]
+    bound = set_versions(copy, widened)
     assert python_versions.problems(copy) == [
         f'{PYPROJECT} has requires-python = "{bound}", which allows {listed(widened)}: troupe '
-        "supports exactly two Python versions, the current CPython release and the one before it "
-        f'({RULE}, "Supported Python versions"). Add the new version and drop the oldest in the '
-        "same change."
+        "supports one Python version, or two while a new CPython release comes in "
+        f'({RULE}, "Supported Python versions"). Drop the oldest.'
     ]
 
 
-def test_a_bound_allowing_one_version_names_the_rule(copy: Path) -> None:
-    set_bound(copy, PYPROJECT, f">={HIGHEST},<{NEXT}")
-    rule = (
-        f'{PYPROJECT} has requires-python = ">={HIGHEST},<{NEXT}", which allows {HIGHEST}: troupe '
-        "supports exactly two Python versions"
+@pytest.mark.parametrize("page", DOCS)
+def test_a_range_left_on_a_page_when_one_version_is_supported_is_named(
+    copy: Path, page: str
+) -> None:
+    pin_delivered(copy, HIGHEST)
+    set_versions(copy, [HIGHEST])
+    replace(
+        copy, page, f"troupe needs Python {HIGHEST}", f"troupe needs Python {HIGHEST} to {NEXT}"
     )
-    assert any(problem.startswith(rule) for problem in python_versions.problems(copy))
+    assert python_versions.problems(copy) == [page_named(page, [HIGHEST])]
+
+
+@pytest.mark.parametrize("page", DOCS)
+def test_one_version_left_on_a_page_in_a_transition_is_named(copy: Path, page: str) -> None:
+    pin_delivered(copy, HIGHEST)
+    set_versions(copy, [HIGHEST, NEXT])
+    replace(
+        copy, page, f"troupe needs Python {HIGHEST} to {NEXT}", f"troupe needs Python {HIGHEST}"
+    )
+    assert python_versions.problems(copy) == [page_named(page, [HIGHEST, NEXT])]
+
+
+def page_named(page: str, versions: list[str]) -> str:
+    return (
+        f"{page} doesn't say troupe needs {needs(versions)}, the versions the root {PYPROJECT}'s "
+        "requires-python allows: say it in those words, followed by a comma, a full stop or a "
+        "closing bracket, in every sentence that says which Python troupe needs."
+    )
+
+
+@pytest.mark.parametrize("page", DOCS)
+def test_a_page_that_doesnt_say_troupe_needs_python_is_named(copy: Path, page: str) -> None:
+    replace(copy, page, f"troupe needs {NEEDS}", f"troupe requires {NEEDS}")
+    assert python_versions.problems(copy) == [page_named(page, SUPPORTED)]
+
+
+@pytest.mark.parametrize("page", DOCS)
+def test_a_second_stale_sentence_on_a_page_is_named(copy: Path, page: str) -> None:
+    append(copy, page, f"Before, troupe needs Python {OLDER} to {HIGHEST}.")
+    assert python_versions.problems(copy) == [page_named(page, SUPPORTED)]
+
+
+@pytest.mark.parametrize("page", DOCS)
+def test_a_range_wrapped_over_two_lines_is_read_whole(copy: Path, page: str) -> None:
+    """The pages are hard-wrapped, so a range can break anywhere: it's still the range, so a
+    page left at one during a transition passes, and one left at a range after it fails."""
+    pin_delivered(copy, HIGHEST)
+    set_versions(copy, [HIGHEST, NEXT])
+    wrapped = f"troupe needs\nPython {HIGHEST} to\n{NEXT}"
+    replace(copy, page, f"troupe needs Python {HIGHEST} to {NEXT}", wrapped)
+    assert python_versions.problems(copy) == []
+    set_versions(copy, [HIGHEST])  # leaves the wrapped range: it isn't the words it replaces
+    assert python_versions.problems(copy) == [page_named(page, [HIGHEST])]
+
+
+LONGER = [
+    "{v} or {n}",
+    "{v} and {n}",
+    "{v} through {n}",
+    "{v} TO {n}",
+    "{v} - {n}",
+    "{v}-{n}",
+    "{v} \u2013 {n}",
+    "{v}\u2013{n}",
+    "{v}\u2014{n}",
+    "{v}/{n}",
+    "{v}+",
+    "{v}.0 to {n}",
+    "{v} or later",
+    "{v} and up",
+    "{v} (or {n})",
+    "{v} through to {n}",
+    "{v} \u2014 or {n}",
+]
+"""Ways of writing more than one version after `troupe needs Python 3.15`."""
+
+
+def say(root: Path, page: str, words: str) -> None:
+    """Make the page say troupe needs Python and other words, with one version supported."""
+    pin_delivered(root, HIGHEST)
+    set_versions(root, [HIGHEST])
+    replace(root, page, f"troupe needs Python {HIGHEST}", f"troupe needs Python {words}")
+
+
+@pytest.mark.parametrize("page", DOCS)
+@pytest.mark.parametrize("longer", LONGER)
+def test_a_longer_range_starting_with_the_supported_version_is_named(
+    copy: Path, page: str, longer: str
+) -> None:
+    say(copy, page, longer.format(v=HIGHEST, n=NEXT))
+    assert python_versions.problems(copy) == [page_named(page, [HIGHEST])]
+
+
+@pytest.mark.parametrize("page", DOCS)
+@pytest.mark.parametrize("after", [".", ",", ")", ".\n"])
+def test_the_version_followed_by_a_comma_a_full_stop_or_a_bracket_passes(
+    copy: Path, page: str, after: str
+) -> None:
+    say(copy, page, f"{HIGHEST}{after}")
+    assert python_versions.problems(copy) == []
+
+
+@pytest.mark.parametrize("page", DOCS)
+@pytest.mark.parametrize(
+    "stale",
+    [
+        "Troupe needs Python {o} to {v}.",
+        "troupe needs Python {o}/{v}.",
+        "troupe needs at least Python {o}.",
+        "Troupe needs uv 0.13 and Python {o}.",
+    ],
+)
+def test_a_stale_sentence_beside_a_correct_one_is_named(copy: Path, page: str, stale: str) -> None:
+    """A capitalised one, and ones in words the check can't read, aren't skipped."""
+    pin_delivered(copy, HIGHEST)
+    set_versions(copy, [HIGHEST])
+    append(copy, page, stale.format(o=OLDER, v=HIGHEST))
+    assert python_versions.problems(copy) == [page_named(page, [HIGHEST])]
+
+
+def test_a_delivered_file_left_on_the_version_just_dropped_is_named(copy: Path) -> None:
+    pin_delivered(copy, HIGHEST)
+    set_versions(copy, [HIGHEST, NEXT])
+    pin_delivered(copy, HIGHEST)
+    set_versions(copy, [NEXT])
+    assert sorted(python_versions.problems(copy)) == sorted(
+        [
+            f"{name} pins Python {HIGHEST}, which isn't supported: name one of {NEXT}."
+            for name in delivered(copy)
+            if has_delivered_pin(name)
+        ]
+    )
 
 
 def test_a_workflow_pinned_to_a_dropped_version_is_named(copy: Path) -> None:
@@ -345,11 +500,8 @@ def test_a_pin_that_isnt_a_quoted_minor_version_is_named(copy: Path, value: str)
 
 @pytest.mark.parametrize("page", DOCS)
 def test_a_page_that_names_other_versions_is_named(copy: Path, page: str) -> None:
-    replace(copy, page, NEEDS, f"Python {OLDER} to {HIGHEST}")
-    assert python_versions.problems(copy) == [
-        f"{page} doesn't say troupe needs {NEEDS}, the versions the root {PYPROJECT}'s "
-        "requires-python allows: say it in those words."
-    ]
+    replace(copy, page, f"troupe needs {NEEDS}", f"troupe needs Python {OLDER} to {HIGHEST}")
+    assert python_versions.problems(copy) == [page_named(page, SUPPORTED)]
 
 
 def test_a_readme_giving_another_bound_is_named(copy: Path) -> None:
@@ -576,8 +728,12 @@ PLACES = {
         f'"--target-python-version",\n    "{OLDER}"',
     ),
     "mypy's version": (PYPROJECT, f'python_version = "{LOWEST}"', f'python_version = "{OLDER}"'),
-    "the README": (README, NEEDS, f"Python {OLDER} to {HIGHEST}"),
-    "the install page": (INSTALL_PAGE, NEEDS, f"Python {OLDER} to {HIGHEST}"),
+    "the README": (README, f"troupe needs {NEEDS}", f"troupe needs Python {OLDER} to {HIGHEST}"),
+    "the install page": (
+        INSTALL_PAGE,
+        f"troupe needs {NEEDS}",
+        f"troupe needs Python {OLDER} to {HIGHEST}",
+    ),
 }
 """Every place that names the supported versions, and an edit moving it alone (design D2)."""
 

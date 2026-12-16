@@ -32,7 +32,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.14", "3.15"]
+        python: ["3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,7 +72,7 @@ jobs:
           RELEASE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.event.release.tag_name || inputs.ref }}
         run: |
           gh run view "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" --json jobs > "$RUNNER_TEMP/jobs.json"
-          uv run --no-config --no-project --python 3.14 scripts/release_check_report.py "$RUNNER_TEMP/jobs.json" "$TAG" "$RUN_URL" "$RELEASE_URL" > "$RUNNER_TEMP/issue.json"
+          uv run --no-config --no-project --python 3.15 scripts/release_check_report.py "$RUNNER_TEMP/jobs.json" "$TAG" "$RUN_URL" "$RELEASE_URL" > "$RUNNER_TEMP/issue.json"
           if [ ! -s "$RUNNER_TEMP/issue.json" ]; then
             echo "No install leg failed, so no issue is opened."
             exit 0

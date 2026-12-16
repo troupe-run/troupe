@@ -11,8 +11,8 @@ one command.
 ## Install the latest release
 
 You need uv: [install it](https://docs.astral.sh/uv/getting-started/installation/) first if you don't have it. You
-don't need Python: troupe needs Python 3.14 to 3.15, and uv downloads a version troupe supports if you don't have
-one. troupe runs on Linux, macOS and Windows, all supported from the start and tested on every change.
+don't need Python: troupe needs Python 3.15, and uv downloads it if you don't have it. troupe runs on Linux, macOS
+and Windows, all supported from the start and tested on every change.
 
 Then install troupe:
 

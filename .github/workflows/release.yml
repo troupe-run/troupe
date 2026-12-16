@@ -100,7 +100,7 @@ jobs:
         # fails this job rather than letting the pull request through unjudged.
         run: |
           set +e
-          uv run --no-config --no-project --python 3.14 scripts/bundle_gate.py --base HEAD^1
+          uv run --no-config --no-project --python 3.15 scripts/bundle_gate.py --base HEAD^1
           code=$?
           set -e
           case "$code" in
@@ -209,7 +209,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
-          gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags" --jq '.[].ref' | uv run --no-config --no-project --python 3.14 scripts/release_tags.py
+          gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags" --jq '.[].ref' | uv run --no-config --no-project --python 3.15 scripts/release_tags.py
 
   release-notes:
     name: check the release notes
@@ -237,7 +237,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | [.tag_name, .body, .draft] | @json' | uv run --no-config --no-project --python 3.14 scripts/release_notes.py
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | [.tag_name, .body, .draft] | @json' | uv run --no-config --no-project --python 3.15 scripts/release_notes.py
 
   notify-website:
     name: notify troupe.run

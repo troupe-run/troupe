@@ -2,12 +2,12 @@
 
 ## Why
 
-troupe supports and tests Python 3.14 and 3.15 ("current − 1", [#593](https://github.com/troupe-run/troupe/issues/593)).
-Each CI run is 9 jobs, about 125 runner-minutes, with every OS on both versions. The org's Free plan allows 5 macOS
-jobs at once, so three overlapping runs fill it: 0.6.0 saw 14 merge-queue drops and 45 macOS cancellations from that.
-On 2026-12-16 the owner decided ([#822](https://github.com/troupe-run/troupe/issues/822)): "make 3.15 the support
-version, and drop everything else. when 3.16 comes out we can have a transition period". Pre-1.0, dropping 3.14 needs
-no migration.
+troupe supports and tests Python 3.14 and 3.15 ("current − 1",
+[#593](https://github.com/troupe-run/troupe/issues/593)). Each CI run is 9 jobs, about 125 runner-minutes, with every
+OS on both versions. The org's Free plan allows 5 macOS jobs at once, so three overlapping runs fill it: 0.6.0 saw 14
+merge-queue drops and 45 macOS cancellations from that. On 2026-12-16 the owner decided
+([#822](https://github.com/troupe-run/troupe/issues/822)): "make 3.15 the support version, and drop everything else.
+when 3.16 comes out we can have a transition period". Pre-1.0, dropping 3.14 needs no migration.
 
 ## What Changes
 

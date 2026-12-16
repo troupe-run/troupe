@@ -5,7 +5,7 @@ description = "A signal source for troupe that reports GitHub pull request trans
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-requires-python = ">=3.14,<3.16"
+requires-python = ">=3.15,<3.16"
 # The plugin SDK only, for the source contract's types and its serving loop (spec: plugin-sdk, github-source). It
 # talks to GitHub with the standard library's urllib, and imports nothing else of troupe's (signal-sources D10,
 # D13). Bare, like an adapter's dependency on troupe: the bundle pins it.

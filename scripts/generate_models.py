@@ -104,7 +104,7 @@ GENERATOR_ARGS = [
     "--base-class",
     "troupe.core.config.base.StrictModel",
     "--target-python-version",
-    "3.14",
+    "3.15",
     "--use-annotated",
     "--field-constraints",
     "--enum-field-as-literal",
