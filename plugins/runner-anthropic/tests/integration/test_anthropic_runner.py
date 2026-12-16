@@ -410,7 +410,7 @@ def test_an_error_body_that_isnt_utf_8_is_recorded_as_the_library_decoded_it_and
 
 
 # Requirement: The library finds nothing of its own (spec: anthropic-runner-service); The
-# library's own logging stays out of the run's output
+# library's own logging stays out of the run's output (spec: anthropic-runner)
 
 ENV_KEY = "sk-ant-env-key-canary-987"
 ENV_TOKEN = "env-auth-token-canary-987"  # noqa: S105 - a canary, not a secret

@@ -174,7 +174,7 @@ def test_inside_a_repositorys_git_directory_init_is_refused(repo: Repo) -> None:
     assert not (repo.path / ".git" / ".troupe").exists()
 
 
-# Requirement: An audition defines working example actors and a flow
+# Requirement: An audition defines working example actors and a flow (spec: init)
 # Requirement: An audition records one change, like any other (spec: auditions)
 
 

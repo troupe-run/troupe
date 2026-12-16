@@ -62,8 +62,9 @@ def test_every_option_set_at_once_is_read_into_its_own_field() -> None:
     ) == Options(3, 1000, 2048, 8192)
 
 
-# Requirement: The runner's options are closed, "An unknown option"; The service comes from the
-# run's runtime, "An endpoint in the options" (spec: anthropic-runner-service)
+# Requirement: The runner's options are closed (spec: anthropic-runner), "An unknown option";
+# The service comes from the run's runtime (spec: anthropic-runner-service), "An endpoint in the
+# options"
 
 
 @pytest.mark.parametrize(

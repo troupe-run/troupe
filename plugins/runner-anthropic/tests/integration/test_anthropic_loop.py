@@ -146,7 +146,8 @@ GLOB = ("t1", "Glob", {"pattern": "*"})
 
 
 # Requirement: The runner talks to its service only through the anthropic package; The service
-# comes from the run's runtime; Each request asks for the run's output limit
+# comes from the run's runtime (spec: anthropic-runner-service); Each request asks for the run's
+# output limit
 
 
 def test_every_request_is_a_streamed_post_to_v1_messages_asking_for_the_runtimes_model(
