@@ -1,6 +1,6 @@
 """Each suite's reach is worked out from the source, and a scope's `tests` must equal it.
 
-Spec: quality-check. Design: package-check-scopes D3 and D4. Each rule is shown on a small
+Spec: check-scopes. Design: package-check-scopes D3 and D4. Each rule is shown on a small
 temporary workspace with a core, `troupe`, and packages such as `alpha` and `beta`. The tests
 marked @reads_every_package run the analysis on the real tree instead, and carry every package
 scope's tag."""

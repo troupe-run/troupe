@@ -133,7 +133,7 @@ def _performance_end(made: Harness, performance: str) -> str:
     return str(ended["outcome"])
 
 
-# Requirement: An agent can ask a question mid-step (questions)
+# Requirement: An agent can ask a question mid-step (agent-questions)
 
 
 def test_an_agents_question_pauses_its_run_on_an_answer_cue_recorded_by_the_agent(
@@ -215,7 +215,7 @@ def test_the_theatre_set_while_the_question_waits_doesnt_change_it(repo: Repo) -
     assert refused.value.code == "performance.asking"
 
 
-# Requirement: Answering an agent's question carries the agent on (questions)
+# Requirement: Answering an agent's question carries the agent on (agent-questions)
 
 
 def test_answering_carries_the_same_run_on_with_the_answer_as_the_calls_result(
@@ -402,7 +402,7 @@ def test_discarding_while_an_agents_question_waits_ends_it_cancelled_and_removes
     assert ended["outcome"] == {"outcome": "cancelled"}
 
 
-# Requirement: A malformed question is an error result the agent can fix (questions)
+# Requirement: A malformed question from an agent is an error result (agent-questions)
 
 
 def test_a_malformed_call_is_an_error_result_and_the_fixed_one_pauses_once(repo: Repo) -> None:

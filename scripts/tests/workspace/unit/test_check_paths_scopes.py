@@ -24,7 +24,7 @@ def test_troupes_declaration_scopes_the_ollama_runners_source_to_runner_ollama()
 
 
 def test_troupes_declaration_scopes_the_anthropic_runners_source_to_runner_anthropic() -> None:
-    # Spec: quality-check, "A commit that changes the Anthropic runner".
+    # Spec: check-scopes, "A commit that changes the Anthropic runner".
     declaration = _troupes_declaration()
     paths = ["plugins/runner-anthropic/src/troupe_runner_anthropic/runner.py"]
     assert guard.check_scope(paths, declaration).names == ("runner_anthropic",)

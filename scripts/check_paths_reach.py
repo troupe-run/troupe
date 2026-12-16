@@ -1,6 +1,6 @@
 """Which test suites reach which scope in scripts/check-paths.toml, worked out from the source.
 
-Spec: quality-check. A package scope runs the test suites its `tests` key names, and they must be
+Spec: check-scopes. A package scope runs the test suites its `tests` key names, and they must be
 exactly the suites that reach the package (package-check-scopes design D3). guard_pytest can't
 prove that: it sees a module's first import, not later ones, nor entry-point loads of modules
 already imported, nor subprocesses. So the reach is computed here, statically, with `ast`:

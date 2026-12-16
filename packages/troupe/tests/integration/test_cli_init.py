@@ -252,7 +252,7 @@ def test_the_ollama_actor_names_the_ollama_runtime_and_its_model_with_no_options
 
 
 def test_the_removed_lm_studio_runner_is_refused_as_unknown_and_makes_nothing(repo: Repo) -> None:
-    # Spec: cli, "The LM Studio runner" (remove-lm-studio).
+    # Spec: init, "The LM Studio runner" (remove-lm-studio).
     for rehearse in ((), ("--rehearse",)):
         code, _, err = cli("init", "--audition", "--runner", "lm-studio", *rehearse)
         assert code == ExitCode.FAILURE
@@ -467,7 +467,7 @@ def test_the_printed_steps_of_a_scripted_audition_perform_the_flow_to_reviewers_
 def test_the_flow_can_be_rehearsed_once_a_scripted_auditions_theatre_is_committed(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Spec: cli, "An audition defines working example actors and a flow".
+    # Spec: init, "An audition defines working example actors and a flow".
     code, _, err = cli("init", "--audition", "--runner", "scripted")
     assert code == ExitCode.OK, err
     _git(repo, "add", ".troupe")

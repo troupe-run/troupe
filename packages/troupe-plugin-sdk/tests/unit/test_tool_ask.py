@@ -133,7 +133,7 @@ def test_a_today_bound_is_read_in_the_run_starts_zone(
         assert "- recommendation.answer" in step.output
 
 
-# Requirement: A malformed question is an error result the agent can fix (questions)
+# Requirement: A malformed question from an agent is an error result (agent-questions)
 
 
 def test_a_headline_alone_is_refused_naming_every_problem_at_once(tmp_path: Path) -> None:
@@ -186,7 +186,7 @@ def test_input_that_isnt_json_is_refused_as_any_tools_is(tmp_path: Path) -> None
     assert step.is_error
 
 
-# Requirement: Only director can be asked (questions)
+# Requirement: An agent's question can only be for director (agent-questions)
 
 
 def test_a_question_to_another_role_is_refused_naming_director(tmp_path: Path) -> None:
@@ -195,7 +195,7 @@ def test_a_question_to_another_role_is_refused_naming_director(tmp_path: Path) -
     assert "director" in said
 
 
-# Requirement: A question's time limit is never in the call (agent-questions)
+# Requirement: An agent's call can't set a question's time limit (agent-questions)
 
 
 @pytest.mark.parametrize("limit", ["timeout", "onTimeout"])

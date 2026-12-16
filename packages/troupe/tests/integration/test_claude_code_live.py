@@ -125,7 +125,7 @@ WAITED = '{"for":{"type":"duration","value":"1s"},"early":{"type":"yes-no","valu
 
 
 def test_a_live_run_pauses_on_wait_and_is_carried_on_to_an_ok_end(tmp_path: Path) -> None:
-    """Spec: claude-code-runner, "The live test pauses and carries on" (claude-code-resume)."""
+    """Spec: claude-code-pausing, "The live test pauses and carries on" (claude-code-resume)."""
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     env = runner_environment("claude-code", os.environ)
