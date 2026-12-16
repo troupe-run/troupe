@@ -13,7 +13,7 @@ behind the one full-check slot. Most of those commits change only test files und
 - **Two scopes for core's test files**: `troupe_unit`, covering `packages/troupe/tests/unit/**`, and
   `troupe_integration`, covering `packages/troupe/tests/integration/**`. Those directories hold only `test_*.py`
   modules (and one golden JSON), and nothing outside them imports those modules. Each scope runs its own directory,
-  plus `scripts/tests/workspace/**`, whose flake campaign names core's test files.
+  and the flake campaign's selection test, which globs core's test files by name, carries both tags.
 - **A commit that changes only core test files runs only those files.** For these two scopes, `scripts/check.py`
   narrows the tests further, to the test files the uncommitted change touches. At commit time, the guard has already
   refused unstaged changes, so that list is exactly the commit. A test that carries another requested scope's tag

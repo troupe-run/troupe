@@ -7,6 +7,11 @@ With --scope, every gate still runs, but the tests narrow to those marked with a
 declared in scripts/check-paths.toml. The guard passes scopes when a commit stages only paths
 they cover (spec: check-scopes; troupe-run/infrastructure commit-check-paths design D8).
 
+For troupe_unit and troupe_integration, core's two test directories, the tests narrow further, to
+the test modules in the scope that the working tree changes against HEAD: at commit time, exactly
+the commit. When it can't tell, it runs the whole scope and says why (spec: check-scopes;
+core-test-scopes design D2, D3).
+
 With --shard K/N, every gate still runs, but the tests narrow to shard K of N, chosen by a hash of
 each test's node id (scripts/shard_pytest.py). CI's Windows legs each run one of two shards, and the
 same --shard reruns a shard locally (spec: quality-check; windows-legs design D3).
@@ -46,12 +51,14 @@ import sys
 import tempfile
 import time
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BIN = Path(sys.executable).parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import guard  # noqa: E402  (scripts/guard.py reads the declaration and activates the hooks)
+import narrow_pytest  # noqa: E402  (the one place the narrowing options live)
 import shard_pytest  # noqa: E402  (the one place the --shard form lives)
 
 
@@ -74,6 +81,119 @@ def requested_scopes(names: Sequence[str], declaration: guard.CheckPaths | None)
             "there, or run the check without --scope."
         )
     return tuple(sorted(set(names)))
+
+
+NARROWED_SCOPES = frozenset({"troupe_unit", "troupe_integration"})
+"""The scopes whose tests narrow to the changed test modules: core's two test directories, which
+hold only test modules that nothing imports (core-test-scopes design D1, D2)."""
+
+
+@dataclass(frozen=True)
+class Narrowing:
+    """What a narrowed scope runs: the changed test modules, or, with none, the whole scope."""
+
+    scope: str
+    entries: tuple[str, ...]
+    """The scope's declared paths, which the narrowing applies within."""
+    modules: tuple[str, ...]
+    """The test modules to run, repository-relative and sorted; empty runs the whole scope."""
+    reason: str
+    """Why it runs what it does, for the log."""
+
+    def describe(self) -> str:
+        if self.modules:
+            return f"narrowing `{self.scope}` to {', '.join(self.modules)} ({self.reason})"
+        return f"running all of `{self.scope}`: {self.reason}"
+
+
+def changed_paths(root: Path) -> tuple[str, ...] | str:
+    """Every path the working tree changes against HEAD, staged or not, and every untracked file,
+    repository-relative; or why they can't be listed. At commit time the guard has refused unstaged
+    changes, so this is the commit, and untracked files only widen it (design D2)."""
+    listings = (
+        ["git", "diff", "--name-only", "--no-renames", "-z", "HEAD"],
+        ["git", "ls-files", "--others", "--exclude-standard", "-z"],
+    )
+    paths: set[str] = set()
+    for command in listings:
+        try:
+            result = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)
+        except OSError as error:
+            return f"`{' '.join(command[:2])}` couldn't run ({error})"
+        if result.returncode != 0:
+            why = result.stderr.strip().splitlines()[-1:] or [f"exit {result.returncode}"]
+            return f"`{' '.join(command[:2])}` failed ({why[0]})"
+        paths.update(name for name in result.stdout.split("\0") if name)
+    return tuple(sorted(paths))
+
+
+def _test_module(root: Path, path: str) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    return name.startswith("test_") and name.endswith(".py") and (root / path).is_file()
+
+
+def narrowing(
+    scope: str,
+    declaration: guard.CheckPaths,
+    changed: tuple[str, ...] | str,
+    root: Path,
+) -> Narrowing:
+    """The changed test modules in the scope, or the whole scope when they can't stand for the
+    change: it couldn't be listed, nothing in the scope changed, or a changed path in the scope
+    isn't an existing test module (a deleted or moved one, a data file) (design D2)."""
+    entries = dict(declaration.scopes)[scope]
+    if changed == ON_CI:
+        return Narrowing(scope, entries, (), ON_CI)
+    if isinstance(changed, str):
+        return Narrowing(
+            scope, entries, (), f"the working tree's changes can't be listed: {changed}"
+        )
+    within = [path for path in changed if scope in guard.check_scope([path], declaration).names]
+    if not within:
+        return Narrowing(scope, entries, (), "nothing in it is changed against HEAD")
+    others = [path for path in within if not _test_module(root, path)]
+    if others:
+        listed = ", ".join(others)
+        return Narrowing(scope, entries, (), f"{listed} changed, and isn't an existing test module")
+    return Narrowing(scope, entries, tuple(within), "the test modules changed against HEAD")
+
+
+ON_CI = "on GitHub Actions, which runs every scope whole"
+"""Why CI never narrows: its checkout has no change of its own, so anything listed there (a file a
+step wrote, a line-ending difference) would narrow the scope by mistake (design D2, D6)."""
+
+
+def narrowings(
+    scopes: tuple[str, ...],
+    declaration: guard.CheckPaths | None,
+    root: Path,
+    env: Mapping[str, str] = os.environ,
+) -> tuple[Narrowing, ...]:
+    """A Narrowing for each requested scope that narrows, in the scopes' order."""
+    wanted = [scope for scope in scopes if scope in NARROWED_SCOPES]
+    if not wanted or declaration is None:
+        return ()
+    changed = ON_CI if env.get("GITHUB_ACTIONS") == "true" else changed_paths(root)
+    return tuple(narrowing(scope, declaration, changed, root) for scope in wanted)
+
+
+def narrow_options(scopes: tuple[str, ...], plan: tuple[Narrowing, ...]) -> list[str]:
+    """narrow_pytest's options for the plan: the modules each narrowed scope runs, the paths it
+    narrows within, and every other requested scope, whose tests all still run (design D3)."""
+    narrowed = [item for item in plan if item.modules]
+    if not narrowed:
+        return []
+    names = {item.scope for item in narrowed}
+    options: list[str] = []
+    for item in narrowed:
+        for entry in item.entries:
+            options += [narrow_pytest.WITHIN, f"{item.scope}={entry}"]
+        for module in item.modules:
+            options += [narrow_pytest.OPTION, f"{item.scope}={module}"]
+    for scope in scopes:
+        if scope not in names:
+            options += [narrow_pytest.BESIDE, scope]
+    return options
 
 
 PARALLEL = ["-n", "auto", "--dist", "worksteal"]
@@ -164,10 +284,11 @@ def gates(
     leg: bool = False,
     root: Path = ROOT,
     shard: shard_pytest.Shard | None = None,
+    plan: tuple[Narrowing, ...] = (),
 ) -> list[tuple[str, list[str]]]:
     pytest = [tool("pytest"), *PARALLEL, *DURATIONS]
     if scopes:
-        pytest += ["-m", guard.marker_expression(scopes)]
+        pytest += ["-m", guard.marker_expression(scopes), *narrow_options(scopes, plan)]
     if shard is not None:
         pytest += [shard_pytest.OPTION, str(shard)]
     measure = leg and not scopes and shard is None
@@ -301,12 +422,17 @@ def main(argv: Sequence[str] | None = None, root: Path = ROOT) -> int:
         except shard_pytest.ShardError as error:
             sys.exit(f"check: {error}")
     scopes: tuple[str, ...] = ()
+    plan: tuple[Narrowing, ...] = ()
     if names:
-        scopes = requested_scopes(names, declaration(root))
+        declared = declaration(root)
+        scopes = requested_scopes(names, declared)
+        plan = narrowings(scopes, declared, root)
     activated = activate_git_hooks(root)
     if activated is not None:
         print(f"check: {activated}", flush=True)
-    steps = gates(scopes, args.base, on_leg(os.environ), root, shard)
+    for item in plan:
+        print(f"check: {item.describe()}", flush=True)
+    steps = gates(scopes, args.base, on_leg(os.environ), root, shard, plan)
     return run_gates(steps, root, scopes, shard)
 
 

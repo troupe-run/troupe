@@ -56,12 +56,33 @@ directories, and every `pyproject.toml`, SHALL be in no scope.
 - **THEN** the commit guard runs `scripts/check.py --scope runner_anthropic`, and the tests that run are the Anthropic
   runner's suite and the suites that reach it
 
+### Requirement: The scripts have a scope that leaves out the check and the guard
+troupe SHALL declare a scope `scripts` covering `scripts/tests/**` and each other file under `scripts/` by its exact
+path, except `scripts/check.py`, `scripts/guard.py`, `scripts/guard_pytest.py`, `scripts/kinds_pytest.py`,
+`scripts/narrow_pytest.py`, `scripts/quiet_servers_pytest.py`, `scripts/shard_pytest.py` and
+`scripts/check-paths.toml`, which SHALL be in no scope. A file added under `scripts/` SHALL be in no scope until it is
+declared.
+
+#### Scenario: A commit that changes a script and its tests
+- **WHEN** a commit stages only `scripts/flake_hunt.py` and `scripts/tests/integration/test_flake_hunt.py`
+- **THEN** the commit guard runs `scripts/check.py --scope scripts`
+- **AND** every gate runs, and the only tests that run are those in the scripts suite
+
+#### Scenario: A commit that changes the check or the guard
+- **WHEN** a commit stages `scripts/check.py`, `scripts/guard.py`, `scripts/guard_pytest.py`,
+  `scripts/kinds_pytest.py`, `scripts/narrow_pytest.py` or `scripts/quiet_servers_pytest.py`
+- **THEN** the commit guard runs the full check
+
+#### Scenario: A new script
+- **WHEN** a commit adds `scripts/new_tool.py` and the declaration doesn't name it
+- **THEN** the commit guard runs the full check
+
 ## ADDED Requirements
 
 ### Requirement: Core's test directories each have a scope
 troupe SHALL declare a scope `troupe_unit`, covering `packages/troupe/tests/unit/**`, and a scope
-`troupe_integration`, covering `packages/troupe/tests/integration/**`. Each SHALL run the tests in its own directory
-and in `scripts/tests/workspace/`, whose code names core's test files.
+`troupe_integration`, covering `packages/troupe/tests/integration/**`. Each SHALL run the tests in its own directory,
+and the flake campaign's test that its selection, which names core's test files, matches the repository.
 
 #### Scenario: A commit that changes only core unit tests
 - **WHEN** a commit stages only files under `packages/troupe/tests/unit/`, possibly with files under `openspec/`
@@ -89,21 +110,31 @@ another requested scope's tag SHALL still run. Every gate SHALL still run.
 #### Scenario: A commit that changes one unit test module
 - **WHEN** the commit guard runs `scripts/check.py --scope troupe_unit` for a commit that changes only
   `packages/troupe/tests/unit/test_policy.py`
-- **THEN** every gate runs, and the tests that run are those in `test_policy.py` and the scripts workspace suite
+- **THEN** every gate runs, and the tests that run are those in `test_policy.py` and the flake campaign's selection
+  test
 - **AND** the check names `test_policy.py` as the file it narrowed to
+
+#### Scenario: A test elsewhere that reads a changed module
+- **WHEN** a commit changes a unit test module and an integration test module, and a test in the integration
+  directory carries `troupe_unit` because it reads that unit module
+- **THEN** that test runs, with the two changed modules' tests
 
 #### Scenario: Another requested scope's tests still run
 - **WHEN** `scripts/check.py --scope store_text --scope troupe_unit` runs with one core unit test module changed
 - **THEN** every test `store_text` selects runs, every core test among them, and so do that module's tests
 
 ### Requirement: A core test scope runs whole when the change can't be narrowed
-A scoped check for `troupe_unit` or `troupe_integration` SHALL run every test in that scope when it can't list the
-working tree's changes, when no file in the scope is changed, or when a changed path in the scope isn't an existing
-test module.
+A scoped check for `troupe_unit` or `troupe_integration` SHALL run every test in that scope on GitHub Actions, when
+it can't list the working tree's changes, when no file in the scope is changed, or when a changed path in the scope
+isn't an existing test module.
 
 #### Scenario: Nothing in the scope is changed
-- **WHEN** `scripts/check.py --scope troupe_unit` runs on a clean working tree, as in CI
+- **WHEN** `scripts/check.py --scope troupe_unit` runs on a clean working tree
 - **THEN** every test tagged `troupe_unit` runs
+
+#### Scenario: A pull request's CI legs
+- **WHEN** `scripts/check.py --scope troupe_unit` runs on GitHub Actions
+- **THEN** every test tagged `troupe_unit` runs, whatever git would list as changed
 
 #### Scenario: A deleted test module
 - **WHEN** the working tree deletes or moves a test module under `packages/troupe/tests/unit/`

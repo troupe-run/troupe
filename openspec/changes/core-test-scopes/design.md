@@ -22,8 +22,8 @@ Collection counts on `main` at 5561c899: unit 6,284 tests, integration 1,735, ou
 ## Goals / Non-goals
 
 **Goals:**
-- A commit that changes only core test modules runs every gate and only those modules' tests (plus the small scripts
-  workspace suite).
+- A commit that changes only core test modules runs every gate and only those modules' tests (plus the flake
+  campaign's selection test).
 - Anything that can't be classified runs more, never less.
 
 **Non-goals:**
@@ -36,9 +36,11 @@ Collection counts on `main` at 5561c899: unit 6,284 tests, integration 1,735, ou
 ### D1. One scope per core test directory, by path
 
 `troupe_unit` covers `packages/troupe/tests/unit/**`, and `troupe_integration` covers
-`packages/troupe/tests/integration/**`. Each one's `tests` is its own directory plus `scripts/tests/workspace/**`.
-That's where the flake campaign's selection (`scripts/flake_campaign.py`) globs core's test files by name, so a rename
-there is tested. `tests/` itself (the helpers) and `tests/fixtures/` stay in no scope.
+`packages/troupe/tests/integration/**`. Each one's `tests` is its own directory. One test outside them depends on core's test
+files: `test_each_selection_pattern_matches_something_in_the_repository` in the scripts workspace suite, because the
+flake campaign's selection (`scripts/flake_campaign.py`) globs them by name. That one test carries both tags in its
+module, so a rename there is tested. The whole workspace suite would have cost about 110 s of test time (summed) on a
+one-module change, mostly in its install-check and licence tests, which don't read core's tests. `tests/` itself (the helpers) and `tests/fixtures/` stay in no scope.
 
 The guard can only express "this directory". Two scopes, rather than one over both directories, let a unit-only
 commit skip the slow integration directory even where it can't be narrowed further (CI, D6).
@@ -73,6 +75,10 @@ Otherwise it runs the whole scope and says why. That covers a clean tree, as in 
 moved module; the golden JSON; and git failing. Going wide on doubt is the safe side of "when in doubt, run
 everything". It's not a fall-through to a weaker default.
 
+On GitHub Actions (`GITHUB_ACTIONS=true`), check.py doesn't list changes at all, and runs every narrowed scope whole.
+CI's checkout has no change of its own. Anything git listed there, such as a file a step wrote or a line-ending
+difference on Windows, would narrow the scope by mistake.
+
 The narrowing applies only to these two scopes, named in one constant in check.py. It's not a general key in
 `check-paths.toml`, which the guard reads and refuses unknown keys in.
 
@@ -80,14 +86,19 @@ The narrowing applies only to these two scopes, named in one constant in check.p
 
 `scripts/narrow_pytest.py` is loaded with `-p` like the other plugins. check.py passes it:
 
-- `--narrow <scope>=<path>` for each narrowed module;
-- `--narrow-beside <scope>` for each other requested scope.
+- `--narrow-within <scope>=<entry>` for each path a narrowed scope declares;
+- `--narrow <scope>=<path>` for each test module it runs;
+- `--narrow-beside <scope>` for each other requested scope, which runs whole.
 
-In `pytest_collection_modifyitems`, after guard_pytest's `tryfirst` tagging, the plugin deselects a test only when
-both of these hold:
+In `pytest_collection_modifyitems`, after guard_pytest's `tryfirst` tagging, the plugin leaves alone a test that
+carries no narrowed scope's tag. A test that carries one is kept when one of its tags is a beside scope, or when, for
+a narrowed scope it carries, its file is outside that scope's entries or is one of its modules. Otherwise it's
+deselected.
 
-- it carries no tag in the `--narrow-beside` set;
-- its file isn't among the `--narrow` paths of a narrowed scope it carries.
+The rule is per scope, which the full check showed is needed. `test_hypothesis_profiles.py`, in the integration
+directory, reads the unit module `test_hypothesis_profiles_unit.py`, so guard_pytest's read check requires it to carry
+`troupe_unit` by hand. When a commit changes that unit module and some integration module, both scopes narrow. That
+test is outside `troupe_unit`'s directory, so `troupe_unit` keeps it, although `troupe_integration` would drop it.
 
 It reports deselected tests through `pytest_deselected`. Every xdist worker gets the same arguments and collects the
 same files, so every worker deselects the same tests.
@@ -131,8 +142,8 @@ wide. The merge queue still runs the full check. The owner accepted this, the sa
 - **A test module that depends on another test module's side effects** (a shared module-level state, a hypothesis
   database entry) would be missed when only one of the two is run. Today no module imports another, and the merge
   queue runs everything.
-- **A changed test that only some other suite exercises**, such as through the flake campaign, is covered by
-  `scripts/tests/workspace/**`. Anything else that names a core test file by path goes through files in no scope
+- **A changed test that only some other suite exercises**, such as through the flake campaign, is covered by the
+  tagged selection test. Anything else that names a core test file by path goes through files in no scope
   (`quality-gates.toml`, workflows), which run the full check.
 - **Narrowing by hand.** `check.py --scope troupe_unit` with uncommitted test edits narrows to them. That's the
   intended quick loop, and check.py says so.
