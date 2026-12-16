@@ -89,7 +89,7 @@ jobs:
       # A read that fails, or an answer that isn't one, fails the gate, and no review starts.
       - id: gate
         name: Decide whether this event needs a review
-        shell: uv run --no-config --no-project --python 3.14 python {0}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
@@ -258,7 +258,7 @@ jobs:
       # design D6). Checked here, once, and passed to each session as the plan's output.
       - id: model
         name: Check the review's model
-        shell: uv run --no-config --no-project --python 3.14 python {0}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
         env:
           MODEL: ${{ vars.CLAUDE_REVIEW_MODEL }}
         run: |
@@ -291,7 +291,7 @@ jobs:
       # step made (review-covers-the-diff design D2, D5; review-splits-large-prs design D1 to D3).
       - id: plan
         name: Plan what each session reads
-        shell: uv run --no-config --no-project --python 3.14 python {0}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
         run: |
           import fnmatch
           import hashlib
@@ -643,7 +643,7 @@ jobs:
           path: .review-diff
       - id: session
         name: Choose this session's files
-        shell: uv run --no-config --no-project --python 3.14 python {0}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
         env:
           ROUND: ${{ matrix.round }}
           PART: ${{ matrix.part }}
@@ -730,7 +730,7 @@ jobs:
       # findings-by-severity design D3). Read with the review App's token; a read that fails stops
       # the run, since without it the review would repeat every open finding.
       - name: Read the pull request's review conversations
-        shell: uv run --no-config --no-project --python 3.14 python {0}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
@@ -974,7 +974,7 @@ jobs:
       - name: Name the tool calls Claude was refused
         if: ${{ !cancelled() }}
         continue-on-error: true
-        shell: uv run --no-config --no-project --python 3.14 python {0}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
         env:
           EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
         run: |
@@ -1034,7 +1034,7 @@ jobs:
       - name: Measure what the session read
         if: ${{ !cancelled() }}
         continue-on-error: true
-        shell: uv run --no-config --no-project --python 3.14 python {0}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
         env:
           EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
           # Whether the session itself finished: the action step can't fail the job (D10), so its
@@ -1154,7 +1154,7 @@ jobs:
       # from the measurement, which never reads it (review-splits-large-prs design D6).
       - name: Keep what Claude named
         if: ${{ !cancelled() }}
-        shell: uv run --no-config --no-project --python 3.14 python {0}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
         env:
           STRUCTURED_OUTPUT: ${{ steps.review.outputs.structured_output }}
           ROUND: ${{ matrix.round }}
@@ -1231,7 +1231,7 @@ jobs:
           path: ${{ runner.temp }}/review/records
       - id: gather
         name: Gather what the sessions read
-        shell: uv run --no-config --no-project --python 3.14 python {0}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
         run: |
           import hashlib
           import json
@@ -1542,7 +1542,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - name: Read the pull request's review conversations
-        shell: uv run --no-config --no-project --python 3.14 python {0}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
@@ -1631,7 +1631,7 @@ jobs:
       # round to plan.
       - id: gather
         name: Gather what the sessions read
-        shell: uv run --no-config --no-project --python 3.14 python {0}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
         run: |
           import hashlib
           import json
@@ -1849,7 +1849,7 @@ jobs:
       # design D2), and posts a re-tier as a reply from the review App, whose label line it writes
       # itself.
       - name: Resolve and re-tier what Claude named
-        shell: uv run --no-config --no-project --python 3.14 python {0}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
@@ -2010,7 +2010,7 @@ jobs:
       # The review's one top-level comment: each session's summary, and what they read together
       # (review-splits-large-prs design D6).
       - name: Post the review's summary
-        shell: uv run --no-config --no-project --python 3.14 python {0}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
@@ -2134,7 +2134,7 @@ jobs:
       # result for the head is recorded for auto-merge"; auto-merge design D6). Written before the
       # check decides, and uploaded whatever it decides; it changes nothing the check does.
       - name: Record the review's result for the head
-        shell: uv run --no-config --no-project --python 3.14 python {0}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
         env:
           HEAD: ${{ github.event.pull_request.head.sha }}
           COVERAGE: ${{ needs.resolve.outputs.coverage }}
@@ -2184,11 +2184,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_BRANCH: ${{ github.head_ref }}
         run: >-
-          uv run --no-config --no-project --python 3.14 scripts/runner_capacity.py legs
+          uv run --no-config --no-project --python 3.15 scripts/runner_capacity.py legs
           --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID"
           --attempt "$GITHUB_RUN_ATTEMPT" --event pull_request --head-branch "$HEAD_BRANCH"
       - name: Did the review of this head complete?
-        shell: uv run --no-config --no-project --python 3.14 python {0}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
         env:
           REPOSITORY: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
