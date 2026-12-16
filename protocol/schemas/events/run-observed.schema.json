@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/events/run-observed.schema.json",
   "title": "Run.Observed",
-  "description": "The payload of troupe seeing, through a source, whether a pull request has reached the transition a wait-for waits on (topic troupe.core.runs.aggregate:Run.Observed). Recorded for each answer the source gives: when a wait-for step starts or an agent calls it (before the pause, or before the end when it has already happened) and on each troupe resume. Its lineage's actor is the source's system actor, <source>@<host>, inside the command of the person whose perform or resume made the check. Status and logs read it, so neither asks the source (wait-for design D5).",
+  "description": "The payload of troupe seeing, through a source, whether a pull request has reached the transition a wait-for waits on (topic troupe.core.runs.aggregate:Run.Observed). Recorded for each answer the source gives: when a wait-for step starts or an agent calls it (before the pause, or before the end when it has already happened) and on each troupe resume. Its lineage's actor is the source's system actor, <source>@<host>, inside the command of the person whose perform or resume made the check. Status and logs read it, so neither asks the source.",
   "type": "object",
   "additionalProperties": false,
   "required": [
