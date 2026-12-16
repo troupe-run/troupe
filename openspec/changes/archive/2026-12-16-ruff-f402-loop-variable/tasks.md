@@ -9,4 +9,4 @@
 
 ## 2. Checking it
 
-- [ ] 2.1 `uv run scripts/check.py` passes, with the orchestrator's slot (the commit's guard runs it).
+- [x] 2.1 `uv run scripts/check.py` passes, with the orchestrator's slot (the commit's guard runs it).
