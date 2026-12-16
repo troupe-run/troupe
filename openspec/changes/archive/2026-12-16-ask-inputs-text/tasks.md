@@ -34,7 +34,7 @@
   `test_rehearse_every_cue_end_to_end.py` pass. `docs/the-company/flows.md`, which quotes the ask's brief, gains
   the new line.
 - [x] 3.2 Docstrings that describe `value_text` and the rehearsal's inputs say what they now do.
-- [ ] 3.3 `uv run scripts/check.py` passes (with the slot).
+- [x] 3.3 `uv run scripts/check.py` passes (with the slot): 12995 passed, all gates, on aec5e90e.
 - [x] 3.4 Local mutation run of `value_text.py` (unit tests only, with the slot); survivors on changed lines killed or
   explained. 171 of 175 killed. Three survivors are equivalent: `ensure_ascii=None` is falsy like
   `False`, and `rsplit("/")`'s last part is the same whatever its maxsplit. The fourth is on
