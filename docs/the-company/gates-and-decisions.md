@@ -72,8 +72,9 @@ keeps a run's work carries the approval in its `approvals`: troupe's own, in rol
 - **Until roles exist, `director` is the only role a person answers in,** and any person who runs troupe in the
   theatre holds it. An agent can't answer a cue yet. Roles config will say who holds `director`, and add roles of
   your own ([#61](https://github.com/troupe-run/troupe/issues/61), [#148](https://github.com/troupe-run/troupe/issues/148)).
-- **An [escalation](escalation.md)** that can't resolve itself will raise a cue too
-  ([#126](https://github.com/troupe-run/troupe/issues/126)).
+- **A [question](escalation.md) is a cue too,** addressed to a role in the same way: a flow's `ask` step asks one,
+  and so does an agent mid-step, when it reaches a decision that isn't its own. `troupe status` lists it above the
+  runs, and `troupe answer` answers it.
 
 ## Nobody has to be watching
 

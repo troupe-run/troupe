@@ -5,9 +5,13 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from anthropic_harness import RUNNER_SCHEMAS
 from troupe_runner_anthropic import defaults
 from troupe_runner_anthropic.context import ENGINES
+
+pytestmark = pytest.mark.docs  # reads the README (scripts/check-paths.toml)
 
 TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "tests")
 """This suite's tests directory, found by name so the file can sit at any depth under it."""

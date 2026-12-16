@@ -61,7 +61,7 @@ the wait's outputs (`for`, `due`, `resumed` and `early`). `troupe resume <perfor
 short, and `troupe discard <performance>` ends it, removing the work so far. While it waits, its worktree and scratch
 directory are kept. An agent can wait as often as it needs, one wait at a time; a wait of `0s` carries straight on.
 
-The run stays one run. Its changes, audit and usage cover every part, its time limit counts only the time it was
+The run stays one run. Its changes, audit and usage cover every part, its [time limit](performances-and-runs.md#a-runs-limits) counts only the time it was
 running, and its outputs are the ones its agent sets after its last wait. Each part is a separate runner process,
 so `troupe status <run>` lists each part's transcript and standard error (`part 1 of 2`, `part 2 of 2`), and
 `troupe logs` shows the pause and the resume among its events.
@@ -94,6 +94,13 @@ it found). A flow's step can give its actor different tools
 An actor whose runner needs a runtime names one. Usually that's a service, defined once in config, with its
 endpoint, its model and the variable its key is in, never the key. The `mistralrs` runner's runtime is in-process
 instead: a model file on your machine, with no endpoint. See [Point actors at a service](../stagecraft/runtimes.md).
+
+**An agent's tools don't see your whole environment.** A run's runner gets only the variables troupe knows it needs,
+and the tools its agent runs, such as `Bash(uv run pytest *)`, get only what the runner has. So `GITHUB_TOKEN`,
+`AWS_*`, `DATABASE_URL` or your virtual environment's `VIRTUAL_ENV` don't reach them unless a pass-through list
+names them: the actor's `env`, by name (`env: [VIRTUAL_ENV, GITHUB_TOKEN]`), else the theatre's `env`, else your
+`TROUPE_SETTING_RUNNER_ENV`. That way a secret in your shell reaches an agent only when you name it.
+[What a run's runner gets](performances-and-runs.md#what-a-runs-runner-gets) has the rules.
 
 ## Roles, when they come
 

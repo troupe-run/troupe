@@ -34,6 +34,20 @@ declarations.
 
 ## ADDED Requirements
 
+### Requirement: The runs page generates what each runner gets
+The performances and runs page SHALL generate, from troupe's runner table, every runner troupe knows with the
+variables it gets from the environment of whoever performs.
+
+#### Scenario: What each runner gets
+- **WHEN** a reader looks up which of their variables the Ollama runner gets
+- **THEN** the performances and runs page's runner-environment region has a row for `ollama` saying it gets none, and
+  a row for every other runner troupe knows
+
+#### Scenario: A runner gets a new variable
+- **WHEN** a change adds a variable to a runner's entry in troupe's runner table and doesn't regenerate the page
+- **THEN** the docs check fails, naming `docs/the-company/performances-and-runs.md`, the runner-environment region, and
+  the command to run
+
 ### Requirement: No page promises research steps troupe doesn't define
 No page under `docs/` SHALL say that troupe runs, or that a theatre defines, research steps before an agent asks. A
 page MAY say that troupe defines none, and that an agent's instructions can tell it to research. The docs check SHALL

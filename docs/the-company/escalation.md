@@ -82,7 +82,7 @@ run's events.
 - **A limit comes from config, never the call.** An agent can't give itself an answer by setting a short limit, so a
   call that sets `timeout` or `onTimeout` is an error result. The actor's `questions.timeout` and
   `questions.onTimeout` come first, then the theatre's, as below.
-- An agent can ask as often as it needs, one question at a time, and its run's time limit counts only the time it
+- An agent can ask as often as it needs, one question at a time, and its run's [time limit](performances-and-runs.md#a-runs-limits) counts only the time it
   was running. `troupe discard <performance>` ends it while it waits.
 
 Asking mid-step needs a runner that can carry a conversation on, as `wait` does, and every runner troupe ships can:

@@ -5,6 +5,7 @@ import argparse
 import importlib.util
 import io
 import json
+import re
 import shutil
 from contextlib import redirect_stderr
 from dataclasses import replace
@@ -16,6 +17,7 @@ import pytest
 
 from troupe.cli import COMMANDS
 from troupe.cli.parser import Command
+from troupe.core import interim, tools
 from troupe.core.errors import ErrorCode
 from troupe.core.exit_codes import ExitCode
 
@@ -34,6 +36,8 @@ PAGES = (
     "notice-codes.md",
 )
 EXIT_CODES = "packages/troupe/src/troupe/core/exit_codes.py"
+FLOW_PAGE = "stagecraft/build-a-flow.md"
+RUNS_PAGE = "the-company/performances-and-runs.md"
 
 
 def _load() -> ModuleType:
@@ -56,6 +60,10 @@ def copy(tmp_path: Path) -> Path:
     (tmp_path / "docs" / "prompt-book").mkdir(parents=True)
     for page in PAGES:
         shutil.copy(ROOT / "docs" / "prompt-book" / page, tmp_path / "docs" / "prompt-book" / page)
+    (tmp_path / "docs" / "stagecraft").mkdir()
+    shutil.copy(ROOT / "docs" / FLOW_PAGE, tmp_path / "docs" / FLOW_PAGE)
+    (tmp_path / "docs" / "the-company").mkdir()
+    shutil.copy(ROOT / "docs" / RUNS_PAGE, tmp_path / "docs" / RUNS_PAGE)
     (tmp_path / EXIT_CODES).parent.mkdir(parents=True)
     shutil.copy(ROOT / EXIT_CODES, tmp_path / EXIT_CODES)
     shutil.copytree(ROOT / "protocol" / "schemas", tmp_path / "protocol" / "schemas")
@@ -260,6 +268,96 @@ def test_a_field_without_a_description_is_refused_naming_the_schema_and_field(co
     code, err = check(copy)
     assert code == 2
     assert "schemas/events/run-reported.schema.json: the field `seq` has no description" in err
+
+
+def test_a_field_citing_a_design_decision_is_refused_naming_the_schema_field_and_reference(
+    copy: Path,
+) -> None:
+    path = copy / "protocol" / "schemas" / "events" / "run-reported.schema.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    schema["properties"]["seq"]["description"] += " (runner-resume design D10)"
+    path.write_text(json.dumps(schema), encoding="utf-8")
+    code, err = check(copy)
+    assert code == 2
+    assert "schemas/events/run-reported.schema.json: the field `seq`'s description cites" in err
+    assert "'runner-resume design D10'" in err
+
+
+def test_cli_help_citing_a_design_decision_is_refused(copy: Path) -> None:
+    def cited(parser: argparse.ArgumentParser) -> None:
+        parser.add_argument("--since", help="only newer runs (perform-status-logs design D13)")
+
+    commands = [replace(COMMANDS[0], configure=cited)]
+    code, err = check(copy, commands=commands)
+    assert code == 2
+    assert "'perform-status-logs design D13'" in err
+
+
+def test_a_schema_citing_a_design_decision_is_refused(copy: Path) -> None:
+    path = copy / "protocol" / "schemas" / "events" / "run-reported.schema.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    schema["description"] += " Status reads it (watch-event-segments D6)."
+    path.write_text(json.dumps(schema), encoding="utf-8")
+    code, err = check(copy)
+    assert code == 2
+    assert "schemas/events/run-reported.schema.json's description cites" in err
+    assert "'watch-event-segments D6'" in err
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "A run's lineage, as recorded.",
+        "Its D-Bus address, version 2, as the runner gave it.",
+        "Bounded by policy, such as a 2D grid.",
+    ],
+)
+def test_plain_text_isnt_taken_for_a_design_reference(text: str) -> None:
+    assert reference.DESIGN_REFERENCE.search(text) is None
+
+
+def test_the_tools_region_lists_wait_untils_outputs() -> None:
+    page = (ROOT / "docs" / FLOW_PAGE).read_text(encoding="utf-8")
+    region = page[page.index("### `wait-until`") : page.index("### `ask`")]
+    outputs = region[region.index("Its outputs") : region.index("What an agent gives it")]
+    for name in ("until", "due", "resumed", "early"):
+        assert f"| `{name}` |" in outputs
+
+
+def test_the_tools_region_has_every_tool_and_its_mid_step_form() -> None:
+    page = (ROOT / "docs" / FLOW_PAGE).read_text(encoding="utf-8")
+    for name in tools.available():
+        assert f"### `{name}`" in page
+    for name in tools.mid_step():
+        start = page.index(f"### `{name}`")
+        end = page.find("\n### ", start + 1)
+        assert "What an agent gives it" in page[start : end if end != -1 else None], name
+    region = page[page.index("### `wait-until`") : page.index("### `ask`")]
+    mid_step = region[region.index("What an agent gives it") :]
+    assert "| `until` | datetime | Yes |" in mid_step
+    assert "`zone`" not in mid_step
+
+
+def test_a_new_tool_output_fails_the_check_naming_the_page_and_region(copy: Path) -> None:
+    wait = tools.declaration("wait")
+    extra = tools.Field(description="How late it carried on.", required=False, shape=None)
+    grown = replace(
+        wait,
+        outputs={**wait.outputs, "late": replace(extra, value=wait.outputs["for"].value)},
+    )
+    others = tuple(tools.declaration(name) for name in tools.available() if name != "wait")
+    code, err = check(copy, tools=(grown, *others))
+    assert code == 1
+    assert f"docs/{FLOW_PAGE}: tools is stale" in err
+    assert "run `uv run scripts/docs_reference.py`" in err
+
+
+def test_a_tool_description_citing_a_design_decision_is_refused(copy: Path) -> None:
+    wait = tools.declaration("wait")
+    cited = replace(wait, description=wait.description + " (runner-resume design D2)")
+    code, err = check(copy, tools=(cited,))
+    assert code == 2
+    assert "the tool wait's description cites 'runner-resume design D2'" in err
 
 
 def test_an_exit_code_without_a_docstring_is_refused(copy: Path) -> None:
@@ -523,3 +621,30 @@ def test_two_different_objects_that_would_share_a_heading_are_refused(copy: Path
     code, err = check(copy)
     assert code == 2
     assert 'would repeat the heading(s) ["Actor\'s thing"]' in err
+
+
+def _runner_rows(page: str) -> dict[str, str]:
+    start = page.index("<!-- generated: runner-environment ")
+    region = page[start : page.index("<!-- end generated: runner-environment -->")]
+    rows = re.findall(r"^\| `([a-z-]+)` \| (.*) \|$", region, re.MULTILINE)
+    return dict(rows)
+
+
+def test_the_runner_environment_region_lists_what_each_runner_gets() -> None:
+    rows = _runner_rows((ROOT / "docs" / RUNS_PAGE).read_text(encoding="utf-8"))
+    assert sorted(rows) == sorted(interim.RUNNERS)
+    for name, runner in interim.RUNNERS.items():
+        listed = re.findall(r"`([A-Za-z_]+)`", rows[name])
+        assert listed == list(runner.environment), name
+        assert (rows[name] == "None") == (not runner.environment), name
+
+
+def test_a_runner_getting_a_new_variable_fails_the_check_naming_the_page_and_region(
+    copy: Path,
+) -> None:
+    runners = {name: r.environment for name, r in interim.RUNNERS.items()}
+    runners["ollama"] = ("OLLAMA_HOST",)
+    code, err = check(copy, runners=runners)
+    assert code == 1
+    assert f"docs/{RUNS_PAGE}: runner-environment is stale" in err
+    assert "run `uv run scripts/docs_reference.py`" in err

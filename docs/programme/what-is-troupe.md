@@ -15,8 +15,9 @@ by an agent or a person, and your process runs through them: specify, build, tes
 ## What makes it different
 
 - **Work branches.** Tasks fork, join, swarm and loop, instead of one agent working in a line.
-- **Decisions go to the right person.** When a call needs making, the agent does the research first (the
-  issues, the docs, the relevant standard) and brings a decision brief to whoever holds that role.
+- **Decisions go to the right person.** When a call needs making, the agent brings a decision brief, with its
+  recommendation, to whoever holds that role. Its instructions can have it do the research first (the issues, the
+  docs, the relevant standard).
 - **Everything is recorded.** Every decision carries its lineage: who made it, human or agent, what it was
   based on, who approved it, and where its results went.
 - **It lives in your theatre**, the project directory troupe works in. Everything is kept in git, on your machine.

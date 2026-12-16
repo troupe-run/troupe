@@ -126,9 +126,9 @@ loaded either: the live test showed it on Claude Code 2.1.302, and reports it on
 
 ## Pausing
 
-The runner accepts `resume`, so an actor on it can be offered the pausing tools, `wait` and `wait-until`. troupe's
-MCP server lists them beside `Delete`, `Move`, `Steps` and `Output`, and the run pauses on a call to one, to be carried
-on with its context when the cue is due ([Pausing mid-step](../../contributing/runners.md#pausing-mid-step)).
+The runner accepts `resume`, so an actor on it can be offered the pausing tools: `wait`, `wait-until`, `ask` and
+`wait-for`. troupe's MCP server lists them beside `Delete`, `Move`, `Steps` and `Output`, and the run pauses on a call
+to one, to be carried on with its context once its cue is due, answered or seen ([Pausing mid-step](../../contributing/runners.md#pausing-mid-step)).
 
 - **Claude Code 2.1.296 or later.** A run offered pausing tools, or carried on, starts only once `claude --version`
   says so: an older Claude Code, or a version the runner can't read, is refused with `claude-code.cannot-pause`,

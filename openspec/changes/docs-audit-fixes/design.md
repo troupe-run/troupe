@@ -15,7 +15,7 @@ research steps, pausing tools in READMEs, released changelogs, design references
 source in the code rendered from it, not copied.
 
 **Non-Goals:** #747's references (value types, error and notice codes, nested config objects), which are their own
-change; making any fixed timing configurable (#752's audit); a change to troupe's behaviour.
+change; making any fixed timing configurable (#752 decided how limits are set); a change to troupe's behaviour.
 
 ## Decisions
 
@@ -37,9 +37,10 @@ same way, and the declarations are already the source.
 
 The events page's design references come from event schema descriptions. The generator could strip them, but then
 the schemas (published as the protocol) would still carry text no reader can follow, and a stripped sentence can read
-oddly. Instead the five references in `run-observed`, `run-paused` and `run-resumed` are removed from the schemas
+oddly. Instead the seven references in `run-ended`, `run-observed`, `run-paused` and `run-resumed` are removed from the
+schemas
 (and their packaged copies, kept in step by `scripts/package_schemas.py`), and the generator raises `ReferenceError`
-for any description it renders that matches `<name> design D<n>` (or `D<n>` alone after `design`), naming the
+for any description it renders (a schema's, a tool's, the CLI's help or an exit code's docstring) that matches `<name> design D<n>` (or `D<n>` alone after `design`), naming the
 schema, the field and the reference. That makes the docs check fail at once if one comes back. Schemas the docs don't
 render (client and error schemas) keep their references; #747 meets the error schemas when it renders them.
 
@@ -64,18 +65,24 @@ reads.
 ### D5. Pausing tools in READMEs come from the tool names
 
 A unit test (marked `docs`) reads each runner README's pausing section (`## Pausing` or `## Pausing mid-step`), and
-requires every name in `troupe.core.tools.available()` to appear in it in code (`` `ask` ``). The scripted runner's
-README describes pausing in its step table instead; it already names `wait`, `ask` and `wait-for` and the test covers
-it by its table row. A README with no pausing section is skipped only when its runner doesn't offer `resume`. All six
-do, so all six are checked.
+requires every tool an actor can list (`troupe.core.tools.mid_step()`) to appear in it in code (`` `ask` ``). A second test pins which
+READMEs have such a section (the five model runners), so a renamed heading can't make one skip the check unseen. The
+scripted runner's README has no pausing section: its step table describes a pausing call generically. The five
+READMEs join `docs` in `scripts/check-paths.toml`, beside the scripted runner's, so a change to one runs the docs
+tests.
 
 ### D6. Fixed timings are named, not made settable
 
 #748 lists the worktree notice (2 s, `WORKSPACE_ANNOUNCE_AFTER_SECONDS`) and the following lease check (1 s,
 `LOGS_LEASE_CHECK_SECONDS`) as limits. Neither stops or fails a run: one is when troupe says a worktree step is slow,
-the other how often `logs --follow` checks its run is still going. They go under the limits table as "Fixed timings",
-saying they aren't settable and why they don't need to be, and linking #752 for whether more becomes settable. The
-values are written in prose; a test reads them from `troupe.core.defaults` so a changed default fails it.
+the other how often `logs --follow` checks its run is still going. A runner's warm-up under `troupe init --audition`
+(2 min, `RUNNER_WARM_UP_TIMEOUT_SECONDS`) runs outside any run, and one cut off is finished by the first run. The three
+go under the limits table as "Fixed timings", saying they aren't settable and why they don't need to be. The values
+are written in prose; a test reads them from `troupe.core.defaults` so a changed default fails it.
+
+A runner's own network and model-load limits (its timeouts and retries) are fixed inside each runner and can fail a
+run, so they get their own short paragraph that says so and links #750, which plans them as runtime settings. Their
+values aren't listed: they live in five plugins, and #750 will make them settings with their own reference.
 
 ### D7. The stripped environment is linked where actors and runtimes are configured
 
@@ -83,8 +90,18 @@ values are written in prose; a test reads them from `troupe.core.defaults` so a 
 reaches the runner as `TROUPE_RUNTIME_CREDENTIAL`) and `roles-and-actors.md` (where an actor's config is described)
 each get a short paragraph: a run's runner, and the tools its agent runs, get only the variables troupe knows the
 runner needs, so `GITHUB_TOKEN`, `AWS_*`, `DATABASE_URL` or a virtual environment don't reach `Bash(uv run pytest *)`
-unless the actor's `env` lists them. Why: so a secret in your shell reaches an agent only when config names it. Each
-runner README already lists what its runner gets.
+unless the actor's `env` lists them. Why: so a secret in your shell reaches an agent only when config names it.
+`runtimes.md` also links the limits section, saying a runtime sets no limits of its own: `runs` on the actor, step or
+theatre does.
+
+### D8. What each runner gets is a generated region
+
+Only Claude Code's README listed its variables, and the runs page named four of the six runners in prose. The list is
+`troupe.core.interim.RUNNERS`, each runner's `environment`, which is what `runner_environment` passes. So it becomes a
+`runner-environment` region on `performances-and-runs.md`, a row per runner, "None" for a runner that gets none, and
+the prose around it says only what the table can't: `SYSTEMROOT` on Windows (the platform minimum) and that a
+runtime's key goes as `TROUPE_RUNTIME_CREDENTIAL`. A runner whose variables change makes the region stale, like any
+other.
 
 ## Risks / Trade-offs
 

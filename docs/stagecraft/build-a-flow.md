@@ -159,8 +159,7 @@ troupe perform pause-twice --input delay=0s
 
 - **`{input: <name>}`** is the flow's input of that name, as `--input` gave it.
 - **`{step: <id>, output: <name>}`** is the named output of the earlier step with that `id`, as its run recorded it.
-  `wait`'s outputs are `for`, `due`, `resumed` and `early`. An actor's step's outputs are the ones its actor
-  declares ([below](#an-actors-outputs)).
+  A tool's outputs are [listed below](#every-tools-inputs-and-outputs). An actor's step's outputs are the ones its actor declares ([below](#an-actors-outputs)).
 
 A reference is a whole value: it can't sit inside text. troupe resolves it when its step starts, so a step-output
 reference after a pause takes what the step recorded, and the step's run records the value it got.
@@ -357,6 +356,132 @@ and a step's or an actor's `timeout: never` means no limit, whatever the theatre
 troupe config set theatre.waitFor.timeout=1d
 troupe config set actors.writer.waitFor.timeout=2h
 ```
+
+## Every tool's inputs and outputs
+
+Each tool's inputs, the outputs it hands on, and what an agent gives it mid-step, from the tool's own declaration.
+For an output, Required says whether the tool always sets it.
+
+<!-- generated: tools (from the tools' declarations; regenerate with `uv run scripts/docs_reference.py`) -->
+### `wait`
+
+Wait for a length of time, then carry on. The performance pauses until it's due, and troupe resume carries it on.
+
+Its inputs, in a tool step's `with`:
+
+| Name | Holds | Required | What it is |
+|---|---|---|---|
+| `for` | duration | Yes | How long to wait, such as 90s, 10m, 1h30m or 2d. |
+
+Its outputs, which a later step can [name](#inputs-and-references):
+
+| Name | Holds | Required | What it is |
+|---|---|---|---|
+| `for` | duration | Yes | How long it was asked to wait. |
+| `due` | datetime | Yes | When it was due: the instant its run started plus for. |
+| `resumed` | datetime | Yes | When it carried on. |
+| `early` | yes-no | Yes | yes when someone cut it short with troupe resume --now, no otherwise. |
+
+What an agent gives it when it calls it mid-step:
+
+| Name | Holds | Required | What it is |
+|---|---|---|---|
+| `for` | duration | Yes | How long to wait, such as 90s, 10m, 1h30m or 2d. |
+
+### `wait-until`
+
+Wait until a time of day or a timestamp, then carry on. The performance pauses until it's due, and troupe resume carries it on.
+
+Its inputs, in a tool step's `with`:
+
+| Name | Holds | Required | What it is |
+|---|---|---|---|
+| `until` | time or datetime | Yes | When to carry on: a time of day such as 09:00, whose next occurrence it waits for, or a timestamp such as 2026-12-12T09:00 or 2026-12-12T09:00+11:00. A timestamp already past carries on straight away. |
+| `zone` | zone | No | The zone a time of day, or a timestamp without an offset, is read in, such as Europe/London. Without it, the zone of the machine that runs the step. |
+
+Its outputs, which a later step can [name](#inputs-and-references):
+
+| Name | Holds | Required | What it is |
+|---|---|---|---|
+| `until` | time or datetime | Yes | When it was asked to carry on, as given: a time of day with the zone it was read in, or a timestamp. |
+| `due` | datetime | Yes | When it was due: the instant until named when its run started. |
+| `resumed` | datetime | Yes | When it carried on. |
+| `early` | yes-no | Yes | yes when someone cut it short with troupe resume --now, no otherwise. |
+
+What an agent gives it when it calls it mid-step:
+
+| Name | Holds | Required | What it is |
+|---|---|---|---|
+| `until` | datetime | Yes | When to carry on: a timestamp with an offset, such as 2026-12-12T09:00+11:00. A timestamp already past carries on straight away. |
+
+### `ask`
+
+Ask a role a question, then carry on with its answer. The performance waits until someone answers it with troupe answer.
+
+Its inputs, in a tool step's `with`:
+
+| Name | Holds | Required | What it is |
+|---|---|---|---|
+| `headline` | JSON: the question schema's `headline` | Yes | The question in one line, up to 120 characters. |
+| `synopsis` | JSON: the question schema's `synopsis` | No | What the person answering needs to know. A question has a synopsis, detail or both. |
+| `detail` | JSON: the question schema's `detail` | No | Items that support the question: text, or links to a URL, a path in the worktree or a troupe reference (performance or diff). |
+| `answer` | JSON: the value schema's `declaration` | Yes | What an answer is: one of the eight types, such as {type: yes-no}. |
+| `recommendation` | JSON: the question schema's `recommendation` | No | The answer recommended, which must itself be a valid answer, and its rationale. |
+| `to` | JSON: the question schema's `role` | No | The role the question is for: director. Absent: the theatre's questions.to, else director. |
+
+Its outputs, which a later step can [name](#inputs-and-references):
+
+| Name | Holds | Required | What it is |
+|---|---|---|---|
+| `answer` | JSON: the value schema's `value` | Yes | The answer, as a typed value of the question's type. |
+| `reason` | text | Yes | Why, in the words of whoever answered. |
+| `by` | text | Yes | Who answered, by their identity's id, such as human:ada. |
+| `role` | text | Yes | The role they answered in. |
+
+What an agent gives it when it calls it mid-step:
+
+| Name | Holds | Required | What it is |
+|---|---|---|---|
+| `headline` | JSON: the question schema's `headline` | Yes | Your question in one line, up to 120 characters, such as "Keep the v1 flag or drop it?". |
+| `synopsis` | JSON: the question schema's `synopsis` | No | What the person answering needs to know to decide, in a few sentences. Give a synopsis, detail or both. |
+| `detail` | JSON: the question schema's `detail` | No | Items that support the question: text, or links to a URL, a path in the worktree or a troupe reference (performance or diff). |
+| `answer` | JSON: the value schema's `declaration` | Yes | What an answer is: one of the answer types, such as {"type": "choice", "options": [{"label": "keep"}, {"label": "drop"}]}. |
+| `recommendation` | JSON: the question schema's `recommendation` | Yes | The answer you recommend, as it would be given (an option's label for a choice), and why. It must itself be a valid answer. An agent's question always brings one. |
+| `to` | JSON: the question schema's `role` | No | The role the question is for: director. Absent: your actor's questions.to, else the theatre's, else director. |
+
+### `wait-for`
+
+Wait for a pull request to be opened, ready, blocked, merged or closed, then carry on. It's checked when it starts and each time troupe resume runs; until troupe sees it happen, the performance waits.
+
+Its inputs, in a tool step's `with`:
+
+| Name | Holds | Required | What it is |
+|---|---|---|---|
+| `source` | text | Yes | The source to ask, by name: github. |
+| `pr` | whole number, at least 1 | Yes | The pull request's number, such as 12, or a reference to an earlier step's output that holds one. |
+| `transition` | one of `opened`, `ready`, `blocked`, `merged`, `closed` | Yes | What to wait for: opened (it exists), ready (out of draft), blocked (it can't merge now: a conflict, a failing required check or a missing review), merged, or closed (closed without merging). |
+| `repo` | text | No | The repository, as owner/name. Without it, the theatre's origin remote. |
+
+Its outputs, which a later step can [name](#inputs-and-references):
+
+| Name | Holds | Required | What it is |
+|---|---|---|---|
+| `pr` | whole number, at least 1 | Yes | The pull request's number. |
+| `repo` | text | Yes | The repository, as the source named it, such as owner/name. |
+| `transition` | one of `opened`, `ready`, `blocked`, `merged`, `closed` | Yes | What happened. |
+| `at` | datetime | Yes | When it happened, as the source reported it; for blocked, when it was seen blocked. |
+| `by` | text | No | Who did it, by the source's name for them, such as ada. Absent when the source names nobody. |
+| `reasons` | one or more of `conflict`, `failing-check`, `missing-review` | No | Why it's blocked: conflict, failing-check or missing-review. Only for blocked. |
+
+What an agent gives it when it calls it mid-step:
+
+| Name | Holds | Required | What it is |
+|---|---|---|---|
+| `source` | text | Yes | The source to ask, by name: github. |
+| `pr` | whole number, at least 1 | Yes | The pull request's number, such as 12. |
+| `transition` | one of `opened`, `ready`, `blocked`, `merged`, `closed` | Yes | What to wait for: opened (it exists), ready (out of draft), blocked (it can't merge now: a conflict, a failing required check or a missing review), merged, or closed (closed without merging). |
+| `repo` | text | No | The repository, as owner/name. Leave it out for the repository you're working in (its origin remote). |
+<!-- end generated: tools -->
 
 ## Rehearse a flow
 

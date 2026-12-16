@@ -15,9 +15,19 @@ paths = ["openspec/**"]
 # The tests that check the docs against the code, tagged `docs` (pytest.mark.docs): the user docs in docs/ and the
 # contributor docs in contributing/ (user-docs design D1). guard_pytest fails a test that reads one of these paths
 # without the tag. It sees only reads made in the test's own process, so a test that reads them through a subprocess
-# must be tagged by hand.
+# must be tagged by hand. The runners' READMEs are here too, since the docs tests read them (docs-audit-fixes design
+# D5), so a change to one runs both its runner's scope and this one.
 [scopes.docs]
-paths = ["docs/**", "contributing/**", "plugins/runner-scripted/README.md"]
+paths = [
+    "docs/**",
+    "contributing/**",
+    "plugins/runner-anthropic/README.md",
+    "plugins/runner-claude-code/README.md",
+    "plugins/runner-mistralrs/README.md",
+    "plugins/runner-ollama/README.md",
+    "plugins/runner-openai/README.md",
+    "plugins/runner-scripted/README.md",
+]
 
 # One scope per package outside core (spec: quality-check; package-check-scopes design D1). Each covers its package's
 # files except pyproject.toml, which holds the dependencies and entry points, so changing it runs the full check, as
