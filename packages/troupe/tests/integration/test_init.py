@@ -344,7 +344,7 @@ def test_an_audition_says_it_warms_its_runners_engine_then_how_it_went(
 def test_a_warm_up_that_fails_leaves_init_succeeding_with_the_runners_problem_and_fix(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Spec: cli, "Init with an audition warms its runner's engine", "A runner that can't run here".
+    # Spec: init, "Init with an audition warms its runner's engine", "A runner that can't run here".
     error = {
         "code": "mistralrs.unsupported-python",
         "problem": "mistral.rs can't compile its Metal kernels under this Python.",
@@ -361,7 +361,7 @@ def test_a_warm_up_that_fails_leaves_init_succeeding_with_the_runners_problem_an
 def test_a_warm_up_past_its_limit_leaves_init_succeeding_and_says_the_first_run_finishes_it(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Spec: cli, "Init with an audition warms its runner's engine", "A warm-up past its limit".
+    # Spec: init, "Init with an audition warms its runner's engine", "A warm-up past its limit".
     entry = dataclasses.replace(
         interim.RUNNERS["mistralrs"],
         command=(sys.executable, "-c", "import time; time.sleep(60)"),

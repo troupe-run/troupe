@@ -522,7 +522,7 @@ def test_an_anthropic_actor_without_a_runtime_is_refused_naming_its_runtime_path
 
 
 def test_an_anthropic_actor_on_a_local_engines_runtime_of_your_own_is_accepted() -> None:
-    # Spec: anthropic-runner, "A local engine through a runtime of your own".
+    # Spec: anthropic-runner-service, "A local engine through a runtime of your own".
     config = _with(
         {"lm-studio-messages": {"endpoint": "http://127.0.0.1:1234"}},
         runner="anthropic",
