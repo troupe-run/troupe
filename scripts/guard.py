@@ -916,6 +916,49 @@ def _stop_process_tree(process: subprocess.Popen[str]) -> None:
         os.killpg(process.pid, signal.SIGKILL)
 
 
+CHECKED_TREES = "guard-checked-trees"
+"""Trees whose commit check passed or was skipped, in the git common dir (archive-in-last-commit
+D2), trimmed to the newest CHECKED_TREES_KEEP past CHECKED_TREES_LIMIT lines."""
+CHECKED_TREES_LIMIT, CHECKED_TREES_KEEP = 1000, 500
+HEAD_UNCHECKED = "HEAD's tree isn't known checked, so the full check runs"
+
+
+def checked_trees_path(root: Path) -> Path | None:
+    common = git(root, "rev-parse", "--git-common-dir", check=False)
+    return (root / common / CHECKED_TREES).resolve() if common else None
+
+
+def head_unchecked(root: Path) -> str | None:
+    """None if HEAD's tree is recorded or HEAD is on origin/main; what can't be read isn't (D2)."""
+    tree = git(root, "rev-parse", "--verify", "--quiet", "HEAD^{tree}", check=False)
+    path = checked_trees_path(root)
+    if not tree or path is None:
+        return HEAD_UNCHECKED
+    if git(root, "branch", "-r", "--list", "origin/main", "--contains", "HEAD", check=False):
+        return None
+    try:
+        return None if tree in path.read_text(encoding="utf-8").splitlines() else HEAD_UNCHECKED
+    except OSError, UnicodeDecodeError:
+        return HEAD_UNCHECKED
+
+
+def record_checked_tree(root: Path, env: dict[str, str] | None = None) -> None:
+    """Append the committing index's tree; a failure only costs a later commit the full check."""
+    tree, path = git(root, "write-tree", check=False, env=env), checked_trees_path(root)
+    if not tree or path is None:
+        return
+    try:
+        with path.open("a", encoding="utf-8") as record:
+            record.write(f"{tree}\n")
+        lines = path.read_text(encoding="utf-8").splitlines()
+        if len(lines) > CHECKED_TREES_LIMIT:
+            spare = path.with_name(f"{CHECKED_TREES}.{os.getpid()}")
+            spare.write_text("\n".join(lines[-CHECKED_TREES_KEEP:]) + "\n", "utf-8")
+            os.replace(spare, path)
+    except OSError, UnicodeDecodeError:
+        pass
+
+
 def commit_checks(
     root: Path,
     *,
@@ -926,8 +969,9 @@ def commit_checks(
 
     What runs is what the staged paths need, by the repository's check-paths declaration:
     nothing, `check.py --scope <name>...`, or the full check (commit-check-paths design D4, D8).
-    The check never runs silently: it is announced, its output is streamed to ``progress``
-    (stderr by default) as it runs, and it is stopped after ``timeout`` seconds.
+    It narrows only from a checked HEAD (archive-in-last-commit D2). The check never runs silently:
+    it is announced, its output is streamed to ``progress`` (stderr by default) as it runs, and it
+    is stopped after ``timeout`` seconds.
     """
     out = sys.stderr if progress is None else progress
     # Against the index git is committing, so `git commit -a` and `git commit <path>` are judged
@@ -948,6 +992,10 @@ def commit_checks(
         scope = check_scope(staged, None if text is None else check_paths(text))
     except CheckPathsError as error:
         return error.decision()
+    unchecked = None if scope.full else head_unchecked(root)
+    if unchecked is not None:
+        print(f"guard: {unchecked}.", file=out, flush=True)
+        scope = FULL_CHECK
     if not scope.full:
         *rest, last = scope.matched
         listed = f"{', '.join(rest)} and {last}" if rest else last
@@ -958,6 +1006,7 @@ def commit_checks(
                 file=out,
                 flush=True,
             )
+            record_checked_tree(root, _committing_env(root))
             return ALLOW
         command = " ".join(("scripts/check.py", *scope.args))
         print(
@@ -1022,6 +1071,7 @@ def commit_checks(
         )
     what = "the check" if scope.full else command
     print(f"guard: {what} passed in {elapsed:.0f}s.", file=out, flush=True)
+    record_checked_tree(root, _committing_env(root))
     return ALLOW
 
 
@@ -5603,8 +5653,9 @@ WORKFLOW_SUMMARY = (
     "issue -> OpenSpec change (/openspec-propose) on a branch named after the change -> "
     "/openspec-apply-change -> PR that closes the issue -> act on Claude's review of the last push "
     "(fix or answer each finding; resolve only nits; the review resolves its must-fixes and the "
-    "nits a push fixed) -> archive on the branch -> merge -> comment on and "
-    "close the issue. Conventional Commits; scripts/check.py passes before every commit. "
+    "nits a push fixed) -> once it's clean, archive by amending the last commit, push, and mark "
+    "the PR ready -> merge -> comment on and close the issue. Conventional Commits; "
+    "scripts/check.py passes before every commit. "
     "When a guardrail refuses, follow its fix; don't work around it. Only the owner can grant "
     "an override."
 )
