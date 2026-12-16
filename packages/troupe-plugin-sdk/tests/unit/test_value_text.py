@@ -188,6 +188,56 @@ def test_a_shape_named_only_by_its_fragment_in_another_schema_isnt_taken_for_it(
     assert value_text({**other, "data": {"type": "yes-no"}}) == '{"type": "yes-no"}'
 
 
+def test_a_shape_named_by_its_schema_file_alone_reads_by_it() -> None:
+    bare = {"shape": "value.schema.json#/$defs/declaration", "data": {"type": "yes-no"}}
+    assert value_text(bare) == "yes-no"
+
+
+def test_a_shape_whose_fragment_holds_a_hash_isnt_taken_for_the_shape_after_it() -> None:
+    # A URI has one fragment, everything after its first `#`: the schema file is before it.
+    odd = "https://troupe.run/x#y/value.schema.json#/$defs/declaration"
+    assert value_text({"shape": odd, "data": {"type": "yes-no"}}) == '{"type": "yes-no"}'
+
+
+@pytest.mark.parametrize(
+    ("data", "shown"),
+    [("yes-no", "yes-no"), ({}, "{}"), ({"type": 3}, '{"type": 3}')],
+)
+def test_a_declaration_with_no_type_named_reads_as_its_data(data: object, shown: str) -> None:
+    assert value_text({"shape": VALUE + "declaration", "data": data}) == shown
+
+
+def test_options_on_a_declaration_that_isnt_a_choice_dont_make_it_one() -> None:
+    assert value_text(_declared({"type": "text", "options": [{"label": "a"}]})) == "text"
+
+
+@pytest.mark.parametrize(
+    ("data", "shown"),
+    [
+        ({"answer": "yes"}, '{"answer": "yes"}'),
+        ({"rationale": "green"}, '{"rationale": "green"}'),
+        (["answer", "rationale"], '["answer", "rationale"]'),
+        ("ship", "ship"),
+    ],
+)
+def test_a_recommendation_without_an_answer_and_a_rationale_reads_as_its_data(
+    data: object, shown: str
+) -> None:
+    assert value_text({"shape": QUESTION + "recommendation", "data": data}) == shown
+
+
+def test_a_detail_that_isnt_a_list_reads_as_its_data() -> None:
+    assert value_text({"shape": QUESTION + "detail", "data": "see the PR"}) == "see the PR"
+
+
+def test_a_value_json_doesnt_take_reads_as_its_text_inside_compact_json() -> None:
+    class Odd:
+        def __str__(self) -> str:
+            return "odd"
+
+    assert value_text([Odd()]) == '["odd"]'
+
+
 _shaped_inputs = st.one_of(
     st.builds(
         _declared,

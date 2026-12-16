@@ -35,5 +35,7 @@
   the new line.
 - [x] 3.2 Docstrings that describe `value_text` and the rehearsal's inputs say what they now do.
 - [ ] 3.3 `uv run scripts/check.py` passes (with the slot).
-- [ ] 3.4 Local mutation run of `value_text.py` (unit tests only, with the slot); survivors on changed lines killed or
-  explained.
+- [x] 3.4 Local mutation run of `value_text.py` (unit tests only, with the slot); survivors on changed lines killed or
+  explained. 171 of 175 killed. Three survivors are equivalent: `ensure_ascii=None` is falsy like
+  `False`, and `rsplit("/")`'s last part is the same whatever its maxsplit. The fourth is on
+  `_typed_text`'s time line, which this change doesn't touch.
