@@ -14,8 +14,10 @@ from troupe.core.exit_codes import ExitCode
 @dataclass(frozen=True)
 class ErrorCode:
     """An error code's exit code and meaning: one line saying what the code identifies, whatever a
-    failure's problem text says. The user docs' code reference is generated from it, and refuses a
-    code whose meaning isn't one line, naming the code."""
+    failure's problem text says. The user docs' code reference is generated from it. ErrorCode
+    itself takes any text: it can't name the code it belongs to. A unit test over CODES
+    (test_errors.py) and the docs generator (scripts/docs_reference.py) each refuse a meaning that
+    isn't one line, naming the code."""
 
     exit: ExitCode
     meaning: str

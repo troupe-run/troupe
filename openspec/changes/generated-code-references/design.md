@@ -7,7 +7,7 @@ sources, and `--check` (run by the docs tests) fails on a stale region. It alrea
 `troupe.cli.COMMANDS`, the exit codes from `ExitCode`'s docstrings, and the events and config pages from the schemas
 through `_Schemas`, which follows `$ref`s and refuses a field with no description.
 
-Error codes are declared once in `troupe.core.errors.CODES` (code → `ExitCode`), and `TroupeError` refuses a code
+Error codes are declared once in `troupe.core.errors.CODES` (code → `ExitCode`) on main, and `TroupeError` refuses a code
 that isn't there. Notice codes are declared once in `troupe.core.notices.CODES` (code → meaning). Tests already check
 both catalogues match the protocol's schemas both ways. The schemas hold each code's `details`, but no meaning.
 
@@ -23,16 +23,20 @@ objects generated, never hand-kept; a stale page or a missing meaning failing th
 - Changing any error's or notice's code, exit code, problem text, fix or details.
 - Moving meanings into the protocol's schemas (D1).
 - Rewording the contributor docs that list codes (`contributing/runs.md` and others). They say where each code is
-  raised, for people working on troupe; the codes page is the user's reference.
+  raised, for people working on troupe; the code pages are the user's reference.
 - Changing what any schema accepts. Schema edits are descriptions only.
 
 ## Decisions
 
 ### D1. The meaning lives in troupe's catalogue, beside the code's declaration
 
-`errors.CODES` becomes `dict[str, ErrorCode]`, where `ErrorCode` is a frozen dataclass of `exit` (the `ExitCode`) and
+`CODES` becomes `dict[str, ErrorCode]`, where `ErrorCode` is a frozen dataclass of `exit` (the `ExitCode`) and
 `meaning` (one line). `notices.CODES` stays code → meaning. A code is then declared, with its meaning, in exactly one
 place, and adding a code without one is caught where it's added.
+
+The meanings make the table about 32 KB, past the size gate's warning, so it moves to its own module,
+`troupe.core.error_codes`, and `troupe.core.errors` re-exports `CODES` and `ErrorCode`, so every import of them is
+unchanged. `errors.py` keeps only `TroupeError`; the table has room to grow below the gate (coordinator, 2026-12-14).
 
 Alternative: a `description` on each code's branch in `protocol/schemas/error/*.schema.json`. That would reach
 clients in other languages, but the codes are declared in troupe's catalogue, which `TroupeError` checks, and
@@ -46,18 +50,25 @@ It's one sentence, present tense, saying what went wrong or what's happening, in
 design or issue references (a reader can't follow "design D8"). Notice meanings that cite designs today lose the
 citation; the comments above the entries keep the provenance for contributors.
 
-The check: `ErrorCode` refuses an empty or multi-line meaning when it's built, naming the code; the generator refuses
-the same for a notice, naming the code and `troupe.core.notices.CODES`. A unit test runs over both catalogues so the
-failure shows in the unit suite too, not only in the docs check.
+The check: a unit test runs over both catalogues and fails naming any code whose meaning is empty, more than one
+line, or cites a design; the generator refuses the same, naming the code and the catalogue it's in. `ErrorCode`
+itself doesn't refuse one: it can't name the code it belongs to, and refusing at import would turn the docs check's
+named failure into a traceback.
 
-### D3. The codes page: one table per family
+### D3. Two code pages: errors by family, and notices
 
-`docs/prompt-book/codes.md` has two generated regions, `error-codes` and `notice-codes`. Errors are grouped by family
-(the part before the dot), each family a `###` heading so other pages can link it (`codes.md#lock`), with a table:
-Code, Exit code, Meaning, Details. Notices are one table: Code, Meaning, Details. Codes are in alphabetical order
-within a family, families alphabetical, so the order doesn't depend on how the schemas are split. The Details cell
-lists each detail field as `` `name` `` with its kind, marked when it's optional, or "None" when the code's schema
-allows none. A detail field's own description, where the schema has one, follows it.
+`docs/prompt-book/error-codes.md` holds the `error-codes` region and `docs/prompt-book/notice-codes.md` the
+`notice-codes` region. Errors are grouped by family (the part before the dot), each family a `###` heading so other
+pages can link it (`error-codes.md#lock`), with a link to the family's schema and a table: Code, Exit code, Meaning,
+Details. Notices are one table: Code, Meaning, Details. Codes are in alphabetical order within a family, families
+alphabetical, so the order doesn't depend on how the schemas are split. The Details cell lists each detail field as
+`` `name` `` with its kind, marked when it's optional, or "None" when the code's schema allows none.
+
+One page holding both, with each detail field's schema description, came to 63 KB, over the 48 KiB size gate. The
+owner's direction is to split rather than exempt, and the coordinator chose (2026-12-14) two pages with the details
+lean: the field descriptions stay in the schemas each page links. The error page is then about 40 KB and the notice
+page about 10 KB. The other options were three pages (errors split by family group) or one lean page at about
+43 KB, with room for few more codes.
 
 The generator takes the catalogues through `Sources` (as it takes `COMMANDS`), so tests can replace them to show a
 region going stale or a meaning going missing.
@@ -70,8 +81,16 @@ declaration's field table (from its `*Fields` definition), and what troupe recor
 definition's description and fields). A section after them lists the forms the fields refer to (Duration, Date,
 Today-relative bound, Time of day, Datetime, Zone, Label, Consequence, Option), each with its description, and a
 field whose kind is one of them names it with a link to that section. The page's prose, outside the region, says
-where declarations are written and that a malformed one is refused, naming the field and what's valid. Schema
-fields with no description (`type`, `options`, `value`) get one in `value.schema.json`.
+where declarations are written and that a malformed one is refused, naming the field and what's valid. The
+recorded values' `value` fields get a description in `value.schema.json`. A `type` field reads "Always `x`." from
+its const. A list with no description of its own (`options`) reads from its items' definition ("A list of at least
+2. Each: One of a choice's options.").
+
+The declarations' own descriptions, and the fields of their `*Fields` definitions, are left as they are. The `ask`
+tool's `answer` input embeds the declaration schema, so an agent reads those same descriptions. Two fixtures pin that
+input (`troupe-plugin-sdk/tests/ask_pausing.json` and `tests/fixtures/mid-step-unchanged.json`, which is never
+regenerated to follow a change). How a value is written is given by the Forms section, from the form definitions'
+descriptions, which the declarations link to.
 
 ### D5. Nested config objects: expanded once, linked from each field
 
@@ -83,9 +102,10 @@ Two different objects with the same title get distinct headings, qualified by th
 each name's value holds. Definitions from `value.schema.json` aren't expanded here: they link to the value-types
 page (`value-types.md#…`).
 
-The link checker skips generated regions, so a test in the reference suite checks every link a generated region
-emits: its in-page anchors exist on the page, and its cross-page links resolve to a page and heading, slugged as the
-link checker slugs them.
+The link check skipped generated regions, when none emitted a link (user-docs design D7 gives no other reason, and
+every page passes with them read). It now reads them, so a generated link to a missing heading fails like a written
+one; links in code still aren't read. The generator makes no anchor by numbering: every heading it emits is unique
+on its page.
 
 ### D6. Both new pages are written and not prerelease
 

@@ -36,18 +36,76 @@ One actor's config file, .troupe/actors/<name>.yaml. The file's name is the acto
 | `runner` | string | Yes | The runner that runs this actor, by name. |
 | `options` | object (an extension point, filled by the runner's options schema) | No | The runner's own options, passed to it unchanged. Absent means {}. An extension point: the runner's published options schema fills it, and without one only {} validates. |
 | `expect` | list of string | Yes | Files, relative to the theatre's root, that a run must create or change: each must exist after the run, and differ from before it, and each must match a write or move pattern in effects. A file named twice is checked once. An empty list means no file has to change; the run's changes are still audited against its effects. It has to be written. |
-| `effects` | object (Declared effects) | No | What this actor's runs may change: write, delete and move, each a list of patterns relative to the theatre's root. Absent declares nothing, so the actor is read-only. Every path in expect must match a write or move pattern. After each run, troupe audits every change in the workspace against it. Not enforcement: only a stage that enforces effects contains a run. |
-| `outputs` | object (Outputs) | No | What this actor's runs hand on to later steps, by name: each a type declaration, required unless it says required: false, with an optional description. The agent sets each with troupe's Output tool, checked against its type, and the run fails if a required one isn't set. A later step's with can name one ({step: <id>, output: <name>}). Needs a runner that offers the step tools. Absent: the actor declares none. |
+| `effects` | object ([Declared effects](#declared-effects)) | No | What this actor's runs may change: write, delete and move, each a list of patterns relative to the theatre's root. Absent declares nothing, so the actor is read-only. Every path in expect must match a write or move pattern. After each run, troupe audits every change in the workspace against it. Not enforcement: only a stage that enforces effects contains a run. |
+| `outputs` | object ([Outputs](#outputs)) | No | What this actor's runs hand on to later steps, by name: each a type declaration, required unless it says required: false, with an optional description. The agent sets each with troupe's Output tool, checked against its type, and the run fails if a required one isn't set. A later step's with can name one ({step: <id>, output: <name>}). Needs a runner that offers the step tools. Absent: the actor declares none. |
 | `workspace` | one of `"worktree"`, `"theatre"` | No | Where a run works. worktree, the default when absent: the run's own git worktree at HEAD, under .troupe/local/worktrees/, whose changes reach the theatre only when they're kept at its gate (see approvers) or accepted. theatre: the theatre itself, so what the run writes lands among your files at once. |
 | `approvers` | list of one of `"troupe"`, `"director"` | No | Who may let a worktree run's work through, in order: troupe keeps the changes by itself when they apply cleanly and passes otherwise; director, held by whoever runs troupe, gets a cue and answers it with troupe approve or troupe reject. Absent means troupe, then director. The list ends with director, troupe can come only first, and each role is named once. Not for an actor whose workspace is theatre. |
 | `onContextFull` | one of `"fail"`, `"compact"` | No | What this actor's runs do when their engine's context fills. fail, the default when absent: the run ends with reason context-length, and nothing it was told is lost. compact: the run compacts its conversation and carries on, which changes what the model sees; each compaction is recorded with the run's events. Policy can turn compaction on for every actor that doesn't say fail (TROUPE_POLICY_COMPACTION=all), or forbid it (none). |
-| `env` | list of string or object (Passed variable) | No | The environment variables this actor's runs pass from troupe perform's environment to the runner, and so to the tools it runs, by name: for example VIRTUAL_ENV or GITHUB_TOKEN. Names only, never values: each run takes the value from the environment of whoever performs it. A name that isn't set there, or is empty, isn't passed, and the run's start records it as unset. Each passed value is masked as [credential] in everything troupe keeps from the run, as the runtime's key is, unless the item is {name, mask: false}, for a value that isn't secret, such as CI=1. This actor's list wins whole over the theatre's env and TROUPE_SETTING_RUNNER_ENV; [] passes none. Absent: the theatre's env, else TROUPE_SETTING_RUNNER_ENV, else none. Policy can forbid names (TROUPE_POLICY_RUNNER_ENV_ALLOWED, TROUPE_POLICY_RUNNER_ENV_FORBIDDEN) and mask: false (TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV). |
+| `env` | list of string or object ([Passed variable](#passed-variable)) | No | The environment variables this actor's runs pass from troupe perform's environment to the runner, and so to the tools it runs, by name: for example VIRTUAL_ENV or GITHUB_TOKEN. Names only, never values: each run takes the value from the environment of whoever performs it. A name that isn't set there, or is empty, isn't passed, and the run's start records it as unset. Each passed value is masked as [credential] in everything troupe keeps from the run, as the runtime's key is, unless the item is {name, mask: false}, for a value that isn't secret, such as CI=1. This actor's list wins whole over the theatre's env and TROUPE_SETTING_RUNNER_ENV; [] passes none. Absent: the theatre's env, else TROUPE_SETTING_RUNNER_ENV, else none. Policy can forbid names (TROUPE_POLICY_RUNNER_ENV_ALLOWED, TROUPE_POLICY_RUNNER_ENV_FORBIDDEN) and mask: false (TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV). |
 | `tools` | list of string | No | The tools this actor's runs are offered to call mid-step, each a tool's name, listed once: calling one pauses the run until the tool's time, or until someone answers an ask's question, and troupe resume or troupe answer carries the same run on with the tool's result. In this release wait, wait-until, ask and wait-for can be listed. Absent: none. Only for a runner that can resume a run; perform refuses the actor otherwise. A flow's tool steps don't need it. |
-| `questions` | object (Questions) | No | How a question this actor's agent asks mid-step, with ask, is asked: these win over the theatre's questions settings, and a call's own to wins over this to. A flow's ask step doesn't read them. Absent: the theatre's settings, else troupe's built-in defaults. |
-| `waitFor` | object (Wait for) | No | How long a wait-for this actor's agent calls mid-step waits for its pull request transition: these win over the theatre's waitFor settings. A flow's wait-for step doesn't read them. Absent: the theatre's settings, else no limit. |
-| `runs` | object (Run limits) | No | The limits this actor's runs are held to: these win over the theatre's runs, and a flow step's runs and troupe perform --timeout win over these. Absent: the theatre's, else the environment's, else troupe's built-in defaults. |
+| `questions` | object ([Actor's questions](#actors-questions)) | No | How a question this actor's agent asks mid-step, with ask, is asked: these win over the theatre's questions settings, and a call's own to wins over this to. A flow's ask step doesn't read them. Absent: the theatre's settings, else troupe's built-in defaults. |
+| `waitFor` | object ([Actor's wait for](#actors-wait-for)) | No | How long a wait-for this actor's agent calls mid-step waits for its pull request transition: these win over the theatre's waitFor settings. A flow's wait-for step doesn't read them. Absent: the theatre's settings, else no limit. |
+| `runs` | object ([Run limits](#run-limits)) | No | The limits this actor's runs are held to: these win over the theatre's runs, and a flow step's runs and troupe perform --timeout win over these. Absent: the theatre's, else the environment's, else troupe's built-in defaults. |
 | `runtime` | string | No | The runtime this actor's runs talk to, by name: one of troupe's built-in runtimes or one in config. Only for a runner that takes a runtime; required by one that needs it. |
 | `model` | string | No | The model this actor's runs use. It overrides the person's TROUPE_RUNTIME_<NAME>_MODEL, which overrides the runtime's model in config. Only with a runtime. |
+
+#### Declared effects
+
+The effects an actor declares in config. Each list is optional, and absent declares nothing.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `write` | list of string | No | Where a run may create or change files (Write and Edit). |
+| `delete` | list of string | No | Where a run may remove files. Declared apart from write, because it's more destructive. |
+| `move` | list of string | No | Where a run may move or rename files: both the source and the destination must match. |
+
+#### Outputs
+
+What this actor's runs hand on to later steps, by name: each a type declaration, required unless it says required: false, with an optional description. The agent sets each with troupe's Output tool, checked against its type, and the run fails if a required one isn't set. A later step's with can name one ({step: <id>, output: <name>}). Needs a runner that offers the step tools. Absent: the actor declares none.
+
+Under each name you give: [output declaration](value-types.md#output-declaration).
+
+#### Passed variable
+
+A variable's name, and whether troupe masks its value: mask: false passes it unmasked, for a value that isn't secret, such as CI=1, which is too short to mask. Policy can forbid it (TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV).
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `name` | string | Yes | The variable's name. |
+| `mask` | boolean | Yes | false: pass the value unmasked. true: the same as listing the name alone. |
+
+#### Actor's questions
+
+How a question this actor's agent asks mid-step, with ask, is asked: these win over the theatre's questions settings, and a call's own to wins over this to. A flow's ask step doesn't read them. Absent: the theatre's settings, else troupe's built-in defaults.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `to` | one of `"director"` | No | The role the agent's question goes to when its call doesn't name one: in this troupe only director can be asked. Absent: the theatre's questions.to, else director. |
+| `timeout` | string | No | How long the agent's question waits for an answer before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit whatever the theatre sets. Never from the call. Absent: the theatre's questions.timeout, else no limit. |
+| `onTimeout` | one of `"recommendation"`, `"fail"` | No | What troupe resume does once the agent's question's deadline has passed unanswered. recommendation: troupe takes the question's recommendation, which an agent's question always has, and carries the agent on with it; fail: the step fails, and the performance with it. Never from the call. Absent: the theatre's questions.onTimeout, else fail. |
+
+#### Actor's wait for
+
+How long a wait-for this actor's agent calls mid-step waits for its pull request transition: these win over the theatre's waitFor settings. A flow's wait-for step doesn't read them. Absent: the theatre's settings, else no limit.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `timeout` | string | No | How long the agent's wait-for waits before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit whatever the theatre sets. Never from the call. Absent: the theatre's waitFor.timeout, else no limit. |
+| `onTimeout` | one of `"fail"` | No | What troupe resume does once the agent's wait-for's deadline has passed and its transition hasn't been seen. fail: the step fails, and the performance with it; a wait-for has no recommendation to take. Never from the call. Absent: the theatre's waitFor.onTimeout, else fail. |
+
+#### Run limits
+
+The limits an actor's run is held to. Each field resolves on its own, nearest first: troupe perform --timeout (the run timeout only), the flow step's runs, the actor's, the theatre's, the environment's TROUPE_SETTING_RUN_ variable, else troupe's built-in default. Policy can cap each one. Every run records each limit's value and where it came from.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `timeout` | string | No | How long a run may go on before it's cancelled and ends timed-out: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. Set by TROUPE_SETTING_RUN_TIMEOUT in the environment. Built-in default: 1h. |
+| `startTimeout` | string | No | How long a runner has to start and answer the handshake before the run ends could-not-start: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. Set by TROUPE_SETTING_RUN_START_TIMEOUT in the environment. Built-in default: 30s. |
+| `silenceAnnounce` | string | No | How long a run may go without an event before troupe says it has been silent: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. Set by TROUPE_SETTING_RUN_SILENCE_ANNOUNCE in the environment. Built-in default: 30s. |
+| `cancelGrace` | string | No | How long a runner has to exit after it's asked to stop before its process tree is killed: a duration such as 10s, 30s or 2m, at least 10s, which every runner's own stop of its engine assumes. Set by TROUPE_SETTING_RUN_CANCEL_GRACE in the environment. Built-in default: 10s. |
+| `transcriptMax` | string | No | The largest transcript a run may produce before it's stopped and fails: a size such as 512KiB, 64MiB or 2GiB: a whole number and B, KiB, MiB or GiB, larger than zero. Set by TROUPE_SETTING_RUN_TRANSCRIPT_MAX in the environment. Built-in default: 1GiB. |
+| `stderrMax` | string | No | How much of a runner's standard error is kept, the first and last halves of it: a size such as 512KiB, 64MiB or 2GiB: a whole number and B, KiB, MiB or GiB, larger than zero. Set by TROUPE_SETTING_RUN_STDERR_MAX in the environment. Built-in default: 1MiB. |
+| `failFastOnAuthRetry` | boolean | No | Whether a retry because the engine couldn't authenticate cancels the run at once, so it fails rather than retrying with a credential that won't work. Set by TROUPE_SETTING_RUN_FAIL_FAST_ON_AUTH_RETRY (true or false) in the environment. Built-in default: true. |
 
 ### Flow
 
@@ -56,8 +114,144 @@ One flow's config file, .troupe/flows/<name>.yaml: steps performed one after ano
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
 | `$schema` | string | No | Where this file's schema is, so editors can check it. troupe writes it. |
-| `inputs` | object (Inputs) | No | The flow's typed inputs, by name, each a type declaration (value.schema.json). Every input is required: troupe perform <flow> --input <name>=<value> gives each one, parsed by its type, and the performance's start records them. Absent: the flow takes no inputs. |
-| `steps` | list of object (Actor step) or object (Ask step) or object (Wait-for step) or object (Tool step) | Yes | The flow's steps, in the order they run. Each names an actor config defines that works in its own worktree, or a tool. The same actor or tool may appear more than once. |
+| `inputs` | object ([Inputs](#inputs)) | No | The flow's typed inputs, by name, each a type declaration (value.schema.json). Every input is required: troupe perform <flow> --input <name>=<value> gives each one, parsed by its type, and the performance's start records them. Absent: the flow takes no inputs. |
+| `steps` | list of object ([Actor step](#actor-step)) or object ([Ask step](#ask-step)) or object ([Wait-for step](#wait-for-step)) or object ([Tool step](#tool-step)) | Yes | The flow's steps, in the order they run. Each names an actor config defines that works in its own worktree, or a tool. The same actor or tool may appear more than once. |
+
+#### Inputs
+
+The flow's typed inputs, by name, each a type declaration (value.schema.json). Every input is required: troupe perform <flow> --input <name>=<value> gives each one, parsed by its type, and the performance's start records them. Absent: the flow takes no inputs.
+
+Under each name you give: [type declaration](value-types.md#the-types).
+
+#### Actor step
+
+A step an actor performs, in its own worktree, built on the work before it.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `id` | string | No | This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named. |
+| `actor` | string | Yes | The actor this step runs, by its name in config. |
+| `direction` | string | No | What this step is asked to do, added after the performance's own direction. Absent: the step is told the performance's direction and the step before's brief only. |
+| `approvers` | list of one of `"troupe"`, `"director"` | No | Who may let this step's work through, by the same rules as an actor's approvers. Absent: the actor's approvers, else troupe, then director. |
+| `tools` | list of string | No | The tools this step's run is offered to call mid-step, by the same rules as an actor's tools. Present: exactly these, whatever the actor lists, so [] offers none. Absent: the actor's tools. |
+| `runs` | object ([Run limits](#run-limits)) | No | The limits this step's run is held to: these win over its actor's runs and the theatre's, and troupe perform --timeout wins over this step's timeout. Absent: the actor's, else the theatre's, else the environment's, else troupe's built-in defaults. |
+
+#### Ask step
+
+A step that asks a role a question and waits for its answer, which the next step is told. It changes no files, reaches no gate, and passes the work before it on unchanged.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `id` | string | No | This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named. |
+| `tool` | `"ask"` | Yes | ask. |
+| `timeout` | string | No | How long the question waits for an answer before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit whatever the theatre sets. An agent's call can't set it. Absent: the theatre's questions.timeout, else no limit. |
+| `onTimeout` | one of `"recommendation"`, `"fail"` | No | What troupe resume does once the question's deadline has passed unanswered. recommendation: troupe takes the question's recommendation as the answer, which the question must then have; fail: the step fails, and the performance with it. Absent: the theatre's questions.onTimeout, else fail. |
+| `with` | object ([A question as asked](#a-question-as-asked)) | No | The question: its headline and answer type, a synopsis, detail or both, and optionally a recommendation and the role it's for. Checked whole when the flow is set. Absent: refused, as a question needs at least its headline and answer. |
+
+#### A question as asked
+
+A question as a flow's ask step writes it in with. It needs a synopsis, detail or both, as well as its headline.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `headline` | string | Yes | The question in one line, up to 120 characters, with no control character and no surrounding whitespace, such as "Keep the v1 flag or drop it?". |
+| `synopsis` | string | No | What the person answering needs to know. Absent: detail says it. |
+| `detail` | list of object ([Text](#text)) or object ([URL](#url)) or object ([Path](#path)) or object ([Troupe reference](#troupe-reference)) | No | Items that support the question. Absent: synopsis says it. |
+| `answer` | [type declaration](value-types.md#the-types) | Yes | What an answer is: one of the nine types, with its options, bounds and consequences. |
+| `recommendation` | object ([Recommendation](#recommendation)) | No | The answer recommended, and why. Absent: none is given. |
+| `to` | one of `"director"` | No | The role it's for. Absent: the theatre's questions.to, else director. |
+
+#### Text
+
+
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `text` | string | Yes | Text that isn't blank. |
+
+#### URL
+
+
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `url` | string | Yes | An absolute http or https URL, with no whitespace. |
+
+#### Path
+
+
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `path` | string | Yes | A path in the worktree, relative, with / separators, no empty, . or .. part, and no control character. |
+
+#### Troupe reference
+
+
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `ref` | one of `"performance"`, `"diff"` | Yes | What a troupe reference names, of the asking performance: performance (shown as troupe status <performance>) or diff, its work so far (troupe diff <performance>). |
+
+#### Recommendation
+
+The answer recommended, as it would be given, and why. It must itself be a valid answer.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `answer` | string or number or list of [type declaration](value-types.md#the-types) or object | Yes | A value as a person would give it: a string for every type (an option's label for a choice), a number for a number, a list of labels for a choice with several, or other with free text for a choice that allows it. |
+| `rationale` | string | Yes | Why the recommendation: text that isn't blank. |
+
+#### Wait-for step
+
+A step that waits for a pull request to reach a transition outside troupe, checked when the step starts and once on each troupe resume, whose output the next step is told. It changes no files, reaches no gate, and passes the work before it on unchanged. Its declaration (protocol/schemas/tool/) says what it takes in with.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `id` | string | No | This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named. |
+| `tool` | `"wait-for"` | Yes | wait-for. |
+| `timeout` | string | No | How long the step waits for the transition before troupe resume fails it: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit. Absent: no limit. |
+| `onTimeout` | one of `"fail"` | No | What troupe resume does once the step's deadline has passed without the transition: fail, the step fails, and the performance with it. A wait-for has no recommendation to take. Absent: fail. |
+| `with` | object ([Wait-for step's with](#wait-for-steps-with)) | No | The tool's inputs, by name, each as written (a string such as 10m, or a number) or a reference that takes a whole value: {input: <name>} for one of the flow's inputs, or {step: <id>, output: <name>} for an earlier tool step's output. Checked against the tool's declaration when the flow is set. Absent: the tool is given no inputs. |
+
+#### Wait-for step's with
+
+The tool's inputs, by name, each as written (a string such as 10m, or a number) or a reference that takes a whole value: {input: <name>} for one of the flow's inputs, or {step: <id>, output: <name>} for an earlier tool step's output. Checked against the tool's declaration when the flow is set. Absent: the tool is given no inputs.
+
+Under each name you give: string or number or object ([Input reference](#input-reference)) or object ([Step reference](#step-reference)).
+
+#### Input reference
+
+The whole value of one of the flow's inputs, as the performance's start recorded it.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `input` | string | Yes | The flow input's name. |
+
+#### Step reference
+
+The whole value of one output of an earlier step, a tool's or one its actor declares, as its run's end recorded it.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `step` | string | Yes | The earlier step's id. |
+| `output` | string | Yes | The output's name, as the step's tool or actor declares it. |
+
+#### Tool step
+
+A step troupe runs itself, other than ask and wait-for, with no runner or worktree: it changes no files, reaches no gate, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `id` | string | No | This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named. |
+| `tool` | string | Yes | The tool this step runs: wait or wait-until (ask and wait-for have their own steps). |
+| `with` | object ([Tool step's with](#tool-steps-with)) | No | The tool's inputs, by name, each as written (a string such as 10m, or a number) or a reference that takes a whole value: {input: <name>} for one of the flow's inputs, or {step: <id>, output: <name>} for an earlier tool step's output. Checked against the tool's declaration when the flow is set. Absent: the tool is given no inputs. |
+
+#### Tool step's with
+
+The tool's inputs, by name, each as written (a string such as 10m, or a number) or a reference that takes a whole value: {input: <name>} for one of the flow's inputs, or {step: <id>, output: <name>} for an earlier tool step's output. Checked against the tool's declaration when the flow is set. Absent: the tool is given no inputs.
+
+Under each name you give: string or number or object ([Input reference](#input-reference)) or object ([Step reference](#step-reference)).
 
 ### Runtime
 
@@ -68,9 +262,34 @@ One runtime's config file, .troupe/runtimes/<name>.yaml: a service a runner talk
 | `$schema` | string | No | Where this file's schema is, so editors can check it. troupe writes it. |
 | `endpoint` | string | No | The base URL the runner's API is served under: http or https, a host and an optional port and path, with no user info, query or fragment. The runner adds its own paths. Required for a runtime that isn't built in, and refused for an in-process built-in (mistralrs), which loads its model in the runner's own process. |
 | `model` | string | No | The model a run uses when its actor sets none, as the service names it. |
-| `credential` | object (Credential) | No | Where the runtime's credential comes from. Never the credential itself: config is committed, so it holds only a reference. |
+| `credential` | object ([Runtime's credential](#runtimes-credential)) | No | Where the runtime's credential comes from. Never the credential itself: config is committed, so it holds only a reference. |
 | `engine` | one of `"claude"`, `"lm-studio"`, `"ollama"`, `"llama.cpp"` | No | What serves the endpoint: claude, lm-studio, ollama or llama.cpp. A runner that needs the service's quirks reads it, such as the anthropic runner, which counts LM Studio's cached input differently from Claude's API and Ollama; others ignore it. The built-in anthropic runtime's is claude and ollama's is ollama. Leave it unset when none fits: a runner then assumes nothing about the service. |
-| `prices` | object (Prices) | No | What each model costs at this service, by the model's name exactly as a run names it, in US dollars per million tokens. A runner whose service reports no cost estimates one from the run's model's price, marked as an estimate; a model with no price gets none. Set a rate for every kind of token the service's runs use, cacheRead and cacheWrite included (0 for a kind it doesn't charge for), or runs that use it get no estimate. In a config set path, a model's name that holds a dot goes in brackets: runtimes.openai.prices[gpt-4.1]. |
+| `prices` | object ([Prices](#prices)) | No | What each model costs at this service, by the model's name exactly as a run names it, in US dollars per million tokens. A runner whose service reports no cost estimates one from the run's model's price, marked as an estimate; a model with no price gets none. Set a rate for every kind of token the service's runs use, cacheRead and cacheWrite included (0 for a kind it doesn't charge for), or runs that use it get no estimate. In a config set path, a model's name that holds a dot goes in brackets: runtimes.openai.prices[gpt-4.1]. |
+
+#### Runtime's credential
+
+Where the runtime's credential comes from. Never the credential itself: config is committed, so it holds only a reference.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `env` | string | Yes | The name of the environment variable that holds the credential, read from the person's environment when a run starts. It can't be one of troupe's own (TROUPE_...). |
+
+#### Prices
+
+What each model costs at this service, by the model's name exactly as a run names it, in US dollars per million tokens. A runner whose service reports no cost estimates one from the run's model's price, marked as an estimate; a model with no price gets none. Set a rate for every kind of token the service's runs use, cacheRead and cacheWrite included (0 for a kind it doesn't charge for), or runs that use it get no estimate. In a config set path, a model's name that holds a dot goes in brackets: runtimes.openai.prices[gpt-4.1].
+
+Under each name you give: object ([Price](#price)).
+
+#### Price
+
+What a model costs at a service, in US dollars per million tokens of each kind, named after the result's usage counters. A rate a price doesn't give is unknown, not zero: an estimate needs a rate for every kind of token the run used.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `input` | number | Yes | US dollars per million input tokens, cache reads and writes excluded. |
+| `output` | number | Yes | US dollars per million output tokens. |
+| `cacheRead` | number | No | US dollars per million input tokens read from the service's prompt cache. |
+| `cacheWrite` | number | No | US dollars per million input tokens written to the service's prompt cache. |
 
 ### Source
 
@@ -80,7 +299,16 @@ One signal source's config file, .troupe/sources/<name>.yaml: the outside system
 |---|---|---|---|
 | `$schema` | string | No | Where this file's schema is, so editors can check it. troupe writes it. |
 | `endpoint` | string | No | The base URL of the system's API: http or https, a host and an optional port and path, with no user info, query or fragment. The built-in github source's is https://api.github.com; GitHub Enterprise's is https://<host>/api/v3. |
-| `credential` | object (Credential) | No | Where the source's credential comes from. Never the credential itself: config is committed, so it holds only references. troupe reads it when it checks the source, and never writes its value anywhere. |
+| `credential` | object ([Source's credential](#sources-credential)) | No | Where the source's credential comes from. Never the credential itself: config is committed, so it holds only references. troupe reads it when it checks the source, and never writes its value anywhere. |
+
+#### Source's credential
+
+Where the source's credential comes from. Never the credential itself: config is committed, so it holds only references. troupe reads it when it checks the source, and never writes its value anywhere.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `env` | string | No | The name of the environment variable that holds the credential, read first. It can't be one of troupe's own (TROUPE_...). Absent: the built-in's, GITHUB_TOKEN for github. |
+| `login` | one of `"gh"` | No | A tool whose login gives the credential when the variable isn't set: gh, whose token for the endpoint's host troupe asks for with gh auth token (github.com for api.github.com). Absent: the built-in's, gh for github. |
 
 ### Theatre
 
@@ -89,8 +317,27 @@ The theatre's settings file, .troupe/theatre.yaml: settings that apply across th
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
 | `$schema` | string | No | Where this file's schema is, so editors can check it. troupe writes it. Absent: editors can't find the schema. |
-| `questions` | object (Questions) | No | How the theatre's questions are asked. Absent: each question's own settings, else troupe's built-in defaults. |
-| `env` | list of string or object (Passed variable) | No | The environment variables every actor's runs pass to their runner and its tools, by name, when the actor's own env doesn't say: for example GITHUB_TOKEN. Names only, never values. An item may be {name, mask: false} to pass a value that isn't secret unmasked. An actor's env wins whole over this list. Absent: TROUPE_SETTING_RUNNER_ENV, else none. |
-| `waitFor` | object (Wait for) | No | How long a wait-for waits for its pull request transition when its step, or an agent's actor, doesn't say, before troupe resume fails it. Absent: no limit. |
-| `runs` | object (Run limits) | No | The limits every actor's runs are held to when the actor, or its flow step, doesn't say: an actor's or a step's runs, and troupe perform --timeout, win over these, and these win over the environment's TROUPE_SETTING_RUN_ variables. Absent: the environment's, else troupe's built-in defaults. |
+| `questions` | object ([Theatre's questions](#theatres-questions)) | No | How the theatre's questions are asked. Absent: each question's own settings, else troupe's built-in defaults. |
+| `env` | list of string or object ([Passed variable](#passed-variable)) | No | The environment variables every actor's runs pass to their runner and its tools, by name, when the actor's own env doesn't say: for example GITHUB_TOKEN. Names only, never values. An item may be {name, mask: false} to pass a value that isn't secret unmasked. An actor's env wins whole over this list. Absent: TROUPE_SETTING_RUNNER_ENV, else none. |
+| `waitFor` | object ([Theatre's wait for](#theatres-wait-for)) | No | How long a wait-for waits for its pull request transition when its step, or an agent's actor, doesn't say, before troupe resume fails it. Absent: no limit. |
+| `runs` | object ([Run limits](#run-limits)) | No | The limits every actor's runs are held to when the actor, or its flow step, doesn't say: an actor's or a step's runs, and troupe perform --timeout, win over these, and these win over the environment's TROUPE_SETTING_RUN_ variables. Absent: the environment's, else troupe's built-in defaults. |
+
+#### Theatre's questions
+
+How the theatre's questions are asked. Absent: each question's own settings, else troupe's built-in defaults.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `to` | one of `"director"` | No | The role a question goes to when its step, or an agent's ask call and its actor, don't name one: in this troupe only director can be asked. Absent: director, troupe's built-in default. |
+| `timeout` | string | No | How long a question waits for an answer when its step, or an agent's actor, doesn't say, before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. A step's or an actor's own timeout wins, never included. Absent: no limit. |
+| `onTimeout` | one of `"recommendation"`, `"fail"` | No | What troupe resume does once a question's deadline has passed unanswered, when its step, or an agent's actor, doesn't say. recommendation: troupe takes the question's recommendation as the answer, so every ask step this leaves with a limit must have one (an agent's question always has one); fail: the step fails. Absent: fail. |
+
+#### Theatre's wait for
+
+How long a wait-for waits for its pull request transition when its step, or an agent's actor, doesn't say, before troupe resume fails it. Absent: no limit.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `timeout` | string | No | How long a wait-for waits when its step, or an agent's actor, doesn't say, before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. A step's or an actor's own timeout wins, never included. Absent: no limit. |
+| `onTimeout` | one of `"fail"` | No | What troupe resume does once a wait-for's deadline has passed and its transition hasn't been seen, when its step, or an agent's actor, doesn't say. fail: the step fails, and the performance with it; a wait-for has no recommendation to take. Absent: fail. |
 <!-- end generated: config -->

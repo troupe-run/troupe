@@ -16,6 +16,7 @@ import pytest
 
 from troupe.cli import COMMANDS
 from troupe.cli.parser import Command
+from troupe.core.errors import ErrorCode
 from troupe.core.exit_codes import ExitCode
 
 TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "tests")
@@ -24,7 +25,14 @@ TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "test
 pytestmark = pytest.mark.docs  # reads docs/ (scripts/check-paths.toml)
 
 ROOT = TESTS_ROOT.parents[2]
-PAGES = ("cli.md", "events.md", "config-schema.md")
+PAGES = (
+    "cli.md",
+    "events.md",
+    "config-schema.md",
+    "value-types.md",
+    "error-codes.md",
+    "notice-codes.md",
+)
 EXIT_CODES = "packages/troupe/src/troupe/core/exit_codes.py"
 
 
@@ -141,12 +149,15 @@ def test_an_edit_inside_a_region_fails_until_regenerated_and_says_to_change_the_
 def test_with_no_config_schema_the_region_says_so_and_a_new_schema_makes_it_stale(
     copy: Path,
 ) -> None:
-    page = copy / "docs" / "prompt-book" / "config-schema.md"
+    # Only the config page's region is regenerated here: other regions (the codes page's error
+    # details) refer to the config schemas this removes.
+    page = "prompt-book/config-schema.md"
+    text = (copy / "docs" / page).read_text(encoding="utf-8")
     config = copy / "protocol" / "schemas" / "config"
     shutil.rmtree(config)
-    assert reference.main([], sources=sources(copy)) == 0
-    assert "There is no config schema yet" in page.read_text(encoding="utf-8")
-    assert check(copy) == (0, "")
+    text, _ = reference.regenerate(text, page, sources(copy))
+    assert "There is no config schema yet" in text
+    assert reference.regenerate(text, page, sources(copy)) == (text, [])
     config.mkdir()
     (config / "actor.schema.json").write_text(
         json.dumps(
@@ -161,11 +172,8 @@ def test_with_no_config_schema_the_region_says_so_and_a_new_schema_makes_it_stal
         ),
         encoding="utf-8",
     )
-    code, err = check(copy)
-    assert code == 1
-    assert "docs/prompt-book/config-schema.md: config is stale" in err
-    assert reference.main([], sources=sources(copy)) == 0
-    text = page.read_text(encoding="utf-8")
+    text, stale = reference.regenerate(text, page, sources(copy))
+    assert stale == ["config"]
     assert "### Actor" in text
     assert "| `runner` | string | Yes | The runner, by name. |" in text
     assert "There is no config schema yet" not in text
@@ -300,3 +308,218 @@ def test_a_command_is_rendered_from_its_definition_alone() -> None:
     assert "troupe demo <thing> [--many <x>]" in text
     assert "| `<thing>` | Yes | The thing |" in text
     assert "| `--many <x>` | No | One of many. Repeatable |" in text
+
+
+# The error and notice pages (generated-code-references design D3).
+
+ERRORS = reference.ERROR_CODES
+NOTICES = reference.NOTICE_CODES
+
+
+def _page(name: str) -> str:
+    return (ROOT / "docs" / "prompt-book" / name).read_text(encoding="utf-8")
+
+
+def _row(page: str, code: str) -> str:
+    return next(line for line in page.splitlines() if line.startswith(f"| `{code}` |"))
+
+
+def test_the_error_page_lists_every_error_code_with_its_exit_code_and_meaning() -> None:
+    page = _page("error-codes.md")
+    for code, entry in ERRORS.items():
+        row = f"| `{code}` | {int(entry.exit)} (`{entry.exit.name}`) | {entry.meaning} |"
+        assert row in page, code
+
+
+def test_the_notice_page_lists_every_notice_code_with_its_meaning() -> None:
+    page = _page("notice-codes.md")
+    for code, meaning in NOTICES.items():
+        assert f"| `{code}` | {meaning} |" in page, code
+
+
+def test_a_code_s_details_name_each_field_and_mark_what_s_optional() -> None:
+    errors = _page("error-codes.md")
+    assert _row(errors, "lock.timeout").endswith("| `waitedSeconds` (number) |")
+    assert _row(errors, "lock.already-held").endswith("| None |")
+    retrying = _row(_page("notice-codes.md"), "run.retrying")
+    assert "`attempt` (integer); `maxAttempts` (integer, optional);" in retrying
+
+
+def test_each_error_family_links_its_details_schema() -> None:
+    page = _page("error-codes.md")
+    for family in sorted({code.split(".")[0] for code in ERRORS}):
+        assert (ROOT / "protocol" / "schemas" / "error" / f"{family}.schema.json").is_file()
+        link = (
+            f"Details schema: [`error/{family}.schema.json`]({reference.BLOB}/protocol/schemas/"
+            f"error/{family}.schema.json)."
+        )
+        assert _section(page, f"### {family}").count(link) == 1, family
+
+
+def test_a_new_error_code_makes_the_error_page_stale(copy: Path) -> None:
+    errors = {**ERRORS, "lock.made-up": ErrorCode(ExitCode.FAILURE, "A made-up code.")}
+    code, err = check(copy, errors=errors)
+    assert code == 1
+    assert "docs_reference: docs/prompt-book/error-codes.md: error-codes is stale" in err
+
+
+def test_a_changed_notice_meaning_makes_the_notice_page_stale(copy: Path) -> None:
+    notices = {**NOTICES, "run.silent": "A run went quiet."}
+    code, err = check(copy, notices=notices)
+    assert code == 1
+    assert "docs_reference: docs/prompt-book/notice-codes.md: notice-codes is stale" in err
+
+
+@pytest.mark.parametrize("meaning", ["", "One line.\nAnother."], ids=["empty", "two-lines"])
+def test_a_notice_without_a_one_line_meaning_is_refused_naming_the_code(
+    copy: Path, meaning: str
+) -> None:
+    code, err = check(copy, notices={**NOTICES, "run.silent": meaning})
+    assert code == 2
+    assert "the code `run.silent` has no one-line meaning" in err
+    assert "troupe.core.notices.CODES" in err
+
+
+# The value-types page (generated-code-references design D4).
+
+# The fields #747 asks the page to list, by type.
+DECLARATION_FIELDS = {
+    "number": ["precision", "min", "max", "unit"],
+    "duration": ["min", "max"],
+    "date": ["min", "max"],
+    "time": ["zone", "min", "max"],
+    "datetime": ["min", "max", "offset"],
+    "yes-no": ["consequences"],
+    "choice": ["options", "several", "other"],
+}
+
+
+def _section(page: str, heading: str) -> str:
+    start = page.index(f"\n{heading}\n")
+    end = page.find("\n### ", start + 1)
+    return page[start : end if end >= 0 else len(page)]
+
+
+def test_the_value_types_page_has_a_section_for_every_type_with_every_declaration_field() -> None:
+    page = (ROOT / "docs" / "prompt-book" / "value-types.md").read_text(encoding="utf-8")
+    defs = json.loads((ROOT / "protocol" / "schemas" / "value.schema.json").read_text())["$defs"]
+    for branch in defs["declaration"]["oneOf"]:
+        fields = defs[defs[branch["$ref"].rsplit("/", 1)[1]]["$ref"].rsplit("/", 1)[1]]
+        section = _section(page, f"### `{fields['properties']['type']['const']}`")
+        for name in fields["properties"]:
+            assert f"| `{name}` |" in section
+    for kind, names in DECLARATION_FIELDS.items():
+        section = _section(page, f"### `{kind}`")
+        assert all(f"| `{name}` |" in section for name in names), kind
+
+
+def test_a_form_a_field_holds_links_to_its_section() -> None:
+    page = (ROOT / "docs" / "prompt-book" / "value-types.md").read_text(encoding="utf-8")
+    assert "| `min` | [Duration](#duration-form) | No |" in _section(page, "### `duration`")
+    assert "\n#### Duration form\n" in page
+
+
+def test_a_value_schema_description_edit_makes_the_value_types_page_stale(copy: Path) -> None:
+    path = copy / "protocol" / "schemas" / "value.schema.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    schema["$defs"]["declarationNumberFields"]["properties"]["unit"]["description"] = "A unit."
+    path.write_text(json.dumps(schema), encoding="utf-8")
+    code, err = check(copy)
+    assert code == 1
+    assert "docs_reference: docs/prompt-book/value-types.md: value-types is stale" in err
+
+
+def test_a_value_schema_field_without_a_description_is_refused(copy: Path) -> None:
+    path = copy / "protocol" / "schemas" / "value.schema.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    del schema["$defs"]["declarationNumberFields"]["properties"]["unit"]["description"]
+    path.write_text(json.dumps(schema), encoding="utf-8")
+    code, err = check(copy)
+    assert code == 2
+    assert "value.schema.json: the field `unit` has no description" in err
+
+
+def test_a_list_without_a_description_reads_its_items_description(copy: Path) -> None:
+    path = copy / "protocol" / "schemas" / "value.schema.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    schema["$defs"]["option"]["description"] = "A made-up option."
+    path.write_text(json.dumps(schema), encoding="utf-8")
+    page = "prompt-book/value-types.md"
+    text, _ = reference.regenerate(
+        (copy / "docs" / page).read_text(encoding="utf-8"), page, sources(copy)
+    )
+    assert "| `options` |" in text
+    assert "A list of at least 2. Each: A made-up option." in text
+
+
+def test_an_error_code_declared_with_an_empty_meaning_is_refused_naming_the_code(
+    copy: Path,
+) -> None:
+    errors = {**ERRORS, "lock.made-up": ErrorCode(ExitCode.FAILURE, "")}
+    code, err = check(copy, errors=errors)
+    assert code == 2
+    assert "the code `lock.made-up` has no one-line meaning" in err
+    assert "troupe.core.error_codes.CODES" in err
+
+
+# The config page's nested objects (generated-code-references design D5).
+
+
+def _config_page() -> str:
+    return (ROOT / "docs" / "prompt-book" / "config-schema.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "Outputs",
+        "Actor's questions",
+        "Theatre's questions",
+        "Runtime's credential",
+        "Source's credential",
+        "Prices",
+        "Price",
+        "Inputs",
+        "Actor step",
+        "Ask step",
+        "Wait-for step",
+        "Tool step",
+        "Run limits",
+    ],
+)
+def test_each_nested_config_object_has_one_table_of_its_own(heading: str) -> None:
+    assert _config_page().count(f"\n#### {heading}\n") == 1
+
+
+def test_a_field_holding_a_nested_object_links_its_table() -> None:
+    page = _config_page()
+    assert "| `outputs` | object ([Outputs](#outputs)) | No |" in page
+    assert "| `questions` | object ([Actor's questions](#actors-questions)) | No |" in page
+    assert "| `questions` | object ([Theatre's questions](#theatres-questions)) | No |" in page
+    # The actor's runs and the theatre's runs hold the same Run limits: both link its one table.
+    assert page.count("| `runs` | object ([Run limits](#run-limits)) | No |") >= 2
+
+
+def test_a_map_says_what_each_name_holds_and_links_the_value_types_page() -> None:
+    outputs = _section(_config_page(), "#### Outputs")
+    assert "Under each name you give: [output declaration](value-types.md#output-declaration)." in (
+        outputs
+    )
+
+
+def test_two_different_objects_that_would_share_a_heading_are_refused(copy: Path) -> None:
+    path = copy / "protocol" / "schemas" / "config" / "actor.schema.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    thing = {"title": "Thing", "description": "A thing.", "type": "object", "properties": {}}
+    schema["properties"]["first"] = {
+        **thing,
+        "properties": {"a": {"type": "string", "description": "A."}},
+    }
+    schema["properties"]["second"] = {
+        **thing,
+        "properties": {"b": {"type": "string", "description": "B."}},
+    }
+    path.write_text(json.dumps(schema), encoding="utf-8")
+    code, err = check(copy)
+    assert code == 2
+    assert 'would repeat the heading(s) ["Actor\'s thing"]' in err

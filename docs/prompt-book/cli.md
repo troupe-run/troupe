@@ -496,6 +496,8 @@ Behind the text, each error is structured data with a stable `code` (for example
 the fix, and an optional path and details. Its shape is defined once, in
 [`protocol/schemas/error.schema.json`](https://github.com/troupe-run/troupe/blob/main/protocol/schemas/error.schema.json),
 which lists every code with what its details hold, so other surfaces can show the same error in their own words.
+[Error codes](error-codes.md) lists every code, what it means and what its details hold, and
+[Notice codes](notice-codes.md) lists the notices.
 
 ## Exit codes
 
