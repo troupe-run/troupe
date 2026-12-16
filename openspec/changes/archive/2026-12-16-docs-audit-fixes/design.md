@@ -43,7 +43,8 @@ schemas
 for any description it renders (a schema's, a tool's, the CLI's help or an exit code's docstring) that matches `<name> design D<n>`, or `<name> D<n>` when the name has a hyphen as a change's does
 (`pause-and-resume D13`), naming the
 schema, the field and the reference. That makes the docs check fail at once if one comes back. Schemas the docs don't
-render (client and error schemas) keep their references; #747 meets the error schemas when it renders them.
+render (client and error schemas) keep their references. #747's error and notice pages render only each code's
+fields and kinds, and link the family's schema, so `error/runner-env.schema.json`'s reference stays out of the docs.
 
 ### D3. Research steps are checked on every page
 
