@@ -513,9 +513,9 @@ def test_a_refused_watch_falls_back_to_an_announced_poll_at_its_interval_and_del
         assert len(waits) >= 5, (recording.waits, recording.looks)
         assert set(waits) == {1}, (recording.waits, recording.looks)
         assert {timeout for _, timeout in recording.waits} == {0.2}, recording.waits
-        for event in events:
-            assert event.look <= recording.first_look_after(event.appended), (
-                event,
+        for polled_event in events:
+            assert polled_event.look <= recording.first_look_after(polled_event.appended), (
+                polled_event,
                 recording.looks,
             )
         assert statistics.median(e.delay for e in events) < 0.2 + STALL_SECONDS, events
@@ -556,9 +556,9 @@ def test_a_watch_that_never_reports_is_caught_by_the_check_then_the_store_polls(
         assert len(waits) >= 5, (recording.waits, recording.looks)
         assert set(waits) == {1}, (recording.waits, recording.looks)
         assert {timeout for _, timeout in recording.waits} == {0.2}, recording.waits
-        for event in events:
-            assert event.look <= recording.first_look_after(event.appended), (
-                event,
+        for polled_event in events:
+            assert polled_event.look <= recording.first_look_after(polled_event.appended), (
+                polled_event,
                 recording.looks,
             )
         assert statistics.median(e.delay for e in events) < 0.2 + STALL_SECONDS, events
