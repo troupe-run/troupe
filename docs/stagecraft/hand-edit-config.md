@@ -8,7 +8,10 @@ prerelease: true
 You change config by editing the files under `.troupe/`, or with `troupe config set`, `troupe config unset` and
 `troupe config mv`.
 Either way, troupe records each change as an event, and the files are written from those events: `actors/tester.yaml`
-for the actor `tester`, with `actors/tester.md` for its character, and `runtimes/<name>.yaml` for a runtime.
+for the actor `tester`, with `actors/tester.md` for its character, `flows/<name>.yaml` for a flow,
+`runtimes/<name>.yaml` for a runtime, `sources/<name>.yaml` for a source's overrides, and `theatre.yaml` for the
+theatre's own settings. troupe reads a hand edit to any of them as below, and actors, flows and runtimes can be
+renamed.
 
 ## How troupe reads your edits
 
@@ -31,7 +34,7 @@ troupe sweeps the config files for edits it didn't make, and records each meanin
 
 ## Renaming
 
-To rename an actor or a runtime, use `troupe config mv actors.tester actors.qa`, or move its files yourself
+To rename an actor, a runtime or a flow, use `troupe config mv actors.tester actors.qa`, or move its files yourself
 ([#138](https://github.com/troupe-run/troupe/issues/138)). Either way it's one change, a rename: the history, the
 runs recorded under the old name, and changes made to it on other branches all follow it to the new name.
 
@@ -44,8 +47,11 @@ runs recorded under the old name, and changes made to it on other branches all f
   `troupe config mv`, then edit.
 - **Two moves troupe can't tell apart are refused** (`config.move-ambiguous`), such as two identical actors moved at
   once. Name each one with `troupe config mv`: run on files you've already moved, it records that rename, and writes
-  only what the rename changes (a runtime's actors).
+  only what the rename changes (a runtime's actors, or an actor's flows).
 - **Move an actor's `.yaml` and `.md` together.** An actor needs its `.yaml`, so a `.md` left behind is refused.
+- **A flow is renamed the same way:** move `flows/review.yaml` to `flows/check.yaml`, or run
+  `troupe config mv flows.review flows.check`. A flow can't take an actor's name, nor an actor a flow's.
+- **Renaming an actor** points every flow step that names it at the new name, in the same change.
 - **Renaming a runtime** points every actor that names it at the new name, in the same change. A runtime with a
   built-in's name, such as `ollama`, holds overrides of troupe's own and is never renamed.
 

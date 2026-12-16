@@ -5,8 +5,12 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from openai_harness import RUNNER_SCHEMAS
 from troupe_runner_openai import defaults
+
+pytestmark = pytest.mark.docs  # reads the README (scripts/check-paths.toml)
 
 TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "tests")
 """This suite's tests directory, found by name so the file can sit at any depth under it."""

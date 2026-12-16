@@ -46,10 +46,13 @@ Each audit item, as main stands on 2026-12-14:
   Left as it is.
 - **The stripped environment (#748).** `runtimes.md` and `roles-and-actors.md` say an agent's tools see only what the
   runner gets, why, and to list what they need in `env`, linking the full rules in `performances-and-runs.md`.
-  `performances-and-runs.md` adds why. Each runner README already lists its variables.
-- **Run limits (#748).** `roles-and-actors.md`'s and `escalation.md`'s "its time limit" link the limits table.
-  `performances-and-runs.md` adds the fixed timings that aren't run limits but that a user notices: the worktree
-  notice after 2 s and `logs --follow`'s 1 s check that its run is still going, each named as not settable.
+  `performances-and-runs.md` adds why, and a region generated from troupe's runner table lists the variables each
+  of the six runners gets (only Claude Code's README listed them, and the page named four runners in prose).
+- **Run limits (#748).** `roles-and-actors.md`'s and `escalation.md`'s "its time limit" link the limits table, and
+  `runtimes.md` links it, saying a runtime sets no limits of its own. `performances-and-runs.md` adds the fixed
+  timings that aren't run limits but that a user notices: the worktree notice after 2 s, `logs --follow`'s 1 s check
+  that its run is still going, and a runner's warm-up's 2 min, each named as not settable. It also says each runner's
+  own network and model-load limits are fixed in the runner, and links #750, which plans them as runtime settings.
 
 ## Capabilities
 
@@ -61,7 +64,8 @@ None.
 
 - `user-docs`: the glossary's escalation row doesn't say it isn't built; no page promises research steps troupe
   defines; a released part's changelog is linked; generated reference carries no internal design references; the
-  tools' inputs and outputs are a generated region; each runner README that describes pausing names every tool an
+  tools' inputs and outputs are a generated region; what each runner gets from the environment is a generated
+  region; each runner README that describes pausing names every tool an
   actor can list (the READMEs are what the docs link for each runner).
 
 ## Impact
@@ -72,9 +76,9 @@ None.
   `docs/the-company/escalation.md`, `docs/opening-night/first-theatre.md`, `docs/stagecraft/hand-edit-config.md`,
   `docs/stagecraft/build-a-flow.md`, `docs/stagecraft/runtimes.md`, `docs/backstage/changelog.md`.
 - READMEs: `plugins/runner-{claude-code,ollama,anthropic,mistralrs,openai}/README.md`.
-- Schemas: descriptions only, in `protocol/schemas/events/run-{observed,paused,resumed}.schema.json` and their
-  packaged copies. No field, type or rule changes.
-- Checks: `scripts/docs_reference.py` (a `tools` region; refusing design references), the user-docs vocabulary and
-  changelog tests, and a runner README test.
+- Schemas: descriptions only, in `protocol/schemas/events/run-{ended,observed,paused,resumed}.schema.json` and
+  their packaged copies. No field, type or rule changes.
+- Checks: `scripts/docs_reference.py` (`tools` and `runner-environment` regions; refusing design references), the
+  user-docs vocabulary, changelog, reference and fixed-timings tests, and a runner README test.
 - The website builds `/docs` from `docs/`: no page is added, moved or renamed, and front matter is unchanged.
 - Out of scope: #747 (value-type and error/notice references, nested config objects) is its own change.

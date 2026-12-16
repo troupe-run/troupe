@@ -27,6 +27,7 @@ from typing import Any
 
 from troupe.cli import COMMANDS
 from troupe.cli.parser import Command, _global_options
+from troupe.core import interim, tools
 from troupe.core.errors import CODES as ERROR_CODES
 from troupe.core.errors import ErrorCode
 from troupe.core.notices import CODES as NOTICE_CODES
@@ -44,6 +45,9 @@ MARKED = re.compile(
     re.DOTALL,
 )
 START = re.compile(r"<!-- generated: (?P<name>[a-z-]+)[ \n]")
+DESIGN_REFERENCE = re.compile(r"\b[a-z][a-z0-9-]*(?: design)? D\d+(?:, D\d+)*\b")
+"""A change's design decision, such as ``wait-for design D5``: a docs reader can't follow it
+(spec: user-docs, "Generated reference cites no internal design decisions")."""
 
 
 class ReferenceError(Exception):
@@ -59,6 +63,12 @@ class Sources:
     protocol: Path = field(default_factory=lambda: ROOT / PROTOCOL)
     errors: Mapping[str, ErrorCode] = field(default_factory=lambda: ERROR_CODES)
     notices: Mapping[str, str] = field(default_factory=lambda: NOTICE_CODES)
+    tools: Sequence[tools.Declaration] = field(
+        default_factory=lambda: tuple(tools.declaration(name) for name in tools.available())
+    )
+    runners: Mapping[str, Sequence[str]] = field(
+        default_factory=lambda: {name: r.environment for name, r in interim.RUNNERS.items()}
+    )
 
 
 @dataclass(frozen=True)
@@ -163,7 +173,7 @@ def render_cli(sources: Sources) -> str:
         out += [
             f"### `troupe {command.name}`",
             "",
-            _sentence(command.help),
+            _plain(_sentence(command.help), f"troupe {command.name}"),
             "",
             "```text",
             _usage(command),
@@ -174,12 +184,16 @@ def render_cli(sources: Sources) -> str:
         ]
         out += [
             f"| {_spelling(action) if action.option_strings else f'`{_spelling(action)}`'} "
-            f"| {_needed(action, groups)} | {_help(action)} |"
+            f"| {_needed(action, groups)} "
+            f"| {_plain(_help(action), f'troupe {command.name} {_spelling(action)}')} |"
             for action in parser._actions
         ]
         out.append("")
     out += ["### Global flags", "", "| Flag | What it does |", "|---|---|"]
-    out += [f"| {_spelling(action)} | {_help(action)} |" for action in _global_options()._actions]
+    out += [
+        f"| {_spelling(action)} | {_plain(_help(action), f'the global flag {_spelling(action)}')} |"
+        for action in _global_options()._actions
+    ]
     return "\n".join(out) + "\n"
 
 
@@ -212,7 +226,8 @@ def render_exit_codes(sources: Sources) -> str:
                 f"{EXIT_CODES}: ExitCode.{name} has no docstring. Give it one: the docs' exit-code "
                 "table is generated from them."
             )
-        rows.append(f"| {node.value.value} | `{name}` | {_cell(after.value.value)} |")
+        meaning = _plain(_cell(after.value.value), f"{EXIT_CODES}: ExitCode.{name}")
+        rows.append(f"| {node.value.value} | `{name}` | {meaning} |")
     return "\n".join(rows) + "\n"
 
 
@@ -296,6 +311,10 @@ class _Schemas:
             return " or ".join(str(each) for each in kind)
         return str(kind or resolved.get("title", "any"))
 
+    def where(self, base: Path) -> str:
+        """A schema file, as an error names it."""
+        return base.relative_to(self.protocol.parent).as_posix()
+
     def fields(self, schema: Any, base: Path) -> list[str]:  # noqa: ANN401
         required = set(schema.get("required", []))
         rows = ["| Field | Holds | Always there | What it is |", "|---|---|---|---|"]
@@ -303,13 +322,25 @@ class _Schemas:
             always = "Yes" if name in required else "No"
             what = _cell(self.describe(node, base))
             if not what:
-                where = base.relative_to(self.protocol.parent).as_posix()
                 raise ReferenceError(
-                    f"{where}: the field `{name}` has no description. Give it one in the schema "
-                    "(or where its $ref leads): the docs' field tables are generated from them."
+                    f"{self.where(base)}: the field `{name}` has no description. Give it one in "
+                    "the schema (or where its $ref leads): the docs' field tables are generated "
+                    "from them."
                 )
+            _plain(what, f"{self.where(base)}: the field `{name}`")
             rows.append(f"| `{name}` | {_cell(self.kind(node, base))} | {always} | {what} |")
         return rows
+
+
+def _plain(text: str, what: str) -> str:
+    """``text``, refused when it cites a design decision a docs reader can't follow."""
+    found = DESIGN_REFERENCE.search(text)
+    if found:
+        raise ReferenceError(
+            f"{what}'s description cites {found.group(0)!r}, a design decision a docs reader can't "
+            "follow. Drop it from the description: the docs are generated from it."
+        )
+    return text
 
 
 def _schema_section(schemas: _Schemas, path: Path, heading: str) -> list[str]:
@@ -318,7 +349,7 @@ def _schema_section(schemas: _Schemas, path: Path, heading: str) -> list[str]:
     return [
         f"{heading} {title}",
         "",
-        _cell(schema.get("description", "")),
+        _plain(_cell(schema.get("description", "")), schemas.where(path)),
         "",
         *schemas.fields(schema, path),
         "",
@@ -702,6 +733,83 @@ def render_notice_codes(sources: Sources) -> str:
     return "\n".join(rows) + "\n"
 
 
+# The tools: what a tool step takes and hands on, and what an agent gives one mid-step.
+
+
+def _value_kind(value: dict[str, Any]) -> str:
+    """A tool field's value type, as a reader writes one: its type, and a choice's labels."""
+    kind = str(value["type"])
+    if kind == "number" and value.get("precision") == 0:
+        kind = "whole number"
+    if "min" in value and "max" in value:
+        kind += f" from {value['min']} to {value['max']}"
+    elif "min" in value:
+        kind += f", at least {value['min']}"
+    elif "max" in value:
+        kind += f", at most {value['max']}"
+    if kind == "choice":
+        labels = ", ".join(f"`{option['label']}`" for option in value["options"])
+        kind = f"{'one or more' if value.get('several') else 'one'} of {labels}"
+    return kind
+
+
+def _field_kind(spec: tools.Field) -> str:
+    if spec.shape is not None:
+        # A shaped field's JSON fits a schema's definition, such as the question schema's headline.
+        schema, _, pointer = spec.shape.partition("#")
+        name = schema.rsplit("/", 1)[-1].removesuffix(".schema.json")
+        return f"JSON: the {name} schema's `{pointer.rsplit('/', 1)[-1]}`"
+    return " or ".join(_value_kind(each.to_data()) for each in spec.value)
+
+
+def _tool_fields(name: str, fields: Mapping[str, tools.Field]) -> list[str]:
+    rows = ["| Name | Holds | Required | What it is |", "|---|---|---|---|"]
+    for key, spec in fields.items():
+        what = _plain(_cell(spec.description), f"the tool {name}'s `{key}`")
+        needed = "Yes" if spec.required else "No"
+        rows.append(f"| `{key}` | {_cell(_field_kind(spec))} | {needed} | {what} |")
+    return rows
+
+
+def render_tools(sources: Sources) -> str:
+    out: list[str] = []
+    for tool in sources.tools:
+        out += [
+            f"### `{tool.name}`",
+            "",
+            _plain(_cell(tool.description), f"the tool {tool.name}"),
+            "",
+            "Its inputs, in a tool step's `with`:",
+            "",
+            *_tool_fields(tool.name, tool.inputs),
+            "",
+            "Its outputs, which a later step can [name](#inputs-and-references):",
+            "",
+            *_tool_fields(tool.name, tool.outputs),
+            "",
+        ]
+        if tool.mid_step is not None:
+            out += [
+                "What an agent gives it when it calls it mid-step:",
+                "",
+                *_tool_fields(tool.name, tool.mid_step),
+                "",
+            ]
+    return "\n".join(out).rstrip("\n") + "\n"
+
+
+def render_runner_environment(sources: Sources) -> str:
+    out = [
+        "| Runner | The variables it gets from your environment, each only when it's set |",
+        "|---|---|",
+    ]
+    for name in sorted(sources.runners):
+        names = sources.runners[name]
+        got = ", ".join(f"`{n}`" for n in names) if names else "None"
+        out.append(f"| `{name}` | {got} |")
+    return "\n".join(out) + "\n"
+
+
 REGIONS = (
     Region("cli", "prompt-book/cli.md", "troupe.cli.COMMANDS and the global options", render_cli),
     Region(
@@ -728,6 +836,13 @@ REGIONS = (
         "prompt-book/notice-codes.md",
         "troupe.core.notices.CODES and protocol/schemas/notice.schema.json",
         render_notice_codes,
+    ),
+    Region("tools", "stagecraft/build-a-flow.md", "the tools' declarations", render_tools),
+    Region(
+        "runner-environment",
+        "the-company/performances-and-runs.md",
+        "troupe.core.interim.RUNNERS",
+        render_runner_environment,
     ),
 )
 

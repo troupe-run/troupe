@@ -87,7 +87,7 @@ log lines go to standard error, never to the protocol channel.
 ## Pausing mid-step
 
 The runner accepts the contract's `resume` capability. When `run/start` offers pausing tools (`pausing`, for an actor
-whose `tools` lists `wait` or `wait-until`), it offers each to the model after the file tools, and `init`'s `tools`
+whose `tools` lists any of `wait`, `wait-until`, `ask` and `wait-for`), it offers each to the model after the file tools, and `init`'s `tools`
 names them too. A call is checked against the tool's declared inputs, so `{"for": "soon"}` is an error result the model
 can correct, and nothing pauses.
 

@@ -215,9 +215,15 @@ value from your environment when a run starts and gives it to the runner, and no
 - **Not too short to hide:** a key under 8 bytes is refused, since troupe couldn't tell it apart from ordinary text.
   A service that needs no key, like a local model, needs no credential at all.
 
-Other variables an actor's tools need, such as a token for `gh`, are listed by name in the actor's `env` and passed
-through the same way: their values are masked as `[credential]` too, unless listed with `mask: false` for a value
+A run's runner gets the key and only the other variables troupe knows that runner needs, never your whole
+environment, and the tools its agent runs get only what the runner has. So a token for `gh`, `AWS_*` or a
+`DATABASE_URL` in your shell doesn't reach an agent's `Bash` tool unless a pass-through list names it. Other variables an actor's
+tools need are listed by name in the actor's `env` and passed through the same way: their values are masked as `[credential]` too, unless listed with `mask: false` for a value
 that isn't secret, and the runtime's own key variable can't be listed, since the runner already gets it ([what a run's runner gets](../the-company/performances-and-runs.md#what-a-runs-runner-gets)).
+
+A runtime sets no limits of its own. A run on any runtime is held to [a run's limits](../the-company/performances-and-runs.md#a-runs-limits),
+which you set with `runs` on the actor, a flow's step or the theatre. So when a slow service makes runs reach one,
+raise it there: the error a run ends with names the limit and where it came from.
 
 A run whose key isn't set stops before it starts, naming the variable to set. When
 `TROUPE_RUNTIME_<NAME>_CREDENTIAL_ENV` chose that variable, the error names `TROUPE_RUNTIME_<NAME>_CREDENTIAL_ENV`

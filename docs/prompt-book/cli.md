@@ -75,6 +75,20 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   names the files.
 - **`troupe discard`** removes a worktree run's worktree. It removes files, not git state: branches, tags, stashes,
   config, hooks or pushes the run made stay.
+- **`troupe resume`** carries on a performance that waits on a tool step's cue, or on its agent's mid-step pause,
+  and runs the rest of it in the foreground, printing and exiting as `perform` does. Before a wait is due it's
+  refused with `performance.not-due`, naming when it's due; `--now --reason TEXT` cuts the wait short and records
+  why. A `wait-for` isn't cut short: each resume asks its source once, and carries on only once troupe sees the pull
+  request's transition, otherwise it's refused, saying what the source saw. A question isn't resumed but answered,
+  unless its time limit has passed.
+- **`troupe question`** shows the question a performance waits on, whole: what it's about, what an answer is, the
+  recommendation, the role it's for, who asked (a flow's `ask` step, or an agent mid-step), and how to answer it.
+- **`troupe answer`** answers that question, with `--reason`, in the role it's addressed to, and carries the
+  performance on as `resume` does: a flow's `ask` step ends and later steps can read the answer, or the agent that
+  asked carries on with it. Give the answer as typed (`yes`, `12.5`, `2026-12-12`), as `--choice` labels or
+  `--other` text for a choice, or take the recommendation with `--recommended`. An answer that doesn't fit is refused
+  with `question.invalid-answer`, naming what's valid, and the question still waits. [Walk a flow through every
+  cue](../stagecraft/walk-through-every-cue.md) shows all three.
 - **A flow that stopped is settled whole.** When a flow's step fails or is cancelled, `troupe accept <performance>`
   keeps the flow's work so far, and `troupe discard <performance>` removes it. Naming one of its runs is refused with
   `performance.settled-whole`, since each step builds on the ones before.

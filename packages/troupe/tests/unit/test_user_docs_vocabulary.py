@@ -32,6 +32,15 @@ REQUIRED_TERMS = (
 
 WORDS = re.compile(r"\b(projects?|repos?|repository|repositories)\b", re.IGNORECASE)
 UNCONFIRMED = re.compile(r"\bTBC\b|isn['\u2019]t final", re.IGNORECASE)
+NOT_BUILT = re.compile(r"\bnot (?:yet )?built\b|isn['\u2019]t (?:yet )?built", re.IGNORECASE)
+# What troupe ruled out (#126 Q6): it defines no research steps, and runs none before an agent asks.
+# Saying it defines none ("troupe defines no research steps") matches none of these.
+RESEARCH_PROMISES = (
+    re.compile(r"research steps (?:your|the|a|each) theatre defines", re.IGNORECASE),
+    re.compile(r"\bruns (?:the |its |your )?research steps\b", re.IGNORECASE),
+    re.compile(r"(?:troupe|theatre)['\u2019]s research steps", re.IGNORECASE),
+    re.compile(r"\bdefines? (?:the |its |your )?research steps\b", re.IGNORECASE),
+)
 
 
 @dataclass(frozen=True)
@@ -44,6 +53,21 @@ class Use:
 # Every line in docs/ that says "project", "repo" or "repository", with why it isn't a theatre.
 # Where it means a theatre, say "theatre" instead (brand guide §7).
 USES = (
+    Use(
+        "stagecraft/build-a-flow.md",
+        "| `repo` | text | No | The repository, as owner/name. Without it,",
+        "the tools region, generated from wait-for's declaration: a repository on GitHub",
+    ),
+    Use(
+        "stagecraft/build-a-flow.md",
+        "| `repo` | text | Yes | The repository, as the source named it",
+        "the tools region, generated from wait-for's declaration: a repository on GitHub",
+    ),
+    Use(
+        "stagecraft/build-a-flow.md",
+        "| `repo` | text | No | The repository, as owner/name. Leave it out",
+        "the tools region, generated from wait-for's declaration: a repository on GitHub",
+    ),
     Use(GLOSSARY, "A project directory with troupe config", "explains what a theatre is"),
     Use(
         "prompt-book/cli.md",
@@ -221,13 +245,7 @@ class Found:
 
 def found(root: Path) -> list[Found]:
     """Every line in the pages under ``root`` that says one of the recorded words."""
-    lines = []
-    for path in pages(root):
-        page = path.relative_to(root).as_posix()
-        for number, text in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-            if WORDS.search(text):
-                lines.append(Found(page, number, text))
-    return lines
+    return [line for line in _lines(root) if WORDS.search(line.text)]
 
 
 def unrecorded(root: Path, uses: tuple[Use, ...]) -> list[str]:
@@ -290,11 +308,49 @@ def glossary_problems(text: str) -> list[str]:
     escalation = meanings.get("escalation", "")
     if "escalation" in terms and "mid-step" not in escalation:
         problems.append("the glossary's escalation row doesn't say it's an agent asking mid-step")
-    if re.search(r"research steps", escalation, re.IGNORECASE):
+    if any(promise.search(escalation) for promise in RESEARCH_PROMISES):
         problems.append(
             "the glossary's escalation row says troupe defines research steps: it doesn't"
         )
+    if NOT_BUILT.search(escalation):
+        problems.append(
+            "the glossary's escalation row says escalation isn't built: an agent asks mid-step "
+            "with ask"
+        )
     return problems
+
+
+def research_promises(root: Path) -> list[str]:
+    """Every line in the pages under ``root`` that promises research steps troupe or a theatre
+    defines (spec: user-docs, "No page promises research steps troupe doesn't define")."""
+
+    def promises(text: str) -> bool:
+        return any(promise.search(text) for promise in RESEARCH_PROMISES)
+
+    lines = _lines(root)
+    found = []
+    for index, line in enumerate(lines):
+        after = lines[index + 1] if index + 1 < len(lines) else None
+        # The pages wrap, so a promise can start on this line and end on the next: named here.
+        spans = (
+            after is not None
+            and after.page == line.page
+            and not promises(after.text)
+            and promises(f"{line.text} {after.text.strip()}")
+        )
+        if promises(line.text) or spans:
+            found.append(line)
+    return [str(line) for line in found]
+
+
+def _lines(root: Path) -> list[Found]:
+    """Every line of every page under ``root``, numbered from 1."""
+    lines = []
+    for path in pages(root):
+        page = path.relative_to(root).as_posix()
+        for number, text in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            lines.append(Found(page, number, text))
+    return lines
 
 
 def write(root: Path, page: str, text: str) -> None:
@@ -380,7 +436,67 @@ def test_neither_the_glossary_nor_the_house_page_calls_the_house_unconfirmed() -
     assert lines == []
 
 
+def test_no_page_promises_research_steps_troupe_doesnt_define() -> None:
+    assert research_promises(DOCS) == [], (
+        "troupe defines no research steps (#126 Q6): say an agent's instructions can tell it to "
+        "research before it asks, as the escalation page does."
+    )
+
+
 # Each rule fails when it should.
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Before an agent asks anyone, it runs the research steps your theatre defines.",
+        "The agent runs research steps first.",
+        "It follows the theatre's research steps.",
+        "Your theatre defines research steps for each role.",
+    ],
+)
+def test_a_line_promising_research_steps_is_named(tmp_path: Path, line: str) -> None:
+    write(tmp_path, "programme/principles.md", f"Intro.\n{line}\n")
+    assert research_promises(tmp_path) == [f"programme/principles.md:2: {line}"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "troupe defines no research steps. An agent's instructions can tell it to research.",
+        "The agent does the research first, then brings a brief.",
+    ],
+)
+def test_a_line_saying_troupe_defines_none_passes(tmp_path: Path, line: str) -> None:
+    write(tmp_path, "the-company/escalation.md", f"{line}\n")
+    assert research_promises(tmp_path) == []
+
+
+def test_a_promise_wrapped_across_two_lines_is_named_at_its_first(tmp_path: Path) -> None:
+    write(
+        tmp_path, "programme/principles.md", "Before asking, it runs the research\nsteps first.\n"
+    )
+    assert research_promises(tmp_path) == [
+        "programme/principles.md:1: Before asking, it runs the research"
+    ]
+
+
+def test_an_escalation_called_not_yet_built_is_named() -> None:
+    table = GLOSSARY_TABLE.replace(
+        "An agent asking a question mid-step", "An agent asking a question mid-step. Not yet built"
+    )
+    assert glossary_problems(table) == [
+        "the glossary's escalation row says escalation isn't built: an agent asks mid-step with ask"
+    ]
+
+
+def test_an_escalation_called_unbuilt_is_named() -> None:
+    table = GLOSSARY_TABLE.replace(
+        "An agent asking a question mid-step", "An agent asking a question mid-step. Not built yet"
+    )
+    assert glossary_problems(table) == [
+        "the glossary's escalation row says escalation isn't built: an agent asks mid-step with ask"
+    ]
 
 
 def test_a_new_project_is_named_with_its_page_and_line(tmp_path: Path) -> None:
@@ -515,6 +631,14 @@ def test_an_escalation_with_research_steps_is_named() -> None:
     assert glossary_problems(table) == [
         "the glossary's escalation row says troupe defines research steps: it doesn't"
     ]
+
+
+def test_an_escalation_saying_troupe_defines_no_research_steps_passes() -> None:
+    table = GLOSSARY_TABLE.replace(
+        "An agent asking a question mid-step",
+        "An agent asking a question mid-step. troupe defines no research steps",
+    )
+    assert glossary_problems(table) == []
 
 
 def test_the_sample_glossary_passes() -> None:

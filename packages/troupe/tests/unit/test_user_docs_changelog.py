@@ -9,28 +9,29 @@ from pathlib import Path
 
 import pytest
 
+from user_docs_changelog_shared import (
+    CONFIG,
+    LINK,
+    PAGE,
+    changelog_path,
+    unlinked_releases,
+)
+
 TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "tests")
 """This suite's tests directory, found by name so the file can sit at any depth under it."""
 
 pytestmark = pytest.mark.docs  # reads docs/ (scripts/check-paths.toml)
 
 ROOT = TESTS_ROOT.parents[2]
-PAGE = "docs/backstage/changelog.md"
-CONFIG = "release-please-config.json"
-LINK = re.compile(r"\]\(https://github\.com/troupe-run/troupe/blob/main/([^)#\s]+/CHANGELOG\.md)\)")
 # A part not released yet: a list item that starts with its component in code
 # (changelog-links-exist design D1).
 LISTED = re.compile(r"^[ \t]*[-*+][ \t]+`([^`]+)`", re.MULTILINE)
 
 
-def _changelog(path: str, package: dict[str, object]) -> str:
-    return f"{path}/{package.get('changelog-path', 'CHANGELOG.md')}".removeprefix("./")
-
-
 def written(config: str) -> set[str]:
     """Every changelog release-please writes: each package's own, unless it names another path."""
     packages = json.loads(config)["packages"]
-    return {_changelog(path, package) for path, package in packages.items()}
+    return {changelog_path(path, package) for path, package in packages.items()}
 
 
 def problems(page: str, config: str, exists: Callable[[str], bool]) -> list[str]:
@@ -47,7 +48,8 @@ def problems(page: str, config: str, exists: Callable[[str], bool]) -> list[str]
     if found:
         return found
     component = {
-        _changelog(path, package): str(package["component"]) for path, package in packages.items()
+        changelog_path(path, package): str(package["component"])
+        for path, package in packages.items()
     }
     found += [
         f"{PAGE} links {path}, which release-please doesn't write; it writes "
@@ -169,4 +171,34 @@ def test_a_package_with_no_component_is_named() -> None:
     config = json.dumps({"packages": {"plugins/runner-ollama": {}}})
     assert problems("", config, set().__contains__) == [
         f"{CONFIG}: plugins/runner-ollama sets no component, which names the part on {PAGE}"
+    ]
+
+
+def test_a_released_part_named_without_a_link_is_named_with_its_tag() -> None:
+    tags = ["troupe-runner-ollama-v0.1.0", "troupe-runner-ollama-v0.2.0"]
+    assert unlinked_releases("- `troupe-runner-ollama`\n", RUNNER_CONFIG, tags) == [
+        f"{PAGE} names troupe-runner-ollama without linking its changelog, but it has released "
+        "(troupe-runner-ollama-v0.1.0): link plugins/runner-ollama/CHANGELOG.md"
+    ]
+
+
+def test_a_released_part_whose_changelog_is_linked_passes() -> None:
+    assert unlinked_releases(RUNNER_LINK, RUNNER_CONFIG, ["troupe-runner-ollama-v0.1.0"]) == []
+
+
+def test_a_part_with_a_changelog_and_no_tag_yet_passes() -> None:
+    # Its first release pull request: the tag is made once it merges.
+    assert unlinked_releases("- `troupe-runner-ollama`\n", RUNNER_CONFIG, ["troupe-v0.5.0"]) == []
+
+
+def test_another_parts_tag_that_starts_with_the_component_doesnt_count() -> None:
+    config = json.dumps({"packages": {"packages/troupe": {"component": "troupe"}}})
+    tags = ["troupe-run-v0.5.0", "troupe-runner-ollama-v0.1.0"]
+    assert unlinked_releases("- `troupe`\n", config, tags) == []
+
+
+def test_no_release_tags_at_all_says_to_fetch_them() -> None:
+    assert unlinked_releases("- `troupe-runner-ollama`\n", RUNNER_CONFIG, ["spike", "v-old"]) == [
+        f"{PAGE}: the repository has no release tags, so which parts have released can't be "
+        "told: fetch them with `git fetch --tags`"
     ]

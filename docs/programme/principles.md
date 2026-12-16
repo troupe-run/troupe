@@ -23,8 +23,10 @@ happens to be watching.
 
 ## Escalation that does its homework
 
-Before an agent asks anyone, it runs the research steps your theatre defines: check the issues, read the docs,
-look up the relevant standard. Then it brings a decision brief, not a bare question.
+When an agent reaches a decision that isn't its own, it asks the role that owns it, and brings a decision brief,
+not a bare question: what it's about, what an answer can be, and its recommendation. Its instructions can tell it to
+do the research first: check the issues, read the docs, look up the relevant standard.
+[Escalation](../the-company/escalation.md) says how.
 
 ## Lineage for every decision
 

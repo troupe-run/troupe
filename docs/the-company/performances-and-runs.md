@@ -10,7 +10,8 @@ troupe starts the actor through its runner, records everything it reports, and w
 
 Every `troupe perform` records a performance, and each step of a performance is a run. `troupe perform tester` is a
 performance whose one run is tester's. Performing a [flow](flows.md) is a performance with a run for each of its
-steps, one after another. A **rehearsal** will be the dry-run counterpart of a performance, and isn't built yet.
+steps, one after another. A **rehearsal** is its dry-run counterpart: `troupe perform --rehearse` checks everything a
+performance would, shows what would run, and starts and records nothing.
 
 ## A performance
 
@@ -73,12 +74,26 @@ lists every option.
 
 ## What a run's runner gets
 
-A runner doesn't get your whole environment. troupe starts it with only the variables it knows that runner needs: for
-Claude Code, what it needs to run and find your login; for OpenAI, proxies and certificates; for the scripted and
-Ollama runners, nothing beyond what the platform needs to start a process. A runtime's key goes as
-`TROUPE_RUNTIME_CREDENTIAL`, never under its own name. Each runner's README lists its variables.
+A runner doesn't get your whole environment, and nor do the tools its agent runs, such as `Bash(uv run pytest *)`.
+That way a secret in your shell, such as `GITHUB_TOKEN`, `AWS_SECRET_ACCESS_KEY` or a `DATABASE_URL`, reaches an
+agent only when a pass-through list below names it. This is about variables: a runner that gets your home directory,
+as Claude Code's does, can still read files there. troupe starts a runner with only the variables it knows that runner
+needs, as the table below lists. On Windows, every runner also gets `SYSTEMROOT`, which a process needs to start
+there. A runtime's key goes as `TROUPE_RUNTIME_CREDENTIAL`, never under its own name.
 
-When an actor's tools need more, such as your virtual environment or a token for `gh`, list the variables in
+<!-- generated: runner-environment (from troupe.core.interim.RUNNERS; regenerate with `uv run scripts/docs_reference.py`) -->
+| Runner | The variables it gets from your environment, each only when it's set |
+|---|---|
+| `anthropic` | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `https_proxy`, `http_proxy`, `no_proxy`, `SSL_CERT_FILE`, `SSL_CERT_DIR` |
+| `claude-code` | `PATH`, `PATHEXT`, `COMSPEC`, `HOME`, `USER`, `LOGNAME`, `USERPROFILE`, `HOMEDRIVE`, `HOMEPATH`, `USERNAME`, `APPDATA`, `LOCALAPPDATA`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR`, `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`, `TMPDIR`, `TEMP`, `TMP`, `LANG`, `LC_ALL`, `LC_CTYPE`, `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `https_proxy`, `http_proxy`, `no_proxy`, `NODE_EXTRA_CA_CERTS` |
+| `mistralrs` | None |
+| `ollama` | None |
+| `openai` | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `https_proxy`, `http_proxy`, `no_proxy`, `SSL_CERT_FILE`, `SSL_CERT_DIR` |
+| `scripted` | None |
+<!-- end generated: runner-environment -->
+
+So a tool that reads `VIRTUAL_ENV` or a token from the environment won't find it. When an actor's tools need more,
+such as your virtual environment or a token for `gh`, list the variables in
 its `env`. A run passes each one through to its runner, and so to the tools it runs:
 
 ```yaml
@@ -150,12 +165,19 @@ A run is recorded as its own stream of [events](../prompt-book/events.md), all s
 - **`Run.ChangesDiscarded`:** you discarded the run's changes, and its worktree was removed.
 - **`Run.ChangesRejected`:** you rejected the run's changes at its gate, and its worktree was removed.
 - **`Run.ChangesApproved`:** a [flow](flows.md)'s step before its last was let through its gate, by troupe or by your approval, so its work went on to the next step. When only tool steps follow it, it's approved to be kept when the flow ends, and lands then.
-- **`Run.Paused`:** a tool's run paused on its cue: for a `wait`, the instant it's due; for an `ask`, its question;
-  for a `wait-for`, the pull request and the transition it waits for.
+- **`Run.Paused`:** the run paused on its cue: for a `wait` or a `wait-until`, the instant it's due; for an `ask`,
+  its question; for a `wait-for`, the pull request and the transition it waits for. A tool step's run pauses at most once. An
+  actor's run can pause each time its agent calls a pausing tool mid-step, one call at a time, and the pause names the
+  call ([Roles and actors](roles-and-actors.md#actors-today)).
 - **`Run.Resumed`:** you carried the paused run on with `troupe resume`, on time or cut short with `--now`, and why.
-- **`Run.Answered`:** you answered the question an `ask` step's run paused on, with `troupe answer`: the answer, the role you answered in, whether it was the recommendation, and why.
-- **`Run.Observed`:** a `wait-for`'s source told troupe what it saw, when the step started and each time you ran
-  `troupe resume`: the pull request's state, when the source looked, and once the transition happened, when and who by.
+  An actor's run paused mid-step records one each time `troupe resume` carries it on, before its next part runs. An
+  answer to its agent's question carries it on with `Run.Answered` instead.
+- **`Run.Answered`:** you answered the question the run paused on, with `troupe answer`: an `ask` step's, or one its
+  agent asked mid-step. It holds the answer, the role you answered in, whether it was the recommendation, and why. An
+  agent's run then carries on, with the answer as its call's result.
+- **`Run.Observed`:** a `wait-for`'s source told troupe what it saw, when the step started or the agent called it,
+  and each time you ran `troupe resume`: the pull request's state, when the source looked, and once the transition
+  happened, when and who by.
   It's recorded by the source (`github@<host>`), inside your command.
 
 If an event or a notice can't be recorded, troupe stops the run, so the record never has a gap, and still records
@@ -264,6 +286,16 @@ ran. When a run ends at a limit, the error names the limit, where it came from a
 value you set beyond it, anywhere, is refused with `policy.limit-exceeded`, naming where you set it, the value and
 the ceiling, before anything runs. It's never quietly lowered. A default beyond it takes the ceiling, and the run
 records that policy set it.
+
+**Fixed timings.** Three more timings are fixed, and aren't settable, since none of them stops or fails a run. When making,
+filling, capturing or removing a run's worktree is still going after 2s, troupe says so (`workspace.waiting`), and
+carries on. `troupe logs --follow` checks every 1s that the run it follows is still going, so it notices a perform
+that stopped without recording an end. `troupe init --audition` gives a runner's warm-up, which runs outside any run,
+up to 2m; one cut off keeps what it did, and the first run finishes it.
+
+**Fixed in each runner.** A runner's own network and model-load limits, such as how long it waits for a service to
+answer and how often it retries, are fixed in the runner for now, and a run that reaches one fails with the runner's
+reason. Making them settable per runtime is planned in [#750](https://github.com/troupe-run/troupe/issues/750).
 
 ## When the context fills
 

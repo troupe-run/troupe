@@ -49,13 +49,20 @@ A theatre's config lives in it, under `.troupe/`:
   actors/
     tester.yaml      the actor tester: its runner and options, its runtime and model, its effects and effect check
     tester.md        tester's character: who it is, in its own words
+  flows/
+    review.yaml      the flow review: its steps in order, each an actor or a tool, and its inputs
   runtimes/
     local.yaml       the runtime local: a service runners talk to, with its endpoint, model and key's variable
+  sources/
+    github.yaml      overrides of the source github, such as the endpoint it asks
+  theatre.yaml       the theatre's own settings, such as its run limits, pass-through list and questions' defaults
 ```
 
 - **Convention over configuration.** A file's name is what it defines: `actors/tester.yaml`, with
-  `actors/tester.md` for its character, is the actor `tester`, and `runtimes/local.yaml` is the runtime `local`
-  ([Point actors at a service](../stagecraft/runtimes.md)).
+  `actors/tester.md` for its character, is the actor `tester`, `flows/review.yaml` is the flow `review`,
+  `runtimes/local.yaml` is the runtime `local` ([Point actors at a service](../stagecraft/runtimes.md)), and
+  `sources/github.yaml` holds overrides of the source `github` ([Sources](../stagecraft/sources.md)). Each is there
+  only once config defines something of its kind.
 - **Changes are events.** `troupe config set` and `troupe config unset` record each change in the theatre's history,
   with who made it and why, and troupe writes the files from those changes. `troupe config get` shows what config
   holds. See [Hand-edit config safely](../stagecraft/hand-edit-config.md) for what happens if you edit a file

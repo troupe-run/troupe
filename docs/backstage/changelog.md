@@ -42,20 +42,18 @@ The runners and the GitHub source are released on their own, like the other part
 release: the Claude Code and scripted runners and the GitHub source in every install, and the other runners as its
 [extras](../opening-night/install.md#runners-that-come-as-extras).
 
-- `troupe-runner-anthropic`
+- [troupe-runner-anthropic](https://github.com/troupe-run/troupe/blob/main/plugins/runner-anthropic/CHANGELOG.md)
 - [troupe-runner-claude-code](https://github.com/troupe-run/troupe/blob/main/plugins/runner-claude-code/CHANGELOG.md)
-- `troupe-runner-mistralrs`
-- `troupe-runner-ollama`
-- `troupe-runner-openai`
+- [troupe-runner-mistralrs](https://github.com/troupe-run/troupe/blob/main/plugins/runner-mistralrs/CHANGELOG.md)
+- [troupe-runner-ollama](https://github.com/troupe-run/troupe/blob/main/plugins/runner-ollama/CHANGELOG.md)
+- [troupe-runner-openai](https://github.com/troupe-run/troupe/blob/main/plugins/runner-openai/CHANGELOG.md)
 - [troupe-runner-scripted](https://github.com/troupe-run/troupe/blob/main/plugins/runner-scripted/CHANGELOG.md)
 - `troupe-source-github`
 
-The Anthropic, mistralrs, Ollama and OpenAI runners' changelogs start with their first releases, and are linked here
-once they exist, and so does the GitHub source's.
+The GitHub source's changelog starts with its first release, and is linked here once it exists.
 
-The plugin SDK, the library the runners and the core share for the runner contract, is released on its own too. Its
-changelog starts with its first release, and is linked here once it exists.
+The plugin SDK, the library the runners and the core share for the runner contract, is released on its own too.
 
-- `troupe-plugin-sdk`
+- [troupe-plugin-sdk](https://github.com/troupe-run/troupe/blob/main/packages/troupe-plugin-sdk/CHANGELOG.md)
 
 Every release is also on [GitHub's releases page](https://github.com/troupe-run/troupe/releases).
