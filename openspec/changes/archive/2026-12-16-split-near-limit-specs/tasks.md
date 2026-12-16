@@ -18,11 +18,11 @@
   `git grep` outside `openspec/` finds no citation of it under its old spec.
 - [x] 2.2 Repoint a bare `(spec: <old>)` only where the code is wholly about a moved part (design D4). Verify: each
   remaining bare hit, from `git grep`, is on code about a part that stayed.
-- [ ] 2.3 Run the full check through the slot. Verify: `uv run scripts/check.py` passes.
+- [x] 2.3 Run the full check through the slot. Verify: `uv run scripts/check.py` passes.
 
 ## 3. Archive
 
-- [ ] 3.1 Archive the change on the branch, and edit the Purposes of `cli`, `quality-check` and `claude-code-runner`
+- [x] 3.1 Archive the change on the branch, and edit the Purposes of `cli`, `quality-check` and `claude-code-runner`
   in the same commit (design D5). Verify: the specs equal the trial's apart from those Purposes,
   `openspec validate --specs --strict` passes, and no spec in `openspec/specs/` that this change touched is over
   32,768 bytes.
