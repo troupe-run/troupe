@@ -1,0 +1,144 @@
+# Design
+
+## Context
+
+The commit guard (`scripts/guard.py`, delivered from troupe-run/infrastructure) reads `scripts/check-paths.toml`,
+matches the staged paths against each scope's `paths`, and runs `scripts/check.py --scope <name>...`. A scope's
+paths are exact paths or `dir/**`, with no exclusions. check.py runs every gate, and runs the tests with
+`-m "<a> or <b>"`. guard_pytest (also delivered) tags each test with the scopes whose `tests` directories hold its
+file, before `-m` deselects. CI's `changes` job asks the same question with `guard.py check-scope`, and the merge
+queue always runs the full check.
+
+Core's tests are laid out like this (test-split design D2, D3a):
+
+- `packages/troupe/tests/unit/` and `packages/troupe/tests/integration/` hold only `test_*.py` modules. The one
+  exception is `unit/rehearse_actor_golden.json`, which a unit test reads.
+- No module imports another test module, and core has no `conftest.py`.
+- The ~70 helpers (`*_shared.py`, stand-ins, `storetesting.py`, ...) sit in `tests/` itself, on pytest's
+  `pythonpath`, where other packages' suites import them too.
+
+Collection counts on `main` at 5561c899: unit 6,284 tests, integration 1,735, out of ~13,000.
+
+## Goals / Non-goals
+
+**Goals:**
+- A commit that changes only core test modules runs every gate and only those modules' tests (plus the small scripts
+  workspace suite).
+- Anything that can't be classified runs more, never less.
+
+**Non-goals:**
+- Scoping core's helpers, source, fixtures or packaging files.
+- Comment-only scoping (D4).
+- Any change to `guard.py` or `guard_pytest.py`.
+
+## Decisions
+
+### D1. One scope per core test directory, by path
+
+`troupe_unit` covers `packages/troupe/tests/unit/**`, and `troupe_integration` covers
+`packages/troupe/tests/integration/**`. Each one's `tests` is its own directory plus `scripts/tests/workspace/**`.
+That's where the flake campaign's selection (`scripts/flake_campaign.py`) globs core's test files by name, so a rename
+there is tested. `tests/` itself (the helpers) and `tests/fixtures/` stay in no scope.
+
+The guard can only express "this directory". Two scopes, rather than one over both directories, let a unit-only
+commit skip the slow integration directory even where it can't be narrowed further (CI, D6).
+
+check_paths_reach.py's reach check covers only package and `scripts` scopes, so these two need no entry there. Their
+directories are leaves: nothing imports their modules, so no other suite reaches them.
+
+guard_pytest's read check now applies to both directories. A test elsewhere that opens a file in them must carry the
+tag, and the full run shows any that don't.
+
+*Alternative:* list core's test modules one by one, as exact paths. Rejected: 347 entries to keep up to date, and a
+new test module would run the full check until it was listed.
+
+### D2. check.py narrows the two scopes to the changed test modules
+
+The guard runs `check.py --scope troupe_unit` for the whole directory, and check.py narrows it further. The list of
+changed files is `git diff --name-only --no-renames HEAD` (the working tree and index against `HEAD`), plus untracked
+files (`git ls-files --others --exclude-standard`).
+
+At commit time, this is the commit. The guard refuses a commit while tracked files have unstaged changes against the
+index it commits. With `git commit -a` or `git commit <path>`, that index is the working tree's tracked content. So
+the working tree's tracked changes are what's being committed. Untracked files can only widen the list.
+
+For each narrowed scope, check.py keeps the changed paths under that scope's `paths`. It narrows the scope to them
+only when all of these hold:
+
+- git listed the changes;
+- at least one changed path is in the scope;
+- every changed path in the scope is an existing `test_*.py` file.
+
+Otherwise it runs the whole scope and says why. That covers a clean tree, as in CI or a run by hand; a deleted or
+moved module; the golden JSON; and git failing. Going wide on doubt is the safe side of "when in doubt, run
+everything". It's not a fall-through to a weaker default.
+
+The narrowing applies only to these two scopes, named in one constant in check.py. It's not a general key in
+`check-paths.toml`, which the guard reads and refuses unknown keys in.
+
+### D3. A pytest plugin of ours deselects the rest
+
+`scripts/narrow_pytest.py` is loaded with `-p` like the other plugins. check.py passes it:
+
+- `--narrow <scope>=<path>` for each narrowed module;
+- `--narrow-beside <scope>` for each other requested scope.
+
+In `pytest_collection_modifyitems`, after guard_pytest's `tryfirst` tagging, the plugin deselects a test only when
+both of these hold:
+
+- it carries no tag in the `--narrow-beside` set;
+- its file isn't among the `--narrow` paths of a narrowed scope it carries.
+
+It reports deselected tests through `pytest_deselected`. Every xdist worker gets the same arguments and collects the
+same files, so every worker deselects the same tests.
+
+The "beside" set has to be passed explicitly. Every core test also carries every package scope's tag, because each
+package scope's `tests` names `packages/troupe/tests/**`. So "keep a test that has any other tag" would keep them
+all. With `--scope store_text --scope troupe_unit`, `store_text` is beside, and all of core runs.
+
+Without `--narrow`, the plugin does nothing, so the full check and every other scope are unchanged.
+`narrow_pytest.py` goes in no scope, like the other plugins every run loads (spec: the scripts scope leaves them
+out).
+
+*Alternative:* pass the narrowed files to pytest as arguments. Rejected: pytest then collects only those files, and
+the other requested scopes' tests elsewhere would be lost.
+
+### D4. Comment-only changes stay on the full check
+
+The guard picks scopes from paths alone. A comment-only change to `packages/troupe/src/` is a path in no scope, so it
+runs the full check. check.py can't scope it either. The full check without `--scope` is also what CI's coverage leg
+and the merge queue run, and check.py can't tell reliably whether the commit hook started it.
+
+A reliable test, a token-stream comparison (`tokenize`) with only `#` comments dropped and tool-steering comments
+counted as changes, belongs in the guard. The owner agreed (2026-12-16), and it's filed as
+troupe-run/infrastructure#593. A test here pins the current behaviour, so that change shows up when it lands.
+
+### D5. No new docs scope
+
+`docs/**` and `contributing/**` are scoped already. Core's `README.md` is the package's readme, read by builds
+(install check, package tests) in subprocesses, which guard_pytest's read check can't see. Its `CHANGELOG.md` is
+written by release-please in release commits, which change `pyproject.toml` too. Scoping either would risk a missed
+test and save nothing.
+
+### D6. PR CI narrows by these scopes; the merge queue runs everything
+
+ci.yml's `changes` job already narrows a pull request's legs by scope. With these scopes, a pull request that changes
+only core tests runs that whole core test directory on its legs: CI's checkout has no uncommitted change, so D2 goes
+wide. The merge queue still runs the full check. The owner accepted this, the same as every other scope (2026-12-16).
+
+## Risks / Trade-offs
+
+- **A test module that depends on another test module's side effects** (a shared module-level state, a hypothesis
+  database entry) would be missed when only one of the two is run. Today no module imports another, and the merge
+  queue runs everything.
+- **A changed test that only some other suite exercises**, such as through the flake campaign, is covered by
+  `scripts/tests/workspace/**`. Anything else that names a core test file by path goes through files in no scope
+  (`quality-gates.toml`, workflows), which run the full check.
+- **Narrowing by hand.** `check.py --scope troupe_unit` with uncommitted test edits narrows to them. That's the
+  intended quick loop, and check.py says so.
+
+## Measurements
+
+Before (from #823): any change under `packages/troupe/` ran the full check, about 13,000 tests (median 510 s). After:
+timed on this branch with the slot, for a staged commit of each kind, and recorded here and in the pull request at
+task 4.
