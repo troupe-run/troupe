@@ -134,7 +134,8 @@ Only a runner that can carry a conversation on can pause. Every runner troupe sh
 ## Inputs and references
 
 A flow can take inputs, given each time it's performed. Declare each under `inputs` with its type (`text`,
-`number`, `duration`, `date`, `time`, `datetime`, `zone`, `yes-no` or `choice`), and a tool step can take its input
+`number`, `duration`, `date`, `time`, `datetime`, `zone`, `yes-no` or `choice`, each with the fields
+[Value types](../prompt-book/value-types.md) lists), and a tool step can take its input
 from one, or from an earlier step's output, by naming it instead of writing a value. In
 `.troupe/flows/pause-twice.yaml`:
 
@@ -187,7 +188,9 @@ of a diff. An agent reads the same with the `Steps` tool: every earlier step in 
 ### An actor's outputs
 
 An actor that [declares outputs](../the-company/roles-and-actors.md#actors-today) hands them on: its agent sets each
-with the `Output` tool, and its run's end records them. A later tool step can name one, as it names a tool's. With
+with the `Output` tool, and its run's end records them. Each output is a type declaration
+([Value types](../prompt-book/value-types.md#output-declaration)). A later tool step can name one, as it names a
+tool's. With
 `deployer` declaring `settle`, a duration, set to how long its change needs before it's checked, in
 `.troupe/flows/deploy-and-check.yaml`:
 
@@ -240,7 +243,8 @@ steps:
 | `recommendation` | No | The answer recommended, written as it would be given, and its `rationale` |
 | `to` | No | The role it's for. Without it, the theatre's `questions.to`, else `director` |
 
-A recommendation must itself be a valid answer, checked when you set the flow and again when the question is asked.
+[Value types](../prompt-book/value-types.md) lists every answer type and its fields. A recommendation must itself
+be a valid answer, checked when you set the flow and again when the question is asked.
 
 `troupe perform review` stops at the ask with exit 4, and `troupe answer <performance> yes --reason "looks fine"`
 carries it on. The flow's steps run whatever the answer: the next step is told it, and acts on it as its

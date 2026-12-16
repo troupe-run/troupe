@@ -176,6 +176,36 @@ USES = (
         "A theatre is a project directory with troupe config",
         "explains what a theatre is",
     ),
+    Use(
+        "prompt-book/error-codes.md",
+        "| `performance.still-waiting` |",
+        "a wait-for's repository on GitHub, which its pull request is in",
+    ),
+    Use(
+        "prompt-book/error-codes.md",
+        "| `source.no-remote` |",
+        "the theatre's git repository and the GitHub repository a check names",
+    ),
+    Use(
+        "prompt-book/error-codes.md",
+        "| `vcs.not-a-repository` |",
+        "a version control repository, which a theatre is made in",
+    ),
+    Use(
+        "prompt-book/error-codes.md",
+        "| `workspace.no-head` |",
+        "the git repository that holds the theatre, which has no commit yet",
+    ),
+    Use(
+        "prompt-book/notice-codes.md",
+        "| `wait-for.no-such-pr` |",
+        "a wait-for's repository on GitHub, which its pull request is in",
+    ),
+    Use(
+        "prompt-book/notice-codes.md",
+        "| `wait-for.not-checked` |",
+        "a wait-for's repository on GitHub, which its pull request is in",
+    ),
 )
 
 

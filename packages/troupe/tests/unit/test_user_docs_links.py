@@ -17,7 +17,6 @@ from userdocs import DOCS, pages
 pytestmark = pytest.mark.docs  # reads docs/ (scripts/check-paths.toml)
 
 FENCE = re.compile(r"^(```|~~~).*?^\1[ \t]*$", re.MULTILINE | re.DOTALL)
-GENERATED = re.compile(r"<!-- generated: .*?<!-- end generated: [a-z-]+ -->", re.DOTALL)
 INLINE_CODE = re.compile(r"`[^`\n]*`")
 INLINE = re.compile(r"\[(?:[^\[\]]|\[[^\]]*\])*\]\(\s*<?([^)\s>]*)>?(?:\s+\"[^\"]*\")?\s*\)")
 REFERENCE = re.compile(
@@ -79,7 +78,7 @@ class Link:
 def links(path: Path, root: Path) -> list[Link]:
     text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
     # Blank out what isn't prose, keeping the newlines so line numbers stay true.
-    for pattern in (FENCE, GENERATED, INLINE_CODE):
+    for pattern in (FENCE, INLINE_CODE):
         text = pattern.sub(lambda match: re.sub(r"[^\n]", " ", match.group(0)), text)
     page = path.relative_to(root).as_posix()
     found = []
@@ -241,14 +240,22 @@ def test_a_link_to_a_missing_heading_on_the_same_page_is_named(tmp_path: Path) -
     ]
 
 
-def test_links_in_code_and_generated_regions_arent_read(tmp_path: Path) -> None:
+def test_links_in_code_arent_read(tmp_path: Path) -> None:
+    write(tmp_path, "a.md", "`[x](missing.md)`\n\n```markdown\n[y](missing.md)\n```\n")
+    assert problems(tmp_path) == []
+
+
+def test_a_link_in_a_generated_region_to_a_missing_heading_is_named(tmp_path: Path) -> None:
+    # Generated regions emit links (the config reference links its nested objects), so they're
+    # read like the prose around them.
     write(
         tmp_path,
         "a.md",
-        "`[x](missing.md)`\n\n```markdown\n[y](missing.md)\n```\n\n"
-        "<!-- generated: cli (from x) -->\n[z](missing.md)\n<!-- end generated: cli -->\n",
+        "# A\n\n<!-- generated: cli (from x) -->\n[z](#missing)\n<!-- end generated: cli -->\n",
     )
-    assert problems(tmp_path) == []
+    assert problems(tmp_path) == [
+        "a.md:4: #missing: the page has no heading #missing; its anchors are a"
+    ]
 
 
 def test_an_absolute_url_isnt_fetched(tmp_path: Path) -> None:

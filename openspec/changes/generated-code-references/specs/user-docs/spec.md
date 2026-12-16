@@ -20,10 +20,15 @@ protocol's error and notice schemas.
 - **AND** it says that a declaration with a field its type doesn't take, or a bound that isn't a value of its type,
   is refused
 
-#### Scenario: The codes page
-- **WHEN** a reader opens `docs/prompt-book/codes.md`
-- **THEN** it lists every error code troupe's catalogue declares, each with its exit code, its meaning and the
-  fields its details hold, and every notice code, each with its meaning and the fields its details hold
+#### Scenario: The error codes page
+- **WHEN** a reader opens `docs/prompt-book/error-codes.md`
+- **THEN** it lists every error code troupe's catalogue declares, by family, each with its exit code, its meaning
+  and the fields its details hold, and links each family's schema
+
+#### Scenario: The notice codes page
+- **WHEN** a reader opens `docs/prompt-book/notice-codes.md`
+- **THEN** it lists every notice code troupe's catalogue declares, each with its meaning and the fields its details
+  hold
 
 #### Scenario: A code added without a meaning
 - **WHEN** a change declares a new error code with an empty meaning
@@ -46,13 +51,18 @@ table. An object whose fields are names a person chooses SHALL say what each nam
 - **THEN** each step kind a flow's `steps` takes has a field table of its own
 
 #### Scenario: An object two files share
-- **WHEN** the actor and the theatre both hold Questions
-- **THEN** the page has one table for Questions, and both fields link to it
+- **WHEN** the actor's `runs` and the theatre's `runs` both hold Run limits, defined once
+- **THEN** the page has one table for Run limits, and both fields link to it
+
+#### Scenario: Two objects with the same title
+- **WHEN** the actor and the theatre each define their own Questions, which differ
+- **THEN** the page has a table for each, headed by the file that holds it, such as "Actor's questions" and
+  "Theatre's questions", and each field links to its own
 
 ### Requirement: Generated pages link where users write values and read codes
 The pages where a user declares a typed value SHALL link the value-types page: build-a-flow's sections on inputs,
 an actor's outputs and asking a question, and roles-and-actors where it says what an actor's outputs are. The CLI
-page's section on errors SHALL link the codes page.
+page's section on errors SHALL link the error and notice code pages.
 
 #### Scenario: Declaring a flow input
 - **WHEN** a reader of build-a-flow's inputs section wants the fields a number input takes

@@ -24,7 +24,8 @@ check and effects, its workspace, what it does when its context fills (`onContex
 its [run limits](performances-and-runs.md#a-runs-limits) (`runs`), so a change to any of them shows in its diff.
 
 An actor can declare **outputs**: typed values its runs hand on to later steps, such as the number of the pull
-request it opened. Each is a type declaration, as a flow's inputs are, required unless it says `required: false`:
+request it opened. Each is a type declaration ([Value types](../prompt-book/value-types.md) lists the types and
+their fields), as a flow's inputs are, required unless it says `required: false`:
 
 ```yaml
 outputs:
