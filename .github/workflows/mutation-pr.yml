@@ -172,7 +172,7 @@ jobs:
             # The memory peaks, from the uploaded file: an OOM kill of the run took a summary the run
             # printed itself down with it (#371; dry run 44673717060).
             if [[ -n "${PEAKS:-}" && -s "$PEAKS" ]]; then
-              uv run --no-config --no-project --python 3.14 "$MUTATION_SCRIPTS/mutation_run.py" peaks "$PEAKS" || true
+              uv run --no-config --no-project --python 3.15 "$MUTATION_SCRIPTS/mutation_run.py" peaks "$PEAKS" || true
             fi
           }
           sample_resources &
@@ -219,7 +219,7 @@ jobs:
           }
           # containment: end
           if [[ -f package-lock.json ]]; then
-            run_contained uv run --no-config --no-project --python 3.14 scripts/mutation_pr.py run "$BASE" "$HEAD" out/pr-report.json \
+            run_contained uv run --no-config --no-project --python 3.15 scripts/mutation_pr.py run "$BASE" "$HEAD" out/pr-report.json \
               --pr-head "$PR_HEAD"
           else
             run_contained uv run --no-sync python scripts/mutation_pr.py run "$BASE" "$HEAD" out/pr-report.json \
@@ -273,7 +273,7 @@ jobs:
           set -euo pipefail
           head_now() { gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .head.sha; }
           render() {
-            uv run --no-config --no-project --python 3.14 scripts/mutation_pr.py comment out/pr-report.json \
+            uv run --no-config --no-project --python 3.15 scripts/mutation_pr.py comment out/pr-report.json \
               --current "$1" > "$RUNNER_TEMP/comment.md"
           }
           current=$(head_now)
@@ -353,7 +353,7 @@ jobs:
           read_body "$RUNNER_TEMP/body.md"
           for attempt in 1 2 3; do
             current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .head.sha)
-            uv run --no-config --no-project --python 3.14 scripts/mutation_pr.py mark "$RUNNER_TEMP/body.md" \
+            uv run --no-config --no-project --python 3.15 scripts/mutation_pr.py mark "$RUNNER_TEMP/body.md" \
               --current "$current" > "$RUNNER_TEMP/marked.md"
             if cmp -s "$RUNNER_TEMP/body.md" "$RUNNER_TEMP/marked.md"; then
               echo "The comment already says this."
