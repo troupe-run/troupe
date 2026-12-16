@@ -314,9 +314,25 @@ tests = [
     "scripts/tests/workspace/**",
 ]
 
+# Core's two test directories, which hold only test modules (and one golden JSON a unit test reads): nothing imports
+# them, so a change to one reaches only itself (spec: check-scopes; core-test-scopes design D1). scripts/check.py
+# narrows each to the test modules the working tree changes, or runs it whole when it can't tell (design D2). The
+# flake campaign's test that its selection matches the repository is tagged with both scopes in its module, because
+# the selection globs core's test files by name. Everything else
+# in core (its source, the shared helpers in tests/, tests/fixtures/, README, CHANGELOG, pyproject.toml) is in no
+# scope, so changing it runs the full check, and so does a comment-only change to core's source, which the guard
+# can't tell apart by path (troupe-run/infrastructure#593).
+[scopes.troupe_unit]
+paths = ["packages/troupe/tests/unit/**"]
+tests = ["packages/troupe/tests/unit/**"]
+
+[scopes.troupe_integration]
+paths = ["packages/troupe/tests/integration/**"]
+tests = ["packages/troupe/tests/integration/**"]
+
 # The repository's own scripts, one by one, so check.py, guard.py, the pytest plugins every run loads (guard_pytest.py,
-# kinds_pytest.py, quiet_servers_pytest.py and shard_pytest.py) and this file run the full check, and so does a new
-# script until it's listed here.
+# kinds_pytest.py, narrow_pytest.py, quiet_servers_pytest.py and shard_pytest.py) and this file run the full check,
+# and so does a new script until it's listed here.
 [scopes.scripts]
 paths = [
     "scripts/benchmark_event_store.py",

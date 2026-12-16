@@ -278,6 +278,10 @@ addopts = [
     # `--shard K/N` runs one shard of the tests, as CI's Windows legs do (windows-legs design D2).
     "-p",
     "shard_pytest",
+    # `--narrow` runs only the changed test modules of core's test scopes, as scripts/check.py asks (core-test-scopes
+    # design D3).
+    "-p",
+    "narrow_pytest",
     # Each test process builds a git theatre's shape once and copies it per test
     # (theatre-template-and-guard-xdist design D2).
     "-p",

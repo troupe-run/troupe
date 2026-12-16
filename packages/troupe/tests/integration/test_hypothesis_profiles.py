@@ -254,6 +254,9 @@ def can_symlink(directory: Path) -> bool:
     return True
 
 
+# It reads the unit test module that pins the database's path, so a change to that module runs it
+# (scripts/check-paths.toml).
+@pytest.mark.troupe_unit
 @pytest.mark.parametrize("layout", ["root", "package", "mutmut copy"])
 def test_the_database_and_its_test_agree_in_a_checkout_under_another_directory(
     tmp_path: Path, layout: str

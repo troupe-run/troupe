@@ -109,6 +109,9 @@ def a_dir_that_exists(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 # Requirement: The campaign's selection is the OS-sensitive tests, named in one place
 
 
+# It globs core's test modules by name, so a change to them runs it (core-test-scopes design D1).
+@pytest.mark.troupe_unit
+@pytest.mark.troupe_integration
 @pytest.mark.parametrize("pattern", flake_campaign.SELECTION)
 def test_each_selection_pattern_matches_something_in_the_repository(pattern: str) -> None:
     assert flake_campaign.expand(Path(flake_campaign.__file__).resolve().parents[1], [pattern])
