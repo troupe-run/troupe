@@ -18,5 +18,5 @@
   `SKILL_LINKS_PENDING` emptied, as infrastructure#579 will. Verify: on the staged tree both return no rule and no
   note. On `origin/main` the first notes the link as pending and the second refuses with `skill-links`
   ("openspec: .claude/skills/openspec is missing").
-- [ ] 2.4 `uv run scripts/check.py` passes in full, with the slot, through the commit's guard. Verify: the commit
-  lands.
+- [x] 2.4 `uv run scripts/check.py` passes in full, with the slot, through the commit's guard. Verify: the commit
+  lands: 435daa09, the check passed in 593s (13231 passed, 22 skipped).
