@@ -60,7 +60,7 @@ performance waits and the command that carries it on.
 
 ### Requirement: Nothing carries a paused performance on by itself
 A paused performance SHALL stay paused until a person resumes or answers it, however long after it's due, and SHALL
-NOT time out by itself. A question's limit (spec: questions) SHALL take effect only when a person resumes.
+NOT time out by itself. A question's limit (spec: question-limits) SHALL take effect only when a person resumes.
 
 #### Scenario: Long past due
 - **WHEN** a wait was due two days ago and nobody has resumed it
@@ -118,7 +118,7 @@ on a cue already due SHALL resume it as on time. Without `--now`, `--reason` is 
 
 ### Requirement: Resume is decided by the flow's decider
 Resume SHALL be decided from the performance's recorded events, as the flow's other commands are. Resuming a
-performance that isn't paused on a time SHALL be refused: one that asks a question as the questions spec says, and
+performance that isn't paused on a time SHALL be refused: one that asks a question as the question-limits spec says, and
 otherwise with `performance.not-paused`, whose fix names only commands its state allows. While a performance is paused
 on a time, approve, reject and accept SHALL be refused, their fix naming `troupe resume` and `troupe discard`, and diff
 SHALL show the work so far.
