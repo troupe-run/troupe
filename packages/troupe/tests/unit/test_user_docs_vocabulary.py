@@ -336,8 +336,6 @@ def research_promises(root: Path) -> list[str]:
     """Every line in the pages under ``root`` that promises research steps troupe or a theatre
     defines (spec: user-docs, "No page promises research steps troupe doesn't define")."""
 
-    promises = promises_research
-
     lines = _lines(root)
     found = []
     for index, line in enumerate(lines):
@@ -346,10 +344,10 @@ def research_promises(root: Path) -> list[str]:
         spans = (
             after is not None
             and after.page == line.page
-            and not promises(after.text)
-            and promises(f"{line.text} {after.text.strip()}")
+            and not promises_research(after.text)
+            and promises_research(f"{line.text} {after.text.strip()}")
         )
-        if promises(line.text) or spans:
+        if promises_research(line.text) or spans:
             found.append(line)
     return [str(line) for line in found]
 
