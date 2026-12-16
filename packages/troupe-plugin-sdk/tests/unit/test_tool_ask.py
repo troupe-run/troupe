@@ -1,9 +1,10 @@
 """An agent's ask call, checked whole by the SDK before it pauses: a malformed question is an error
 result naming every problem, which the agent can fix and call again; a valid one pauses with its
 input as given (spec: runner-tools, "An ask call is checked whole before it pauses", "A model is
-told an ask's inputs in full"; questions, "An agent's question brings a recommendation", "A
-malformed question is an error result the agent can fix", "Only director can be asked", "A
-question's time limit is never in the call"; plugin-sdk; mid-step-ask design D2, D3).
+told an ask's inputs in full"; agent-questions, "An agent's question brings a recommendation",
+"A malformed question from an agent is an error result", "An agent's question can only be for
+director", "An agent's call can't set a question's time limit"; plugin-sdk; mid-step-ask design
+D2, D3).
 
 ``ask_pausing.json`` is ask as troupe's run start offers it; troupe's own tests check it's still
 what ``tools.pausing_tool("ask")`` gives."""

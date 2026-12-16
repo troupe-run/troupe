@@ -451,7 +451,7 @@ def test_an_unknown_runner_is_refused_naming_the_known_ones_and_nothing_is_made(
 def test_a_runner_that_isnt_installed_is_refused_naming_its_extra_and_nothing_is_made(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, rehearse: bool
 ) -> None:
-    """cli: "A runner that isn't installed" (runner-extras design D8)."""
+    """init: "A runner that isn't installed" (runner-extras design D8)."""
     absent = dataclasses.replace(
         interim.RUNNERS["scripted"], package="troupe_runner_not_installed", in_extra=True
     )
@@ -467,7 +467,7 @@ def test_a_runner_that_isnt_installed_is_refused_naming_its_extra_and_nothing_is
 def test_the_anthropic_runner_when_it_isnt_installed_is_refused_naming_its_extra(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """cli: "The Anthropic runner when it isn't installed"."""
+    """init: "The Anthropic runner when it isn't installed"."""
     absent = dataclasses.replace(
         interim.RUNNERS["anthropic"], package="troupe_runner_not_installed"
     )
@@ -483,7 +483,7 @@ def test_the_anthropic_runner_when_it_isnt_installed_is_refused_naming_its_extra
 def test_the_ollama_runner_when_it_isnt_installed_is_refused_naming_its_extra(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, rehearse: bool
 ) -> None:
-    """cli: "The Ollama runner when it isn't installed" (ollama-library design D9)."""
+    """init: "The Ollama runner when it isn't installed" (ollama-library design D9)."""
     absent = dataclasses.replace(interim.RUNNERS["ollama"], package="troupe_runner_not_installed")
     monkeypatch.setitem(interim.RUNNERS, "ollama", absent)
     asked = {"audition": {"runner": "ollama"}} | ({"rehearse": True} if rehearse else {})
@@ -497,7 +497,7 @@ def test_the_ollama_runner_when_it_isnt_installed_is_refused_naming_its_extra(
 def test_the_openai_runner_when_it_isnt_installed_is_refused_naming_its_extra(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """cli: "The OpenAI runner when it isn't installed"."""
+    """init: "The OpenAI runner when it isn't installed"."""
     absent = dataclasses.replace(interim.RUNNERS["openai"], package="troupe_runner_not_installed")
     monkeypatch.setitem(interim.RUNNERS, "openai", absent)
     error = _refused(repo.path, _env(repo), audition={"runner": "openai"})
