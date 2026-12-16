@@ -6,7 +6,7 @@ GitHub cancels a job it couldn't get a hosted runner for, after 15 minutes or mo
 check turns red as if its tests had failed. This holds the one definition of such a job, for every
 workflow and OS, and what follows from it:
 
-    uv run --no-config --no-project --python 3.14 scripts/runner_capacity.py rerun \\
+    uv run --no-config --no-project --python 3.15 scripts/runner_capacity.py rerun \\
         --repository R --run-id N --attempt K
         From .github/workflows/rerun-capacity.yml, when any run completes. Re-runs the run's
         failed jobs when every failure in it never started (or is a check that said so), up to
@@ -14,7 +14,7 @@ workflow and OS, and what follows from it:
         isn't re-run: its pull request gets a comment saying auto-merge re-queues it. Says what it
         decided, and why, in the job's summary.
 
-    uv run --no-config --no-project --python 3.14 scripts/runner_capacity.py legs \\
+    uv run --no-config --no-project --python 3.15 scripts/runner_capacity.py legs \\
         --repository R --run-id N --attempt K --event E --head-branch B
         From a check that judges other jobs (an aggregate), before it decides. Names each job in
         its run that never started as runner capacity, not a test failure, with what happens
