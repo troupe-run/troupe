@@ -258,7 +258,8 @@
         },
         "value": {
           "type": "string",
-          "pattern": "\\S"
+          "pattern": "\\S",
+          "description": "The text, as given: not blank."
         }
       }
     },
@@ -276,7 +277,8 @@
           "const": "number"
         },
         "value": {
-          "type": "number"
+          "type": "number",
+          "description": "The number, an integer when it's whole."
         }
       }
     },
@@ -296,7 +298,8 @@
         "value": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 9007199254740991
+          "maximum": 9007199254740991,
+          "description": "The length in whole seconds."
         }
       }
     },
@@ -334,7 +337,8 @@
         },
         "value": {
           "type": "string",
-          "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+          "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$",
+          "description": "The time, HH:MM:SS on a 24-hour clock, in zone."
         },
         "zone": {
           "$ref": "#/$defs/zone"
@@ -356,7 +360,8 @@
         },
         "value": {
           "type": "string",
-          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9][+-](?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+          "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9][+-](?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+          "description": "The instant, YYYY-MM-DDTHH:MM:SS with the offset it was recorded with, such as +11:00."
         }
       }
     },
@@ -395,7 +400,8 @@
           "enum": [
             "yes",
             "no"
-          ]
+          ],
+          "description": "yes or no."
         }
       }
     },
