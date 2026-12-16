@@ -13,16 +13,11 @@ escalation isn't built.
 - **WHEN** the glossary's escalation row says "Not built yet"
 - **THEN** the docs check fails, naming escalation and saying an agent asks mid-step with `ask`
 
-### Requirement: The reference pages generate what has a source
-The user docs SHALL generate these regions: the CLI's commands, arguments, options and help text from the CLI's own
-definitions; the exit codes from the exit-code enum; every event troupe records, with its fields and their
-descriptions, from `protocol/schemas/events/`; the config schema from `protocol/schemas/`; and, on the build-a-flow
-page, every tool troupe has, with each of its inputs and outputs and their descriptions, from the tools' own
-declarations.
+## ADDED Requirements
 
-#### Scenario: The events page
-- **WHEN** a reader opens the events page
-- **THEN** it lists every event schema under `protocol/schemas/events/`, each with every field its schema defines
+### Requirement: The build-a-flow page generates every tool
+The build-a-flow page SHALL generate, from the tools' own declarations, every tool troupe has, with each of its
+inputs and outputs and their descriptions.
 
 #### Scenario: The tools' outputs
 - **WHEN** a reader looks up what a `wait-until` step hands on
@@ -31,8 +26,6 @@ declarations.
 #### Scenario: A new tool output
 - **WHEN** a change adds an output to a tool's declaration and doesn't regenerate the build-a-flow page
 - **THEN** the docs check fails, naming `docs/stagecraft/build-a-flow.md`, the tools region, and the command to run
-
-## ADDED Requirements
 
 ### Requirement: The runs page generates what each runner gets
 The performances and runs page SHALL generate, from troupe's runner table, every runner troupe knows with the
