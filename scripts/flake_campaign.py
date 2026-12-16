@@ -1,7 +1,7 @@
 """Run the flake-hunt campaign #100 agreed, one hunt after another (spec: flake-hunt; design D11).
 
 Usage: uv run scripts/flake_campaign.py [--docker | --docker-only] [--all] [--workers N|auto]
-                                        [--rounds N] [--loads 0,2] [--pythons 3.14,3.15]
+                                        [--rounds N] [--loads 0,2] [--pythons 3.15]
                                         [--out DIR] [PATH ...]
 
 For every supported Python version (python_versions.py, which ties the bound to CI's matrix), and

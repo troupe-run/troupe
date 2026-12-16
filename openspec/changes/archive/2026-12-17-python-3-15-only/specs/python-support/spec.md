@@ -23,6 +23,28 @@ version is a breaking change like any other.
 
 ## MODIFIED Requirements
 
+### Requirement: Any supported version can be selected in one command
+A developer SHALL be able to run any command on any supported version with a single command that names the version.
+Each version SHALL have its own environment, so switching versions doesn't rebuild or overwrite another version's
+environment. A version outside the bound SHALL be refused, and the refusal SHALL list the supported versions.
+
+#### Scenario: Checking on another supported version
+- **WHEN** the bound is `>=3.15,<3.17` and a developer runs `uv run scripts/on.py 3.16 scripts/check.py`
+- **THEN** the check runs on 3.16, in an environment separate from the default one
+
+#### Scenario: Switching back and forth
+- **WHEN** the bound is `>=3.15,<3.17`, and a developer runs a command on 3.16 and then on 3.15, then on 3.16 again
+- **THEN** each version's environment is still there, and neither is rebuilt for the switch
+
+#### Scenario: Selecting an unsupported version
+- **WHEN** a developer runs `uv run scripts/on.py 3.13 scripts/check.py` while the bound is `>=3.14,<3.16`
+- **THEN** nothing runs, and the refusal names 3.13, lists 3.14 and 3.15, and names the bound
+
+#### Scenario: A malformed version
+- **WHEN** a developer runs `uv run scripts/on.py 3.x scripts/check.py` while the bound is `>=3.14,<3.16`
+- **THEN** nothing runs, and the refusal names `3.x` and shows the form a version takes with a supported version
+  (`3.15`), so the example it gives runs
+
 ### Requirement: The docs name the supported versions
 The README and the user docs' install page SHALL say troupe needs `Python 3.X` when the bound allows one version, and
 `Python 3.X to 3.Y`, the lowest and the highest, when it allows two. A page that says anything else, including a range
@@ -36,6 +58,14 @@ words it must hold, so moving the docs or the bound alone fails.
 #### Scenario: A range left behind
 - **WHEN** the bound is `>=3.15,<3.16` and the README says troupe needs Python 3.14 to 3.15
 - **THEN** `scripts/check.py` fails, naming `README.md` and `Python 3.15`
+
+#### Scenario: A range wrapped over two lines
+- **WHEN** the bound is `>=3.15,<3.17` and the README's sentence breaks a line between `Python 3.15 to` and `3.16`
+- **THEN** the check passes for the README
+
+#### Scenario: Words that only start with the supported version
+- **WHEN** the bound is `>=3.15,<3.16` and the install page says troupe needs Python 3.15 or 3.16
+- **THEN** `scripts/check.py` fails, naming `docs/opening-night/install.md` and `Python 3.15`
 
 #### Scenario: One version left behind in a transition
 - **WHEN** the bound is `>=3.15,<3.17` and the install page says troupe needs Python 3.15

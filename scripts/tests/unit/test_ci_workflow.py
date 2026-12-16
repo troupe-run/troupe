@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 import yaml
-from conftest import REPO
+from conftest import LOWEST, REPO, SUPPORTED
 
 CI = ".github/workflows/ci.yml"
 CHANGES = "changes"
@@ -182,7 +182,7 @@ def lookup_problems(workflow: dict[Any, Any]) -> list[str]:
 
 CAPACITY_CONDITION = "needs.check-legs.result != 'success' && needs.check-legs.result != 'skipped'"
 CAPACITY_COMMAND = (
-    "uv run --no-config --no-project --python 3.14 scripts/runner_capacity.py legs "
+    f"uv run --no-config --no-project --python {LOWEST} scripts/runner_capacity.py legs "
     '--repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" '
     '--attempt "$GITHUB_RUN_ATTEMPT" --event "$EVENT" --head-branch "$HEAD_BRANCH"'
 )
@@ -354,9 +354,10 @@ def test_each_windows_python_runs_both_shards_and_every_other_leg_runs_unsharded
 
 def test_the_legs_are_two_shards_per_windows_python_and_one_job_per_other_os() -> None:
     jobs = legs(load(REPO / CI))
-    assert len(jobs) == 8
+    # Linux 1, macOS 1 and Windows 2 per supported Python (python-3-15-only design D3).
+    assert len(jobs) == 4 * len(SUPPORTED)
     windows = sorted(job["shard"] for job in jobs if job["os"] == "windows-latest")
-    assert windows == ["1/2", "1/2", "2/2", "2/2"]
+    assert windows == sorted(["1/2", "2/2"] * len(SUPPORTED))
 
 
 def test_the_windows_check_passes_the_legs_shard_and_the_name_shows_it() -> None:
@@ -481,14 +482,15 @@ def test_the_windows_check_passes_the_legs_shard_and_the_name_shows_it() -> None
             'shard: ["", "1/2", "2/2"]',
             'shard: ["", "1/2"]',
             shard_problems,
-            "windows-latest's legs with shards Python 3.14 as ['1/2'], Python 3.15 as ['1/2']",
+            "windows-latest's legs with shards "
+            + ", ".join(f"Python {version} as ['1/2']" for version in SUPPORTED),
             id="a windows shard dropped",
         ),
         pytest.param(
             '          - { os: ubuntu-latest, shard: "2/2" }\n',
             "",
             shard_problems,
-            "ubuntu-latest's legs with shards Python 3.14 as ['', '2/2']",
+            f"ubuntu-latest's legs with shards Python {LOWEST} as ['', '2/2']",
             id="linux sharded by mistake",
         ),
         pytest.param(

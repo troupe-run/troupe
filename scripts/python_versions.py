@@ -3,18 +3,18 @@
 Spec: python-support.
 
 The root pyproject.toml's requires-python is the one place the supported versions are decided
-(python-version-bounds design D1), and it allows exactly two: the current CPython release and the
-one before it (python-current-minus-one design D1). Every workspace member must declare the same
-bound, CI's matrices must test exactly the versions it allows, .python-version, ruff's target,
-mypy's version and the config models' generator must name the lowest of them, every
-single-version pin in a workflow or the flake hunt's Dockerfile, and every --python pin in a
-workflow or a delivered file, must name one of them, and the README and the install page must say
-them (design D2, D3; delivered-py314 design D2). troupe's own workflows run nothing on the
-runner's python3. The Python files troupe-run/infrastructure delivers are linted and formatted at
-their source: scripts/check.py excludes them from ruff, read from the delivery manifest, and
-ruff's configuration lists none (delivered-py314 design D1; delivered-file-lists design D1, D2).
-It runs as a test, inside scripts/check.py; each problem names the file to fix. scripts/on.py
-reads the supported versions from here too.
+(python-version-bounds design D1), and it allows one version, or two while a new CPython release
+comes in (python-3-15-only design D1). Every workspace member must declare the same bound, CI's
+matrices must test exactly the versions it allows, .python-version, ruff's target, mypy's version
+and the config models' generator must name the lowest of them, every single-version pin in a
+workflow or the flake hunt's Dockerfile, and every --python pin in a workflow or a delivered file,
+must name one of them, and the README and the install page must say them (python-current-minus-one
+design D2, D3; delivered-py314 design D2; python-3-15-only design D2). troupe's own workflows run
+nothing on the runner's python3. The Python files troupe-run/infrastructure delivers are linted and
+formatted at their source: scripts/check.py excludes them from ruff, read from the delivery
+manifest, and ruff's configuration lists none (delivered-py314 design D1; delivered-file-lists
+design D1, D2). It runs as a test, inside scripts/check.py; each problem names the file to fix.
+scripts/on.py reads the supported versions from here too.
 
 Standard library only, like check.py.
 """
@@ -40,11 +40,14 @@ GENERATOR = "scripts/generate_models.py"
 """Generates config's models for a target Python, which must be the lowest supported version."""
 README = "README.md"
 DOCS = (README, "docs/opening-night/install.md")
-"""The pages that say which Pythons troupe needs, in the words `Python 3.X to 3.Y`."""
+"""The pages that say which Pythons troupe needs, in the words `Python 3.X`, or `Python 3.X to 3.Y`
+during a transition."""
 RULE = "contributing/releasing.md"
-"""Where the current - 1 rule is written ("Supported Python versions")."""
+"""Where the supported version is written ("Supported Python versions"), linking the central rule
+for bringing in the next one (troupe-run/infrastructure#589)."""
 WINDOW = 2
-"""How many minor versions the bound allows: the current CPython release and the one before it."""
+"""The most minor versions the bound may allow: one, or two during a transition (python-3-15-only
+design D1)."""
 DELIVERY = ".github/guard-delivery.json"
 """The files troupe-run/infrastructure delivers, which it lints and formats itself."""
 SCRIPTS = "scripts"
@@ -63,6 +66,15 @@ _RUNNER_PYTHON = re.compile(r"(?<![\w.\-/])python3(?![\w.])")
 """The runner's own python3, as a command or a step's shell."""
 _GENERATOR_TARGET = re.compile(r'"--target-python-version",\s*"([^"]*)"')
 _DOCKER_ARG = re.compile(r"^ARG PY=(.*)$", re.MULTILINE)
+_NEEDS = re.compile(rf"troupe needs (Python {_MINOR}(?: to {_MINOR})?)(?=$|[,)]|\.(?!\d))")
+"""The docs' words for the versions troupe needs, read on a page with its whitespace collapsed, so
+a line break anywhere in them doesn't matter. Only a comma, a full stop or a closing bracket may
+end them, so `3.15 or later`, `3.15 - 3.16`, `3.15.0` or `3.15/3.16` isn't read as `3.15`. What a
+sentence says after that isn't read (python-3-15-only design D2)."""
+_MENTION = re.compile(r"troupe needs\b(?:[^.]|\.\d)*?\bPython\b", re.IGNORECASE)
+"""Every sentence that says which Python troupe needs, in any wording or case: each must read as
+the words, so a stale one (`Troupe needs at least Python 3.14.`) can't sit beside a correct one.
+A full stop inside a version number doesn't end the sentence."""
 _FORM = 'it must be ">=3.X,<3.Y" with X below Y, allowing 3.X up to but not including 3.Y.'
 
 
@@ -109,12 +121,11 @@ def problems(root: Path) -> list[str]:
                 f'{path}/{PYPROJECT} has {has}, not the root\'s "{declared}": set it to '
                 f'"{declared}".'
             )
-    if len(versions) != WINDOW:
+    if len(versions) > WINDOW:
         found.append(
             f'{PYPROJECT} has requires-python = "{declared}", which allows {_listed(versions)}: '
-            "troupe supports exactly two Python versions, the current CPython release and the one "
-            f'before it ({RULE}, "Supported Python versions"). Add the new version and drop the '
-            "oldest in the same change."
+            "troupe supports one Python version, or two while a new CPython release comes in "
+            f'({RULE}, "Supported Python versions"). Drop the oldest.'
         )
     for workflow, job in MATRICES.items():
         found.extend(_ci_problems(root, workflow, job, declared, versions))
@@ -250,7 +261,7 @@ def _single_problems(root: Path, versions: list[str]) -> list[str]:
 
 def _python_pin_problems(root: Path, versions: list[str]) -> list[str]:
     """Every literal --python in a workflow or a delivered file names a supported version, not
-    necessarily the lowest: infrastructure moves its pin first each October (delivered-py314
+    necessarily the lowest: infrastructure moves its pin first in a transition (delivered-py314
     design D2, D3). An expression isn't a pin; delivered Python only builds commands in strings."""
     names = [path.relative_to(root).as_posix() for path in sorted((root / WORKFLOWS).glob("*.yml"))]
     names.extend(name for name in delivered(root) if not name.endswith(".py") and name not in names)
@@ -296,15 +307,23 @@ def _runner_python_problems(root: Path, lowest: str) -> list[str]:
 
 
 def _doc_problems(root: Path, declared: str, versions: list[str]) -> list[str]:
-    """The README and the install page say the versions, and the README the bound (design D2)."""
-    needs = f"Python {versions[0]} to {versions[-1]}"
+    """The README and the install page say the versions, and the README the bound: `Python 3.X`
+    for one version, `Python 3.X to 3.Y` in a transition. Each `troupe needs Python ...` on a page
+    is read whole, so one left at a range, or at one version, fails (python-current-minus-one
+    design D2; python-3-15-only design D2)."""
+    needs = docs_words(versions)
     found: list[str] = []
     for page in DOCS:
         text = (root / page).read_text(encoding="utf-8")
-        if needs not in text:
+        collapsed = " ".join(text.split())
+        said = [match[1] for match in _NEEDS.finditer(collapsed)]
+        mentions = len(_MENTION.findall(collapsed))
+        if not said or len(said) != mentions or any(words != needs for words in said):
             found.append(
                 f"{page} doesn't say troupe needs {needs}, the versions the root "
-                f"{PYPROJECT}'s requires-python allows: say it in those words."
+                f"{PYPROJECT}'s requires-python allows: say it in those words, followed by a "
+                "comma, a full stop or a closing bracket, in every sentence that says which "
+                "Python troupe needs."
             )
         if page == README and f'requires-python = "{declared}"' not in text:
             found.append(
@@ -312,6 +331,13 @@ def _doc_problems(root: Path, declared: str, versions: list[str]) -> list[str]:
                 f"{PYPROJECT} says it: give it in those words."
             )
     return found
+
+
+def docs_words(versions: list[str]) -> str:
+    """How the docs name the supported versions: Python 3.15, or Python 3.15 to 3.16."""
+    if len(versions) == 1:
+        return f"Python {versions[0]}"
+    return f"Python {versions[0]} to {versions[-1]}"
 
 
 def delivered(root: Path) -> list[str]:

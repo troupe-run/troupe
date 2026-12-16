@@ -185,8 +185,9 @@ merge, answer and resolve nits rather than pushing again.
   deleting it.
 - **A long `TMPDIR` breaks `tofu validate`**: the plugin's socket path passes about 104 characters. Use a short one.
 - **macOS has no `timeout`.** `timeout 300 cmd` exits 127 and runs nothing.
-- **`uv run --python 3.15 …` recreates `.venv` on 3.15,** and the next plain `uv run` recreates it on the
-  `.python-version` one. Check `uv run python --version` after trying another Python.
+- **`uv run --python 3.X …` recreates `.venv` on that version,** and the next plain `uv run` recreates it on the
+  `.python-version` one. Check `uv run python --version` after trying another Python, or use `scripts/on.py`, which
+  keeps each version's environment apart.
 - **Timing the suite:** the load swings within one run, so interleave each variant with a baseline (baseline, A, B,
   baseline, A, B) and record the load for each run. Timing in blocks made a no-op look like a 17% gain. Delete
   basetemps before the next run, not in the background.

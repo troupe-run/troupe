@@ -36,13 +36,19 @@ central rule.
   check code as well as the bound. The period's end is tracked where the rule says, not by the check.
 - *Keep exactly two*: contradicts the owner's decision.
 
-This is the one choice the owner may want to settle; the plan sent to the coordinator recommends it.
+The owner chose this on 2026-12-16 (#822, through the coordinator). It matches infrastructure#589's own pin check,
+which accepts `[S]` or `[S, S+1]`.
 
 ### D2. The docs' words follow the window
 
-One version: `Python 3.15`. Two: `Python 3.15 to 3.16`. The check finds the phrase `troupe needs Python 3.X` with an
-optional ` to 3.Y` and compares it whole, so a page left at `Python 3.15` during a transition (a prefix of the range)
-or at a range after one fails. The README's bound sentence (`requires-python = "..."`) stays checked as today.
+One version: `Python 3.15`. Two: `Python 3.15 to 3.16`. The check collapses each page's whitespace, so a phrase
+wrapped over lines still reads whole. Every sentence that says which Python troupe needs (`troupe needs ... Python`,
+in any wording or case) must hold exactly those words, followed only by a comma, a full stop or a closing bracket. So
+a page left at `Python 3.15` during a transition, at a range after one, with a second stale sentence, or with more
+after the version (`3.15 or later`, `3.15 - 3.16`, `3.15/3.16`, `3.15.0`) fails. A substring test would pass `Python
+3.15 to 3.16` when `Python 3.15` is needed. A strict ending was chosen over a list of refused words: two review rounds
+each found another way to write a range that the list missed. Its limit: what a sentence says after the comma (`Python
+3.15, or 3.16 if ...`) isn't read. The README's bound sentence (`requires-python = "..."`) stays checked as today.
 
 ### D3. Windows keeps two shards
 
@@ -56,7 +62,7 @@ fixtures' second version dropped.
 
 `ci.yml`, `release.yml` and `release-install-check.yml` move their `--python 3.14` to 3.15, so they run what
 `requires-python` allows. The check keeps naming a delivered pin that isn't supported (the requirement is unchanged
-apart from "each October"), so on this branch it names the six delivered files until #589's delivery lands on troupe's
+apart from "each October"), so on this branch it names the eight delivered files until #589's delivery lands on troupe's
 main and the branch is rebased onto it. The PR isn't opened for review before then.
 
 ### D5. The lowest-version targets move to 3.15
@@ -75,8 +81,8 @@ reset and redone.
 
 `contributing/releasing.md`'s "Supported Python versions" says troupe supports 3.15 only, where the bound is declared,
 that every place follows it and the check enforces it, and links infrastructure#589's central rule for adding the next
-version. The README and `openspec/config.yaml` point at that section. The link target is #589's doc once it lands
-(the issue until then).
+version. The README and `openspec/config.yaml` point at that section. The link target is infrastructure's
+`docs/tool-versions.md`, "Supported Python", which #589 writes.
 
 ## Risks / Trade-offs
 

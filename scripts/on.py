@@ -72,8 +72,7 @@ def main(argv: Sequence[str], run: Runner = _subprocess) -> int:
         print(
             f"on: Python {version} isn't supported: requires-python "
             f'"{python_versions.bound(ROOT)}" in {python_versions.PYPROJECT} supports '
-            f"{_listed(supported)}, the current CPython release and the one before it "
-            f"({python_versions.RULE}). Run on one of those.",
+            f"{_listed(supported)} ({python_versions.RULE}). Run on a supported version.",
             file=sys.stderr,
         )
         return 2

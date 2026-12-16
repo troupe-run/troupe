@@ -72,25 +72,28 @@ exist. The rule may get firmer as 1.0 nears.
 
 ### Supported Python versions
 
-**troupe supports the current CPython release and the one before it ("current − 1")**, as the root `pyproject.toml`'s
-`requires-python` bound says. Each October, when a new CPython releases, one change adds it and drops the oldest,
-everywhere at once: the bound in every `pyproject.toml`, CI's and the release install check's matrices,
-`.python-version`, ruff's and mypy's targets, the config models' generator (`scripts/generate_models.py`), every
-workflow step pinned to one version, the flake hunt's Dockerfile, the README and the install page. Other docs name no
-versions, so they don't go stale. `scripts/python_versions.py`, run by `scripts/check.py`, fails if any of them
-disagrees with the root's bound, or if the bound allows anything but two versions. Before 1.0, dropping a version is a
-plain breaking change (`feat!:`), so every component releases a new minor version.
+**troupe supports Python 3.15 only**, as the root `pyproject.toml`'s `requires-python` bound (`>=3.15,<3.16`) says.
+When a new CPython releases, troupe supports both for a transition, then drops the older, as troupe-run's central
+rule says ([tool-versions.md, "Supported Python"](https://github.com/troupe-run/infrastructure/blob/main/docs/tool-versions.md#supported-python);
+infrastructure#589). Each step is one change, everywhere at once: the bound in every `pyproject.toml`, CI's and the
+release install check's matrices, `.python-version`, ruff's and mypy's targets, the config models' generator
+(`scripts/generate_models.py`), every workflow step pinned to one version, the flake hunt's Dockerfile, the README
+and the install page. Other docs name no versions, so they don't go stale. `scripts/python_versions.py`, run by
+`scripts/check.py`, fails if any of them disagrees with the root's bound, or if the bound allows more than two
+versions. Before 1.0, dropping a version is a plain breaking change (`feat!:`), so every component releases a new
+minor version.
 
-Users don't need either version installed: `uv tool install` downloads a supported Python. Two versions rather than
-one, because a fresh x.0 has early bugs, and current − 1 is the fallback. The owner decided this on 2026-12-01
-([troupe#593](https://github.com/troupe-run/troupe/issues/593)).
+Users don't need Python installed: `uv tool install` downloads a supported one. The owner decided on one version on
+2026-12-16 ([troupe#822](https://github.com/troupe-run/troupe/issues/822)), replacing the two-version rule of
+2026-12-01 ([troupe#593](https://github.com/troupe-run/troupe/issues/593)): testing two versions on every OS
+doubled CI's runner time.
 
 Workflow steps run their scripts with `uv run --no-config --no-project --python 3.X`, never the runner's own `python3`,
 and the check names a `--python` pin, in a workflow or a file delivered from troupe-run/infrastructure, that isn't a
-supported version. Infrastructure moves its pin first each October, so either supported version passes. The Python
-files it delivers aren't troupe's to lint: infrastructure lints and formats them, and `scripts/check.py` excludes each
-one `.github/guard-delivery.json` lists, read on every run, so a newly delivered file needs no edit here.
-`pyproject.toml`'s ruff exclusions list no Python file, and the check names one that does.
+supported version. Infrastructure moves its pin first in a transition, so either supported version passes then. The
+Python files it delivers aren't troupe's to lint: infrastructure lints and formats them, and `scripts/check.py`
+excludes each one `.github/guard-delivery.json` lists, read on every run, so a newly delivered file needs no edit
+here. `pyproject.toml`'s ruff exclusions list no Python file, and the check names one that does.
 
 ### The protocol version troupe ships
 

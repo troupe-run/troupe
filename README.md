@@ -11,8 +11,8 @@ for the open decisions and what's next.
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/). troupe needs Python 3.14 to 3.15, on Linux, macOS or Windows, and uv
-downloads one for it if you don't have one. This installs the latest release:
+You need [uv](https://docs.astral.sh/uv/). troupe needs Python 3.15, on Linux, macOS or Windows, and uv downloads
+it if you don't have it. This installs the latest release:
 
 <!-- x-release-please-start-version -->
 ```sh
@@ -43,18 +43,14 @@ uv sync
 uv run scripts/check.py
 ```
 
-troupe supports the current CPython release and the one before it, exactly the versions CI tests. Every
-`pyproject.toml` says so (`requires-python = ">=3.14,<3.16"`), and uv refuses any other version, naming the bound.
-Plain `uv run` uses 3.14, the lowest. To run on the other supported version, name it:
-
-```console
-uv run scripts/on.py 3.15 scripts/check.py
-```
-
-Each version gets its own environment in `.venvs/`, so switching back and forth rebuilds nothing. Delete
-`.venvs/` whenever you like. Each October, when a new CPython releases, one change adds it and drops the oldest
-([contributing/releasing.md](contributing/releasing.md#supported-python-versions)). `scripts/check.py` fails if the
-bound, CI's matrices, the default or these docs move without the others.
+troupe supports one Python version, exactly the one CI tests. Every `pyproject.toml` says so
+(`requires-python = ">=3.15,<3.16"`), and uv refuses any other version, naming the bound. When a new CPython
+releases, troupe supports both for a transition
+([contributing/releasing.md](contributing/releasing.md#supported-python-versions)). Plain `uv run` then uses the
+lower one, and `scripts/on.py` runs a command on the other, such as `uv run scripts/on.py 3.16 scripts/check.py`.
+Each version gets its own environment in `.venvs/`, so switching back and forth rebuilds nothing. Delete `.venvs/`
+whenever you like. `scripts/check.py` fails if the bound, CI's matrices, the default or these docs move without the
+others.
 
 `scripts/check.py` runs every gate in order, and stops at the first failure: ruff (lint and format), `mypy --strict`,
 the import contracts, complexity, and the tests.
