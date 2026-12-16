@@ -392,7 +392,7 @@ def test_rehearsing_where_a_theatre_exists_exits_with_theatre_exists_code(repo: 
     assert "already a troupe theatre here" in err
 
 
-# Requirement: Global flags are accepted anywhere
+# Requirement: Global flags are accepted anywhere (spec: cli)
 
 
 def test_the_version_flag_after_init_gives_the_same_result_as_before_it(repo: Repo) -> None:
