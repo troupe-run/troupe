@@ -454,7 +454,7 @@
     },
     "toolOutcome": {
       "title": "A tool's outcome",
-      "description": "A tool's run's outcome: succeeded; failed when the tool couldn't do what its step asks, with a notice saying why (an ask whose recommendation no longer fits); cancelled when its performance was discarded while it was paused; or could-not-start, with its error, when a reference resolved to a value its tool input refuses (step-references D6).",
+      "description": "A tool's run's outcome: succeeded; failed when the tool couldn't do what its step asks, with a notice saying why (an ask whose recommendation no longer fits); cancelled when its performance was discarded while it was paused; or could-not-start, with its error, when a reference resolved to a value its tool input refuses.",
       "type": "object",
       "additionalProperties": false,
       "required": [
