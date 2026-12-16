@@ -41,6 +41,18 @@ RESEARCH_PROMISES = (
     re.compile(r"(?:troupe|theatre)['\u2019]s research steps", re.IGNORECASE),
     re.compile(r"\bdefines? (?:the |its |your )?research steps\b", re.IGNORECASE),
 )
+NEGATED = re.compile(r"(?:n['\u2019]t|\bnot|\bnever|\bno longer)\s+(?:\w+\s+)?$", re.IGNORECASE)
+"""A negation just before a promise's match, as in "troupe doesn't define research steps" or
+"never runs research steps": saying troupe defines or runs none, which the spec allows."""
+
+
+def promises_research(text: str) -> bool:
+    """Whether ``text`` promises research steps, rather than saying troupe defines or runs none."""
+    return any(
+        not NEGATED.search(text[: match.start()])
+        for promise in RESEARCH_PROMISES
+        for match in promise.finditer(text)
+    )
 
 
 @dataclass(frozen=True)
@@ -308,7 +320,7 @@ def glossary_problems(text: str) -> list[str]:
     escalation = meanings.get("escalation", "")
     if "escalation" in terms and "mid-step" not in escalation:
         problems.append("the glossary's escalation row doesn't say it's an agent asking mid-step")
-    if any(promise.search(escalation) for promise in RESEARCH_PROMISES):
+    if promises_research(escalation):
         problems.append(
             "the glossary's escalation row says troupe defines research steps: it doesn't"
         )
@@ -324,8 +336,7 @@ def research_promises(root: Path) -> list[str]:
     """Every line in the pages under ``root`` that promises research steps troupe or a theatre
     defines (spec: user-docs, "No page promises research steps troupe doesn't define")."""
 
-    def promises(text: str) -> bool:
-        return any(promise.search(text) for promise in RESEARCH_PROMISES)
+    promises = promises_research
 
     lines = _lines(root)
     found = []
@@ -465,6 +476,9 @@ def test_a_line_promising_research_steps_is_named(tmp_path: Path, line: str) -> 
     [
         "troupe defines no research steps. An agent's instructions can tell it to research.",
         "The agent does the research first, then brings a brief.",
+        "troupe doesn't define research steps.",
+        "troupe never runs research steps before an agent asks.",
+        "A theatre does not define research steps.",
     ],
 )
 def test_a_line_saying_troupe_defines_none_passes(tmp_path: Path, line: str) -> None:

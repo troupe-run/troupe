@@ -40,7 +40,8 @@ the schemas (published as the protocol) would still carry text no reader can fol
 oddly. Instead the seven references in `run-ended`, `run-observed`, `run-paused` and `run-resumed` are removed from the
 schemas
 (and their packaged copies, kept in step by `scripts/package_schemas.py`), and the generator raises `ReferenceError`
-for any description it renders (a schema's, a tool's, the CLI's help or an exit code's docstring) that matches `<name> design D<n>` (or `D<n>` alone after `design`), naming the
+for any description it renders (a schema's, a tool's, the CLI's help or an exit code's docstring) that matches `<name> design D<n>`, or `<name> D<n>` when the name has a hyphen as a change's does
+(`pause-and-resume D13`), naming the
 schema, the field and the reference. That makes the docs check fail at once if one comes back. Schemas the docs don't
 render (client and error schemas) keep their references; #747 meets the error schemas when it renders them.
 
@@ -49,7 +50,8 @@ render (client and error schemas) keep their references; #747 meets the error sc
 The vocabulary test's glossary rule (escalation mustn't say troupe defines research steps) moves to a scan of every
 page: a line fails when it says troupe or a theatre *defines* or *runs* research steps
 (`research steps (your|the|a) theatre defines`, `runs the research steps`, `troupe's research steps`). The escalation
-page's "troupe defines no research steps" doesn't match. The glossary rule keeps its own check (it also catches
+page's "troupe defines no research steps" doesn't match, and a match right after a negation ("doesn't define",
+"never runs", "does not define") is saying troupe defines none, so it passes too. The glossary rule keeps its own check (it also catches
 "Not built yet" now), and a test feeds each pattern a sample line, so the scan is shown to catch what it's for.
 
 ### D4. A released part is one with a release tag
@@ -109,5 +111,7 @@ other.
   edit), and the alternative is the page silently staying stale.
 - **A clone without tags fails the docs check.** Accepted, as a malformed input is an error: the message names
   `git fetch --tags`. CI and every worktree have tags.
-- **Editing schema descriptions touches the protocol package.** Only descriptions change, so the protocol's version
-  doesn't need a feature or fix; the commit is `docs(protocol)`.
+- **Editing schema descriptions touches the protocol package.** Only descriptions change, but the guard's
+  `schema-commit-type` rule refuses a schema change under `docs`, which releases nothing, so the commit is
+  `fix(protocol)`, on its own and before the docs commit (whose check refuses the old descriptions). It ships as a
+  protocol patch release with a "Bug Fixes" changelog entry; no field, type or rule changes.

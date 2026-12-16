@@ -45,9 +45,13 @@ MARKED = re.compile(
     re.DOTALL,
 )
 START = re.compile(r"<!-- generated: (?P<name>[a-z-]+)[ \n]")
-DESIGN_REFERENCE = re.compile(r"\b[a-z][a-z0-9-]*(?: design)? D\d+(?:, D\d+)*\b")
-"""A change's design decision, such as ``wait-for design D5``: a docs reader can't follow it
-(spec: user-docs, "Generated reference cites no internal design decisions")."""
+DESIGN_REFERENCE = re.compile(
+    r"\b(?:[a-z][a-z0-9]*(?:-[a-z0-9]+)+(?: design)?|[a-z][a-z0-9-]* design) D\d+(?:, D\d+)*\b"
+)
+"""A change's design decision, such as ``wait-for design D5``, ``bundle design D2`` or
+``pause-and-resume D13``: a docs reader can't follow it (spec: user-docs, "Generated reference
+cites no internal design decisions"). A plain word before ``D<n>``, as in "vitamin D3", isn't one:
+a change's name has a hyphen, or "design" follows it."""
 
 
 class ReferenceError(Exception):

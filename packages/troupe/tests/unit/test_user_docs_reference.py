@@ -310,10 +310,25 @@ def test_a_schema_citing_a_design_decision_is_refused(copy: Path) -> None:
         "A run's lineage, as recorded.",
         "Its D-Bus address, version 2, as the runner gave it.",
         "Bounded by policy, such as a 2D grid.",
+        "Rich in vitamin D3, like the sample.",
+        "Seat row D4, as booked.",
     ],
 )
 def test_plain_text_isnt_taken_for_a_design_reference(text: str) -> None:
     assert reference.DESIGN_REFERENCE.search(text) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "As decided (wait-for design D5).",
+        "See runner-resume design D8, D10.",
+        "The bundle design D2 says so.",
+        "Kept from pause-and-resume D13.",
+    ],
+)
+def test_a_design_reference_is_found(text: str) -> None:
+    assert reference.DESIGN_REFERENCE.search(text) is not None
 
 
 def test_the_tools_region_lists_wait_untils_outputs() -> None:
