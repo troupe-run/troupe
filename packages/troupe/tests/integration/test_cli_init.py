@@ -213,7 +213,7 @@ def test_the_scripted_audition_says_nothing_of_claude_code_or_a_character(repo: 
 def test_the_ollama_audition_says_ollama_must_run_names_ollama_pull_and_its_extra(
     repo: Repo,
 ) -> None:
-    # Spec: auditions, "What init prints for it"; cli, "The Ollama runner" and "An audition on a
+    # Spec: auditions, "What init prints for it"; init, "The Ollama runner" and "An audition on a
     # runner in an extra names the extra".
     code, out, _ = cli("init", "--audition", "--runner", "ollama")
     assert code == ExitCode.OK
@@ -281,7 +281,7 @@ def test_the_mistralrs_audition_says_where_the_model_comes_from_and_names_the_ex
 def test_the_openai_audition_says_which_key_to_set_that_a_run_costs_money_and_its_extra(
     repo: Repo,
 ) -> None:
-    # Spec: auditions, "What init prints for it"; cli, "The OpenAI runner".
+    # Spec: auditions, "What init prints for it"; init, "The OpenAI runner".
     code, out, _ = cli("init", "--audition", "--runner", "openai")
     assert code == ExitCode.OK
     assert DEFINED.format("openai") in out
@@ -301,7 +301,7 @@ def test_the_openai_audition_says_which_key_to_set_that_a_run_costs_money_and_it
 def test_the_anthropic_audition_says_which_key_to_set_that_a_run_costs_money_and_its_extra(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Spec: auditions, "What init prints for it"; cli, "The Anthropic runner".
+    # Spec: auditions, "What init prints for it"; init, "The Anthropic runner".
     monkeypatch.delenv("TROUPE_RUNTIME_ANTHROPIC_CREDENTIAL_ENV", raising=False)
     code, out, err = cli("init", "--audition", "--runner", "anthropic")
     assert code == ExitCode.OK, err

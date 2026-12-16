@@ -1,5 +1,5 @@
 """A run that can pause starts only with a Claude Code new enough to pause (spec:
-claude-code-runner, "Pausing needs a Claude Code new enough to defer"; claude-code-resume D8)."""
+claude-code-pausing, "Pausing needs a Claude Code new enough to defer"; claude-code-resume D8)."""
 
 import json
 import os
