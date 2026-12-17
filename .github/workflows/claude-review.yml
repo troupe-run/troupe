@@ -2210,6 +2210,9 @@ jobs:
           CODE: ${{ needs.resolve.outputs.code }}
           UNREAD: ${{ needs.resolve.outputs.unread }}
           UNMEASURED: ${{ needs.resolve.outputs.unmeasured }}
+          # The pull request the owner's route past a coverage failure names (spec: pr-review, "A
+          # coverage failure names the owner's route past it").
+          NUMBER: ${{ github.event.pull_request.number }}
         run: |
           import json
           import os
@@ -2289,11 +2292,22 @@ jobs:
               return ", ".join(names[:SHOWN]) + more or "files unnamed"
 
 
+          # The owner's route past a coverage failure, filled in only from values that are what they
+          # say, so it never names another pull request (owner, 2026-12-17, on #280).
+          number = os.environ.get("NUMBER", "")
+          repository = os.environ.get("REPOSITORY", "")
+          number = number if re.fullmatch(r"[0-9]+", number) else "<n>"
+          repository = (repository if re.fullmatch(r"troupe-run/[A-Za-z0-9._-]+", repository)
+                        else "troupe-run/<repo>")
+          bypass = f"gh pr merge {number} -R {repository} --rebase --admin"
+
+
           def unreviewed(what):
               reason = (f"The review completed, but {what}. A passing review means its sessions together "
                         "read every changed source and test file in full, measured from their tool calls. "
                         f"Re-run it with `{rerun}` (its sessions may read more on another try), or have "
-                        "the owner review it by hand and bypass the rules.")
+                        f"the owner review it by hand and merge it past this check with `{bypass}`, which "
+                        "only the owner may run: auto-merge stays blocked on this check until then.")
               print(f"::error title=Review didn't read the code::{escape(reason)}")
               sys.exit(1)
 
