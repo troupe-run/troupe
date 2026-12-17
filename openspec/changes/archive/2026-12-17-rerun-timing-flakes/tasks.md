@@ -55,7 +55,7 @@
 
 ## 6. Verification
 
-- [ ] 6.1 Run the full check with the slot (`uv run scripts/check.py`), and mutation on the new unit-tested modules one
+- [x] 6.1 Run the full check with the slot (`uv run scripts/check.py`), and mutation on the new unit-tested modules one
   at a time (`timing_pytest`, `timing_reruns`, check.py's new functions), unit tests only. Verify: the check passes,
   and every surviving mutant is killed or explained in the pull request.
 

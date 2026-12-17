@@ -18,6 +18,12 @@ def mark(*args: object, **kwargs: object) -> pytest.Mark:
     return pytest.mark.timing_sensitive(*args, **kwargs).mark
 
 
+def test_the_marker_is_found_after_other_marks() -> None:
+    assert timing_pytest.marked([pytest.mark.docs.mark, mark(issue=3)], TEST) == (
+        timing_pytest.Marked(3)
+    )
+
+
 def test_a_test_without_the_marker_isnt_marked() -> None:
     assert timing_pytest.marked([pytest.mark.docs.mark], TEST) is None
 
@@ -68,6 +74,11 @@ def test_a_positional_argument_is_refused_naming_it() -> None:
     assert "issue=<positive whole number>" in str(refused.value)
 
 
+def test_every_positional_argument_is_named() -> None:
+    with pytest.raises(timing_pytest.MarkerError, match=r"was given 830, 'x'\. Fix"):
+        timing_pytest.marked([mark(830, "x")], TEST)
+
+
 def test_another_keyword_is_refused_naming_it() -> None:
     with pytest.raises(timing_pytest.MarkerError) as refused:
         timing_pytest.marked([mark(issue=830, reason="load")], TEST)
@@ -75,11 +86,19 @@ def test_another_keyword_is_refused_naming_it() -> None:
     assert "takes only `issue`, not reason='load'" in str(refused.value)
 
 
+def test_every_other_keyword_is_named() -> None:
+    with pytest.raises(timing_pytest.MarkerError, match=r"not reason='load', when=1\. Fix"):
+        timing_pytest.marked([mark(when=1, reason="load")], TEST)
+
+
 def test_two_marks_naming_different_issues_are_refused_naming_both() -> None:
     with pytest.raises(timing_pytest.MarkerError) as refused:
         timing_pytest.marked([mark(issue=830), mark(issue=799)], TEST)
 
-    assert "#799 and #830" in str(refused.value)
+    assert str(refused.value) == (
+        f"{TEST}: its timing_sensitive markers name #799 and #830. Fix: name one issue, on the "
+        "test's own marker."
+    )
 
 
 def test_a_malformed_mark_is_refused_even_beside_a_good_one() -> None:
@@ -95,6 +114,9 @@ def test_a_reports_properties_say_whether_its_test_is_marked_and_its_issue() -> 
     )
     assert timing_pytest.issue_property([("other", 1), (timing_pytest.PROPERTY, 830)]) == (
         timing_pytest.Marked(830)
+    )
+    assert timing_pytest.issue_property([(timing_pytest.PROPERTY, "830")]) == (
+        timing_pytest.Marked(None)
     )
 
 
@@ -163,6 +185,33 @@ def test_a_file_that_isnt_a_report_is_an_error_naming_its_path(
         timing_pytest.read_report(path)
 
     assert str(refused.value).startswith(f"{path} isn't a timing report")
+
+
+@pytest.mark.parametrize(
+    ("data", "why"),
+    [
+        ([], "it needs exactly exitstatus, failures and unattributed"),
+        (written(exitstatus="1"), "exitstatus must be a whole number, and failures a list"),
+        (written(unattributed=[1]), "unattributed must be a list of names"),
+        (
+            written(failures=["x"]),
+            "a failure needs exactly failure, issue, marked, phase, test",
+        ),
+        (written(failures=[failure(test=3)]), "a failure's test, phase and failure must be text"),
+        (
+            written(failures=[failure(marked=1)]),
+            "a failure's marked must be true or false, and its issue a number or null",
+        ),
+    ],
+)
+def test_a_file_that_isnt_a_report_says_whats_wrong(tmp_path: Path, data: object, why: str) -> None:
+    path = tmp_path / "report.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    with pytest.raises(timing_pytest.ReportError) as refused:
+        timing_pytest.read_report(path)
+
+    assert str(refused.value) == f"{path} isn't a timing report: {why}"
 
 
 def test_a_report_that_isnt_json_is_an_error(tmp_path: Path) -> None:
