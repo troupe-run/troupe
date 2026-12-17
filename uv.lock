@@ -1391,7 +1391,7 @@ source = { editable = "packages/troupe-plugin-sdk" }
 
 [[package]]
 name = "troupe-run"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "packages/troupe-run" }
 dependencies = [
     { name = "troupe" },
