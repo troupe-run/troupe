@@ -250,7 +250,7 @@ def test_a_re_run_of_one_test_isnt_a_full_run_so_doesnt_check_the_catalogued_cod
     assert timing_pytest.read_report(report) == timing_pytest.Report(0, (), ())
 
 
-def test_nothing_is_re_run_on_a_failure_that_isnt_the_the_gate(
+def test_nothing_is_re_run_on_a_failure_that_isnt_the_tests_gate(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     def rerun(*args: object) -> int:
