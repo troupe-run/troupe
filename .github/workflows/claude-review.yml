@@ -1863,7 +1863,7 @@ jobs:
           import subprocess
           import sys
 
-          # Copies of REVIEW_LABEL and REVIEW_BOT in scripts/guard.py, which this step can't import;
+          # Copies of REVIEW_LABEL and REVIEW_BOT in scripts/guard_pr.py, which this step can't import;
           # scripts/tests/test_claude_review_workflow.py holds them equal (design D1).
           LABEL = re.compile(r"\*\*(must-fix|nit|decision)\*\* · \S.*")
           BOT = {"__typename": "Bot", "login": "troupe-run-review"}
