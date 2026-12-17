@@ -40,6 +40,7 @@ class Recorder:
 
     def __init__(self) -> None:
         self.calls: list[tuple[list[tuple[str, list[str]]], tuple[str, ...]]] = []
+        self.fulls: list[bool] = []
 
     def __call__(
         self,
@@ -47,8 +48,11 @@ class Recorder:
         cwd: Path,
         scopes: tuple[str, ...] = (),
         shard: object = None,
+        report: object = None,
+        full: bool = False,
     ) -> int:
         self.calls.append((steps, scopes))
+        self.fulls.append(full)
         return 0
 
 
@@ -110,6 +114,7 @@ def test_without_scopes_the_declaration_is_not_read(tmp_path: Path, recorder: Re
     [(steps, scopes)] = recorder.calls
     assert scopes == ()
     assert "-m" not in dict(steps)["tests"]
+    assert recorder.fulls == [True]
 
 
 def test_main_passes_the_declared_scopes_sorted_and_once_each_to_the_gates(
@@ -120,6 +125,7 @@ def test_main_passes_the_declared_scopes_sorted_and_once_each_to_the_gates(
     [(steps, scopes)] = recorder.calls
     assert scopes == ("api", "docs")
     assert dict(steps)["tests"][-2:] == ["-m", "api or docs"]
+    assert recorder.fulls == [False]
 
 
 def test_the_unscoped_gates_are_the_full_check_with_no_marker_expression() -> None:

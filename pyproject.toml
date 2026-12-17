@@ -290,6 +290,10 @@ addopts = [
     # (wait-for design D2).
     "-p",
     "no_github_pytest",
+    # The timing_sensitive marker, checked at collection, and the failure report scripts/check.py re-runs a
+    # marked test's single failure from, off GitHub Actions only (rerun-timing-flakes design D1, D2).
+    "-p",
+    "timing_pytest",
 ]
 xfail_strict = true
 # A single test running this long has every thread's stack written to the output, so a stuck test

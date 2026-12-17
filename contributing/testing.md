@@ -49,6 +49,43 @@ So a test that waits on a pipe, a thread or a process bounds the wait itself, wi
 saying the limit ran out. `INPUT_OPEN_LIMIT` in `plugins/runner-scripted/tests/unit/test_scripted_runner_unit.py` is
 one.
 
+## Timing-sensitive tests
+
+A test whose result can change with the machine's load alone, with no change to the code, carries
+`@pytest.mark.timing_sensitive`. When one fails in a local check, the check runs it again on its own, once, so a single
+flake on a loaded machine doesn't refuse a commit. CI and the merge queue never re-run it.
+
+**A test earns the marker** when it:
+
+- waits for a filesystem event: a watcher, a listener, or a poll for another writer's change;
+- depends on how fast another process reaches a state: a child starting, a lease or heartbeat check, a kill or an
+  interrupt landing;
+- asserts a time bound a loaded machine can miss: an elapsed-time limit, or a short idle or wait timeout.
+
+**It doesn't** when the test only has a generous hang guard (a timeout many times the operation's time), runs on a fake
+or injected clock, or fails for any reason other than load. The marker isn't a way to quieten a failing test: one that
+fails twice still refuses the commit, and CI runs it normally.
+
+When a marked test gets a `Flaky:` issue, name it: `@pytest.mark.timing_sensitive(issue=830)`. Drop the `issue` once
+the fix lands, and the marker too if the fix takes away the timing. A whole module where every test qualifies takes
+`pytestmark = pytest.mark.timing_sensitive`. A malformed marker (a positional argument, another keyword, an `issue`
+that isn't a positive whole number) fails its module's collection. `scripts/timing_pytest.py` declares it.
+
+**What `scripts/check.py` does with it**, off GitHub Actions, in every form (the full check, `--scope`, `--shard`,
+`--delivery`), and so in the commit guard's check:
+
+- When the tests gate fails and every failure is in a marked test, it re-runs only those tests, once, in one process.
+  If they pass, the gate passes, and the check says so and where it recorded them.
+- If one fails again, the gate fails, naming the test and the issue its marker gives, or the
+  `gh issue create ... --project "troupe roadmap" --title "Flaky: ..."` to file one.
+- Any other failure (an unmarked test, a collection error) fails the gate at once, with nothing re-run.
+
+**The record** of every re-run that passed is `troupe-check/timing-reruns.jsonl` in the clone's shared git directory
+(`git rev-parse --git-common-dir`), so every worktree's flakes are in one file, which is never committed. Read it with
+`uv run scripts/timing_reruns.py` (or `--since 7` for the last week): each test, most re-runs first, with its count,
+last time, issue, branches and last failure. A test that keeps showing up there is worth a `Flaky:` issue and a fix,
+found with [the flake hunt](flake-hunt.md).
+
 ## Hypothesis
 
 - **A saved failure fails every later commit.** Hypothesis replays a failing example from the checkout's

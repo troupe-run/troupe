@@ -12,19 +12,26 @@ import shard_pytest
 
 Calls = list[tuple[list[tuple[str, list[str]]], shard_pytest.Shard | None]]
 
+fulls: list[bool] = []
+"""Whether main told each run_gates call its tests gate is a full run, beside `ran`."""
+
 
 @pytest.fixture
 def ran(monkeypatch: pytest.MonkeyPatch) -> Calls:
     """What main hands run_gates, with the hooks left alone."""
     calls: Calls = []
+    fulls.clear()
 
     def run_gates(
         steps: list[tuple[str, list[str]]],
         cwd: Path,
         scopes: tuple[str, ...] = (),
         shard: shard_pytest.Shard | None = None,
+        report: Path | None = None,
+        full: bool = False,
     ) -> int:
         calls.append((steps, shard))
+        fulls.append(full)
         return 0
 
     monkeypatch.setattr(check, "run_gates", run_gates)
@@ -58,6 +65,7 @@ def test_main_hands_the_shard_to_the_gates(ran: Calls) -> None:
     [(steps, shard)] = ran
     assert shard == shard_pytest.Shard(2, 2)
     assert dict(steps)["tests"][-2:] == ["--shard", "2/2"]
+    assert fulls == [False]
 
 
 def test_without_a_shard_the_tests_gate_is_unchanged(ran: Calls) -> None:
@@ -65,6 +73,7 @@ def test_without_a_shard_the_tests_gate_is_unchanged(ran: Calls) -> None:
     [(steps, shard)] = ran
     assert shard is None
     assert "--shard" not in dict(steps)["tests"]
+    assert fulls == [True]
 
 
 @pytest.mark.parametrize("value", ["3/2", "0/2", "2", "a/b"])
