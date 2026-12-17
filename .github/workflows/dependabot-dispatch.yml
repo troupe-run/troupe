@@ -25,6 +25,12 @@ name: dependabot-dispatch
 # which choose between them. pull_request_target runs main's copy of this file, as workflow_run
 # does, so a pull request's own files never reach the environment.
 #
+# The auto-merge job starts for the events auto-merge.yml's own job starts for, and no others
+# (quiet-automation design D2, D3): a CI, guard or review run that passed or failed outside the
+# merge queue, or didn't pass or skip in it, and a `hold` label change. A cancelled or skipped run, a
+# merge-queue run that passed, and any other label leave nothing for auto-merge to do, so the job is
+# skipped and takes no runner. scripts/tests/automation_events.py holds the condition for both files.
+#
 # They tell Dependabot's runs by the run's workflow file, workflow_run.path. Its name is the run's
 # title, which for Dependabot is per update ("uv in / for pyyaml - Update #1751415584"), never
 # "Dependabot Updates": a condition on the name skipped every dispatch from 2026-11-19 (#466).
@@ -68,8 +74,15 @@ jobs:
   auto-merge:
     name: start auto-merge
     if: >-
-      github.repository != 'troupe-run/infrastructure' && (github.event_name == 'pull_request_target' ||
-      github.event.workflow_run.path != 'dynamic/dependabot/dependabot-updates')
+      github.repository != 'troupe-run/infrastructure' &&
+      ((github.event_name == 'pull_request_target' && github.event.label.name == 'hold') ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.path != 'dynamic/dependabot/dependabot-updates' &&
+      github.event.workflow_run.conclusion != 'skipped' &&
+      (github.event.workflow_run.conclusion != 'cancelled' ||
+      github.event.workflow_run.event == 'merge_group') &&
+      (github.event.workflow_run.conclusion != 'success' ||
+      github.event.workflow_run.event != 'merge_group')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # The same environment and App as dispatch: its token can start infrastructure's workflows and
