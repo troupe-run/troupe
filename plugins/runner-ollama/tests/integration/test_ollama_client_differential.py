@@ -260,6 +260,7 @@ def _received(fake: FakeOllama) -> list[Sent]:
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
+@pytest.mark.timing_sensitive(issue=830)
 def test_the_client_does_what_it_did_before_the_move_to_httpx2(case: Case) -> None:
     with serving(case.answers, case.settings) as fake:
         client = Client(fake.url, idle_timeout=IDLE, line_max_bytes=LIMIT)
@@ -379,6 +380,7 @@ def _closed_within(client: Client, lines: Iterator[bytes], seconds: float) -> fl
     return took
 
 
+@pytest.mark.timing_sensitive
 def test_close_wakes_a_request_still_waiting_for_its_answer() -> None:
     # Ollama sends nothing, not even a status, while it loads a model.
     with serving([Answer(before_headers=True)]) as fake:
@@ -387,6 +389,7 @@ def test_close_wakes_a_request_still_waiting_for_its_answer() -> None:
         assert fake.closed_by_client.wait(5)
 
 
+@pytest.mark.timing_sensitive
 def test_close_wakes_a_stream_held_open() -> None:
     with serving([Answer([A, Line(b"{}", delay=30)])]) as fake:
         client = Client(fake.url, idle_timeout=BOUND)

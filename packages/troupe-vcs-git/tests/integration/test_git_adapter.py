@@ -154,6 +154,7 @@ def _hanging_git(directory: Path, pid_file: Path) -> None:
         stub.chmod(0o755)
 
 
+@pytest.mark.timing_sensitive
 def test_a_hung_git_times_out_and_its_whole_tree_is_stopped(repo: Repo, tmp_path: Path) -> None:
     bin_dir = tmp_path / "hang-bin"
     bin_dir.mkdir()

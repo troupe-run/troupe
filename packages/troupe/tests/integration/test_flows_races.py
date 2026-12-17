@@ -243,6 +243,7 @@ def test_ctrl_c_between_steps_starts_no_next_step_and_leaves_the_work_to_settle(
 # A second approve doesn't wait on the first (#553 deep review pass 2, P2-4)
 
 
+@pytest.mark.timing_sensitive
 def test_a_second_approve_while_the_flow_is_driven_is_refused_after_the_short_claim_wait(
     repo: Repo,
 ) -> None:

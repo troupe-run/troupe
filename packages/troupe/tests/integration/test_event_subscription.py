@@ -25,6 +25,8 @@ from troupe.core.events import EventRecorder, load_store
 from troupe.core.vcs import load_vcs
 from troupe_store_text.store import TextStore
 
+pytestmark = pytest.mark.timing_sensitive
+
 TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "tests")
 """This suite's tests directory, found by name so the file can sit at any depth under it."""
 

@@ -53,6 +53,7 @@ def test_a_real_model_reads_a_file_with_a_tool_and_answers(dirs: tuple[Path, Pat
     assert "BLUE-42" in seen[-1]["message"]
 
 
+@pytest.mark.timing_sensitive
 def test_cancel_while_a_real_model_generates_exits_within_the_grace(
     dirs: tuple[Path, Path],
 ) -> None:

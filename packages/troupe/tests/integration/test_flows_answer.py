@@ -262,6 +262,7 @@ class _LockTakes:
         )
 
 
+@pytest.mark.timing_sensitive(issue=780)
 def test_two_answers_at_once_record_one_and_refuse_the_other_not_asking(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:

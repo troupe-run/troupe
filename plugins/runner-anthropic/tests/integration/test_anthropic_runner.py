@@ -526,6 +526,7 @@ def _held(sessions: list[Session], workspace: Path, fake: FakeEndpoint) -> Sessi
     return session
 
 
+@pytest.mark.timing_sensitive
 def test_cancel_during_a_held_reply_closes_it_and_exits_within_the_grace_without_a_result(
     sessions: list[Session], workspace: Path
 ) -> None:
@@ -544,6 +545,7 @@ def test_cancel_during_a_held_reply_closes_it_and_exits_within_the_grace_without
     session.validate_all()
 
 
+@pytest.mark.timing_sensitive
 def test_end_of_input_during_a_held_reply_closes_it_and_exits_within_the_grace(
     sessions: list[Session], workspace: Path
 ) -> None:
@@ -568,6 +570,7 @@ at a time, so the runner's other thread can take a cancel while it runs."""
 SLOW_PATTERN = "(x+x+)+y"
 
 
+@pytest.mark.timing_sensitive
 def test_a_cancel_while_a_replys_calls_are_carried_out_carries_out_none_after_it(
     sessions: list[Session], workspace: Path
 ) -> None:

@@ -7,9 +7,12 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
 from conftest import run_with_progress, run_within, stop_tree
 
 from troupe.platform.processes import is_running
+
+pytestmark = pytest.mark.timing_sensitive
 
 GONE_WITHIN = 10.0
 """Seconds for a killed process to be gone, with room for a loaded machine to reap it."""

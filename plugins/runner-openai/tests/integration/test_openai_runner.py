@@ -323,6 +323,7 @@ stop tests wait for the request rather than sleeping, so they stop a request tha
 flight however long it took to send (#359)."""
 
 
+@pytest.mark.timing_sensitive
 def test_cancel_during_a_held_response_closes_it_and_exits_without_a_result(
     sessions: list[Session], workspace: Path
 ) -> None:
@@ -346,6 +347,7 @@ def test_cancel_during_a_held_response_closes_it_and_exits_without_a_result(
     session.validate_all()
 
 
+@pytest.mark.timing_sensitive
 def test_end_of_input_mid_run_stops_the_request_and_exits(
     sessions: list[Session], workspace: Path
 ) -> None:

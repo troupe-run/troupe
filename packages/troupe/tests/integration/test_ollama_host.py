@@ -158,6 +158,7 @@ def test_an_ollama_too_old_ends_the_run_could_not_start_naming_the_requirement(
     assert "runner.requirement-unmet" in f"{outcome.error.code} {outcome.error.details}"
 
 
+@pytest.mark.timing_sensitive
 def test_cancelling_an_ollama_run_mid_stream_ends_it_cancelled_within_the_grace(
     tmp_path: Path,
 ) -> None:

@@ -101,6 +101,7 @@ def test_a_run_whose_end_is_recorded_is_ended(tmp_path: Path) -> None:
     assert (run.state, run.outcome) == ("ended", "succeeded")
 
 
+@pytest.mark.timing_sensitive(issue=807)
 def test_a_run_whose_perform_is_alive_in_another_process_is_running(tmp_path: Path) -> None:
     repo = theatre(tmp_path)
     child = Child(repo, HANG)
@@ -115,6 +116,7 @@ def test_a_run_whose_perform_is_alive_in_another_process_is_running(tmp_path: Pa
         child.kill()
 
 
+@pytest.mark.timing_sensitive
 def test_a_run_whose_perform_was_killed_is_interrupted_and_nothing_is_recorded_for_it(
     tmp_path: Path,
 ) -> None:
@@ -367,6 +369,7 @@ def test_logs_return_a_runs_events_in_seq_order_with_their_recording_times(tmp_p
     assert result.run.state == "ended"
 
 
+@pytest.mark.timing_sensitive
 def test_following_from_another_process_sees_each_event_and_stops_at_the_end(
     tmp_path: Path,
 ) -> None:
@@ -484,6 +487,7 @@ def test_perform_writes_its_own_pid_into_its_lease(tmp_path: Path) -> None:
         child.kill()
 
 
+@pytest.mark.timing_sensitive(issue=808)
 def test_following_an_interrupted_run_returns_at_once_saying_why(tmp_path: Path) -> None:
     repo = theatre(tmp_path)
     child = Child(repo, HANG)
@@ -535,6 +539,7 @@ def follow_in_background(harness: Harness, run_id: str) -> tuple[threading.Threa
     return thread, result
 
 
+@pytest.mark.timing_sensitive
 def test_following_shows_another_processs_events_each_before_the_next_the_fastest_under_the_bound(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -710,6 +715,7 @@ def test_following_shows_another_processs_events_each_before_the_next_the_fastes
     assert statistics.median(delays[:5]) < FOLLOW_BOUND + STALL_SECONDS, delays
 
 
+@pytest.mark.timing_sensitive
 def test_following_a_quiet_run_reads_a_segment_only_when_the_watch_reports_a_change(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -773,6 +779,7 @@ def test_following_an_unwatchable_store_sends_its_polling_notice_first_and_still
     assert result.run.state == "ended"
 
 
+@pytest.mark.timing_sensitive(issue=805)
 def test_killing_perform_while_its_run_is_followed_stops_following_within_the_lease_check(
     tmp_path: Path,
 ) -> None:

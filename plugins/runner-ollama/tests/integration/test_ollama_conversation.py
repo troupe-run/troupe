@@ -692,6 +692,7 @@ def test_retries_spent_end_the_run_naming_the_status(tmp_path: Path) -> None:
     assert (sink.result.status, sink.result.reason) == ("error", "server")
 
 
+@pytest.mark.timing_sensitive
 def test_a_silent_stream_is_a_network_retry(tmp_path: Path) -> None:
     silent = Answer([message("a")], silent=True)
     sink, _ = _run(tmp_path, [silent, final("ok")], idle_timeout=0.3)

@@ -430,6 +430,7 @@ def test_a_worktree_failure_whose_end_cant_be_recorded_names_both_and_reads_inte
         ("before-init", [{"hang": True}], True),
     ],
 )
+@pytest.mark.timing_sensitive
 def test_a_perform_killed_before_init_leaves_a_run_that_names_its_worktree_and_discards(
     repo: Repo, stop: str, steps: list[dict[str, Any]], made: bool
 ) -> None:

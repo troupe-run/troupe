@@ -33,6 +33,7 @@ def test_two_repositories_are_independent(make_repo: Callable[[], Repo]) -> None
     assert (second.path / "README.md").read_text(encoding="utf-8") == "test\n"
 
 
+@pytest.mark.timing_sensitive(issue=561)
 def test_a_lock_file_in_the_template_is_left_out_of_the_copy(
     request: pytest.FixtureRequest, make_repo: Callable[[], Repo]
 ) -> None:

@@ -25,6 +25,8 @@ from storetesting import (
     watched_delays,
 )
 
+pytestmark = pytest.mark.timing_sensitive
+
 TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "tests")
 """This suite's tests directory, found by name so the file can sit at any depth under it."""
 

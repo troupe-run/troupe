@@ -93,6 +93,7 @@ def test_a_claim_waits_out_a_readers_probe(theatre: Path) -> None:
 # Probing (#553 deep review pass 4, P4-3)
 
 
+@pytest.mark.timing_sensitive
 def test_a_probe_racing_another_probe_doesnt_read_a_stopped_flow_as_running(theatre: Path) -> None:
     lease = performance_lease_dir(theatre, PERFORMANCE)
     lease.mkdir(parents=True)

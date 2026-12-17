@@ -464,6 +464,7 @@ def test_a_runner_that_refuses_run_start_could_not_start_with_its_reason(tmp_pat
 # Requirement: Cancelling is graceful, then hard, and always ends
 
 
+@pytest.mark.timing_sensitive
 def test_a_runner_ignoring_cancel_is_killed_with_the_process_it_started(tmp_path: Path) -> None:
     ran = _run(
         tmp_path,
@@ -723,6 +724,7 @@ def test_standard_error_is_stored_and_kept_to_its_first_and_last_halves(tmp_path
     assert b"[troupe: 1000 bytes of standard error left out]" in kept
 
 
+@pytest.mark.timing_sensitive
 def test_standard_error_held_open_after_the_runner_exits_is_read_for_its_cancel_grace_only(
     tmp_path: Path,
 ) -> None:

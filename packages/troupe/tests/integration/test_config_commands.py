@@ -206,6 +206,7 @@ def test_a_crash_after_recording_is_finished_by_the_next_sync(
     assert not (repo.path / ".troupe" / staged_name("actors/tester.yaml")).exists()
 
 
+@pytest.mark.timing_sensitive
 def test_a_wait_for_another_command_writing_config_is_announced(repo: Repo) -> None:
     holder = textwrap.dedent(
         f"""

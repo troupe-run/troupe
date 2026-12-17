@@ -127,6 +127,7 @@ def test_a_report_that_comes_while_the_delay_waits_for_it_is_taken() -> None:
     assert from_report(since + 0.3, reports, since) == pytest.approx(0.05, abs=1e-3)
 
 
+@pytest.mark.timing_sensitive
 def test_a_witness_toward_a_directory_not_made_yet_hears_a_write_in_it_once_it_is_made(
     tmp_path: Path,
 ) -> None:

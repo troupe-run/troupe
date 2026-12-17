@@ -18,6 +18,8 @@ from mistralrs_harness import CHECK_MODEL, REAL, STAND_IN, Session, run_start
 from stand_in import write_script
 from troupe_runner_mistralrs.defaults import STOP_GRACE_SECONDS
 
+pytestmark = pytest.mark.timing_sensitive
+
 GRACE = STOP_GRACE_SECONDS + 3.0
 """How long a test lets the process take to exit: the runner's own grace, and a margin for a
 loaded CI machine. Well under troupe's 10 s."""
