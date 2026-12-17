@@ -158,6 +158,7 @@ def _end_if_running(pid: int) -> None:
             os.kill(pid, 9)  # SIGKILL on POSIX; TerminateProcess with code 9 on Windows
 
 
+@pytest.mark.timing_sensitive
 def test_a_grandchild_started_before_the_child_could_be_put_in_its_job_is_killed_with_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -256,6 +257,7 @@ if it hasn't appeared within 10 s. It exits when the test says, not after a slee
 well inside EXIT_BOUND_SECONDS, so a child that's never told ends with its own code first."""
 
 
+@pytest.mark.timing_sensitive
 def test_a_kill_sent_after_the_child_exited_but_before_asyncio_saw_it_did_not_end_it(
     tmp_path: Path,
 ) -> None:
@@ -460,6 +462,7 @@ time.sleep(120)
 """
 
 
+@pytest.mark.timing_sensitive
 def test_a_command_past_its_timeout_is_killed_with_its_children_and_keeps_its_output() -> None:
     with pytest.raises(ProcessTimeoutError) as caught:
         _run(GRANDPARENT_THAT_TALKS, timeout=3.0)
@@ -470,6 +473,7 @@ def test_a_command_past_its_timeout_is_killed_with_its_children_and_keeps_its_ou
     assert _gone_within(grandchild, 10)
 
 
+@pytest.mark.timing_sensitive
 def test_a_command_whose_grandchild_starts_before_the_job_is_killed_with_it_at_its_timeout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -623,6 +627,7 @@ check, and the case would end without a wait to check (troupe-run/troupe#395). W
         pytest.param(_OVERFLOWS, 30.0, 30.0, OutputTooLargeError, id="passes its output limit"),
     ],
 )
+@pytest.mark.timing_sensitive
 def test_every_wait_runs_to_the_next_deadline_and_none_is_a_fixed_tick(
     monkeypatch: pytest.MonkeyPatch,
     request: pytest.FixtureRequest,
@@ -660,6 +665,7 @@ def test_every_wait_runs_to_the_next_deadline_and_none_is_a_fixed_tick(
         assert ended - waits.started < 10, f"{case}: took {ended - waits.started:.1f} s"
 
 
+@pytest.mark.timing_sensitive
 def test_a_drain_thread_still_alive_after_its_last_signal_does_not_delay_the_result(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -766,6 +772,7 @@ def _time_after_the_end() -> _AfterTheEnd:
     return timed
 
 
+@pytest.mark.timing_sensitive
 def test_a_command_returns_as_soon_after_it_ends_as_one_started_directly() -> None:
     # A burst of load on a busy runner can push one batch past the bound; a tick that came back
     # is in the code, so it's in every batch. Pass at the first batch under the bound, and fail
@@ -782,6 +789,7 @@ def test_a_command_returns_as_soon_after_it_ends_as_one_started_directly() -> No
     )
 
 
+@pytest.mark.timing_sensitive
 def test_the_time_after_the_end_tells_a_20_ms_tick_put_back(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

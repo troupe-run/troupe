@@ -147,6 +147,7 @@ load-flakes' branch), so this is the repository's wait for a condition, not a bo
 how fast the watch delivers is what BOUND checks (load-flakes design D5)."""
 
 
+@pytest.mark.timing_sensitive
 def test_another_processs_write_wakes_this_processs_subscription(
     tmp_path: Path, writer: Writer
 ) -> None:
@@ -430,6 +431,7 @@ def polled(
     return measured
 
 
+@pytest.mark.timing_sensitive
 def test_another_processs_events_each_reach_a_listener_the_fastest_under_the_bound(
     tmp_path: Path, writer: Writer
 ) -> None:
@@ -445,6 +447,7 @@ def test_another_processs_events_each_reach_a_listener_the_fastest_under_the_bou
     assert statistics.median(woken[:5]) < BOUND + STALL_SECONDS, woken
 
 
+@pytest.mark.timing_sensitive
 def test_the_first_event_reaches_a_listener_that_subscribed_before_events_existed(
     tmp_path: Path, writer: Writer
 ) -> None:
@@ -466,6 +469,7 @@ def test_the_first_event_reaches_a_listener_that_subscribed_before_events_existe
         assert store.max_notification_id() == 1
 
 
+@pytest.mark.timing_sensitive
 def test_a_listened_store_reads_a_segment_only_when_its_watch_reports_a_change(
     tmp_path: Path, writer: Writer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -497,6 +501,7 @@ def test_a_listened_store_reads_a_segment_only_when_its_watch_reports_a_change(
         assert unprompted(looks, reports, quiet) == [], (looks, reports)
 
 
+@pytest.mark.timing_sensitive(issue=806)
 def test_a_refused_watch_falls_back_to_an_announced_poll_at_its_interval_and_delivers_at_next_look(
     tmp_path: Path, writer: Writer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -524,6 +529,7 @@ def test_a_refused_watch_falls_back_to_an_announced_poll_at_its_interval_and_del
     assert "events.subscription-polling" not in [n.code for n in store.notices()]
 
 
+@pytest.mark.timing_sensitive
 def test_a_watch_that_never_reports_is_caught_by_the_check_then_the_store_polls(
     tmp_path: Path, writer: Writer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -564,6 +570,7 @@ def test_a_watch_that_never_reports_is_caught_by_the_check_then_the_store_polls(
         assert statistics.median(e.delay for e in events) < 0.2 + STALL_SECONDS, events
 
 
+@pytest.mark.timing_sensitive
 def test_a_watch_that_reports_an_event_just_after_a_check_found_it_isnt_counted_as_missing(
     tmp_path: Path, writer: Writer
 ) -> None:

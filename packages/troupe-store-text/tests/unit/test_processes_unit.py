@@ -39,6 +39,7 @@ def test_an_unexpected_line_before_a_child_s_outcome_fails_naming_it() -> None:
         outcome("Traceback (most recent call last):\nrecorded\n")
 
 
+@pytest.mark.timing_sensitive
 def test_an_event_recorded_while_the_watch_is_being_set_up_reaches_the_listener_at_once(
     tmp_path: Path,
 ) -> None:

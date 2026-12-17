@@ -402,6 +402,7 @@ def test_logs_hold_a_runs_events_and_its_notices_in_recorded_order(tmp_path: Pat
     check(result.to_data(), "logs-result.schema.json")
 
 
+@pytest.mark.timing_sensitive
 def test_following_sends_a_recorded_notice_among_the_events_as_it_is_recorded(
     tmp_path: Path,
 ) -> None:

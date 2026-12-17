@@ -65,6 +65,7 @@ def test_conflict_markers_typed_by_hand_outside_any_merge_are_refused_and_left_a
 # Requirement: Config writes queue
 
 
+@pytest.mark.timing_sensitive
 def test_a_flush_waits_for_another_process_writing_config_and_says_it_is_waiting(
     tmp_path: Path,
 ) -> None:

@@ -40,7 +40,7 @@
 
 ## 4. Marking the tests
 
-- [ ] 4.1 Mark every test in design D7's list, with `issue=<n>` for those an open flaky-test issue names, and #830's
+- [x] 4.1 Mark every test in design D7's list, with `issue=<n>` for those an open flaky-test issue names, and #830's
   whole test (every case uses the 0.3 s idle timeout). Verify: `uv run pytest -m timing_sensitive --collect-only -q`
   lists exactly D7's tests, and no test body changed (`git diff` shows only decorators, imports and `pytestmark`).
 

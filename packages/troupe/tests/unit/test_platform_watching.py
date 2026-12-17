@@ -30,6 +30,7 @@ from troupe.platform.errors import WatchDirectoryMissingError, WatchUnavailableE
 from troupe.platform.watching import DirectoryWatch, watch
 
 
+@pytest.mark.timing_sensitive
 def test_a_wait_with_nothing_changing_returns_after_its_timeout_saying_nothing_changed(
     tmp_path: Path,
 ) -> None:
@@ -47,6 +48,7 @@ def test_a_wait_with_nothing_changing_returns_after_its_timeout_saying_nothing_c
         assert time.monotonic() - started >= 0.5
 
 
+@pytest.mark.timing_sensitive
 def test_closing_a_watch_wakes_a_wait_in_another_thread_at_once(tmp_path: Path) -> None:
     watched = settled(tmp_path)
     closed_wait_returned: list[float] = []
@@ -67,6 +69,7 @@ def test_closing_a_watch_wakes_a_wait_in_another_thread_at_once(tmp_path: Path) 
     assert not watched.wait(0)  # a closed watch reports nothing, and doesn't block
 
 
+@pytest.mark.timing_sensitive(issue=799)
 def test_removing_the_watched_directory_during_a_wait_wakes_it_and_the_next_wait_names_it(
     tmp_path: Path,
 ) -> None:
@@ -109,6 +112,7 @@ def test_removing_the_watched_directory_during_a_wait_wakes_it_and_the_next_wait
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="a deleted directory held open is Windows' own")
+@pytest.mark.timing_sensitive
 def test_on_windows_a_watched_directory_pending_deletion_is_named_missing_not_unwatchable(
     tmp_path: Path,
 ) -> None:

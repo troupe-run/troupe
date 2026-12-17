@@ -30,6 +30,7 @@ def test_the_lock_leaves_only_an_empty_lock_file_behind(tmp_path: Path) -> None:
 # Requirement: A process cannot deadlock on its own lock
 
 
+@pytest.mark.timing_sensitive
 def test_taking_a_lock_this_process_already_holds_fails_immediately(tmp_path: Path) -> None:
     with directory_lock(tmp_path):
         started = time.monotonic()

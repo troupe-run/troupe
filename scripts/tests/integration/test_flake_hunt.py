@@ -164,6 +164,7 @@ def test_two_workers_of_two_rounds_run_four_rounds_and_a_tmp_path_test_passes_in
     assert "4 rounds ran, 0 failed." in text(completed)
 
 
+@pytest.mark.timing_sensitive
 def test_the_workers_rounds_overlap(tmp_path: Path) -> None:
     started = tmp_path / "started"
     started.mkdir()
@@ -381,6 +382,7 @@ def test_each_round_has_a_private_hypothesis_database_and_the_roots_is_untouched
 # Requirement: Nothing a round starts outlives it
 
 
+@pytest.mark.timing_sensitive
 def test_a_grandchild_left_by_a_passing_round_is_stopped_when_the_round_ends(
     tmp_path: Path,
 ) -> None:
@@ -406,6 +408,7 @@ def test_a_grandchild_left_by_a_passing_round_is_stopped_when_the_round_ends(
     assert gone_within(left, 5) == []
 
 
+@pytest.mark.timing_sensitive
 def test_a_round_past_its_timeout_is_stopped_reported_hung_and_the_next_still_runs(
     tmp_path: Path,
 ) -> None:
@@ -448,6 +451,7 @@ takes that long. With 8 s in all, a round slow to start on a loaded machine time
 stuck test ran, leaving no stack to find (#350)."""
 
 
+@pytest.mark.timing_sensitive
 def test_a_test_stuck_past_the_stall_limit_has_its_stack_in_the_hung_rounds_output(
     tmp_path: Path,
 ) -> None:
@@ -470,6 +474,7 @@ def test_a_test_stuck_past_the_stall_limit_has_its_stack_in_the_hung_rounds_outp
 # Requirement: The hunt can load the machine
 
 
+@pytest.mark.timing_sensitive
 def test_the_load_runs_during_the_rounds_and_is_gone_when_the_hunt_returns(
     tmp_path: Path,
 ) -> None:
@@ -518,6 +523,7 @@ def kill_outright(pid: int) -> None:
         os.kill(pid, signal.SIGKILL)
 
 
+@pytest.mark.timing_sensitive
 def test_a_killed_hunts_load_ends_with_it(tmp_path: Path) -> None:
     round_pid = tmp_path / "round.pid"
     stuck = STUCK_REPORTING_ITS_PID.format(pid_file=str(round_pid))
@@ -679,6 +685,7 @@ def wait_for_pid_file(pids: Path, seconds: float) -> list[int]:
     return [int(path.read_text()) for path in found]
 
 
+@pytest.mark.timing_sensitive(issue=559)
 def test_an_interrupt_stops_the_rounds_and_the_load_and_summarises_what_finished(
     tmp_path: Path,
 ) -> None:
@@ -732,6 +739,7 @@ def test_on_windows_a_rounds_tests_still_get_a_real_ctrl_c(tmp_path: Path) -> No
 
 
 @pytest.mark.skipif(not WINDOWS, reason="a killed hunt ends its rounds through a Windows job")
+@pytest.mark.timing_sensitive
 def test_on_windows_killing_the_hunt_itself_ends_its_rounds_trees(tmp_path: Path) -> None:
     root, pids = hanging_root(tmp_path)
     hunt = start_hunt(root, tmp_path / "out", "--rounds", "3")

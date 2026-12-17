@@ -52,6 +52,7 @@ def test_a_subscription_stopped_before_its_first_delivery_has_ended_and_wrote_no
             thread.join(timeout=5)
 
 
+@pytest.mark.timing_sensitive
 def test_a_stop_during_a_delivery_returns_only_once_the_delivery_and_the_thread_have_ended(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -85,6 +86,7 @@ def test_a_stop_during_a_delivery_returns_only_once_the_delivery_and_the_thread_
         proceed.set()
 
 
+@pytest.mark.timing_sensitive
 def test_a_thread_that_does_not_end_is_announced_once_then_fails_the_stop_at_the_bound(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -319,6 +319,7 @@ def test_nothing_listening_is_unreachable_naming_the_endpoint_and_the_fix(sessio
     assert "TROUPE_RUNTIME_LM_BOX_ENDPOINT" in data["fix"]
 
 
+@pytest.mark.timing_sensitive
 def test_a_silent_ollama_is_unreachable_within_the_preflight_limit(session: Session) -> None:
     with serving(settings=Settings(silent_preflight=True)) as fake:
         started = time.monotonic()
@@ -403,6 +404,7 @@ def test_a_context_length_the_model_cant_hold_is_refused_naming_the_maximum(
 # Stopping (design D3)
 
 
+@pytest.mark.timing_sensitive
 def test_cancel_while_an_answer_streams_closes_it_and_nothing_follows_the_answer(
     session: Session,
 ) -> None:
@@ -437,6 +439,7 @@ def test_end_of_input_while_a_request_waits_closes_it_and_the_runner_exits(
         assert fake.closed_by_client.wait(CLOSE_SEEN_WITHIN)
 
 
+@pytest.mark.timing_sensitive
 def test_cancel_while_ollama_has_sent_nothing_stops_the_conversation_within_the_grace(
     session: Session,
 ) -> None:
@@ -561,6 +564,7 @@ It must stay under the 8 s a second deadline would add (the version's delay), or
 longer tell one shared deadline from two."""
 
 
+@pytest.mark.timing_sensitive
 def test_both_preflight_requests_share_one_deadline(session: Session) -> None:
     # The version comes late, then the model never: with a limit for each request the refusal
     # would take nearly twice the limit; with one deadline for both it takes the limit.

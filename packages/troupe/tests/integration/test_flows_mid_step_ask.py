@@ -437,6 +437,7 @@ def test_a_malformed_call_is_an_error_result_and_the_fixed_one_pauses_once(repo:
 # Requirement: A recommendation that stops fitting as it's recorded fails the run (pauses)
 
 
+@pytest.mark.timing_sensitive(issue=820)
 def test_a_recommendation_that_stops_fitting_between_the_runners_check_and_troupes_fails_the_run(
     repo: Repo,
 ) -> None:

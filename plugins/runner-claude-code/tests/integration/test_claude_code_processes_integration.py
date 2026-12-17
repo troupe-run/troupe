@@ -54,6 +54,7 @@ def test_stop_ends_a_child_that_honours_the_polite_stop(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no SIGTERM to ignore")
+@pytest.mark.timing_sensitive
 def test_stop_kills_a_posix_child_that_ignores_sigterm_after_the_grace(tmp_path: Path) -> None:
     ready = tmp_path / "ready"
     child = _python(
@@ -77,6 +78,7 @@ def test_stop_kills_a_posix_child_that_ignores_sigterm_after_the_grace(tmp_path:
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the job only exists on Windows")
+@pytest.mark.timing_sensitive
 def test_stop_on_windows_ends_the_grandchild_a_cmd_shim_starts(tmp_path: Path) -> None:
     pid_file = tmp_path / "grandchild.pid"
     script = tmp_path / "grandchild.py"

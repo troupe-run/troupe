@@ -46,6 +46,7 @@ def test_a_version_answer_that_isnt_ollamas_is_unreachable() -> None:
         Client(fake.url).version(5)
 
 
+@pytest.mark.timing_sensitive
 def test_a_silent_server_is_unreachable_after_the_timeout() -> None:
     with serving(settings=Settings(silent_preflight=True)) as fake:
         started = time.monotonic()
@@ -139,6 +140,7 @@ def test_a_line_of_exactly_the_limit_is_read_since_its_line_ending_doesnt_count(
 # Closing from another thread (design D3)
 
 
+@pytest.mark.timing_sensitive
 def test_close_from_another_thread_wakes_a_blocked_read_within_a_second() -> None:
     with serving([Answer([message("a"), Line(b"{}", delay=30)])]) as fake:
         client = Client(fake.url)

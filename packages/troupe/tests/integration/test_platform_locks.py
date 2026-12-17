@@ -57,6 +57,7 @@ def test_the_lock_can_be_taken_once_the_other_process_releases_it(tmp_path: Path
             assert lock_path == tmp_path / ".lock"
 
 
+@pytest.mark.timing_sensitive
 def test_a_lock_held_by_a_process_that_dies_is_released_by_the_os(tmp_path: Path) -> None:
     with held_by_another_process(tmp_path) as holder:
         holder.kill()

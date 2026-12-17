@@ -97,6 +97,7 @@ def test_the_stored_transcript_is_the_native_lines_byte_for_byte(tmp_path: Path)
     )
 
 
+@pytest.mark.timing_sensitive
 def test_cancelling_a_claude_code_run_ends_it_cancelled_within_the_grace(tmp_path: Path) -> None:
     lines = tmp_path / "lines.txt"
     lines.write_text(

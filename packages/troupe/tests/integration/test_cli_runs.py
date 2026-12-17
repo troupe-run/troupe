@@ -314,6 +314,7 @@ def test_logs_json_and_follow_json_are_the_logs_results_as_their_schemas_shape_t
     check(json.loads(last), "logs-result.schema.json")
 
 
+@pytest.mark.timing_sensitive
 def test_logs_shows_events_on_stdout_and_notices_on_stderr(repo: Repo, tmp_path: Path) -> None:
     child = Child(repo, script(INIT, {"hang": True}))
     child.kill()
@@ -364,6 +365,7 @@ def test_one_ctrl_c_cancels_the_run_records_cancelled_and_exits_130(repo: Repo) 
 # for the second press to land while it's still cancelling. test_run_host's
 # test_a_runner_ignoring_cancel_is_killed_with_the_process_it_started covers the kill after the
 # grace in process.
+@pytest.mark.timing_sensitive
 def test_ctrl_c_twice_shows_the_notice_twice_and_still_records_the_end(repo: Repo) -> None:
     configure(repo, script(INIT, {"hang": True}, on_cancel="ignore"))
     troupe = Process(repo, "perform", "tester", program=with_cancel_grace(3.0))
