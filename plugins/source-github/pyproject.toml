@@ -1,6 +1,6 @@
 [project]
 name = "troupe-source-github"
-version = "0.0.0"
+version = "0.1.0"
 description = "A signal source for troupe that reports GitHub pull request transitions (opened, ready, blocked, merged, closed) over the source contract."
 readme = "README.md"
 license = "Apache-2.0"
