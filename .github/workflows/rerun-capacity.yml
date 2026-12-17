@@ -16,7 +16,11 @@ name: rerun-capacity
 # from the event, through env. "*" matches every workflow; a run of this one is skipped. So is a
 # run Dependabot started, or re-ran: GitHub gives this workflow a read-only token for one, so the
 # re-run would be refused, and that run is re-run by hand. Both actors are tested, since a person's
-# re-run changes only the triggering one (design, Risks).
+# re-run changes only the triggering one (design, Risks). An auto-merge run is skipped, and so is a
+# run that failed at startup: neither can hold a job that never got a runner (quiet-automation design
+# D1). GitHub cancels a waiting auto-merge run with no jobs when a newer one replaces it, which was
+# 1,052 of 1,462 runs judged in 12 days, and the next auto-merge run judges every pull request again.
+# auto-merge is told by its workflow file, not its name, which can be a run's title (#466).
 #
 # Delivered with the guard's files to each repository in `guard_targets` (tofu/guard_delivery.tf),
 # and run here as the source. scripts/tests/test_rerun_capacity_workflow.py pins the rest.
@@ -35,7 +39,9 @@ jobs:
       github.event.workflow_run.actor.login != 'dependabot[bot]' &&
       github.event.workflow_run.triggering_actor.login != 'dependabot[bot]' &&
       github.event.workflow_run.conclusion != 'success' &&
-      github.event.workflow_run.conclusion != 'skipped'
+      github.event.workflow_run.conclusion != 'skipped' &&
+      github.event.workflow_run.path != '.github/workflows/auto-merge.yml' &&
+      github.event.workflow_run.conclusion != 'startup_failure'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
