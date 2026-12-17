@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.0](https://github.com/troupe-run/troupe/compare/troupe-run-v0.5.0...troupe-run-v0.6.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **bundle:** troupe 0.6.0 and troupe-artifacts-local 0.3.0 and troupe-identity-local 0.3.0 and troupe-plugin-sdk 0.4.0 and troupe-runner-anthropic 0.4.0 and troupe-runner-claude-code 0.4.0 and troupe-runner-mistralrs 0.3.0 and troupe-runner-ollama 0.3.0 and troupe-runner-openai 0.3.0 and troupe-runner-scripted 0.4.0 and troupe-source-github 0.1.0 and troupe-stage-local 0.4.0 and troupe-store-text 0.4.0 and troupe-vcs-files 0.4.0 and troupe-vcs-git 0.4.0 have breaking changes: see packages/troupe/CHANGELOG.md and packages/troupe-artifacts-local/CHANGELOG.md and packages/troupe-identity-local/CHANGELOG.md and packages/troupe-plugin-sdk/CHANGELOG.md and plugins/runner-anthropic/CHANGELOG.md and plugins/runner-claude-code/CHANGELOG.md and plugins/runner-mistralrs/CHANGELOG.md and plugins/runner-ollama/CHANGELOG.md and plugins/runner-openai/CHANGELOG.md and plugins/runner-scripted/CHANGELOG.md and plugins/source-github/CHANGELOG.md and packages/troupe-stage-local/CHANGELOG.md and packages/troupe-store-text/CHANGELOG.md and packages/troupe-vcs-files/CHANGELOG.md and packages/troupe-vcs-git/CHANGELOG.md.
+* Python 3.14 is no longer supported. Installing or syncing troupe on it is refused, naming the ">=3.15,<3.16" bound.
+
+### Features
+
+* **bundle:** ship 15 component releases ([ff68c67](https://github.com/troupe-run/troupe/commit/ff68c6732ef29c82c9fe024d4ded15219b41b71c))
+* **source-github:** add the GitHub signal source ([9188c52](https://github.com/troupe-run/troupe/commit/9188c5235b720c94f1e2dce520ce364cd0a725df)), closes [#656](https://github.com/troupe-run/troupe/issues/656)
+* support Python 3.15 only ([358c65b](https://github.com/troupe-run/troupe/commit/358c65b4f39e5503c81303586e5b007f146e37d3))
+
 ## [0.5.0](https://github.com/troupe-run/troupe/compare/troupe-run-v0.5.0...troupe-run-v0.5.0) (2026-12-04)
 
 

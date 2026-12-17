@@ -16,7 +16,7 @@ it if you don't have it. This installs the latest release:
 
 <!-- x-release-please-start-version -->
 ```sh
-uv tool install --no-sources "git+https://github.com/troupe-run/troupe@troupe-run-v0.5.0#subdirectory=packages/troupe-run"
+uv tool install --no-sources "git+https://github.com/troupe-run/troupe@troupe-run-v0.6.0#subdirectory=packages/troupe-run"
 ```
 <!-- x-release-please-end -->
 
