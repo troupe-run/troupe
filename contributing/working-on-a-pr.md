@@ -55,7 +55,9 @@ The guard validates with the OpenSpec CLI at the version `.github/workflows/guar
 
 - **Keep the whole check log.** Run `uv run scripts/check.py > <scratch>/check.log 2>&1`, then grep it for
   `^FAILED|passed in|check:`. Piping it to `tail` dropped three of five failure names on #318. Name every failing test
-  in your report, and raise a flaky-test issue if one recurs.
+  in your report, and raise a flaky-test issue if one recurs. A test marked `timing_sensitive` that fails once is
+  re-run once, and recorded if it passes; `uv run scripts/timing_reruns.py` shows which keep doing it
+  ([timing-sensitive tests](testing.md#timing-sensitive-tests)).
 - **A refused commit can exit 0.** In `git commit ...; git log -1`, the last command's status wins. Read the `guard:`
   line, and check that `git log` shows the new commit. The files stay staged, so fix the cause and commit again.
 - **A refused commit leaves its files staged,** so a following `git add <other>; git commit` sweeps both in under the

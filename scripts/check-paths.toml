@@ -331,8 +331,8 @@ paths = ["packages/troupe/tests/integration/**"]
 tests = ["packages/troupe/tests/integration/**"]
 
 # The repository's own scripts, one by one, so check.py, guard.py, the pytest plugins every run loads (guard_pytest.py,
-# kinds_pytest.py, narrow_pytest.py, quiet_servers_pytest.py and shard_pytest.py) and this file run the full check,
-# and so does a new script until it's listed here.
+# kinds_pytest.py, narrow_pytest.py, quiet_servers_pytest.py, shard_pytest.py and timing_pytest.py) and this file run
+# the full check, and so does a new script until it's listed here.
 [scopes.scripts]
 paths = [
     "scripts/benchmark_event_store.py",
@@ -355,5 +355,6 @@ paths = [
     "scripts/release_tags.py",
     "scripts/runner_licences.py",
     "scripts/tests/**",
+    "scripts/timing_reruns.py",
 ]
 tests = ["scripts/tests/**", "scripts/tests/workspace/**"]

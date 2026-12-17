@@ -33,6 +33,13 @@ OPENSPEC_VERSION, from an `openspec` on PATH at that version or npx, and refuses
 have that version; on GitHub Actions it leaves that to the guard job (spec: openspec-gate;
 check-pinned-openspec design D4, D6). It needs Node (npx) or the pinned OpenSpec on PATH.
 
+When the tests gate fails off GitHub Actions, and every failure is a test marked
+`timing_sensitive` (scripts/timing_pytest.py), it re-runs only those tests, once, in one process. If
+they pass, the gate passes and each is recorded in the clone's git directory, which `uv run
+scripts/timing_reruns.py` reads; if one fails again, the gate fails naming it and its issue, or how
+to file one. Any other failure fails the gate at once. On GitHub Actions nothing is re-run, and the
+tests gate runs exactly as it did before (spec: quality-check; rerun-timing-flakes design D3-D5).
+
 With --delivery, it runs the checks troupe-run/infrastructure runs on troupe's main with a
 delivery written over it, uncommitted: lint and format, mypy on scripts/, and the tests of the
 `scripts` scope. It uses no git history and changes nothing (spec: python-support;
@@ -52,6 +59,7 @@ import tempfile
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -60,6 +68,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import guard  # noqa: E402  (scripts/guard.py reads the declaration and activates the hooks)
 import narrow_pytest  # noqa: E402  (the one place the narrowing options live)
 import shard_pytest  # noqa: E402  (the one place the --shard form lives)
+import timing_pytest  # noqa: E402  (the one place the timing_sensitive marker lives)
+import timing_reruns  # noqa: E402  (the one place the re-runs' record lives)
 
 
 def tool(name: str) -> str:
@@ -285,8 +295,9 @@ def gates(
     root: Path = ROOT,
     shard: shard_pytest.Shard | None = None,
     plan: tuple[Narrowing, ...] = (),
+    report: Path | None = None,
 ) -> list[tuple[str, list[str]]]:
-    pytest = [tool("pytest"), *PARALLEL, *DURATIONS]
+    pytest = [tool("pytest"), *PARALLEL, *DURATIONS, *report_options(report)]
     if scopes:
         pytest += ["-m", guard.marker_expression(scopes), *narrow_options(scopes, plan)]
     if shard is not None:
@@ -306,9 +317,9 @@ def gates(
         ("tests", pytest),
     ]
     if measure:
-        report = str(coverage_report())
+        coverage = str(coverage_report())
         steps.append(
-            ("coverage", [sys.executable, QUALITY_GATES, "coverage", "--coveragepy", report])
+            ("coverage", [sys.executable, QUALITY_GATES, "coverage", "--coveragepy", coverage])
         )
     elif leg:
         note = "print('coverage not measured: the tests were scoped or sharded')"
@@ -324,14 +335,193 @@ scripts/, and the scope already holds every test of it, so no list of tests can 
 (delivered-file-lists design D5)."""
 
 
-def delivery_gates(root: Path = ROOT) -> list[tuple[str, list[str]]]:
+def delivery_gates(root: Path = ROOT, report: Path | None = None) -> list[tuple[str, list[str]]]:
     """The checks for a delivery written over main (delivered-file-lists design D5)."""
     marker = guard.marker_expression((DELIVERY_SCOPE,))
+    tests = [tool("pytest"), *PARALLEL, *DURATIONS, *report_options(report), "-m", marker]
     return [
         *ruff_gates(root),
         ("mypy --strict scripts", [tool("mypy"), "scripts"]),
-        ("tests", [tool("pytest"), *PARALLEL, *DURATIONS, "-m", marker]),
+        ("tests", tests),
     ]
+
+
+def timing_report(folder: Path, env: Mapping[str, str] = os.environ) -> Path | None:
+    """Where the tests gate writes its failure report: in folder, off GitHub Actions; None on it,
+    so CI's legs and the merge queue run the tests exactly as before (rerun-timing-flakes D4)."""
+    return None if env.get("GITHUB_ACTIONS") == "true" else folder / "timing-report.json"
+
+
+def report_options(report: Path | None) -> list[str]:
+    return [] if report is None else [timing_pytest.OPTION, str(report)]
+
+
+TESTS_FAILED = 1
+"""pytest's exit code when tests ran and some failed."""
+
+
+@dataclass(frozen=True)
+class Rerun:
+    """The failed tests to re-run once: every failure was in a marked test (design D3)."""
+
+    failures: tuple[timing_pytest.Failure, ...]
+    """Each test's first failure, in the report's order."""
+
+    @property
+    def tests(self) -> tuple[str, ...]:
+        return tuple(failure.test for failure in self.failures)
+
+
+@dataclass(frozen=True)
+class NoRerun:
+    """Why nothing is re-run, and the gate fails at once."""
+
+    reason: str
+
+
+def _listed(names: Sequence[str]) -> str:
+    return ", ".join(names)
+
+
+def rerun_decision(code: int, report: timing_pytest.Report | str) -> Rerun | NoRerun:
+    """Whether a failed tests gate re-runs, from pytest's exit code and its failure report (or why
+    the report couldn't be read). Only failing tests, every one marked, re-run (design D3)."""
+    if code != TESTS_FAILED:
+        return NoRerun(f"pytest exited {code}, not with failing tests")
+    if isinstance(report, str):
+        return NoRerun(f"its failure report can't be read: {report}")
+    if report.exitstatus != TESTS_FAILED:
+        return NoRerun(f"its failure report says pytest exited {report.exitstatus}")
+    if report.unattributed:
+        return NoRerun(f"{_listed(report.unattributed)} failed to collect")
+    if not report.failures:
+        return NoRerun("pytest failed with no failing test to re-run")
+    unmarked = sorted({failure.test for failure in report.failures if not failure.marked})
+    if unmarked:
+        verb = "isn't" if len(unmarked) == 1 else "aren't"
+        return NoRerun(f"{_listed(unmarked)} {verb} marked timing_sensitive")
+    first: dict[str, timing_pytest.Failure] = {}
+    for failure in report.failures:
+        first.setdefault(failure.test, failure)
+    return Rerun(tuple(first.values()))
+
+
+def rerun_command(tests: Sequence[str], report: Path) -> list[str]:
+    """The re-run: only these tests, in one process, with no selection but their node ids, so
+    every other plugin checks them as strictly as the first run did (design D3)."""
+    return [tool("pytest"), "-n", "0", *report_options(report), *tests]
+
+
+def failed_twice(failure: timing_pytest.Failure) -> str:
+    """What to do about a marked test that failed again when re-run (design D3)."""
+    head = f"check: {failure.test} failed twice, so it isn't a one-off."
+    if failure.issue is not None:
+        url = f"https://github.com/troupe-run/troupe/issues/{failure.issue}"
+        return (
+            f"{head} Fix it, or, if the code is right and the machine's load failed it, add "
+            f"this failure to #{failure.issue}, which its marker names ({url})."
+        )
+    return (
+        f"{head} Fix it, or, if the code is right and the machine's load failed it, file it as "
+        f'flaky: `gh issue create -R troupe-run/troupe --project "troupe roadmap" --title '
+        f'"Flaky: {failure.test}"`, and name the issue in its marker '
+        "(`@pytest.mark.timing_sensitive(issue=<n>)`)."
+    )
+
+
+def entries(
+    rerun: Rerun,
+    scopes: tuple[str, ...],
+    at: tuple[str, str, str],
+    now: datetime,
+) -> list[timing_reruns.Entry]:
+    """The record's lines for a re-run that passed: one per test, at (branch, commit, worktree)."""
+    branch, commit, worktree = at
+    time = now.astimezone(UTC).isoformat(timespec="seconds")
+    return [
+        timing_reruns.Entry(
+            time, branch, commit, worktree, failure.test, failure.issue, failure.failure, scopes
+        )
+        for failure in rerun.failures
+    ]
+
+
+def record(root: Path, rerun: Rerun, scopes: tuple[str, ...], now: datetime) -> Path:
+    """Add a passing re-run to the clone's record; returns its path, or raises RecordError."""
+    path = timing_reruns.record_path(root)
+    branch, commit = timing_reruns.where(root)
+    timing_reruns.append(path, entries(rerun, scopes, (branch, commit, str(root)), now))
+    return path
+
+
+def read_report(path: Path) -> timing_pytest.Report | str:
+    try:
+        return timing_pytest.read_report(path)
+    except timing_pytest.ReportError as error:
+        return str(error)
+
+
+UNCHECKED_CODES = (
+    "check: the catalogued-codes check didn't run in this check: protocol_guard makes it only on a "
+    "full run that passes, the first run failed, and a re-run of node ids isn't a full run. CI's "
+    "full run still makes it."
+)
+"""Said after a passing re-run in a full check (rerun-timing-flakes design D3)."""
+
+
+def rerun_flakes(
+    code: int, report: Path, cwd: Path, scopes: tuple[str, ...] = (), full: bool = False
+) -> int:
+    """After the tests gate failed with code: re-run its failed marked tests once, and the gate's
+    code from that, 0 when they passed and were recorded (design D3, D5). full says the gate was
+    a full run, whose catalogued-codes check the re-run can't make."""
+    decision = rerun_decision(code, read_report(report))
+    if isinstance(decision, NoRerun):
+        print(f"check: nothing re-run: {decision.reason}", flush=True)
+        return code
+    listed = _listed(decision.tests)
+    count = len(decision.tests)
+    noun = "test" if count == 1 else "tests"
+    print(
+        f"check: {count} timing-sensitive {noun} failed; re-running only them, once: {listed}",
+        flush=True,
+    )
+    again = report.with_name("timing-rerun.json")
+    result = subprocess.run(rerun_command(decision.tests, again), cwd=cwd, check=False)
+    if result.returncode != 0:
+        second = read_report(again)
+        failed = (
+            {failure.test for failure in second.failures}
+            if not isinstance(second, str)
+            else set(decision.tests)
+        )
+        twice = [failure for failure in decision.failures if failure.test in failed]
+        for failure in twice:
+            print(failed_twice(failure), flush=True)
+        if not twice:
+            print(
+                f"check: the re-run of {listed} failed (exit {result.returncode}) without a "
+                "failing test, so the first failures stand",
+                flush=True,
+            )
+        return result.returncode
+    try:
+        path = record(cwd, decision, scopes, datetime.now(UTC))
+    except timing_reruns.RecordError as error:
+        print(
+            f"check: the re-run of {listed} passed, but couldn't be recorded: {error}. "
+            "Fix that, then run the check again.",
+            flush=True,
+        )
+        return 1
+    print(
+        f"check: {listed} failed once and passed when re-run, a timing flake: recorded in "
+        f"{path} (read it with `uv run scripts/timing_reruns.py`)",
+        flush=True,
+    )
+    if full:
+        print(UNCHECKED_CODES, flush=True)
+    return 0
 
 
 def activate_git_hooks(root: Path) -> str | None:
@@ -355,7 +545,11 @@ def run_gates(
     cwd: Path,
     scopes: tuple[str, ...] = (),
     shard: shard_pytest.Shard | None = None,
+    report: Path | None = None,
+    full: bool = False,
 ) -> int:
+    """Run each gate in turn, stopping at the first that fails. full says the tests gate runs the
+    whole suite, so a passing re-run says the catalogued-codes check didn't run."""
     for label, command in steps:
         print(f"==> {label}", flush=True)
         started = time.monotonic()
@@ -371,8 +565,11 @@ def run_gates(
             else:
                 print(f"    no test tagged {tags} falls in shard {shard}", flush=True)
             continue
-        if result.returncode != 0:
-            code = result.returncode
+        code = result.returncode
+        if code != 0 and label == "tests" and report is not None:
+            code = rerun_flakes(code, report, cwd, scopes, full)
+            elapsed = time.monotonic() - started
+        if code != 0:
             print(f"check: {label} failed (exit {code}) after {elapsed:.1f}s", flush=True)
             return code
         print(f"    {label} passed in {elapsed:.1f}s", flush=True)
@@ -414,7 +611,9 @@ def main(argv: Sequence[str] | None = None, root: Path = ROOT) -> int:
                 "`uv run scripts/check.py --delivery` alone."
             )
         requested_scopes([DELIVERY_SCOPE], declaration(root))
-        return run_gates(delivery_gates(root), root)
+        with tempfile.TemporaryDirectory(prefix="check-") as folder:
+            report = timing_report(Path(folder))
+            return run_gates(delivery_gates(root, report), root, report=report)
     shard = None
     if args.shard is not None:
         try:
@@ -432,8 +631,11 @@ def main(argv: Sequence[str] | None = None, root: Path = ROOT) -> int:
         print(f"check: {activated}", flush=True)
     for item in plan:
         print(f"check: {item.describe()}", flush=True)
-    steps = gates(scopes, args.base, on_leg(os.environ), root, shard, plan)
-    return run_gates(steps, root, scopes, shard)
+    leg = on_leg(os.environ)
+    with tempfile.TemporaryDirectory(prefix="check-") as folder:
+        report = timing_report(Path(folder))
+        steps = gates(scopes, args.base, leg, root, shard, plan, report)
+        return run_gates(steps, root, scopes, shard, report, not scopes and shard is None)
 
 
 if __name__ == "__main__":

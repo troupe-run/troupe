@@ -132,9 +132,15 @@ def ran(
     calls: list[tuple[list[tuple[str, list[str]]], tuple[str, ...]]] = []
 
     def run_gates(
-        steps: list[tuple[str, list[str]]], cwd: Path, scopes: tuple[str, ...] = ()
+        steps: list[tuple[str, list[str]]],
+        cwd: Path,
+        scopes: tuple[str, ...] = (),
+        report: Path | None = None,
+        full: bool = False,
     ) -> int:
         calls.append((steps, scopes))
+        fulls.append(full)
+        reports.append(report)
         return 0
 
     def activate(root: Path) -> str | None:
@@ -145,11 +151,23 @@ def ran(
     return calls
 
 
+reports: list[Path | None] = []
+"""The failure report main hands each run_gates call, beside the steps `ran` records."""
+
+fulls: list[bool] = []
+"""Whether main told each run_gates call its tests gate is a full run: never for a delivery,
+whose tests are one scope's."""
+
+
 def test_delivery_runs_its_gates_unscoped_and_leaves_the_hooks_alone(
     ran: list[tuple[list[tuple[str, list[str]]], tuple[str, ...]]],
 ) -> None:
+    reports.clear()
+    fulls.clear()
     assert check.main(["--delivery"]) == 0
-    assert ran == [(check.delivery_gates(), ())]
+    [report] = reports
+    assert ran == [(check.delivery_gates(report=report), ())]
+    assert fulls == [False]
 
 
 @pytest.mark.parametrize(

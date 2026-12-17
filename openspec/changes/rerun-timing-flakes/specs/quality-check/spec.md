@@ -46,15 +46,17 @@ be declared in one place.
 
 ### Requirement: A malformed timing-sensitive marker is refused
 A test whose `timing_sensitive` marker has a positional argument, a keyword other than `issue`, or an `issue` that
-isn't a positive whole number SHALL stop the run at collection, naming the test, the bad argument and the allowed form.
+isn't a positive whole number SHALL fail the collection of its module, as an import error does, naming the test, the
+bad argument and the allowed form.
 
 #### Scenario: An issue given as text
 - **WHEN** a test carries `@pytest.mark.timing_sensitive(issue="830")`
-- **THEN** the run stops at collection, naming the test, `issue='830'`, and the form `issue=<positive whole number>`
+- **THEN** the test's module fails to collect, naming the test, `issue='830'`, and the form
+  `issue=<positive whole number>`, and the run fails
 
 #### Scenario: A positional argument
 - **WHEN** a test carries `@pytest.mark.timing_sensitive(830)`
-- **THEN** the run stops at collection, naming the test and the positional argument
+- **THEN** the test's module fails to collect, naming the test and the positional argument, and the run fails
 
 ### Requirement: The contributor docs say when a test earns the marker
 The contributor docs SHALL say what the `timing_sensitive` marker is, when a test earns it and when it doesn't, what

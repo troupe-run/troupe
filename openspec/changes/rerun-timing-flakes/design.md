@@ -34,8 +34,11 @@ serialised, with `keywords` and `user_properties` kept (kinds_pytest already rea
 `scripts/timing_pytest.py`, loaded from `addopts` like the other plugins, registers `timing_sensitive` (so
 `--strict-markers` accepts it) and holds the name and the rule in its docstring, the one place they're declared. At
 collection it checks each item's `timing_sensitive` marks: no positional arguments, and only `issue`, a positive
-`int` (not `bool`). A malformed one stops the run with a usage error naming the test, the argument and the allowed
-form (malformed input is an error, never "unmarked"). A whole module MAY carry it as `pytestmark` when every test in
+`int` (not `bool`). A malformed one fails the collection of its module, naming the test, the argument and the
+allowed form (malformed input is an error, never "unmarked"). It's checked in a wrapper of
+`pytest_make_collect_report`, not in `pytest_collection_modifyitems`: a usage error raised there inside an xdist worker
+surfaces only as the controller's INTERNALERROR about a crashed item, without the message, while a failed collect
+report reads the same in one process and with workers, and the failure report lists it as unattributed. A whole module MAY carry it as `pytestmark` when every test in
 it meets the rule; a parametrised case carries it through `pytest.param(..., marks=...)` when only that case does.
 
 *Alternatives:* registering it in `pyproject.toml`'s `markers` (no place to validate `issue`); reusing

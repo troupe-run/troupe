@@ -11,6 +11,10 @@ commit. The repository's `.hypothesis/` is left alone.
 
 It doesn't run in PR CI. Its own tests do, on all three platforms.
 
+A test the hunt shows failing under load alone earns the `timing_sensitive` marker, so a local check re-runs its single
+failures instead of refusing the commit, and its re-runs are recorded: see
+[timing-sensitive tests](testing.md#timing-sensitive-tests).
+
 ## On a shared machine
 
 When several worktrees share one machine, as troupe's agent sessions do, a hunt keeps to these limits. They're
