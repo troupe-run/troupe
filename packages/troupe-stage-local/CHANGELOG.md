@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/troupe-run/troupe/compare/troupe-stage-local-v0.3.0...troupe-stage-local-v0.4.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* Python 3.14 is no longer supported. Installing or syncing troupe on it is refused, naming the ">=3.15,<3.16" bound.
+
+### Features
+
+* support Python 3.15 only ([358c65b](https://github.com/troupe-run/troupe/commit/358c65b4f39e5503c81303586e5b007f146e37d3))
+
 ## [0.3.0](https://github.com/troupe-run/troupe/compare/troupe-stage-local-v0.2.0...troupe-stage-local-v0.3.0) (2026-12-04)
 
 
