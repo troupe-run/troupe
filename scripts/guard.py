@@ -63,6 +63,7 @@ from guard_commits import CHECKED_TREES as CHECKED_TREES
 from guard_commits import CHECKED_TREES_KEEP as CHECKED_TREES_KEEP
 from guard_commits import CHECKED_TREES_LIMIT as CHECKED_TREES_LIMIT
 from guard_commits import DELIVERY_LIST as DELIVERY_LIST
+from guard_commits import ENCODING_COMMENT as ENCODING_COMMENT
 from guard_commits import FULL_CHECK as FULL_CHECK
 from guard_commits import HEAD_UNCHECKED as HEAD_UNCHECKED
 from guard_commits import MARKUP as MARKUP
@@ -70,6 +71,7 @@ from guard_commits import RESERVED_SCOPES as RESERVED_SCOPES
 from guard_commits import SCHEMA_PATHS as SCHEMA_PATHS
 from guard_commits import SCOPE_KEYS as SCOPE_KEYS
 from guard_commits import SCOPE_NAME as SCOPE_NAME
+from guard_commits import STEERING_COMMENT as STEERING_COMMENT
 from guard_commits import UNTICKED as UNTICKED
 from guard_commits import CheckPaths as CheckPaths
 from guard_commits import CheckPathsError as CheckPathsError
@@ -77,9 +79,12 @@ from guard_commits import ReadStaged as ReadStaged
 from guard_commits import Scope as Scope
 from guard_commits import TestReads as TestReads
 from guard_commits import UnmatchedTests as UnmatchedTests
+from guard_commits import base_comment_test as base_comment_test
 from guard_commits import check_paths as check_paths
 from guard_commits import check_scope as check_scope
 from guard_commits import checked_trees_path as checked_trees_path
+from guard_commits import comment_only as comment_only
+from guard_commits import comment_test as comment_test
 from guard_commits import commit_branch_change as commit_branch_change
 from guard_commits import commit_checks as commit_checks
 from guard_commits import commit_message as commit_message
@@ -618,7 +623,6 @@ def run_pre_commit(root: Path) -> int:
             lambda path: _show(root, "HEAD", path)
         )
         yield delivered_file_staged(staged, delivered)
-        yield commit_checks(root)
 
     refusal = first_refusal(root, checks(), f"commit on {branch}")
     if refusal is not None:
@@ -627,16 +631,20 @@ def run_pre_commit(root: Path) -> int:
     return 0
 
 
-def run_check_scope(root: Path, paths: Iterable[str], stdout: TextIO | None = None) -> int:
+def run_check_scope(
+    root: Path, paths: Iterable[str], stdout: TextIO | None = None, base: str | None = None
+) -> int:
     """CI's entry to the commit hook's decision: `scope=` and `check-args=` for $GITHUB_OUTPUT.
 
     Reads the declaration from the working tree, which CI has checked out at the head. No paths
-    means the full check; a malformed declaration fails and answers nothing (design D6).
+    means the full check; a malformed declaration fails and answers nothing (design D6). With
+    `base`, a comment-only file is judged against its merge base (cheap-rules-and-comment-scope D4).
     """
     out = sys.stdout if stdout is None else stdout
     text = read_working_tree(root)(CHECK_PATHS)
+    test = base_comment_test(root, base)
     try:
-        scope = check_scope(paths, None if text is None else check_paths(text))
+        scope = check_scope(paths, None if text is None else check_paths(text), test)
     except CheckPathsError as error:
         print(error.decision().text(), file=sys.stderr)
         return 1
@@ -662,6 +670,12 @@ def run_commit_msg(root: Path, message_file: Path) -> int:
         yield schema_commit_type(message, committing_paths(root))
 
     refusal = first_refusal(root, checks(), f"commit message: {first}")
+    if refusal is None:
+        # Last, once every rule that needs no test run has passed: git writes the message only
+        # after pre-commit, so the check runs here, judged as the commit it was in pre-commit
+        # (cheap-rules-and-comment-scope design D1).
+        action = f"commit on {current_branch(root)}"
+        refusal = first_refusal(root, [commit_checks(root)], action)
     if refusal is not None:
         print(refusal.text(), file=sys.stderr)
         return 1
@@ -860,9 +874,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--repository",
         help="owner/name of the repository the branch lives in (default: from GitHub)",
     )
-    sub.add_parser(
+    scope = sub.add_parser(
         "check-scope", help="what changed paths (stdin) need from scripts/check.py, for CI"
     )
+    scope.add_argument("--base", help="judge comment-only .py files against its merge base")
     grant = sub.add_parser("override", help="grant one override (a person, in a terminal)")
     grant.add_argument("rule", choices=OVERRIDABLE_RULES)
     grant.add_argument("--reason", required=True)
@@ -899,7 +914,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             description=args.description,
         )
     if args.entry == "check-scope":
-        return run_check_scope(root, sys.stdin.read().splitlines())
+        return run_check_scope(root, sys.stdin.read().splitlines(), base=args.base)
     path = grant_override(root, args.rule, args.reason)
     record = json.loads(path.read_text(encoding="utf-8"))
     print(
