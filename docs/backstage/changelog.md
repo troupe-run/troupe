@@ -48,9 +48,7 @@ release: the Claude Code and scripted runners and the GitHub source in every ins
 - [troupe-runner-ollama](https://github.com/troupe-run/troupe/blob/main/plugins/runner-ollama/CHANGELOG.md)
 - [troupe-runner-openai](https://github.com/troupe-run/troupe/blob/main/plugins/runner-openai/CHANGELOG.md)
 - [troupe-runner-scripted](https://github.com/troupe-run/troupe/blob/main/plugins/runner-scripted/CHANGELOG.md)
-- `troupe-source-github`
-
-The GitHub source's changelog starts with its first release, and is linked here once it exists.
+- [troupe-source-github](https://github.com/troupe-run/troupe/blob/main/plugins/source-github/CHANGELOG.md)
 
 The plugin SDK, the library the runners and the core share for the runner contract, is released on its own too.
 
