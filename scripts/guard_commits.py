@@ -10,6 +10,7 @@ rest of the guard."""
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
@@ -18,6 +19,7 @@ import subprocess
 import sys
 import threading
 import time
+import tokenize
 import tomllib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -46,7 +48,7 @@ SCHEMA_PATHS = ("protocol/schemas/",)
 version troupe records (troupe-run/troupe#140). A repository without them is never refused for
 this (protocol-schema-commit-types design D1, #122)."""
 CHECK_TIMEOUT_SECONDS = 1800.0
-"""How long the pre-commit check may run before the commit is refused. The default lives here
+"""How long the commit check may run before the commit is refused. The default lives here
 only; pass a different value to commit_checks to override it. 30 minutes is over twice the longest
 passing full check seen locally (troupe #650, 2026-12-07); the same for every repository, so no
 branch can raise its own (override-worktree-check-limit-535 design D5)."""
@@ -282,8 +284,9 @@ SCOPE_KEYS = frozenset({"paths", "tests"})
 CHECK_PATHS_FIX = (
     f"Fix {CHECK_PATHS}: `version = 1`, then `[skip]` and `[scopes.<name>]` tables, each holding "
     "`paths`, a list of exact paths or `dir/**`, with no path both skipped and in a scope. A scope "
-    "may also hold `tests`, a list of the test directories it runs, each `dir/**`. Or delete it to "
-    "run the full check on every commit."
+    "may also hold `tests`, a list of the test directories it runs, each `dir/**`. An optional "
+    "`[comments]` table holds `scopes`, the declared scopes a comment-only Python change runs. Or "
+    "delete it to run the full check on every commit."
 )
 
 
@@ -308,6 +311,9 @@ class CheckPaths:
     tests: tuple[tuple[str, tuple[str, ...]], ...] = ()
     """Each scope that declares `tests`, with its test directories, in file order. Kept apart from
     `scopes`, whose `(name, paths)` shape every check.py reads (scope-test-directories D3)."""
+    comments: tuple[str, ...] = ()
+    """The scopes a comment-only `.py` file runs, from `[comments]`; none means no file is judged
+    comment-only (cheap-rules-and-comment-scope design D3)."""
 
 
 @dataclass(frozen=True)
@@ -414,10 +420,10 @@ def check_paths(text: str) -> CheckPaths:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
         raise CheckPathsError(f"it isn't valid TOML ({error}).") from None
-    unknown = sorted(set(data) - {"version", "skip", "scopes"})
+    unknown = sorted(set(data) - {"version", "skip", "scopes", "comments"})
     if unknown:
         raise CheckPathsError(
-            f"unknown key `{unknown[0]}`; only `version`, `skip` and `scopes` are read."
+            f"unknown key `{unknown[0]}`; only `version`, `skip`, `scopes` and `comments` are read."
         )
     version = data.get("version")
     if type(version) is not int or version != 1:
@@ -447,19 +453,121 @@ def check_paths(text: str) -> CheckPaths:
                         "be both unread and read by a scope's tests.",
                         f"Take the path out of skip or out of scopes.{name}, in {CHECK_PATHS}.",
                     )
-    return CheckPaths(skip=skip, scopes=tuple(scopes), tests=tuple(tests))
+    declared = {name for name, _ in scopes}
+    comments = _check_paths_comments(data["comments"], declared) if "comments" in data else ()
+    return CheckPaths(skip=skip, scopes=tuple(scopes), tests=tuple(tests), comments=comments)
+
+
+def _check_paths_comments(table: object, declared: set[str]) -> tuple[str, ...]:
+    """`[comments]`: the declared scopes a comment-only change runs (design D3)."""
+    if not isinstance(table, dict):
+        raise CheckPathsError("comments is not a table.")
+    unknown = sorted(set(table) - {"scopes"})
+    if unknown:
+        raise CheckPathsError(f"comments has an unknown key `{unknown[0]}`; only `scopes` is read.")
+    if "scopes" not in table:
+        raise CheckPathsError("comments.scopes is missing.")
+    names = table["scopes"]
+    if not isinstance(names, list) or not names or not all(isinstance(x, str) for x in names):
+        raise CheckPathsError("comments.scopes is not a non-empty list of scope names.")
+    for name in names:
+        if name not in declared:
+            raise CheckPathsError(
+                f"comments.scopes names `{name}`, which no `[scopes.{name}]` table declares."
+            )
+    return tuple(names)
 
 
 def _matches(entry: str, path: str) -> bool:
     return path.startswith(entry[:-2]) if entry.endswith("/**") else path == entry
 
 
-def check_scope(paths: Iterable[str], declaration: CheckPaths | None) -> Scope:
+STEERING_COMMENT = re.compile(
+    r"type:|noqa|pragma|mypy:|fmt:|pyright:|ruff:|isort:|pylint:|nosec", re.IGNORECASE
+)
+"""A comment a tool reads, so a change to it is a change, not a comment. Matching too much only
+runs the full check (cheap-rules-and-comment-scope design D2)."""
+ENCODING_COMMENT = re.compile(r"coding[:=]")
+"""PEP 263's encoding declaration, on line 1 or 2."""
+
+
+def _code_tokens(source: bytes) -> list[tuple[int, str]]:
+    """The tokens a program depends on: every token but blank lines and plain `#` comments."""
+    kept = []
+    for token in tokenize.tokenize(io.BytesIO(source).readline):
+        if token.type == tokenize.NL:
+            continue
+        if token.type == tokenize.COMMENT:
+            row, text = token.start[0], token.string
+            if not (
+                (row == 1 and text.startswith("#!"))
+                or (row <= 2 and ENCODING_COMMENT.search(text))
+                or STEERING_COMMENT.search(text)
+            ):
+                continue
+        kept.append((token.type, token.string))
+    return kept
+
+
+def comment_only(before: bytes | None, after: bytes | None) -> bool:
+    """Whether a Python file's change is only to `#` comments and blank lines (design D2).
+
+    Not for a new or deleted file (None), an unchanged one, or one either side of which doesn't
+    tokenize: when in doubt, the full check runs.
+    """
+    if before is None or after is None or before == after:
+        return False
+    try:
+        return _code_tokens(before) == _code_tokens(after)
+    except tokenize.TokenError, SyntaxError, ValueError:
+        return False
+
+
+def _show_bytes(root: Path, revision_path: str) -> bytes | None:
+    """`git show <revision>:<path>`, or None if git can't (no such file there)."""
+    result = subprocess.run(
+        ["git", "show", revision_path],
+        cwd=root,
+        capture_output=True,
+        check=False,
+        env=_committing_env(root),
+    )
+    return result.stdout if result.returncode == 0 else None
+
+
+def comment_test(
+    root: Path, base: str, read: Callable[[str], bytes | None]
+) -> Callable[[str], bool]:
+    """Whether a path's change from `base` to what `read` gives is only comments (design D4)."""
+    return lambda path: comment_only(_show_bytes(root, f"{base}:{path}"), read(path))
+
+
+def base_comment_test(root: Path, base: str | None) -> Callable[[str], bool] | None:
+    """CI's test, from `base`'s merge base with HEAD to the checked-out tree; None with no base or
+    a merge base git can't find, so no file counts as comment-only (design D4)."""
+    merge_base = git(root, "merge-base", base, "HEAD", check=False) if base else ""
+    if not merge_base:
+        return None
+
+    def read(path: str) -> bytes | None:
+        target = root / path
+        return target.read_bytes() if target.is_file() else None
+
+    return comment_test(root, merge_base, read)
+
+
+def check_scope(
+    paths: Iterable[str],
+    declaration: CheckPaths | None,
+    is_comment_only: Callable[[str], bool] | None = None,
+) -> Scope:
     """What a change to these paths needs from scripts/check.py (design D4).
 
     The full check, unless there's a declaration, at least one path, the declaration isn't among
     them, and every path is skipped or in a scope. Then every scope any path is in, sorted (none
-    means skip): scopes may overlap, and a path in two runs both.
+    means skip): scopes may overlap, and a path in two runs both. With a `[comments]` table and an
+    ``is_comment_only`` test, a `.py` path that isn't skipped and changes only comments is in the
+    `[comments]` scopes instead (cheap-rules-and-comment-scope design D4).
     """
     changed = [path for path in paths if path]
     if declaration is None or not changed or CHECK_PATHS in changed:
@@ -471,6 +579,14 @@ def check_scope(paths: Iterable[str], declaration: CheckPaths | None) -> Scope:
     matched: set[str] = set()
     for path in changed:
         found = [(name, entry) for name, entry in groups if _matches(entry, path)]
+        if (
+            declaration.comments
+            and is_comment_only is not None
+            and path.endswith(".py")
+            and all(name is not None for name, _ in found)
+            and is_comment_only(path)
+        ):
+            found = [(name, f"{path} (comments only)") for name in declaration.comments]
         if not found:
             return FULL_CHECK
         for name, entry in found:
@@ -694,8 +810,9 @@ def commit_checks(
         )
     staged = committing_paths(root)
     text = ReadStaged(root)(CHECK_PATHS)
+    staged_test = comment_test(root, "HEAD", lambda path: _show_bytes(root, f":{path}"))
     try:
-        scope = check_scope(staged, None if text is None else check_paths(text))
+        scope = check_scope(staged, None if text is None else check_paths(text), staged_test)
     except CheckPathsError as error:
         return error.decision()
     unchecked = None if scope.full else head_unchecked(root)
