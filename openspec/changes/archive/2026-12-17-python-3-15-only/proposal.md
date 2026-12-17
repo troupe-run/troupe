@@ -11,7 +11,7 @@ when 3.16 comes out we can have a transition period". Pre-1.0, dropping 3.14 nee
 
 ## What Changes
 
-- **BREAKING: troupe supports Python 3.15 only.** `requires-python = ">=3.15,<3.16"` in the root and all fifteen
+- **BREAKING: troupe supports Python 3.15 only.** `requires-python = ">=3.15,<3.16"` in the root and all sixteen
   workspace members (none carries a `Programming Language` classifier, so there are none to move), and `uv.lock`
   re-locked for that change alone (no upgrades).
   Installing or syncing troupe on 3.14 is refused, naming the bound.
