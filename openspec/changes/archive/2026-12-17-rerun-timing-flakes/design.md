@@ -75,6 +75,12 @@ named, with `its marker names #<n>: add this failure there`, or with the `gh iss
 --project "troupe roadmap" --title "Flaky: ..."` to file one (the roadmap rule). A re-run's new unmarked failure can't
 happen (only marked tests run), but its report is read the same way, so anything else it shows fails the gate too.
 
+A full check's tests gate also makes protocol_guard's check that every catalogued code was raised, but only when the
+run passes. After a flake, the first run failed and the re-run is a run of node ids, which isn't a full run, so
+neither makes it. When the re-run passes in a full check, the check says so (`the catalogued-codes check didn't run
+in this check`) and that CI's full run still makes it. *Alternative:* carry the codes the first run saw into the
+re-run and check the union. That couples the check to protocol_guard's internals for a check CI makes anyway.
+
 There's no cap on how many marked tests one check re-runs: a loaded machine can flake several at once, each is
 re-run once, and a real failure still fails twice. *Alternative:* a cap (say 3) that refuses at once above it. That
 treats a burst of load as a real failure, which is the cost this change removes.
@@ -177,6 +183,8 @@ The test ids are in the pull request, and `uv run pytest -m timing_sensitive --c
 - [The re-run adds time to a commit] → only the failed tests, one process, usually seconds; the guard allows 1800 s.
 - [A test passes alone but fails in the parallel run for a reason other than load (shared state between tests)] →
   that's an ordering bug, not a timing one; the record shows it, and CI fails it.
+- [A flake in a full local check skips the catalogued-codes check] → the check says so after the re-run, and CI's
+  full run still makes it, so an unraised code fails later, not never.
 - [The record grows without bound] → a line is about 300 bytes; a thousand flakes is 300 KB. Deleting the file is safe.
 
 ## Migration Plan

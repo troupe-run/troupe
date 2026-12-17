@@ -200,5 +200,77 @@ def test_since_takes_only_a_positive_whole_number_of_days(text: str) -> None:
         timing_reruns.whole_days(text)
 
 
-def test_since_reads_whole_days() -> None:
+def test_since_reads_whole_days_from_one() -> None:
+    assert timing_reruns.whole_days("1") == 1
     assert timing_reruns.whole_days("14") == 14
+
+
+def test_the_first_line_makes_the_records_directories(tmp_path: Path) -> None:
+    path = tmp_path / "common" / "troupe-check" / "timing-reruns.jsonl"
+
+    timing_reruns.append(path, [ENTRY])
+
+    assert timing_reruns.read(path) == [ENTRY]
+
+
+def test_a_line_keeps_text_beyond_ascii_as_it_is() -> None:
+    line = entry(failure="délai dépassé ⏱").line()
+
+    assert "délai dépassé ⏱" in line
+
+
+def test_a_record_that_cant_be_read_is_an_error_naming_it(tmp_path: Path) -> None:
+    with pytest.raises(timing_reruns.RecordError) as refused:
+        timing_reruns.read(tmp_path)
+
+    assert str(refused.value).startswith(f"couldn't read {tmp_path}: ")
+
+
+@pytest.mark.parametrize(
+    ("line", "why"),
+    [
+        (
+            "[]",
+            "a record needs exactly branch, commit, failure, issue, scopes, test, time, worktree",
+        ),
+        (fields(test=3), "time, branch, commit, worktree, test, failure must be text"),
+        (fields(issue="830"), "issue must be a number or null"),
+        (fields(scopes="docs"), "scopes must be a list of names"),
+        (fields(time="2026-12-17T11:05:09"), "time must name its offset from UTC"),
+    ],
+)
+def test_a_line_that_isnt_a_record_says_whats_wrong(tmp_path: Path, line: str, why: str) -> None:
+    path = tmp_path / "record.jsonl"
+    path.write_text(line + "\n", encoding="utf-8")
+
+    with pytest.raises(timing_reruns.RecordError) as refused:
+        timing_reruns.read(path)
+
+    assert str(refused.value) == (
+        f"{path}:1 isn't a re-run record: {why}. Fix: delete that line; "
+        "scripts/check.py writes the record, never by hand."
+    )
+
+
+def test_an_entry_with_no_failure_text_summarises_to_an_empty_line() -> None:
+    [summary] = timing_reruns.summarise([entry(failure="")])
+
+    assert summary.failure == ""
+
+
+def test_the_printout_is_exactly_one_block_per_test() -> None:
+    summaries = timing_reruns.summarise(
+        [ENTRY, entry(branch="b2"), entry(test="t2", issue=None, time="2026-12-16T00:00:00+00:00")]
+    )
+
+    assert timing_reruns.render(Path("r"), summaries, None) == (
+        "3 timing-sensitive re-runs of 2 tests, recorded in r:\n"
+        "\n"
+        f"   2  {ENTRY.test}\n"
+        f"      last {ENTRY.time}, #830; branches: b2, work\n"
+        "      AssertionError: late\n"
+        "\n"
+        "   1  t2\n"
+        "      last 2026-12-16T00:00:00+00:00, no issue; branches: work\n"
+        "      AssertionError: late\n"
+    )

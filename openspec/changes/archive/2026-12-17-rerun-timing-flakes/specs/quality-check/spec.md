@@ -81,6 +81,12 @@ the tests gate SHALL pass and the check SHALL go on to the next gate.
   passes
 - **THEN** the check passes, so the guard lets the commit go ahead
 
+#### Scenario: A flake in a full local check
+- **WHEN** a full local check's tests gate fails with one failure, in a test marked `timing_sensitive`, and the test
+  passes when re-run
+- **THEN** the tests gate passes, and the check says the catalogued-codes check didn't run in it, since neither the
+  failed first run nor the re-run of node ids made it, and that CI's full run still makes it
+
 ### Requirement: A marked test that fails twice refuses and names its issue
 When a re-run test fails again, the tests gate SHALL fail, and the check SHALL name each test that failed twice and
 either name the issue its marker gives or say how to file a flaky-test issue for it on the roadmap.
