@@ -380,6 +380,15 @@ SHALL see only the store port's subscription, never how a store learns of writes
 - **THEN** the store reads a segment in that time only after its watch reports a change, once for each report, which
   the OS may make late for a change made earlier, and never on a timer
 
+#### Scenario: The text store's events directory is made while its watch is armed on an ancestor
+- **WHEN** a process subscribes to a text store whose events directory doesn't exist, on a platform whose watch
+  reports only its own directory's entries, with `SUBSCRIBE_POLL_SECONDS` and `SUBSCRIBE_CHECK_SECONDS` longer than
+  the test can last, and the events directory is made after the store has chosen to watch its parent but before that
+  watch is armed, as it subscribes or as it moves its watch nearer, and another writer then records an event
+- **THEN** the store is watching the events directory itself, and the event reaches the subscriber on the watch's
+  report of the append
+- **AND** the store's notices don't include `events.subscription-polling`
+
 ### Requirement: A subscription that can only poll says so
 When a store can't learn of other writers' events as they're recorded, its subscription SHALL find them by looking
 every `SUBSCRIBE_POLL_SECONDS` instead, and while it does, the store's notices SHALL include

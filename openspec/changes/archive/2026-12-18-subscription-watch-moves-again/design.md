@@ -44,11 +44,14 @@ whatever is there.
 
 ### D3. The test drives the window through the store's `watcher` seam
 
-The store takes its watcher as a constructor argument. The test's stand-in arms a watch only on a directory that
+The store takes its watcher as a constructor argument. The tests' stand-in arms a watch only on a directory that
 exists, makes the events directory inside the call that arms the parent's watch (after the parent was found, before
 the watch exists), and reports a change only to watches on the directory whose entries changed, as inotify and
-`ReadDirectoryChangesW` do. The test waits on the subscription entering its wait on the watch it armed last, not on
-a clock, then asserts that watch is on the events directory, records an event from another store, reports it, and
-requires delivery and no polling notice. Poll and check intervals are out of the test's reach, so only the watch can
-deliver. Nothing it asserts depends on load, so it doesn't take `timing_sensitive`; its waits are bounded only so a
-broken store fails rather than hangs.
+`ReadDirectoryChangesW` do. Each test waits on the subscription entering its wait on a watch armed since the window,
+not on a clock, then asserts that watch is on the events directory, records an event from another store, reports
+it, and requires delivery and no polling notice. Poll and check intervals are out of the tests' reach, so only the
+watch can deliver. Nothing they assert depends on load, and their watcher is a stand-in nothing load-dependent
+drives, so they don't take `timing_sensitive`; their waits are bounded (`WITHIN`) only so a broken store fails
+rather than hangs.
+
+A third test makes `.troupe/` while the theatre's watch is armed, so the look-again restarts from a level further up.

@@ -763,15 +763,28 @@ class TextStore:
 
     def _watch_nearest(self) -> tuple[DirectoryWatch, bool]:
         """A watch on the segments directory, or while it doesn't exist yet, on its nearest
-        existing ancestor in the theatre; and whether it is on the segments directory itself."""
-        target = self.events_dir
+        existing ancestor in the theatre; and whether it is on the segments directory itself.
+
+        A directory nearer the segments directory, made after it was found missing and before the
+        ancestor's watch was armed, is one that watch never reports, and on Linux and Windows a
+        watch sees only its own directory's entries. So once an ancestor's watch is armed, look
+        again, and start over while a nearer directory exists (subscription-watch-moves-again design
+        D1, troupe-run/troupe#810)."""
+        target = nearer = self.events_dir
         while True:
             try:
-                return self.watcher(target), target == self.events_dir
+                armed = self.watcher(target)
             except WatchDirectoryMissingError:
                 if target == self.theatre or target.parent == target:
                     raise
-                target = target.parent
+                nearer, target = target, target.parent
+                continue
+            if target == self.events_dir:
+                return armed, True
+            if not nearer.is_dir():
+                return armed, False
+            armed.close()
+            target = self.events_dir
 
     # Errors.
 
