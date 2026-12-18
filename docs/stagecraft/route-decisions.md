@@ -20,13 +20,19 @@ aren't built yet. This is what's decided about routing.
   or not anyone's at a terminal.
 - **The answer is recorded with its lineage:** who answered, and in which role.
 
+## Decided, not built yet
+
+- **Who holds a role:** config lists each person by a handle, with the emails that are them and the roles they hold
+  ([#61](https://github.com/troupe-run/troupe/issues/61), [#44](https://github.com/troupe-run/troupe/issues/44)),
+  built in [#843](https://github.com/troupe-run/troupe/issues/843). Declaring the roles is built:
+  [Configure roles and people](configure-roles.md).
+- **Gates and questions naming any declared role** ([#148](https://github.com/troupe-run/troupe/issues/148)), built in
+  [#845](https://github.com/troupe-run/troupe/issues/845) and [#846](https://github.com/troupe-run/troupe/issues/846).
+  Today every cue goes to `director`, held by whoever runs troupe. An actor's gate is set by its `approvers`: see [Gates
+  and decisions](../the-company/gates-and-decisions.md).
+
 ## Not decided yet
 
-- How you say who holds a role in config ([#61](https://github.com/troupe-run/troupe/issues/61)), and how a person's
-  ids map to them ([#44](https://github.com/troupe-run/troupe/issues/44)).
-- How gates and escalations reach whoever holds their role. Today every cue goes to `director`, held by whoever runs
-  troupe ([#148](https://github.com/troupe-run/troupe/issues/148)). An actor's gate is set by its `approvers`: see
-  [Gates and decisions](../the-company/gates-and-decisions.md).
 - How a request reaches someone working on another computer, and how their answer comes back
   ([#12](https://github.com/troupe-run/troupe/issues/12)).
 - Which channels notify each role. The leaning is a notification port with channels per role, but it isn't decided

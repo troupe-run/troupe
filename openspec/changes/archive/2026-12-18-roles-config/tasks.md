@@ -38,8 +38,8 @@
 
 ## 4. Finish
 
-- [ ] 4.1 Full `scripts/check.py` (ask the orchestrator for the slot first). Verify: it passes.
-- [ ] 4.2 Draft pull request closing #842, naming D1's API for #845 and #846; act on the review. Verify: the review
+- [x] 4.1 Full `scripts/check.py` (ask the orchestrator for the slot first). Verify: it passes.
+- [x] 4.2 Draft pull request closing #842 (#850), naming D1's API for #845 and #846; act on the review. Verify: the review
   of the last push leaves no must-fix or decision open.
 
 ## Workflow follow-up
