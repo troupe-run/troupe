@@ -66,5 +66,6 @@ tools work on it too: `git log .troupe/events/` shows when each part of the hist
 - **Which person, in which role.** Lineage records the raw identity today, such as an email address. Mapping it to
   a person, and recording the role they acted in, waits on roles
   ([#61](https://github.com/troupe-run/troupe/issues/61), [#44](https://github.com/troupe-run/troupe/issues/44)).
-- **Approvals from other roles.** Every approval is in role `troupe` or `director` until roles config lets a gate
-  name others ([#148](https://github.com/troupe-run/troupe/issues/148)).
+- **Approvals from other roles.** Every approval is in role `troupe` or `director` until a gate can name another
+  declared role ([#148](https://github.com/troupe-run/troupe/issues/148),
+  [#846](https://github.com/troupe-run/troupe/issues/846)).
