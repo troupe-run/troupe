@@ -69,9 +69,11 @@ keeps a run's work carries the approval in its `approvals`: troupe's own, in rol
 - **A gate is addressed to a role,** never to "the human" or to a particular person. Whoever holds the role, a
   person or an agent, picks it up. So when someone else takes the role over, decisions follow them without your
   process changing. See [Roles and actors](roles-and-actors.md).
-- **Until roles exist, `director` is the only role a person answers in,** and any person who runs troupe in the
-  theatre holds it. An agent can't answer a cue yet. Roles config will say who holds `director`, and add roles of
-  your own ([#61](https://github.com/troupe-run/troupe/issues/61), [#148](https://github.com/troupe-run/troupe/issues/148)).
+- **Until approvers can name a declared role, `director` is the only role a person answers in,** and any person who
+  runs troupe in the theatre holds it. An agent can't answer a cue yet. A theatre can already
+  [declare roles of its own](../stagecraft/configure-roles.md); config will say who holds each
+  ([#843](https://github.com/troupe-run/troupe/issues/843)), and gates will name them
+  ([#846](https://github.com/troupe-run/troupe/issues/846)).
 - **A [question](escalation.md) is a cue too,** addressed to a role in the same way: a flow's `ask` step asks one,
   and so does an agent mid-step, when it reaches a decision that isn't its own. `troupe status` lists it above the
   runs, and `troupe answer` answers it.

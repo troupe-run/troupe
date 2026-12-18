@@ -11,8 +11,9 @@ takes over from an agent, or an agent from a person.
 
 ## Actors today
 
-Roles aren't built yet, but actors are. `troupe perform <actor>` runs an actor by name, and every event troupe
-records names the actor that made it, in its [lineage](lineage.md):
+A theatre can declare its roles ([below](#roles)), but nothing uses them yet: who holds a role, and questions and
+approvers naming one, are still to come. Actors are built. `troupe perform <actor>` runs an actor by name, and every
+event troupe records names the actor that made it, in its [lineage](lineage.md):
 
 - **A person** (`human`), identified by `TROUPE_ACTOR`, your git email or your login name, in that order.
 - **An agent** (`agent`). troupe gives an agent its identity from the actor it runs: the agent never claims one.
