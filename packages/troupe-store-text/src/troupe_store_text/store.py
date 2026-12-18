@@ -780,7 +780,8 @@ class TextStore:
                 nearer, target = target, target.parent
                 continue
             if target == self.events_dir:
-                return armed, True
+                # False reads the same: _rearm returns early while the watch is already here.
+                return armed, True  # pragma: no mutate
             if not nearer.is_dir():
                 return armed, False
             armed.close()
