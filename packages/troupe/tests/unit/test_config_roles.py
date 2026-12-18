@@ -304,3 +304,35 @@ def test_a_move_to_or_from_directors_file_is_not_paired_and_says_why(
     assert notice.code == "config.move-not-detected"
     assert notice.details["reason"] == "built-in"
     assert "a built-in role's name is never renamed to or from" in notice.problem
+
+
+def test_every_role_in_the_wrong_is_named_not_only_the_last() -> None:
+    assert _paths({"a": {}, "b": {}}) == [
+        ("roles", "a", "description"),
+        ("roles", "b", "description"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("config", "path", "source", "words"),
+    [
+        pytest.param(
+            {"roles": {"qa": QA}},
+            ("actors", "qa"),
+            ("roles", "qa"),
+            "roles.qa is a role and actors.qa would be an actor",
+            id="role to actor",
+        ),
+        pytest.param(
+            {"flows": {"review": {"steps": [{"actor": "tester"}]}}},
+            ("runtimes", "review"),
+            ("flows", "review"),
+            "flows.review is a flow and runtimes.review would be a runtime",
+            id="flow to runtime",
+        ),
+    ],
+)
+def test_a_rename_across_kinds_names_both_kinds(
+    config: dict[str, Any], path: tuple[str, ...], source: tuple[str, ...], words: str
+) -> None:
+    assert words in _refused(config, path, source).problem
