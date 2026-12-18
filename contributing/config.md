@@ -342,7 +342,7 @@ hand move); `director` is never renamed to or from (`config.move-built-in`, nami
 | `config.not-resolvable` | `config get --resolved` was given a path that isn't `runtimes` or `runtimes.<name>` |
 | `config.version-unknown` | A command needed config as at a recorded version (a waiting flow's start) the config stream doesn't hold |
 | `config.waiting` | (notice) Another troupe command is writing config files, and this one is waiting |
-| `config.move-not-entity` | `config mv` was given something other than two whole actors or two whole runtimes: a value path, another kind, or two kinds. `details` hold `path`, `from` and the `rule` |
+| `config.move-not-entity` | `config mv` was given something other than two whole actors, runtimes, flows or roles of one kind: a value path, another kind, or two kinds. `details` hold `path`, `from` and the `rule` |
 | `config.move-built-in` | `config mv` names a built-in runtime, or the built-in role `director`, as the source or the target. Names the runtime or the role |
 | `config.move-source-missing` | `config mv`'s source isn't in config (after the sweep) |
 | `config.move-target-exists` | `config mv`'s target is already in config. There's no option to overwrite it |
