@@ -114,8 +114,8 @@ def test_a_flows_file_is_recognised_as_a_flow_file() -> None:
     assert files_of("flows", "review") == ("flows/review.yaml",)
 
 
-# Requirement: Only a whole actor, runtime or flow can be renamed; An actor's rename carries the
-# flows that name it
+# Requirement: Only a whole actor, runtime, flow or role can be renamed; An actor's rename carries
+# the flows that name it
 
 
 def test_a_flow_can_be_renamed() -> None:

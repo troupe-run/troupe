@@ -85,7 +85,7 @@ def test_a_setting_the_theatre_doesnt_have_is_refused_naming_it(repo: Repo) -> N
 def test_a_kind_that_doesnt_exist_is_refused_naming_every_kind(repo: Repo) -> None:
     code, _, err = cli("config", "set", "--json", 'services.openai.endpoint="https://x.example"')
     assert code != 0
-    assert "actors, runtimes, flows, sources, theatre" in err
+    assert "actors, runtimes, flows, sources, roles, theatre" in err
 
 
 def test_unsetting_the_only_setting_leaves_no_settings_and_removes_the_file(repo: Repo) -> None:

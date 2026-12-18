@@ -92,9 +92,10 @@ CODES: dict[str, str] = {
     "read, so it may ask about one again.",
     # Hand moves (config-mv design D6). contributing/config.md lists them.
     "config.hand-move-recorded": "The sweep recorded files a person moved as renaming an actor, "
-    "runtime or flow, by the unknown author.",
+    "runtime, flow or role, by the unknown author.",
     "config.move-not-detected": "Files a person moved were read as a removal and an addition, "
-    "not a rename: their values differ, or a built-in runtime's name is involved.",
+    "not a rename: their values differ, or a built-in runtime's, source's or role's name is "
+    "involved.",
     # Run workspaces (worktree-stage design D9). contributing/runs.md lists them.
     "workspace.waiting": "Making, filling, capturing or removing a run's worktree is taking a "
     "while.",

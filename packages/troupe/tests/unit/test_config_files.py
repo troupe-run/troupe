@@ -488,7 +488,8 @@ def test_refusing_two_unknown_files_lists_both_in_the_problem_and_points_at_the_
     assert caught.value.fix == (
         "Move it out of .troupe/, or delete it. Config files are written by troupe config set; an "
         "actor is actors/<name>.yaml, with actors/<name>.md for its character, a runtime "
-        "runtimes/<name>.yaml, a flow flows/<name>.yaml, and a source sources/<name>.yaml."
+        "runtimes/<name>.yaml, a flow flows/<name>.yaml, a source sources/<name>.yaml, and a role "
+        "roles/<name>.yaml."
     )
     assert caught.value.path == ".troupe/actors/notes.txt"
     assert caught.value.details == {

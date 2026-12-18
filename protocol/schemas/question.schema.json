@@ -207,7 +207,7 @@
     },
     "role": {
       "title": "Role",
-      "description": "The role a question is for. In this troupe only director can be asked: held by whoever runs troupe until roles config says who holds it.",
+      "description": "The role a question is for. In this troupe only director can be asked, and whoever runs troupe holds it, since config can't yet say who holds a role.",
       "enum": [
         "director"
       ]

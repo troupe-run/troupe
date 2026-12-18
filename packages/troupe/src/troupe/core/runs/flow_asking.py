@@ -115,8 +115,8 @@ def _answer(state: FlowState, asked: RunView, command: Answer) -> Allowed | Refu
     if holder.kind != "human":
         return Refusal(
             "question.not-a-holder",
-            f"An {holder.kind} can't answer for {question.to}: until roles config, only a person "
-            f"holds {question.to}.",
+            f"An {holder.kind} can't answer for {question.to}: for now, only a person holds "
+            f"{question.to}.",
             "Answer as a person: unset TROUPE_ACTOR, or set it to human:<id>.",
             {"role": question.to, "kind": holder.kind},
         )

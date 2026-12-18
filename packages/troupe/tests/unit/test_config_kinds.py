@@ -241,8 +241,8 @@ def test_a_runner_troupe_doesnt_know_is_refused_naming_the_ones_it_does() -> Non
 
 
 def test_a_kind_config_doesnt_have_is_refused_naming_the_kinds() -> None:
-    error = _refused({"roles": {"owner": "ada"}})
-    assert error.details["path"] == ["roles"]
+    error = _refused({"teams": {"owner": "ada"}})
+    assert error.details["path"] == ["teams"]
     assert "the kinds are: actors" in error.problem
 
 
@@ -451,7 +451,7 @@ def _with(runtimes: dict[str, Any], **changes: object) -> dict[str, Any]:
 def test_a_kind_that_doesnt_exist_is_refused_naming_every_kind() -> None:
     error = _refused({**_actor(), "services": {"openai": {"endpoint": "https://x.example"}}})
     assert error.details["path"] == ["services"]
-    assert "(the kinds are: actors, runtimes, flows, sources, theatre)" in error.problem
+    assert "(the kinds are: actors, runtimes, flows, sources, roles, theatre)" in error.problem
 
 
 def test_an_actor_on_a_runtime_in_config_is_valid() -> None:

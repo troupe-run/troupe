@@ -5,7 +5,8 @@ repeated nowhere"; signal-sources design D7)."""
 import pytest
 
 from troupe.core import interim
-from troupe.core.config.kinds import Problem, problems, source_problems
+from troupe.core.config.kind_checks import source_problems
+from troupe.core.config.kinds import Problem, problems
 
 UNKNOWN_FIX = (
     "Unset sources.gitlab. Until plugins are named in config (#38), troupe's own sources are the "

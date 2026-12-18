@@ -253,6 +253,15 @@ The tool's inputs, by name, each as written (a string such as 10m, or a number) 
 
 Under each name you give: string or number or object ([Input reference](#input-reference)) or object ([Step reference](#step-reference)).
 
+### Role
+
+One role's config file, .troupe/roles/<name>.yaml: a job in this theatre's process, such as qa, which questions and approvals can be addressed to. The file's name is the role's name: lowercase letters, digits and -, starting with a letter, at most 64. troupe is troupe's own automatic approver and can't be declared. director is built in and always declared; its file holds only an override of its built-in description. A role says what it's for and nothing about who may hold it. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `$schema` | string | No | Where this file's schema is, so editors can check it. troupe writes it. |
+| `description` | string | Yes | What the role is for in this theatre, for the people and agents deciding whom to ask, such as "Checks behaviour before release". Required, and not blank. For director, it overrides the built-in description; unset, the built-in applies. |
+
 ### Runtime
 
 One runtime's config file, .troupe/runtimes/<name>.yaml: a service a runner talks to. The file's name is the runtime's name. It holds only what the theatre's config sets: a built-in runtime's other fields are troupe's defaults, and the person's environment overrides any of them (TROUPE_RUNTIME_<NAME>_ENDPOINT, _MODEL, _CREDENTIAL_ENV, _ENGINE). troupe writes this file from the theatre's config events, and every field is set with troupe config set.

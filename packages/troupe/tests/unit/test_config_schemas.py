@@ -24,6 +24,7 @@ from troupe.core.config.models import (
     ActorRunLimits,
     ConfigChanged,
     Flow,
+    Role,
     Runtime,
     Source,
     Theatre,
@@ -555,6 +556,30 @@ def sources(draw: st.DrawFn) -> dict[str, Any]:
 def test_the_source_model_accepts_exactly_what_its_schema_accepts(value: dict[str, Any]) -> None:
     # The shared endpoint and variable patterns come through $refs to the runtime schema.
     assert _accepts(Source, value) == _bundled("Source").is_valid(value)
+
+
+@st.composite
+def roles(draw: st.DrawFn) -> dict[str, Any]:
+    data: dict[str, Any] = {}
+    if draw(st.booleans()):
+        data["description"] = draw(
+            st.one_of(st.text(max_size=20), st.sampled_from(["", " ", "\t\n", " qa ", "Checks"]))
+        )
+    if draw(st.booleans()):
+        data["$schema"] = draw(st.sampled_from(["config/role.schema.json", "role.json"]))
+    return _near_miss(draw, data, list(data))
+
+
+@given(roles())
+@example({"description": "Checks behaviour before release"})
+@example({"description": "   "})
+@example({"description": ""})
+@example({"description": " x"})
+@example({"description": "x\n"})
+@example({})
+@example({"description": "Checks", "holders": ["sam"]})
+def test_the_role_model_accepts_exactly_what_its_schema_accepts(value: dict[str, Any]) -> None:
+    assert _accepts(Role, value) == _bundled("Role").is_valid(value)
 
 
 # A definition one source refers to in another source is the bundle's one copy of it, not a copy

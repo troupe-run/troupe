@@ -102,20 +102,28 @@ names them: the actor's `env`, by name (`env: [VIRTUAL_ENV, GITHUB_TOKEN]`), els
 `TROUPE_SETTING_RUNNER_ENV`. That way a secret in your shell reaches an agent only when you name it.
 [What a run's runner gets](performances-and-runs.md#what-a-runs-runner-gets) has the rules.
 
-## Roles, when they come
+## Roles
+
+A theatre declares its roles in config, each with a description of what it's for in this theatre, such as
+`roles.qa.description="Checks behaviour before release"`. `director` is built in and always declared, and `troupe`,
+troupe's own automatic approver, can't be declared. [Configure roles and people](../stagecraft/configure-roles.md)
+shows how.
 
 This is decided, and not yet built ([#61](https://github.com/troupe-run/troupe/issues/61)):
 
 - **Work goes to roles,** never to "the human" or a particular agent. [Gates](gates-and-decisions.md) and
-  [escalations](escalation.md) are addressed to a role, and whoever holds it, a person or an agent, picks them up.
-- **Config says who holds which role,** people and agents alike.
+  [escalations](escalation.md) are addressed to a role, and whoever holds it picks them up. Until that's built, they
+  go to `director`.
+- **Config says who holds which role.** A role's description says what it's for, never who may hold it, so agents
+  can hold roles later without a role changing.
 - **Lineage records which holder acted, and in which role.**
 - **troupe can act by itself,** recorded as an actor of kind `system`: that's how lineage shows a change troupe
   observed, such as a merge, by the source's own actor (`github@<host>`).
 
 The same person can arrive as different ids: a git email on one computer, a login name in a container,
-`TROUPE_ACTOR` in CI. How those map to one person isn't decided yet: it's open in
-[#44](https://github.com/troupe-run/troupe/issues/44).
+`TROUPE_ACTOR` in CI. Config will list each person by a handle, with the emails that are them
+([#44](https://github.com/troupe-run/troupe/issues/44)); that's built in
+[#843](https://github.com/troupe-run/troupe/issues/843).
 
 The [cast](../prompt-book/glossary.md) is the actors assigned to a performance. [Configure roles and
 people](../stagecraft/configure-roles.md) says more about setting roles up.

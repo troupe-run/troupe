@@ -11,7 +11,7 @@ When a worktree run ends ``succeeded`` with a captured diff, its approvers are t
 
 troupe's steps are recorded as troupe itself (a system actor), through cli, as part of the perform
 command: they share its change id, and its command is their cause. ``approve`` and ``reject`` are a
-person's own commands, refused for an agent identity until roles config says who holds a role.
+person's own commands, refused for an agent identity until config says who holds a role.
 """
 
 import asyncio
@@ -177,8 +177,8 @@ def troupes_step(
 
 
 def _holder(store: EventStore, role: str) -> Identity:
-    """Who is answering, refused unless a person: until roles config, only a person holds
-    director (spec: gates, "Whoever runs troupe holds director")."""
+    """Who is answering, refused unless a person: until config says who holds a role, only a
+    person holds director (spec: gates, "Whoever runs troupe holds director")."""
     identity = store.identify()
     if not isinstance(identity, Identity) or identity.kind != "human":
         raise gates.not_a_holder(role, getattr(identity, "kind", "unknown"))

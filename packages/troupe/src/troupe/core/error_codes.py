@@ -746,20 +746,20 @@ CODES: dict[str, ErrorCode] = {
         "An actor is offered pausing tools mid-step, but its runner can't pause a run and carry it "
         "on.",
     ),
-    # Renaming an actor, runtime or flow (config-mv design D5, D6).
+    # Renaming an actor, runtime, flow or role (config-mv design D5, D6).
     "config.move-not-entity": ErrorCode(
         ExitCode.FAILURE,
-        "`troupe config mv` was given something other than a whole actor, runtime or flow, or "
-        "would change its kind.",
+        "`troupe config mv` was given something other than a whole actor, runtime, flow or role, "
+        "or would change its kind.",
     ),
     "config.move-built-in": ErrorCode(
         ExitCode.FAILURE,
-        "`troupe config mv` names one of troupe's built-in runtimes, which is never renamed to or "
-        "from.",
+        "`troupe config mv` names one of troupe's built-in runtimes, or the built-in role "
+        "director, which is never renamed to or from.",
     ),
     "config.move-source-missing": ErrorCode(
         ExitCode.FAILURE,
-        "`troupe config mv` names an actor, runtime or flow that isn't in config.",
+        "`troupe config mv` names an actor, runtime, flow or role that isn't in config.",
     ),
     "config.move-target-exists": ErrorCode(
         ExitCode.FAILURE,

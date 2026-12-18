@@ -31,11 +31,11 @@ config.
 changes since the split that touched what broke it are in conflict too.
 
 **Entities and renames** (config-mv design D2, D3; ``troupe.core.config.entities``). An actor,
-runtime or flow can be renamed, so a write names an entity, not just a name. Each write is read
-against its event's view of names, and the contests and replay above run on entity paths (``kind``,
-key, the rest). With no renames every key is its name, and the merge is exactly what it was. Names
-come back at the end: each key is shown under its name, and name conflicts (two renames, a rename
-and a removal, a clash) are reported with the rest."""
+runtime, flow or role can be renamed, so a write names an entity, not just a name. Each write is
+read against its event's view of names, and the contests and replay above run on entity paths
+(``kind``, key, the rest). With no renames every key is its name, and the merge is exactly what it
+was. Names come back at the end: each key is shown under its name, and name conflicts (two renames,
+a rename and a removal, a clash) are reported with the rest."""
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -45,7 +45,7 @@ from troupe.core import strict_json
 from troupe.core.config.aggregate import CHANGED
 from troupe.core.config.changes import RENAMED_FROM, Tree, apply, value_hash
 from troupe.core.config.entities import Named, Names, entities
-from troupe.core.config.kinds import ACTORS, FLOWS, KINDS, RUNTIMES, SOURCES, problems
+from troupe.core.config.kinds import KINDS, problems
 from troupe.core.config_paths import shown
 from troupe.core.errors import TroupeError
 from troupe.core.events.port import RecordedEvent
@@ -396,7 +396,7 @@ def _invalid(
     found: list[Conflict] = []
     seen: set[Point] = set()
     for problem in problems(config):
-        grouped = problem.path[:1] in ((ACTORS,), (RUNTIMES,), (FLOWS,), (SOURCES,))
+        grouped = problem.path[:1] in tuple((kind,) for kind in KINDS)  # an empty path is no kind's
         where = problem.path[:2] if grouped else problem.path[:1]
         if where in seen or any(_overlaps(p, where) for c in structural for p in c.paths):
             continue

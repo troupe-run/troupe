@@ -33,6 +33,7 @@ ACTOR_SCHEMA = "https://troupe.run/protocol/config/actor.schema.json"
 RUNTIME_SCHEMA = "https://troupe.run/protocol/config/runtime.schema.json"
 FLOW_SCHEMA = "https://troupe.run/protocol/config/flow.schema.json"
 SOURCE_SCHEMA = "https://troupe.run/protocol/config/source.schema.json"
+ROLE_SCHEMA = "https://troupe.run/protocol/config/role.schema.json"
 THEATRE_SCHEMA = "https://troupe.run/protocol/config/theatre.schema.json"
 RUNNER_OPTIONS = "#runnerOptions"
 
@@ -141,7 +142,14 @@ def _child(node: Any, resolver: Any, key: str) -> tuple[Any, Any] | None:  # noq
 
 def kinds_at(path: Sequence[str], runner: str | None) -> set[str]:
     """The JSON types the schema allows at ``path``: empty when no single schema says."""
-    if len(path) >= 1 and path[0] not in ("actors", "runtimes", "flows", "sources", "theatre"):
+    if len(path) >= 1 and path[0] not in (
+        "actors",
+        "runtimes",
+        "flows",
+        "sources",
+        "roles",
+        "theatre",
+    ):
         return set()
     if path and path[0] == "theatre":  # one group of settings, not a map of entities
         return _kinds_in(THEATRE_SCHEMA, path[1:], runner)
@@ -155,6 +163,8 @@ def kinds_at(path: Sequence[str], runner: str | None) -> set[str]:
         return _kinds_in(FLOW_SCHEMA, path[2:], runner)
     if path[0] == "sources":
         return _kinds_in(SOURCE_SCHEMA, path[2:], None)
+    if path[0] == "roles":
+        return _kinds_in(ROLE_SCHEMA, path[2:], None)
     field = path[2]
     if field == "character":
         return {"string"} if len(path) == 3 else set()

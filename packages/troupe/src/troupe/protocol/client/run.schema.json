@@ -602,7 +602,7 @@
     },
     "role": {
       "title": "Role",
-      "description": "A role a gate's approver holds: troupe, troupe's own automatic approver, or director, held by whoever runs troupe until roles config says who holds it.",
+      "description": "A role a gate's approver holds: troupe, troupe's own automatic approver, or director, which whoever runs troupe holds, since config can't yet say who holds a role.",
       "enum": [
         "troupe",
         "director"

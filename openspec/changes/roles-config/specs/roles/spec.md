@@ -26,9 +26,9 @@ role in config without one SHALL be refused, recording nothing, naming the role'
 role needs a description of what it's for.
 
 #### Scenario: A role with no description
-- **WHEN** a person sets `roles.qa` from a file holding only `summary: Checks behaviour`
-- **THEN** it is refused, naming `roles.qa.description` and saying a role needs a description of what it's for, and
-  naming `roles.qa.summary` as a field a role doesn't have
+- **WHEN** a person sets `roles.qa` to `{"summary": "Checks behaviour"}` with `--json`
+- **THEN** it is refused, naming `roles.qa` as holding a field the role schema doesn't define, without repeating it
+- **AND** among its problems, `roles.qa.description` is named as needing a description of what the role is for
 - **AND** nothing is recorded
 
 #### Scenario: A blank description
@@ -46,7 +46,7 @@ A role SHALL hold only its description. Nothing in a role SHALL say whether a pe
 that letting agents hold roles later is an addition, not a change to roles.
 
 #### Scenario: A field saying who holds it
-- **WHEN** a person runs `troupe config set roles.qa.holders='["sam"]'`
+- **WHEN** a person runs `troupe config set --json roles.qa.holders='["sam"]'`
 - **THEN** it is refused, naming `roles.qa.holders` and saying a role has no such field, and nothing is recorded
 
 ### Requirement: director is built in

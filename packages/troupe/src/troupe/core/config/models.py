@@ -42,6 +42,7 @@ from troupe.core.config.generated.flow import (
     FlowWaitForStep,
     FlowWithValue,
 )
+from troupe.core.config.generated.role import Role
 from troupe.core.config.generated.runtime import Credential, Prices, Runtime
 from troupe.core.config.generated.shared import Tool
 from troupe.core.config.generated.source import Credential1, Source
@@ -81,6 +82,7 @@ __all__ = [
     "Questions",
     "Questions1",
     "RenamedFromItem",
+    "Role",
     "Runtime",
     "Source",
     "Theatre",

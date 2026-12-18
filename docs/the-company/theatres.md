@@ -55,13 +55,16 @@ A theatre's config lives in it, under `.troupe/`:
     local.yaml       the runtime local: a service runners talk to, with its endpoint, model and key's variable
   sources/
     github.yaml      overrides of the source github, such as the endpoint it asks
+  roles/
+    qa.yaml          the role qa: what it's for in this theatre
   theatre.yaml       the theatre's own settings, such as its run limits, pass-through list and questions' defaults
 ```
 
 - **Convention over configuration.** A file's name is what it defines: `actors/tester.yaml`, with
   `actors/tester.md` for its character, is the actor `tester`, `flows/review.yaml` is the flow `review`,
   `runtimes/local.yaml` is the runtime `local` ([Point actors at a service](../stagecraft/runtimes.md)), and
-  `sources/github.yaml` holds overrides of the source `github` ([Sources](../stagecraft/sources.md)). Each is there
+  `sources/github.yaml` holds overrides of the source `github` ([Sources](../stagecraft/sources.md)), and
+  `roles/qa.yaml` is the role `qa` ([Configure roles and people](../stagecraft/configure-roles.md)). Each is there
   only once config defines something of its kind.
 - **Changes are events.** `troupe config set` and `troupe config unset` record each change in the theatre's history,
   with who made it and why, and troupe writes the files from those changes. `troupe config get` shows what config
