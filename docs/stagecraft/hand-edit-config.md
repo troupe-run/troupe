@@ -9,9 +9,9 @@ You change config by editing the files under `.troupe/`, or with `troupe config 
 `troupe config mv`.
 Either way, troupe records each change as an event, and the files are written from those events: `actors/tester.yaml`
 for the actor `tester`, with `actors/tester.md` for its character, `flows/<name>.yaml` for a flow,
-`runtimes/<name>.yaml` for a runtime, `sources/<name>.yaml` for a source's overrides, and `theatre.yaml` for the
-theatre's own settings. troupe reads a hand edit to any of them as below, and actors, flows and runtimes can be
-renamed.
+`runtimes/<name>.yaml` for a runtime, `roles/<name>.yaml` for a role, `sources/<name>.yaml` for a source's overrides,
+and `theatre.yaml` for the theatre's own settings. troupe reads a hand edit to any of them as below, and actors,
+flows, runtimes and roles can be renamed.
 
 ## How troupe reads your edits
 
@@ -55,6 +55,8 @@ name. The built-in `director` role can't be renamed, and no role can be renamed 
 - **Renaming an actor** points every flow step that names it at the new name, in the same change.
 - **Renaming a runtime** points every actor that names it at the new name, in the same change. A runtime with a
   built-in's name, such as `ollama`, holds overrides of troupe's own and is never renamed.
+- **A role is renamed the same way:** move `roles/qa.yaml` to `roles/tester.yaml`, or run
+  `troupe config mv roles.qa roles.tester`. Nothing in config names a role yet, so only its file moves.
 
 When an edit troupe recorded is then abandoned, because the file went back to what it was, troupe asks whether to
 keep or drop the changes it left behind: see [Undoing an edit](#undoing-an-edit).
