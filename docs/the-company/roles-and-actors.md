@@ -109,7 +109,8 @@ A theatre declares its roles in config, each with a description of what it's for
 troupe's own automatic approver, can't be declared. [Configure roles and people](../stagecraft/configure-roles.md)
 shows how.
 
-This is decided, and not yet built ([#61](https://github.com/troupe-run/troupe/issues/61)):
+Declaring roles is built. What uses them is decided, and still to come in this release
+([#61](https://github.com/troupe-run/troupe/issues/61)):
 
 - **Work goes to roles,** never to "the human" or a particular agent. [Gates](gates-and-decisions.md) and
   [escalations](escalation.md) are addressed to a role, and whoever holds it picks them up. Until that's built, they
