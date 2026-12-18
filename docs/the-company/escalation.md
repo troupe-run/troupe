@@ -21,8 +21,9 @@ A question is a [cue](../prompt-book/glossary.md) addressed to a role, carrying 
   does;
 - **a recommendation,** when there is one, and why. An agent's question always has one.
 
-It goes to a role, never to "the human". Whoever holds the role picks it up. Until roles config says who holds which
-role, troupe has one role a question can go to, `director`, held by whoever runs troupe. See
+It goes to a role, never to "the human". Whoever holds the role picks it up. Until config says who holds which
+role ([#843](https://github.com/troupe-run/troupe/issues/843)), troupe has one role a question can go to,
+`director`, held by whoever runs troupe. See
 [Roles and actors](roles-and-actors.md).
 
 ## Asking between steps
