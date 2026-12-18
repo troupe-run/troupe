@@ -50,7 +50,7 @@ def test_a_role_named_twice_is_refused_naming_it() -> None:
 
 def test_a_role_that_doesnt_exist_yet_is_refused_naming_it_and_the_two_roles() -> None:
     assert any(
-        "reviewer isn't a role" in rule and "troupe and director" in rule
+        "reviewer isn't a role" in rule and "troupe or director" in rule
         for rule in rules(["reviewer", "director"])
     )
 

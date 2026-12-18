@@ -29,5 +29,6 @@ def test_a_stray_files_fix_names_every_kind_of_config_file_a_source_included(
     assert caught.value.fix == (
         "Move it out of .troupe/, or delete it. Config files are written by troupe config set; an "
         "actor is actors/<name>.yaml, with actors/<name>.md for its character, a runtime "
-        "runtimes/<name>.yaml, a flow flows/<name>.yaml, and a source sources/<name>.yaml."
+        "runtimes/<name>.yaml, a flow flows/<name>.yaml, a source sources/<name>.yaml, and a role "
+        "roles/<name>.yaml."
     )

@@ -1,8 +1,9 @@
 """Gates: who may let a worktree run's work through (spec: gates; manual-gates design D5).
 
 The role names an approvers list may hold, the built-in default list, and the rules for a list
-are here and nowhere else. Roles config (#148, #61) widens the names: until it exists, a list holds
-only ``troupe``, troupe's automatic approver, and ``director``, held by whoever runs troupe.
+are here and nowhere else. ``troupe`` and ``director`` are ``troupe.core.roles``'s; until approvers
+can name any declared role (#846), a list holds only ``troupe``, troupe's automatic approver, and
+``director``, held by whoever runs troupe.
 """
 
 from collections.abc import Sequence
@@ -11,12 +12,10 @@ from typing import Literal
 
 from troupe.core.errors import TroupeError
 from troupe.core.events.lineage import System
+from troupe.core.roles import DIRECTOR as DIRECTOR
+from troupe.core.roles import TROUPE as TROUPE
 from troupe.platform.processes import host_name
 
-TROUPE = "troupe"
-"""troupe's own approver: it approves a run whose diff applies cleanly, and passes otherwise."""
-DIRECTOR = "director"
-"""The role whoever runs troupe holds until roles config says who holds it (decision 1)."""
 ROLES = (TROUPE, DIRECTOR)
 PERSON_ROLES = (DIRECTOR,)
 """The roles a person can hold: a list must end in one, so work never waits with nobody cued."""
@@ -67,8 +66,8 @@ def approvers_problems(approvers: Sequence[str], *, workspace: str | None) -> li
     if unknown:
         found.append(
             Rule(
-                f"{', '.join(unknown)} isn't a role an approver can hold: until roles config, the "
-                f"roles are {TROUPE} and {DIRECTOR}",
+                f"{', '.join(unknown)} isn't a role an approver can hold: for now, an approver is "
+                f"{TROUPE} or {DIRECTOR}",
                 f"Name only {TROUPE} and {DIRECTOR}.",
             )
         )
@@ -140,8 +139,7 @@ def not_a_holder(role: str, kind: str) -> TroupeError:
     holds director")."""
     return TroupeError(
         "gate.not-a-holder",
-        problem=f"An {kind} can't answer for {role}: until roles config, only a person holds "
-        f"{role}.",
+        problem=f"An {kind} can't answer for {role}: for now, only a person holds {role}.",
         fix="Answer as a person: unset TROUPE_ACTOR, or set it to human:<id>.",
         details={"role": role, "kind": kind},
     )

@@ -18,7 +18,7 @@ are #5 (net change at command boundaries), #6 (layout), #7 (schemas), #135 (valu
   value's canonical JSON, absent when there was none; `after` is the new value, absent when it was removed, and never
   an object, since an object is a group of values (#135). Removing a group is one entry addressed to it.
 - **A rename** is one entry, `{"path": [kind, new], "renamedFrom": [kind, old], "before": <the group's hash>}`, with no
-  `after`: a whole actor, runtime or flow moves to the new name (#138). A runtime's rename also sets `runtime` on each
+  `after`: a whole actor, runtime, flow or role moves to the new name (#138). A runtime's rename also sets `runtime` on each
   actor that names it, and an actor's rename sets the steps of each flow that names it, as ordinary entries in the same
   change. No other entry in a change touches the names a rename moves
   between, so `changes.apply` applies it where it stands in the list.
@@ -84,7 +84,8 @@ design D3):
 Before working edits out, the sweep pairs hand moves (`troupe.core.config.moves.pair_moves`, config-mv design D6):
 an entity whose files are all removals, and an entity config doesn't hold whose files were read, are a rename when
 their values are equal (the whole group's hash, so formatting never counts). A value that matches more than one on
-either side is refused (`config.move-ambiguous`); a pair naming a built-in runtime, and entities left unpaired, stay
+either side is refused (`config.move-ambiguous`); a pair naming a built-in runtime, a source or `director`, and
+entities left unpaired, stay
 a removal and an addition, with `config.move-not-detected`. Each pair is one `Config.Changed` holding the rename,
 sourced from the new main file. A `config mv` whose files a person already moved records its rename first and sweeps
 against the config it leaves (design D5), counting a file whose values are what config held for it before the rename
@@ -280,6 +281,22 @@ The source host's limits, in `troupe.core.defaults` (signal-sources design D8):
 | `SOURCE_MAX_MESSAGE_BYTES` | 1048576 | The longest line troupe reads from a source |
 | `SOURCE_GH_TIMEOUT_SECONDS` | 10 | How long `gh auth token` has to print a source's credential |
 
+## Roles
+
+A role is a job in the theatre's process that questions and approvals are addressed to, declared in config as
+`roles.<name>` with a required `description` (spec: roles; roles-config design D1 to D3). Its file is
+`.troupe/roles/<name>.yaml`, and its schema, `config/role.schema.json`, holds only the description: nothing in a role
+says who may hold it, a person or an agent (#839). `troupe.core.config.role_checks` refuses a missing or blank
+description at `roles.<name>.description`, and `troupe`, which is troupe's own automatic approver.
+
+`troupe.core.roles` is how the rest of troupe reads them. `declared(config)` gives every declared role, in name
+order, as `Role(name, description, built_in)`: the built-in `director`, with config's description where
+`roles.director.description` overrides `BUILT_IN[DIRECTOR]`, and each role config declares with a description.
+`names(config)` gives the same names, for messages that name the roles there are. Both take a config tree, as
+`kinds.problems` receives it, and never raise on a malformed one, so another kind's check can call them. `DIRECTOR`
+and `TROUPE` are its constants, which `troupe.core.gates` takes. A role is renamed like an actor (`config mv`, or a
+hand move); `director` is never renamed to or from (`config.move-built-in`, naming the `role`).
+
 ## Notices and errors
 
 | Code | When |
@@ -326,9 +343,9 @@ The source host's limits, in `troupe.core.defaults` (signal-sources design D8):
 | `config.version-unknown` | A command needed config as at a recorded version (a waiting flow's start) the config stream doesn't hold |
 | `config.waiting` | (notice) Another troupe command is writing config files, and this one is waiting |
 | `config.move-not-entity` | `config mv` was given something other than two whole actors or two whole runtimes: a value path, another kind, or two kinds. `details` hold `path`, `from` and the `rule` |
-| `config.move-built-in` | `config mv` names a built-in runtime as the source or the target. Names the runtime |
+| `config.move-built-in` | `config mv` names a built-in runtime, or the built-in role `director`, as the source or the target. Names the runtime or the role |
 | `config.move-source-missing` | `config mv`'s source isn't in config (after the sweep) |
 | `config.move-target-exists` | `config mv`'s target is already in config. There's no option to overwrite it |
 | `config.move-ambiguous` | The sweep found files moved by hand whose values match more than one entity on either side. Names every `.yaml` involved, records nothing, and says to name each rename with `config mv` |
 | `config.hand-move-recorded` | (notice) The sweep recorded files a person moved as a rename, by the unknown author. Names the main file, the old and new names and the change id; in a rehearsal, says it would |
-| `config.move-not-detected` | (notice) Files a person moved were read as a removal and an addition, because their values differ or a built-in runtime's name is involved. Names both, and says `config mv` keeps the history |
+| `config.move-not-detected` | (notice) Files a person moved were read as a removal and an addition, because their values differ or a built-in runtime's, source's or role's name is involved. Names both, and says `config mv` keeps the history |

@@ -465,8 +465,19 @@
               "additionalProperties": false,
               "required": [
                 "path",
-                "from",
-                "runtime"
+                "from"
+              ],
+              "oneOf": [
+                {
+                  "required": [
+                    "runtime"
+                  ]
+                },
+                {
+                  "required": [
+                    "role"
+                  ]
+                }
               ],
               "properties": {
                 "path": {
@@ -486,6 +497,12 @@
                   }
                 },
                 "runtime": {
+                  "description": "The built-in runtime named. Absent: the name is the built-in role, named by role.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "role": {
+                  "description": "The built-in role named, director. Absent: the name is a built-in runtime, named by runtime.",
                   "type": "string",
                   "minLength": 1
                 }

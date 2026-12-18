@@ -1,12 +1,13 @@
-"""The rules a flow and the theatre's settings must keep, checked with the rest of config by
-``kinds.problems`` (spec: flows, "A flow's steps must be performable"; spec: config, "The theatre
-holds theatre-wide settings"). Split from ``kinds`` to keep each file readable in one go.
+"""The rules a flow, a source and the theatre's settings must keep, checked with the rest of config
+by ``kinds.problems`` (spec: flows, "A flow's steps must be performable"; spec: sources; spec:
+config, "The theatre holds theatre-wide settings"). Split from ``kinds`` to keep each file readable
+in one go.
 """
 
 from collections.abc import Mapping
 from typing import Any
 
-from troupe.core import schemas
+from troupe.core import interim, schemas
 from troupe.core.config.kinds import (
     ACTOR_NAME,
     ACTORS,
@@ -14,6 +15,8 @@ from troupe.core.config.kinds import (
     FLOWS,
     QUESTIONS,
     RUNS,
+    SOURCE_SCHEMA,
+    SOURCES,
     THEATRE,
     THEATRE_SCHEMA,
     WAIT_FOR,
@@ -304,3 +307,40 @@ def theatre_problems(theatre: Mapping[str, Any], typed: Typed = None) -> list[Pr
         base, fields, schemas.validator(THEATRE_SCHEMA), against="theatre", typed=typed
     )
     return found
+
+
+def source_problems(name: str, source: object, typed: Typed = None) -> list[Problem]:
+    """Every way the source ``name`` breaks a rule (spec: sources). A source is a plugin, so its
+    name must be one troupe knows; its values are only references, checked by the schema."""
+    base = (SOURCES, name)
+    if name not in interim.SOURCES:
+        known = ", ".join(sorted(interim.SOURCES))
+        if _in_value(base, typed):
+            return [
+                Problem(
+                    base[:1],
+                    f"it holds a source troupe doesn't know (the sources are: {known})",
+                    f"Set {shown(base[:1])} with only these sources.",
+                )
+            ]
+        return [
+            Problem(
+                base,
+                f"there's no source named {name!r} (the sources are: {known})",
+                f"Unset {shown(base)}. Until plugins are named in config (#38), troupe's own "
+                "sources are the only ones.",
+            )
+        ]
+    if not isinstance(source, Mapping):
+        return [Problem(base, "a source is a group of values, not a value", "Unset it.")]
+    found: list[Problem] = []
+    for key in WRITTEN_BY_TROUPE:
+        if key in source:
+            found.append(
+                Problem((*base, key), f"{key} is written by troupe, never set", "Unset it.")
+            )
+    fields = {k: v for k, v in source.items() if k not in WRITTEN_BY_TROUPE}
+    found += _schema_problems(
+        base, fields, schemas.validator(SOURCE_SCHEMA), against="source", typed=typed
+    )
+    return sorted(found, key=lambda problem: problem.path)

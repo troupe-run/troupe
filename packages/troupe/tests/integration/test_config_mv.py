@@ -1,9 +1,9 @@
-"""Renaming an actor or runtime with config mv, end to end through the client protocol (spec:
+"""Renaming an actor, runtime or role with config mv, end to end through the client protocol (spec:
 config-renames, "A rename is one entry naming the old name", "A runtime's rename carries the actors
-that name it", "Only a whole actor, runtime or flow can be renamed", "A rename needs its source and
-refuses an existing target", "A built-in runtime's name is never renamed to or from"; config-files,
-"A rename moves an entity's files as they are"; config-hand-edits, "Config mv on files already moved
-records the rename"; config-mv design D5, D7)."""
+that name it", "Only a whole actor, runtime, flow or role can be renamed", "A rename needs its
+source and refuses an existing target", "A built-in runtime's name is never renamed to or from";
+config-files, "A rename moves an entity's files as they are"; config-hand-edits, "Config mv on files
+already moved records the rename"; config-mv design D5, D7)."""
 
 import asyncio
 from pathlib import Path
@@ -133,14 +133,14 @@ def test_renaming_a_runtime_sets_runtime_on_each_actor_that_names_it_in_the_same
     assert {actor["runtime"] for actor in config["actors"].values()} == {"gpu"}
 
 
-# Requirement: Only a whole actor, runtime or flow can be renamed
+# Requirement: Only a whole actor, runtime, flow or role can be renamed
 
 
 def test_a_value_path_is_refused_as_not_an_entity(repo: Repo) -> None:
     _set(repo, ["actors", "tester"], TESTER)
     error = _refused(repo, ["actors", "tester", "runner"], ["actors", "tester", "model"])
     assert error.code == "config.move-not-entity"
-    assert "only actors.<name>, runtimes.<name> and flows.<name>" in error.problem
+    assert "only actors.<name>, runtimes.<name>, flows.<name> and roles.<name>" in error.problem
 
 
 def test_a_rename_across_kinds_is_refused_as_not_keeping_its_kind(repo: Repo) -> None:

@@ -87,9 +87,9 @@ Details schema: [`error/config.schema.json`](https://github.com/troupe-run/troup
 | `config.invalid` | 1 (`FAILURE`) | A config change, or a value given for one, would break one of config's rules, or a command named a runtime config doesn't have. | `path` (list of string); `rule` (string); `line` (integer, optional); `column` (integer, optional) |
 | `config.local-malformed` | 1 (`FAILURE`) | This clone's record of the config files troupe wrote has a malformed line. | None |
 | `config.move-ambiguous` | 1 (`FAILURE`) | Config files were moved by hand, and troupe can't tell which old name became which new one. | `files` (list of string) |
-| `config.move-built-in` | 1 (`FAILURE`) | `troupe config mv` names one of troupe's built-in runtimes, which is never renamed to or from. | `path` (list of string); `from` (list of string); `runtime` (string) |
-| `config.move-not-entity` | 1 (`FAILURE`) | `troupe config mv` was given something other than a whole actor, runtime or flow, or would change its kind. | `path` (list of string); `from` (list of string); `rule` (string) |
-| `config.move-source-missing` | 1 (`FAILURE`) | `troupe config mv` names an actor, runtime or flow that isn't in config. | `path` (list of string); `from` (list of string) |
+| `config.move-built-in` | 1 (`FAILURE`) | `troupe config mv` names one of troupe's built-in runtimes, or the built-in role director, which is never renamed to or from. | `path` (list of string); `from` (list of string); `runtime` (string, optional); `role` (string, optional) |
+| `config.move-not-entity` | 1 (`FAILURE`) | `troupe config mv` was given something other than a whole actor, runtime, flow or role, or would change its kind. | `path` (list of string); `from` (list of string); `rule` (string) |
+| `config.move-source-missing` | 1 (`FAILURE`) | `troupe config mv` names an actor, runtime, flow or role that isn't in config. | `path` (list of string); `from` (list of string) |
 | `config.move-target-exists` | 1 (`FAILURE`) | `troupe config mv` would rename to a name config already has. | `path` (list of string); `from` (list of string) |
 | `config.no-round-trip` | 1 (`FAILURE`) | `troupe config drop` or `troupe config keep` named a change that put no config file back to what it was. | `change` (string) |
 | `config.not-resolvable` | 2 (`USAGE`) | `troupe config get --resolved` was given a path other than runtimes or one runtime, and only runtimes have resolved values. | `path` (list of string) |

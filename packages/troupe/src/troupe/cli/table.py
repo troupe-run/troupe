@@ -360,9 +360,9 @@ def _run_unset(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
 
 
 def _configure_mv(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "old", metavar="old", help="the actor, runtime or flow, such as actors.tester"
-    )
+    old = "the actor, runtime, flow or role, such as actors.tester"
+    # A positional's metavar defaults to its name, so dropping metavar="old" changes nothing.
+    parser.add_argument("old", metavar="old", help=old)  # pragma: no mutate
     parser.add_argument("new", metavar="new", help="its new name, such as actors.qa")
     parser.add_argument("--reason", help="why, recorded with the change")
     parser.add_argument(
@@ -466,7 +466,7 @@ CONFIG_COMMANDS: tuple[Command, ...] = (
     ),
     Command(
         "config mv",
-        "Rename an actor, runtime or flow, as one change, keeping its history.",
+        "Rename an actor, runtime, flow or role, as one change, keeping its history.",
         _configure_mv,
         _run_mv,
     ),

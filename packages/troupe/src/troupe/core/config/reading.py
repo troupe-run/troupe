@@ -2,12 +2,13 @@
 
 Each kind of config file owns part of config: an actor's ``.yaml`` every field of ``actors.<name>``
 but its character, its ``.md`` the character (the whole text), a runtime's ``.yaml`` every field of
-``runtimes.<name>``, a flow's ``.yaml`` every field of ``flows.<name>``, and a source's ``.yaml``
-every field of ``sources.<name>``. Reading gives those values, or refuses the file with
-``config.file-invalid``: a file that doesn't parse, that YAML could read in more than one way
-(anchors, aliases, tags, merge keys), that holds something config never holds (a null, a date, a
-number JSON can't write), or that is present and holds no values. A present file with no values is
-never a removal (the mid-save guard): removal is only by deleting the file.
+``runtimes.<name>``, a flow's ``.yaml`` every field of ``flows.<name>``, a source's ``.yaml`` every
+field of ``sources.<name>``, and a role's ``.yaml`` every field of ``roles.<name>``. Reading gives
+those values, or refuses the file with ``config.file-invalid``: a file that doesn't parse, that YAML
+could read in more than one way (anchors, aliases, tags, merge keys), that holds something config
+never holds (a null, a date, a number JSON can't write), or that is present and holds no values. A
+present file with no values is never a removal (the mid-save guard): removal is only by deleting the
+file.
 
 A refusal names the file and the rule, and never repeats a value from the file.
 """
@@ -26,6 +27,7 @@ from troupe.core.config.kinds import (
     ACTORS,
     CHARACTER,
     FLOWS,
+    ROLES,
     RUNTIMES,
     SOURCES,
     THEATRE,
@@ -70,8 +72,8 @@ def owner(path: str) -> tuple[tuple[str, ...], Literal["fields", "character"]] |
 
 
 def owned(path: str, group: Mapping[str, Any]) -> dict[str, Any]:
-    """The values of ``group`` (an actor, a runtime or a flow as config holds it) that the file at
-    ``path`` owns."""
+    """The values of ``group`` (an actor, a runtime, a flow, a source, a role or the theatre's
+    settings, as config holds it) that the file at ``path`` owns."""
     found = owner(path)
     if found is None:
         raise ValueError(f"{path} is no kind of config file")
@@ -126,6 +128,7 @@ _KIND_WORD = {
     RUNTIMES: "runtime",
     FLOWS: "flow",
     SOURCES: "source",
+    ROLES: "role",
     THEATRE: "theatre",
 }
 """Each kind of config file by the word for one of its entities, as a refusal names it."""
@@ -181,6 +184,7 @@ _SCHEMA_PATTERN = {
     RUNTIMES: re.compile(r"(^|/)config/runtime\.schema\.json$"),
     FLOWS: re.compile(r"(^|/)config/flow\.schema\.json$"),
     SOURCES: re.compile(r"(^|/)config/source\.schema\.json$"),
+    ROLES: re.compile(r"(^|/)config/role\.schema\.json$"),
     THEATRE: re.compile(r"(^|/)config/theatre\.schema\.json$"),
 }
 

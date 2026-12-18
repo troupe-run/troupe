@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/config/role.schema.json",
+  "title": "Role",
+  "description": "One role's config file, .troupe/roles/<name>.yaml: a job in this theatre's process, such as qa, which questions and approvals can be addressed to. The file's name is the role's name: lowercase letters, digits and -, starting with a letter, at most 64. troupe is troupe's own automatic approver and can't be declared. director is built in and always declared; its file holds only an override of its built-in description. A role says what it's for and nothing about who may hold it. troupe writes this file from the theatre's config events, and every field is set with troupe config set.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["description"],
+  "properties": {
+    "$schema": {
+      "title": "Schema",
+      "description": "Where this file's schema is, so editors can check it. troupe writes it.",
+      "type": "string",
+      "pattern": "(^|/)config/role\\.schema\\.json$"
+    },
+    "description": {
+      "title": "Description",
+      "description": "What the role is for in this theatre, for the people and agents deciding whom to ask, such as \"Checks behaviour before release\". Required, and not blank. For director, it overrides the built-in description; unset, the built-in applies.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    }
+  }
+}
