@@ -297,6 +297,17 @@ order, as `Role(name, description, built_in)`: the built-in `director`, with con
 and `TROUPE` are its constants, which `troupe.core.gates` takes. A role is renamed like an actor (`config mv`, or a
 hand move); `director` is never renamed to or from (`config.move-built-in`, naming the `role`).
 
+A question's `to` names a declared role, held or not (questions-to-roles design D1). The schemas say only that it's a
+role's name, and never `troupe`; whether it's declared is a whole-config check. `troupe.core.config.question_roles`
+checks the theatre's and each actor's `questions.to`, and `kinds.problems` passes `names(config)` to the flows' check,
+so an `ask` step's `with.to` is checked by the same `questions.problems` the SDK and a paused run use. Each such
+problem relates to `("roles", <name>)`, so a branch that removes a role the other branch's `to` names conflicts, and
+unsetting a role a `to` still names is refused at that `to`. A role's rename carries every `to` that names it, the
+theatre's, each actor's and each `ask` step's, after the rename entry (`changes._role_references`, design D5). At a
+performance's start, `plan.Asking.roles` keeps the declared roles, and `tools.pausing_tool("ask", roles)` offers
+them to the agent as `to`'s enum, with each role's description in the tool's (D3); the host re-checks a paused call
+against the roles it offered (`PausingTool.roles()`, D4).
+
 ## Notices and errors
 
 | Code | When |

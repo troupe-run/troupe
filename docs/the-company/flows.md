@@ -126,8 +126,9 @@ troupe: step 1/2 ask: waiting for an answer from director.
   `accept` are refused while it asks, naming answer and discard, and so is `troupe resume`, unless the question's
   time limit has passed (below).
 
-A question goes to the step's `to`, else the theatre's `questions.to`, else `director`: in this troupe, `director` is
-the only role a question can go to.
+A question goes to the step's `to`, else the theatre's `questions.to`, else `director`. A `to` names a role the
+theatre declares, whether or not anyone holds it; one it doesn't declare is refused when the flow is set, naming the
+roles it does.
 
 A question can have a time limit, set in config on the step or the theatre
 ([build a flow](../stagecraft/build-a-flow.md#give-a-question-a-time-limit)). Before its deadline `troupe resume` is

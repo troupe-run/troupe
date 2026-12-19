@@ -80,7 +80,7 @@ questions:
   onTimeout: recommendation
 ```
 
-Each is optional, and each is checked when it's set: `to` is a role (only `director` for now), `timeout` a duration
+Each is optional, and each is checked when it's set: `to` is a role the theatre declares, `timeout` a duration
 or `never`, and `onTimeout` `recommendation` or `fail`. They apply only to the agent's own questions, never to a
 flow's `ask` step.
 
@@ -114,8 +114,8 @@ Declaring roles is built. What uses them is decided, and still to come in this r
 ([#61](https://github.com/troupe-run/troupe/issues/61)):
 
 - **Work goes to roles,** never to "the human" or a particular agent. [Gates](gates-and-decisions.md) and
-  [escalations](escalation.md) are addressed to a role, and whoever holds it picks them up. Until that's built, they
-  go to `director`.
+  [escalations](escalation.md) are addressed to a role, and whoever holds it picks them up. A question can already go
+  to any declared role, and an agent offered `ask` is told each role's description; gates still go to `director`.
 - **Config says who holds which role.** A role's description says what it's for, never who may hold it, so agents
   can hold roles later without a role changing.
 - **Lineage records which holder acted, and in which role.**

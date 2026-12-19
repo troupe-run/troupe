@@ -60,8 +60,8 @@ to or from: `roles.director` only holds an override of the built-in description.
 
 Until the rest of roles lands in this release:
 
-- Questions (`to`) and approvers still name only `director` (and `troupe` for approvers). Naming a declared role there
-  is [#845](https://github.com/troupe-run/troupe/issues/845) and [#846](https://github.com/troupe-run/troupe/issues/846).
+- Approvers still name only `director` and `troupe`. Naming a declared role there is
+  [#846](https://github.com/troupe-run/troupe/issues/846).
 - Who holds a role is [#843](https://github.com/troupe-run/troupe/issues/843): people, each with a handle, the emails
   that are them and the roles they hold. Until then, whoever runs troupe holds `director`.
 
