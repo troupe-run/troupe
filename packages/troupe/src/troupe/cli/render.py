@@ -1,6 +1,6 @@
 """Turn structured results and errors into text for a terminal."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -428,13 +428,42 @@ def limit_said(until: str, on_timeout: str, *, overdue: bool, now: datetime | No
     return f"overdue since {when}: resume {action}" if overdue else f"until {when}, then {action}"
 
 
-def render_question(question: Mapping[str, Any], now: datetime | None = None) -> str:
+def holding_said(role: str, holders: Sequence[str], *, yours: bool, you: str | None) -> str:
+    """Who holds ``role``, as status, question and perform say it after the role, in the words
+    ``people.holders_said`` gives every message (status-holders design D5): ``(held by you,
+    sam)``, ``(held by sam)``, or ``(nobody holds qa)``; nothing when it's yours with nobody
+    listed, which is ``director`` with no people configured, read as before people existed."""
+    from troupe.core.people import holders_said
+
+    if yours and not holders:
+        return ""
+    return f"({holders_said(role, list(holders), you=you if yours else None)})"
+
+
+def role_held(role: str, item: Mapping[str, Any], you: str | None) -> str:
+    """``role`` followed by who holds it, as ``item`` (an open question or cue, or a perform
+    result's ``waits``) says: ``qa (held by sam)``, or ``director`` alone with no people."""
+    said = holding_said(role, item["holders"], yours=item["yours"], you=you)
+    return f"{role} {said}" if said else role
+
+
+def is_marked(item: Mapping[str, Any]) -> bool:
+    """Whether status marks an open question or cue as yours: you hold its role as a person
+    config lists (status-holders design D5). With no people configured, nothing is marked."""
+    return bool(item["yours"] and item["holders"])
+
+
+def render_question(
+    question: Mapping[str, Any], now: datetime | None = None, you: str | None = None
+) -> str:
     """An open question as status lists it: ``<performance>  <performed>  step <k>/<n> asks
-    <role>: "<headline>"`` (spec: questions, "Status lists open questions first"), ending with its
+    <role> (held by sam): "<headline>"`` (spec: questions, "Status lists open questions first";
+    status-and-logs, "Status names the holders of each waiting item's role"), ending with its
     limit when it has one, overdue as status's clock saw it."""
     line = (
         f"{str(question['performance'])[:8]}  {question['performed']['name']}  step "
-        f'{question["step"]}/{question["steps"]} asks {question["to"]}: "{question["headline"]}"'
+        f"{question['step']}/{question['steps']} asks {role_held(question['to'], question, you)}: "
+        f'"{question["headline"]}"'
     )
     if "until" in question:
         said = limit_said(
@@ -531,10 +560,11 @@ def _gate_step(step: Mapping[str, Any]) -> str:
     return f"{step['step']} by {actor_said(actor)} as {step['role']} at {step['at']}{reason}"
 
 
-def render_cue(cue: Mapping[str, Any]) -> str:
-    """One line for an open cue in status's list."""
+def render_cue(cue: Mapping[str, Any], you: str | None = None) -> str:
+    """One line for an open cue in status's list, naming its role's holders."""
     return (
-        f"waiting: run {cue['run'][:8]} of {cue['actor']} for {cue['role']}, since "
+        f"waiting: run {cue['run'][:8]} of {cue['actor']} for {role_held(cue['role'], cue, you)}, "
+        "since "
         f"{cue['raisedAt']}: troupe approve {cue['run'][:8]} or troupe reject {cue['run'][:8]}"
     )
 

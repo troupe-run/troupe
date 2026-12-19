@@ -116,6 +116,28 @@ renames the person in one change, and their history follows. When someone's emai
 `emails`: their handle and history stay. Renaming a role (`troupe config mv roles.qa roles.quality`) changes every
 person's `roles` that names it, in the same change.
 
+## See what's yours
+
+`troupe status` names who holds the role each open question and cue waits for, and lists the ones for roles you hold
+first, marked `→`. You hold a role when your identity is one of the `emails` of a person whose `roles` name it:
+
+```console
+$ troupe status
+→ 01JD6a2b  release  step 2/3 asks qa (held by you, ada): "Ship 2.1?"
+  01JD9c4d  review  step 1/2 asks director (held by ada): "Keep the v1 flag?"
+```
+
+- **Nothing is hidden.** Roles are advisory, so every open question and cue is listed, whoever holds it.
+  `troupe status --mine` lists only yours, or says `Nothing waits for you.`
+- **A role nobody holds** says so: `asks qa (nobody holds qa)`.
+- **With no people configured,** whoever runs troupe holds `director` and no other role, so questions and cues for
+  `director` are yours, and read as they did before people existed.
+- **`troupe question`** names the holders beside the role it's for, and **`troupe perform`**, `answer`, `resume` and
+  `approve` name them where they stop: `waiting for an answer from qa (held by sam)`, or `its work waits at its gate
+  for qa (held by sam)`.
+- **`--json`** gives each question and cue `holders` (handles, in order) and `yours`, and the result `you`, the handle
+  of the person you are, when you are one.
+
 ## Not built yet
 
 Until the rest of roles lands in this release:
@@ -126,7 +148,6 @@ Until the rest of roles lands in this release:
 - troupe doesn't yet check who answers for a role: any person can answer a question or a cue for any role, whether
   or not config lists them as holding it, and an agent can't answer one
   ([#847](https://github.com/troupe-run/troupe/issues/847)).
-- `troupe status` doesn't yet show who holds a role ([#848](https://github.com/troupe-run/troupe/issues/848)).
 
 ## Who you are, today
 

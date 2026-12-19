@@ -5,7 +5,7 @@ review in one read."""
 
 from dataclasses import dataclass
 
-from troupe.core.client.messages import ACTOR_NAME, RUN_REF, TIME, Performed
+from troupe.core.client.messages import ACTOR_NAME, RUN_REF, TIME, Performed, check_holders
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.messages import Message, fail, json_field
 
@@ -27,11 +27,18 @@ class QuestionResult(Message):
     performed: Performed = json_field("performed")
     step: int = json_field("step", minimum=1)
     steps: int = json_field("steps", minimum=1)
+    holders: list[str] = json_field("holders", unique=True)
+    """The handles of the holders of the role it's for (status-holders design D3)."""
+    yours: bool = json_field("yours")
+    """Whether whoever asked holds the role it's for."""
     asked_at: str = json_field("askedAt", pattern=TIME)
     actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
     """The actor whose agent asked it mid-step; None for a flow's ask step (mid-step-ask D10)."""
+    you: str | None = json_field("you", default=None, pattern=ACTOR_NAME)
+    """The handle of the person whoever asked maps to; None when they map to none."""
 
     def _check(self, where: str) -> None:
+        check_holders(self.holders, f"{where}.holders")
         from troupe.core.questions import record
 
         try:

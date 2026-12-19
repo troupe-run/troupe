@@ -1009,6 +1009,27 @@ class Rehearsal(Message):
                 raise fail(where, "a step's rehearsal holds no flow or steps of its own")
 
 
+def check_holders(holders: list[str], where: str) -> None:
+    """Refuse a role's holders that aren't each a person's handle (status-result.schema.json's
+    holders): the decoder checks a list's items only by their type."""
+    for index, handle in enumerate(holders):
+        if not ACTOR_NAME.match(handle):
+            raise fail(f"{where}[{index}]", f"must be a person's handle, not {handle!r}")
+
+
+@dataclass(frozen=True)
+class Waits(Message):
+    """The role a performance stopped for, at a question or at a gate, with its holders and
+    whether whoever asked holds it (status-holders design D3, D6)."""
+
+    role: GateRole = json_field("role", pattern=ROLE)
+    holders: list[str] = json_field("holders", unique=True)
+    yours: bool = json_field("yours")
+
+    def _check(self, where: str) -> None:
+        check_holders(self.holders, f"{where}.holders")
+
+
 @dataclass(frozen=True)
 class PerformResult(Message):
     """The run as recorded, or, for a rehearsal, what would run: exactly one."""
@@ -1020,10 +1041,16 @@ class PerformResult(Message):
     """The flow's landing step's run, when a tool step ended the flow after it: kept now, or
     waiting at its gate (pause-and-resume D13); None otherwise."""
     rehearsal: Rehearsal | None = json_field("rehearsal", default=None)
+    waits: Waits | None = json_field("waits", default=None)
+    """The role it stopped for; None when it stopped for no role."""
+    you: str | None = json_field("you", default=None, pattern=ACTOR_NAME)
+    """The handle of the person whoever asked maps to; only with ``waits``."""
 
     def _check(self, where: str) -> None:
         if (self.run is None) == (self.rehearsal is None):
             raise fail(where, "has exactly one of run and rehearsal")
+        if self.you is not None and self.waits is None:
+            raise fail(where, "you comes only with waits")
         if self.landing is not None and self.run is None:
             raise fail(where, "landing comes only with run")
 

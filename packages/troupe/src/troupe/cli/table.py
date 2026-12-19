@@ -92,6 +92,9 @@ RUN_HELP = "a run's id, or its performance's, or at least the first 8 characters
 def _configure_status(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("run", nargs="?", help=RUN_HELP)
     parser.add_argument("--limit", type=int, help="how many performances to list, newest first")
+    parser.add_argument(
+        "--mine", action="store_true", help="list only what waits for roles you hold, and no runs"
+    )
     parser.add_argument("--json", action="store_true", help="print the result as JSON")
 
 

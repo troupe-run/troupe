@@ -14,9 +14,10 @@ from troupe_plugin_sdk.messages import Message
 
 
 async def _perform(request: Any, session: Session, send: Send) -> Message:  # noqa: ANN401
+    from troupe.core.runs.holding import carried_with_waits
     from troupe.core.runs.perform import perform
 
-    return await perform(request, session, send)
+    return await carried_with_waits(await perform(request, session, send), session)
 
 
 async def _status(request: Any, session: Session, send: Send) -> Message:  # noqa: ANN401
@@ -51,8 +52,9 @@ async def _discard(request: Any, session: Session, send: Send) -> Message:  # no
 
 async def _approve(request: Any, session: Session, send: Send) -> Message:  # noqa: ANN401
     from troupe.core.runs.carry_on import approve
+    from troupe.core.runs.holding import carried_with_waits
 
-    return await approve(request, session, send)
+    return await carried_with_waits(await approve(request, session, send), session)
 
 
 async def _reject(request: Any, session: Session, send: Send) -> Message:  # noqa: ANN401
@@ -62,15 +64,17 @@ async def _reject(request: Any, session: Session, send: Send) -> Message:  # noq
 
 
 async def _resume(request: Any, session: Session, send: Send) -> Message:  # noqa: ANN401
+    from troupe.core.runs.holding import carried_with_waits
     from troupe.core.runs.resume import resume
 
-    return await resume(request, session, send)
+    return await carried_with_waits(await resume(request, session, send), session)
 
 
 async def _answer(request: Any, session: Session, send: Send) -> Message:  # noqa: ANN401
     from troupe.core.runs.answer import answer
+    from troupe.core.runs.holding import carried_with_waits
 
-    return await answer(request, session, send)
+    return await carried_with_waits(await answer(request, session, send), session)
 
 
 async def _question(request: Any, session: Session, send: Send) -> Message:  # noqa: ANN401

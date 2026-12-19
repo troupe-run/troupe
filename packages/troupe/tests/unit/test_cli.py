@@ -630,7 +630,11 @@ def test_declared_reads_perform_status_and_logs_as_they_declare_their_arguments(
             "groups": [],
         },
         "status": {
-            "options": [("--limit", True, False, int), ("--json", False, False, None)],
+            "options": [
+                ("--limit", True, False, int),
+                ("--mine", False, False, None),
+                ("--json", False, False, None),
+            ],
             "positionals": [("run", "<run>", 0, 1)],
             "groups": [],
         },

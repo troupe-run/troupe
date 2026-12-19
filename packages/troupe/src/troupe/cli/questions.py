@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, TextIO
 
-from troupe.cli.render import ON_TIMEOUT_SAID, when_text
+from troupe.cli.render import ON_TIMEOUT_SAID, holding_said, when_text
 from troupe.core.exit_codes import ExitCode
 from troupe.core.value_text import duration_text
 
@@ -130,7 +130,7 @@ def question_lines(result: Mapping[str, Any], now: datetime | None = None) -> li
     performed = result["performed"]
     lines += [
         "",
-        f"For: {question['to']} ({SOURCES[question['toSource']]})",
+        _for_line(result),
         _asked_by(result, performed, now),
     ]
     if "limit" in question:
@@ -141,6 +141,17 @@ def question_lines(result: Mapping[str, Any], now: datetime | None = None) -> li
     ]
     lines += [f"  {command}" for command in answer_commands(short, question)]
     return lines
+
+
+def _for_line(result: Mapping[str, Any]) -> str:
+    """The role it's for, where that came from, and who holds it: ``For: qa (the step's with.to);
+    held by sam``, or ``; nobody holds qa`` (status-holders design D5). With no people configured,
+    a question for director reads as before."""
+    question = result["question"]
+    role = str(question["to"])
+    line = f"For: {role} ({SOURCES[question['toSource']]})"
+    said = holding_said(role, result["holders"], yours=result["yours"], you=result.get("you"))
+    return f"{line}; {said[1:-1]}" if said else line
 
 
 def _asked_by(result: Mapping[str, Any], performed: Mapping[str, Any], now: datetime | None) -> str:

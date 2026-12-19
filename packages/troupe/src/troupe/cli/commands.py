@@ -20,6 +20,7 @@ from typing import Any, TextIO
 from troupe.cli.render import (
     actor_shown,
     cue_said,
+    is_marked,
     render_audit,
     render_cue,
     render_error,
@@ -34,6 +35,7 @@ from troupe.cli.render import (
     render_question,
     render_run,
     render_run_line,
+    role_held,
 )
 from troupe.cli.runtimes import runtime_lines
 from troupe.core.client.dispatch import call
@@ -171,7 +173,27 @@ def _gate_passed(run: dict[str, Any]) -> dict[str, Any] | None:
     return passed[-1] if passed else None
 
 
-def _settle_hint(run: dict[str, Any], *, flow: bool = False) -> str | None:
+def _as_is(role: str) -> str:
+    return role
+
+
+def _holders_of(result: Mapping[str, Any]) -> Callable[[str], str]:
+    """How a perform result's stop names a role: with its holders when it's the role the result
+    waits for (``qa (held by sam)``), else as it is (status-holders design D5, D6)."""
+    waits = result.get("waits")
+    if waits is None:
+        return _as_is
+    you = result.get("you")
+
+    def held(role: str) -> str:
+        return role_held(role, waits, you) if role == waits["role"] else role
+
+    return held
+
+
+def _settle_hint(
+    run: dict[str, Any], *, flow: bool = False, held: Callable[[str], str] = _as_is
+) -> str | None:
     """What became of a worktree run's changes, and what to do next; None for a run in the
     theatre (spec: cli, "Perform says where a worktree run works")."""
     changes = run.get("changes")
@@ -200,7 +222,8 @@ def _settle_hint(run: dict[str, Any], *, flow: bool = False) -> str | None:
         # Only a run that succeeded reaches a gate (gate.reaches_gate), so a waiting one did
         # (changelog-size-and-waiting-exit design D2).
         return (
-            f"troupe: run {short} succeeded, and its work waits at its gate for {role}{because}: "
+            f"troupe: run {short} succeeded, and its work waits at its gate for {held(role)}"
+            f"{because}: "
             f"exit 4 means waiting for {role}, not failure. Its changes are in its worktree, "
             f"{where}. See them with `troupe diff {settle}`, then `troupe approve {settle}` or "
             f"`troupe reject {settle}`."
@@ -241,6 +264,7 @@ def _tool_waits(
     stdout: TextIO,
     stderr: TextIO,
     landing: dict[str, Any] | None = None,
+    held: Callable[[str], str] = _as_is,
 ) -> ExitCode | None:
     """A flow left waiting by a tool's step, or an actor's step whose agent called a pausing tool
     mid-step: paused on its cue, or ended as the flow's last step with the landing's work waiting
@@ -251,7 +275,8 @@ def _tool_waits(
     if run["state"] == "waiting" and run["pause"]["cue"]["kind"] == "answer":
         question = run["pause"]["cue"]["question"]
         print(
-            f"performance {run['performanceId']}: {at}: {cue_said(run['pause']['cue'])}",
+            f"performance {run['performanceId']}: {at}: waiting for an answer from "
+            f"{held(question['to'])}",
             file=stdout,
         )
         print(f"  {question['headline']}", file=stdout)
@@ -301,7 +326,7 @@ def _tool_waits(
         )
         # The landing run says who the gate waits for, which files conflict, and where the work
         # is (spec: cli, "Perform says where a worktree run works").
-        said = _settle_hint(landing, flow=True) if landing is not None else None
+        said = _settle_hint(landing, flow=True, held=held) if landing is not None else None
         print(
             "troupe: troupe checked the work again at the flow's end. "
             + (
@@ -520,20 +545,21 @@ def _performed(
     run = result["run"]
     performance = result.get("performance") or {}
     landing = result.get("landing")
+    held = _holders_of(result)
     if ("tool" in run or run.get("state") == "waiting") and performance.get("state") != "split":
-        paused = _tool_waits(run, performance, stdout, stderr, landing)
+        paused = _tool_waits(run, performance, stdout, stderr, landing, held)
         if paused is not None:
             return paused
     if landing is not None:
         # The landing step's work, kept as the flow ended after a tool step (D13).
-        kept = _settle_hint(landing, flow=True)
+        kept = _settle_hint(landing, flow=True, held=held)
         if kept is not None:
             print(kept, file=stderr)
     if performance.get("state") == "split":
         # Branches merged while it was performed: troupe kept nothing, and only discard settles
         # it (#553 review r6, R6-2).
         return _performed_split(performance, run, stdout, stderr)
-    hint = _settle_hint(run, flow=flow)
+    hint = _settle_hint(run, flow=flow, held=held)
     if hint is not None:
         print(hint, file=stderr)
     if run["outcome"] == "succeeded":
@@ -579,6 +605,8 @@ def run_status(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
         params["run"] = arguments.run
     if arguments.limit is not None:
         params["limit"] = arguments.limit
+    if arguments.mine:
+        params["mine"] = True
     result = _call("status", params, _session(), lambda update: None, _ignore_cancel)
     _notices(result, stderr)
     if arguments.json:
@@ -592,12 +620,10 @@ def run_status(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
         for run in sorted(result["runs"], key=lambda run: run["step"]):
             blocks.append("\n".join(render_run(run)))
         print("\n\n".join(blocks), file=stdout)
+    elif arguments.mine:
+        print("\n".join(_waiting_lines(result)) or "Nothing waits for you.", file=stdout)
     elif result["runs"]:
-        for question in result["questions"]:
-            print(render_question(question), file=stdout)
-        for cue in result["cues"]:
-            print(render_cue(cue), file=stdout)
-        print("\n".join(_status_lines(result)), file=stdout)
+        print("\n".join([*_waiting_lines(result), *_status_lines(result)]), file=stdout)
     else:
         print("No runs yet.", file=stdout)
     return ExitCode.OK
@@ -617,6 +643,19 @@ def _names_a_flow(ref: str, result: dict[str, Any]) -> bool:
     if len(performances) != 1 or not _shown_as_a_flow(performances[0]):
         return False
     return not any(run["runId"].startswith(ref) for run in result["runs"])
+
+
+def _waiting_lines(result: dict[str, Any]) -> list[str]:
+    """The open questions and cues, yours first: your questions, your cues, then the others'
+    (status-holders design D4), each yours marked ``→`` when any is (design D5)."""
+    you = result.get("you")
+    items = [(question, render_question(question, you=you)) for question in result["questions"]] + [
+        (cue, render_cue(cue, you=you)) for cue in result["cues"]
+    ]
+    items.sort(key=lambda item: not item[0]["yours"])  # stable: questions before cues in each
+    if not any(is_marked(item) for item, _ in items):
+        return [line for _, line in items]
+    return [("→ " if is_marked(item) else "  ") + line for item, line in items]
 
 
 def _status_lines(result: dict[str, Any]) -> list[str]:

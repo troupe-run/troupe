@@ -97,6 +97,8 @@ def _result(**extra: Any) -> dict[str, Any]:  # noqa: ANN401
         "performed": {"kind": "flow", "name": "release"},
         "step": 1,
         "steps": 2,
+        "holders": [],
+        "yours": True,
         "askedAt": AT,
         **extra,
     }
@@ -137,6 +139,8 @@ def test_an_open_question_and_a_waiting_cue_name_the_actor() -> None:
         "step": 1,
         "steps": 2,
         "to": "director",
+        "holders": [],
+        "yours": True,
         "headline": HEADLINE,
         "askedAt": AT,
         "actor": "writer",

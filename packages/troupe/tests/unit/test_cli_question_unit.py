@@ -51,6 +51,8 @@ def _result(question: dict[str, Any]) -> dict[str, Any]:
         "performed": {"kind": "flow", "name": "review"},
         "step": 1,
         "steps": 2,
+        "holders": [],
+        "yours": True,
         "askedAt": ASKED,
     }
 

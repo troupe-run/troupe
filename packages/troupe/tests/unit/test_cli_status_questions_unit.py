@@ -64,10 +64,19 @@ OPEN_QUESTION = {
     "step": 1,
     "steps": 2,
     "to": "director",
+    "holders": [],
+    "yours": True,
     "headline": HEADLINE,
     "askedAt": AT,
 }
-CUE = {"run": GATED, "actor": "writer", "role": "director", "raisedAt": AT}
+CUE = {
+    "run": GATED,
+    "actor": "writer",
+    "role": "director",
+    "holders": [],
+    "yours": True,
+    "raisedAt": AT,
+}
 ANSWERED: dict[str, Any] = {
     "by": ADA,
     "at": ANSWERED_AT,

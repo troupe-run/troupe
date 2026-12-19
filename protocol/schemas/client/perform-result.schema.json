@@ -21,6 +21,14 @@
     "rehearsal": {
       "description": "What would run. Absent: the actor ran.",
       "$ref": "#/$defs/rehearsal"
+    },
+    "waits": {
+      "description": "The role the performance stopped for, at a question or at a gate, with who holds it. Absent: it stopped for no role.",
+      "$ref": "#/$defs/waits"
+    },
+    "you": {
+      "description": "The handle of the person whoever asked maps to, only with waits. Absent: they map to no person, no people are configured, troupe can't tell who they are, or it stopped for no role.",
+      "$ref": "status-result.schema.json#/$defs/you"
     }
   },
   "oneOf": [
@@ -36,6 +44,27 @@
     }
   ],
   "$defs": {
+    "waits": {
+      "title": "The role it waits for",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "holders",
+        "yours"
+      ],
+      "properties": {
+        "role": {
+          "$ref": "run.schema.json#/$defs/role"
+        },
+        "holders": {
+          "$ref": "status-result.schema.json#/$defs/holders"
+        },
+        "yours": {
+          "$ref": "status-result.schema.json#/$defs/yours"
+        }
+      }
+    },
     "text": {
       "title": "Text, summarised",
       "type": "object",
@@ -704,6 +733,9 @@
   "dependentRequired": {
     "landing": [
       "run"
+    ],
+    "you": [
+      "waits"
     ]
   }
 }
