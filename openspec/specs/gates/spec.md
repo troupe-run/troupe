@@ -100,18 +100,24 @@ the actor, the run's outcome, how many files were added, modified and deleted, t
 - **WHEN** a run with approvers `[director]` ends `succeeded` with changes
 - **THEN** its cue is recorded with the run's end, so no `perform` that stops after the end leaves it unasked
 
-### Requirement: Whoever runs troupe holds director
-Until roles config exists, `director` SHALL be held by any person whose identity resolves in the theatre. An answer
-from an identity whose kind is `agent` SHALL be refused with `gate.not-a-holder`, naming `director` and saying that
-only a person holds it until roles config, and nothing SHALL be recorded.
+### Requirement: For now, any person can answer for director
+Until troupe checks who answers for a role, any person whose identity resolves in the theatre SHALL be able to answer
+a cue for `director`, whether or not config says they hold it. An answer from an identity whose kind is `agent` SHALL
+be refused with `gate.not-a-holder`, naming `director` and saying that, for now, only a person can answer for a role,
+and nothing SHALL be recorded.
 
 #### Scenario: Another person on the same clone
 - **WHEN** ada performs a run with approvers `[director]`, and bob approves its cue on the same clone
 - **THEN** the approval names bob, in role `director`
 
+#### Scenario: A person config doesn't list as holding director
+- **WHEN** config lists only `sam`, holding `director`, and bob approves a cue for `director`
+- **THEN** the approval names bob, in role `director`
+
 #### Scenario: An agent identity
 - **WHEN** `TROUPE_ACTOR` is `agent:bot` and `troupe approve <run>` is run
-- **THEN** it is refused with `gate.not-a-holder`, and the cue stays open
+- **THEN** it is refused with `gate.not-a-holder`, saying only a person can answer for a role for now, and the cue
+  stays open
 
 ### Requirement: Approving a cue keeps the work
 `approve` SHALL answer a run's open cue at the last step of its performance by keeping the performance's changes as an
