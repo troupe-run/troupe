@@ -83,6 +83,21 @@ def test_two_undeclared_roles_are_named_together_once_each() -> None:
     assert problem.undeclared == ("ops", "reviewer")
 
 
+def test_three_undeclared_roles_and_three_declared_are_each_listed_with_commas_then_and() -> None:
+    [problem, *_] = gates.approvers_problems(
+        ["ops", "reviewer", "auditor", "director"],
+        workspace=None,
+        roles=("director", "qa", "release"),
+    )
+    assert problem.rule == (
+        "ops, reviewer and auditor aren't declared roles: the roles are director, qa and release, "
+        "and troupe, troupe's own automatic approver"
+    )
+    assert problem.fix == (
+        'Declare it first (troupe config set roles.ops.description="..."), or name a declared role.'
+    )
+
+
 def test_a_role_nobody_holds_is_accepted_since_no_rule_asks_who_holds_one() -> None:
     # The rules take only the declared roles' names: there's nothing about holders to ask.
     assert gates.approvers_problems(["troupe", "qa"], workspace=None, roles=ROLES) == []
