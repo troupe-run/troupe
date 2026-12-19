@@ -465,3 +465,19 @@ def test_a_handle_with_a_trailing_newline_is_refused() -> None:
     person = {"kind": "person", "handle": "ada\n"}
     data = lineage(actor={"kind": "human", "id": "a@b.c", "source": "vcs", "person": person})
     assert "actor.person.handle" in (lineage_problem(data) or "")
+
+
+@pytest.mark.parametrize(
+    ("person", "said"),
+    [
+        ({"kind": "person", "handle": "ada", "email": "a@b.c"}, "actor.person: unexpected email"),
+        ({"kind": "person"}, "actor.person: missing handle"),
+        ({"kind": "person", "handle": "Ada"}, "actor.person.handle must be a person's handle"),
+        ({"kind": "none", "handle": "ada"}, "actor.person: none has only a kind"),
+        ({"kind": "who"}, "actor.person.kind must be person or none"),
+        ("ada", "actor.person must be an object, or left out when no people are configured"),
+    ],
+)
+def test_a_refused_person_names_the_field_and_why(person: object, said: str) -> None:
+    data = lineage(actor={"kind": "human", "id": "a@b.c", "source": "vcs", "person": person})
+    assert lineage_problem(data) == said

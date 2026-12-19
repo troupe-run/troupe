@@ -91,3 +91,15 @@ def test_a_logged_answer_names_the_person() -> None:
     said = render_logged_pause(logged)
     assert f"answered yes by sam@example.com (person sam), as qa, at {AT}: tested" in said
     assert "by bob@example.com (no person), as qa" in render_logged_pause({**logged, "by": BOB})
+
+
+def test_a_tool_runs_resume_names_the_person() -> None:
+    pause = {
+        "pausedAt": AT,
+        "cue": {"kind": "time", "until": AT},
+        "resumed": {"by": ADA, "at": AT, "early": True, "reason": "the build is done"},
+    }
+    [_, resumed] = render_pause({"pause": pause})
+    assert resumed == (
+        f"  resumed by ada@personal.dev (person ada) at {AT}, cut short: the build is done"
+    )
