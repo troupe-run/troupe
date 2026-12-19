@@ -51,9 +51,9 @@
 
 ## 5. Finish
 
-- [ ] 5.1 Once #850 has merged, rebase onto main (`git rebase --onto origin/main 55fa1232`), then the full
+- [x] 5.1 Once #850 has merged, rebase onto main (`git rebase --onto origin/main 55fa1232`), then the full
   `scripts/check.py` (ask the orchestrator for the slot first). Verify: it passes.
-- [ ] 5.2 Draft pull request closing #843, naming D1's API for #844, #847 and #848; act on the review. Verify: the
+- [x] 5.2 Draft pull request closing #843, naming D1's API for #844, #847 and #848; act on the review. Verify: the
   review of the last push leaves no must-fix or decision open.
 
 ## Workflow follow-up

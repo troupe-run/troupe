@@ -233,14 +233,14 @@ when they aren't what the schemas generate. Each type SHALL accept exactly what 
 - **THEN** both accept or both refuse each one
 
 ### Requirement: Config's kinds are actors and runtimes
-Config SHALL have six kinds: `actors`, `runtimes`, `flows`, `sources` and `roles`, each a map of named entities with a
-spec of its name, and `theatre`, one group of settings for the whole theatre. Any other top-level key SHALL be
-refused, naming it and every kind. A change SHALL be checked against every rule spanning kinds, such as an actor
-naming a runtime that exists.
+Config SHALL have seven kinds: `actors`, `runtimes`, `flows`, `sources`, `roles` and `people`, each a map of named
+entities with a spec of its name, and `theatre`, one group of settings for the whole theatre. Any other top-level key
+SHALL be refused, naming it and every kind. A change SHALL be checked against every rule spanning kinds, such as an
+actor naming a runtime that exists.
 
 #### Scenario: A kind that doesn't exist
 - **WHEN** a person sets `services.openai.endpoint`
-- **THEN** it is refused, naming `services` and the six kinds
+- **THEN** it is refused, naming `services` and the seven kinds
 
 #### Scenario: Removing a runtime an actor uses
 - **WHEN** config defines `runtimes.myhost`, `actors.tester.runtime` is `myhost`, and a person unsets

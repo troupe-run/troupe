@@ -296,14 +296,16 @@ and outside the performance's home, or while something drives it, as approve is.
 - **WHEN** a flow asks in clone A, and a person in clone B, which pulled its events, runs `troupe answer`
 - **THEN** it is refused as approve is outside the performance's home
 
-### Requirement: Only a person holds director until roles config
-Until roles config exists, `director` SHALL be held by any person whose identity resolves in the theatre. An answer
-from an identity whose kind is `agent` SHALL be refused with `question.not-a-holder`, naming the role and that only a
-person holds it until roles config.
+### Requirement: For now, any person can answer a question for any role
+Until troupe checks who answers for a role, any person whose identity resolves in the theatre SHALL be able to answer
+a question for any role, whether or not config says they hold it. An answer from an identity whose kind is `agent`
+SHALL be refused with `question.not-a-holder`, naming the role and saying that, for now, only a person can answer for
+a role.
 
 #### Scenario: An agent answering
 - **WHEN** `TROUPE_ACTOR` is `agent:bot` and `troupe answer <performance> yes --reason "fine"` is run
-- **THEN** it is refused with `question.not-a-holder`, and the question stays open
+- **THEN** it is refused with `question.not-a-holder`, saying only a person can answer for a role for now, and the
+  question stays open
 
 ### Requirement: The flow decider has an asking phase
 While a performance's latest run is paused on an answer cue, the performance SHALL be asking. `troupe answer` is
