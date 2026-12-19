@@ -6,8 +6,9 @@ prerelease: true
 ---
 
 This page will show how to make sure each decision reaches the person who owns it. Gates are built, and each sends
-its cue to `director`, which whoever runs troupe holds. A question goes to any role the theatre declares. Saying who
-holds a role, which routes a decision to the person who owns it, isn't built yet. This is what's decided about routing.
+its cue to the role its approvers name: `director` by default, which whoever runs troupe holds, or a role you declare,
+such as `qa`. A question goes to any role the theatre declares. Saying who holds a role, which routes a decision to
+the person who owns it, isn't built yet. This is what's decided about routing.
 
 ## Decisions go to a role
 
