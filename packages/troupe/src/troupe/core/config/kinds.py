@@ -27,6 +27,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from troupe.core import defaults, interim, runtimes, schemas
+from troupe.core.config.files_of_kinds import actor_files as actor_files
+from troupe.core.config.files_of_kinds import flow_file as flow_file
+from troupe.core.config.files_of_kinds import person_file as person_file
+from troupe.core.config.files_of_kinds import role_file as role_file
+from troupe.core.config.files_of_kinds import runtime_file as runtime_file
+from troupe.core.config.files_of_kinds import source_file as source_file
 from troupe.core.config_paths import shown
 from troupe.core.errors import TroupeError
 from troupe.core.people import PEOPLE as PEOPLE
@@ -1077,36 +1083,6 @@ FILE_KINDS = (
 )
 """Each kind of config file, matched by path. Shaped as a guest's registration will need (a
 pattern, a kind and a schema), though guests can't add to it yet."""
-
-
-def actor_files(name: str) -> tuple[str, str]:
-    """The paths, relative to .troupe/, of the actor ``name``'s YAML file and character file."""
-    return f"actors/{name}.yaml", f"actors/{name}.md"
-
-
-def flow_file(name: str) -> str:
-    """The path, relative to .troupe/, of the flow ``name``'s file."""
-    return f"flows/{name}.yaml"
-
-
-def runtime_file(name: str) -> str:
-    """The path, relative to .troupe/, of the runtime ``name``'s file."""
-    return f"runtimes/{name}.yaml"
-
-
-def source_file(name: str) -> str:
-    """The path, relative to .troupe/, of the source ``name``'s file."""
-    return f"sources/{name}.yaml"
-
-
-def role_file(name: str) -> str:
-    """The path, relative to .troupe/, of the role ``name``'s file."""
-    return f"roles/{name}.yaml"
-
-
-def person_file(handle: str) -> str:
-    """The path, relative to .troupe/, of the person ``handle``'s file."""
-    return f"people/{handle}.yaml"
 
 
 def group_of(kind: str, name: str) -> tuple[str, ...]:
