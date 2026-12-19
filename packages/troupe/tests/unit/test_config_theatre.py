@@ -47,7 +47,7 @@ def test_a_theatre_with_no_settings_is_valid() -> None:
     assert problems({"theatre": {}}) == []
 
 
-def test_a_role_that_cant_be_asked_is_refused_naming_the_path_and_director_not_the_value() -> None:
+def test_a_role_that_isnt_declared_is_refused_naming_the_path_and_director_not_the_value() -> None:
     error = _refused({"theatre": {"questions": {"to": MARKER}}})
     assert error.details["path"] == ["theatre", "questions", "to"]
     assert "director" in error.problem

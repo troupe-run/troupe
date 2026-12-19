@@ -54,9 +54,12 @@ in order (`director, qa`). It never repeats the value. `ROLES` goes from the SDK
 
 - A flow's `ask` step: `tools.checker("ask")` takes the config's role names, which `config.tool_steps` passes from
   the config being checked. So does `tools.mid_step_inputs`.
-- The theatre's and an actor's `questions.to`: `question_settings_problems` takes the role names, from the config
-  being checked, and says "it isn't a declared role: the roles are director, qa", fix: "Declare it with troupe config
-  set roles.<name>.description=..., or set it to one of them."
+- The theatre's and an actor's `questions.to`: `question_settings_problems` no longer checks `to` (it checks only the
+  limits). A whole-config check, `config.question_roles.problems`, which `kinds.problems` runs, checks each against
+  `roles.names` of the config being checked, and says "it isn't a declared role: the roles declared are director,
+  qa", fix: "Set <path> to one of them, or unset it; or declare the role first, with troupe config set
+  roles.<name>.description=<what it's for>." A `to` shaped as a role's name relates to `roles.<name>`, so a merge
+  that removes the role on one branch while the other names it conflicts.
 - Because config is checked whole, unsetting (or renaming away, D5) a role that a `to` names leaves a `to` naming an
   undeclared role, so the change is refused at that `to`'s path with the same problem. That's the spec's "A role a
   question's to names can't be removed", with no separate rule: one place decides.
@@ -125,8 +128,10 @@ them too. A `to` given by reference (`{input: ...}`) isn't a role's name and is 
 ### D6. Messages say what's possible, not what's coming
 
 Every message and description this slice touches names the declared roles or says where roles are declared, and
-nothing names an issue or a future slice. The SDK's `to` problem: "to isn't a declared role; valid: director, qa".
-`ask.json`'s `to`: "The role the question is for: one the theatre declares, such as director. Absent: …".
+nothing names an issue or a future slice. The SDK's `to` problem: "isn't a declared role", valid: "one of the declared roles: director, qa".
+`ask.json`'s step `to`: "The role the question is for: one the theatre declares in config, such as director, whether
+or not anyone holds it. Absent: …"; its mid-step `to`: "one of the roles this tool's description lists, by its
+name".
 
 ## Risks / Trade-offs
 

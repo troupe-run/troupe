@@ -13,8 +13,9 @@
 - [x] 2.1 The SDK (D1): `problems` and `call_problems` take `roles`; `ROLES` goes from the SDK and
   `troupe.core.questions`; the `to` problem names the roles. Verify: SDK unit tests for a declared role, an
   undeclared one naming every role and not the value, and `troupe`; the plugin-sdk "both ways" scenarios.
-- [x] 2.2 Config (D1): `question_settings_problems` and the `ask` step check (`tools.checker`, `config.tool_steps`)
-  take the roles of the config being checked. Verify: tests for each `config` and `questions` scenario: a declared
+- [x] 2.2 Config (D1): `config.question_roles.problems` (the theatre's and actors' `questions.to`, with
+  `question_settings_problems` left checking the limits) and the `ask` step check (`tools.checker`,
+  `config.tool_steps`) take the roles of the config being checked. Verify: tests for each `config` and `questions` scenario: a declared
   role for the theatre, an actor and a flow step, declared and named in one change, undeclared (naming the roles, not
   the value), `troupe`, a hand-edited flow refused at `troupe sync`, and unsetting a role a `to` names refused while
   unsetting one nothing names is recorded; a merge removing a role the other branch names conflicts. The tool-refusals
@@ -53,9 +54,9 @@
 
 ## 6. Finish
 
-- [ ] 6.1 Full `scripts/check.py`, after #850 merges and this branch is rebased onto main (ask the orchestrator for
+- [x] 6.1 Full `scripts/check.py`, after #850 merges and this branch is rebased onto main (ask the orchestrator for
   the slot first). Verify: it passes.
-- [ ] 6.2 Draft pull request closing #845; act on the review. Verify: the review of the last push leaves no must-fix
+- [x] 6.2 Draft pull request closing #845; act on the review. Verify: the review of the last push leaves no must-fix
   or decision open.
 
 ## Workflow follow-up
