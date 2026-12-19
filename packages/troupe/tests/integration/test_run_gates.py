@@ -167,7 +167,7 @@ def test_a_conflict_passes_to_director_and_raises_a_cue_changing_nothing(repo: R
     assert [step.TYPE for step in run.gate or []] == ["passed", "cue"]
 
 
-def test_an_actors_person_first_gets_a_cue_recorded_in_one_batch_with_the_runs_end(
+def test_an_actors_role_first_gets_a_cue_recorded_in_one_batch_with_the_runs_end(
     repo: Repo,
 ) -> None:
     # Spec: gates, "A cue first in the list": recorded with the end, so a perform that stops after

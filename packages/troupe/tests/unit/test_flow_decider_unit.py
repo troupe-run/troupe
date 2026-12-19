@@ -437,7 +437,7 @@ def test_a_middle_step_troupe_passes_is_let_go_on_in_its_ends_batch() -> None:
     ]
 
 
-def test_a_step_whose_approvers_put_a_person_first_raises_the_cue_with_its_end() -> None:
+def test_a_step_whose_approvers_put_a_role_first_raises_the_cue_with_its_end() -> None:
     decided = flow_turns.decide_step_end(ended(1, last=False, approvers=("director",)))
     assert [(e.method, e.lineage) for e in decided.emits] == [
         ("end", "agent"),
@@ -465,12 +465,12 @@ def test_a_failed_step_ends_the_flow_failed_in_its_ends_batch() -> None:
         (True, ("director",)),
         (True, ("troupe", "director")),
     ],
-    ids=["middle, troupe first", "middle, a person first", "a run, a person first", "a run"],
+    ids=["middle, troupe first", "middle, a role first", "a run, a role first", "a run"],
 )
 def test_a_step_that_changed_nothing_reaches_no_gate_whoever_is_first(
     last: bool, approvers: tuple[str, ...]
 ) -> None:
-    # A run that changed nothing reaches no gate, even with a person first: its end, at the last
+    # A run that changed nothing reaches no gate, even with a role first: its end, at the last
     # step the performance's too, and nothing else (spec: gates; was test_run_gates.py's
     # test_a_run_that_changed_nothing_reaches_no_gate, #587).
     decided = flow_turns.decide_step_end(ended(1, last=last, approvers=approvers, diff=False))

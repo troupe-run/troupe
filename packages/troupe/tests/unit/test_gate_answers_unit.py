@@ -4,7 +4,7 @@ test_run_settling_unit.py settles them (spec: gates, run-workspaces; manual-gate
 #587's test layers).
 
 What only a real repository shows is in integration/test_run_gates.py: troupe keeping clean
-changes, a real conflict passed to director, a person-first cue recorded with the run's end,
+changes, a real conflict passed to director, a role-first cue recorded with the run's end,
 approve and reject applying and removing for real, and two approves racing."""
 
 import json

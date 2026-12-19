@@ -87,7 +87,7 @@ def test_a_step_that_changes_nothing_reaches_no_gate_and_the_next_goes_on(repo: 
     assert not capture_disagrees(_recorded(made, last.performance_id), ("nothing", "work"))
 
 
-# troupe first only: with a person first, the empty middle step reaches no gate either, which is
+# troupe first only: with a role first, the empty middle step reaches no gate either, which is
 # the decider's (test_flow_decider_unit.py's
 # test_a_step_that_changed_nothing_reaches_no_gate_whoever_is_first); the git path is the same.
 def test_a_middle_step_that_changes_nothing_reaches_no_gate_and_the_last_step_runs(
@@ -121,7 +121,7 @@ def test_a_middle_step_that_changes_nothing_reaches_no_gate_and_the_last_step_ru
     assert not capture_disagrees(_recorded(made, last.performance_id), ("work", "nothing", "work"))
 
 
-def test_a_person_first_between_steps_stops_the_flow_waiting_at_that_steps_gate(
+def test_a_role_first_between_steps_stops_the_flow_waiting_at_that_steps_gate(
     repo: Repo,
 ) -> None:
     made = Harness(repo)

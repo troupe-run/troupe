@@ -62,7 +62,8 @@ class Line:
     performance: str
     steps: int
     person: tuple[bool, ...]
-    """For each step, whether a person is its gate's first approver (else troupe)."""
+    """For each step, whether a role other than troupe is its gate's first approver (else
+    troupe)."""
     work: bool = False
     """Whether the work so far holds changes, for the next step's capture."""
     stops: Any = RARELY
@@ -368,7 +369,7 @@ def begin(data: st.DataObject, path: Path, *, leases: bool = False) -> Line:
     """A performance started in ``path`` and performed from its first step, as ``data`` draws:
     how many steps, whether a person is first at each, then how each goes."""
     steps = data.draw(st.integers(1, 3), label="steps")
-    person = tuple(data.draw(st.booleans(), label=f"step {n} a person first") for n in range(steps))
+    person = tuple(data.draw(st.booleans(), label=f"step {n} a role first") for n in range(steps))
     line = Line(path, str(uuid4()), steps, person, leases=leases)
     started = Performance(
         performance_id=line.performance,
