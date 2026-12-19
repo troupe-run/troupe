@@ -45,8 +45,9 @@ troupe: step 1/2 ask: waiting for an answer from director.
   is refused, naming what it does. Then the flow carries on in your terminal, and its next step is told the
   question, the answer, who gave it, in which role, and why.
 
-A question is answered once, in the flow's home, by whoever runs troupe there. `troupe discard <performance>` ends a flow that asks instead. A recommendation is checked when the flow is set and again
-when the question is asked: one that no longer fits, such as a date that has passed, fails the step.
+A question is answered once, in the flow's home, by whoever runs troupe there. `troupe discard <performance>` ends a
+flow that asks instead. A recommendation is checked when the flow is set and again when the question is asked: one
+that no longer fits, such as a date that has passed, fails the step.
 
 ## An agent asking mid-step
 
