@@ -72,3 +72,22 @@ def test_a_questions_answer_names_the_person() -> None:
 def test_a_logged_resume_names_the_person() -> None:
     logged = {"kind": "run-resumed", "runId": "r", "by": ADA, "at": AT, "early": False}
     assert "resumed by ada@personal.dev (person ada)" in render_logged_pause(logged)
+
+
+def test_a_logged_answer_names_the_person() -> None:
+    # Spec: status-and-logs, "A question's answer in the logs": an agent's mid-step ask's answer,
+    # among its run's events.
+    sam = {**ADA, "id": "sam@example.com", "person": {"kind": "person", "handle": "sam"}}
+    logged = {
+        "kind": "run-answered",
+        "runId": "r",
+        "by": sam,
+        "at": AT,
+        "role": "qa",
+        "answer": {"type": "text", "value": "yes"},
+        "reason": "tested",
+        "recommended": False,
+    }
+    said = render_logged_pause(logged)
+    assert f"answered yes by sam@example.com (person sam), as qa, at {AT}: tested" in said
+    assert "by bob@example.com (no person), as qa" in render_logged_pause({**logged, "by": BOB})
