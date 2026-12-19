@@ -308,3 +308,14 @@ def test_a_shaped_input_on_a_tool_the_sdk_cant_check_is_a_protocol_error(tmp_pat
     pausing = p.Pausing.from_data({"tools": [other], "conversation": "/state/c.json"})
     with pytest.raises(ProtocolError, match="ask-twice"):
         Tools(workspace(tmp_path), pausing=pausing, clock=lambda: NOW)
+
+
+def test_asking_an_ask_built_without_its_roles_for_them_names_the_tool_and_the_form() -> None:
+    # Built in code rather than read, so only roles() can say what's missing.
+    tool = p.PausingTool(name="ask", description="Ask a role.", inputs={})
+    with pytest.raises(
+        ProtocolError,
+        match=r"^PausingTool\.inputs\.to: ask's to is shaped, with the roles it may name as its "
+        r"schema's enum: a list of one or more role names$",
+    ):
+        tool.roles()
