@@ -15,13 +15,15 @@ from config_merge_histories_shared import (
     CHARACTER,
     TESTER,
     base_records,
+    changed_record,
     in_every_order,
     rename,
+    settled_record,
     step,
     two_lines,
 )
 from troupe.core.config import merge as config_merge
-from troupe.core.config.changes import UNSET, Rename, Tree
+from troupe.core.config.changes import UNSET, Rename, Tree, change
 from troupe.core.config.kinds import Problem, problems
 from troupe.core.config.merge import Conflict, Merged, merge
 
@@ -122,6 +124,34 @@ def test_a_rename_before_the_split_isnt_in_conflict_with_a_line_after_it() -> No
     step(records, 3, renamed, REFERS_TO_TESTER)
     step(records, 4, renamed, [(("actors", "reviewer", "character"), "A")])
     assert in_every_order(records).conflicts == ()
+
+
+def test_a_rename_after_a_settled_fork_conflicts_with_a_reference_to_the_old_name() -> None:
+    # A settle is in the history but isn't a change: the renames after it are still found.
+    records = base_records()
+    left = step(records, 2, records[0].id, [(("actors", "reviewer", "character"), "A")])
+    right = step(records, 3, records[0].id, [(("actors", "tester", "character"), "B")])
+    settle = settled_record(4, [left, right])
+    records.append(settle)
+    step(records, 5, settle.id, rename("tester", "author"))
+    step(records, 6, settle.id, REFERS_TO_TESTER)
+    [conflict] = in_every_order(records).conflicts
+    assert conflict.paths == (("flows", "review"),)
+    assert _made(conflict) == [("actors", "author"), ("flows", "review")]
+
+
+def test_a_rename_after_another_entry_in_its_change_conflicts_like_one_alone() -> None:
+    # troupe records a rename first in its change, but a change is data: one that sets a value
+    # first and renames after is read the same way.
+    records = base_records()
+    state = merge(records).config
+    renaming = change(state, rename("tester", "author"))
+    setting = change(state, [(("actors", "reviewer", "character"), "A")])
+    records.append(changed_record(2, [records[0].id], [*setting, *renaming]))
+    step(records, 3, records[0].id, REFERS_TO_TESTER)
+    [conflict] = in_every_order(records).conflicts
+    assert conflict.paths == (("flows", "review"),)
+    assert len(conflict.changes) == 2
 
 
 def test_a_conflicts_changes_are_listed_in_the_historys_order() -> None:
