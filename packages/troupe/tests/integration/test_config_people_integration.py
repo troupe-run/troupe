@@ -261,10 +261,6 @@ def test_emails_set_on_a_branch_that_didnt_rename_the_person_follow_the_rename(
     assert merged.config["people"] == {"ada-l": {"emails": ["ada@another.org"]}}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#855: a rename isn't a write, so merge doesn't count its line as touching the old name",
-)
 def test_a_holder_added_on_a_branch_that_didnt_rename_the_role_is_a_conflict(
     branches: Repo,
 ) -> None:
