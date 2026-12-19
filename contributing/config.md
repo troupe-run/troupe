@@ -308,6 +308,14 @@ performance's start, `plan.Asking.roles` keeps the declared roles, and `tools.pa
 them to the agent as `to`'s enum, with each role's description in the tool's (D3); the host re-checks a paused call
 against the roles it offered (`PausingTool.roles()`, D4).
 
+An actor's and a flow step's `approvers` name `troupe` or a declared role (spec: actors; gates-to-roles design D1,
+D2). `troupe.core.gates.approvers_problems` holds the rules, given `names(config)`; `troupe.core.config.approver_checks`
+turns each into a problem at its path, with each undeclared role's `roles.<name>` in `related`, so a merge where one
+line removes a role and the other names it is a conflict. No rule asks who holds a role. A role's rename carries every
+approvers list naming it too, in the same pass as its `to`s: a flow's steps get one entry (`changes._role_references`).
+A rename on one line and a new reference to the old name on another merge without a conflict for now, as for an
+actor's rename and the flows naming it (#855).
+
 ## Notices and errors
 
 | Code | When |

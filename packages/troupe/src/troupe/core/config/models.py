@@ -44,7 +44,7 @@ from troupe.core.config.generated.flow import (
 )
 from troupe.core.config.generated.role import Role
 from troupe.core.config.generated.runtime import Credential, Prices, Runtime
-from troupe.core.config.generated.shared import Tool
+from troupe.core.config.generated.shared import Approver, Tool
 from troupe.core.config.generated.source import Credential1, Source
 from troupe.core.config.generated.theatre import Questions1, Theatre, WaitFor1
 
@@ -53,6 +53,7 @@ __all__ = [
     "ActorPassedName",
     "ActorPassedVariable",
     "ActorRunLimits",
+    "Approver",
     "ConfigChanged",
     "ConfigChangedEntry",
     "ConfigChangedFile",

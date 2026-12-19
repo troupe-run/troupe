@@ -26,11 +26,6 @@ holds a role, which routes a decision to the person who owns it, isn't built yet
   ([#61](https://github.com/troupe-run/troupe/issues/61), [#44](https://github.com/troupe-run/troupe/issues/44)),
   built in [#843](https://github.com/troupe-run/troupe/issues/843). Declaring the roles is built:
   [Configure roles and people](configure-roles.md).
-- **Gates naming any declared role** ([#148](https://github.com/troupe-run/troupe/issues/148)), built in
-  [#846](https://github.com/troupe-run/troupe/issues/846). Today every gate's cue goes to `director`, held by whoever
-  runs troupe. An actor's gate is set by its `approvers`: see
-  [Gates and decisions](../the-company/gates-and-decisions.md). Questions already name any declared role
-  ([Escalation](../the-company/escalation.md)), and whoever runs troupe answers them.
 
 ## Not decided yet
 

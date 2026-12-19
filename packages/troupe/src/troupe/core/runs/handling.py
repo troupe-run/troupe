@@ -661,8 +661,8 @@ def answer(
     answering: dict[str, Any] = {}
 
     def who(state: FlowState, decided: Allowed) -> None:
-        # Only a person answers for director: checked over the decision's cue role, so a refusal
-        # of the step's state comes first, as it always has.
+        # Only a person answers a cue, of any role: checked over the decision's cue role, so a
+        # refusal of the step's state comes first, as it always has.
         answering["identity"] = holder(store, str((decided.result or {})["role"]))
 
     def command_for(state: FlowState) -> Command:

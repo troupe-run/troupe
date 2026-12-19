@@ -71,13 +71,18 @@ def test_a_field_troupe_writes_is_fixed_by_unsetting_it() -> None:
     assert problem.fix == "Unset it."
 
 
-def test_every_unknown_approver_role_is_named_comma_separated() -> None:
+def test_every_undeclared_approver_role_is_named_once_in_order() -> None:
     [rule] = [
         problem.rule
-        for problem in gates.approvers_problems(["reviewer", "auditor", "director"], workspace=None)
-        if "isn't a role" in problem.rule
+        for problem in gates.approvers_problems(
+            ["reviewer", "auditor", "director"], workspace=None, roles=("director",)
+        )
+        if "declared role" in problem.rule
     ]
-    assert rule.startswith("reviewer, auditor isn't a role an approver can hold")
+    assert rule == (
+        "reviewer and auditor aren't declared roles: the roles are director, and troupe, troupe's "
+        "own automatic approver"
+    )
 
 
 @pytest.mark.parametrize("skipped", ["troupe", "Bad Name"])

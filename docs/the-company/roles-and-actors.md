@@ -11,8 +11,8 @@ takes over from an agent, or an agent from a person.
 
 ## Actors today
 
-A theatre can declare its roles ([below](#roles)), but nothing uses them yet: who holds a role, and questions and
-approvers naming one, are still to come. Actors are built. `troupe perform <actor>` runs an actor by name, and every
+A theatre can declare its roles ([below](#roles)), and an actor's approvers can name them. Who holds a role, and
+questions naming one, are still to come. Actors are built. `troupe perform <actor>` runs an actor by name, and every
 event troupe records names the actor that made it, in its [lineage](lineage.md):
 
 - **A person** (`human`), identified by `TROUPE_ACTOR`, your git email or your login name, in that order.
@@ -115,7 +115,8 @@ Declaring roles is built. What uses them is decided, and still to come in this r
 
 - **Work goes to roles,** never to "the human" or a particular agent. [Gates](gates-and-decisions.md) and
   [escalations](escalation.md) are addressed to a role, and whoever holds it picks them up. A question can already go
-  to any declared role, and an agent offered `ask` is told each role's description; gates still go to `director`.
+  to any declared role, and an agent offered `ask` is told each role's description; a gate goes to the role its
+  approvers name.
 - **Config says who holds which role.** A role's description says what it's for, never who may hold it, so agents
   can hold roles later without a role changing.
 - **Lineage records which holder acted, and in which role.**

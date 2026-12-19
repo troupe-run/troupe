@@ -128,7 +128,7 @@ The payload of a rejection at a worktree run's gate (topic troupe.core.runs.aggr
 
 ### Run.CueRaised
 
-The payload of a cue at a worktree run's gate (topic troupe.core.runs.aggregate:Run.CueRaised): an open request to a role a person holds, to approve or reject the run's changes, with a brief that makes sense without the run's other events. At most one. The run's changes wait until the role answers.
+The payload of a cue at a worktree run's gate (topic troupe.core.runs.aggregate:Run.CueRaised): an open request to a role other than troupe, such as director, to approve or reject the run's changes, with a brief that makes sense without the run's other events. At most one. The run's changes wait until the role answers.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|

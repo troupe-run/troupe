@@ -25,8 +25,8 @@ from troupe.core.runs.projections import RunView
 class StepEnded:
     """A step's run ended: what perform's recorder asks the engine to record with its end.
     ``changes`` is the end's own changes as recorded (a middle step's work so far trimmed);
-    ``cue_patch`` is the work so far at a last step whose cue a person answers, read for the
-    brief's counts."""
+    ``cue_patch`` is the work so far at a last step whose first approver is cued, a role other
+    than troupe, read for the brief's counts."""
 
     performance: str
     run: str
@@ -54,7 +54,7 @@ def decide_step_end(step: StepEnded) -> Allowed:
       in it (the last step, or a step that didn't succeed, or succeeded uncaptured);
     - troupe first before the last step: troupe lets the work go on in the end's batch;
     - troupe first at the last step: the end alone, then troupe's turn (``decide_troupes_turn``);
-    - a person first: the cue, with the end.
+    - another role first: its cue, with the end.
     """
     from troupe.core.runs import gate
     from troupe.core.runs.performance import outcome_of
@@ -86,7 +86,7 @@ def decide_step_end(step: StepEnded) -> Allowed:
             return Allowed(emits=(ended, over))
         return Allowed(emits=(ended,))
     approvers = step.approvers or ()
-    if changes is None or not gate.first_is_a_person(approvers):
+    if changes is None or not gate.first_is_cued(approvers):
         if step.last:
             return Allowed(emits=(ended,))
         approve = Emit(

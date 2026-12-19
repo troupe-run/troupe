@@ -48,6 +48,32 @@ def test_a_steps_approvers_follow_an_actors_rules() -> None:
     assert "step 1 (writer)'s approvers" in found[0].rule
 
 
+QA_ROLE = {"qa": {"description": "Checks behaviour before release"}}
+
+
+def test_a_steps_approvers_may_name_a_declared_role() -> None:
+    check({**config({"actor": "writer", "approvers": ["troupe", "qa"]}), "roles": QA_ROLE})
+
+
+def test_a_steps_approvers_naming_two_roles_after_troupe_are_refused_naming_the_step() -> None:
+    found = problems(
+        {**config({"actor": "writer", "approvers": ["troupe", "qa", "director"]}), "roles": QA_ROLE}
+    )
+    assert [(p.path, p.rule) for p in found] == [
+        (
+            ("flows", "review", "steps"),
+            "step 1 (writer)'s approvers: only one role after troupe can be reached until "
+            "approvals can time out: use [troupe, qa]",
+        )
+    ]
+
+
+def test_a_steps_undeclared_role_is_related_to_that_roles_path() -> None:
+    [problem] = problems(config({"actor": "writer", "approvers": ["qa"]}))
+    assert "qa isn't a declared role: the roles are director" in problem.rule
+    assert problem.related == (("roles", "qa"),)
+
+
 # Requirement: A flow's steps must be performable
 
 

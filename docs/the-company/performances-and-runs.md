@@ -411,9 +411,9 @@ When the run ends, troupe captures what it changed as a diff and keeps it. A run
 - **By default, clean work is kept.** troupe applies the diff to your files, unstaged and all or nothing, removes the
   worktree, and records that it approved it. If you've changed the same lines since, it changes nothing and passes
   the gate to you.
-- **When the gate reaches you** (`director`), the run waits, with its worktree in place: `troupe diff <run>` shows
-  the diff, `troupe approve <run>` keeps it as above, and `troupe reject <run>` removes the worktree, leaving your
-  files as they were. An actor whose approvers are `["director"]` always waits for you.
+- **When the gate reaches a role** (`director`, or one your approvers name, such as `qa`), the run waits, with its
+  worktree in place: `troupe diff <run>` shows the diff, `troupe approve <run>` keeps it as above, and
+  `troupe reject <run>` removes the worktree, leaving your files as they were. An actor whose approvers are `["director"]` always waits for you.
 - **A run that didn't succeed** reaches no gate: its changes wait, and `troupe accept <run>` keeps them or
   `troupe discard <run>` removes the worktree.
 

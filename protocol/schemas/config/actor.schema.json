@@ -62,14 +62,11 @@
     },
     "approvers": {
       "title": "Approvers",
-      "description": "Who may let a worktree run's work through, in order: troupe keeps the changes by itself when they apply cleanly and passes otherwise; director, held by whoever runs troupe, gets a cue and answers it with troupe approve or troupe reject. Absent means troupe, then director. The list ends with director, troupe can come only first, and each role is named once. Not for an actor whose workspace is theatre.",
+      "description": "Who may let a worktree run's work through, in order: troupe keeps the changes by itself when they apply cleanly and passes otherwise; any other role is a role the theatre declares, such as director or qa, held or not, which gets a cue answered with troupe approve or troupe reject. Absent means troupe, then director. The list ends with a role other than troupe, troupe can come only first, and each role is named once. For now it names only one role other than troupe, since a cued role can't yet pass the gate on. Not for an actor whose workspace is theatre.",
       "type": "array",
       "items": {
         "type": "string",
-        "enum": [
-          "troupe",
-          "director"
-        ]
+        "pattern": "^[a-z][a-z0-9-]{0,63}$"
       }
     },
     "onContextFull": {
