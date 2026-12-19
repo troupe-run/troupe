@@ -22,6 +22,7 @@ from troupe.core.runs import flow_asking
 from troupe.core.runs.backends import Backends
 from troupe.core.runs.flow import step_of
 from troupe.core.runs.handling import read_state, resolve_command
+from troupe.core.runs.holding import Reader, reader
 from troupe.core.runs.projections import RunView
 from troupe.core.runs.queries import (
     home_here,
@@ -48,15 +49,21 @@ def _question(request: m.QuestionRequest, session: Session, backends: Backends) 
         raise flow_asking.not_asking_refusal(state).error()
     asking = state.latest
     performed = _performed(store, performance)
+    asked = dict(_cue(asking)["question"])
+    who = reader(store)
+    holding = who.holding(str(asked["to"]))
     return m.QuestionResult(
-        question=dict(_cue(asking)["question"]),
+        question=asked,
         performance=performance,
         run=asking.run_id,
         performed=m.Performed.from_data(performed),
         step=step_of(asking),
         steps=state.steps,
+        holders=holding.holders,
+        yours=holding.yours,
         asked_at=str((asking.pause or {})["pausedAt"]),
         actor=asked_by(asking),
+        you=who.you,
     )
 
 
@@ -82,11 +89,12 @@ def _limit(question: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def open_questions(
-    store: EventStore, runs: dict[str, RunView], theatre: Path, now: datetime
+    store: EventStore, runs: dict[str, RunView], theatre: Path, now: datetime, who: Reader
 ) -> list[m.OpenQuestion]:
     """Every open question that can be answered here, newest first: each open performance whose
-    latest step's run waits on an answer, in its home, with its limit as of ``now`` when it has
-    one (question-timeouts design D9)."""
+    latest step's run waits on an answer, in its home, with its role's holders as ``who`` reads
+    them (status-holders design D3), and its limit as of ``now`` when it has one
+    (question-timeouts design D9)."""
     found: list[m.OpenQuestion] = []
     for performance, view in read_performances(store).items():
         if view.outcome is not None:
@@ -102,6 +110,7 @@ def open_questions(
             continue
         question = cue["question"]
         limit = _limit(question)
+        holding = who.holding(str(question["to"]))
         found.append(
             m.OpenQuestion(
                 performance=performance,
@@ -110,6 +119,8 @@ def open_questions(
                 step=step_of(latest),
                 steps=view.steps,
                 to=question["to"],
+                holders=holding.holders,
+                yours=holding.yours,
                 headline=question["headline"],
                 asked_at=str((latest.pause or {})["pausedAt"]),
                 actor=asked_by(latest),

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/client/status-result.schema.json",
   "title": "status: result",
-  "description": "The runs asked for, newest first, the performances they're steps of, every open cue in the theatre, and any notices from reading the store.",
+  "description": "The runs asked for, newest first, the performances they're steps of, every open question and cue in the theatre with who holds its role, yours first, the person you are, and any notices from reading the store. With mine, only the questions and cues for roles you hold, and no runs or performances.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -27,14 +27,14 @@
       }
     },
     "questions": {
-      "description": "Every open question that can be answered here, whatever the limit on runs, newest first. Empty: nothing is asked.",
+      "description": "Every open question that can be answered here, whatever the limit on runs: the ones for roles you hold first, then the rest, each newest first. Empty: nothing is asked.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/question"
       }
     },
     "cues": {
-      "description": "Every run whose changes wait at its gate for a role's answer, whatever the limit on runs, newest cue first. Empty: nothing is waiting.",
+      "description": "Every run whose changes wait at its gate for a role's answer, whatever the limit on runs: the ones for roles you hold first, then the rest, each newest cue first. Empty: nothing is waiting.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/cue"
@@ -45,9 +45,38 @@
       "items": {
         "$ref": "../notice.schema.json"
       }
+    },
+    "you": {
+      "description": "The handle of the person whoever asked maps to. Absent: they map to no person, no people are configured, or troupe can't tell who they are.",
+      "$ref": "#/$defs/you"
     }
   },
   "$defs": {
+    "handle": {
+      "title": "A person's handle",
+      "description": "A person's handle in config, such as sam.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "holders": {
+      "title": "A role's holders",
+      "description": "The handles of the people whose roles name it, in handle order. Empty: nobody holds it, as when no people are configured.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/handle"
+      }
+    },
+    "yours": {
+      "title": "Whether it's yours",
+      "description": "Whether whoever asked holds its role: their identity maps to one of its holders, or, with no people configured, the role is director. False when troupe can't tell who they are.",
+      "type": "boolean"
+    },
+    "you": {
+      "title": "You",
+      "description": "The handle of the person whoever asked maps to. Absent: they map to no person, no people are configured, or troupe can't tell who they are.",
+      "$ref": "#/$defs/handle"
+    },
     "lastCheck": {
       "title": "Last check",
       "description": "A pull request as a wait-for's source last saw it, and when (wait-for design D10).",
@@ -78,6 +107,8 @@
         "step",
         "steps",
         "to",
+        "holders",
+        "yours",
         "headline",
         "askedAt"
       ],
@@ -103,6 +134,12 @@
         "to": {
           "description": "The role the question is for.",
           "$ref": "../question.schema.json#/$defs/role"
+        },
+        "holders": {
+          "$ref": "#/$defs/holders"
+        },
+        "yours": {
+          "$ref": "#/$defs/yours"
         },
         "headline": {
           "$ref": "../question.schema.json#/$defs/headline"
@@ -151,6 +188,8 @@
         "run",
         "actor",
         "role",
+        "holders",
+        "yours",
         "raisedAt"
       ],
       "properties": {
@@ -162,6 +201,12 @@
         },
         "role": {
           "$ref": "run.schema.json#/$defs/role"
+        },
+        "holders": {
+          "$ref": "#/$defs/holders"
+        },
+        "yours": {
+          "$ref": "#/$defs/yours"
         },
         "raisedAt": {
           "$ref": "run.schema.json#/$defs/timestamp"

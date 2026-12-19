@@ -19,7 +19,7 @@ the order they were recorded (run-notices-in-history design D8).
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 from uuid import UUID
 
 from troupe.core import strict_json
@@ -41,6 +41,9 @@ from troupe.core.runs.aggregate import (
     STARTED,
     WORKTREE_MADE,
 )
+
+if TYPE_CHECKING:
+    from troupe.core.runs.holding import Reader
 
 _OBSERVED = ("source", "subject", "transition", "outcome", "state", "event")
 """What a Run.Observed holds, as the run's summary shows it (wait-for design D10)."""
@@ -540,14 +543,18 @@ class RunView:
             "error": outcome.get("error"),
         }
 
-    def open_cue(self) -> m.OpenCue | None:
-        """The run's open cue, as status lists it; None when nothing waits at its gate."""
+    def open_cue(self, who: Reader) -> m.OpenCue | None:
+        """The run's open cue, as status lists it, with its role's holders as ``who`` reads them
+        (status-holders design D3); None when nothing waits at its gate."""
         if self.cue is None or self.settled is not None or self.started is None or self.ends:
             return None
+        holding = who.holding(str(self.cue["role"]))
         return m.OpenCue(
             run=self.run_id,
             actor=self.started["actor"],
             role=self.cue["role"],
+            holders=holding.holders,
+            yours=holding.yours,
             raised_at=self.cue["raisedAt"],
         )
 

@@ -27,6 +27,8 @@ RESULT: dict[str, Any] = {
     "performed": {"kind": "flow", "name": "review"},
     "step": 1,
     "steps": 2,
+    "holders": [],
+    "yours": True,
     "askedAt": "2026-12-11T09:00:00.000Z",
 }
 
@@ -63,6 +65,8 @@ def test_statuss_open_question_validates_and_round_trips() -> None:
         "step": 1,
         "steps": 2,
         "to": "director",
+        "holders": [],
+        "yours": True,
         "headline": QUESTION["headline"],
         "askedAt": "2026-12-11T09:00:00.000Z",
     }
@@ -78,6 +82,8 @@ LISTED: dict[str, Any] = {
     "step": 1,
     "steps": 2,
     "to": "director",
+    "holders": [],
+    "yours": True,
     "headline": QUESTION["headline"],
     "askedAt": "2026-12-11T09:00:00.000Z",
 }

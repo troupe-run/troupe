@@ -75,7 +75,7 @@ for you, not runs.
 In `troupe status --json`, each open question and each open cue SHALL hold `holders`, the handles of its role's
 holders in handle order (empty when nobody holds it, and with no people configured), and `yours`, whether the reader
 holds its role. The result SHALL hold `you`, the handle of the person the reader's identity maps to, only when it maps
-to one. When troupe can't tell who the reader is, nothing SHALL be theirs, and status SHALL still list everything.
+to one.
 
 #### Scenario: Holders and yours
 - **WHEN** sam lists `sam@example.com` and holds `qa`, a flow asks `qa`, and sam runs `troupe status --json`
@@ -85,9 +85,18 @@ to one. When troupe can't tell who the reader is, nothing SHALL be theirs, and s
 - **WHEN** config declares no people, a flow asks `director`, and a person runs `troupe status --json`
 - **THEN** the question holds `holders: []` and `yours: true`, and the result holds no `you`
 
+### Requirement: Status lists everything when it can't tell who's reading
+When troupe can't tell who the reader is, status SHALL still list every open question and cue. Once people are
+configured, nothing SHALL be theirs; with no people configured, items for `director` SHALL still be theirs, as before.
+
 #### Scenario: Nobody can be identified
 - **WHEN** people are configured, the identity chain resolves nobody, and a person runs `troupe status --json`
 - **THEN** it lists every open question and cue, each with `yours: false`, and no `you`
+
+#### Scenario: Nobody can be identified, with no people configured
+- **WHEN** config declares no people, the identity chain resolves nobody, a flow asks `director`, and a person runs
+  `troupe status`
+- **THEN** its line reads `asks director: ...` as before, and its JSON holds `yours: true`
 
 ### Requirement: Troupe question names the holders of the role it's for
 `troupe question` SHALL follow the role it's for, and where that came from, with its holders as status names them:
@@ -114,8 +123,8 @@ status's does. With no people configured, a stop for `director` SHALL be worded 
 - **THEN** standard output says `step 2/3 ask: waiting for an answer from qa (held by sam)`, and it exits 4
 
 #### Scenario: Stopping at a gate
-- **WHEN** sam holds `qa`, and ada performs an actor whose approvers are `[troupe, qa]` and whose changes troupe
-  can't approve by itself
+- **WHEN** sam holds `qa`, and ada performs a worktree actor whose approvers are `[qa]`, and its run changes a
+  file
 - **THEN** perform says the run's work waits at its gate for `qa (held by sam)`, and it exits 4
 
 #### Scenario: Nobody holds the role

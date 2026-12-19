@@ -16,7 +16,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from client_messages_shared import ENDED_SUMMARY, open_questions
+from client_messages_shared import ENDED_SUMMARY, HOLDERS, open_questions
 from client_schemas import check, is_valid
 from troupe.core.client import messages as m
 from troupe.core.events.lineage import timestamp
@@ -455,14 +455,28 @@ CASES: list[tuple[object, str, st.SearchStrategy[Any]]] = [
     (
         m.PerformResult,
         "perform-result.schema.json",
-        st.fixed_dictionaries({"run": SUMMARIES}, optional={"performance": PERFORMANCE_SUMMARIES}),
+        st.fixed_dictionaries({"run": SUMMARIES}, optional={"performance": PERFORMANCE_SUMMARIES})
+        | st.fixed_dictionaries(
+            {
+                "run": SUMMARIES,
+                "waits": st.fixed_dictionaries(
+                    {
+                        "role": st.sampled_from(["qa", "director"]),
+                        "holders": HOLDERS,
+                        "yours": st.booleans(),
+                    }
+                ),
+            },
+            optional={"you": st.sampled_from(["ada", "sam"])},
+        ),
     ),
     (
         m.StatusRequest,
         "status-request.schema.json",
         st.just({})
         | st.fixed_dictionaries({"limit": st.integers(1, 10000)})
-        | st.fixed_dictionaries({"run": RUN_IDS}),
+        | st.fixed_dictionaries({"run": RUN_IDS})
+        | st.fixed_dictionaries({"mine": st.booleans()}),
     ),
     (
         m.StatusResult,
@@ -477,6 +491,8 @@ CASES: list[tuple[object, str, st.SearchStrategy[Any]]] = [
                             "run": RUN_IDS,
                             "actor": st.just("writer"),
                             "role": st.just("director"),
+                            "holders": HOLDERS,
+                            "yours": st.booleans(),
                             "raisedAt": TIMES,
                         }
                     ),
@@ -484,7 +500,8 @@ CASES: list[tuple[object, str, st.SearchStrategy[Any]]] = [
                 ),
                 "notices": st.lists(NOTICES, max_size=2),
                 "performances": st.lists(PERFORMANCE_SUMMARIES, max_size=2),
-            }
+            },
+            optional={"you": st.sampled_from(["ada", "sam"])},
         ),
     ),
     (

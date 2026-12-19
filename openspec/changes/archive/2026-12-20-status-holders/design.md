@@ -52,7 +52,8 @@ A small module, `troupe.core.runs.holding`, gives `reader(store) -> Reader`: the
 the config stream; when it can't be read, an empty tree, so status still lists everything, and every command that uses
 config reports what's wrong with it), the reader's identity (`store.identify()`; when the chain resolves nobody,
 none), and `you`, the handle `person_for` maps it to. `Reader.holding(role) -> Holding(holders, yours)` calls
-`people.holders` and `people.holds`; with no identity, nothing is yours. Status, question and the perform results each
+`people.holders` and `people.holds`, given an empty value when there's no identity: it maps to no person, so with
+people configured nothing is yours, and with none `director` still is, as before people existed. Status, question and the perform results each
 build one reader, so a query costs one config read and one identity resolution more than today.
 
 Rejected: resolving in the CLI. The CLI is a thin client; the run server and later UIs must get the same answer.
@@ -81,7 +82,9 @@ and returns no runs or performances, so a `--mine --json` reader gets exactly wh
 
 ### D5. Rendering rules live in one CLI helper
 
-`render.holding_said(role, holders, yours, you)`:
+`render.holding_said(role, holders, yours, you)`, which takes its words from `people.holders_said(role, handles,
+you)`, the one helper status and #847's refusals both use (commas, `you` first when you hold it, as in the owner's
+example):
 
 - holders non-empty: `(held by you, sam)` (`you` first when `yours`, then the rest in handle order, without your own
   handle), or `(held by sam)`;

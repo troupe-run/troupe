@@ -38,8 +38,12 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   agent paused its run mid-step with a pausing tool, 130
   cancelled with Ctrl-C, and 1
   otherwise, including a performance that failed though its last run succeeded, which standard output explains.
-- **`troupe status`** lists every open question first, as `01JD6…  review  step 1/2 asks director: "<headline>"`,
-  whether a flow's ask step or an agent mid-step asked it (its JSON names the agent's actor), then the most recent performances, newest first, each line starting with the performance's
+- **`troupe status`** lists every open question first, as `01JD6…  review  step 1/2 asks qa (held by sam): "<headline>"`,
+  whether a flow's ask step or an agent mid-step asked it (its JSON names the agent's actor), and every open cue,
+  each naming who holds its role, or `(nobody holds qa)`. The ones for roles you hold come first, marked `→`
+  ([Configure people and roles](../stagecraft/configure-roles.md#see-whats-yours)); `--mine` lists only those, and no
+  runs. Its JSON gives each question and cue `holders` and `yours`, and `you`, your person's handle. Then come the most
+  recent performances, newest first, each line starting with the performance's
   id and then its run's first 8 characters, with its cost when it has one; a flow's line says where it is
   (`waiting at step 1/2`, or, paused at a tool step, `step 2/3 wait-until: waiting until 2026-12-07 09:00` and then
   `due since 2026-12-07 09:00`, the date left off when it's today, or, its agent paused mid-step,
@@ -82,7 +86,8 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   request's transition, otherwise it's refused, saying what the source saw. A question isn't resumed but answered,
   unless its time limit has passed.
 - **`troupe question`** shows the question a performance waits on, whole: what it's about, what an answer is, the
-  recommendation, the role it's for, who asked (a flow's `ask` step, or an agent mid-step), and how to answer it.
+  recommendation, the role it's for and who holds it (`For: qa (the step's with.to); held by sam`), who asked (a
+  flow's `ask` step, or an agent mid-step), and how to answer it.
 - **`troupe answer`** answers that question, with `--reason`, in the role it's addressed to, and carries the
   performance on as `resume` does: a flow's `ask` step ends and later steps can read the answer, or the agent that
   asked carries on with it. Give the answer as typed (`yes`, `12.5`, `2026-12-12`), as `--choice` labels or
@@ -223,13 +228,14 @@ troupe perform <actor> [--direction <direction>] [--timeout <duration>] [--input
 Show the most recent performances, or one run.
 
 ```text
-troupe status [<run>] [--limit <limit>] [--json]
+troupe status [<run>] [--limit <limit>] [--mine] [--json]
 ```
 
 | Argument | Required | What it is |
 |---|---|---|
 | `<run>` | No | A run's id, or its performance's, or at least the first 8 characters of either |
 | `--limit <limit>` | No | How many performances to list, newest first |
+| `--mine` | No | List only what waits for roles you hold, and no runs |
 | `--json` | No | Print the result as JSON |
 
 ### `troupe logs`

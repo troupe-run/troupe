@@ -22,6 +22,7 @@ from troupe.core.client.messages import (
     Performed,
     RunSummary,
     Tagged,
+    check_holders,
 )
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.messages import Message, fail, json_field
@@ -31,10 +32,14 @@ from troupe_plugin_sdk.messages import Message, fail, json_field
 class StatusRequest(Message):
     run: str | None = json_field("run", default=None, pattern=RUN_REF)
     limit: int | None = json_field("limit", default=None, minimum=1)
+    mine: bool | None = json_field("mine", default=None)
+    """List only the open questions and cues for roles the reader holds, and no runs."""
 
     def _check(self, where: str) -> None:
         if self.run is not None and self.limit is not None:
             raise fail(where, "give a run or a limit, not both: a limit is for a list")
+        if self.mine is not None and (self.run is not None or self.limit is not None):
+            raise fail(where, "mine lists what waits for you, not runs: give it alone")
         if self.limit is not None and self.limit > STATUS_LIMIT_MAX:
             raise fail(f"{where}.limit", f"must be at most {STATUS_LIMIT_MAX}")
 
@@ -46,7 +51,14 @@ class OpenCue(Message):
     run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
     actor: str = json_field("actor", pattern=ACTOR_NAME)
     role: GateRole = json_field("role", pattern=ROLE)
+    holders: list[str] = json_field("holders", unique=True)
+    """The handles of the role's holders, in handle order (status-holders design D3)."""
+    yours: bool = json_field("yours")
+    """Whether whoever asked holds the role."""
     raised_at: str = json_field("raisedAt", pattern=TIME)
+
+    def _check(self, where: str) -> None:
+        check_holders(self.holders, f"{where}.holders")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -59,6 +71,10 @@ class OpenQuestion(Message):
     step: int = json_field("step", minimum=1)
     steps: int = json_field("steps", minimum=1)
     to: str = json_field("to", pattern=ROLE)
+    holders: list[str] = json_field("holders", unique=True)
+    """The handles of the role's holders, in handle order (status-holders design D3)."""
+    yours: bool = json_field("yours")
+    """Whether whoever asked holds the role."""
     headline: str = json_field("headline", min_length=1)
     asked_at: str = json_field("askedAt", pattern=TIME)
     actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
@@ -70,6 +86,7 @@ class OpenQuestion(Message):
     """Whether the deadline had passed when status was asked."""
 
     def _check(self, where: str) -> None:
+        check_holders(self.holders, f"{where}.holders")
         given = [self.until is not None, self.on_timeout is not None, self.overdue is not None]
         if any(given) and not all(given):
             raise fail(where, "a question's until, onTimeout and overdue come together")
@@ -219,3 +236,5 @@ class StatusResult(Message):
     notices: list[NoticeData] = json_field("notices")
     performances: list[PerformanceSummary] = json_field("performances")
     """The performances the runs are steps of, newest first."""
+    you: str | None = json_field("you", default=None, pattern=ACTOR_NAME)
+    """The handle of the person whoever asked maps to; None when they map to none."""

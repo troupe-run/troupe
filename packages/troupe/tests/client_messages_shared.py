@@ -43,6 +43,12 @@ ENDED_SUMMARY: dict[str, Any] = {
 }
 
 
+HOLDERS: st.SearchStrategy[list[str]] = st.lists(
+    st.sampled_from(["ada", "lee", "sam"]), unique=True, max_size=3
+).map(sorted)
+"""A role's holders, by handle in handle order (status-holders design D3)."""
+
+
 def open_questions(
     ids: st.SearchStrategy[str], times: st.SearchStrategy[str]
 ) -> st.SearchStrategy[dict[str, Any]]:
@@ -56,6 +62,8 @@ def open_questions(
             "step": st.integers(1, 3),
             "steps": st.integers(3, 5),
             "to": st.just("director"),
+            "holders": HOLDERS,
+            "yours": st.booleans(),
             "headline": st.sampled_from(["Ship it?", "Keep the v1 flag?"]),
             "askedAt": times,
         }

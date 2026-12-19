@@ -180,7 +180,8 @@ nothing had ended it. Your files hold whatever your merge kept.
 - **`troupe status`** lists a flow as one line, saying where it is (`waiting at step 1/2`, `failed at step 2/3`,
   `completed`, or, paused, `step 2/3 wait: waiting until 14:32` and then `due since 14:32`, with the date when it
   isn't today, or `step 1/2 ask: waiting for an answer from director`), with its runs under it. Every open question
-  is listed first, before anything else. `troupe status <performance>` shows every step.
+  is listed first, before anything else, with who holds its role, and the ones for roles you hold before the rest.
+  `troupe status <performance>` shows every step.
 - **`troupe logs <performance>`** shows every step's log in order, each headed by its step, and a tool's step's
   pause and resume: who resumed it, and why when it was cut short, or the question it asked and the answer, who gave
   it, in which role and why. With `--follow`, it goes on from step to step

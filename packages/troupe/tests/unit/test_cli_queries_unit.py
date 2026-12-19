@@ -568,6 +568,8 @@ def test_status_shows_each_open_cue_before_the_runs(core: StandIn) -> None:
         "run": RUN_ID,
         "actor": "writer",
         "role": "director",
+        "holders": [],
+        "yours": True,
         "raisedAt": "2026-11-26T07:00:00.000Z",
     }
     core.reply("status", _status(_run(), cues=(cue,)))

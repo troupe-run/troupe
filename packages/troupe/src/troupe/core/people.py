@@ -7,8 +7,8 @@ person (#44): ``emails`` lists the ones that are them, compared case-insensitive
 to one person. ``roles`` lists the declared roles they hold (spec: roles). Roles are advisory: they
 say whom to ask, not who may answer.
 
-This module is how the rest of troupe reads the people: ``declared``, ``person_for`` and
-``holders`` take a config tree, as ``troupe.core.config.kinds.problems`` receives it, and never
+This module is how the rest of troupe reads the people: ``declared``, ``person_for``, ``holders``
+and ``holds`` take a config tree, as ``troupe.core.config.kinds.problems`` receives it, and never
 raise on a malformed one. Nothing here depends on the actor being a person: ``person_for`` takes
 the identity's raw value, whatever kind of actor it is.
 """
@@ -17,7 +17,20 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-__all__ = ["EMAILS", "PEOPLE", "ROLES", "Person", "declared", "holders", "is_email", "person_for"]
+from troupe.core.roles import DIRECTOR
+
+__all__ = [
+    "EMAILS",
+    "PEOPLE",
+    "ROLES",
+    "Person",
+    "declared",
+    "holders",
+    "holders_said",
+    "holds",
+    "is_email",
+    "person_for",
+]
 
 PEOPLE = "people"
 """The config kind people are declared in, by its key at the top of config."""
@@ -87,3 +100,28 @@ def person_for(config: Mapping[str, Any], identity: str) -> str | None:
 def holders(config: Mapping[str, Any], role: str) -> tuple[str, ...]:
     """The handles of the people whose roles name ``role``, in handle order."""
     return tuple(person.handle for person in declared(config).values() if role in person.roles)
+
+
+def holds(config: Mapping[str, Any], identity_id: str | None, role: str) -> bool:
+    """Whether the identity whose raw value is ``identity_id`` holds ``role``: it maps to a person
+    whose roles name it. With no people declared, every identity holds ``director`` and nothing
+    else, as before people existed (spec: people, "An identity holds a role when it maps to a
+    person who lists the role"; status-holders design D1), whether or not an identity was
+    resolved; once people are declared, an identity troupe couldn't resolve (None) holds nothing.
+    It looks only at the value, never at the identity's kind."""
+    if not declared(config):
+        return role == DIRECTOR
+    if identity_id is None:
+        return False
+    handle = person_for(config, identity_id)
+    return handle is not None and handle in holders(config, role)
+
+
+def holders_said(role: str, handles: tuple[str, ...] | list[str], *, you: str | None = None) -> str:
+    """Who holds ``role``, as every message says it: ``held by ada, sam``, with ``you`` first in
+    place of ``you``'s handle when it's among them (``held by you, ada``), or ``nobody holds qa``
+    (owner's example on #148, question 9; status-holders design D5)."""
+    if not handles:
+        return f"nobody holds {role}"
+    named = [handle for handle in handles if handle != you]
+    return "held by " + ", ".join(["you", *named] if you in handles else named)

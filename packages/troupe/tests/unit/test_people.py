@@ -9,7 +9,15 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from troupe.core.identity import Identity, Kind
-from troupe.core.people import Person, declared, holders, is_email, person_for
+from troupe.core.people import (
+    Person,
+    declared,
+    holders,
+    holders_said,
+    holds,
+    is_email,
+    person_for,
+)
 
 ADA = {"emails": ["ada@example.com", "ada@personal.dev"], "roles": ["director", "qa"]}
 SAM = {"emails": ["sam@example.com"], "roles": ["qa"]}
@@ -140,3 +148,73 @@ def test_the_lookup_takes_the_identitys_value_so_its_the_same_whatever_kind_of_a
 ) -> None:
     identity = Identity(kind, "ada@example.com", "override")
     assert person_for(CONFIG, identity.id) == "ada"
+
+
+# Whether an identity holds a role (spec: people, "An identity holds a role when its person holds
+# it"; status-holders design D1).
+
+
+def test_a_holders_identity_in_another_case_holds_their_role_and_not_director() -> None:
+    assert holds(CONFIG, "Sam@Example.com", "qa")
+    assert not holds(CONFIG, "Sam@Example.com", "director")
+
+
+def test_an_identity_nobody_lists_holds_no_role_director_included() -> None:
+    assert not holds(CONFIG, "bob@example.com", "director")
+    assert not holds(CONFIG, "bob@example.com", "qa")
+
+
+def test_with_no_people_every_identity_holds_director_and_nothing_else() -> None:
+    config = {"roles": {"qa": {"description": "Checks behaviour"}}}
+    for identity in ["ada@example.com", "ada", "bot"]:
+        assert holds(config, identity, "director")
+        assert not holds(config, identity, "qa")
+
+
+def test_with_no_identity_resolved_director_is_held_only_when_no_people_are_configured() -> None:
+    assert holds({}, None, "director")
+    assert not holds({}, None, "qa")
+    assert not holds(CONFIG, None, "director")
+    assert not holds(CONFIG, None, "qa")
+
+
+def test_a_handle_given_as_the_identity_holds_nothing() -> None:
+    assert not holds(CONFIG, "sam", "qa")
+
+
+@pytest.mark.parametrize("kind", ["human", "agent"])
+def test_holding_looks_only_at_the_identitys_value_never_its_kind(kind: Kind) -> None:
+    identity = Identity(kind, "sam@example.com", "override")
+    assert holds(CONFIG, identity.id, "qa")
+
+
+@given(
+    st.sampled_from(["ada@example.com", "SAM@example.com", "bob@example.com", "lee", "x@y.z"]),
+    st.sampled_from(["director", "qa", "ops", "auditor"]),
+)
+def test_with_people_holding_is_exactly_the_persons_being_among_the_holders(
+    identity: str, role: str
+) -> None:
+    handle = person_for(CONFIG, identity)
+    assert holds(CONFIG, identity, role) == (handle is not None and handle in holders(CONFIG, role))
+
+
+# How every message says who holds a role (owner's example on #148, question 9)
+
+
+@pytest.mark.parametrize(
+    ("handles", "you", "said"),
+    [
+        (("sam",), None, "held by sam"),
+        (("ada", "sam"), None, "held by ada, sam"),
+        (("ada", "lee", "sam"), "lee", "held by you, ada, sam"),
+        (("sam",), "sam", "held by you"),
+        (("ada", "sam"), "bob", "held by ada, sam"),
+        ((), None, "nobody holds qa"),
+        ((), "sam", "nobody holds qa"),
+    ],
+)
+def test_holders_are_said_with_commas_you_first_when_you_hold_it(
+    handles: tuple[str, ...], you: str | None, said: str
+) -> None:
+    assert holders_said("qa", handles, you=you) == said

@@ -14,6 +14,7 @@ from runtesting import PERFORMANCE, STAGE, outcome, performance_store
 from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore
 from troupe.core.runs.aggregate import Run
+from troupe.core.runs.holding import Reader
 from troupe.core.runs.projections import fold_runs
 
 BASE = "c0ffee" + "0" * 34
@@ -262,4 +263,4 @@ def test_a_run_holding_more_than_one_end_reads_forked_even_when_its_ends_agree(
     assert {key: changes[key] for key in CAPTURED} == CAPTURED
     assert not {"settledAt", "files", "worktree", "cue"} & changes.keys()
     m.ChangesData.from_data(changes)  # the shape the protocol takes
-    assert view.open_cue() is None
+    assert view.open_cue(Reader({}, "ada@example.com")) is None

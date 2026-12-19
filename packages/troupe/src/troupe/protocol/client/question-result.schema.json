@@ -12,6 +12,8 @@
     "performed",
     "step",
     "steps",
+    "holders",
+    "yours",
     "askedAt"
   ],
   "properties": {
@@ -47,6 +49,17 @@
     "actor": {
       "description": "The actor whose agent asked it mid-step; run is that agent's run. Absent: a flow's ask step asked it.",
       "$ref": "run.schema.json#/$defs/actorName"
+    },
+    "holders": {
+      "description": "Who holds the role it's for.",
+      "$ref": "status-result.schema.json#/$defs/holders"
+    },
+    "yours": {
+      "$ref": "status-result.schema.json#/$defs/yours"
+    },
+    "you": {
+      "description": "The handle of the person whoever asked maps to. Absent: they map to no person, no people are configured, or troupe can't tell who they are.",
+      "$ref": "status-result.schema.json#/$defs/you"
     }
   }
 }

@@ -1,6 +1,6 @@
 ## ADDED Requirements
 
-### Requirement: An identity holds a role when its person holds it
+### Requirement: An identity holds a role when it maps to a person who lists the role
 An identity SHALL hold a role when it maps to a person whose `roles` name that role. With no people configured,
 every identity SHALL hold `director` and no other role, as before people were declared. Whether an identity holds a
 role SHALL be decided from its raw value alone, never from its kind, and the same rule SHALL serve every command that
