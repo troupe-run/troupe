@@ -1,3 +1,10 @@
+## Purpose
+
+Capability: `cap:identity`, `cap:roles`, `cap:config`
+
+Declares the theatre's people in config, each by a handle, with the emails that are them and the roles they hold, and
+gives the rest of troupe one lookup from an identity to the person it is.
+
 ## ADDED Requirements
 
 ### Requirement: A person is declared in config by a handle
