@@ -18,9 +18,9 @@ from troupe.core.events.decider import Emit
 from troupe.core.runs import forks, handling
 
 THREE_FIRST_WAITS: list[object] = [3, T, F, F, S, "work", F]
-"""writer, a person first, waits at step 1; reviewer and tester after it."""
+"""writer, a role first, waits at step 1; reviewer and tester after it."""
 THREE_FIRST_TWO_WAIT: list[object] = [3, T, T, F, S, "work", F]
-"""The same, with a person first at step 2 too."""
+"""The same, with a role first at step 2 too."""
 REJECT: list[object] = ["reject", "performance"]
 APPROVE: list[object] = ["approve", "performance", F]
 

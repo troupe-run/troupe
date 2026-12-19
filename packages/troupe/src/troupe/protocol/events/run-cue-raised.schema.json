@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/events/run-cue-raised.schema.json",
   "title": "Run.CueRaised",
-  "description": "The payload of a cue at a worktree run's gate (topic troupe.core.runs.aggregate:Run.CueRaised): an open request to a role a person holds, to approve or reject the run's changes, with a brief that makes sense without the run's other events. At most one. The run's changes wait until the role answers.",
+  "description": "The payload of a cue at a worktree run's gate (topic troupe.core.runs.aggregate:Run.CueRaised): an open request to a role other than troupe, such as director, to approve or reject the run's changes, with a brief that makes sense without the run's other events. At most one. The run's changes wait until the role answers.",
   "type": "object",
   "additionalProperties": false,
   "required": [

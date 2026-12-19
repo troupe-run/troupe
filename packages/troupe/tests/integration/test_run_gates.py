@@ -38,12 +38,17 @@ def gated(
     fields: dict[str, Any] = {"effects": EVERYWHERE}
     if approvers is not None:
         fields["approvers"] = approvers
+        if "qa" in approvers:
+            fields["roles"] = QA
     asked = configured(made, INIT, *steps, **fields)
     return made.perform(asked).run
 
 
 def changing(made: Harness, approvers: list[str] | None = None) -> m.RunSummary:
     return gated(made, write("src/a.txt", "two\n"), OK, approvers=approvers)
+
+
+QA = {"qa": {"description": "Checks behaviour before release"}}
 
 
 def history(made: Harness, run_id: str) -> list[tuple[str, dict[str, Any]]]:
@@ -128,7 +133,7 @@ def test_with_the_default_approvers_troupe_keeps_clean_changes_and_raises_no_cue
 
 
 # Requirement: A pass is recorded with its reason
-# Requirement: Reaching director raises a cue
+# Requirement: Reaching a role other than troupe raises a cue
 
 
 def test_a_conflict_passes_to_director_and_raises_a_cue_changing_nothing(repo: Repo) -> None:
@@ -162,7 +167,7 @@ def test_a_conflict_passes_to_director_and_raises_a_cue_changing_nothing(repo: R
     assert [step.TYPE for step in run.gate or []] == ["passed", "cue"]
 
 
-def test_an_actors_person_first_gets_a_cue_recorded_in_one_batch_with_the_runs_end(
+def test_an_actors_role_first_gets_a_cue_recorded_in_one_batch_with_the_runs_end(
     repo: Repo,
 ) -> None:
     # Spec: gates, "A cue first in the list": recorded with the end, so a perform that stops after
@@ -197,6 +202,46 @@ def test_an_actors_person_first_gets_a_cue_recorded_in_one_batch_with_the_runs_e
     assert "after" not in cue["brief"]
     assert run.changes is not None
     assert run.changes.state == "waiting"
+
+
+# Requirement: Reaching a role other than troupe raises a cue (gates-to-roles design D4)
+
+
+def test_a_conflict_passes_to_a_declared_role_and_raises_its_cue(repo: Repo) -> None:
+    made, run = conflicting(repo, approvers=["troupe", "qa"])
+    recorded = history(made, run.run_id)
+    [(_, passed)] = [(t, e) for t, e in recorded if t == "Run.GatePassed"]
+    assert (passed["approver"], passed["to"], passed["files"]) == ("troupe", "qa", ["src/a.txt"])
+    [(_, cue)] = [(t, e) for t, e in recorded if t == "Run.CueRaised"]
+    assert cue["role"] == "qa"
+    assert cue["brief"]["after"]["approver"] == "troupe"
+    assert run.changes is not None
+    assert run.changes.state == "waiting"
+    assert run.changes.cue is not None
+    assert run.changes.cue.role == "qa"
+    [listed] = call(made, status, m.StatusRequest()).cues
+    assert (listed.run, listed.role) == (run.run_id, "qa")
+
+
+def test_a_declared_role_first_gets_its_cue_with_the_runs_end_and_troupe_tries_nothing(
+    repo: Repo,
+) -> None:
+    # Nobody holds qa: roles are advisory, so the cue is raised all the same.
+    made = Harness(repo)
+    run = changing(made, approvers=["qa"])
+    topics = [topic for topic, _ in history(made, run.run_id)]
+    assert topics[-2:] == ["Run.Ended", "Run.CueRaised"]
+    assert "Run.GatePassed" not in topics
+    assert history(made, run.run_id)[-1][1]["role"] == "qa"
+    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "one\n"
+
+
+def test_clean_work_with_a_declared_role_after_troupe_is_kept_by_troupe(repo: Repo) -> None:
+    made = Harness(repo)
+    run = changing(made, approvers=["troupe", "qa"])
+    assert run.changes is not None
+    assert run.changes.state == "accepted"
+    assert "Run.CueRaised" not in [topic for topic, _ in history(made, run.run_id)]
 
 
 def test_a_perform_that_stops_before_troupes_step_leaves_the_run_pending_for_accept(

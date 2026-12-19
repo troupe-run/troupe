@@ -158,8 +158,9 @@ A run is recorded as its own stream of [events](../prompt-book/events.md), all s
   the changes: a reference to the diff, with how many files it adds, modifies and deletes, and any branches, tags,
   config or hooks that changed in git while it ran.
 - **`Run.GatePassed`:** at the run's gate, troupe couldn't keep its changes, because they conflict with your files,
-  so it passed the gate to `director`.
-- **`Run.CueRaised`:** the gate reached `director`, and the run waits for you to approve or reject it.
+  so it passed the gate to the next approver.
+- **`Run.CueRaised`:** the gate reached a role other than `troupe`, such as `director`, and the run waits for you to
+  approve or reject it.
 - **`Run.ChangesAccepted`:** the run's changes were kept, and its diff was applied to your files: by troupe at the
   gate, by your approval, or by your accept.
 - **`Run.ChangesDiscarded`:** you discarded the run's changes, and its worktree was removed.
@@ -411,9 +412,9 @@ When the run ends, troupe captures what it changed as a diff and keeps it. A run
 - **By default, clean work is kept.** troupe applies the diff to your files, unstaged and all or nothing, removes the
   worktree, and records that it approved it. If you've changed the same lines since, it changes nothing and passes
   the gate to you.
-- **When the gate reaches you** (`director`), the run waits, with its worktree in place: `troupe diff <run>` shows
-  the diff, `troupe approve <run>` keeps it as above, and `troupe reject <run>` removes the worktree, leaving your
-  files as they were. An actor whose approvers are `["director"]` always waits for you.
+- **When the gate reaches a role** (`director`, or one your approvers name, such as `qa`), the run waits, with its
+  worktree in place: `troupe diff <run>` shows the diff, `troupe approve <run>` keeps it as above, and
+  `troupe reject <run>` removes the worktree, leaving your files as they were. An actor whose approvers are `["director"]` always waits for you.
 - **A run that didn't succeed** reaches no gate: its changes wait, and `troupe accept <run>` keeps them or
   `troupe discard <run>` removes the worktree.
 

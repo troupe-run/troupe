@@ -34,7 +34,7 @@ its audit found, and what happened at its gate. Add `--follow` to keep watching 
 ## Who let its work through?
 
 `troupe status <run>` shows a worktree run's approvers, with where they came from, and each step at its gate: a pass
-when troupe couldn't keep the changes, the cue that asked you, and the answer, with who gave it, in which role, and
+when troupe couldn't keep the changes, the cue that asked a role, and the answer, with who gave it, in which role, and
 why. troupe's own approval shows as `core@<host>`, troupe acting by itself. In the event files, the event that kept
 the work carries the approval in its lineage's `approvals`.
 
@@ -66,6 +66,6 @@ tools work on it too: `git log .troupe/events/` shows when each part of the hist
 - **Which person, in which role.** Lineage records the raw identity today, such as an email address. Mapping it to
   a person, and recording the role they acted in, waits on roles
   ([#61](https://github.com/troupe-run/troupe/issues/61), [#44](https://github.com/troupe-run/troupe/issues/44)).
-- **Approvals from other roles.** Every approval is in role `troupe` or `director` until a gate can name another
-  declared role ([#148](https://github.com/troupe-run/troupe/issues/148),
-  [#846](https://github.com/troupe-run/troupe/issues/846)).
+- **Whether an approver holds the role.** An approval records the role its cue was for, such as `qa`, and who gave
+  it. Whether they hold that role isn't recorded yet, since config doesn't say who holds one
+  ([#843](https://github.com/troupe-run/troupe/issues/843), [#847](https://github.com/troupe-run/troupe/issues/847)).

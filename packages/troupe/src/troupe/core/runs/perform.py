@@ -964,7 +964,7 @@ async def _run_parts(
 def land_at_end(prepared: _Prepared, performance_id: str) -> None:
     """The flow's last step, a tool's, has ended: land the work approved to be kept at the end,
     as troupe's turn at the landing step's gate, checking again that it applies; a conflict
-    passes to director with a cue on that run (pause-and-resume D13)."""
+    passes to the next approver with a cue on that run (pause-and-resume D13)."""
     store, session = prepared.store, prepared.session
     holder = pending_landing(store, performance_id)
     if holder is None:
@@ -1065,9 +1065,9 @@ async def _troupes_turn(
     built: bool,
 ) -> None:
     """troupe's turn at a run's gate, when its list starts with troupe: keep the changes, or pass
-    and raise a cue (spec: gates; manual-gates design D3). A list that starts with a person had
-    its cue recorded with the end. ``built``: its worktree was built on earlier steps' work, which
-    a flow's first actor step's isn't, even after a tool step (D5)."""
+    and raise a cue (spec: gates; manual-gates design D3). A list that starts with a role other
+    than troupe had its cue recorded with the end. ``built``: its worktree was built on earlier
+    steps' work, which a flow's first actor step's isn't, even after a tool step (D5)."""
     approvers = step.approvers
     if (
         approvers is None
@@ -1075,7 +1075,7 @@ async def _troupes_turn(
         # Before a flow's landing step, the gate was settled with the step's end, or not reached.
         or not step.position.lands
         or not gate.reaches_gate(outcome, changes, built=built)
-        or gate.first_is_a_person(approvers.value)
+        or gate.first_is_cued(approvers.value)
     ):
         return
     work = landing(changes, built=built)

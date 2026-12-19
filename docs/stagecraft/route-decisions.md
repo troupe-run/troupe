@@ -6,8 +6,9 @@ prerelease: true
 ---
 
 This page will show how to make sure each decision reaches the person who owns it. Gates are built, and each sends
-its cue to `director`, which whoever runs troupe holds. A question goes to any role the theatre declares. Saying who
-holds a role, which routes a decision to the person who owns it, isn't built yet. This is what's decided about routing.
+its cue to the role its approvers name: `director` by default, which whoever runs troupe holds, or a role you declare,
+such as `qa`. A question goes to any role the theatre declares. Saying who holds a role, which routes a decision to
+the person who owns it, isn't built yet. This is what's decided about routing.
 
 ## Decisions go to a role
 
@@ -26,11 +27,6 @@ holds a role, which routes a decision to the person who owns it, isn't built yet
   ([#61](https://github.com/troupe-run/troupe/issues/61), [#44](https://github.com/troupe-run/troupe/issues/44)),
   built in [#843](https://github.com/troupe-run/troupe/issues/843). Declaring the roles is built:
   [Configure roles and people](configure-roles.md).
-- **Gates naming any declared role** ([#148](https://github.com/troupe-run/troupe/issues/148)), built in
-  [#846](https://github.com/troupe-run/troupe/issues/846). Today every gate's cue goes to `director`, held by whoever
-  runs troupe. An actor's gate is set by its `approvers`: see
-  [Gates and decisions](../the-company/gates-and-decisions.md). Questions already name any declared role
-  ([Escalation](../the-company/escalation.md)), and whoever runs troupe answers them.
 
 ## Not decided yet
 

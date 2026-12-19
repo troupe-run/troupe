@@ -10,7 +10,7 @@ from pydantic import ConfigDict, Field, RootModel, StringConstraints
 
 from troupe.core.config.base import StrictModel
 from troupe.core.config.generated.actor import ActorRunLimits
-from troupe.core.config.generated.shared import Tool
+from troupe.core.config.generated.shared import Approver, Tool
 
 
 class FlowActorStep(StrictModel):
@@ -33,9 +33,7 @@ class FlowActorStep(StrictModel):
     """
     What this step is asked to do, added after the performance's own direction. Absent: the step is told the performance's direction and the step before's brief only.
     """
-    approvers: Annotated[list[Literal["troupe", "director"]] | None, Field(title="Approvers")] = (
-        None
-    )
+    approvers: Annotated[list[Approver] | None, Field(title="Approvers")] = None
     """
     Who may let this step's work through, by the same rules as an actor's approvers. Absent: the actor's approvers, else troupe, then director.
     """

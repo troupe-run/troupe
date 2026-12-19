@@ -660,8 +660,8 @@ CODES: dict[str, ErrorCode] = {
     ),
     "gate.not-a-holder": ErrorCode(
         ExitCode.FAILURE,
-        "Someone other than a person, such as an agent, tried to answer a cue for a role only a "
-        "person holds.",
+        "Someone other than a person, such as an agent, tried to answer a gate's cue: for now, "
+        "only a person answers one.",
     ),
     # A request that isn't understood is a usage error from any surface (design D15).
     "client.invalid-request": ErrorCode(

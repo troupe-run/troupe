@@ -25,7 +25,7 @@ A run is its own stream, keyed by its run id (a UUID minted by perform). Its eve
 - ``Run.GatePassed``: troupe couldn't keep a worktree run's changes at its gate (they conflict
   with the working tree), so it passed the gate to the next approver. At most one, after the end
   and before any cue (manual-gates design D1, D4).
-- ``Run.CueRaised``: the gate reached a role a person holds, with a brief. At most one.
+- ``Run.CueRaised``: the gate reached a role other than troupe, with a brief. At most one.
 - ``Run.ChangesApproved``: a flow's step before its last was let through its gate, so its work
   goes on to the next step (actor-sequences design D5); or, marked ``atEnd``, the flow's last actor
   step, with tool steps after it, was approved to be kept when the flow ends. That one doesn't

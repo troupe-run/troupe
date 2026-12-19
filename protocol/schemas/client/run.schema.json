@@ -680,7 +680,7 @@
           ],
           "properties": {
             "step": {
-              "description": "A cue was raised for a role a person holds.",
+              "description": "A cue was raised for a role other than troupe.",
               "const": "cue"
             },
             "role": {
