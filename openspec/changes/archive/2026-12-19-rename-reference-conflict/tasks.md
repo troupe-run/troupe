@@ -20,13 +20,13 @@
 - [x] 2.1 `merge._moves` and `merge._invalid` (design D1, D2). Run 1.1's and 1.2's tests, and mutate each guard by
   hand to check a test fails for each. The 41 tests of the two files pass. Each mutant failed at least one: the
   common-history check dropped; `related` inside the problem's own entity kept; the vacancy check or the shown-name
-  check always true, or either never; the presence check dropped; the history order. Dropping "not hidden" fails
-  none (design, Risks). The pull request's mutation report (at 85252b04) left 5 survivors in `_moves`: a move's
-  index (twice), which nothing reads, and a slice of the rename's source, always two long: equivalent; and two
-  `continue`s turned to `break`, which weren't: a rename after a settle in the history, or after another entry in
-  its change, was missed. Two tests now fail for those two on 85252b04's code. Moves became `(event, path)` pairs
-  read straight from `changes`, which removed all five, and each index the new code reads was mutated by hand: a
-  test fails for each.
+  check always true, or either never; the presence check dropped; the history order. Dropping "not hidden" failed none
+  at first; a test added after review reaches it (design, Risks) and fails without it. The pull request's mutation
+  report (at 85252b04) left 5 survivors in `_moves`: a move's index (twice), which nothing reads, and a slice of the
+  rename's source, always two long: equivalent; and two `continue`s turned to `break`, which weren't: a rename after a
+  settle in the history, or after another entry in its change, was missed. Two tests now fail for those two on
+  85252b04's code. Moves became `(event, path)` pairs read straight from `changes`, which removed all five, and each
+  index the new code reads was mutated by hand: a test fails for each.
 
 ## 3. Checks
 

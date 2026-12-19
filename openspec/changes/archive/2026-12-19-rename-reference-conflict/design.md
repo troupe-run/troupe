@@ -60,9 +60,10 @@ order of `changes` (the history's) before the conflict is made.
   The tests pin that a rename with changes elsewhere, a rename that carried a flow before the split's reference, the
   other line breaking the actor alone, a name another entity holds now, and a rename left out by a name conflict all
   merge as they did before.
-- [The "not hidden" part of the shown-name check has no test that reaches it] → a generated-history search found an
-  entity present, hidden and still named what its rename took only part-way through a history; adding the changes on
-  the other line that a rule would need ended the clash that hid it. The check stays, since a hidden entity isn't the
-  one config shows under the name, and its mutant is reported as not reached.
+- [The "not hidden" part of the shown-name check is reached only through a name contest] → two lines renaming
+  `tester` (so it falls back to `tester`) and a third renaming `reviewer` onto `tester` leave reviewer's entity
+  present, hidden and named `tester`. A test pins that a flow named `tester` on a fourth line isn't the rename's
+  conflict; without the check it would be. A generated-history search found the state first, and an earlier hand
+  search had missed it.
 - [Merge oracle] `merge_oracle` (no renames) calls `_invalid` without moves; the parameter defaults to none, so it's
   unchanged.
