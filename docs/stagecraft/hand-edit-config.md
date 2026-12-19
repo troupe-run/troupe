@@ -48,7 +48,7 @@ new name. The built-in `director` role can't be renamed, and no role can be rena
   `troupe config mv`, then edit.
 - **Two moves troupe can't tell apart are refused** (`config.move-ambiguous`), such as two identical actors moved at
   once. Name each one with `troupe config mv`: run on files you've already moved, it records that rename, and writes
-  only what the rename changes (a runtime's actors, or an actor's flows).
+  only what the rename changes (a runtime's actors, an actor's flows, or a role's people).
 - **Move an actor's `.yaml` and `.md` together.** An actor needs its `.yaml`, so a `.md` left behind is refused.
 - **A flow is renamed the same way:** move `flows/review.yaml` to `flows/check.yaml`, or run
   `troupe config mv flows.review flows.check`. A flow can't take an actor's name, nor an actor a flow's.
