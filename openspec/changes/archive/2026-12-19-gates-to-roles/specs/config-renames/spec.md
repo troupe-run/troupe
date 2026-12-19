@@ -19,3 +19,9 @@ list's order and every other name in it SHALL be kept.
 - **WHEN** `writer`'s approvers are `[troupe, director]`, and a person renames `roles.qa`
 - **THEN** the change sets nothing on `writer`
 
+#### Scenario: A flow that asks and approves the same role
+- **WHEN** the flow `release` has an `ask` step with `to: qa` and a step with `approvers: [qa]`, and a person runs
+  `troupe config mv roles.qa roles.quality`
+- **THEN** one change holds the rename and one entry setting `flows.release.steps`, whose `ask` step has
+  `to: quality` and whose other step's approvers are `[quality]`
+

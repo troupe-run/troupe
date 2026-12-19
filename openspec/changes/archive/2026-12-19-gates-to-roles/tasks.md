@@ -55,9 +55,9 @@
 
 ## 6. Finish
 
-- [ ] 6.1 Once #850 has merged: `git rebase --onto origin/main 55fa1232`, lease-push, check the diff holds only this
+- [x] 6.1 Once #850 has merged: `git rebase --onto origin/main 55fa1232`, lease-push, check the diff holds only this
   change's commits; then the full `scripts/check.py` with the orchestrator's slot. Verify: it passes.
-- [ ] 6.2 Draft pull request closing #846; act on the review. Verify: the review of the last push leaves no must-fix
+- [x] 6.2 Draft pull request closing #846; act on the review. Verify: the review of the last push leaves no must-fix
   or decision open.
 
 ## Workflow follow-up
