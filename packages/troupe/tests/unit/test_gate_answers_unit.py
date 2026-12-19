@@ -128,7 +128,7 @@ def test_accepting_a_rejected_run_is_refused_naming_the_rejection(theatre: Theat
     assert theatre.git.calls == []
 
 
-# Requirement: For now, any person can answer for director
+# Requirement: For now, any person can answer for any role
 
 
 def test_another_person_on_the_same_clone_may_approve(theatre: Theatre) -> None:
