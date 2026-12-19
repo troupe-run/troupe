@@ -61,8 +61,3 @@ with the new name in place, each as an ordinary entry, in handle order.
   roles.quality`
 - **THEN** one change holds the rename entry and entries setting `people.ada.roles` to `[director, quality]` and
   `people.sam.roles` to `[quality]`
-
-#### Scenario: A holder added on a branch that didn't rename the role
-- **WHEN** one branch renames `roles.qa` to `roles.quality`, another sets `people.sam.roles` to `[qa]`, and they are
-  merged
-- **THEN** the merged config is a conflict, naming `people.sam.roles`

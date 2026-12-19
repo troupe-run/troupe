@@ -47,6 +47,7 @@ from troupe.core.config.kinds import (
     CONFIG_DIRECTORIES,
     FLOWS,
     OPERATING_SYSTEM_FILES,
+    PEOPLE,
     ROLES,
     RUNTIMES,
     SOURCES,
@@ -57,6 +58,8 @@ from troupe.core.config.kinds import (
     file_kind,
     flow_file,
     flow_schema_url,
+    person_file,
+    person_schema_url,
     role_file,
     role_schema_url,
     runtime_file,
@@ -101,6 +104,9 @@ RUNTIME_FIELD_ORDER = ("$schema", "endpoint", "model", "credential", "engine", "
 added there can't be left out of the file."""
 ROLE_FIELD_ORDER = ("$schema", "description")
 """The role file's keys, in its schema's order (spec: config-files, "Each role in config is
+projected to its own file"). A test checks it against the schema."""
+PERSON_FIELD_ORDER = ("$schema", "emails", "roles")
+"""The person file's keys, in its schema's order (spec: config-files, "Each person in config is
 projected to its own file"). A test checks it against the schema."""
 SOURCE_FIELD_ORDER = ("$schema", "endpoint", "credential")
 """The source file's keys, in its schema's order (spec: config-files, "Each source in config is
@@ -215,6 +221,12 @@ def render_role(role: Mapping[str, Any]) -> bytes:
     return _render_fields(role_schema_url(), ROLE_FIELD_ORDER, role)
 
 
+def render_person(person: Mapping[str, Any]) -> bytes:
+    """A person's file: their emails and roles (spec: config-files, "Each person in config is
+    projected to its own file")."""
+    return _render_fields(person_schema_url(), PERSON_FIELD_ORDER, person)
+
+
 def _render_fields(url: str, order: Sequence[str], group: Mapping[str, Any]) -> bytes:
     """A file of ``group``'s fields that config sets, in ``order``, after its schema's lines."""
     fields: dict[str, Any] = {"$schema": url}
@@ -278,6 +290,10 @@ def render(config: Mapping[str, Any]) -> dict[str, bytes]:
     for name, role in sorted(roles.items() if isinstance(roles, Mapping) else []):
         if isinstance(role, Mapping):
             files[role_file(name)] = render_role(role)
+    people = config.get(PEOPLE, {})  # pragma: no mutate
+    for handle, person in sorted(people.items() if isinstance(people, Mapping) else []):
+        if isinstance(person, Mapping):
+            files[person_file(handle)] = render_person(person)
     actors = config.get(ACTORS, {})
     for name, actor in sorted(actors.items() if isinstance(actors, Mapping) else []):
         if not isinstance(actor, Mapping):
@@ -568,7 +584,7 @@ def refuse(plan_: Plan) -> None:
             fix="Move it out of .troupe/, or delete it. Config files are written by troupe "
             "config set; an actor is actors/<name>.yaml, with actors/<name>.md for its "
             "character, a runtime runtimes/<name>.yaml, a flow flows/<name>.yaml, a source "
-            "sources/<name>.yaml, and a role roles/<name>.yaml.",
+            "sources/<name>.yaml, a role roles/<name>.yaml, and a person people/<handle>.yaml.",
             path=f"{THEATRE_DIR}/{plan_.unknown[0]}",
             details={"paths": [f"{THEATRE_DIR}/{p}" for p in plan_.unknown]},
         )

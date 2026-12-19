@@ -239,7 +239,7 @@ def test_an_agent_answering_is_refused_naming_the_role() -> None:
     refusal = refusal_of(flow.decide(folded, answer("yes", holder=BOT)))
     assert refusal.code == "question.not-a-holder"
     assert refusal.details == {"role": "director", "kind": "agent"}
-    assert "only a person holds director" in refusal.problem
+    assert "for now, only a person can answer for a role" in refusal.problem
 
 
 def test_the_holder_is_checked_before_the_value() -> None:

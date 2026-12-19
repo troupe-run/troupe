@@ -33,7 +33,9 @@ def _refused(config: dict[str, Any]) -> TroupeError:
 def test_a_kind_that_doesnt_exist_is_refused_naming_every_kind() -> None:
     error = _refused({"services": {"openai": {"endpoint": "https://x.example"}}})
     assert error.details["path"] == ["services"]
-    assert "the kinds are: actors, runtimes, flows, sources, roles, theatre" in error.problem
+    assert (
+        "the kinds are: actors, runtimes, flows, sources, roles, people, theatre" in error.problem
+    )
 
 
 # Requirement: The theatre holds theatre-wide settings

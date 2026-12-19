@@ -1,6 +1,6 @@
 """How `troupe config set` types a value at a role's path, from the role schema, and what `troupe
 config mv` says it renames (spec: roles, "A role is declared in config with a description";
-config-renames, "Only a whole actor, runtime, flow or role can be renamed")."""
+config-renames, "Only a whole actor, runtime, flow, role or person can be renamed")."""
 
 import argparse
 
@@ -34,4 +34,4 @@ def test_config_mv_names_every_kind_it_renames() -> None:
     table._configure_mv(parser)
     text = parser.format_help()
     assert "troupe config mv [-h] [--reason REASON] [--rehearse] old new" in text
-    assert "the actor, runtime, flow or role, such as actors.tester" in text
+    assert "the actor, runtime, flow, role or person, such as actors.tester" in text

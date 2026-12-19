@@ -1,14 +1,13 @@
 ---
 title: Configure roles and people
-description: Declaring the roles in your process, each with what it's for.
+description: Declaring the roles in your process, each with what it's for, and the people who hold them.
 status: written
 prerelease: true
 ---
 
 A **role** is a job in your process, such as `qa` or `release-manager`. Questions and approvals are addressed to a
 role, never to "the human" or a particular agent, so the process doesn't change when someone else takes the job on.
-This page shows how to declare your theatre's roles. Saying who holds each one comes next
-([#843](https://github.com/troupe-run/troupe/issues/843)).
+This page shows how to declare your theatre's roles, and how to list the people who hold them.
 
 ## Declare a role
 
@@ -56,14 +55,79 @@ renames the role in one change, and its history follows it, as an actor's does. 
 (`git mv .troupe/roles/qa.yaml .troupe/roles/quality.yaml`) is read as the same rename. `director` is never renamed
 to or from: `roles.director` only holds an override of the built-in description.
 
+## Say who holds each role
+
+Config lists the **people** who work in the theatre: each has a **handle**, the **emails** that are them, and the
+**roles** they hold.
+
+### Every email you list is visible to anyone who can read the repository
+
+People are config, and config is committed: an email in `.troupe/people/` is in your repository's files and history
+for anyone who can read it. For a public repository, list a no-reply address your host gives you, such as GitHub's
+`123+sam@users.noreply.github.com`, and set it as your git `user.email` too
+(`git config user.email 123+sam@users.noreply.github.com`), so it's the identity troupe sees when you act.
+
+### List a person
+
+```console
+$ troupe config set 'people.sam.emails=["sam@example.com"]' 'people.sam.roles=["qa"]'
+set people.sam.emails
+set people.sam.roles
+wrote .troupe/people/sam.yaml (for this change)
+```
+
+Each person has their own file, `.troupe/people/<handle>.yaml`, which you can also write or edit by hand:
+
+```yaml
+# yaml-language-server: $schema=https://troupe.run/protocol/0/config/person.schema.json
+$schema: https://troupe.run/protocol/0/config/person.schema.json
+emails:
+  - ada@example.com
+  - ada@personal.dev
+roles:
+  - director
+  - qa
+```
+
+- **The handle is the person's name in config,** such as `ada`, following the same rule as every name. It's what
+  troupe will show when it says who acted or who holds a role, and troupe never matches who is acting against it.
+- **Only an email identifies a person.** A bare name, such as your login name on a computer (`ada`) or a username on
+  a service, isn't unique, so it's refused in `emails`, naming the value. A service account is listed by the email
+  registered with the service. Emails are compared without regard to case, and each email belongs to one person:
+  listing one that someone else lists is refused, naming both.
+- **A person with no emails is accepted,** and troupe tells you nobody acting can be matched to them until they list
+  one.
+- **`roles` names declared roles:** `director`, or a role config declares. Any other name, `troupe` among them, is
+  refused, naming the roles there are. A role can't be unset while someone holds it; take it out of their `roles`
+  first.
+- **Roles are advisory.** A role says whom to ask, not who may answer. Nothing is refused because a role has no
+  holder, because you remove a role's last holder, or because nobody holds `director`.
+- **Roles are claims, not access control.** Anyone can set their git `user.email` or `TROUPE_ACTOR`, and anyone who
+  can edit the repository can edit `.troupe/people/`. troupe uses people and roles to route work and to record who
+  acted, not to keep anyone out.
+
+### Rename a person
+
+```console
+$ troupe config mv people.ada people.ada-l
+```
+
+renames the person in one change, and their history follows. When someone's email changes, change only their
+`emails`: their handle and history stay. Renaming a role (`troupe config mv roles.qa roles.quality`) changes every
+person's `roles` that names it, in the same change.
+
 ## Not built yet
 
 Until the rest of roles lands in this release:
 
 - Approvers still name only `director` and `troupe`. Naming a declared role there is
   [#846](https://github.com/troupe-run/troupe/issues/846).
-- Who holds a role is [#843](https://github.com/troupe-run/troupe/issues/843): people, each with a handle, the emails
-  that are them and the roles they hold. Until then, whoever runs troupe holds `director`.
+- troupe doesn't yet check who answers for a role: any person can answer a question or a cue for any role, whether
+  or not config lists them as holding it, and an agent can't answer one
+  ([#847](https://github.com/troupe-run/troupe/issues/847)).
+- Lineage doesn't yet record the person an identity maps to
+  ([#844](https://github.com/troupe-run/troupe/issues/844)), and `troupe status` doesn't yet show who holds a role
+  ([#848](https://github.com/troupe-run/troupe/issues/848)).
 
 ## Who you are, today
 
@@ -74,4 +138,6 @@ troupe records the raw identity of whoever acts, from the first of these that an
 3. your login name on the computer.
 
 If none answers, or one is set but can't be used cleanly, the command fails rather than guessing. See
-[Lineage](../the-company/lineage.md#who-the-actor-is).
+[Lineage](../the-company/lineage.md#who-the-actor-is). That identity is a person when it's an email someone in
+`.troupe/people/` lists; a login name never is, so on a computer with no git email, set
+`TROUPE_ACTOR=human:<email>`.

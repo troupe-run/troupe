@@ -34,6 +34,7 @@ RUNTIME_SCHEMA = "https://troupe.run/protocol/config/runtime.schema.json"
 FLOW_SCHEMA = "https://troupe.run/protocol/config/flow.schema.json"
 SOURCE_SCHEMA = "https://troupe.run/protocol/config/source.schema.json"
 ROLE_SCHEMA = "https://troupe.run/protocol/config/role.schema.json"
+PERSON_SCHEMA = "https://troupe.run/protocol/config/person.schema.json"
 THEATRE_SCHEMA = "https://troupe.run/protocol/config/theatre.schema.json"
 RUNNER_OPTIONS = "#runnerOptions"
 
@@ -148,6 +149,7 @@ def kinds_at(path: Sequence[str], runner: str | None) -> set[str]:
         "flows",
         "sources",
         "roles",
+        "people",
         "theatre",
     ):
         return set()
@@ -165,6 +167,8 @@ def kinds_at(path: Sequence[str], runner: str | None) -> set[str]:
         return _kinds_in(SOURCE_SCHEMA, path[2:], None)
     if path[0] == "roles":
         return _kinds_in(ROLE_SCHEMA, path[2:], None)
+    if path[0] == "people":
+        return _kinds_in(PERSON_SCHEMA, path[2:], None)
     field = path[2]
     if field == "character":
         return {"string"} if len(path) == 3 else set()

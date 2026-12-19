@@ -53,6 +53,7 @@ something. Reading never changes your history.
   events/            your theatre's history: commit it
   flows/             each flow's config, written from config: review.yaml
   local/             this clone's own state, never committed
+  people/            each person config lists, written from config: <handle>.yaml
   roles/             each role config declares, written from config: <name>.yaml
   runtimes/          each runtime config defines, written from config: <name>.yaml
   sources/           each source config overrides, written from config: <name>.yaml
@@ -60,9 +61,9 @@ something. Reading never changes your history.
 ```
 
 `actors/` is there once an actor is defined, and `flows/` once a flow is, which `troupe init --audition` does
-both of, `runtimes/` once a runtime is, `roles/` once a role is, `sources/` once config overrides a source, and
-`theatre.yaml` once config sets one of the theatre's settings. The history in `events/` is append-only text, one
-event per line, so two people's history merges in git without conflicts.
+both of, `runtimes/` once a runtime is, `roles/` once a role is, `people/` once a person is, `sources/` once config
+overrides a source, and `theatre.yaml` once config sets one of the theatre's settings. The history in `events/` is
+append-only text, one event per line, so two people's history merges in git without conflicts.
 [Theatres](../the-company/theatres.md) says more about what lives here.
 
 ## Config

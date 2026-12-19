@@ -1,8 +1,8 @@
 """Roles in config end to end, through the client protocol and git: declaring one, its refusals,
 renames, hand edits and merges (spec: roles; config-files, "Role files are a known kind";
-config-renames, "Only a whole actor, runtime, flow or role can be renamed", "The built-in director's
-name is never renamed to or from"; config-hand-edits, "A role's file moved by hand is renamed like
-any entity's"; roles-config design D3, D5, D6, D7)."""
+config-renames, "Only a whole actor, runtime, flow, role or person can be renamed", "The built-in
+director's name is never renamed to or from"; config-hand-edits, "A role's file moved by hand is
+renamed like any entity's"; roles-config design D3, D5, D6, D7)."""
 
 import asyncio
 from pathlib import Path
@@ -163,7 +163,7 @@ def test_a_hand_written_role_file_is_recorded_as_an_unknown_authors_change(repo:
     assert _config(repo)["roles"] == {"ops": {"description": "Runs the deploys"}}
 
 
-# Requirement: Only a whole actor, runtime, flow or role can be renamed
+# Requirement: Only a whole actor, runtime, flow, role or person can be renamed
 
 
 def test_renaming_a_role_moves_its_description_and_file(repo: Repo) -> None:

@@ -94,13 +94,13 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   `performance.settled-whole`, since each step builds on the ones before.
 - **`troupe config set`**, **`config unset`** and **`config get`** change and show config. Each change is recorded
   with who made it and why (`--reason`), and troupe writes the files under `.troupe/` from config.
-- **`troupe config mv`** renames a whole actor, runtime, flow or role, such as `troupe config mv actors.tester
-  actors.qa`, as one change. Its files move as they are, a runtime's actors and an actor's flows are pointed at its new
-  name in the same change, and changes made to the old name on another branch follow it when the branches merge. It's
-  refused for anything but a whole actor, runtime, flow or role, a name config doesn't hold, a new name config already
-  holds, a built-in runtime's name, and the built-in role `director`. If you've already moved the files by hand, it
-  records the rename and writes only what the rename changes: a runtime's actors' `runtime` lines, or an actor's flows'
-  steps.
+- **`troupe config mv`** renames a whole actor, runtime, flow, role or person, such as `troupe config mv
+  actors.tester actors.qa`, as one change. Its files move as they are, a runtime's actors, an actor's flows and a
+  role's holders are pointed at its new name in the same change, and changes made to the old name on another branch
+  follow it when the branches merge. It's refused for anything but a whole actor, runtime, flow, role or person, a
+  name config doesn't hold, a new name config already holds, a built-in runtime's name, and the built-in role
+  `director`. If you've already moved the files by hand, it records the rename and writes only what the rename
+  changes: a runtime's actors' `runtime` lines, an actor's flows' steps, or a role's holders' `roles` lines.
 - **`troupe sync`** records your hand edits to the config files, each as a change by an unknown author, then makes
   every file say what config says. Every command that uses config does it first. `--rehearse` shows what it would
   record and write; `--force` replaces a file troupe can't read as config, keeping a copy.
@@ -392,7 +392,7 @@ troupe config unset <path> [--reason <reason>] [--rehearse]
 
 ### `troupe config mv`
 
-Rename an actor, runtime, flow or role, as one change, keeping its history.
+Rename an actor, runtime, flow, role or person, as one change, keeping its history.
 
 ```text
 troupe config mv <old> <new> [--reason <reason>] [--rehearse]
@@ -400,7 +400,7 @@ troupe config mv <old> <new> [--reason <reason>] [--rehearse]
 
 | Argument | Required | What it is |
 |---|---|---|
-| `<old>` | Yes | The actor, runtime, flow or role, such as actors.tester |
+| `<old>` | Yes | The actor, runtime, flow, role or person, such as actors.tester |
 | `<new>` | Yes | Its new name, such as actors.qa |
 | `--reason <reason>` | No | Why, recorded with the change |
 | `--rehearse` | No | Change nothing: show what would be recorded and written |

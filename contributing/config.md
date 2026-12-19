@@ -18,9 +18,9 @@ are #5 (net change at command boundaries), #6 (layout), #7 (schemas), #135 (valu
   value's canonical JSON, absent when there was none; `after` is the new value, absent when it was removed, and never
   an object, since an object is a group of values (#135). Removing a group is one entry addressed to it.
 - **A rename** is one entry, `{"path": [kind, new], "renamedFrom": [kind, old], "before": <the group's hash>}`, with no
-  `after`: a whole actor, runtime, flow or role moves to the new name (#138). A runtime's rename also sets `runtime` on each
-  actor that names it, and an actor's rename sets the steps of each flow that names it, as ordinary entries in the same
-  change. No other entry in a change touches the names a rename moves
+  `after`: a whole actor, runtime, flow, role or person moves to the new name (#138). A runtime's rename also sets
+  `runtime` on each actor that names it, an actor's rename sets the steps of each flow that names it, and a role's
+  rename sets the `roles` of each person who holds it, as ordinary entries in the same change. No other entry in a change touches the names a rename moves
   between, so `changes.apply` applies it where it stands in the list.
 - **`Config.Settled`** ends a fork in the config stream, recorded with the first change after a merge, in the same
   batch ([`events/config-settled.schema.json`](../protocol/schemas/events/config-settled.schema.json)).
@@ -308,6 +308,29 @@ performance's start, `plan.Asking.roles` keeps the declared roles, and `tools.pa
 them to the agent as `to`'s enum, with each role's description in the tool's (D3); the host re-checks a paused call
 against the roles it offered (`PausingTool.roles()`, D4).
 
+## People
+
+A person is someone who works in the theatre, declared in config as `people.<handle>` with `emails` and `roles`
+(spec: people; people-config design D1 to D6). Their file is `.troupe/people/<handle>.yaml`, with the schema
+`config/person.schema.json`. The handle is their name in config; troupe never matches an identity against it.
+`troupe.core.config.person_checks` refuses a value in `emails` that isn't an email (`is_email`: one `@`, something on
+each side, no white space), naming it, since only an email identifies a person (#44); an email listed twice, in one
+person or across two, compared with `str.casefold`; and a role that isn't declared, checked against
+`troupe.core.roles.names` on the config a change would make, so a role can't be unset while someone holds it. Nothing
+is refused for want of a holder: roles are advisory. A person with no emails gets the `config.person-unmatched`
+notice from the change that touched them. A person is renamed like an actor, and a role's rename carries the people
+who hold it.
+
+`troupe.core.people` is how the rest of troupe reads them, beside `troupe.core.roles`: `declared(config)` gives every
+person in handle order as `Person(handle, emails, roles)`; `person_for(config, identity)` gives the handle whose
+emails hold an identity's raw value (`Identity.id`), compared with `str.casefold`, or `None` for an identity nobody
+lists or that isn't an email (an OS login); and `holders(config, role)` gives the handles holding a role. They take a
+config tree and never raise on a malformed one. `person_for` takes the identity's value, not the `Identity`, so
+nothing in the lookup depends on the actor's kind.
+
+Every email in `.troupe/people/` is visible to anyone who can read the repository; the user docs say so and recommend
+a host's no-reply address ([Configure roles and people](../docs/stagecraft/configure-roles.md)).
+
 ## Notices and errors
 
 | Code | When |
@@ -353,10 +376,11 @@ against the roles it offered (`PausingTool.roles()`, D4).
 | `config.not-resolvable` | `config get --resolved` was given a path that isn't `runtimes` or `runtimes.<name>` |
 | `config.version-unknown` | A command needed config as at a recorded version (a waiting flow's start) the config stream doesn't hold |
 | `config.waiting` | (notice) Another troupe command is writing config files, and this one is waiting |
-| `config.move-not-entity` | `config mv` was given something other than two whole actors, runtimes, flows or roles of one kind: a value path, another kind, or two kinds. `details` hold `path`, `from` and the `rule` |
+| `config.move-not-entity` | `config mv` was given something other than two whole actors, runtimes, flows, roles or people of one kind: a value path, another kind, or two kinds. `details` hold `path`, `from` and the `rule` |
 | `config.move-built-in` | `config mv` names a built-in runtime, or the built-in role `director`, as the source or the target. Names the runtime or the role |
 | `config.move-source-missing` | `config mv`'s source isn't in config (after the sweep) |
 | `config.move-target-exists` | `config mv`'s target is already in config. There's no option to overwrite it |
 | `config.move-ambiguous` | The sweep found files moved by hand whose values match more than one entity on either side. Names every `.yaml` involved, records nothing, and says to name each rename with `config mv` |
 | `config.hand-move-recorded` | (notice) The sweep recorded files a person moved as a rename, by the unknown author. Names the main file, the old and new names and the change id; in a rehearsal, says it would |
 | `config.move-not-detected` | (notice) Files a person moved were read as a removal and an addition, because their values differ or a built-in runtime's, source's or role's name is involved. Names both, and says `config mv` keeps the history |
+| `config.person-unmatched` | (notice) A change left a person with no emails, so nobody acting can be matched to them. Names the person in `details.person` |
