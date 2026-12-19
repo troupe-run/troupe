@@ -7,8 +7,8 @@ prerelease: true
 
 Every event troupe records carries its [lineage](../the-company/lineage.md): who, through what, when, why, and as
 part of what. This page shows how to answer questions about runs from it today, including who let a run's work
-through its [gate](../the-company/gates-and-decisions.md). Saying which person held which role needs
-[roles](../the-company/roles-and-actors.md), which aren't built yet.
+through its [gate](../the-company/gates-and-decisions.md), in which role, and which person they were. Saying whether
+they hold that role needs the rest of [roles](../the-company/roles-and-actors.md), which isn't built yet.
 
 ## Who ran this, and on what?
 
@@ -38,6 +38,20 @@ when troupe couldn't keep the changes, the cue that asked a role, and the answer
 why. troupe's own approval shows as `core@<host>`, troupe acting by itself. In the event files, the event that kept
 the work carries the approval in its lineage's `approvals`.
 
+## Which person was it?
+
+Once your theatre lists [people](configure-roles.md), status and logs follow each person's id with the person it
+matched when it was recorded:
+
+```text
+  started by: ada@personal.dev (person ada) at 2026-12-19T09:14:02.000Z
+  gate: approved by bob@example.com (no person) as director at 2026-12-19T09:20:11.000Z
+```
+
+`(no person)` means people were listed and nobody's emails held that id, such as an OS login name or a colleague not
+yet added. Before any people are listed, status shows the id alone. The person is recorded with the event, so a later
+change to people doesn't change what an earlier event says ([Lineage](../the-company/lineage.md#the-person-is-who-they-were-then)).
+
 ## The whole record
 
 Add `--json` to either command to get its answer in full, in the shape troupe's
@@ -63,9 +77,6 @@ tools work on it too: `git log .troupe/events/` shows when each part of the hist
 
 ## Still to come
 
-- **Which person, in which role.** Lineage records the raw identity today, such as an email address. Mapping it to
-  a person, and recording the role they acted in, waits on roles
-  ([#61](https://github.com/troupe-run/troupe/issues/61), [#44](https://github.com/troupe-run/troupe/issues/44)).
-- **Whether an approver holds the role.** An approval records the role its cue was for, such as `qa`, and who gave
-  it. Whether they hold that role isn't recorded yet, since config doesn't say who holds one
-  ([#843](https://github.com/troupe-run/troupe/issues/843), [#847](https://github.com/troupe-run/troupe/issues/847)).
+- **Whether an approver holds the role.** An approval records the role its cue was for, such as `qa`, who gave it,
+  and the person they matched. Whether they hold that role isn't recorded yet
+  ([#847](https://github.com/troupe-run/troupe/issues/847)).

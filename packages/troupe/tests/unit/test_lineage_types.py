@@ -25,12 +25,14 @@ from troupe.core.events.lineage import (
     lineage_problem,
     timestamp,
 )
-from troupe.core.identity import Identity
+from troupe.core.identity import Identity, PersonMatch
 from troupe.core.ulid import new_ulid
 
 HASH = "sha256:" + "ab" * 32
 ACTORS: list[Actor] = [
     Identity(kind="human", id="ada@example.com", source="vcs"),
+    Identity(kind="human", id="Ada@Example.com", source="vcs", person=PersonMatch("ada")),
+    Identity(kind="human", id="bob@example.com", source="env", person=PersonMatch(None)),
     Identity(kind="agent", id="tester", source="troupe"),
     System(id="core@build-01"),
     Unknown(),
@@ -73,7 +75,9 @@ def build(
     )
 
 
-@pytest.mark.parametrize("actor", ACTORS, ids=["human", "agent", "system", "unknown"])
+@pytest.mark.parametrize(
+    "actor", ACTORS, ids=["human", "human-person", "human-none", "agent", "system", "unknown"]
+)
 @pytest.mark.parametrize("via", VIA)
 @pytest.mark.parametrize("cause_kind", ["command", "event"])
 @pytest.mark.parametrize("source", SOURCES, ids=["no file", "edited", "created", "deleted"])
@@ -111,6 +115,63 @@ INVALID: list[dict[str, Any]] = [
     lineage(actor={"kind": "unknown", "id": "ada"}),
     lineage(actor={"kind": "human", "id": "", "source": "env"}),
     lineage(actor={"kind": "human", "id": "ada"}),
+    # A person, by lineage-person design D1 and D2.
+    lineage(
+        actor={"kind": "agent", "id": "tester", "source": "troupe", "person": {"kind": "none"}}
+    ),
+    lineage(actor={"kind": "system", "id": "core@build-01", "person": {"kind": "none"}}),
+    lineage(actor={"kind": "unknown", "person": {"kind": "none"}}),
+    lineage(actor={"kind": "human", "id": "a@b.c", "source": "vcs", "person": None}),
+    lineage(actor={"kind": "human", "id": "a@b.c", "source": "vcs", "person": "ada"}),
+    lineage(actor={"kind": "human", "id": "a@b.c", "source": "vcs", "person": {}}),
+    lineage(actor={"kind": "human", "id": "a@b.c", "source": "vcs", "person": {"kind": "who"}}),
+    lineage(actor={"kind": "human", "id": "a@b.c", "source": "vcs", "person": {"kind": "person"}}),
+    lineage(
+        actor={
+            "kind": "human",
+            "id": "a@b.c",
+            "source": "vcs",
+            "person": {"kind": "none", "handle": "ada"},
+        }
+    ),
+    lineage(
+        actor={
+            "kind": "human",
+            "id": "a@b.c",
+            "source": "vcs",
+            "person": {"kind": "person", "handle": "Ada_L"},
+        }
+    ),
+    lineage(
+        actor={
+            "kind": "human",
+            "id": "a@b.c",
+            "source": "vcs",
+            "person": {"kind": "person", "handle": "a" * 65},
+        }
+    ),
+    lineage(
+        actor={
+            "kind": "human",
+            "id": "a@b.c",
+            "source": "vcs",
+            "person": {"kind": "person", "handle": "ada", "email": "a@b.c"},
+        }
+    ),
+    lineage(
+        approvals=[
+            {
+                "actor": {
+                    "kind": "agent",
+                    "id": "tester",
+                    "source": "troupe",
+                    "person": {"kind": "person", "handle": "ada"},
+                },
+                "role": "director",
+                "at": "2026-10-12T03:04:05.678Z",
+            }
+        ]
+    ),
     lineage(actor={"kind": "system", "id": "core@build-01", "source": "troupe"}),
     lineage(actor={"kind": "system", "id": "build-01"}),
     lineage(colour="blue"),
@@ -206,6 +267,11 @@ def test_the_hand_written_check_refuses_exactly_what_the_schema_refuses(
         pytest.param(lineage(reason=None), "reason", id="reason"),
         pytest.param(lineage(stage=None), "stage", id="stage"),
         pytest.param(lineage(performance=None), "performance", id="performance"),
+        pytest.param(
+            lineage(actor={"kind": "human", "id": "a@b.c", "source": "vcs", "person": None}),
+            "actor.person",
+            id="person",
+        ),
         pytest.param(lineage(stage={**ENFORCED, "allowedBy": None}), "stage", id="allowedBy"),
         pytest.param(lineage(vcs={"adapter": "git", "branch": None}), "vcs.branch", id="branch"),
         pytest.param(lineage(vcs={"adapter": "git", "head": None}), "vcs.head", id="head"),
@@ -379,3 +445,23 @@ def test_a_lineage_naming_its_performance_writes_it_and_validates() -> None:
 
 def test_the_hand_written_check_names_a_malformed_performance() -> None:
     assert "performance" in (lineage_problem(lineage(performance="not-a-uuid")) or "")
+
+
+def test_a_person_on_an_agent_is_refused_naming_the_actor() -> None:
+    data = lineage(
+        actor={"kind": "agent", "id": "tester", "source": "troupe", "person": {"kind": "none"}}
+    )
+    assert "actor: unexpected person" in (lineage_problem(data) or "")
+
+
+def test_only_a_human_identity_maps_to_a_person() -> None:
+    with pytest.raises(ValueError, match="only a human identity maps to a person"):
+        Identity(kind="agent", id="tester", source="troupe", person=PersonMatch(None))
+
+
+def test_a_handle_with_a_trailing_newline_is_refused() -> None:
+    """Python's ``$`` matches before a final newline, so the jsonschema validator here accepts what
+    the schema's ECMA pattern refuses: the hand-written check holds to the schema's meaning."""
+    person = {"kind": "person", "handle": "ada\n"}
+    data = lineage(actor={"kind": "human", "id": "a@b.c", "source": "vcs", "person": person})
+    assert "actor.person.handle" in (lineage_problem(data) or "")

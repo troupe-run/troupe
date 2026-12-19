@@ -126,9 +126,7 @@ Until the rest of roles lands in this release:
 - troupe doesn't yet check who answers for a role: any person can answer a question or a cue for any role, whether
   or not config lists them as holding it, and an agent can't answer one
   ([#847](https://github.com/troupe-run/troupe/issues/847)).
-- Lineage doesn't yet record the person an identity maps to
-  ([#844](https://github.com/troupe-run/troupe/issues/844)), and `troupe status` doesn't yet show who holds a role
-  ([#848](https://github.com/troupe-run/troupe/issues/848)).
+- `troupe status` doesn't yet show who holds a role ([#848](https://github.com/troupe-run/troupe/issues/848)).
 
 ## Who you are, today
 
@@ -141,4 +139,5 @@ troupe records the raw identity of whoever acts, from the first of these that an
 If none answers, or one is set but can't be used cleanly, the command fails rather than guessing. See
 [Lineage](../the-company/lineage.md#who-the-actor-is). That identity is a person when it's an email someone in
 `.troupe/people/` lists; a login name never is, so on a computer with no git email, set
-`TROUPE_ACTOR=human:<email>`.
+`TROUPE_ACTOR=human:<email>`. Lineage records the person each event's identity matched when it was recorded, or
+`none` ([Lineage](../the-company/lineage.md#what-lineage-says)), and status and logs show it beside the id.
