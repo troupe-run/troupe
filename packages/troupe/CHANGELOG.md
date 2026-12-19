@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.7.0](https://github.com/troupe-run/troupe/compare/troupe-v0.6.0...troupe-v0.7.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* troupe_plugin_sdk.questions has no ROLES, and problems() and call_problems() take a required roles argument. A run start's ask must carry its roles as its to input's enum, or the SDK refuses it, naming Pausing.tools[n].inputs.to.
+
+### Features
+
+* ask any declared role, telling the agent what each is for ([93e1734](https://github.com/troupe-run/troupe/commit/93e17348cd5278adca0ebaa5ee7284f7f7faf1fc)), closes [#845](https://github.com/troupe-run/troupe/issues/845)
+* **config:** declare roles in config, each with a description ([0233d39](https://github.com/troupe-run/troupe/commit/0233d3930bcf33fce0ed1cb46934f33eab3bf133)), closes [#842](https://github.com/troupe-run/troupe/issues/842)
+
+
+### Bug Fixes
+
+* **config:** make a rename and a reference to its old name a conflict ([85735e6](https://github.com/troupe-run/troupe/commit/85735e6af61a197ad434ffb28e5b030aba002c40)), closes [#855](https://github.com/troupe-run/troupe/issues/855)
+
 ## [0.6.0](https://github.com/troupe-run/troupe/compare/troupe-v0.5.0...troupe-v0.6.0) (2026-12-17)
 
 
