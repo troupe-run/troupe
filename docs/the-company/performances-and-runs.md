@@ -158,8 +158,9 @@ A run is recorded as its own stream of [events](../prompt-book/events.md), all s
   the changes: a reference to the diff, with how many files it adds, modifies and deletes, and any branches, tags,
   config or hooks that changed in git while it ran.
 - **`Run.GatePassed`:** at the run's gate, troupe couldn't keep its changes, because they conflict with your files,
-  so it passed the gate to `director`.
-- **`Run.CueRaised`:** the gate reached `director`, and the run waits for you to approve or reject it.
+  so it passed the gate to the next approver.
+- **`Run.CueRaised`:** the gate reached a role other than `troupe`, such as `director`, and the run waits for you to
+  approve or reject it.
 - **`Run.ChangesAccepted`:** the run's changes were kept, and its diff was applied to your files: by troupe at the
   gate, by your approval, or by your accept.
 - **`Run.ChangesDiscarded`:** you discarded the run's changes, and its worktree was removed.
