@@ -187,3 +187,25 @@ def test_a_roles_rename_sets_a_flow_that_asks_and_approves_it_in_one_entry() -> 
             ],
         },
     ]
+
+
+def test_a_roles_rename_carries_its_questions_approvers_and_holders_together() -> None:
+    ask = {"tool": "ask", "with": {"question": "Ship it?", "to": "qa"}}
+    steps = [ask, {"actor": "writer", "approvers": ["troupe", "qa"]}]
+    tree: dict[str, Any] = {
+        "roles": {"qa": QA},
+        "theatre": {"questions": {"to": "qa"}},
+        "actors": {"writer": {**WORKTREE, "approvers": ["troupe", "qa"]}},
+        "flows": {"release": {"steps": steps}},
+        "people": {"ada": {"emails": ["ada@example.com"], "roles": ["director", "qa"]}},
+    }
+    carried = {tuple(entry["path"]): entry.get("after") for entry in _carried(tree)}
+    assert carried == {
+        ("actors", "writer", "approvers"): ["troupe", "quality"],
+        ("flows", "release", "steps"): [
+            {"tool": "ask", "with": {"question": "Ship it?", "to": "quality"}},
+            {"actor": "writer", "approvers": ["troupe", "quality"]},
+        ],
+        ("people", "ada", "roles"): ["director", "quality"],
+        ("theatre", "questions", "to"): "quality",
+    }

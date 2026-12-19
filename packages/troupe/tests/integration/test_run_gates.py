@@ -287,7 +287,7 @@ def test_approving_after_fixing_a_conflict_keeps_the_work_with_the_persons_appro
     assert [step.TYPE for step in after.gate or []] == ["passed", "cue", "approved"]
 
 
-# Requirement: For now, any person can answer for director
+# Requirement: For now, any person can answer for any role
 
 
 def test_a_person_config_doesnt_list_as_holding_director_may_still_approve(repo: Repo) -> None:
