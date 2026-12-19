@@ -97,7 +97,7 @@ people never changes an earlier event or its display.
 
 ### D5. One way to show an actor
 
-`cli/render.py` gets `actor_shown_by(actor)`, used by all five places that show a human actor today: the ID, then
+`cli/render.py` gets `actor_said(actor)`, used by all five places that show a human actor today: the ID, then
 ` (person ada)` or ` (no person)` when lineage recorded one; a system actor's ID; `unknown` for an unknown actor.
 
 ### D6. Older stores need no error
