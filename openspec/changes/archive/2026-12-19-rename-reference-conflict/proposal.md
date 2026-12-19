@@ -32,6 +32,7 @@ None.
 ## Impact
 
 - `packages/troupe/src/troupe/core/config/merge.py` (`merge`, `_invalid`, a new `_moves`).
-- Tests in `packages/troupe/tests/unit/test_config_merge_renames.py`.
+- Tests in a new `packages/troupe/tests/unit/test_config_merge_rename_references.py`, with the history helpers
+  moved from `test_config_merge_renames.py` to a new `packages/troupe/tests/config_merge_histories_shared.py`.
 - No protocol, schema, setting or event change. A history that merged with no conflict and broken config now shows
   the conflict; nothing that merged validly changes.
