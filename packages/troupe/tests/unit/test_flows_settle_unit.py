@@ -27,7 +27,7 @@ from troupe.core.runs.backends import lease_dir, performance_lease_dir
 FAILED_AT_TWO = (3, F, F, F, S, "work", F, F, "failed", "work", F)
 """writer, then breaker, which fails at step 2 holding work; tester never starts."""
 NOOP_LAST_WAITING = (2, F, T, S, "work", F, F, S, "nothing", F)
-"""writer, then a checker that changes nothing, a person first at its gate: waiting there."""
+"""writer, then a checker that changes nothing, a role first at its gate: waiting there."""
 NOOP_LAST_LANDED = (2, F, F, S, "work", F, F, S, "nothing", "keep", F)
 """The same, troupe first: troupe keeps the flow's work at the last step."""
 GONE_ON_THEN_STEP_TWO_INTERRUPTED = (2, F, F, S, "work", F, F, "crash")

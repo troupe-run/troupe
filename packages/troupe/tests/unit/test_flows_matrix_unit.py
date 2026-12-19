@@ -53,7 +53,7 @@ APPROVE_DIES = ("approve", "performance", T)
 """approve naming the performance, perform dying before it carries the flow on."""
 
 FIRST_WAITS = [2, T, F, S, "work", F]
-"""Two steps, a person first at step 1, which works and waits at its gate."""
+"""Two steps, a role first at step 1, which works and waits at its gate."""
 BOTH_WAIT = [2, T, T, S, "work", F]
 THREE_FIRST_TWO_WAIT = [3, T, T, F, S, "work", F]
 FAILS_HOLDING_WORK = [2, F, F, S, "work", F, F, "failed", "work", F]
