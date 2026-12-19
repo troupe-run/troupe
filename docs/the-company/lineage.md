@@ -63,7 +63,8 @@ it still matches.
 ## What comes next
 
 - **Roles.** Work will go to roles, and lineage will record which holder acted and in which role
-  ([#61](https://github.com/troupe-run/troupe/issues/61)). How a raw identity, such as an email address, maps to a
-  person is open in [#44](https://github.com/troupe-run/troupe/issues/44).
+  ([#61](https://github.com/troupe-run/troupe/issues/61)). Config already lists the people and the emails that are
+  them ([Configure roles and people](../stagecraft/configure-roles.md)); lineage will record the person an email
+  maps to when it's recorded ([#844](https://github.com/troupe-run/troupe/issues/844)).
 
 [Read the lineage](../stagecraft/read-the-lineage.md) shows how to answer questions from it.

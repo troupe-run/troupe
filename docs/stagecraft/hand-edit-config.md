@@ -9,9 +9,9 @@ You change config by editing the files under `.troupe/`, or with `troupe config 
 `troupe config mv`.
 Either way, troupe records each change as an event, and the files are written from those events: `actors/tester.yaml`
 for the actor `tester`, with `actors/tester.md` for its character, `flows/<name>.yaml` for a flow,
-`runtimes/<name>.yaml` for a runtime, `roles/<name>.yaml` for a role, `sources/<name>.yaml` for a source's overrides,
-and `theatre.yaml` for the theatre's own settings. troupe reads a hand edit to any of them as below, and actors,
-flows, runtimes and roles can be renamed.
+`runtimes/<name>.yaml` for a runtime, `roles/<name>.yaml` for a role, `people/<handle>.yaml` for a person,
+`sources/<name>.yaml` for a source's overrides, and `theatre.yaml` for the theatre's own settings. troupe reads a hand
+edit to any of them as below, and actors, flows, runtimes, roles and people can be renamed.
 
 ## How troupe reads your edits
 
@@ -34,10 +34,10 @@ troupe sweeps the config files for edits it didn't make, and records each meanin
 
 ## Renaming
 
-To rename an actor, a runtime, a flow or a role, use `troupe config mv actors.tester actors.qa`, or move its files
-yourself ([#138](https://github.com/troupe-run/troupe/issues/138)). Either way it's one change, a rename: the
-history, the runs recorded under the old name, and changes made to it on other branches all follow it to the new
-name. The built-in `director` role can't be renamed, and no role can be renamed to `director`.
+To rename an actor, a runtime, a flow, a role or a person, use `troupe config mv actors.tester actors.qa`, or move
+its files yourself ([#138](https://github.com/troupe-run/troupe/issues/138)). Either way it's one change, a rename:
+the history, the runs recorded under the old name, and changes made to it on other branches all follow it to the
+new name. The built-in `director` role can't be renamed, and no role can be renamed to `director`.
 
 - **A file moved by hand is a rename when its values are the same.** Move `actors/tester.yaml` and
   `actors/tester.md` to `actors/qa.yaml` and `actors/qa.md` (with `git mv` or your editor), and troupe records
@@ -48,7 +48,7 @@ name. The built-in `director` role can't be renamed, and no role can be renamed 
   `troupe config mv`, then edit.
 - **Two moves troupe can't tell apart are refused** (`config.move-ambiguous`), such as two identical actors moved at
   once. Name each one with `troupe config mv`: run on files you've already moved, it records that rename, and writes
-  only what the rename changes (a runtime's actors, or an actor's flows).
+  only what the rename changes (a runtime's actors, an actor's flows, or a role's people).
 - **Move an actor's `.yaml` and `.md` together.** An actor needs its `.yaml`, so a `.md` left behind is refused.
 - **A flow is renamed the same way:** move `flows/review.yaml` to `flows/check.yaml`, or run
   `troupe config mv flows.review flows.check`. A flow can't take an actor's name, nor an actor a flow's.
@@ -56,7 +56,10 @@ name. The built-in `director` role can't be renamed, and no role can be renamed 
 - **Renaming a runtime** points every actor that names it at the new name, in the same change. A runtime with a
   built-in's name, such as `ollama`, holds overrides of troupe's own and is never renamed.
 - **A role is renamed the same way:** move `roles/qa.yaml` to `roles/tester.yaml`, or run
-  `troupe config mv roles.qa roles.tester`. Nothing in config names a role yet, so only its file moves.
+  `troupe config mv roles.qa roles.tester`. Every person whose `roles` names it is changed to the new name, in the
+  same change.
+- **A person is renamed the same way:** move `people/ada.yaml` to `people/ada-l.yaml`, or run
+  `troupe config mv people.ada people.ada-l`. Nothing in config names a person, so only their file moves.
 
 When an edit troupe recorded is then abandoned, because the file went back to what it was, troupe asks whether to
 keep or drop the changes it left behind: see [Undoing an edit](#undoing-an-edit).

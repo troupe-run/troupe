@@ -242,6 +242,33 @@ def test_approving_after_fixing_a_conflict_keeps_the_work_with_the_persons_appro
     assert [step.TYPE for step in after.gate or []] == ["passed", "cue", "approved"]
 
 
+# Requirement: For now, any person can answer for director
+
+
+def test_a_person_config_doesnt_list_as_holding_director_may_still_approve(repo: Repo) -> None:
+    # Spec: gates, "A person config doesn't list as holding director": roles are advisory, and
+    # troupe doesn't yet check who answers, so ada approves though only sam holds director.
+    made = Harness(repo)
+    sam = {"emails": ["sam@example.com"], "roles": ["director"]}
+    asked = configured(
+        made,
+        INIT,
+        write("src/a.txt", "two\n"),
+        OK,
+        effects=EVERYWHERE,
+        approvers=["director"],
+        people={"sam": sam},
+    )
+    assert (repo.path / ".troupe" / "people" / "sam.yaml").is_file()
+    run = made.perform(asked).run
+    approve(made, run.run_id, reason="fine")
+    [*_, (topic, accepted)] = history(made, run.run_id)
+    assert topic == "Run.ChangesAccepted"
+    [approval] = accepted["_lineage"]["approvals"]
+    assert approval["actor"]["id"] == "ada@example.com"
+    assert approval["role"] == "director"
+
+
 # Requirement: Rejecting a cue removes the worktree
 
 

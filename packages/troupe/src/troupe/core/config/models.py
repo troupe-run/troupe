@@ -42,6 +42,7 @@ from troupe.core.config.generated.flow import (
     FlowWaitForStep,
     FlowWithValue,
 )
+from troupe.core.config.generated.person import Person, PersonEmail, PersonHeldRole
 from troupe.core.config.generated.role import Role
 from troupe.core.config.generated.runtime import Credential, Prices, Runtime
 from troupe.core.config.generated.shared import Tool
@@ -78,6 +79,9 @@ __all__ = [
     "FlowWithValue",
     "MoveItem",
     "PathItem",
+    "Person",
+    "PersonEmail",
+    "PersonHeldRole",
     "Prices",
     "Questions",
     "Questions1",

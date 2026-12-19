@@ -26,11 +26,12 @@ def _refused(config: dict[str, Any], path: tuple[str, ...], source: tuple[str, .
 def test_renaming_part_of_a_role_says_what_can_be_renamed_and_how() -> None:
     error = _refused({"roles": {"qa": QA}}, ("roles", "qa", "x"), ("roles", "qa", "description"))
     assert error.problem.endswith(
-        ": only actors.<name>, runtimes.<name>, flows.<name> and roles.<name> can be renamed."
+        ": only actors.<name>, runtimes.<name>, flows.<name>, roles.<name> and people.<handle> can"
+        " be renamed."
     )
     assert error.fix == (
-        "Name the actor, runtime, flow or role itself, such as troupe config mv actors.tester "
-        "actors.qa; to change a value, use troupe config set."
+        "Name the actor, runtime, flow, role or person itself, such as troupe config mv "
+        "actors.tester actors.qa; to change a value, use troupe config set."
     )
 
 

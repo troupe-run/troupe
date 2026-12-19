@@ -25,10 +25,20 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from functools import cache
 from typing import TYPE_CHECKING, Any
 
-from troupe.core.config.kinds import ACTORS, FLOWS, ROLES, RUNTIMES, SOURCES, THEATRE, node_of
+from troupe.core.config.kinds import (
+    ACTORS,
+    FLOWS,
+    PEOPLE,
+    ROLES,
+    RUNTIMES,
+    SOURCES,
+    THEATRE,
+    node_of,
+)
 from troupe.core.config.projection import (
     FIELD_ORDER,
     FLOW_FIELD_ORDER,
+    PERSON_FIELD_ORDER,
     ROLE_FIELD_ORDER,
     RUNTIME_FIELD_ORDER,
     SOURCE_FIELD_ORDER,
@@ -67,6 +77,7 @@ def write_back(path: str, data: bytes, values: Mapping[str, Any]) -> bytes:
         FLOWS: FLOW_FIELD_ORDER,
         SOURCES: SOURCE_FIELD_ORDER,
         ROLES: ROLE_FIELD_ORDER,
+        PEOPLE: PERSON_FIELD_ORDER,
         THEATRE: THEATRE_FIELD_ORDER,
     }[kind]
     crlf = _crlf(text)

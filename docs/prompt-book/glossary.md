@@ -9,6 +9,7 @@ prerelease: false
 |---|---|
 | theatre | A project directory with troupe config |
 | role | A job in your process, such as product owner, engineer or reviewer |
+| person | Someone who works in the theatre, listed in config by a handle, with the emails that are them and the roles they hold. Only an email identifies a person |
 | actor | Whoever holds a role: an agent or a person |
 | character | Who an actor is, in its own words: its standing prompt, kept in its config |
 | direction | What a run of an actor is asked to do: given when it's performed |
@@ -28,7 +29,7 @@ prerelease: false
 | engine | What runs the model itself, such as Claude's API, Ollama or mistral.rs. A runtime says how a runner reaches one |
 | notes | What a run teaches, fed into the next one |
 | gate | A point where work waits for a decision from whoever owns it. Every run that works in its own worktree and succeeds with changes passes one when it ends |
-| approver | A role that may let a run's work through its gate. An actor, or a flow's step, lists its approvers in order: troupe, which keeps clean work (or lets a flow's step go on) by itself, then director, the role whoever runs troupe holds |
+| approver | A role that may let a run's work through its gate. An actor, or a flow's step, lists its approvers in order: troupe, which keeps clean work (or lets a flow's step go on) by itself, then director, which any person who runs troupe can answer for |
 | escalation | An agent asking a question mid-step, to get a decision it can't make itself: an agent whose actor lists the ask tool asks a role, and its run waits for the answer. troupe defines no research steps: an agent's instructions can tell it to research before asking. A flow's ask step asks a question between steps instead |
 | question | A cue addressed to a role, carrying a brief: what it's about, what an answer is, and a recommendation. A flow's ask step asks one, or an agent mid-step with the ask tool; troupe question shows it and troupe answer answers it. [Walk a flow through every cue](../stagecraft/walk-through-every-cue.md) shows one asked and answered |
 | cue | What lets a waiting performance carry on: an open request to a role, with a brief, the time a wait is due, or a pull request transition a wait-for waits on. A gate raises one, a question is one, and a paused tool step, or an agent paused mid-step, waits on one. The name is provisional. [Walk a flow through every cue](../stagecraft/walk-through-every-cue.md) stops at each kind |

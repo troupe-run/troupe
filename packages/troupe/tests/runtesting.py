@@ -162,6 +162,7 @@ class Harness:
         ]
         if "theatreEnv" in request:
             operations.append((["theatre", "env"], request["theatreEnv"]))
+        operations += [(["people", handle], p) for handle, p in request.get("people", {}).items()]
         entries = change(merged.config, [*operations, (["actors", request["actor"]], actor)])
         if entries:
             record_change(store, [*operations, (["actors", request["actor"]], actor)])

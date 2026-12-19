@@ -24,6 +24,7 @@ from troupe.core.config.models import (
     ActorRunLimits,
     ConfigChanged,
     Flow,
+    Person,
     Role,
     Runtime,
     Source,
@@ -580,6 +581,30 @@ def roles(draw: st.DrawFn) -> dict[str, Any]:
 @example({"description": "Checks", "holders": ["sam"]})
 def test_the_role_model_accepts_exactly_what_its_schema_accepts(value: dict[str, Any]) -> None:
     assert _accepts(Role, value) == _bundled("Role").is_valid(value)
+
+
+@st.composite
+def people(draw: st.DrawFn) -> dict[str, Any]:
+    data: dict[str, Any] = {}
+    texts = st.one_of(st.text(max_size=12), st.sampled_from(["", "ada", "ada@example.com"]))
+    for field in ("emails", "roles"):
+        if draw(st.booleans()):
+            data[field] = draw(st.one_of(st.lists(texts, max_size=3), texts))
+    if draw(st.booleans()):
+        data["$schema"] = draw(st.sampled_from(["config/person.schema.json", "person.json"]))
+    return _near_miss(draw, data, list(data))
+
+
+@given(people())
+@example({"emails": ["ada@example.com"], "roles": ["director", "qa"]})
+@example({"emails": []})
+@example({"emails": [""]})
+@example({"roles": ["qa", "qa"]})
+@example({"emails": "ada@example.com"})
+@example({})
+@example({"name": "Ada"})
+def test_the_person_model_accepts_exactly_what_its_schema_accepts(value: dict[str, Any]) -> None:
+    assert _accepts(Person, value) == _bundled("Person").is_valid(value)
 
 
 # A definition one source refers to in another source is the bundle's one copy of it, not a copy

@@ -55,6 +55,7 @@ SOURCES: dict[str, str] = {
     "Flow": "config/flow.schema.json",
     "Source": "config/source.schema.json",
     "Role": "config/role.schema.json",
+    "Person": "config/person.schema.json",
     "Theatre": "config/theatre.schema.json",
     "ConfigChanged": "events/config-changed.schema.json",
 }
