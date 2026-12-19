@@ -157,7 +157,7 @@ def test_a_kept_at_the_end_step_leaves_the_files_unchanged_while_it_waits(repo: 
 # Requirement: A step's gate is part of the step
 
 
-def test_a_person_first_before_a_wait_is_cued_at_writers_end(repo: Repo) -> None:
+def test_a_role_first_before_a_wait_is_cued_at_writers_end(repo: Repo) -> None:
     made = _Clocked(repo)
     _writer_and_reviewer(made)
     flow(

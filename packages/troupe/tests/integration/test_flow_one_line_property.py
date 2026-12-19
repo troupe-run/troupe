@@ -180,7 +180,7 @@ def test_a_step_that_changed_nothing_below_a_reject_is_one_line() -> None:
     # single line rejected later left it open, and split read it as split. Replayed, so it
     # doesn't depend on the search finding it.
     with _theatre() as path:
-        # Two steps, troupe then a person first; step 1 changes nothing and goes on; step 2
+        # Two steps, troupe then a role; step 1 changes nothing and goes on; step 2
         # works and waits at its gate.
         data = _Scripted(2, False, True, "succeeded", "nothing", False, False)
         data.values += ["succeeded", "work", False, "reject", "performance"]
