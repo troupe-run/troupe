@@ -58,7 +58,10 @@ Actor = Identity | System | Unknown
 def actor_data(actor: Actor) -> dict[str, Any]:
     if isinstance(actor, Unknown | System):
         return actor.to_data()
-    return {"kind": actor.kind, "id": actor.id, "source": actor.source}
+    data: dict[str, Any] = {"kind": actor.kind, "id": actor.id, "source": actor.source}
+    if actor.person is not None:
+        data["person"] = actor.person.to_data()
+    return data
 
 
 @dataclass(frozen=True)
@@ -297,12 +300,31 @@ def _actor_problem(name: str, actor: object) -> str | None:
         return _match(f"{name}.id", actor["id"], SYSTEM_ID, "<component>@<host>")
     if kind not in ("human", "agent"):
         return f"{name}.kind must be human, agent, system or unknown"
-    problem = _fields(name, set(actor), {"kind", "id", "source"})
+    # Only a human maps to a person (lineage-person design D2).
+    optional = {"person"} if kind == "human" else set()
+    problem = _fields(name, set(actor), {"kind", "id", "source"}, optional)
     if problem:
         return problem
     if not _nonempty(actor["id"]) or not _nonempty(actor["source"]):
         return f"{name}.id and {name}.source must be non-empty strings"
-    return None
+    return _person_problem(f"{name}.person", actor["person"]) if "person" in actor else None
+
+
+HANDLE = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
+"""A person's handle: the rule for every entity's name (spec: people)."""
+
+
+def _person_problem(name: str, person: object) -> str | None:
+    if not isinstance(person, Mapping):
+        return f"{name} must be an object, or left out when no people are configured"
+    kind = person.get("kind")
+    if kind == "none":
+        return None if set(person) == {"kind"} else f"{name}: none has only a kind"
+    if kind != "person":
+        return f"{name}.kind must be person or none"
+    return _fields(name, set(person), {"kind", "handle"}) or _match(
+        f"{name}.handle", person["handle"], HANDLE, "a person's handle"
+    )
 
 
 def _cause_problem(cause: object) -> str | None:

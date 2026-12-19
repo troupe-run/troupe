@@ -76,13 +76,23 @@
           "additionalProperties": false,
           "required": ["kind", "id", "source"],
           "properties": {
-            "kind": {"enum": ["human", "agent"]},
-            "id": {"type": "string", "minLength": 1},
-            "source": {
-              "description": "The identity source that resolved the actor, such as env, vcs or os-login, or troupe for an agent troupe assigned.",
-              "type": "string",
-              "minLength": 1
+            "kind": {"const": "human"},
+            "id": {"$ref": "#/$defs/identityId"},
+            "source": {"$ref": "#/$defs/identitySource"},
+            "person": {
+              "$ref": "#/$defs/person",
+              "description": "The person the identity mapped to when the event was recorded, by config as it stood then: a later config change doesn't change it. Absent: no people were configured."
             }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id", "source"],
+          "properties": {
+            "kind": {"const": "agent"},
+            "id": {"$ref": "#/$defs/identityId"},
+            "source": {"$ref": "#/$defs/identitySource"}
           }
         },
         {
@@ -103,6 +113,43 @@
           "additionalProperties": false,
           "required": ["kind"],
           "properties": {"kind": {"const": "unknown"}}
+        }
+      ]
+    },
+    "identityId": {
+      "title": "Identity",
+      "description": "The raw identity the source returned, such as ada@example.com from git or ada from the OS login.",
+      "type": "string",
+      "minLength": 1
+    },
+    "identitySource": {
+      "title": "Identity source",
+      "description": "The identity source that resolved the actor, such as env, vcs or os-login, or troupe for an agent troupe assigned.",
+      "type": "string",
+      "minLength": 1
+    },
+    "person": {
+      "title": "Person",
+      "description": "The person a human identity mapped to: the one whose emails hold it, or none when people are configured and nobody's do.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "handle"],
+          "properties": {
+            "kind": {"const": "person"},
+            "handle": {
+              "description": "The person's handle in config, such as ada.",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,63}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {"kind": {"const": "none"}}
         }
       ]
     },

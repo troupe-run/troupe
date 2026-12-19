@@ -11,6 +11,12 @@ import re
 from dataclasses import dataclass
 from typing import Any, ClassVar, Literal
 
+from troupe.core.client.lineage_messages import SETTING as SETTING
+from troupe.core.client.lineage_messages import STAGE_NAME as STAGE_NAME
+from troupe.core.client.lineage_messages import ActorData as ActorData
+from troupe.core.client.lineage_messages import AllowanceData as AllowanceData
+from troupe.core.client.lineage_messages import PersonData as PersonData
+from troupe.core.client.lineage_messages import StageData as StageData
 from troupe.core.client.rehearsal_messages import CODE as CODE
 from troupe.core.client.rehearsal_messages import COMMIT as COMMIT
 from troupe.core.client.rehearsal_messages import NoticeData as NoticeData
@@ -46,8 +52,6 @@ INSTANT: re.Pattern[str] = re.compile(
 TIME: re.Pattern[str] = re.compile(
     r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z\Z"
 )
-SETTING = re.compile(r"\A[a-z][a-z0-9_]*\Z")
-STAGE_NAME = re.compile(r"\A[a-z][a-z0-9-]*\Z")
 STATUS_LIMIT_MAX = 10000
 """The schema's upper bound on status's limit."""
 
@@ -120,44 +124,6 @@ class PerformRequest(Message):
 
 
 # A run as status and logs report it.
-
-
-@dataclass(frozen=True)
-class ActorData(Message):
-    """An actor, as lineage records it (lineage.schema.json#/$defs/actor)."""
-
-    kind: Literal["human", "agent", "system", "unknown"] = json_field("kind")
-    id: str | None = json_field("id", default=None, min_length=1)
-    source: str | None = json_field("source", default=None, min_length=1)
-
-    def _check(self, where: str) -> None:
-        if self.kind == "unknown":
-            if self.id is not None or self.source is not None:
-                raise fail(where, "an unknown actor has only a kind")
-        elif self.kind == "system":
-            if self.id is None or self.source is not None:
-                raise fail(where, "a system actor has an id and no source")
-        elif self.id is None or self.source is None:
-            raise fail(where, "a human or agent actor has an id and a source")
-
-
-@dataclass(frozen=True)
-class AllowanceData(Message):
-    setting: str = json_field("setting", pattern=SETTING)
-    source: str = json_field("source", min_length=1)
-
-
-@dataclass(frozen=True)
-class StageData(Message):
-    """Where a run's actor ran, as lineage records it (lineage.schema.json#/$defs/stage)."""
-
-    name: str = json_field("name", pattern=STAGE_NAME)
-    effects: Literal["enforced", "unenforced"] = json_field("effects")
-    allowed_by: AllowanceData | None = json_field("allowedBy", default=None)
-
-    def _check(self, where: str) -> None:
-        if (self.effects == "unenforced") != (self.allowed_by is not None):
-            raise fail(where, "allowedBy names what allowed it exactly when effects are unenforced")
 
 
 @dataclass(frozen=True)

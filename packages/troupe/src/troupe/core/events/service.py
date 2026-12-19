@@ -10,7 +10,7 @@ A fork is settled by an event that names every head and carries the settled stat
 
 import os
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -28,7 +28,7 @@ from eventsourcing.persistence import (
 )
 from eventsourcing.utils import get_topic
 
-from troupe.core import defaults, strict_json
+from troupe.core import defaults, people, strict_json
 from troupe.core.errors import TroupeError
 from troupe.core.events.lineage import (
     Actor,
@@ -46,7 +46,13 @@ from troupe.core.events.lineage import (
     timestamp,
 )
 from troupe.core.events.port import BatchPlan, EventRecorder, RecordedEvent, load_store
-from troupe.core.identity import IdentityContext, IdentitySource, resolve_identity
+from troupe.core.identity import (
+    Identity,
+    IdentityContext,
+    IdentitySource,
+    PersonMatch,
+    resolve_identity,
+)
 from troupe.core.notices import Notice
 from troupe.core.ulid import new_ulid
 from troupe.core.vcs import Vcs, load_vcs
@@ -125,10 +131,24 @@ class EventStore:
 
     # Commands.
 
-    def identify(self) -> Actor:
-        """Who is acting, through the identity chain; fails when nobody can be identified."""
+    def identify(self) -> Identity:
+        """Who is acting, through the identity chain; fails when nobody can be identified. A human
+        carries the person config maps them to as it stands now, before the command's own changes,
+        so what each event records is the person at the time (spec: lineage, "A human actor names
+        the person it maps to"; lineage-person design D3, D4)."""
         context = IdentityContext(env=self.env, vcs=self.vcs)
-        return resolve_identity(context, chain=self.identity_chain, sources=self.identity_sources)
+        identity = resolve_identity(
+            context, chain=self.identity_chain, sources=self.identity_sources
+        )
+        if identity.kind != "human":
+            return identity
+        # Config reads its stream through this store, so it is imported here, not at the top.
+        from troupe.core.config.stream import read
+
+        config = read(self).config
+        if not people.declared(config):
+            return identity
+        return replace(identity, person=PersonMatch(people.person_for(config, identity.id)))
 
     def command(
         self,

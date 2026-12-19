@@ -25,16 +25,36 @@ Kind = Literal["human", "agent"]
 
 
 @dataclass(frozen=True)
+class PersonMatch:
+    """The person a human identity mapped to when it was resolved (spec: lineage, "A human actor
+    names the person it maps to"; lineage-person design D1): the handle of the person whose emails
+    hold it, or None when people are configured and nobody's do."""
+
+    handle: str | None
+
+    def to_data(self) -> dict[str, str]:
+        if self.handle is None:
+            return {"kind": "none"}
+        return {"kind": "person", "handle": self.handle}
+
+
+@dataclass(frozen=True)
 class Identity:
-    """Who is acting, and which source said so."""
+    """Who is acting, which source said so, and, for a human once the store has looked, the person
+    it mapped to (lineage-person design D3)."""
 
     kind: Kind
     id: str
     source: str
+    person: PersonMatch | None = None
+    """None: no people were configured, or nobody has looked yet; always None for an agent."""
 
     def __post_init__(self) -> None:
         if not self.id or self.id != self.id.strip():
             msg = f"an identity's id must be non-empty with no surrounding space: {self.id!r}"
+            raise ValueError(msg)
+        if self.kind != "human" and self.person is not None:
+            msg = f"only a human identity maps to a person: {self.kind} {self.id!r}"
             raise ValueError(msg)
 
 

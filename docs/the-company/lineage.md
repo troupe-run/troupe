@@ -16,6 +16,10 @@ theatre's history can answer: who did this, through what, when, why, as part of 
   recorded by that source's own `system` actor, such as `github@build-01`, inside the command of the person whose
   `troupe perform` or `troupe resume` made the check. It's never empty. Where nobody can be known, such as a hand edit to a file, it says so explicitly
   (`unknown`) rather than guessing.
+- **`actor.person`:** for a person, once your theatre lists [people](../stagecraft/configure-roles.md), who they
+  were: the handle of the person whose emails hold the actor's id (`ada@personal.dev` from git → person `ada`), or
+  `none` when nobody's do. Someone who matches nobody can still run every command. Before any people are listed,
+  there's no `person` at all. An agent never has one.
 - **`via`:** the surface it came through: the command line (`cli`), a file, a runner, or the run server.
 - **`at`:** when troupe recorded it, in UTC.
 - **`reason`:** why, in the actor's own words, when one was given.
@@ -60,11 +64,16 @@ as secrets an actor's tools read. troupe keeps them out of git, in the theatre's
 each by the SHA-256 hash of its contents. The same contents always get the same reference, and reading one checks
 it still matches.
 
+## The person is who they were then
+
+troupe works out the person when it records the event, from config as it stands then, and never again. If an email
+later moves to someone else, or a person is renamed or removed, events already recorded still name the person they
+named, and `troupe status` and `troupe logs` show that. Changing who's listed changes only what's recorded from then
+on. So a `troupe config set` that adds you to people records no person on that change; your next command names you.
+
 ## What comes next
 
-- **Roles.** Work will go to roles, and lineage will record which holder acted and in which role
-  ([#61](https://github.com/troupe-run/troupe/issues/61)). Config already lists the people and the emails that are
-  them ([Configure roles and people](../stagecraft/configure-roles.md)); lineage will record the person an email
-  maps to when it's recorded ([#844](https://github.com/troupe-run/troupe/issues/844)).
+- **Roles.** Lineage will record whether whoever answers or approves for a role holds it
+  ([#61](https://github.com/troupe-run/troupe/issues/61), [#847](https://github.com/troupe-run/troupe/issues/847)).
 
 [Read the lineage](../stagecraft/read-the-lineage.md) shows how to answer questions from it.

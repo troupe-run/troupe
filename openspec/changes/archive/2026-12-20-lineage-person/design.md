@@ -33,8 +33,8 @@ troupe has people configured.
 **Non-Goals:**
 
 - Whether the actor holds the role it acted in, recording the role and `holder`, and `--override` (#847).
-- Showing a person's name now after `troupe config mv people.ada people.ada-l` (`ada (now ada-l)`, as actors do). See
-  Risks.
+- Showing a person's name now after `troupe config mv people.ada people.ada-l` (`ada (now ada-l)`, as actors do):
+  #862. See Risks.
 - A projection that re-maps history from the raw identity.
 - Verified identity (#12, #838).
 
@@ -111,10 +111,11 @@ footer and the protocol's next release is a minor bump.
 
 - **A config read per resolved identity.** `identify()` now merges the config stream's history. Commands that record
   already read config, and the merge is the same one they run; `identify()` is called once or twice per command.
-  Measured in task 1.3, and if it shows, the store keeps the read for the command.
+  Measured (task 1.3) on a theatre with 40 config changes: 4.7 ms per `identify()`, against 159 ms for one
+  `troupe config set`, so the store doesn't cache it.
 - **A renamed person shows the old handle.** `troupe config mv people.ada people.ada-l` leaves history naming `ada`,
   and status shows `ada`, not `ada (now ada-l)` as it does for actors. Showing the current name means a `now` beside
-  every shown actor in the client protocol. That's a follow-up issue, not this slice.
+  every shown actor in the client protocol. That's #862, not this slice.
 - **An identity resolved before people existed, used after.** A long-running command (a perform that waits) records
   later events with the actor it resolved at the start, so their person is the one config named at the start. That
   is D4's rule, and it keeps one command's events consistent.

@@ -174,14 +174,14 @@ def render_logged_pause(logged: Mapping[str, Any]) -> str:
     elif logged["kind"] == "run-answered":
         from troupe.core.value_text import value_text
 
-        by = logged["by"].get("id", logged["by"]["kind"])
+        by = actor_said(logged["by"])
         recommended = " (the recommendation)" if logged["recommended"] else ""
         said = (
             f"answered {value_text(logged['answer'])}{recommended} by {by}, as {logged['role']}, "
             f"at {logged['at']}: {logged['reason']}"
         )
     else:
-        by = logged["by"].get("id", logged["by"]["kind"])
+        by = actor_said(logged["by"])
         early = ", cut short" if logged["early"] else ""
         reason = f": {logged['reason']}" if "reason" in logged else ""
         said = f"resumed by {by}{early}{reason}"
@@ -255,6 +255,20 @@ def _notices(run: Mapping[str, Any]) -> list[str]:
         for recorded in run["notices"]
     )
     return lines
+
+
+def actor_said(actor: Mapping[str, Any]) -> str:
+    """An actor as status and logs show it: its id, and the person lineage recorded for a human,
+    ``ada@personal.dev (person ada)`` or ``bob@example.com (no person)``; an unknown actor, its
+    kind (spec: status-and-logs, "Status and logs name the person beside a human actor";
+    lineage-person design D5)."""
+    shown = str(actor.get("id", actor["kind"]))
+    person = actor.get("person")
+    if person is None:
+        return shown
+    if person["kind"] == "none":
+        return f"{shown} (no person)"
+    return f"{shown} (person {person['handle']})"
 
 
 def actor_shown(run: Mapping[str, Any]) -> str:
@@ -335,7 +349,7 @@ def _tool_run(run: Mapping[str, Any]) -> list[str]:
         f"run {run['runId']}",
         f"  performance: {run['performanceId']} (step {run['step']})",
         f"  tool: {tool['name']}" + (f" ({given})" if given else ""),
-        f"  started by: {started_by.get('id', started_by['kind'])} at {run['startedAt']}",
+        f"  started by: {actor_said(started_by)} at {run['startedAt']}",
         f"  state: {run['state']}",
         f"  outcome: {run.get('outcome', '-')}",
     ]
@@ -377,7 +391,7 @@ def render_pause(run: Mapping[str, Any]) -> list[str]:
         lines = [f"  paused at {pause['pausedAt']}, until {cue['until']}"]
     resumed = pause.get("resumed")
     if resumed is not None:
-        by = resumed["by"].get("id", resumed["by"]["kind"])
+        by = actor_said(resumed["by"])
         early = ", cut short" if resumed["early"] else ""
         reason = f": {resumed['reason']}" if "reason" in resumed else ""
         lines.append(f"  resumed by {by} at {resumed['at']}{early}{reason}")
@@ -393,7 +407,7 @@ def _question_and_answer(pause: Mapping[str, Any]) -> list[str]:
     lines = [f'  asked {question["to"]}: "{question["headline"]}" at {pause["pausedAt"]}']
     answered = pause.get("answered")
     if answered is not None:
-        by = answered["by"].get("id", answered["by"]["kind"])
+        by = actor_said(answered["by"])
         taken = ", the recommendation" if answered["recommended"] else ""
         lines.append(
             f"  answered {value_text(answered['answer'])} by {by}, as {answered['role']}{taken}, "
@@ -441,7 +455,7 @@ def render_run(run: Mapping[str, Any]) -> list[str]:
         f"run {run['runId']}",
         f"  performance: {run['performanceId']} (step {run['step']})",
         f"  actor: {actor_shown(run)}",
-        f"  started by: {started_by.get('id', started_by['kind'])} at {run['startedAt']}",
+        f"  started by: {actor_said(started_by)} at {run['startedAt']}",
         f"  runner: {run['runner']['requested']}"
         + (f" ({reported['name']} {reported['version']})" if reported else ""),
         f"  stage: {run['stage']['name']}, effects {run['stage']['effects']}",
@@ -513,9 +527,8 @@ def _gate_step(step: Mapping[str, Any]) -> str:
     if step["step"] == "cue":
         return f"cue for {step['role']} at {step['at']}"
     actor = step["actor"]
-    who = actor.get("id", actor["kind"])
     reason = f": {step['reason']}" if "reason" in step else ""
-    return f"{step['step']} by {who} as {step['role']} at {step['at']}{reason}"
+    return f"{step['step']} by {actor_said(actor)} as {step['role']} at {step['at']}{reason}"
 
 
 def render_cue(cue: Mapping[str, Any]) -> str:
