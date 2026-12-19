@@ -399,6 +399,18 @@ def test_the_config_a_roles_rename_makes_is_valid() -> None:
     assert renamed["people"]["ada"]["roles"] == ["director", "quality"]
 
 
+def test_a_roles_rename_carries_both_the_tos_naming_it_and_its_holders() -> None:
+    tree: dict[str, Any] = {
+        "roles": {"qa": QA},
+        "theatre": {"questions": {"to": "qa"}},
+        "people": {"sam": SAM},
+    }
+    renamed = apply(tree, change(tree, [(("roles", "quality"), Rename(("roles", "qa")))]))
+    assert renamed["theatre"]["questions"]["to"] == "quality"
+    assert renamed["people"]["sam"]["roles"] == ["quality"]
+    assert problems(renamed) == []
+
+
 @pytest.mark.parametrize("field", ["emails", "roles"])
 def test_an_empty_text_in_a_list_is_refused_once_by_the_schema(field: str) -> None:
     [problem] = _problems({"sam": {field: [""]}})
