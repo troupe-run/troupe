@@ -28,7 +28,9 @@ then never overlap, so their order can't change the result, and every clone work
 config.
 
 **Conflicts from validation.** When the merged config breaks a rule (``kinds.problems``), the
-changes since the split that touched what broke it are in conflict too.
+changes since the split that touched what broke it are in conflict too. A rename touches its old
+name and its new one for a rule that spans another entity, such as a step naming the actor by the
+name another line renamed it away from (rename-reference-conflict design D1).
 
 **Entities and renames** (config-mv design D2, D3; ``troupe.core.config.entities``). An actor,
 runtime, flow or role can be renamed, so a write names an entity, not just a name. Each write is
@@ -150,7 +152,9 @@ def merge(history: Sequence[RecordedEvent], *, extra: Change | None = None) -> M
     shown_writes = [
         _Write(w.event, w.index, {**w.entry, "path": list(named.path(w.path))}) for w in writes
     ]
-    conflicts += _invalid(config, shown_writes, ancestors, changes, tips, conflicts)
+    present = _present(keyed)
+    moves = _moves(changes, ents.paths, named, present, config)
+    conflicts += _invalid(config, shown_writes, ancestors, changes, tips, conflicts, moves)
     files: dict[str, set[str]] = {}
     for change in changes.values():
         for written in change.files:
@@ -163,7 +167,7 @@ def merge(history: Sequence[RecordedEvent], *, extra: Change | None = None) -> M
         version=max((record.version for record in history), default=0),
         changes=tuple(changes[e] for e in order if e in changes),
         files={path: frozenset(hashes) for path, hashes in files.items()},
-        names=Names(ents, named, frozenset(order), _present(keyed)),
+        names=Names(ents, named, frozenset(order), present),
     )
 
 
@@ -380,6 +384,33 @@ def _grouped(conflicts: Sequence[Conflict]) -> list[Conflict]:
     ]
 
 
+def _moves(
+    changes: dict[str, Change],
+    paths: dict[tuple[str, int], Point],
+    named: Named,
+    present: frozenset[tuple[str, str]],
+    config: Tree,
+) -> list[tuple[str, Point]]:
+    """Each rename's event, with the names it moved its entity between, where merged config still
+    shows the move (rename-reference-conflict design D1): the name it left when no entity holds
+    that name now, and the name it took when its entity is still shown under it. A name another
+    entity holds now, or one the entity passed through or was removed from, is no longer the
+    rename's. ``changes`` are in the history's order."""
+    found: list[tuple[str, Point]] = []
+    for event, made in changes.items():
+        for index, entry in enumerate(made.entries):
+            if RENAMED_FROM in entry:
+                kind, took = entry["path"][0], entry["path"][1]
+                left = entry[RENAMED_FROM][1]
+                if left not in config.get(kind, {}):
+                    found.append((event, (kind, left)))
+                key = (kind, paths[(event, index)][1])
+                shown_there = key in present and key not in named.hidden
+                if shown_there and named.name(key) == took:
+                    found.append((event, (kind, took)))
+    return found
+
+
 def _invalid(
     config: Tree,
     writes: Sequence[_Write],
@@ -387,9 +418,12 @@ def _invalid(
     changes: dict[str, Change],
     heads: Sequence[str],
     structural: Sequence[Conflict],
+    moves: Sequence[tuple[str, Point]] = (),
 ) -> list[Conflict]:
-    """When merged config breaks a rule: the changes since the split that touched what broke it.
-    Not for an actor that already has a conflict: its values change when that's resolved."""
+    """When merged config breaks a rule: the changes since the split that touched what broke it,
+    a rename among them when it moved another entity the rule spans (``moves``): a rename changes
+    none of its own entity's values. Not for an actor that already has a conflict: its values
+    change when that's resolved."""
     if len(heads) < 2:
         return []
     common = frozenset.intersection(*(ancestors[h] | {h} for h in heads))
@@ -401,14 +435,19 @@ def _invalid(
         if where in seen or any(_overlaps(p, where) for c in structural for p in c.paths):
             continue
         spans = (where, *problem.related)
+        others = [at for at in problem.related if not _overlaps(at, where)]  # other entities'
         touched = [
             w.event
             for w in writes
             if w.event not in common
             and w.event in changes
             and any(_overlaps(w.path, at) for at in spans)
+        ] + [
+            event
+            for event, moved in moves
+            if event not in common and any(_overlaps(moved, at) for at in others)
         ]
-        events_in = list(dict.fromkeys(touched))
+        events_in = [event for event in changes if event in touched]  # in the history's order
         if len(events_in) < 2:
             continue  # one line alone broke it: refused when it was recorded, never by a merge
         seen.add(where)
