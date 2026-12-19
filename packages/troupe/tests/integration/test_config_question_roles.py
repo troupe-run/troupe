@@ -295,10 +295,6 @@ def test_a_branch_renaming_a_role_and_one_asking_it_are_each_valid(branches: Rep
     _renamed_against_asking(branches)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#855: a rename on one line and a reference to the old name on another merge cleanly",
-)
 def test_a_branch_renaming_a_role_the_other_asks_conflicts(branches: Repo) -> None:
     _renamed_against_asking(branches)
     assert len(merged_feature(branches).conflicts) == 1

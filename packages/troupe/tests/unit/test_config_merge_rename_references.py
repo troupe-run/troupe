@@ -233,6 +233,20 @@ def test_a_name_a_rename_took_isnt_the_renames_once_its_line_removed_the_entity(
     assert records[1].id not in [c.id for c in conflict.changes]  # the rename
 
 
+def test_a_rename_onto_a_name_its_entity_waits_for_isnt_in_a_conflict_over_that_name() -> None:
+    # Two lines rename tester, so it falls back to tester, and a third renames reviewer onto
+    # tester: config shows the first under the name, and reviewer's waits, hidden. A fourth line's
+    # flow named tester clashes with the actor shown there, which that line already had: the
+    # rename onto tester isn't shown under it, so it isn't in that conflict.
+    records = base_records()
+    step(records, 2, records[0].id, rename("tester", "qa"))
+    step(records, 3, records[0].id, rename("tester", "checker"))
+    step(records, 4, records[0].id, rename("reviewer", "tester"))
+    step(records, 5, records[0].id, [(("flows", "tester"), {"steps": [{"actor": "tester"}]})])
+    merged = in_every_order(records)
+    assert [c.paths for c in merged.conflicts] == [(("actors", "tester"),)]
+
+
 @pytest.mark.parametrize(
     "other",
     [rename("tester", "author"), [(("actors", "tester"), UNSET)]],
