@@ -7,7 +7,7 @@ Moved from troupe.core.runs.perform, which re-exports it, when perform became a 
 import asyncio
 import contextlib
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -114,6 +114,28 @@ def _own(
     ):
         return changes
     return {key: value for key, value in changes.items() if key != "sofar"}
+
+
+def _cue_patch(
+    approvers: Sequence[str] | None,
+    changes: dict[str, Any] | None,
+    outcome: str | None,
+    position: StepPosition,
+    *,
+    built: bool,
+    read: Callable[[str], bytes] | None,
+) -> bytes | None:
+    """The diff a landing step's cue counts, read with ``read``: at the landing step a cue names
+    what keeping the work lands, the performance's diff so far. None unless the gate's first
+    approver is cued (a role other than troupe) and the run reaches the gate there."""
+    cued_first = (
+        approvers is not None
+        and changes is not None
+        and gate.first_is_cued(approvers)
+        and gate.reaches_gate(outcome, changes, last=position.lands, built=built)
+    )
+    work = landing(changes, built=built) if position.lands and changes else None
+    return read(work) if cued_first and work is not None and read else None
 
 
 class _Recorder:
@@ -463,7 +485,7 @@ class _Recorder:
 
     def _end(self, outcome: dict[str, Any], changes: dict[str, Any] | None) -> None:
         """Record the run's end, and what the flow engine decides goes with it in the same batch
-        (``flow_turns.decide_step_end``): troupe letting the work go on, a person's cue, or the
+        (``flow_turns.decide_step_end``): troupe letting the work go on, a role's cue, or the
         performance's end."""
         if self.stale:
             loaded = load_run(self.store, self.run_id)
@@ -477,16 +499,14 @@ class _Recorder:
         approvers = self.step.approvers
         # Built on earlier work: a flow's first actor step isn't, even after a tool step (D5).
         built = bool(self.workspace.get("builtOn"))
-        person_first = (
-            approvers is not None
-            and changes is not None
-            and gate.first_is_a_person(approvers.value)
-            and gate.reaches_gate(outcome.get("outcome"), changes, last=position.lands, built=built)
+        patch = _cue_patch(
+            approvers.value if approvers is not None else None,
+            changes,
+            outcome.get("outcome"),
+            position,
+            built=built,
+            read=self.read,
         )
-        # At the landing step a person's cue names what keeping the work lands: the
-        # performance's diff so far, read here for its counts.
-        work = landing(changes, built=built) if position.lands and changes else None
-        patch = self.read(work) if person_first and work is not None and self.read else None
         decided = flow_turns.decide_step_end(
             flow_turns.StepEnded(
                 performance=self.performance_id,

@@ -26,11 +26,6 @@ built yet. This is what's decided about routing.
 - **Answering for a role you hold:** troupe checks who answers, and someone who doesn't hold the role answers only by
   saying so, which is recorded ([#847](https://github.com/troupe-run/troupe/issues/847)). Declaring the roles and
   saying who holds each is built: [Configure roles and people](configure-roles.md).
-- **Gates naming any declared role** ([#148](https://github.com/troupe-run/troupe/issues/148)), built in
-  [#846](https://github.com/troupe-run/troupe/issues/846). Today every gate's cue goes to `director`, and any person
-  who runs troupe can answer it. An actor's gate is set by its `approvers`: see
-  [Gates and decisions](../the-company/gates-and-decisions.md). Questions already name any declared role
-  ([Escalation](../the-company/escalation.md)), and any person who runs troupe can answer them.
 
 ## Not decided yet
 

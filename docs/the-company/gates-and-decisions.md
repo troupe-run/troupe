@@ -7,8 +7,8 @@ prerelease: true
 
 A **gate** is a point where work waits for a decision from whoever owns it. Every run that works in its own
 worktree and succeeds with changes passes one when it ends: its actor's **approvers** say who may let its work
-through. A [flow](flows.md) has one after each step ([Between a flow's steps](#between-a-flows-steps)). Gates
-addressed to roles you define come later ([#148](https://github.com/troupe-run/troupe/issues/148)).
+through. A [flow](flows.md) has one after each step ([Between a flow's steps](#between-a-flows-steps)). A gate can
+go to any role the theatre [declares](../stagecraft/configure-roles.md).
 
 ## Who approves
 
@@ -21,25 +21,34 @@ approvers: [troupe, director]
 - **`troupe`** is troupe itself. It approves a run whose changes apply cleanly to your files, and keeps them: so by
   default, work lands without anyone having to accept it. When the changes conflict with what you've changed since,
   it can't act, and passes the gate to the next approver.
-- **`director`** can be answered by any person who runs troupe in the theatre, whether or not config lists them as
-  holding it. When the gate reaches it, the run waits for you.
+- **Any other role** is one the theatre declares: the built-in `director`, or one of your own, such as `qa`.
+  Any person who runs troupe in the theatre can answer for it, whether or not config lists them as holding it.
+  When the gate reaches it, the run waits for that role's answer. A role nobody holds can be named too: roles say
+  whom to ask.
 
 An actor that sets no approvers gets `troupe`, then `director`. `approvers: [director]` makes every run wait for you,
-as the [first run](../opening-night/first-performance.md)'s example actors do. A list must end with `director`,
-so work never waits with nobody asked, and `troupe` can come only first. An actor that works in the theatre
-(`workspace: theatre`) has no gate: its work lands as it's made.
+as the [first run](../opening-night/first-performance.md)'s example actors do, and `approvers: [troupe, qa]` keeps
+clean work by itself and sends a conflict to `qa`. A list must end with a role other than `troupe`, so work troupe
+can't keep is always cued to a role, `troupe` can come only first, and each role is named once. An actor that works
+in the theatre (`workspace: theatre`) has no gate: its work lands as it's made.
+
+For now a list names only one role other than `troupe`: `[troupe, qa, director]` is refused, since a role that's been
+cued can't pass the gate on yet. That waits for approvals that can time out
+([#839](https://github.com/troupe-run/troupe/issues/839)). A role that isn't declared is refused, naming the roles
+there are, and so is removing a role an approvers list names. Renaming a role
+(`troupe config mv roles.qa roles.quality`) renames it in every approvers list too.
 
 Only a run that succeeded with changes reaches its gate. A run that failed or was cancelled leaves its changes for
 you to `troupe accept` or `troupe discard`, as before.
 
 ## When a run waits for you
 
-A gate that reaches `director` raises a **cue**: an open request to a role, with a brief. It says whose run it was,
-how it ended, what it changed, and why it came to you, such as the files that conflict. ("Cue" is a provisional
-name.)
+A gate that reaches a role other than `troupe` raises a **cue**: an open request to that role, with a brief. It says
+whose run it was, how it ended, what it changed, and why it came to the role, such as the files that conflict.
+("Cue" is a provisional name.)
 
 - `troupe perform` says the run succeeded and its work waits, and exits 4: waiting, not failure.
-- `troupe status` lists every open cue above the runs.
+- `troupe status` lists every open cue above the runs, with the role each is for.
 - `troupe diff <run>` shows the changes. `troupe approve <run>` keeps them, and `troupe reject <run>` throws them
   away. Both take `--reason` and `--rehearse`. While a cue is open, `troupe accept` and `troupe discard` are refused,
   so nothing gets round the gate.
@@ -50,9 +59,9 @@ A flow's step can set its own approvers, written as an actor's are. Without them
 troupe's default, and `troupe status <run>` says which (`step`, `actor` or `default`).
 
 - **Before the last step,** approving means the work goes on to the next step, not to your files: troupe approves
-  at once, so a flow runs unattended, unless the step's approvers put `director` first. Then the flow waits, and
-  `troupe approve <performance>` lets the work go on and runs the rest of the flow in your terminal, with config as
-  it was when the flow started. `troupe reject <performance>` ends the flow and removes its worktree.
+  at once, so a flow runs unattended, unless the step's approvers put another role first, such as `director`. Then
+  the flow waits, and `troupe approve <performance>` lets the work go on and runs the rest of the flow in your
+  terminal, with config as it was when the flow started. `troupe reject <performance>` ends the flow and removes its worktree.
 - **A step that changes nothing** reaches no gate, and the next step starts.
 - **The last step's gate** keeps the whole flow's work at once, as a single run's gate keeps its own. It's reached
   whenever the flow has changes, even if the last step made none itself.
@@ -62,18 +71,18 @@ Each approval between steps is recorded as `Run.ChangesApproved`, with the appro
 ## The answer is recorded
 
 Every answer is recorded with its [lineage](lineage.md): who answered, in which role, why, and when. The event that
-keeps a run's work carries the approval in its `approvals`: troupe's own, in role `troupe`, or a person's, in role
-`director`. `troupe status <run>` shows a run's approvers and each step at its gate.
+keeps a run's work carries the approval in its `approvals`: troupe's own, in role `troupe`, or a person's, in the role
+the cue was for, such as `director` or `qa`. `troupe status <run>` shows a run's approvers and each step at its
+gate.
 
 ## Decisions go to roles
 
 - **A gate is addressed to a role,** never to "the human" or to a particular person. Whoever holds the role, a
   person or an agent, picks it up. So when someone else takes the role over, decisions follow them without your
   process changing. See [Roles and actors](roles-and-actors.md).
-- **Until approvers can name a declared role, `director` is the only role a person answers in,** and any person who
-  runs troupe in the theatre can answer for it, whether or not config lists them as holding it. An agent can't answer
-  a cue yet. A theatre can already [declare roles of its own and say who holds each](../stagecraft/configure-roles.md),
-  and gates will name them ([#846](https://github.com/troupe-run/troupe/issues/846)).
+- **For now any person who runs troupe in the theatre can answer a cue for any role,** whether or not config lists
+  them as holding it, and the answer is recorded in the role the cue was for. troupe doesn't yet check who answers
+  for a role ([#847](https://github.com/troupe-run/troupe/issues/847)). An agent can't answer a cue yet.
 - **A [question](escalation.md) is a cue too,** addressed to a role in the same way: a flow's `ask` step asks one,
   and so does an agent mid-step, when it reaches a decision that isn't its own. `troupe status` lists it above the
   runs, and `troupe answer` answers it.

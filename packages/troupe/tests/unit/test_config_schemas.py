@@ -184,7 +184,10 @@ def test_the_flow_schema_accepts(value: dict[str, Any]) -> None:
         pytest.param({"steps": [{}]}, id="a step with no actor"),
         pytest.param({"steps": [{"actor": "Writer"}]}, id="an actor name that doesn't fit"),
         pytest.param({"steps": [{"actor": "writer", "direction": ""}]}, id="an empty direction"),
-        pytest.param({"steps": [{"actor": "writer", "approvers": ["ada"]}]}, id="an unknown role"),
+        pytest.param(
+            {"steps": [{"actor": "writer", "approvers": ["Q A"]}]},
+            id="a role name that doesn't fit",
+        ),
         pytest.param(
             {"steps": [{"actor": "writer", "approvers": "director"}]}, id="approvers not a list"
         ),

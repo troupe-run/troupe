@@ -1,8 +1,9 @@
 """The roles config kind: what a role must hold, its file, and what a rename of one may do (spec:
 roles; config, "Config's kinds are actors and runtimes"; config-files, "Each role in config is
 projected to its own file", "Role files are a known kind"; config-renames, "The built-in director's
-name is never renamed to or from"; config-hand-edits, "A role's file moved by hand is renamed like
-any entity's"; roles-config design D2, D3, D5, D6)."""
+name is never renamed to or from", "A role's rename carries the approvers that name it";
+config-hand-edits, "A role's file moved by hand is renamed like any entity's"; roles-config design
+D2, D3, D5, D6; gates-to-roles design D6)."""
 
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,7 @@ from ruamel.yaml import YAML
 from config_files_shared import CONFIG, _theatre
 from protocol_schemas import PROTOCOL_BASE, SCHEMAS, load, validator_for
 from troupe.core import schemas
+from troupe.core.config.changes import Rename, apply, change, value_hash
 from troupe.core.config.kinds import Problem, file_kind, problems
 from troupe.core.config.moves import files_of, pair_moves, refuse_move
 from troupe.core.config.projection import ROLE_FIELD_ORDER, file_hash, flush, render
@@ -336,3 +338,67 @@ def test_a_rename_across_kinds_names_both_kinds(
     config: dict[str, Any], path: tuple[str, ...], source: tuple[str, ...], words: str
 ) -> None:
     assert words in _refused(config, path, source).problem
+
+
+# spec: config-renames. Requirement: A role's rename carries the approvers that name it
+# (gates-to-roles design D6)
+
+SCRIPTED: dict[str, Any] = {
+    "runner": "scripted",
+    "options": {"script": {"steps": [{"exit": 0}]}},
+    "expect": [],
+}
+QUALITY = (("roles", "quality"), Rename(("roles", "qa")))
+
+
+def _carried(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The entries a rename carries, without the rename's own."""
+    return [entry for entry in entries if "renamedFrom" not in entry]
+
+
+def _with_approvers(**actors: list[str]) -> dict[str, Any]:
+    return {
+        "roles": {"qa": QA},
+        "actors": {name: {**SCRIPTED, "approvers": list(a)} for name, a in actors.items()},
+    }
+
+
+def test_a_roles_rename_sets_each_actors_approvers_that_name_it_in_place() -> None:
+    whole = _with_approvers(tester=["troupe", "qa"], writer=["troupe", "director"])
+    entries = change(whole, [QUALITY])
+    assert _carried(entries) == [
+        {
+            "path": ["actors", "tester", "approvers"],
+            "before": value_hash(["troupe", "qa"]),
+            "after": ["troupe", "quality"],
+        }
+    ]
+    after = apply(whole, entries)
+    assert after["actors"]["tester"]["approvers"] == ["troupe", "quality"]
+    assert after["actors"]["writer"]["approvers"] == ["troupe", "director"]
+    assert problems(after) == []
+
+
+def test_a_roles_rename_sets_a_flows_steps_whose_approvers_name_it() -> None:
+    steps = [{"actor": "writer"}, {"actor": "writer", "approvers": ["qa"]}]
+    whole = {
+        **_with_approvers(writer=["troupe", "director"]),
+        "flows": {"review": {"steps": steps}},
+    }
+    entries = change(whole, [QUALITY])
+    renamed = [{"actor": "writer"}, {"actor": "writer", "approvers": ["quality"]}]
+    assert _carried(entries) == [
+        {"path": ["flows", "review", "steps"], "before": value_hash(steps), "after": renamed}
+    ]
+    assert problems(apply(whole, entries)) == []
+
+
+def test_a_roles_rename_sets_nothing_on_an_actor_or_flow_naming_another_role() -> None:
+    steps = [{"actor": "writer", "approvers": ["director"]}]
+    whole = {
+        **_with_approvers(writer=["troupe", "director"]),
+        "flows": {"review": {"steps": steps}},
+    }
+    [rename] = change(whole, [QUALITY])
+    assert rename["renamedFrom"] == ["roles", "qa"]
+    assert _carried([rename]) == []
