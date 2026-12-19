@@ -64,7 +64,7 @@ def test_setting_the_role_records_it_and_writes_the_theatres_file(repo: Repo) ->
     assert "questions:\n  to: director\n" in text
 
 
-def test_a_role_that_cant_be_asked_is_refused_and_nothing_is_recorded(repo: Repo) -> None:
+def test_a_role_that_isnt_declared_is_refused_and_nothing_is_recorded(repo: Repo) -> None:
     before = _versions(repo)
     code, _, err = cli("config", "set", f"{ROLE}=reviewer")
     assert code != 0
@@ -114,7 +114,7 @@ def test_a_hand_written_theatre_file_is_read_and_swept_with_an_unknown_actor(rep
     assert code == 0, err
 
 
-def test_a_hand_edit_naming_a_role_that_cant_be_asked_is_refused_and_config_kept(
+def test_a_hand_edit_naming_a_role_that_isnt_declared_is_refused_and_config_kept(
     repo: Repo,
 ) -> None:
     assert cli("config", "set", f"{ROLE}=director")[0] == 0
