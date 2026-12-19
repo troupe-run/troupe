@@ -455,7 +455,7 @@ def test_a_pause_whose_end_doesnt_match_its_cue_is_refused_by_the_type(
         {
             "by": PERSON,
             "at": AT,
-            "role": "reviewer",
+            "role": "Reviewer",
             "answer": YES,
             "reason": "r",
             "recommended": False,

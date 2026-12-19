@@ -41,8 +41,8 @@ question go to any declared role, and tells an agent offered `ask` what each rol
   and each actor's `questions.to`, and each flow's `ask` steps' `with.to`, in the same change, as an actor's rename
   carries flows.
 - **Timeouts are unchanged from 0.6.0**: one role per question, `onTimeout: recommendation | fail`.
-- **Protocol**: a question's role, a cue's role and the error details that name one become a role's name rather than
-  the enum `director`; run start's `ask` lists the declared roles in its description and as its `to` input's schema.
+- **Protocol**: a question's role, and the `question.not-a-holder` details that name it, become a role's name
+  rather than the enum `director`; run start's `ask` lists the declared roles in its description and as its `to` input's schema.
   **BREAKING (plugin SDK)**: `troupe_plugin_sdk.questions.ROLES` goes; `problems` and `call_problems` take the roles
   to check `to` against.
 - **Messages and docs** say plainly what a role is for and what can't be done yet, without naming issues: the
@@ -71,12 +71,13 @@ None.
 ## Impact
 
 - `protocol/schemas/question.schema.json`, `config/actor.schema.json`, `config/theatre.schema.json`,
-  `client/run.schema.json`, `error/question.schema.json`, `error/run.schema.json`, and their copies under
-  `packages/troupe/src/troupe/protocol/`; the generated config models.
+  `error/question.schema.json`, and their copies under `packages/troupe/src/troupe/protocol/`; the generated config
+  models and the client messages that typed a question's role.
 - `troupe_plugin_sdk.questions` and `.tools` (the `ask` check); `troupe.core.questions`, `.tools` (`ask.json`, the
   pausing tool), `.config.kind_checks`, `.config.tool_steps`, `.config.changes` (renames), `.runs.plan` and
   `.runs.perform` (the roles a run offers), `.runners.pausing` and `.runners.conformance` (the host's re-check).
 - Test fixtures holding the old wording (`config-tool-refusals.json`, `mid-step-unchanged.json`,
   `ask_pausing.json`).
-- #846 (gates to roles) changes the same config, actors and client-protocol role definitions at the same time;
-  whichever merges second rebases onto the other.
+- #846 (gates to roles) changes the same config and actors specs, `config.changes.rename`'s roles branch and
+  `client/run.schema.json#/$defs/role` at the same time; whichever merges second rebases onto the other. The gate
+  role's definition is the same in both, in this change's wording.

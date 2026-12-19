@@ -29,7 +29,7 @@
       "shape": "https://troupe.run/protocol/question.schema.json#/$defs/recommendation"
     },
     "to": {
-      "description": "The role the question is for: director. Absent: the theatre's questions.to, else director.",
+      "description": "The role the question is for: one the theatre declares in config, such as director, whether or not anyone holds it. Absent: the theatre's questions.to, else director.",
       "required": false,
       "shape": "https://troupe.run/protocol/question.schema.json#/$defs/role"
     }
@@ -90,7 +90,7 @@
         "shape": "https://troupe.run/protocol/question.schema.json#/$defs/recommendation"
       },
       "to": {
-        "description": "The role the question is for: director. Absent: your actor's questions.to, else the theatre's, else director.",
+        "description": "The role the question is for: one of the roles this tool's description lists, by its name. Absent: your actor's questions.to, else the theatre's, else director.",
         "required": false,
         "shape": "https://troupe.run/protocol/question.schema.json#/$defs/role"
       }

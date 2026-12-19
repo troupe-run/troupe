@@ -121,9 +121,10 @@ def rename(tree: Mapping[str, Any], path: Sequence[str], source: Sequence[str]) 
     """The entries that rename the group at ``source`` to ``path``: the rename entry and, for a
     runtime, an entry setting ``runtime`` to the new name on each actor that names the old one, in
     name order; for an actor, an entry setting the steps of each flow that names it (spec:
-    config-renames, "An actor's rename carries the flows that name it"). None when there's no group
-    at ``source``; the caller refuses that first."""
-    from troupe.core.config.kinds import ACTORS, FLOWS, RUNTIMES
+    config-renames, "An actor's rename carries the flows that name it"); for a role, an entry for
+    each ``to`` that names it (``_role_references``). None when there's no group at ``source``; the
+    caller refuses that first."""
+    from troupe.core.config.kinds import ACTORS, FLOWS, ROLES, RUNTIMES
 
     group = get(tree, source)
     if not isinstance(group, Mapping):
@@ -158,7 +159,51 @@ def rename(tree: Mapping[str, Any], path: Sequence[str], source: Sequence[str]) 
             entry = _entry((FLOWS, name, "steps"), steps, renamed)
             if entry is not None:
                 entries.append(entry)
+    if source[0] == ROLES:
+        entries += _role_references(tree, source[1], path[1])
     return entries
+
+
+def _role_references(tree: Mapping[str, Any], old: str, new: str) -> list[Entry]:
+    """The entries a role's rename carries (spec: config-renames, "A role's rename carries every
+    to that names it"; questions-to-roles design D5): the theatre's and each actor's
+    ``questions.to`` naming ``old``, and the steps of each flow with an ``ask`` step whose
+    ``with.to`` names it, with those renamed, in path order."""
+    from troupe.core.config.kinds import ACTORS, FLOWS, THEATRE
+
+    entries: list[Entry] = []
+    holders: list[tuple[str, ...]] = [(THEATRE,)]
+    found = tree.get(ACTORS)
+    actors: Mapping[str, Any] = found if isinstance(found, Mapping) else {}
+    holders += [(ACTORS, name) for name in sorted(actors)]
+    for base in holders:
+        at = (*base, "questions", "to")
+        if get(tree, at) == old:
+            entry = _entry(at, old, new)
+            if entry is not None:
+                entries.append(entry)
+    found = tree.get(FLOWS)
+    flows: Mapping[str, Any] = found if isinstance(found, Mapping) else {}
+    for name in sorted(flows):
+        flow = flows[name]
+        steps = flow.get("steps") if isinstance(flow, Mapping) else None
+        if not isinstance(steps, list):
+            continue
+        renamed = [_ask_renamed(step, old, new) for step in steps]
+        entry = _entry((FLOWS, name, "steps"), steps, renamed)
+        if entry is not None:
+            entries.append(entry)
+    return entries
+
+
+def _ask_renamed(step: object, old: str, new: str) -> object:
+    """``step``, with its ``with.to`` set to ``new`` when it's an ``ask`` step asking ``old``."""
+    if not isinstance(step, Mapping) or step.get("tool") != "ask":
+        return step
+    given = step.get("with")
+    if not isinstance(given, Mapping) or given.get("to") != old:
+        return step
+    return {**step, "with": {**given, "to": new}}
 
 
 def change(

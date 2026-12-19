@@ -3,13 +3,14 @@
 ``protocol/schemas/question.schema.json`` is the published shape. Its rules are checked by the
 SDK's checker, which ``shape`` names (mid-step-ask design D2), and this package records a question
 and reads it back (``record``), so a flow's ``ask`` step and an agent's mid-step question share
-one implementation. ``ROLES``: every role a question can be for (owner, #126 Q8), which the
-question, flow, theatre and actor schemas' role enums say too, as a test checks.
+one implementation. A question's ``to`` names a role the theatre declares (``troupe.core.roles``):
+config checks it against the roles of the config being checked, and an agent's call against the
+roles its run start's ``ask`` offers (questions-to-roles design D1).
 """
 
-from troupe_plugin_sdk.questions import FIELDS, HEADLINE_MAX, ROLES
+from troupe_plugin_sdk.questions import FIELDS, HEADLINE_MAX
 
-__all__ = ["ASKED", "DEFAULT_ROLE", "FIELDS", "HEADLINE_MAX", "RECORDED", "ROLES", "SCHEMA"]
+__all__ = ["ASKED", "DEFAULT_ROLE", "FIELDS", "HEADLINE_MAX", "RECORDED", "SCHEMA"]
 
 DEFAULT_ROLE = "director"
 """The built-in default of the layers a question's role is resolved through (#126 Q8 layers)."""

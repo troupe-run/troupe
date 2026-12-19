@@ -87,10 +87,15 @@ def test_a_malformed_detail_item_is_refused(item: dict[str, str]) -> None:
     assert not _valid(ASKED, {**SHIP, "detail": [item]})
 
 
-def test_only_director_can_be_asked() -> None:
-    assert _valid(ASKED, {**SHIP, "to": "director"})
-    assert not _valid(ASKED, {**SHIP, "to": "reviewer"})
-    assert not _valid(ASKED, {**SHIP, "to": "troupe"})
+@pytest.mark.parametrize("role", ["director", "qa", "release-2"])
+def test_a_question_can_be_for_any_role_named_by_the_name_rule(role: str) -> None:
+    # Whether it's declared is config's check: the schema can't know the theatre's roles.
+    assert _valid(ASKED, {**SHIP, "to": role})
+
+
+@pytest.mark.parametrize("role", ["troupe", "Reviewer", "2nd", "", "a" * 65, "q_a"])
+def test_a_question_is_never_for_troupe_or_a_role_that_isnt_named_by_the_rule(role: str) -> None:
+    assert not _valid(ASKED, {**SHIP, "to": role})
 
 
 @pytest.mark.parametrize("given", ["Keep", 12, ["Linux", "macOS"], {"other": "later"}])
@@ -160,3 +165,18 @@ def test_a_recorded_reference_names_its_performance() -> None:
 def test_a_recorded_recommendation_is_a_typed_value_not_as_given() -> None:
     given = {"answer": "yes", "rationale": "fine"}
     assert not _valid(RECORDED, {**RECORDED_SHIP, "recommendation": given})
+
+
+GATE_ROLE = "https://troupe.run/protocol/client/run.schema.json#/$defs/role"
+
+
+@pytest.mark.parametrize("role", ["troupe", "director", "qa", "release-2"])
+def test_a_gates_role_is_troupe_or_any_role_named_by_the_name_rule(role: str) -> None:
+    # The same name rule as a question's role, and troupe besides: whether it's declared is
+    # config's check (questions-to-roles: one role name, shared with gates).
+    assert _valid(GATE_ROLE, role)
+
+
+@pytest.mark.parametrize("role", ["Reviewer", "2nd", "", "a" * 65, "q_a"])
+def test_a_gates_role_that_isnt_named_by_the_rule_is_refused(role: str) -> None:
+    assert not _valid(GATE_ROLE, role)

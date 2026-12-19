@@ -24,6 +24,7 @@ from troupe.core.env_names import Listing
 from troupe.core.errors import TroupeError
 from troupe.core.policy import PolicyCompaction, env_name
 from troupe.core.questions.limits import Layer, Layers
+from troupe.core.roles import Role, declared
 from troupe.core.runners import limit_layers
 from troupe.core.runs import inputs
 from troupe.core.runs.backends import Backends as Backends
@@ -136,6 +137,9 @@ class Asking:
     waiting: Layers = field(default_factory=Layers)
     """A wait-for's limit layers: the actor's ``waitFor`` and the theatre's (wait-for design
     D9)."""
+    roles: tuple[Role, ...] = field(default_factory=lambda: tuple(declared({}).values()))
+    """The roles config declares, which run start's ``ask`` offers the agent with their
+    descriptions (questions-to-roles design D3). With no config: ``director`` alone."""
 
     @staticmethod
     def of(config: Mapping[str, Any], actor: Mapping[str, Any]) -> Asking:
@@ -149,6 +153,7 @@ class Asking:
                 actor=Layer.of(actor.get("waitFor")),
                 theatre=Layer.of(_theatre_group(config, "waitFor")),
             ),
+            tuple(declared(config).values()),
         )
 
 

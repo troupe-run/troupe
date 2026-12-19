@@ -21,11 +21,16 @@ from dataclasses import dataclass
 from functools import cache
 from typing import TYPE_CHECKING
 
-from troupe.core.questions import FIELDS, HEADLINE_MAX, ROLES, SCHEMA
+from troupe.core.questions import FIELDS, HEADLINE_MAX, SCHEMA
 from troupe_plugin_sdk import values
 
 if TYPE_CHECKING:  # loaded where a question is checked: it's slow to load (cli-starts-fast)
     import jsonschema
+
+# The one change since 0347da25: troupe.core.questions no longer has ROLES, since a question's
+# to names any declared role (questions-to-roles design D1). This was its value, imported from
+# there.
+ROLES = ("director",)
 
 
 @dataclass(frozen=True)

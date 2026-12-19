@@ -213,6 +213,8 @@ carry on, reporting each compaction with a ``context`` event (compaction-opt-in 
 ASK = "ask"
 """The pausing tool that asks a role a question, whose recommendation is read in run start's
 ``zone``."""
+ASK_TO = "to"
+"""``ask``'s input naming the role asked, whose schema lists the roles it may name."""
 
 
 @dataclass(frozen=True)
@@ -268,6 +270,29 @@ class PausingTool(Message):
         for name in self.inputs:
             if not NAME_PATTERN.match(name):
                 raise fail(f"{where}.inputs", f"{name!r} doesn't match {NAME_PATTERN.pattern}")
+        if self.name == ASK:
+            self._roles(where)
+
+    def roles(self) -> tuple[str, ...]:
+        """The roles an ``ask`` call's ``to`` may name: its ``to`` input's schema's ``enum``, the
+        roles the performance's config declares (questions-to-roles design D3, D4)."""
+        return self._roles("PausingTool")
+
+    def _roles(self, where: str) -> tuple[str, ...]:
+        to = self.inputs.get(ASK_TO)
+        schema = to.schema if to is not None else None
+        enum = schema.get("enum") if schema is not None else None
+        if (
+            not isinstance(enum, list)
+            or not enum
+            or not all(isinstance(role, str) and NAME_PATTERN.match(role) for role in enum)
+        ):
+            raise fail(
+                f"{where}.inputs.{ASK_TO}",
+                "ask's to is shaped, with the roles it may name as its schema's enum: a list of "
+                "one or more role names",
+            )
+        return tuple(enum)
 
 
 @dataclass(frozen=True)

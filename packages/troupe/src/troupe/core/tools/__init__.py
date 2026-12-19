@@ -15,13 +15,14 @@ the others are refused as not available yet, and a later slice adds its JSON fil
 import json
 import re
 import zoneinfo
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cache
 from pathlib import Path
 from typing import Any
 
+from troupe.core.roles import Role
 from troupe_plugin_sdk import runner as protocol
 from troupe_plugin_sdk import value_lists, values
 
@@ -208,14 +209,18 @@ def declaration(name: str) -> Declaration:
 
 
 @cache
-def pausing_tool(name: str) -> protocol.PausingTool:
+def pausing_tool(name: str, roles: tuple[Role, ...] = ()) -> protocol.PausingTool:
     """The tool ``name`` in its mid-step form, as run/start's ``pausing`` offers it: its name, what
     it does, and its ``midStep`` inputs, read from its declaration. ``ValueError``, with
     ``mid_step_problem``'s wording, for a tool that can't be called mid-step (runner-resume design
-    D2, D4)."""
+    D2, D4). ``ask`` takes ``roles``, the roles the performance's config declares: its ``to`` may
+    name exactly those, and its description lists each with what it's for (questions-to-roles
+    design D3). Any other tool takes none."""
     refused = mid_step_problem(name)
     if refused is not None:
         raise ValueError(refused)
+    if (name == protocol.ASK) != bool(roles):
+        raise ValueError(f"{protocol.ASK}, and only {protocol.ASK}, is offered with the roles")
     from troupe.core import schemas
 
     data = json.loads((_HERE / f"{name}.json").read_text(encoding="utf-8"))
@@ -223,8 +228,17 @@ def pausing_tool(name: str) -> protocol.PausingTool:
         key: {**field, "schema": schemas.resolved(field["shape"])} if "shape" in field else field
         for key, field in data["midStep"]["inputs"].items()
     }
+    description = data["description"]
+    if roles:
+        to = inputs[protocol.ASK_TO]
+        shape = to["schema"]
+        # The roles are the enum, which the rule for a name is redundant beside.
+        schema = {key: shape[key] for key in ("title", "description", "type")}
+        inputs[protocol.ASK_TO] = {**to, "schema": {**schema, "enum": [r.name for r in roles]}}
+        listed = "\n".join(f"- {role.name}: {role.description}" for role in roles)
+        description = f"{description}\n\nThe roles you can ask, and what each is for:\n{listed}"
     return protocol.PausingTool.from_data(
-        {"name": name, "description": data["description"], "inputs": inputs}
+        {"name": name, "description": description, "inputs": inputs}
     )
 
 
@@ -238,19 +252,24 @@ class WithProblem:
     valid: str
 
 
-type Checker = Callable[[Mapping[str, Any], values.Recording], list[WithProblem]]
+type Checker = Callable[[Mapping[str, Any], values.Recording, Collection[str]], list[WithProblem]]
+"""A whole ``with``'s check: given it, the recording it's read with, and the roles config
+declares."""
 
 
 def checker(name: str) -> Checker | None:
     """The check of a whole ``with`` for a tool whose rules span its fields (questions design D4):
-    it replaces the field-by-field check. None for a tool checked field by field."""
+    it replaces the field-by-field check. None for a tool checked field by field. ``ask``'s
+    ``to`` may name any of the roles it's given (questions-to-roles design D1)."""
     if name == "ask":
         from troupe.core.questions import shape
 
-        def ask(given: Mapping[str, Any], recording: values.Recording) -> list[WithProblem]:
+        def ask(
+            given: Mapping[str, Any], recording: values.Recording, roles: Collection[str]
+        ) -> list[WithProblem]:
             return [
                 WithProblem(p.field, p.problem, p.valid)
-                for p in shape.problems(given, recording=recording)
+                for p in shape.problems(given, recording=recording, roles=roles)
             ]
 
         return ask
@@ -299,7 +318,9 @@ _CLOCKED = ("date", "time", "datetime")
 re-checked when its runner pauses (mid-step-ask design D5)."""
 
 
-def mid_step_inputs(name: str, given: Mapping[str, object]) -> dict[str, Recorded]:
+def mid_step_inputs(
+    name: str, given: Mapping[str, object], *, roles: Collection[str] | None
+) -> dict[str, Recorded]:
     """A pausing call's input, as its runner sent it, as recorded values: each typed input (as
     written) parsed by its mid-step type, and each shaped one (the JSON the model gave) checked
     against its shape. A tool with a shaped input is then checked whole: ``ask`` as a question,
@@ -307,7 +328,9 @@ def mid_step_inputs(name: str, given: Mapping[str, object]) -> dict[str, Recorde
     as it records the question (mid-step-ask design D3, D5). Nothing reads the clock or the
     machine's zone: a ``wait-until`` mid-step names its offset (runner-resume design D2).
     ``ValueError`` names an input that's unknown, missing or doesn't parse: a runner that paused on
-    a call it hadn't checked (design D4)."""
+    a call it hadn't checked (design D4). ``roles``: the roles run start's ``ask`` offered, which
+    an ``ask``'s ``to`` must name (questions-to-roles design D4); None when the host has already
+    checked the call against them, or the tool isn't ``ask``."""
     declared = declaration(name).mid_step
     if declared is None:
         raise ValueError(f"{name} can't be called mid-step")
@@ -343,7 +366,21 @@ def mid_step_inputs(name: str, given: Mapping[str, object]) -> dict[str, Recorde
         # or in another zone; any other is checked here (mid-step-ask design D5).
         answer = given.get("answer")
         timed = isinstance(answer, Mapping) and answer.get("type") in _CLOCKED
-        found = shape.problems(given, recording=recording, prefix="", fit=not timed)
+        to = given.get("to")
+        offered = (
+            roles
+            if roles is not None
+            # The shape check let through only a role's name or nothing, so this drops an absent to.
+            else ([to] if isinstance(to, str) else ())  # pragma: no mutate
+        )
+        found = shape.problems(
+            given,
+            # Only a clocked recommendation reads the recording, and fit=False leaves those alone.
+            recording=recording,  # pragma: no mutate
+            roles=offered,
+            prefix="",
+            fit=not timed,
+        )
         if found:
             raise ValueError(f"ask's question isn't valid: {shape.first_line(found)}")
     return parsed

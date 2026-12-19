@@ -110,9 +110,9 @@ class Questions(StrictModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    to: Annotated[Literal["director"] | None, Field(title="To")] = None
+    to: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="To")] = None
     """
-    The role the agent's question goes to when its call doesn't name one: in this troupe only director can be asked. Absent: the theatre's questions.to, else director.
+    The role the agent's question goes to when its call doesn't name one: a role the theatre declares, whether or not anyone holds it. Absent: the theatre's questions.to, else director.
     """
     timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
     """

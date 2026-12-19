@@ -427,7 +427,7 @@ Its inputs, in a tool step's `with`:
 | `detail` | JSON: the question schema's `detail` | No | Items that support the question: text, or links to a URL, a path in the worktree or a troupe reference (performance or diff). |
 | `answer` | JSON: the value schema's `declaration` | Yes | What an answer is: one of the eight types, such as {type: yes-no}. |
 | `recommendation` | JSON: the question schema's `recommendation` | No | The answer recommended, which must itself be a valid answer, and its rationale. |
-| `to` | JSON: the question schema's `role` | No | The role the question is for: director. Absent: the theatre's questions.to, else director. |
+| `to` | JSON: the question schema's `role` | No | The role the question is for: one the theatre declares in config, such as director, whether or not anyone holds it. Absent: the theatre's questions.to, else director. |
 
 Its outputs, which a later step can [name](#inputs-and-references):
 
@@ -447,7 +447,7 @@ What an agent gives it when it calls it mid-step:
 | `detail` | JSON: the question schema's `detail` | No | Items that support the question: text, or links to a URL, a path in the worktree or a troupe reference (performance or diff). |
 | `answer` | JSON: the value schema's `declaration` | Yes | What an answer is: one of the answer types, such as {"type": "choice", "options": [{"label": "keep"}, {"label": "drop"}]}. |
 | `recommendation` | JSON: the question schema's `recommendation` | Yes | The answer you recommend, as it would be given (an option's label for a choice), and why. It must itself be a valid answer. An agent's question always brings one. |
-| `to` | JSON: the question schema's `role` | No | The role the question is for: director. Absent: your actor's questions.to, else the theatre's, else director. |
+| `to` | JSON: the question schema's `role` | No | The role the question is for: one of the roles this tool's description lists, by its name. Absent: your actor's questions.to, else the theatre's, else director. |
 
 ### `wait-for`
 

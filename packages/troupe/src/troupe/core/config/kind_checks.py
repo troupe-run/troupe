@@ -4,7 +4,7 @@ config, "The theatre holds theatre-wide settings"). Split from ``kinds`` to keep
 in one go.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from troupe.core import interim, schemas
@@ -36,10 +36,13 @@ def flow_problems(
     actors: Mapping[str, Any],
     typed: Typed = None,
     theatre: Mapping[str, Any] | None = None,
+    *,
+    roles: Sequence[str],
 ) -> list[Problem]:
     """Every way the flow ``name`` breaks a rule (spec: flows, "A flow's steps must be
     performable", "Flows and actors share one namespace"). Each rule that spans an actor names it
-    in ``related``, so a merge that breaks one on either side is a conflict."""
+    in ``related``, so a merge that breaks one on either side is a conflict. ``roles``: the roles
+    config declares, which an ``ask`` step's ``to`` may name."""
     base = (FLOWS, name)
     if not ACTOR_NAME.match(name) and _in_value(base, typed):
         return [_bad_name("flow", base)]
@@ -92,7 +95,7 @@ def flow_problems(
     at = (*base, "steps")
     for index, step in enumerate(fields["steps"], start=1):
         if "tool" in step:
-            found += tool_step_problems(at, index, step)
+            found += tool_step_problems(at, index, step, roles)
             found += _recommendation_problems(at, index, step, theatre or {})
             continue
         actor = step["actor"]
@@ -180,27 +183,13 @@ def _recommendation_problems(
 def question_settings_problems(
     path: tuple[str, ...], questions: Mapping[str, Any], *, never: bool
 ) -> tuple[list[Problem], dict[str, Any]]:
-    """A ``questions`` group's ``to`` and ``timeout`` problems, named by their paths and what's
-    valid, never repeated, and the group without them, for the schema to check the rest: the
+    """A ``questions`` group's ``timeout`` problems, named by their paths and what's valid, never
+    repeated, and the group without ``to`` and them, for the schema to check the rest: the
     theatre's, or an actor's, whose ``timeout`` may be ``never`` (``never``; mid-step-ask design
-    D6)."""
-    from troupe.core.questions import ROLES
-
-    found: list[Problem] = []
-    rest = dict(questions)
-    if "to" in rest and rest["to"] not in ROLES:
-        here = (*path, "to")
-        found.append(
-            Problem(
-                here,
-                f"it isn't a role a question can be for: only {', '.join(ROLES)} can be asked in "
-                "this troupe",
-                f"Set {shown(here)}={ROLES[0]}, or unset it.",
-            )
-        )
-        del rest["to"]
-    said, rest = limit_settings_problems(path, rest, never=never)
-    return found + said, rest
+    D6). ``to`` is checked against the declared roles across config, by ``question_roles``
+    (questions-to-roles design D1)."""
+    rest = {key: value for key, value in questions.items() if key != "to"}
+    return limit_settings_problems(path, rest, never=never)
 
 
 def limit_settings_problems(
@@ -278,8 +267,8 @@ def actor_limit_problems(base: tuple[str, ...], fields: dict[str, Any]) -> list[
 
 def theatre_problems(theatre: Mapping[str, Any], typed: Typed = None) -> list[Problem]:
     """Every way the theatre's settings break its schema (spec: config, "The theatre holds
-    theatre-wide settings"). A role a question can't be for is named by its path and what's valid,
-    never repeated."""
+    theatre-wide settings"). Its ``questions.to`` is checked against the declared roles by
+    ``question_roles``."""
     base = (THEATRE,)
     found: list[Problem] = []
     for key in WRITTEN_BY_TROUPE:

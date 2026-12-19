@@ -82,7 +82,7 @@ The payload of the question a paused run asked being answered (topic troupe.core
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of, and the person who answered. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
 | `answer` | object (Text value) or object (Number value) or object (Duration value) or object (Date value) or object (Time value) or object (Datetime value) or object (Zone value) or object (Yes-no value) or object (Choice value) | Yes | The answer, as a typed value checked against the question's answer type. |
-| `role` | one of `"director"` | Yes | The role the person answered in: the role the question was for. |
+| `role` | string | Yes | The role the person answered in: the role the question was for. |
 | `recommended` | boolean | Yes | Whether the person answered with the question's recommendation (troupe answer --recommended). |
 
 ### Run.ChangesAccepted
@@ -104,7 +104,7 @@ The payload of an approval at a flow's step before its last (topic troupe.core.r
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `role` | one of `"troupe"`, `"director"` | Yes | The role that let the work go on: troupe, or the role the open cue was for. |
+| `role` | string | Yes | The role that let the work go on: troupe, or the role the open cue was for. |
 | `atEnd` | `true` | No | The work is kept when the flow's last step ends, since tool steps follow this one. Absent: it goes on to the next step. |
 
 ### Run.ChangesDiscarded
@@ -124,7 +124,7 @@ The payload of a rejection at a worktree run's gate (topic troupe.core.runs.aggr
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `role` | one of `"troupe"`, `"director"` | Yes | The role that rejected, which the cue was for. |
+| `role` | string | Yes | The role that rejected, which the cue was for. |
 
 ### Run.CueRaised
 
@@ -134,7 +134,7 @@ The payload of a cue at a worktree run's gate (topic troupe.core.runs.aggregate:
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `role` | one of `"troupe"`, `"director"` | Yes | The role the cue is for. |
+| `role` | string | Yes | The role the cue is for. |
 | `brief` | object (Brief) | Yes | What the role needs to answer: whose run it was, how it ended, what it changed and where the diff is, and why the cue came to this role. |
 
 ### Run.Ended
@@ -158,8 +158,8 @@ The payload of a pass at a worktree run's gate (topic troupe.core.runs.aggregate
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `approver` | one of `"troupe"`, `"director"` | Yes | The approver that passed. |
-| `to` | one of `"troupe"`, `"director"` | Yes | The approver the gate went to next. |
+| `approver` | string | Yes | The approver that passed. |
+| `to` | string | Yes | The approver the gate went to next. |
 | `reason` | one of `"conflict"` | Yes | Why it couldn't act: conflict, the diff doesn't apply cleanly to the working tree. A closed set. |
 | `files` | list of string | Yes | The files whose part of the diff doesn't apply to the working tree, relative to the theatre. |
 

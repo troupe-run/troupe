@@ -65,10 +65,10 @@ def test_an_agents_question_and_answer_read_back_as_the_logs_schemas_shape_them(
         {**ANSWERED, "seq": 4},
         {**ANSWERED, "early": False},
         {key: value for key, value in ANSWERED.items() if key != "reason"},
-        {**ANSWERED, "role": "writer"},
+        {**ANSWERED, "role": "Writer"},
         {**ANSWERED, "answer": {"type": "choice"}},
     ],
-    ids=["a seq", "a resume's field", "no reason", "a role but director", "an untyped answer"],
+    ids=["a seq", "a resume's field", "no reason", "a role that isn't a name", "an untyped answer"],
 )
 def test_a_logged_answer_that_isnt_as_written_is_refused_by_both(given: dict[str, Any]) -> None:
     assert not is_valid(given, "logs-update.schema.json")

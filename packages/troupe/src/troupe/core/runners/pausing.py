@@ -91,8 +91,12 @@ def pause_problem(
             f"a paused result named call {pause.call_id!r} as {pause.tool!r}, but its tool_call "
             f"named {called!r}"
         )
+    tool = next(tool for tool in pausing if tool.name == pause.tool)
     try:
-        tools.mid_step_inputs(pause.tool, pause.input)
+        # An ask's to is checked against the roles run start offered (questions-to-roles D4).
+        tools.mid_step_inputs(
+            pause.tool, pause.input, roles=tool.roles() if tool.name == p.ASK else None
+        )
     except ValueError as error:
         # A runner pauses only on a call it checked (runner-resume design D4).
         return f"a paused result's input for {pause.tool} isn't one it takes: {error}"

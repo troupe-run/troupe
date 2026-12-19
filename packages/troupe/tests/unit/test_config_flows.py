@@ -443,11 +443,11 @@ def test_a_recommendation_outside_a_numbers_bounds_is_refused_naming_the_range_n
     assert "12" not in rule
 
 
-def test_an_ask_step_naming_a_role_that_cant_be_asked_is_refused_naming_director() -> None:
+def test_an_ask_step_naming_a_role_that_isnt_declared_is_refused_naming_the_roles() -> None:
     [rule] = _rules({"tool": "ask", "with": {**SHIP, "to": "reviewer"}})
-    assert rule.startswith("step 1 (ask)'s with.to isn't a role a question can be for")
-    assert "director" in rule
-    assert "reviewer" not in rule
+    assert rule == (
+        "step 1 (ask)'s with.to isn't a declared role: it takes one of the declared roles: director"
+    )
 
 
 def test_an_ask_step_with_approvers_is_refused_as_a_tool_step() -> None:
@@ -461,13 +461,11 @@ def test_refusing_an_ask_step_records_nothing() -> None:
     assert caught.value.code == "config.invalid"
 
 
-def test_the_flow_schemas_ask_role_is_the_roles_a_question_can_be_for() -> None:
+def test_the_flow_schemas_ask_role_is_a_role_name_never_troupe() -> None:
     from troupe.core import schemas
-    from troupe.core.questions import ROLES
 
     flow = schemas.validator("https://troupe.run/protocol/config/flow.schema.json")
-    ask = {"steps": [{"tool": "ask", "with": {**SHIP, "to": "director"}}]}
-    assert flow.is_valid(ask)
-    for role in ("reviewer", "troupe"):
+    for role in ("director", "qa"):
+        assert flow.is_valid({"steps": [{"tool": "ask", "with": {**SHIP, "to": role}}]})
+    for role in ("Reviewer", "troupe"):
         assert not flow.is_valid({"steps": [{"tool": "ask", "with": {**SHIP, "to": role}}]})
-    assert ROLES == ("director",)

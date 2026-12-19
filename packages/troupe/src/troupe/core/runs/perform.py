@@ -652,7 +652,11 @@ def _run_request(run_id: str, direction: str, workspace: Path, ready: _Ready) ->
         outputs=_declared_outputs(what),
         zone=ready.zone,
         actor=what.actor,
-        pausing=tuple(tools.pausing_tool(name) for name in what.tools),
+        pausing=tuple(
+            # ask offers the roles config declared as at the performance's start (design D3).
+            tools.pausing_tool(name, what.asking.roles if name == ASK else ())
+            for name in what.tools
+        ),
     )
 
 

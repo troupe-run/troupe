@@ -12,13 +12,15 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from protocol_schemas import ROOT, validator_for
-from troupe.core.questions import ASKED, RECORDED, ROLES, record, shape
+from troupe.core.questions import ASKED, RECORDED, record, shape
 from troupe_plugin_sdk import questions as sdk_questions
 from troupe_plugin_sdk import values
 
 SYDNEY = zoneinfo.ZoneInfo("Australia/Sydney")
 NOW = values.Recording(datetime(2026, 12, 11, 9, 0, tzinfo=UTC), SYDNEY)
 PERFORMANCE = "0193b0a2-7c3e-7b1a-9d2f-3a4b5c6d7e8f"
+ROLES = ("director", "qa")
+"""The roles of a theatre declaring qa beside director."""
 
 SHIP: dict[str, Any] = {
     "headline": "Ship the writer's change to reviewers?",
@@ -35,21 +37,23 @@ KEEP = {
 
 
 def _fields(question: dict[str, Any]) -> list[tuple[str, str]]:
-    return [(p.field, p.valid) for p in shape.problems(question, recording=NOW)]
+    return [(p.field, p.valid) for p in shape.problems(question, recording=NOW, roles=ROLES)]
 
 
 def test_a_valid_question_has_no_problems() -> None:
-    assert shape.problems(SHIP, recording=NOW) == []
+    assert shape.problems(SHIP, recording=NOW, roles=ROLES) == []
 
 
 def test_a_headline_alone_is_refused_saying_it_needs_a_synopsis_or_detail() -> None:
-    [problem] = shape.problems({"headline": "Ship?", "answer": {"type": "yes-no"}}, recording=NOW)
+    [problem] = shape.problems(
+        {"headline": "Ship?", "answer": {"type": "yes-no"}}, recording=NOW, roles=ROLES
+    )
     assert problem.field == "with.synopsis"
     assert "needs a synopsis or detail" in problem.problem
 
 
 def test_a_missing_headline_and_answer_are_each_required() -> None:
-    found = shape.problems({"synopsis": "why"}, recording=NOW)
+    found = shape.problems({"synopsis": "why"}, recording=NOW, roles=ROLES)
     assert [(p.field, p.problem) for p in found] == [
         ("with.headline", "is required"),
         ("with.answer", "is required"),
@@ -58,7 +62,7 @@ def test_a_missing_headline_and_answer_are_each_required() -> None:
 
 def test_a_recommendation_that_isnt_an_option_names_the_options_without_the_value() -> None:
     question = {**SHIP, "answer": KEEP, "recommendation": {"answer": "Maybe", "rationale": "x"}}
-    [problem] = shape.problems(question, recording=NOW)
+    [problem] = shape.problems(question, recording=NOW, roles=ROLES)
     assert problem.field == "with.recommendation.answer"
     assert "Keep" in problem.valid
     assert "Discard" in problem.valid
@@ -71,28 +75,39 @@ def test_a_recommendation_outside_a_numbers_bounds_names_the_range_without_the_v
         "answer": {"type": "number", "max": 10},
         "recommendation": {"answer": 12, "rationale": "x"},
     }
-    [problem] = shape.problems(question, recording=NOW)
+    [problem] = shape.problems(question, recording=NOW, roles=ROLES)
     assert problem.field == "with.recommendation.answer"
     assert "10" in problem.valid
     assert "12" not in f"{problem.problem} {problem.valid}"
 
 
-def test_a_role_that_cant_be_asked_names_director_without_the_value() -> None:
-    [problem] = shape.problems({**SHIP, "to": "reviewer"}, recording=NOW)
+def test_a_role_that_isnt_declared_names_every_declared_role_without_the_value() -> None:
+    [problem] = shape.problems({**SHIP, "to": "reviewer"}, recording=NOW, roles=ROLES)
     assert problem.field == "with.to"
-    assert problem.valid == "director"
+    assert problem.problem == "isn't a declared role"
+    assert problem.valid == "one of the declared roles: director, qa"
     assert "reviewer" not in f"{problem.problem} {problem.valid}"
 
 
+@pytest.mark.parametrize("role", ["director", "qa"])
+def test_any_declared_role_can_be_asked(role: str) -> None:
+    assert shape.problems({**SHIP, "to": role}, recording=NOW, roles=ROLES) == []
+
+
+def test_a_role_is_checked_against_the_roles_given_not_a_fixed_list() -> None:
+    assert shape.problems({**SHIP, "to": "qa"}, recording=NOW, roles=("director",)) != []
+    assert shape.problems({**SHIP, "to": "ops"}, recording=NOW, roles=("ops",)) == []
+
+
 def test_a_malformed_answer_type_is_named_by_its_field() -> None:
-    [problem] = shape.problems({**SHIP, "answer": {"type": "boolean"}}, recording=NOW)
+    [problem] = shape.problems({**SHIP, "answer": {"type": "boolean"}}, recording=NOW, roles=ROLES)
     assert problem.field == "with.answer.type"
     assert "boolean" not in f"{problem.problem} {problem.valid}"
 
 
 def test_a_bad_detail_item_is_named_by_its_place() -> None:
     question = {**SHIP, "detail": [{"text": "ok"}, {"path": "../secret"}]}
-    [problem] = shape.problems(question, recording=NOW)
+    [problem] = shape.problems(question, recording=NOW, roles=ROLES)
     assert problem.field == "with.detail[2]"
     assert "secret" not in f"{problem.problem} {problem.valid}"
 
@@ -119,14 +134,9 @@ MARKER = "marker-value-zz"
     ],
 )
 def test_no_refusal_repeats_the_value_it_refuses(question: dict[str, Any]) -> None:
-    found = shape.problems(question, recording=NOW)
+    found = shape.problems(question, recording=NOW, roles=ROLES)
     assert found
     assert all(MARKER not in f"{p.field} {p.problem} {p.valid}" for p in found)
-
-
-def test_the_question_schemas_roles_are_the_roles_a_question_can_be_for() -> None:
-    schema = json.loads((ROOT / "protocol/schemas/question.schema.json").read_text())
-    assert tuple(schema["$defs"]["role"]["enum"]) == ROLES
 
 
 def test_the_sdks_constants_and_patterns_are_the_question_schemas() -> None:
@@ -142,7 +152,6 @@ def test_the_sdks_constants_and_patterns_are_the_question_schemas() -> None:
     assert defs["urlItem"]["properties"]["url"]["pattern"] == sdk_questions.URL_PATTERN
     assert defs["pathItem"]["properties"]["path"]["pattern"] == sdk_questions.PATH_PATTERN
     assert tuple(defs["refKind"]["enum"]) == sdk_questions.REF_KINDS
-    assert tuple(defs["role"]["enum"]) == sdk_questions.ROLES
     assert tuple(defs["asked"]["properties"]) == sdk_questions.FIELDS
     kinds = [item["$ref"].rsplit("/", 1)[1] for item in defs["askedItem"]["oneOf"]]
     assert [next(iter(defs[kind]["required"])) for kind in kinds] == list(sdk_questions.ITEM_KINDS)
@@ -168,7 +177,7 @@ _QUESTIONS = st.fixed_dictionaries(
         "synopsis": _TEXT,
         "detail": st.one_of(st.lists(_ITEM, max_size=3), st.just("notes")),
         "answer": _ANSWERS,
-        "to": st.sampled_from(["director", "reviewer", "troupe"]),
+        "to": st.sampled_from(["director", "qa", "troupe", "Reviewer"]),
         "extra": st.just(1),
     },
 )
@@ -180,7 +189,7 @@ def test_the_checker_finds_no_problem_exactly_when_the_schema_accepts(
     question: dict[str, Any],
 ) -> None:
     accepted = validator_for(ASKED).is_valid(question)
-    assert accepted == (shape.problems(question, recording=NOW) == [])
+    assert accepted == (shape.problems(question, recording=NOW, roles=ROLES) == [])
 
 
 # Recording a question as asked (design D5, D7)

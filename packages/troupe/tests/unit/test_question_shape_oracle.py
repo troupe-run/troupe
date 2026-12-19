@@ -1,6 +1,7 @@
 """The question checker refuses exactly what it refused before mid-step-ask moved it into the SDK,
-in the same words and order (mid-step-ask design, "What must stay the same", item 1; D2;
-learned--differential-test-rewrites). ``question_shape_oracle`` is main's checker, as it was."""
+in the same words and order, but for how a role that can't be asked is worded (mid-step-ask design,
+"What must stay the same", item 1; D2; learned--differential-test-rewrites; questions-to-roles
+design D1). ``question_shape_oracle`` is main's checker, as it was."""
 
 import zoneinfo
 from datetime import UTC, datetime
@@ -100,8 +101,13 @@ _QUESTIONS = st.fixed_dictionaries(
 )
 
 
-def _seen(found: list[Any]) -> list[tuple[str, str, str]]:
-    return [(p.field, p.problem, p.valid) for p in found]
+def _seen(found: list[Any], prefix: str) -> list[tuple[str, str, str]]:
+    """Each problem's field and words, but only the field of ``to``'s: since questions-to-roles,
+    ``to`` is refused as "isn't a declared role", naming the roles it's given (design D1)."""
+    return [
+        (p.field, "", "") if p.field == f"{prefix}to" else (p.field, p.problem, p.valid)
+        for p in found
+    ]
 
 
 @settings(max_examples=600, deadline=None)
@@ -109,5 +115,7 @@ def _seen(found: list[Any]) -> list[tuple[str, str, str]]:
 def test_the_checker_refuses_exactly_what_mains_did_in_the_same_words(
     question: dict[str, Any], recording: values.Recording, prefix: str
 ) -> None:
-    expected = _seen(oracle.problems(question, recording=recording, prefix=prefix))
-    assert _seen(shape.problems(question, recording=recording, prefix=prefix)) == expected
+    # Given director alone, the roles main's checker knew, it refuses exactly what main's did.
+    expected = _seen(oracle.problems(question, recording=recording, prefix=prefix), prefix)
+    found = shape.problems(question, recording=recording, roles=oracle.ROLES, prefix=prefix)
+    assert _seen(found, prefix) == expected

@@ -187,11 +187,14 @@ def test_an_actors_timeout_that_isnt_a_duration_is_refused_naming_its_path_and_n
         assert timeout not in said.replace(THEATRE_FORM, "")
 
 
-def test_an_actors_role_that_isnt_one_is_refused_naming_director_without_repeating_it() -> None:
+def test_an_actors_role_that_isnt_declared_is_refused_naming_the_roles_without_repeating_it() -> (
+    None
+):
     [found] = _found(_actor({"to": "reviewers"}))
     assert found.path == ("actors", "tester", "questions", "to")
-    assert "only director can be asked" in found.rule
+    assert found.rule == "it isn't a declared role: the roles declared are director"
     assert "reviewers" not in found.rule + found.fix
+    assert found.related == (("roles", "reviewers"),)
 
 
 def test_an_actors_on_timeout_it_doesnt_take_is_refused_naming_both() -> None:

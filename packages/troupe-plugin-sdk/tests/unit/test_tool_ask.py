@@ -2,12 +2,12 @@
 result naming every problem, which the agent can fix and call again; a valid one pauses with its
 input as given (spec: runner-tools, "An ask call is checked whole before it pauses", "A model is
 told an ask's inputs in full"; agent-questions, "An agent's question brings a recommendation",
-"A malformed question from an agent is an error result", "An agent's question can only be for
-director", "An agent's call can't set a question's time limit"; plugin-sdk; mid-step-ask design
-D2, D3).
+"A malformed question from an agent is an error result", "An agent's question can be for any
+declared role", "An agent's call can't set a question's time limit"; plugin-sdk, "The SDK checks a
+question as troupe does"; mid-step-ask design D2, D3; questions-to-roles design D4).
 
-``ask_pausing.json`` is ask as troupe's run start offers it; troupe's own tests check it's still
-what ``tools.pausing_tool("ask")`` gives."""
+``ask_pausing.json`` is ask as troupe's run start offers it for a theatre declaring qa beside
+director; troupe's own tests check it's still what ``tools.pausing_tool("ask", roles)`` gives."""
 
 import json
 from datetime import UTC, datetime
@@ -187,13 +187,67 @@ def test_input_that_isnt_json_is_refused_as_any_tools_is(tmp_path: Path) -> None
     assert step.is_error
 
 
-# Requirement: An agent's question can only be for director (agent-questions)
+# Requirement: An agent's question can be for any declared role (agent-questions)
 
 
-def test_a_question_to_another_role_is_refused_naming_director(tmp_path: Path) -> None:
+def test_a_question_to_a_role_run_start_offers_pauses(tmp_path: Path) -> None:
+    step = _tools(tmp_path).call("q1", "ask", {**QUESTION, "to": "qa"}, _numbering())
+    assert isinstance(step, PauseStep)
+    assert step.pause.input["to"] == "qa"
+
+
+def test_a_question_to_a_role_that_isnt_declared_is_refused_naming_every_role(
+    tmp_path: Path,
+) -> None:
     said = _refused(tmp_path, {**QUESTION, "to": "reviewer"})
-    assert "- to" in said
-    assert "director" in said
+    assert "- to isn't a declared role; valid: one of the declared roles: director, qa" in said
+    assert "reviewer" not in said
+
+
+@pytest.mark.parametrize("role", ["troupe", "Reviewer", 3])
+def test_a_role_that_cant_be_declared_is_refused_as_one_that_isnt(
+    tmp_path: Path, role: object
+) -> None:
+    assert "- to isn't a declared role" in _refused(tmp_path, {**QUESTION, "to": role})
+
+
+def test_after_a_role_that_isnt_declared_the_agent_asks_again_and_pauses(tmp_path: Path) -> None:
+    tools = _tools(tmp_path)
+    first = tools.call("q1", "ask", {**QUESTION, "to": "reviewer"}, _numbering())
+    assert isinstance(first, ToolStep)
+    assert first.is_error
+    second = tools.call("q2", "ask", {**QUESTION, "to": "qa"}, _numbering())
+    assert isinstance(second, PauseStep)
+
+
+def test_asks_to_is_offered_to_the_model_as_the_declared_roles(tmp_path: Path) -> None:
+    [ask] = [tool for tool in _tools(tmp_path).offered() if tool.name == "ask"]
+    assert ask.input_schema["properties"]["to"]["enum"] == ["director", "qa"]
+    assert "- qa: Checks behaviour before release" in ask.description
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        None,
+        {"title": "Role", "type": "string"},
+        {"title": "Role", "enum": []},
+        {"title": "Role", "enum": ["director", "Not A Name"]},
+        {"title": "Role", "enum": ["director", 3]},
+    ],
+    ids=["no to", "no enum", "an empty enum", "a name that isn't one", "a name that isn't text"],
+)
+def test_a_run_start_whose_ask_doesnt_list_its_roles_is_a_protocol_error(
+    schema: dict[str, Any] | None,
+) -> None:
+    inputs = {key: value for key, value in ASK["inputs"].items() if key != "to"}
+    if schema is not None:
+        inputs["to"] = {**ASK["inputs"]["to"], "schema": schema}
+    data = {"tools": [{**ASK, "inputs": inputs}], "conversation": "/state/c.json"}
+    with pytest.raises(
+        ProtocolError, match=r"^Pausing\.tools\[0\]\.inputs\.to: ask's to is shaped"
+    ):
+        p.Pausing.from_data(data)
 
 
 # Requirement: An agent's call can't set a question's time limit (agent-questions)

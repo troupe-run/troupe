@@ -152,7 +152,13 @@ _ASK: dict[str, Any] = {
             "required": True,
             "shape": "https://troupe.run/protocol/question.schema.json#/$defs/headline",
             "schema": {"type": "string"},
-        }
+        },
+        "to": {
+            "description": "The role.",
+            "required": False,
+            "shape": "https://troupe.run/protocol/question.schema.json#/$defs/role",
+            "schema": {"enum": ["director"]},
+        },
     },
 }
 _WAIT: dict[str, Any] = {
