@@ -146,7 +146,7 @@ Details schema: [`error/gate.schema.json`](https://github.com/troupe-run/troupe/
 | Code | Exit code | Meaning | Details |
 |---|---|---|---|
 | `gate.no-cue` | 1 (`FAILURE`) | A run or performance named to approve or reject has no open cue at a gate to answer. | `run` (string); `state` (one of `"pending"`, `"waiting"`, `"approved"`, `"accepted"`, `"discarded"`, `"rejected"`, `"none"`, `"uncaptured"`) |
-| `gate.not-a-holder` | 1 (`FAILURE`) | Someone other than a person, such as an agent, tried to answer a cue for a role: for now, only a person can answer for one. | `role` (one of `"troupe"`, `"director"`); `kind` (one of `"agent"`) |
+| `gate.not-a-holder` | 1 (`FAILURE`) | Someone other than a person, such as an agent, tried to answer a cue for a role: for now, only a person can answer for one. | `role` (string); `kind` (one of `"agent"`) |
 
 ### identity
 

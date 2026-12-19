@@ -1,13 +1,13 @@
-"""Gates: who may let a worktree run's work through (spec: gates; manual-gates design D5).
+"""Gates: who may let a worktree run's work through (spec: gates; manual-gates design D5,
+gates-to-roles design D1).
 
-The role names an approvers list may hold, the built-in default list, and the rules for a list
-are here and nowhere else. ``troupe`` and ``director`` are ``troupe.core.roles``'s; until approvers
-can name any declared role (#846), a list holds only ``troupe``, troupe's automatic approver, and
-``director``, which any person can answer for until troupe checks who answers for a role (#847).
+The built-in default list and the rules for a list are here and nowhere else. An approver is
+``troupe``, troupe's own automatic approver, or a role the theatre declares (``troupe.core.roles``),
+held or not. No rule asks who or what holds a role.
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass, field
 from typing import Literal
 
 from troupe.core.errors import TroupeError
@@ -16,9 +16,6 @@ from troupe.core.roles import DIRECTOR as DIRECTOR
 from troupe.core.roles import TROUPE as TROUPE
 from troupe.platform.processes import host_name
 
-ROLES = (TROUPE, DIRECTOR)
-PERSON_ROLES = (DIRECTOR,)
-"""The roles a person can hold: a list must end in one, so work never waits with nobody cued."""
 DEFAULT_APPROVERS: tuple[str, ...] = (TROUPE, DIRECTOR)
 """An actor that sets no approvers gets these (decision 6)."""
 
@@ -43,17 +40,36 @@ def resolve(configured: Sequence[str] | None) -> Approvers:
     return Approvers(tuple(configured), "actor")
 
 
+def cued(approvers: Sequence[str]) -> list[str]:
+    """The approvers a gate raises a cue for when it reaches them: every one but ``troupe``."""
+    return [name for name in approvers if name != TROUPE]
+
+
 @dataclass(frozen=True)
 class Rule:
-    """A rule an approvers list breaks, and how to fix it."""
+    """A rule an approvers list breaks, and how to fix it. ``undeclared``: the role names it found
+    that config doesn't declare, so the caller can relate the problem to each one's
+    ``roles.<name>``."""
 
     rule: str
     fix: str
+    undeclared: tuple[str, ...] = field(default=())
 
 
-def approvers_problems(approvers: Sequence[str], *, workspace: str | None) -> list[Rule]:
+def _listed(names: Sequence[str]) -> str:
+    """``a``, ``a and b``, ``a, b and c``."""
+    if len(names) < 2:
+        # Fewer than two names have nothing between them, so the separator is never used.
+        return "".join(names)  # pragma: no mutate
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def approvers_problems(
+    approvers: Sequence[str], *, workspace: str | None, roles: Collection[str]
+) -> list[Rule]:
     """Every rule ``approvers`` breaks on an actor whose workspace is ``workspace`` (None: the
-    default, a worktree). The schema has already checked that it's a list of role names."""
+    default, a worktree), where ``roles`` are the roles config declares. The schema has already
+    checked that it's a list of role names."""
     if workspace == "theatre":
         return [
             Rule(
@@ -62,13 +78,19 @@ def approvers_problems(approvers: Sequence[str], *, workspace: str | None) -> li
             )
         ]
     found: list[Rule] = []
-    unknown = [name for name in approvers if name not in ROLES]
+    unknown = tuple(
+        dict.fromkeys(name for name in approvers if name != TROUPE and name not in roles)
+    )
     if unknown:
+        declared = sorted(roles)
+        isnt = "isn't a declared role" if len(unknown) == 1 else "aren't declared roles"
         found.append(
             Rule(
-                f"{', '.join(unknown)} isn't a role an approver can hold: for now, an approver is "
-                f"{TROUPE} or {DIRECTOR}",
-                f"Name only {TROUPE} and {DIRECTOR}.",
+                f"{_listed(unknown)} {isnt}: the roles are {_listed(declared)}, and "
+                f"{TROUPE}, troupe's own automatic approver",
+                f'Declare it first (troupe config set roles.{unknown[0]}.description="..."), or '
+                "name a declared role.",
+                unknown,
             )
         )
     repeated = sorted({name for name in approvers if list(approvers).count(name) > 1})
@@ -77,16 +99,27 @@ def approvers_problems(approvers: Sequence[str], *, workspace: str | None) -> li
     if TROUPE in approvers[1:]:
         found.append(
             Rule(
-                f"{TROUPE} can come only first: after a person, it could never be reached",
+                f"{TROUPE} can come only first: after another role, it could never be reached",
                 f"Move {TROUPE} to the front, or remove it.",
             )
         )
-    if not approvers or approvers[-1] not in PERSON_ROLES:
+    if not approvers or approvers[-1] == TROUPE:
         found.append(
             Rule(
-                "the last approver must be a role a person can hold, such as "
-                f"{DIRECTOR}, so work never waits with nobody asked",
-                f"End the list with {DIRECTOR}, or unset approvers to get the default, "
+                f"the last approver must be a role other than {TROUPE}, such as {DIRECTOR}, so "
+                f"work {TROUPE} can't keep is always cued to a role",
+                f"End the list with a role other than {TROUPE}, or unset approvers to get the "
+                f"default, {', '.join(DEFAULT_APPROVERS)}.",
+            )
+        )
+    others = list(dict.fromkeys(cued(approvers)))
+    if len(others) > 1:
+        use = f"[{TROUPE}, {others[0]}]" if TROUPE in approvers else f"[{others[0]}]"
+        after = f"one role after {TROUPE}" if TROUPE in approvers else "one role"
+        found.append(
+            Rule(
+                f"only {after} can be reached until approvals can time out: use {use}",
+                f"Set approvers to {use}, or unset them to get the default, "
                 f"{', '.join(DEFAULT_APPROVERS)}.",
             )
         )
@@ -135,8 +168,8 @@ def no_cue(run_id: str, state: str) -> TroupeError:
 
 
 def not_a_holder(role: str, kind: str) -> TroupeError:
-    """An answer from an identity that isn't a person's (spec: gates, "For now, any person can
-    answer for director")."""
+    """An answer for ``role`` from an identity that isn't a person's (spec: gates, "For now, any
+    person can answer for any role"; gates-to-roles design D5)."""
     return TroupeError(
         "gate.not-a-holder",
         problem=f"An {kind} can't answer for {role}: for now, only a person can answer for a role.",

@@ -59,10 +59,7 @@
               "properties": {
                 "role": {
                   "description": "The role that was answered for.",
-                  "enum": [
-                    "troupe",
-                    "director"
-                  ]
+                  "$ref": "../client/run.schema.json#/$defs/role"
                 },
                 "kind": {
                   "description": "The kind of identity that answered.",

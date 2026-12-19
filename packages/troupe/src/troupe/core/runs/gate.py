@@ -5,13 +5,14 @@ When a worktree run ends ``succeeded`` with a captured diff, its approvers are t
 - ``troupe`` keeps the changes when they apply cleanly to the working tree, as accept does, with
   troupe's own approval in the acceptance's lineage. When they don't, it passes the gate to the
   next approver, and the pass is recorded with the files that conflict.
-- Reaching ``director`` raises a cue with a brief. When ``director`` is first in the list, the cue
-  is recorded in the same batch as the run's end, so no perform that stops after the end leaves the
-  run unasked (design D3).
+- Reaching any other role, such as ``director`` or a role the theatre declares, raises a cue for it
+  with a brief. When that role is first in the list, the cue is recorded in the same batch as the
+  run's end, so no perform that stops after the end leaves the run unasked (design D3).
 
 troupe's steps are recorded as troupe itself (a system actor), through cli, as part of the perform
 command: they share its change id, and its command is their cause. ``approve`` and ``reject`` are a
-person's own commands: for now, any person can give them, and an agent identity is refused.
+person's own commands: for now, any person can give them, for a cue of any role, and an agent
+identity is refused.
 """
 
 import asyncio
@@ -119,8 +120,10 @@ def source_command(store: EventStore, person: Command, source: str) -> Command:
     )
 
 
-def first_is_a_person(approvers: Sequence[str]) -> bool:
-    return bool(approvers) and approvers[0] in gates.PERSON_ROLES
+def first_is_cued(approvers: Sequence[str]) -> bool:
+    """Whether the gate's first approver gets a cue, rather than troupe trying the diff: it's a
+    role other than ``troupe`` (gates-to-roles design D4)."""
+    return bool(approvers) and approvers[0] != gates.TROUPE
 
 
 def troupes_step(
@@ -139,7 +142,7 @@ def troupes_step(
     pass to the next approver and raise its cue (``flow_turns.decide_troupes_pass``). Under the
     run's settle lock, so a person's accept can't race it. ``keep_at_end``: approve them to be
     kept when the flow ends instead (pause-and-resume D13); a run so approved is landed by this
-    same turn once the flow's last step ends, and a conflict then passes to ``director``."""
+    same turn once the flow's last step ends, and a conflict then passes to the next approver."""
     from troupe.core.events.decider import run_effects
     from troupe.core.runs.handling import Effects, checked_record, read_state, record
 
@@ -177,8 +180,9 @@ def troupes_step(
 
 
 def _holder(store: EventStore, role: str) -> Identity:
-    """Who is answering, refused unless a person: until troupe checks who answers for a role, any
-    person can answer for director (spec: gates, "For now, any person can answer for director")."""
+    """Who is answering ``role``'s cue, refused unless a person: until troupe checks who answers
+    for a role, any person can answer for any role (spec: gates, "For now, any person can answer
+    for any role")."""
     identity = store.identify()
     if not isinstance(identity, Identity) or identity.kind != "human":
         raise gates.not_a_holder(role, getattr(identity, "kind", "unknown"))

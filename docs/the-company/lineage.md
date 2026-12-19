@@ -28,8 +28,8 @@ theatre's history can answer: who did this, through what, when, why, as part of 
 - **`approvals`:** who approved it, and in which role. Only the event that lets a run's work through a
   [gate](gates-and-decisions.md) has one: keeping the work, or, between a [flow](flows.md)'s steps, letting it go on to
   the next step (`Run.ChangesApproved`). It's troupe's own, in role `troupe`, when the changes applied cleanly or a
-  flow's step was let through, or a person's, in role `director`, when they approved it. Every other event's is
-  empty.
+  flow's step was let through, or a person's, in the role whose cue they answered, when they approved it. Every other
+  event's is empty.
 - **`vcs`:** the version-control state it was made in: the branch and commit, and for a change made from a file,
   the file and its contents before and after, by hash.
 - **`stage`:** for an event a run recorded, the stage the actor ran on, whether troupe could enforce what it

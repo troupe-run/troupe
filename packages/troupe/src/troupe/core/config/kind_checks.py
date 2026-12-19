@@ -40,9 +40,9 @@ def flow_problems(
     roles: Sequence[str],
 ) -> list[Problem]:
     """Every way the flow ``name`` breaks a rule (spec: flows, "A flow's steps must be
-    performable", "Flows and actors share one namespace"). Each rule that spans an actor names it
-    in ``related``, so a merge that breaks one on either side is a conflict. ``roles``: the roles
-    config declares, which an ``ask`` step's ``to`` may name."""
+    performable", "Flows and actors share one namespace"). Each rule that spans an actor or a role
+    names it in ``related``, so a merge that breaks one on either side is a conflict. ``roles``: the
+    roles config declares, which an ``ask`` step's ``to`` and a step's approvers may name."""
     base = (FLOWS, name)
     if not ACTOR_NAME.match(name) and _in_value(base, typed):
         return [_bad_name("flow", base)]
@@ -122,10 +122,9 @@ def flow_problems(
                 )
             )
         if "approvers" in step:
-            from troupe.core import gates
+            from troupe.core.config.approver_checks import step_approvers_problems
 
-            for rule in gates.approvers_problems(step["approvers"], workspace=None):
-                found.append(Problem(at, f"{where}'s approvers: {rule.rule}", rule.fix))
+            found += step_approvers_problems(at, where, step["approvers"], roles)
     found += references.reference_problems(
         base, fields, actor_outputs=references.actor_outputs(actors)
     )

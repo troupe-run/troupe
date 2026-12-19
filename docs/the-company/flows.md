@@ -28,8 +28,8 @@ troupe: step 1/3 writer: run 5e1f… starting; …
   earlier step's brief, diff and log are in its worktree, under `.troupe/performance/`, never in a diff and with any
   credential masked, with its `step.json`: the same read-back for every kind of step.
 - **A [gate](gates-and-decisions.md#between-a-flows-steps) sits after every actor's step, at its end.** Before the
-  last actor's step, troupe lets the work go on by itself, unless the step's approvers put a person first: then the
-  flow waits for them. A step that changes nothing reaches no gate. The last actor's step is the landing: its gate
+  last actor's step, troupe lets the work go on by itself, unless the step's approvers put another role first: then
+  the flow waits for that role's answer. A step that changes nothing reaches no gate. The last actor's step is the landing: its gate
   keeps the whole flow's work at once, as a single run's gate keeps its own. When [tool steps](#tool-steps) follow
   it, its gate still runs at its end, and approving it keeps the work at the flow's end.
 - **A step can set its own [run limits](performances-and-runs.md#a-runs-limits)** with `runs`, such as a longer
@@ -77,10 +77,10 @@ troupe: step 2/3 wait: waiting until 14:32.
   resume and discard.
 
 A flow can end with tool steps. The last actor's step is still the landing: troupe approves its work to be kept at
-the flow's end (or a person does, when its approvers put one first), and keeps it when the last tool step ends,
-without asking again. If your files changed meanwhile so that the work no longer applies, the gate passes to
-`director` with a cue on the landing step's run, and resume exits 4: `troupe approve <performance>` or
-`troupe reject <performance>` answers it.
+the flow's end (or a person does, when its approvers put another role first), and keeps it when the last tool step
+ends, without asking again. If your files changed meanwhile so that the work no longer applies, the gate passes to
+the next approver, such as `director`, with a cue on the landing step's run, and resume exits 4:
+`troupe approve <performance>` or `troupe reject <performance>` answers it.
 
 An agent can wait too, in the middle of its own step, when its actor or step lists `wait`, `wait-until`, `ask` or
 `wait-for` in its `tools`. The flow then waits with its run, and `troupe resume` carries the same run on with its

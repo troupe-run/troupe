@@ -160,6 +160,7 @@ class Harness:
         operations: list[tuple[list[str], Any]] = [
             (["runtimes", name], runtime) for name, runtime in request.get("runtimes", {}).items()
         ]
+        operations += [(["roles", name], role) for name, role in request.get("roles", {}).items()]
         if "theatreEnv" in request:
             operations.append((["theatre", "env"], request["theatreEnv"]))
         operations += [(["people", handle], p) for handle, p in request.get("people", {}).items()]

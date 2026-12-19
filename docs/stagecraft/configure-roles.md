@@ -120,8 +120,9 @@ person's `roles` that names it, in the same change.
 
 Until the rest of roles lands in this release:
 
-- Approvers still name only `director` and `troupe`. Naming a declared role there is
-  [#846](https://github.com/troupe-run/troupe/issues/846).
+- An actor's approvers can name any declared role, such as `approvers: [troupe, qa]`, but only one role after
+  `troupe` for now, since a cued role can't pass a gate on yet
+  ([Gates and decisions](../the-company/gates-and-decisions.md#who-approves)).
 - troupe doesn't yet check who answers for a role: any person can answer a question or a cue for any role, whether
   or not config lists them as holding it, and an agent can't answer one
   ([#847](https://github.com/troupe-run/troupe/issues/847)).

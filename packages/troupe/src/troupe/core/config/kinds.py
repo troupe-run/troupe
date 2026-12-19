@@ -37,6 +37,7 @@ from troupe.core.config_paths import shown
 from troupe.core.errors import TroupeError
 from troupe.core.people import PEOPLE as PEOPLE
 from troupe.core.roles import ROLES as ROLES
+from troupe.core.roles import names as role_names
 from troupe_plugin_sdk.effects import Effects, PatternError, pattern_regex
 
 if TYPE_CHECKING:  # loaded where a schema is checked: it's slow to load (cli-starts-fast)
@@ -191,20 +192,25 @@ def problems(
             from troupe.core.config.person_checks import people_problems
 
             found += people_problems(node, config, typed)
+    declared = role_names(config)
     actors = config.get(ACTORS)
     if isinstance(actors, Mapping):
         known = runtime_shapes(config)
         for name, actor in sorted(actors.items()):
             found += actor_problems(
-                name, actor, known, touched=name in touched, typed=typed, installed=installed
+                name,
+                actor,
+                known,
+                touched=name in touched,
+                typed=typed,
+                installed=installed,
+                roles=declared,
             )
     flows = config.get(FLOWS)
     if isinstance(flows, Mapping):
         from troupe.core.config.kind_checks import flow_problems
-        from troupe.core.roles import names
 
         named = actors if isinstance(actors, Mapping) else {}
-        declared = names(config)
         for name, flow in sorted(flows.items()):
             found += flow_problems(name, flow, named, typed, _theatre_of(config), roles=declared)
     from troupe.core.config import question_roles
@@ -323,6 +329,7 @@ def actor_problems(
     touched: bool = True,
     typed: Typed = None,
     installed: Collection[str] | None = None,
+    roles: Collection[str] | None = None,
 ) -> list[Problem]:
     """Every way the actor ``name`` breaks a rule. ``shapes`` are the runtimes it can name, as
     ``runtime_shapes`` gives them: troupe's built-in ones when it's None. On a runner troupe knows
@@ -330,7 +337,8 @@ def actor_problems(
     something under it, or it's about to be performed) that's refused with runner.not-installed;
     otherwise they're left for when it's next changed or performed where its runner is installed
     (runner-extras D7). Its runtime's fit is checked either way: it needs only the runner table.
-    ``installed``: the runners installed here, as the caller read them; None asks ``interim``."""
+    ``installed``: the runners installed here, as the caller read them; None asks ``interim``.
+    ``roles``: the roles config declares, which approvers can name; None: an empty config's."""
     base = (ACTORS, name)
     if not ACTOR_NAME.match(name) and _in_value(base, typed):
         return [_bad_name("actor", base)]
@@ -380,7 +388,10 @@ def actor_problems(
     found += schema_problems
     if not schema_problems:
         found += _expect_problems(base, actor)
-        found += _approvers_problems(base, actor)
+        from troupe.core.config.approver_checks import actor_approvers_problems
+
+        declared = role_names({}) if roles is None else roles
+        found += actor_approvers_problems(name, actor, declared)
     here = interim.installed if installed is None else installed.__contains__
     moved, runner_found = _runner_problems(
         base, actor, sorted(known), touched=touched, typed=typed, here=here
@@ -830,28 +841,6 @@ def _effect_pattern_problem(
     return Problem(path[:4], rule, f"Change or remove {item} of {where}.")
 
 
-def _approvers_problems(base: tuple[str, ...], actor: Mapping[str, Any]) -> list[Problem]:
-    """The rules for an actor's approvers (spec: actors, "An approvers list always ends with a
-    person", "An actor that works in place has no approvers"; manual-gates design D5)."""
-    approvers = actor.get("approvers")
-    if approvers is None:
-        return []
-    from troupe.core import gates
-
-    at = (*base, "approvers")
-    workspace = actor.get("workspace")
-    related = ((*base, "workspace"),) if workspace == "theatre" else ()
-    return [
-        Problem(
-            at,
-            rule.rule if not related else f"{rule.rule} ({shown(related[0])} is theatre)",
-            rule.fix,
-            related,
-        )
-        for rule in gates.approvers_problems(approvers, workspace=workspace)
-    ]
-
-
 def _expect_problems(base: tuple[str, ...], actor: Mapping[str, Any]) -> list[Problem]:
     """Each ``expect`` path no ``write`` or ``move`` pattern covers (spec: effects, "Every
     expected file is covered by the declaration"; declared-effects design D2), named by its
@@ -1024,7 +1013,9 @@ def check_actor(name: str, config: Mapping[str, Any]) -> None:
     """Refuse the actor ``name`` in ``config`` with ``config.invalid`` when it breaks any rule,
     naming the first: what perform checks, so an actor recorded before a rule was tightened can't
     run (spec: effects, "Every expected file is covered by the declaration")."""
-    _refuse(actor_problems(name, config[ACTORS][name], runtime_shapes(config)))
+    _refuse(
+        actor_problems(name, config[ACTORS][name], runtime_shapes(config), roles=role_names(config))
+    )
 
 
 def _refuse(found: list[Problem]) -> None:

@@ -9,7 +9,7 @@ from typing import Annotated, Any, Literal
 from pydantic import ConfigDict, Field, RootModel, StringConstraints
 
 from troupe.core.config.base import StrictModel
-from troupe.core.config.generated.shared import Tool
+from troupe.core.config.generated.shared import Approver, Tool
 
 
 class ExpectItem(RootModel[str]):
@@ -258,11 +258,9 @@ class Actor(StrictModel):
     """
     Where a run works. worktree, the default when absent: the run's own git worktree at HEAD, under .troupe/local/worktrees/, whose changes reach the theatre only when they're kept at its gate (see approvers) or accepted. theatre: the theatre itself, so what the run writes lands among your files at once.
     """
-    approvers: Annotated[list[Literal["troupe", "director"]] | None, Field(title="Approvers")] = (
-        None
-    )
+    approvers: Annotated[list[Approver] | None, Field(title="Approvers")] = None
     """
-    Who may let a worktree run's work through, in order: troupe keeps the changes by itself when they apply cleanly and passes otherwise; director, which any person who runs troupe can answer for, gets a cue and answers it with troupe approve or troupe reject. Absent means troupe, then director. The list ends with director, troupe can come only first, and each role is named once. Not for an actor whose workspace is theatre.
+    Who may let a worktree run's work through, in order: troupe keeps the changes by itself when they apply cleanly and passes otherwise; any other role is a role the theatre declares, such as director or qa, held or not, which gets a cue answered with troupe approve or troupe reject. Absent means troupe, then director. The list ends with a role other than troupe, troupe can come only first, and each role is named once. For now it names only one role other than troupe, since a cued role can't yet pass the gate on. Not for an actor whose workspace is theatre.
     """
     onContextFull: Annotated[
         Literal["fail", "compact"] | None, Field(title="When the context fills")

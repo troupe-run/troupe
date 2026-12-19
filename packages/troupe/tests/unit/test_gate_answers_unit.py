@@ -7,6 +7,7 @@ What only a real repository shows is in integration/test_run_gates.py: troupe ke
 changes, a real conflict passed to director, a person-first cue recorded with the run's end,
 approve and reject applying and removing for real, and two approves racing."""
 
+import json
 from pathlib import Path
 from uuid import UUID
 
@@ -29,10 +30,10 @@ def theatre(tmp_path: Path) -> Theatre:
     return Theatre(tmp_path)
 
 
-def _waiting(theatre: Theatre) -> Run:
-    """A run whose approvers put director first: its cue is recorded with its end."""
+def _waiting(theatre: Theatre, role: str = "director") -> Run:
+    """A run whose approvers put ``role`` first: its cue is recorded with its end."""
     run = theatre.run()
-    run.raise_cue("director", BRIEF)
+    run.raise_cue(role, BRIEF)
     theatre.record(run)
     return run
 
@@ -140,15 +141,18 @@ def test_another_person_on_the_same_clone_may_approve(theatre: Theatre) -> None:
     assert approval["role"] == "director"
 
 
-def _agent_refused(theatre: Theatre) -> None:
-    run = _waiting(theatre)
+def _agent_refused(theatre: Theatre, role: str = "director") -> None:
+    run = _waiting(theatre, role)
     approve = m.ApproveRequest(ref(run))
     reject = m.RejectRequest(ref(run))
     for answer, request in ((gate.approve, approve), (gate.reject, reject)):
         error = refusal(theatre, answer, request, AGENT)
         assert error.code == "gate.not-a-holder"
-        assert error.details == {"role": "director", "kind": "agent"}
-        assert "for now, only a person can answer for a role" in error.problem
+        assert error.details == {"role": role, "kind": "agent"}
+        assert (
+            error.problem
+            == f"An agent can't answer for {role}: for now, only a person can answer for a role."
+        )
     assert theatre.git.calls == []
     assert _state(theatre, run) == "waiting"
 
@@ -168,6 +172,35 @@ def test_the_agent_check_fails_when_the_holder_check_lets_an_agent_answer(
         _agent_refused(theatre)
 
 
+def test_a_person_approves_a_declared_roles_cue_in_that_role(theatre: Theatre) -> None:
+    # Roles are advisory: any person answers a cue for any role, recorded in the cue's role.
+    run = _waiting(theatre, "qa")
+    theatre.call(gate.approve, m.ApproveRequest(ref(run), reason="fine"), BOB)
+    accepted = theatre.last(run)
+    assert accepted.topic.endswith("Run.ChangesAccepted")
+    [approval] = accepted.lineage["approvals"]
+    assert (approval["actor"]["id"], approval["role"]) == ("bob@example.com", "qa")
+    [summary] = theatre.call(status, m.StatusRequest(run=run.run_id)).runs
+    *_, step = summary.gate or []
+    assert isinstance(step, m.ApprovedStep)
+    assert (step.role, step.actor.id) == ("qa", "bob@example.com")
+
+
+def test_a_person_rejects_a_declared_roles_cue_recording_that_role(theatre: Theatre) -> None:
+    run = _waiting(theatre, "qa")
+    theatre.call(gate.reject, m.RejectRequest(ref(run), reason="wrong file"), BOB)
+    rejected = theatre.last(run)
+    assert rejected.topic.endswith("Run.ChangesRejected")
+    assert json.loads(rejected.state)["role"] == "qa"
+    assert rejected.lineage["actor"]["id"] == "bob@example.com"
+
+
+def test_an_agent_answering_a_declared_roles_cue_is_refused_naming_that_role(
+    theatre: Theatre,
+) -> None:
+    _agent_refused(theatre, "qa")
+
+
 # Requirement: Status lists every open cue
 
 
@@ -178,3 +211,14 @@ def test_status_lists_every_open_cue_whatever_the_limit(theatre: Theatre) -> Non
     assert [run.run_id for run in result.runs] == [later.run_id]
     [cue] = result.cues
     assert (cue.run, cue.actor, cue.role) == (waiting.run_id, "tester", "director")
+
+
+def test_status_lists_a_declared_roles_open_cue_with_that_role(theatre: Theatre) -> None:
+    waiting = _waiting(theatre, "qa")
+    [cue] = theatre.call(status, m.StatusRequest()).cues
+    assert (cue.run, cue.role) == (waiting.run_id, "qa")
+    [summary] = theatre.call(status, m.StatusRequest(run=waiting.run_id)).runs
+    assert summary.changes is not None
+    assert summary.changes.state == "waiting"
+    assert summary.changes.cue is not None
+    assert summary.changes.cue.role == "qa"

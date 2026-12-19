@@ -123,9 +123,10 @@ def rename(tree: Mapping[str, Any], path: Sequence[str], source: Sequence[str]) 
     runtime, an entry setting ``runtime`` to the new name on each actor that names the old one, in
     name order; for an actor, an entry setting the steps of each flow that names it (spec:
     config-renames, "An actor's rename carries the flows that name it"); for a role, an entry for
-    each ``to`` that names it (``_role_references``) and an entry setting the roles of each person
-    who holds it ("A role's rename carries the people who hold it"). None when there's no group at
-    ``source``; the caller refuses that first."""
+    each ``to`` and each approvers list that names it, a flow's steps in one entry
+    (``_role_references``), and an entry setting the roles of each person who holds it ("A role's
+    rename carries the people who hold it"). None when there's no group at ``source``; the caller
+    refuses that first."""
     from troupe.core.config.kinds import ACTORS, FLOWS, ROLES, RUNTIMES
 
     group = get(tree, source)
@@ -189,11 +190,21 @@ def _carried_holders(tree: Mapping[str, Any], old: str, new: str) -> list[Entry]
     return entries
 
 
+def _renamed_in(approvers: object, old: str, new: str) -> object:
+    """``approvers`` with ``old`` replaced by ``new`` in place, when it's a list naming it; else
+    as it is."""
+    if isinstance(approvers, list) and old in approvers:
+        return [new if name == old else name for name in approvers]
+    return approvers
+
+
 def _role_references(tree: Mapping[str, Any], old: str, new: str) -> list[Entry]:
     """The entries a role's rename carries (spec: config-renames, "A role's rename carries every
-    to that names it"; questions-to-roles design D5): the theatre's and each actor's
-    ``questions.to`` naming ``old``, and the steps of each flow with an ``ask`` step whose
-    ``with.to`` names it, with those renamed, in path order."""
+    to that names it", "A role's rename carries the approvers that name it"; questions-to-roles
+    design D5, gates-to-roles design D6): the theatre's and each actor's ``questions.to`` naming
+    ``old``, each actor's ``approvers`` naming it, and the steps of each flow with an ``ask`` step
+    whose ``with.to`` or a step whose approvers name it, with those renamed, in path order. A
+    flow's steps are rewritten in one pass, so a flow naming the role both ways gets one entry."""
     from troupe.core.config.kinds import ACTORS, FLOWS, THEATRE
 
     entries: list[Entry] = []
@@ -207,6 +218,12 @@ def _role_references(tree: Mapping[str, Any], old: str, new: str) -> list[Entry]
             entry = _entry(at, old, new)
             if entry is not None:
                 entries.append(entry)
+    for name in sorted(actors):
+        actor = actors[name]
+        approvers = actor.get("approvers") if isinstance(actor, Mapping) else None
+        entry = _entry((ACTORS, name, "approvers"), approvers, _renamed_in(approvers, old, new))
+        if entry is not None:
+            entries.append(entry)
     found = tree.get(FLOWS)
     flows: Mapping[str, Any] = found if isinstance(found, Mapping) else {}
     for name in sorted(flows):
@@ -214,11 +231,20 @@ def _role_references(tree: Mapping[str, Any], old: str, new: str) -> list[Entry]
         steps = flow.get("steps") if isinstance(flow, Mapping) else None
         if not isinstance(steps, list):
             continue
-        renamed = [_ask_renamed(step, old, new) for step in steps]
+        renamed = [_step_renamed(step, old, new) for step in steps]
         entry = _entry((FLOWS, name, "steps"), steps, renamed)
         if entry is not None:
             entries.append(entry)
     return entries
+
+
+def _step_renamed(step: object, old: str, new: str) -> object:
+    """``step``, with ``old`` renamed to ``new`` where it names the role: an ``ask`` step's
+    ``with.to``, and its approvers."""
+    step = _ask_renamed(step, old, new)
+    if isinstance(step, Mapping) and "approvers" in step:
+        return {**step, "approvers": _renamed_in(step["approvers"], old, new)}
+    return step
 
 
 def _ask_renamed(step: object, old: str, new: str) -> object:
