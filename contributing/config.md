@@ -313,8 +313,8 @@ D2). `troupe.core.gates.approvers_problems` holds the rules, given `names(config
 turns each into a problem at its path, with each undeclared role's `roles.<name>` in `related`, so a merge where one
 line removes a role and the other names it is a conflict. No rule asks who holds a role. A role's rename carries every
 approvers list naming it too, in the same pass as its `to`s: a flow's steps get one entry (`changes._role_references`).
-A rename on one line and a new reference to the old name on another merge without a conflict for now, as for an
-actor's rename and the flows naming it (#855).
+A rename on one line and a new reference to the old name on another are a conflict, since a rename counts as touching
+both names (rename-reference-conflict design).
 
 ## People
 
