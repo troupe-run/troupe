@@ -220,7 +220,7 @@ Details schema: [`error/question.schema.json`](https://github.com/troupe-run/tro
 | `question.invalid-answer` | 1 (`FAILURE`) | An answer, or the recommendation taken as one, isn't a value the question's answer type takes. | `field` (string); `valid` (string) |
 | `question.no-longer-fits` | 1 (`FAILURE`) | An agent's question stopped fitting its answer type between the runner's check and troupe's, as the day changed, so its run ended. | `field` (string); `valid` (string) |
 | `question.no-recommendation` | 1 (`FAILURE`) | The recommended answer was asked for, but the question has no recommendation. | `performance` (string); `run` (string) |
-| `question.not-a-holder` | 1 (`FAILURE`) | Someone other than a person, such as an agent, tried to answer a question for a role only a person holds. | `role` (one of `"director"`); `kind` (one of `"agent"`) |
+| `question.not-a-holder` | 1 (`FAILURE`) | Someone other than a person, such as an agent, tried to answer a question for a role only a person holds. | `role` (string); `kind` (one of `"agent"`) |
 
 ### replace
 
@@ -260,7 +260,7 @@ Details schema: [`error/run.schema.json`](https://github.com/troupe-run/troupe/b
 | `run.timeout` | 1 (`FAILURE`) | A run was still going when it reached its time limit, so it was stopped. | `limitSeconds` (number); `source` (one of `"flag"`, `"step"`, `"actor"`, `"theatre"`, `"env"`, `"policy"`, `"default"`, `"caller"`); `setBy` (string, optional) |
 | `run.transcript-too-large` | 1 (`FAILURE`) | A run's transcript passed its size limit, so the run was stopped and the transcript kept up to that point. | `limitBytes` (integer); `source` (one of `"flag"`, `"step"`, `"actor"`, `"theatre"`, `"env"`, `"policy"`, `"default"`, `"caller"`); `setBy` (string, optional) |
 | `run.unclean-exit` | 1 (`FAILURE`) | A run's runner reported success or a pause but then exited with an error or had to be killed, so the run's state is uncertain. | `exitCode` (integer, optional); `ending` (one of `"exited"`, `"killed"`, `"never-started"`) |
-| `run.waiting-at-gate` | 1 (`FAILURE`) | A run's changes wait at a gate for a role's answer, so they're approved or rejected there, not accepted or discarded. | `run` (string); `role` (one of `"troupe"`, `"director"`); `command` (string) |
+| `run.waiting-at-gate` | 1 (`FAILURE`) | A run's changes wait at a gate for a role's answer, so they're approved or rejected there, not accepted or discarded. | `run` (string); `role` (string); `command` (string) |
 
 ### runner
 

@@ -52,9 +52,7 @@
               "properties": {
                 "role": {
                   "description": "The role the question is for.",
-                  "enum": [
-                    "director"
-                  ]
+                  "$ref": "../question.schema.json#/$defs/role"
                 },
                 "kind": {
                   "description": "The kind of identity that answered.",

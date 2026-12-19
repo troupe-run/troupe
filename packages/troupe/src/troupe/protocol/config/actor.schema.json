@@ -116,7 +116,7 @@
       "properties": {
         "to": {
           "title": "To",
-          "description": "The role the agent's question goes to when its call doesn't name one: in this troupe only director can be asked. Absent: the theatre's questions.to, else director.",
+          "description": "The role the agent's question goes to when its call doesn't name one: a role the theatre declares, whether or not anyone holds it. Absent: the theatre's questions.to, else director.",
           "$ref": "../question.schema.json#/$defs/role"
         },
         "timeout": {

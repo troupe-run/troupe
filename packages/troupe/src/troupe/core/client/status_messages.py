@@ -9,6 +9,7 @@ from typing import ClassVar, Literal
 from troupe.core.client.messages import (
     ACTOR_NAME,
     INSTANT,
+    ROLE,
     RUN_REF,
     STATUS_LIMIT_MAX,
     TIME,
@@ -44,7 +45,7 @@ class OpenCue(Message):
 
     run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
     actor: str = json_field("actor", pattern=ACTOR_NAME)
-    role: GateRole = json_field("role")
+    role: GateRole = json_field("role", pattern=ROLE)
     raised_at: str = json_field("raisedAt", pattern=TIME)
 
 
@@ -57,7 +58,7 @@ class OpenQuestion(Message):
     performed: Performed = json_field("performed")
     step: int = json_field("step", minimum=1)
     steps: int = json_field("steps", minimum=1)
-    to: Literal["director"] = json_field("to")
+    to: str = json_field("to", pattern=ROLE)
     headline: str = json_field("headline", min_length=1)
     asked_at: str = json_field("askedAt", pattern=TIME)
     actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
@@ -136,7 +137,7 @@ class PerformanceQuestion(Tagged):
     TYPE: ClassVar[str | None] = "answer"
     step: int = json_field("step", minimum=1)
     tool: str = json_field("tool", pattern=ACTOR_NAME)
-    to: Literal["director"] = json_field("to")
+    to: str = json_field("to", pattern=ROLE)
     headline: str = json_field("headline", min_length=1)
     actor: str | None = json_field("actor", pattern=ACTOR_NAME, default=None)
 

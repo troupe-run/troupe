@@ -284,11 +284,14 @@ def _is_value(value: object) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
 
-type _WholeCheck = Callable[[Mapping[str, object], Recording], list[str]]
+type _WholeCheck = Callable[[PausingTool, Mapping[str, object], Recording], list[str]]
 
 
-def _ask_problems(given: Mapping[str, object], recording: Recording) -> list[str]:
-    return questions.call_problems(given, recording=recording)
+def _ask_problems(
+    tool: PausingTool, given: Mapping[str, object], recording: Recording
+) -> list[str]:
+    # The roles are those run start's ask offers, as the model was told (questions-to-roles D4).
+    return questions.call_problems(given, recording=recording, roles=tool.roles())
 
 
 _WHOLE_CHECKS: dict[str, _WholeCheck] = {ASK: _ask_problems}
@@ -318,7 +321,7 @@ def _check_pausing(tool: PausingTool, raw: object, recording: Recording) -> dict
     data = _input_object(tool.name, raw)
     whole = _whole_check(tool)
     if whole is not None:
-        found = whole(data, recording)
+        found = whole(tool, data, recording)
         if found:
             listed = "\n".join(f"- {line}" for line in found)
             raise _CallError(

@@ -1,6 +1,6 @@
 {
   "name": "ask",
-  "description": "Ask a role a question, then carry on with its answer. The performance waits until someone answers it with troupe answer.",
+  "description": "Ask a role a question, then carry on with its answer. The performance waits until someone answers it with troupe answer.\n\nThe roles you can ask, and what each is for:\n- director: Answers the questions and approves the work that no other role is asked about.\n- qa: Checks behaviour before release",
   "inputs": {
     "headline": {
       "description": "Your question in one line, up to 120 characters, such as \"Keep the v1 flag or drop it?\".",
@@ -480,14 +480,16 @@
       }
     },
     "to": {
-      "description": "The role the question is for: director. Absent: your actor's questions.to, else the theatre's, else director.",
+      "description": "The role the question is for: one of the roles this tool's description lists, by its name. Absent: your actor's questions.to, else the theatre's, else director.",
       "required": false,
       "shape": "https://troupe.run/protocol/question.schema.json#/$defs/role",
       "schema": {
         "title": "Role",
-        "description": "The role a question is for. In this troupe only director can be asked, and whoever runs troupe holds it, since config can't yet say who holds a role.",
+        "description": "The role a question is for, by its name: one the theatre declares in config, such as director or qa, whether or not anyone holds it. A name is lowercase letters, digits and -, starting with a letter, at most 64. Never troupe, troupe's own automatic approver, which config can't declare.",
+        "type": "string",
         "enum": [
-          "director"
+          "director",
+          "qa"
         ]
       }
     }

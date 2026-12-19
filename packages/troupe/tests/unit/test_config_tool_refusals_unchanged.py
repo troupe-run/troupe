@@ -3,8 +3,10 @@ they were before wait-for (wait-for design, "What must stay the same", item 3): 
 in the same order, with the same paths, rules, fixes and related paths. The corpus is every
 combination of a valid flow with each kind of malformation, built the same way every run.
 ``fixtures/config-tool-refusals.json`` was captured on main at 13625393 by ``captured()`` below;
-never regenerate it to follow a change. The one deliberate difference, the tools an agent can be
-offered gaining wait-for, is put back as main wrote it before comparing, and nothing else is."""
+never regenerate it to follow a change. The two deliberate differences, the tools an agent can be
+offered gaining wait-for, and an ask step's role that isn't declared refused by naming the declared
+roles and relating to the role it names (questions-to-roles design D1), are put back as main wrote
+them before comparing, and nothing else is."""
 
 import itertools
 import json
@@ -122,12 +124,28 @@ _LISTS = re.compile(
 """The phrases that list the tools a step or an agent can use: the only text wait-for changes."""
 
 
+_ROLE = "isn't a declared role: it takes one of the declared roles: director"
+_ROLE_FIX = "to one of the declared roles: director."
+"""How an ask step's undeclared role is refused since questions-to-roles: the only text it changes
+here, with the role the problem relates to."""
+
+
 def _as_main_wrote_it(found: dict[str, list[list[Any]]]) -> dict[str, list[list[Any]]]:
-    """The tools a step or an agent can use, listed as main listed them: wait-for's one deliberate
-    change to these refusals. The list of every tool name is left alone: it hasn't changed."""
-    listed: dict[str, list[list[Any]]] = json.loads(
-        _LISTS.sub(r"\1wait, wait-until, ask", json.dumps(found))
-    )
+    """The tools a step or an agent can use, listed as main listed them, and an ask step's role
+    refused as main refused it: the two deliberate changes to these refusals. The list of every
+    tool name is left alone: it hasn't changed."""
+    text = _LISTS.sub(r"\1wait, wait-until, ask", json.dumps(found))
+    text = text.replace(
+        _ROLE,
+        "isn't a role a question can be for: only director can be asked in this troupe: "
+        "it takes director",
+    ).replace(_ROLE_FIX, "to director.")
+    listed: dict[str, list[list[Any]]] = json.loads(text)
+    for problems in listed.values():
+        for problem in problems:
+            if "only director can be asked" in problem[1]:
+                assert problem[3] == [["roles", "reviewer"]], problem
+                problem[3] = []
     return listed
 
 

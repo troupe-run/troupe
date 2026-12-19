@@ -11,14 +11,10 @@ recommendation that isn't a valid answer) come after the parts.
 """
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from troupe_plugin_sdk import values
-
-ROLES = ("director",)
-"""Every role a question can be for in this troupe (owner, #126 Q8): the question schema's role
-enum."""
 
 FIELDS = ("headline", "synopsis", "detail", "answer", "recommendation", "to")
 """What a question as asked holds, in the schema's order."""
@@ -65,10 +61,6 @@ _ITEM_VALID = (
 _RECOMMENDATION_VALID = (
     "an object with answer, a valid answer, and rationale, text that isn't blank"
 )
-
-
-def _roles() -> str:
-    return ", ".join(ROLES)
 
 
 def _matches(pattern: str, data: object) -> bool:
@@ -126,13 +118,16 @@ def problems(
     question: Mapping[str, object],
     *,
     recording: values.Recording,
+    roles: Collection[str],
     prefix: str = "with.",
     fit: bool = True,
 ) -> list[Problem]:
     """Every way ``question`` breaks the question's rules, each named by ``prefix`` plus its
-    field. Empty: it's a valid question, as asked. ``fit=False`` leaves out whether the
-    recommendation is a valid answer of the type, which ``recording``'s clock can change: troupe
-    checks it again when it records the question (mid-step-ask design D5)."""
+    field. Empty: it's a valid question, as asked. ``roles`` are the roles its ``to`` may name:
+    those the theatre declares, as config or run start's ``ask`` gives them (questions-to-roles
+    design D1). ``fit=False`` leaves out whether the recommendation is a valid answer of the type,
+    which ``recording``'s clock can change: troupe checks it again when it records the question
+    (mid-step-ask design D5)."""
     found: list[Problem] = []
     for key in question:
         if key not in FIELDS:
@@ -158,15 +153,14 @@ def problems(
         )
     declaration = _answer(question, prefix, found)
     found.extend(_recommendation(question, declaration if fit else None, prefix, recording))
-    if "to" in question and question["to"] not in ROLES:
-        found.append(
-            Problem(
-                f"{prefix}to",
-                f"isn't a role a question can be for: only {_roles()} can be asked in this troupe",
-                _roles(),
-            )
-        )
+    if "to" in question and question["to"] not in roles:
+        found.append(Problem(f"{prefix}to", "isn't a declared role", roles_valid(roles)))
     return found
+
+
+def roles_valid(roles: Collection[str]) -> str:
+    """What a ``to`` may be, for a refusal: one of the declared roles, named in order."""
+    return f"one of the declared roles: {', '.join(roles)}"
 
 
 _NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
@@ -256,14 +250,17 @@ LIMITS = ("timeout", "onTimeout")
 """A question's time limit, which config sets and an agent's call never does (#652)."""
 
 
-def call_problems(question: Mapping[str, object], *, recording: values.Recording) -> list[str]:
+def call_problems(
+    question: Mapping[str, object], *, recording: values.Recording, roles: Collection[str]
+) -> list[str]:
     """Every way an agent's ``ask`` call breaks the question's rules, one line each, naming the
     field without ``with.``, as the error result gives them (spec: agent-questions, "A malformed
-    question from an agent is an error result"; mid-step-ask design D3). An agent's question needs a
-    recommendation, and can't set its own time limit. Empty: the call can be asked."""
+    question from an agent is an error result"; mid-step-ask design D3). ``roles``: those run
+    start's ``ask`` offers (``offered_roles``). An agent's question needs a recommendation, and
+    can't set its own time limit. Empty: the call can be asked."""
     lines = [
         f"{problem.field} {problem.problem}; valid: {problem.valid}"
-        for problem in problems(question, recording=recording, prefix="")
+        for problem in problems(question, recording=recording, roles=roles, prefix="")
         if problem.field not in LIMITS
     ]
     if "recommendation" not in question:

@@ -181,10 +181,15 @@ def problems(
     flows = config.get(FLOWS)
     if isinstance(flows, Mapping):
         from troupe.core.config.kind_checks import flow_problems
+        from troupe.core.roles import names
 
         named = actors if isinstance(actors, Mapping) else {}
+        declared = names(config)
         for name, flow in sorted(flows.items()):
-            found += flow_problems(name, flow, named, typed, _theatre_of(config))
+            found += flow_problems(name, flow, named, typed, _theatre_of(config), roles=declared)
+    from troupe.core.config import question_roles
+
+    found += question_roles.problems(config)
     return sorted(found, key=lambda problem: problem.path)
 
 

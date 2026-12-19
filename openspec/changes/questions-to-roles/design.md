@@ -13,9 +13,11 @@ Today `director` is the only role a question can name, hard-coded in five places
   included).
 - `config.kind_checks.question_settings_problems`, for the theatre's and an actor's `questions.to`.
 - The schemas: `question.schema.json#/$defs/role` is `enum: [director]`, and the actor and theatre config schemas'
-  `questions.to` are too, so the generated models type it `Literal["director"]`. `client/run.schema.json#/$defs/role`
-  (`troupe`, `director`) is the role of every cue, an answer cue included (`Run.CueRaised`), and
-  `error/question.schema.json` (`question.not-a-holder`) and `error/run.schema.json` enumerate it too.
+  `questions.to` are too, so the generated models type it `Literal["director"]`. `Run.Answered`, the answer in a
+  paused run's view, status's and logs' questions reach it by reference or as `Literal["director"]`, and
+  `error/question.schema.json` (`question.not-a-holder`) enumerates it. An answer cue carries its role as its
+  question's `to`; `client/run.schema.json#/$defs/role` (`troupe`, `director`) is a gate's cue's role, which this
+  change and #846 both make a role's name (D2).
 - `tools/ask.json`, whose `to` descriptions say "director".
 
 Run start's `pausing` carries each pausing tool's description and inputs; a shaped input carries its shape's JSON
@@ -38,8 +40,7 @@ An agent's layers (`plan.Asking`) are read from config as at the performance's s
 **Non-Goals:**
 
 - Who may answer, `--override`, `holder: false` (#847); showing holders (#848); people (#843).
-- Approvers naming declared roles (#846). This slice changes `client/run.schema.json#/$defs/role` only as far as a
-  question's cue needs (D2); #846 changes approvers.
+- Approvers naming declared roles (#846). Only the gate role's schema, which both changes need, is shared (D2).
 - Bounding a role's description for prompts: descriptions are short by nature and written by the theatre, which
   troupe trusts as it trusts an actor's character.
 
@@ -69,12 +70,16 @@ a role is a name (D2), and config's rule says it's declared.
 ### D2. Schemas: a role is a name, not an enum
 
 - `question.schema.json#/$defs/role`: a role's name, the entity-name pattern (`^[a-z][a-z0-9-]{0,63}$`), with
-  `not: {const: troupe}`, described as "A role the theatre declares, such as director or qa. Whoever holds it is asked;
-  roles are declared in config."
-- The actor's and theatre's `questions.to`: `$ref` the question schema's role, or the same pattern if a cross-schema
-  ref doesn't suit the generator, described as naming a declared role. The generated models become `str`.
-- `client/run.schema.json#/$defs/role`: `troupe`, or a role's name (the same pattern), since an answer cue's role is
-  the question's. Likewise the `role` enums in `error/run.schema.json` and `error/question.schema.json`.
+  `not: {const: troupe}`, described as one the theatre declares in config, held or not.
+- The actor's and theatre's `questions.to` already `$ref` it; their descriptions say it names a declared role. The
+  generated models become `str` (the generator drops `not`; config's check refuses `troupe` as undeclared).
+- `error/question.schema.json`'s `question.not-a-holder` role `$ref`s it; the client messages that typed a question's
+  role as `Literal["director"]` (`AnsweredData`, `LoggedAnswer`, status's and logs' `to`) take a role's name.
+- `client/run.schema.json#/$defs/role`, a gate's role, becomes a role's name too: the same pattern, without the
+  `not`, since `troupe` is a gate's own approver. `error/run.schema.json`'s cue role `$ref`s it, and the client
+  messages' `GateRole` is a `str` with the same pattern. #846 needs the same definition; this change's wording is the
+  one both use (orchestrator, 2026-12-19), so the second to merge rebases without a conflict there. Which roles a
+  gate may name stays #846's.
 - The copies in `packages/troupe/src/troupe/protocol/` follow, as the protocol tests require.
 
 The protocol change is a loosening (every value valid before stays valid), so it's a minor bump of the schemas that
@@ -82,16 +87,16 @@ carry a version.
 
 ### D3. Run start's `ask` carries the performance's roles
 
-`tools.pausing_tool(name)` stays the cached, config-free form. A new `tools.ask_tool(roles: Sequence[Role])` returns
-it with:
+`tools.pausing_tool(name, roles=())` stays cached; `ask`, and only `ask`, takes `roles` (a tuple of `Role`), and comes
+with:
 
-- its `to` input's schema replaced by `{"title": "Role", "enum": [<names>]}`, in `declared`'s order, so the model sees
-  exactly what it may name;
+- its `to` input's schema the shape's title, description and type, with `enum: [<names>]` in `declared`'s order in
+  place of the rule for a name, so the model sees exactly what it may name;
 - its description extended with the roles, one line each: "Roles you can ask, by what each is for:" then
   `- director: <description>` per role.
 
 `plan.Asking` gains `roles: tuple[Role, ...]`, from `roles.declared(merged.config)` as at the performance's start, and
-`perform._run_request` offers `ask` through `ask_tool(what.asking.roles)`. A resumed part's run start is built the
+`perform._run_request` offers `ask` through `pausing_tool("ask", what.asking.roles)`. A resumed part's run start is built the
 same way, so it offers the same roles (spec: "A role declared after the performance started").
 
 Alternative: a new run-start field (`pausing.roles`). It would add a protocol field that says what the schema can
@@ -99,13 +104,13 @@ already say, and the model would still need the list in the tool's description. 
 
 ### D4. The SDK and the host read the offered roles from `ask`'s `to` schema
 
-`troupe_plugin_sdk.tools._ask_problems` takes the `ask` `PausingTool` and checks `to` against its `to` input's schema
-`enum`. A run start whose `ask` has no `to` input, or whose `to` schema has no list of names as its `enum`, is refused
-as a protocol error naming `pausing.ask`, as a shaped input the SDK can't check is (spec: plugin-sdk, "The SDK offers a
-pausing tool's shaped input with its schema"). A helper `troupe_plugin_sdk.questions.offered_roles(tool)` does the
-reading, so the host uses the same code: `runners.pausing` and `runners.conformance` pass the run start's `ask` to
-`tools.mid_step_inputs(..., roles=...)`. `runs.parts`, which records a pause the host has already checked, passes the
-same offered roles, from the part's run request.
+`PausingTool.roles()` in the SDK reads them: the `to` input's schema's `enum`. Reading run start checks it for `ask`: a
+`to` input missing, or a schema without a non-empty list of role names as its `enum`, is a protocol error naming
+`pausing.tools[i].inputs.to`, as a shaped input the SDK can't check is (spec: plugin-sdk, "The SDK offers a pausing
+tool's shaped input with its schema"). `troupe_plugin_sdk.tools._ask_problems` checks a call's `to` against
+`tool.roles()`, and the host uses the same reading: `runners.pausing.pause_problem` passes the offered `ask`'s roles to
+`tools.mid_step_inputs(..., roles=...)`. `runs.parts` and `runners.conformance`, which read a pause the host has already
+checked (or a wait), pass `roles=None`, which takes the call's `to` as it is.
 
 ### D5. A role's rename carries every `to`
 
@@ -125,9 +130,8 @@ nothing names an issue or a future slice. The SDK's `to` problem: "to isn't a de
 
 ## Risks / Trade-offs
 
-- [#846 edits `changes.rename`, the config and actor specs and `client/run.schema.json` at the same time] → the
-  pieces are separable (questions' `to` here, approvers there); the second to merge rebases, and the orchestrator
-  knows.
+- [#846 edits `changes.rename` and the config and actor specs at the same time] → the pieces are separable
+  (questions' `to` here, approvers there); the second to merge rebases, and the orchestrator knows.
 - [A theatre with many roles makes `ask`'s description long] → one line per role; a theatre's roles are few. Bounding
   it is left until a theatre needs it.
 - [SDK API break for a third-party runner calling `problems` directly] → none exists outside this repo; the SDK is

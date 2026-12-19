@@ -609,10 +609,7 @@
                 },
                 "role": {
                   "description": "The role the cue is for.",
-                  "enum": [
-                    "troupe",
-                    "director"
-                  ]
+                  "$ref": "../client/run.schema.json#/$defs/role"
                 },
                 "command": {
                   "description": "The command that answers the cue, troupe approve or troupe reject with the run.",

@@ -89,7 +89,7 @@ async def record_pause(
     (wait-for design D3, D5, D7)."""
     call = outcome.result.pause if outcome.result is not None else None
     if call is not None and running.observes(call.tool):
-        inputs = tools.mid_step_inputs(call.tool, call.input)
+        inputs = tools.mid_step_inputs(call.tool, call.input, roles=None)
         # A question's limits don't limit a wait: the waitFor settings do (wait-for design D9).
         context = replace(context, observed=await observe(inputs), limits=context.waiting)
     now, shared = None, None
@@ -139,7 +139,7 @@ def mid_step_pause(
     if result is None or result.pause is None or None in (outcome.conversation, outcome.scratch):
         raise ValueError("a paused part has a paused result, its conversation and its scratch")
     call = result.pause
-    inputs = tools.mid_step_inputs(call.tool, call.input)
+    inputs = tools.mid_step_inputs(call.tool, call.input, roles=None)
     started = running.start(call.tool, inputs, context)
     observed = context.observed if isinstance(context.observed, Observation) else None
     error, notice = None, None

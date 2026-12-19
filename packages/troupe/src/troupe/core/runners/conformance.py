@@ -384,7 +384,7 @@ def _waited(pause: p.PauseCall) -> str:
     """A result for the wait the run paused on, as troupe gives it when carrying the run on once
     it's due: the tool's output, from the call's inputs as troupe reads them (runner-resume D4,
     D10). The machine's zone is never asked: nothing mid-step reads it (D2)."""
-    inputs = tools.mid_step_inputs(pause.tool, pause.input)
+    inputs = tools.mid_step_inputs(pause.tool, pause.input, roles=None)
     now = datetime.now(UTC)
     context = running.ToolContext(now, lambda: zoneinfo.ZoneInfo("UTC"), None, str(uuid.uuid4()))
     started = running.start(pause.tool, inputs, context)

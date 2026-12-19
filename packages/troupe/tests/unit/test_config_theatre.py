@@ -13,7 +13,6 @@ from troupe.core.config.kinds import THEATRE_FILE, check, file_kind, problems
 from troupe.core.config.moves import refuse_move
 from troupe.core.config.projection import THEATRE_FIELD_ORDER, render, render_theatre
 from troupe.core.errors import TroupeError
-from troupe.core.questions import ROLES
 
 DIRECTOR: dict[str, Any] = {"theatre": {"questions": {"to": "director"}}}
 SCHEMA = json.loads((ROOT / "protocol/schemas/config/theatre.schema.json").read_text())
@@ -105,11 +104,9 @@ def test_the_theatre_names_no_entity_so_it_isnt_renamed(
     assert caught.value.code == "config.move-not-entity"
 
 
-def test_the_roles_a_theatre_can_name_are_the_roles_a_question_can_be_for() -> None:
-    question = json.loads((ROOT / "protocol/schemas/question.schema.json").read_text())
+def test_the_theatres_to_is_a_questions_role() -> None:
     to = SCHEMA["properties"]["questions"]["properties"]["to"]
-    resolved = question["$defs"]["role"] if "$ref" in to else to
-    assert tuple(resolved["enum"]) == ROLES
+    assert to["$ref"] == "../question.schema.json#/$defs/role"
 
 
 # Requirement: The theatre's settings are projected to their own file

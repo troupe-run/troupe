@@ -5,7 +5,7 @@ in one read."""
 
 import re
 import zoneinfo
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from troupe.core import tools
@@ -163,10 +163,23 @@ def _named(tool: object) -> str:
     return f" ({tool})" if isinstance(tool, str) and TOOL_NAME.match(tool) else ""
 
 
-def tool_step_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any]) -> list[Problem]:
+def _role(given: Mapping[str, Any]) -> tuple[tuple[str, ...], ...]:
+    """The role an ask step's ``to`` names, as a path a merge can meet; none for a ``to`` that isn't
+    shaped as a role's name."""
+    from troupe.core.config.kinds import ROLES
+
+    to = given.get("to")
+    return ((ROLES, to),) if isinstance(to, str) and TOOL_NAME.match(to) else ()
+
+
+def tool_step_problems(
+    at: tuple[str, ...], index: int, step: Mapping[str, Any], roles: Sequence[str]
+) -> list[Problem]:
     """Every way a tool step breaks its tool's declaration (spec: tools, "A tool step's inputs are
     checked when the flow is set or swept"). A refused value is named by its field and what's
-    valid, never repeated (spec: config-commands, "A refused config value is repeated nowhere")."""
+    valid, never repeated (spec: config-commands, "A refused config value is repeated nowhere").
+    ``roles``: the roles config declares, which an ``ask`` step's ``to`` may name; a ``to`` that
+    names none relates to the role it names, so a merge removing that role meets it."""
     from troupe.core import tools
     from troupe.core.client.session import utc_now
     from troupe.core.config.references import reference
@@ -198,8 +211,9 @@ def tool_step_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any])
                 f"{where}'s {found.field} {found.problem}: it takes {found.valid}"
                 f"{_LIMIT_HINT if found.field in _LIMIT_FIELDS else ''}",
                 f"Set step {index}'s {found.field} to {found.valid}.",
+                related=_role(given) if found.field == "with.to" else (),
             )
-            for found in whole(given, recording)
+            for found in whole(given, recording, roles)
         ]
     takes = ", ".join(declared.inputs) or "nothing"
     found: list[Problem] = []

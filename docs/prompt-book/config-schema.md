@@ -80,7 +80,7 @@ How a question this actor's agent asks mid-step, with ask, is asked: these win o
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
-| `to` | one of `"director"` | No | The role the agent's question goes to when its call doesn't name one: in this troupe only director can be asked. Absent: the theatre's questions.to, else director. |
+| `to` | string | No | The role the agent's question goes to when its call doesn't name one: a role the theatre declares, whether or not anyone holds it. Absent: the theatre's questions.to, else director. |
 | `timeout` | string | No | How long the agent's question waits for an answer before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit whatever the theatre sets. Never from the call. Absent: the theatre's questions.timeout, else no limit. |
 | `onTimeout` | one of `"recommendation"`, `"fail"` | No | What troupe resume does once the agent's question's deadline has passed unanswered. recommendation: troupe takes the question's recommendation, which an agent's question always has, and carries the agent on with it; fail: the step fails, and the performance with it. Never from the call. Absent: the theatre's questions.onTimeout, else fail. |
 
@@ -159,7 +159,7 @@ A question as a flow's ask step writes it in with. It needs a synopsis, detail o
 | `detail` | list of object ([Text](#text)) or object ([URL](#url)) or object ([Path](#path)) or object ([Troupe reference](#troupe-reference)) | No | Items that support the question. Absent: synopsis says it. |
 | `answer` | [type declaration](value-types.md#the-types) | Yes | What an answer is: one of the nine types, with its options, bounds and consequences. |
 | `recommendation` | object ([Recommendation](#recommendation)) | No | The answer recommended, and why. Absent: none is given. |
-| `to` | one of `"director"` | No | The role it's for. Absent: the theatre's questions.to, else director. |
+| `to` | string | No | The role it's for. Absent: the theatre's questions.to, else director. |
 
 #### Text
 
@@ -337,7 +337,7 @@ How the theatre's questions are asked. Absent: each question's own settings, els
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
-| `to` | one of `"director"` | No | The role a question goes to when its step, or an agent's ask call and its actor, don't name one: in this troupe only director can be asked. Absent: director, troupe's built-in default. |
+| `to` | string | No | The role a question goes to when its step, or an agent's ask call and its actor, don't name one: a role the theatre declares, whether or not anyone holds it. Absent: director, troupe's built-in default. |
 | `timeout` | string | No | How long a question waits for an answer when its step, or an agent's actor, doesn't say, before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. A step's or an actor's own timeout wins, never included. Absent: no limit. |
 | `onTimeout` | one of `"recommendation"`, `"fail"` | No | What troupe resume does once a question's deadline has passed unanswered, when its step, or an agent's actor, doesn't say. recommendation: troupe takes the question's recommendation as the answer, so every ask step this leaves with a limit must have one (an agent's question always has one); fail: the step fails. Absent: fail. |
 

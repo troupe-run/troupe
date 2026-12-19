@@ -2,7 +2,9 @@
 ask's pausing JSON and what a model is told of it, the error a malformed ask gets, and what an
 already-due mid-step wait records and carries on with. wait's and wait-until's pausing JSON and
 errors are held by test_mid_step_wait_unchanged.py. ``fixtures/mid-step-unchanged.json`` was
-captured on main at 13625393 by ``captured()`` below; never regenerate it to follow a change."""
+captured on main at 13625393 by ``captured()`` below; never regenerate it to follow a change. Only
+ask's to and its description changed since, by hand, when questions went to any declared role
+(questions-to-roles design D3): ask lists the roles, here director alone."""
 
 import json
 import tempfile
@@ -12,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from instants import in_utc
+from troupe.core import roles
 from troupe.core import tools as core_tools
 from troupe.core.runners.limit_layers import as_resolved
 from troupe.core.runners.outcome import Ending, Outcome, RunOutcome
@@ -48,7 +51,8 @@ def _ignore(event: object) -> None:
 
 
 def _ask_tools(root: Path) -> tuple[p.Pausing, Tools]:
-    pausing = p.Pausing(tools=[core_tools.pausing_tool("ask")], conversation="/s/c.json")
+    ask = core_tools.pausing_tool("ask", tuple(roles.declared({}).values()))
+    pausing = p.Pausing(tools=[ask], conversation="/s/c.json")
     return pausing, Tools(root, zone="Australia/Sydney", pausing=pausing, clock=lambda: CLOCK)
 
 

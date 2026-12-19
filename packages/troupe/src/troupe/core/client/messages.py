@@ -249,14 +249,19 @@ ChangesState = Literal[
     "uncaptured",
     "forked",
 ]
-GateRole = Literal["troupe", "director"]
+ROLE: re.Pattern[str] = ACTOR_NAME
+"""A role's name, as a question's or a gate's role is written: the entity-name rule
+(question.schema.json#/$defs/role, client/run.schema.json#/$defs/role). Whether it's declared
+is config's check."""
+GateRole = str
+"""A gate's role, by its name: troupe, or a declared role (``ROLE``)."""
 
 
 @dataclass(frozen=True)
 class CueData(Message):
     """The open cue a run's changes wait for (spec: gates, "Reaching director raises a cue")."""
 
-    role: GateRole = json_field("role")
+    role: GateRole = json_field("role", pattern=ROLE)
     raised_at: str = json_field("raisedAt", pattern=TIME)
 
 
@@ -269,8 +274,8 @@ class GateStep(Message):
 @dataclass(frozen=True)
 class PassedStep(GateStep):
     TYPE: ClassVar[str | None] = "passed"
-    approver: GateRole = json_field("approver")
-    to: GateRole = json_field("to")
+    approver: GateRole = json_field("approver", pattern=ROLE)
+    to: GateRole = json_field("to", pattern=ROLE)
     files: list[str] = json_field("files", min_items=1)
     at: str = json_field("at", pattern=TIME)
 
@@ -278,14 +283,14 @@ class PassedStep(GateStep):
 @dataclass(frozen=True)
 class CueStep(GateStep):
     TYPE: ClassVar[str | None] = "cue"
-    role: GateRole = json_field("role")
+    role: GateRole = json_field("role", pattern=ROLE)
     at: str = json_field("at", pattern=TIME)
 
 
 @dataclass(frozen=True, kw_only=True)
 class ApprovedStep(GateStep):
     TYPE: ClassVar[str | None] = "approved"
-    role: GateRole = json_field("role")
+    role: GateRole = json_field("role", pattern=ROLE)
     actor: ActorData = json_field("actor")
     reason: str | None = json_field("reason", default=None, min_length=1)
     at: str = json_field("at", pattern=TIME)
@@ -294,7 +299,7 @@ class ApprovedStep(GateStep):
 @dataclass(frozen=True, kw_only=True)
 class RejectedStep(GateStep):
     TYPE: ClassVar[str | None] = "rejected"
-    role: GateRole = json_field("role")
+    role: GateRole = json_field("role", pattern=ROLE)
     actor: ActorData = json_field("actor")
     reason: str | None = json_field("reason", default=None, min_length=1)
     at: str = json_field("at", pattern=TIME)
@@ -310,6 +315,12 @@ class ApproversData(Message):
 
     value: list[GateRole] = json_field("value", min_items=1)
     source: Literal["step", "actor", "default"] = json_field("source")
+
+    def _check(self, where: str) -> None:
+        # A list's items are decoded without its field's pattern, so each role is checked here.
+        for index, role in enumerate(self.value):
+            if not ROLE.match(role):
+                raise fail(f"{where}.value[{index}]", f"{role!r} doesn't match {ROLE.pattern}")
 
 
 @dataclass(frozen=True)
@@ -560,7 +571,7 @@ class AnsweredData(Message):
 
     by: ActorData = json_field("by")
     at: str = json_field("at", pattern=TIME)
-    role: Literal["director"] = json_field("role")
+    role: str = json_field("role", pattern=ROLE)
     answer: dict[str, object] = json_field("answer")
     reason: str = json_field("reason", min_length=1)
     recommended: bool = json_field("recommended")
@@ -898,7 +909,7 @@ class LoggedAnswer(Tagged):
     run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
     by: ActorData = json_field("by")
     at: str = json_field("at", pattern=TIME)
-    role: Literal["director"] = json_field("role")
+    role: str = json_field("role", pattern=ROLE)
     answer: dict[str, object] = json_field("answer")
     reason: str = json_field("reason", min_length=1)
     recommended: bool = json_field("recommended")
