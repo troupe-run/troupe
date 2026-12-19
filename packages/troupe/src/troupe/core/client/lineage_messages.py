@@ -7,12 +7,11 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
+from troupe.core.events.lineage import HANDLE
 from troupe_plugin_sdk.messages import Message, fail, json_field
 
 SETTING = re.compile(r"\A[a-z][a-z0-9_]*\Z")
 STAGE_NAME = re.compile(r"\A[a-z][a-z0-9-]*\Z")
-HANDLE = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
-"""A person's handle: the rule for every entity's name (spec: people)."""
 
 
 @dataclass(frozen=True)
