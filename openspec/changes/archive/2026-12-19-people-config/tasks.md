@@ -28,7 +28,7 @@
 - [x] 2.4 Renames (D6): `people` in `MOVABLE`, a role's rename carrying people's `roles`, the move messages naming
   people, and the renamed requirement in test comments and docstrings. Verify: `config mv` tests for a person, their
   emails set on another branch following them, a role's rename carrying two holders, and a holder added on a branch
-  that didn't rename the role (a strict xfail naming #855); a hand move of a person's file; `grep` finds no
+  that didn't rename the role (#855's fix, #859, makes it a conflict); a hand move of a person's file; `grep` finds no
   reference to the old requirement name outside the archive.
 
 ## 3. Messages
