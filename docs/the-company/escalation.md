@@ -21,9 +21,10 @@ A question is a [cue](../prompt-book/glossary.md) addressed to a role, carrying 
   does;
 - **a recommendation,** when there is one, and why. An agent's question always has one.
 
-It goes to a role, never to "the human". Whoever holds the role picks it up. Until config says who holds which
-role ([#843](https://github.com/troupe-run/troupe/issues/843)), troupe has one role a question can go to,
-`director`, held by whoever runs troupe. See
+It goes to a role, never to "the human": any role the theatre [declares](../stagecraft/configure-roles.md), such as
+`director` or `qa`, whether or not anyone holds it. Whoever holds the role picks it up. Config doesn't say yet who
+holds which role, so for now whoever runs troupe answers, in the role the question is for. A role a question names
+can't be removed until nothing names it, and renaming a role carries every `to` that names it. See
 [Roles and actors](roles-and-actors.md).
 
 ## Asking between steps
@@ -44,8 +45,7 @@ troupe: step 1/2 ask: waiting for an answer from director.
   is refused, naming what it does. Then the flow carries on in your terminal, and its next step is told the
   question, the answer, who gave it, in which role, and why.
 
-A question is answered once, in the flow's home, and only by a person while `director` is the only role. `troupe
-discard <performance>` ends a flow that asks instead. A recommendation is checked when the flow is set and again
+A question is answered once, in the flow's home, by whoever runs troupe there. `troupe discard <performance>` ends a flow that asks instead. A recommendation is checked when the flow is set and again
 when the question is asked: one that no longer fits, such as a date that has passed, fails the step.
 
 ## An agent asking mid-step
@@ -78,8 +78,9 @@ run's events.
   have, or a field it doesn't know gets an error result naming every problem at once, and the agent can fix it and
   ask again. Nothing is asked until a call is valid.
 - **The role** is the call's `to` when it gives one, else the actor's `questions.to`, else the theatre's
-  `questions.to`, else `director`. Only `director` can answer for now, so any other role is refused, as a malformed
-  question.
+  `questions.to`, else `director`. The `ask` tool's description lists the roles the theatre declares, each with its
+  description, so the agent knows who each is for, and its `to` takes only those. A role that isn't declared is
+  refused, as a malformed question, naming the roles that are.
 - **A limit comes from config, never the call.** An agent can't give itself an answer by setting a short limit, so a
   call that sets `timeout` or `onTimeout` is an error result. The actor's `questions.timeout` and
   `questions.onTimeout` come first, then the theatre's, as below.
@@ -129,5 +130,5 @@ standard. A question then brings a brief, not a bare question.
 
 ## Not decided yet
 
-Reaching the role that owns the decision, rather than whoever runs troupe, comes with roles, in
-[#148](https://github.com/troupe-run/troupe/issues/148).
+Reaching the person who holds a question's role, rather than whoever runs troupe, comes once config says who holds
+which role.
