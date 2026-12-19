@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/config/person.schema.json",
+  "title": "Person",
+  "description": "One person's config file, .troupe/people/<handle>.yaml: someone who works in this theatre, the emails that are them, and the roles they hold. The file's name is the person's handle, their name in config: lowercase letters, digits and -, starting with a letter, at most 64. troupe never matches who is acting against the handle, only against the emails. Every email listed is visible to anyone who can read the repository. troupe writes this file from the theatre's config events, and every field is set with troupe config set.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "title": "Schema",
+      "description": "Where this file's schema is, so editors can check it. troupe writes it.",
+      "type": "string",
+      "pattern": "(^|/)config/person\\.schema\\.json$"
+    },
+    "emails": {
+      "title": "Emails",
+      "description": "The emails that are this person, such as their git user.email or a host's no-reply address (123+sam@users.noreply.github.com). Only an email identifies a person, so a bare name such as an OS login is refused. Compared case-insensitively, and each email belongs to one person. A person with no emails can't be matched to anyone acting.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/email"
+      }
+    },
+    "roles": {
+      "title": "Roles",
+      "description": "The roles this person holds, each a declared role: director, or one under roles. Each role is listed once. Roles are advisory: they say whom to ask, not who may answer.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/heldRole"
+      }
+    }
+  },
+  "$defs": {
+    "email": {
+      "title": "Email",
+      "description": "One email that is this person.",
+      "type": "string",
+      "minLength": 1
+    },
+    "heldRole": {
+      "title": "Held role",
+      "description": "The name of a declared role this person holds.",
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

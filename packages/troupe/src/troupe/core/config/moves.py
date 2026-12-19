@@ -1,10 +1,10 @@
-"""Renaming an actor, runtime, flow or role: what a rename may do, the files it moves, and the hand
-moves a sweep pairs (spec: config-renames, "Only a whole actor, runtime, flow or role can be
-renamed", "A rename needs its source and refuses an existing target", "A built-in runtime's name is
-never renamed to or from", "The built-in director's name is never renamed to or from";
-config-hand-edits, "A hand move with the same values is a rename", "A role's file moved by hand is
-renamed like any entity's", "An ambiguous hand move is refused"; config-mv design D5, D6, D7;
-roles-config design D6)."""
+"""Renaming an actor, runtime, flow, role or person: what a rename may do, the files it moves, and
+the hand moves a sweep pairs (spec: config-renames, "Only a whole actor, runtime, flow, role or
+person can be renamed", "A rename needs its source and refuses an existing target", "A built-in
+runtime's name is never renamed to or from", "The built-in director's name is never renamed to or
+from"; config-hand-edits, "A hand move with the same values is a rename", "A role's file moved by
+hand is renamed like any entity's", "An ambiguous hand move is refused"; config-mv design D5, D6,
+D7; roles-config design D6; people-config design D6)."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -18,11 +18,13 @@ from troupe.core.config.kinds import (
     CHARACTER,
     FLOWS,
     KINDS,
+    PEOPLE,
     ROLES,
     RUNTIMES,
     SOURCES,
     actor_files,
     flow_file,
+    person_file,
     role_file,
     runtime_file,
     source_file,
@@ -36,11 +38,18 @@ from troupe.core.theatre import THEATRE_DIR
 if TYPE_CHECKING:
     from troupe.core.config.reading import FileValues
 
-MOVABLE = (ACTORS, RUNTIMES, FLOWS, ROLES)
+MOVABLE = (ACTORS, RUNTIMES, FLOWS, ROLES, PEOPLE)
 """The kinds whose entities can be renamed. A source's name is the plugin's (spec: sources), so a
 source in config is only overrides of troupe's own, and is never renamed."""
 
-_WORD = {ACTORS: "actor", RUNTIMES: "runtime", FLOWS: "flow", ROLES: "role", SOURCES: "source"}
+_WORD = {
+    ACTORS: "actor",
+    RUNTIMES: "runtime",
+    FLOWS: "flow",
+    ROLES: "role",
+    SOURCES: "source",
+    PEOPLE: "person",
+}
 
 
 def _built_in(kind: str, name: str) -> bool:
@@ -67,19 +76,22 @@ def renames(operations: Sequence[Operation]) -> list[tuple[tuple[str, ...], tupl
 
 def refuse_move(config: Mapping[str, Any], path: Sequence[str], source: Sequence[str]) -> None:
     """Refuse, recording nothing, a rename of ``source`` to ``path`` in ``config`` that isn't a
-    whole actor, runtime, flow or role to a free name of its kind, or that names a built-in runtime
-    or role."""
+    whole actor, runtime, flow, role or person to a free name of its kind, or that names a built-in
+    runtime or role."""
     new, old = tuple(path), tuple(source)
     details = {"path": list(new), "from": list(old)}
     if len(new) != 2 or len(old) != 2 or old[0] not in MOVABLE or new[0] not in MOVABLE:
         raise TroupeError(
             "config.move-not-entity",
-            problem=f"troupe config mv renames a whole actor, runtime, flow or role, and "
+            problem=f"troupe config mv renames a whole actor, runtime, flow, role or person, and "
             f"{shown(old)} to {shown(new)} isn't one: only actors.<name>, runtimes.<name>, "
-            "flows.<name> and roles.<name> can be renamed.",
-            fix="Name the actor, runtime, flow or role itself, such as troupe config mv "
+            "flows.<name>, roles.<name> and people.<handle> can be renamed.",
+            fix="Name the actor, runtime, flow, role or person itself, such as troupe config mv "
             "actors.tester actors.qa; to change a value, use troupe config set.",
-            details={**details, "rule": "only a whole actor, runtime, flow or role can be renamed"},
+            details={
+                **details,
+                "rule": "only a whole actor, runtime, flow, role or person can be renamed",
+            },
         )
     if old[0] != new[0]:
         raise TroupeError(
@@ -131,7 +143,9 @@ def refuse_move(config: Mapping[str, Any], path: Sequence[str], source: Sequence
 
 
 def _a(kind: str) -> str:
-    return {ACTORS: "an actor", FLOWS: "a flow", ROLES: "a role"}.get(kind, "a runtime")
+    return {ACTORS: "an actor", FLOWS: "a flow", ROLES: "a role", PEOPLE: "a person"}.get(
+        kind, "a runtime"
+    )
 
 
 def files_of(kind: str, name: str) -> tuple[str, ...]:
@@ -142,6 +156,8 @@ def files_of(kind: str, name: str) -> tuple[str, ...]:
         return (source_file(name),)
     if kind == ROLES:
         return (role_file(name),)
+    if kind == PEOPLE:
+        return (person_file(name),)
     return (flow_file(name),) if kind == FLOWS else (runtime_file(name),)
 
 

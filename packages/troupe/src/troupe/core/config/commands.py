@@ -25,6 +25,7 @@ from troupe.core.client.session import Session
 from troupe.core.config import abandoned, aggregate
 from troupe.core.config.changes import UNSET, Rename, get
 from troupe.core.config.kinds import staged_target
+from troupe.core.config.person_checks import unmatched_notices
 from troupe.core.config.projection import Action, Resolved, locked
 from troupe.core.config.syncing import Request, Synced, file_notices, sync_config
 from troupe.core.config_paths import shown
@@ -86,6 +87,13 @@ def _notices(*groups: list[Notice]) -> list[m.NoticeData]:
     return [m.NoticeData.of(notice) for group in groups for notice in group]
 
 
+def _unmatched(synced: Synced) -> list[Notice]:
+    """The people the command's change or its recorded hand edits left with no emails (spec:
+    people, "A person with no emails is told they can't be matched")."""
+    entries = [*synced.entries, *(entry for edit in synced.edits for entry in edit.entries)]
+    return unmatched_notices(synced.merged.config, entries)
+
+
 def _request(session: Session, send: Send, **fields: Any) -> Request:  # noqa: ANN401
     return Request(marking=marking(session.env), on_wait=_waiting(send), **fields)
 
@@ -100,7 +108,7 @@ def sync_files(
     synced = sync_config(
         session.theatre, store, _request(session, send, rehearse=rehearse, runs_now=True)
     )
-    for notice in [*synced.notices, *file_notices(synced), *store.notices()]:
+    for notice in [*synced.notices, *_unmatched(synced), *file_notices(synced), *store.notices()]:
         send(m.NoticeUpdate(m.NoticeData.of(notice)))
     return synced
 
@@ -115,7 +123,7 @@ async def config_set(request: m.ConfigSetRequest, session: Session, send: Send) 
         return m.ConfigSetResult(
             entries=synced.entries,
             files=_files(synced.actions, {}, synced.resolved),
-            notices=_notices(synced.notices),
+            notices=_notices(synced.notices, _unmatched(synced)),
         )
     return record_change(session, store, operations, reason=request.reason, send=send)
 
@@ -160,7 +168,7 @@ def record_change(
             *_files(others, synced.kept, synced.resolved),
             *_files(own, synced.kept, synced.resolved, finished="for this change"),
         ],
-        notices=_notices(synced.notices, file_notices(synced), store.notices()),
+        notices=_notices(synced.notices, _unmatched(synced), file_notices(synced), store.notices()),
     )
 
 
@@ -248,6 +256,7 @@ async def sync_files_method(request: m.SyncRequest, session: Session, send: Send
         files=_files(synced.actions, synced.kept, synced.resolved),
         notices=_notices(
             synced.notices,
+            _unmatched(synced),
             file_notices(synced) if not request.rehearse else [],
             store.notices(),
         ),

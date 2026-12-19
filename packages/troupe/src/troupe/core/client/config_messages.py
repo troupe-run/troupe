@@ -34,8 +34,8 @@ def _check_path(path: list[str], where: str) -> None:
 
 @dataclass(frozen=True)
 class ConfigOperation(Message):
-    """Set the value or group at ``path``, unset it, or rename to it the actor, runtime, flow or
-    role at ``renamedFrom``: exactly one of ``value``, ``unset`` and ``renamedFrom``."""
+    """Set the value or group at ``path``, unset it, or rename to it the actor, runtime, flow, role
+    or person at ``renamedFrom``: exactly one of ``value``, ``unset`` and ``renamedFrom``."""
 
     path: list[str] = json_field("path", min_items=1)
     value: object | None = json_field("value", default=None)

@@ -1071,6 +1071,30 @@
       ],
       "properties": {
         "code": {
+          "const": "config.person-unmatched"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "person"
+          ],
+          "properties": {
+            "person": {
+              "description": "The handle of the person who lists no emails.",
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "required": [
+        "details"
+      ],
+      "properties": {
+        "code": {
           "const": "run.forked"
         },
         "details": {

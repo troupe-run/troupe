@@ -127,7 +127,7 @@ def test_accepting_a_rejected_run_is_refused_naming_the_rejection(theatre: Theat
     assert theatre.git.calls == []
 
 
-# Requirement: Whoever runs troupe holds director
+# Requirement: For now, any person can answer for director
 
 
 def test_another_person_on_the_same_clone_may_approve(theatre: Theatre) -> None:
@@ -148,6 +148,7 @@ def _agent_refused(theatre: Theatre) -> None:
         error = refusal(theatre, answer, request, AGENT)
         assert error.code == "gate.not-a-holder"
         assert error.details == {"role": "director", "kind": "agent"}
+        assert "for now, only a person can answer for a role" in error.problem
     assert theatre.git.calls == []
     assert _state(theatre, run) == "waiting"
 

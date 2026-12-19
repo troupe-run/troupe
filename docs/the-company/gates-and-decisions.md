@@ -21,7 +21,8 @@ approvers: [troupe, director]
 - **`troupe`** is troupe itself. It approves a run whose changes apply cleanly to your files, and keeps them: so by
   default, work lands without anyone having to accept it. When the changes conflict with what you've changed since,
   it can't act, and passes the gate to the next approver.
-- **`director`** is held by whoever runs troupe in the theatre. When the gate reaches it, the run waits for you.
+- **`director`** can be answered by any person who runs troupe in the theatre, whether or not config lists them as
+  holding it. When the gate reaches it, the run waits for you.
 
 An actor that sets no approvers gets `troupe`, then `director`. `approvers: [director]` makes every run wait for you,
 as the [first run](../opening-night/first-performance.md)'s example actors do. A list must end with `director`,
@@ -70,10 +71,9 @@ keeps a run's work carries the approval in its `approvals`: troupe's own, in rol
   person or an agent, picks it up. So when someone else takes the role over, decisions follow them without your
   process changing. See [Roles and actors](roles-and-actors.md).
 - **Until approvers can name a declared role, `director` is the only role a person answers in,** and any person who
-  runs troupe in the theatre holds it. An agent can't answer a cue yet. A theatre can already
-  [declare roles of its own](../stagecraft/configure-roles.md); config will say who holds each
-  ([#843](https://github.com/troupe-run/troupe/issues/843)), and gates will name them
-  ([#846](https://github.com/troupe-run/troupe/issues/846)).
+  runs troupe in the theatre can answer for it, whether or not config lists them as holding it. An agent can't answer
+  a cue yet. A theatre can already [declare roles of its own and say who holds each](../stagecraft/configure-roles.md),
+  and gates will name them ([#846](https://github.com/troupe-run/troupe/issues/846)).
 - **A [question](escalation.md) is a cue too,** addressed to a role in the same way: a flow's `ask` step asks one,
   and so does an agent mid-step, when it reaches a decision that isn't its own. `troupe status` lists it above the
   runs, and `troupe answer` answers it.

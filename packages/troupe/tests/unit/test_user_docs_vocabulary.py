@@ -17,6 +17,10 @@ pytestmark = pytest.mark.docs  # reads docs/ (scripts/check-paths.toml)
 
 GLOSSARY = "prompt-book/glossary.md"
 HOUSE_PAGE = "the-company/the-house.md"
+WHO_SEES_EMAILS = (
+    "who can read the git repository the theatre is committed in, "
+    "which decides who sees a person's emails"
+)
 REQUIRED_TERMS = (
     "stage",
     "rehearsal",
@@ -241,6 +245,36 @@ USES = (
         "prompt-book/notice-codes.md",
         "| `wait-for.not-checked` |",
         "a wait-for's repository on GitHub, which its pull request is in",
+    ),
+    Use(
+        "prompt-book/config-schema.md",
+        "Every email listed is visible to anyone who can read the repository.",
+        WHO_SEES_EMAILS,
+    ),
+    Use(
+        "stagecraft/configure-roles.md",
+        "### Every email you list is visible to anyone who can read the repository",
+        WHO_SEES_EMAILS,
+    ),
+    Use(
+        "stagecraft/configure-roles.md",
+        "is in your repository's files and history",
+        WHO_SEES_EMAILS,
+    ),
+    Use(
+        "stagecraft/configure-roles.md",
+        "For a public repository, list a no-reply address",
+        "a public git repository on a host, whose no-reply addresses keep an email private",
+    ),
+    Use(
+        "stagecraft/configure-roles.md",
+        "can edit the repository can edit `.troupe/people/`",
+        "who can push to the git repository, which is why roles are claims, not access control",
+    ),
+    Use(
+        "the-company/roles-and-actors.md",
+        "every email listed is visible to anyone who can read the repository",
+        WHO_SEES_EMAILS,
     ),
 )
 

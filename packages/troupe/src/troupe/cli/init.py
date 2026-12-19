@@ -214,7 +214,7 @@ def _flow_notes(flow: dict[str, Any] | None, name: str) -> list[str]:
 
 
 def _role(role: str) -> str:
-    """Who a gate waits for: you, for the role whoever runs troupe holds (spec: gates)."""
+    """Who a gate waits for: you, since any person can answer for director (spec: gates)."""
     return "you" if role == DIRECTOR else role
 
 

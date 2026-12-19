@@ -138,8 +138,9 @@ person whose list names the old role, in handle order, as a runtime's rename car
 carries nothing, since nothing in config names a person.
 
 Across lines, a rename on one line and a person given the old role on another make a merged config whose person names
-an undeclared role, so it's a conflict naming that person's `roles`, as for an actor given a renamed runtime on
-another line.
+an undeclared role, with no conflict: merge leaves rename entries out of the changes it counts as touching what broke.
+That's troupe#855, which other slices pin too, so this change doesn't fix it: its integration test for the case is a
+strict xfail naming #855, and passes once that's fixed.
 
 ### D7. Making room in `kinds.py`
 

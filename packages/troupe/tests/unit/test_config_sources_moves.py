@@ -1,5 +1,5 @@
 """What a rename may do when a source, or a path that isn't a whole entity, is named, and which hand
-moves a sweep pairs (spec: config-renames, "Only a whole actor, runtime, flow or role can be
+moves a sweep pairs (spec: config-renames, "Only a whole actor, runtime, flow, role or person can be
 renamed", "A built-in runtime's name is never renamed to or from"; config-hand-edits; sources;
 config-mv design D5, D6)."""
 
@@ -13,7 +13,7 @@ from troupe.core.config.reading import FileValues
 from troupe.core.errors import TroupeError
 
 VALUES = {"endpoint": "https://ghe.example.com/api/v3"}
-WHOLE = "only a whole actor, runtime, flow or role can be renamed"
+WHOLE = "only a whole actor, runtime, flow, role or person can be renamed"
 
 
 def _refused(config: dict[str, Any], path: tuple[str, ...], source: tuple[str, ...]) -> TroupeError:

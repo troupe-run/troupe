@@ -1,20 +1,22 @@
 """The kinds of config, and what each must hold (spec: config; config-model design D6, D7;
 runtimes design D1, D4).
 
-The kinds are the actor, the runtime, the flow, the source and the role. An actor is
+The kinds are the actor, the runtime, the flow, the source, the role and the person. An actor is
 ``actors.<name>``, written to ``actors/<name>.yaml`` and, for its character, ``actors/<name>.md``. A
 runtime is ``runtimes.<name>``, written to ``runtimes/<name>.yaml``: a service a runner talks to,
 which an actor names (spec: runtimes). A flow is ``flows.<name>``, written to ``flows/<name>.yaml``:
 actors in order, performed one after another (spec: flows). A source is ``sources.<name>``, written
 to ``sources/<name>.yaml``: overrides of a signal source troupe knows (spec: sources). A role is
 ``roles.<name>``, written to ``roles/<name>.yaml``: a job questions and approvals are addressed to,
-with its description (spec: roles). Rules that span the kinds, such as an actor naming a runtime
-that exists, or a flow's step naming an actor, are checked with the rest, so unsetting a runtime an
-actor uses is refused, and a merge that does it is a conflict. Its fields, other than the character,
-are what the actor file's schema (``protocol/schemas/config/actor.schema.json``) describes, and its
-options are what its runner's published options schema describes. Config is checked whole, before a
-change is recorded and when branches' changes are merged, so a change that would make config invalid
-is refused, naming the path and the rule, and records nothing.
+with its description (spec: roles). A person is ``people.<handle>``, written to
+``people/<handle>.yaml``: their emails and the roles they hold (spec: people). Rules that span the
+kinds, such as an actor naming a runtime that exists, or a flow's step naming an actor, are checked
+with the rest, so unsetting a runtime an actor uses is refused, and a merge that does it is a
+conflict. Its fields, other than the character, are what the actor file's schema
+(``protocol/schemas/config/actor.schema.json``) describes, and its options are what its runner's
+published options schema describes. Config is checked whole, before a change is recorded and when
+branches' changes are merged, so a change that would make config invalid is refused, naming the
+path and the rule, and records nothing.
 """
 
 import json
@@ -27,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 from troupe.core import defaults, interim, runtimes, schemas
 from troupe.core.config_paths import shown
 from troupe.core.errors import TroupeError
+from troupe.core.people import PEOPLE as PEOPLE
 from troupe.core.roles import ROLES as ROLES
 from troupe_plugin_sdk.effects import Effects, PatternError, pattern_regex
 
@@ -37,7 +40,7 @@ ACTORS = "actors"
 RUNTIMES = "runtimes"
 FLOWS = "flows"
 SOURCES = "sources"
-KINDS = (ACTORS, RUNTIMES, FLOWS, SOURCES, ROLES)
+KINDS = (ACTORS, RUNTIMES, FLOWS, SOURCES, ROLES, PEOPLE)
 """Every kind of config that's a map of named entities, by its key at the top of config: what
 renames, entity keys and per-entity files apply to."""
 THEATRE = "theatre"
@@ -55,6 +58,8 @@ SOURCE_SCHEMA = "https://troupe.run/protocol/config/source.schema.json"
 """The source schema's ``$id`` (spec: sources)."""
 ROLE_SCHEMA = "https://troupe.run/protocol/config/role.schema.json"
 """The role schema's ``$id`` (spec: roles)."""
+PERSON_SCHEMA = "https://troupe.run/protocol/config/person.schema.json"
+"""The person schema's ``$id`` (spec: people)."""
 THEATRE_SCHEMA = "https://troupe.run/protocol/config/theatre.schema.json"
 """The theatre schema's ``$id`` (questions design D8)."""
 
@@ -89,6 +94,11 @@ def source_schema_url() -> str:
 def role_schema_url() -> str:
     """Where config files name the role schema."""
     return schema_url("role")
+
+
+def person_schema_url() -> str:
+    """Where config files name the person schema."""
+    return schema_url("person")
 
 
 def theatre_schema_url() -> str:
@@ -171,6 +181,10 @@ def problems(
 
             for name, role in sorted(node.items()):
                 found += role_problems(name, role, typed)
+        elif key == PEOPLE:
+            from troupe.core.config.person_checks import people_problems
+
+            found += people_problems(node, config, typed)
     actors = config.get(ACTORS)
     if isinstance(actors, Mapping):
         known = runtime_shapes(config)
@@ -1026,7 +1040,7 @@ RESERVED = ("events", "local", ".gitignore", ".gitattributes", "troupe.yaml")
 """Never config: the event store's, troupe's own git files, and troupe.yaml, held for #6's root
 file."""
 
-CONFIG_DIRECTORIES = ("actors", "runtimes", "flows", "sources", "roles")
+CONFIG_DIRECTORIES = ("actors", "runtimes", "flows", "sources", "roles", "people")
 """The directories that hold config files, one per kind of entity."""
 
 THEATRE_FILE = "theatre.yaml"
@@ -1058,6 +1072,7 @@ FILE_KINDS = (
     FileKind(re.compile(r"\Aflows/(?P<name>[^/]+)\.yaml\Z"), FLOWS, "fields", FLOW_SCHEMA),
     FileKind(re.compile(r"\Asources/(?P<name>[^/]+)\.yaml\Z"), SOURCES, "fields", SOURCE_SCHEMA),
     FileKind(re.compile(r"\Aroles/(?P<name>[^/]+)\.yaml\Z"), ROLES, "fields", ROLE_SCHEMA),
+    FileKind(re.compile(r"\Apeople/(?P<name>[^/]+)\.yaml\Z"), PEOPLE, "fields", PERSON_SCHEMA),
     FileKind(re.compile(r"\A(?P<name>theatre)\.yaml\Z"), THEATRE, "fields", THEATRE_SCHEMA),
 )
 """Each kind of config file, matched by path. Shaped as a guest's registration will need (a
@@ -1087,6 +1102,11 @@ def source_file(name: str) -> str:
 def role_file(name: str) -> str:
     """The path, relative to .troupe/, of the role ``name``'s file."""
     return f"roles/{name}.yaml"
+
+
+def person_file(handle: str) -> str:
+    """The path, relative to .troupe/, of the person ``handle``'s file."""
+    return f"people/{handle}.yaml"
 
 
 def group_of(kind: str, name: str) -> tuple[str, ...]:

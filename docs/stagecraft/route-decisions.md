@@ -6,8 +6,9 @@ prerelease: true
 ---
 
 This page will show how to make sure each decision reaches the person who owns it. Gates are built, and each sends
-its cue to `director`, which whoever runs troupe holds. A question goes to any role the theatre declares. Saying who
-holds a role, which routes a decision to the person who owns it, isn't built yet. This is what's decided about routing.
+its cue to `director`, which any person who runs troupe can answer. A question goes to any role the theatre
+declares. Roles and the people who hold them can be declared, but routing a decision to the person who owns it isn't
+built yet. This is what's decided about routing.
 
 ## Decisions go to a role
 
@@ -22,15 +23,14 @@ holds a role, which routes a decision to the person who owns it, isn't built yet
 
 ## Decided, not built yet
 
-- **Who holds a role:** config lists each person by a handle, with the emails that are them and the roles they hold
-  ([#61](https://github.com/troupe-run/troupe/issues/61), [#44](https://github.com/troupe-run/troupe/issues/44)),
-  built in [#843](https://github.com/troupe-run/troupe/issues/843). Declaring the roles is built:
-  [Configure roles and people](configure-roles.md).
+- **Answering for a role you hold:** troupe checks who answers, and someone who doesn't hold the role answers only by
+  saying so, which is recorded ([#847](https://github.com/troupe-run/troupe/issues/847)). Declaring the roles and
+  saying who holds each is built: [Configure roles and people](configure-roles.md).
 - **Gates naming any declared role** ([#148](https://github.com/troupe-run/troupe/issues/148)), built in
-  [#846](https://github.com/troupe-run/troupe/issues/846). Today every gate's cue goes to `director`, held by whoever
-  runs troupe. An actor's gate is set by its `approvers`: see
+  [#846](https://github.com/troupe-run/troupe/issues/846). Today every gate's cue goes to `director`, and any person
+  who runs troupe can answer it. An actor's gate is set by its `approvers`: see
   [Gates and decisions](../the-company/gates-and-decisions.md). Questions already name any declared role
-  ([Escalation](../the-company/escalation.md)), and whoever runs troupe answers them.
+  ([Escalation](../the-company/escalation.md)), and any person who runs troupe can answer them.
 
 ## Not decided yet
 

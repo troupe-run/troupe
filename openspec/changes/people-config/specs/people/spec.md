@@ -56,7 +56,7 @@ people when two list it, or the one person when they list it twice.
 
 #### Scenario: A merge that gives two people one email
 - **WHEN** one branch adds `ada@example.com` to `ada`, another adds it to `sam`, and they are merged
-- **THEN** the merged config is a conflict, naming `people.sam.emails`
+- **THEN** the merged config is a conflict between the two changes, naming `people.sam` and the email
 
 ### Requirement: A person with no emails is told they can't be matched
 A person with no emails SHALL be accepted. When a recorded change, by `config set` or by a sweep of hand edits,

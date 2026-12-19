@@ -10,10 +10,11 @@ A change is a list of entries, one per value it changes:
   value's canonical JSON, absent when there was none; ``after`` is the new value, absent when it's
   removed, and never an object.
 - A group is removed as one entry addressed to the group: its ``before`` hashes the whole group.
-- A whole actor, runtime, flow or role is renamed as one entry: ``{"path": [kind, new],
+- A whole actor, runtime, flow, role or person is renamed as one entry: ``{"path": [kind, new],
   "renamedFrom": [kind, old], "before": <the group's hash>}``, with no ``after`` (config-mv design
   D1). A runtime's rename carries the actors that name it, each as an ordinary entry setting its
-  ``runtime``, and an actor's the flows that name it, each flow's steps as one entry.
+  ``runtime``, an actor's the flows that name it, each flow's steps as one entry, and a role's the
+  people who hold it, each person's roles as one entry.
 
 Entries are sorted by path, so the same change is always written the same way, and an entry that
 changes nothing is never written.
@@ -106,8 +107,8 @@ RENAMED_FROM = "renamedFrom"
 @dataclass(frozen=True)
 class Rename:
     """In ``change``'s operations, the value that renames the group at ``source`` to the
-    operation's path, a whole actor, runtime, flow or role of the same kind (config-mv design
-    D1)."""
+    operation's path, a whole actor, runtime, flow, role or person of the same kind (config-mv
+    design D1)."""
 
     source: tuple[str, ...]
 
@@ -122,8 +123,9 @@ def rename(tree: Mapping[str, Any], path: Sequence[str], source: Sequence[str]) 
     runtime, an entry setting ``runtime`` to the new name on each actor that names the old one, in
     name order; for an actor, an entry setting the steps of each flow that names it (spec:
     config-renames, "An actor's rename carries the flows that name it"); for a role, an entry for
-    each ``to`` that names it (``_role_references``). None when there's no group at ``source``; the
-    caller refuses that first."""
+    each ``to`` that names it (``_role_references``) and an entry setting the roles of each person
+    who holds it ("A role's rename carries the people who hold it"). None when there's no group at
+    ``source``; the caller refuses that first."""
     from troupe.core.config.kinds import ACTORS, FLOWS, ROLES, RUNTIMES
 
     group = get(tree, source)
@@ -161,6 +163,29 @@ def rename(tree: Mapping[str, Any], path: Sequence[str], source: Sequence[str]) 
                 entries.append(entry)
     if source[0] == ROLES:
         entries += _role_references(tree, source[1], path[1])
+        entries += _carried_holders(tree, source[1], path[1])
+    return entries
+
+
+def _carried_holders(tree: Mapping[str, Any], old: str, new: str) -> list[Entry]:
+    """An entry setting each person's roles that name ``old`` to name ``new`` in its place, in
+    handle order (people-config design D6)."""
+    from troupe.core.config.kinds import PEOPLE
+    from troupe.core.people import ROLES as HELD
+
+    found = tree.get(PEOPLE)
+    people: Mapping[str, Any] = found if isinstance(found, Mapping) else {}
+    entries: list[Entry] = []
+    for handle in sorted(people):
+        person = people[handle]
+        held = person.get(HELD) if isinstance(person, Mapping) else None
+        if not isinstance(held, list) or old not in held:
+            continue
+        entry = _entry(
+            (PEOPLE, handle, HELD), held, [new if role == old else role for role in held]
+        )
+        if entry is not None:
+            entries.append(entry)
     return entries
 
 

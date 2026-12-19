@@ -589,8 +589,8 @@ CODES: dict[str, ErrorCode] = {
     ),
     "question.not-a-holder": ErrorCode(
         ExitCode.FAILURE,
-        "Someone other than a person, such as an agent, tried to answer a question for a role only "
-        "a person holds.",
+        "Someone other than a person, such as an agent, tried to answer a question for a role: for "
+        "now, only a person can answer for one.",
     ),
     "question.no-recommendation": ErrorCode(
         ExitCode.FAILURE,
@@ -660,8 +660,8 @@ CODES: dict[str, ErrorCode] = {
     ),
     "gate.not-a-holder": ErrorCode(
         ExitCode.FAILURE,
-        "Someone other than a person, such as an agent, tried to answer a cue for a role only a "
-        "person holds.",
+        "Someone other than a person, such as an agent, tried to answer a cue for a role: for now, "
+        "only a person can answer for one.",
     ),
     # A request that isn't understood is a usage error from any surface (design D15).
     "client.invalid-request": ErrorCode(
@@ -746,11 +746,11 @@ CODES: dict[str, ErrorCode] = {
         "An actor is offered pausing tools mid-step, but its runner can't pause a run and carry it "
         "on.",
     ),
-    # Renaming an actor, runtime, flow or role (config-mv design D5, D6).
+    # Renaming an actor, runtime, flow, role or person (config-mv design D5, D6).
     "config.move-not-entity": ErrorCode(
         ExitCode.FAILURE,
-        "`troupe config mv` was given something other than a whole actor, runtime, flow or role, "
-        "or would change its kind.",
+        "`troupe config mv` was given something other than a whole actor, runtime, flow, role or "
+        "person, or would change its kind.",
     ),
     "config.move-built-in": ErrorCode(
         ExitCode.FAILURE,
@@ -759,7 +759,7 @@ CODES: dict[str, ErrorCode] = {
     ),
     "config.move-source-missing": ErrorCode(
         ExitCode.FAILURE,
-        "`troupe config mv` names an actor, runtime, flow or role that isn't in config.",
+        "`troupe config mv` names an actor, runtime, flow, role or person that isn't in config.",
     ),
     "config.move-target-exists": ErrorCode(
         ExitCode.FAILURE,

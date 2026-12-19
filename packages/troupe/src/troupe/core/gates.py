@@ -3,7 +3,7 @@
 The role names an approvers list may hold, the built-in default list, and the rules for a list
 are here and nowhere else. ``troupe`` and ``director`` are ``troupe.core.roles``'s; until approvers
 can name any declared role (#846), a list holds only ``troupe``, troupe's automatic approver, and
-``director``, held by whoever runs troupe.
+``director``, which any person can answer for until troupe checks who answers for a role (#847).
 """
 
 from collections.abc import Sequence
@@ -135,11 +135,11 @@ def no_cue(run_id: str, state: str) -> TroupeError:
 
 
 def not_a_holder(role: str, kind: str) -> TroupeError:
-    """An answer from an identity that doesn't hold ``role`` (spec: gates, "Whoever runs troupe
-    holds director")."""
+    """An answer from an identity that isn't a person's (spec: gates, "For now, any person can
+    answer for director")."""
     return TroupeError(
         "gate.not-a-holder",
-        problem=f"An {kind} can't answer for {role}: for now, only a person holds {role}.",
+        problem=f"An {kind} can't answer for {role}: for now, only a person can answer for a role.",
         fix="Answer as a person: unset TROUPE_ACTOR, or set it to human:<id>.",
         details={"role": role, "kind": kind},
     )
