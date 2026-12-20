@@ -8,6 +8,8 @@
   lists, no people configured, nobody holding director), an OS login never holding a role with people configured, the
   same answer whatever the identity's kind, and a hypothesis property that `holds` is true exactly when the identity's
   person is among `holders` once people are declared.
+  #848 merged first with both, so this change uses its `holds`, `holders_said` and people requirement, and dropped
+  its own copies when it rebased.
 
 ## 2. The record
 
@@ -61,7 +63,7 @@
 
 ## 6. Integration
 
-- [ ] 6.1 The full check passes with the slot (`uv run scripts/check.py`), with no `[size.allow]` ceiling raised.
+- [x] 6.1 The full check passes with the slot (`uv run scripts/check.py`), with no `[size.allow]` ceiling raised.
 
 ## Workflow follow-up
 

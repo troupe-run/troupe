@@ -46,7 +46,8 @@ None.
 
 ### Modified Capabilities
 
-- `people`: a role's holding, for any identity, including the rule with no people configured.
+- `people`: none here. A role's holding ("An identity holds a role when it maps to a person who lists the role")
+  came with #848 (status-holders), which merged first, and this change uses it.
 - `questions`: answering for a role you don't hold needs `--override`; the answer records `holder`; logs show an
   override.
 - `gates`: approving or rejecting for a role you don't hold needs `--override`; the approval or rejection records
