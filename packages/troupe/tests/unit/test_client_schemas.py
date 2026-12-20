@@ -814,6 +814,40 @@ REFUSED = [
         },
         "an approved step without who approved",
     ),
+    *(
+        (
+            "perform-result.schema.json",
+            {"run": changed(WORKTREE_SUMMARY, gate=[step])},
+            said,
+        )
+        for step, said in (
+            (
+                {k: v for k, v in APPROVED_STEP.items() if k != "holder"} | {"step": "approved"},
+                "an approved step that doesn't say if they held the role",
+            ),
+            (
+                APPROVED_STEP | {"step": "approved", "holder": "yes"},
+                "an approved step whose holder isn't true or false",
+            ),
+        )
+    ),
+    *(
+        (
+            "perform-result.schema.json",
+            {"run": changed(WORKTREE_SUMMARY, gate=[step])},
+            said,
+        )
+        for step, said in (
+            (
+                {k: v for k, v in APPROVED_STEP.items() if k != "holder"} | {"step": "rejected"},
+                "a rejected step that doesn't say if they held the role",
+            ),
+            (
+                APPROVED_STEP | {"step": "rejected", "holder": "yes"},
+                "a rejected step whose holder isn't true or false",
+            ),
+        )
+    ),
     (
         "perform-result.schema.json",
         {

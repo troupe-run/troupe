@@ -691,14 +691,15 @@ CASES += [
             request_type,
             f"{name}-request.schema.json",
             st.fixed_dictionaries(
-                {"run": RUN_IDS}, optional={"reason": TEXT, "rehearse": st.booleans()}
+                {"run": RUN_IDS},
+                optional={"reason": TEXT, "rehearse": st.booleans()} | extra,
             ),
         )
-        for request_type, name in (
-            (m.AcceptRequest, "accept"),
-            (m.DiscardRequest, "discard"),
-            (m.ApproveRequest, "approve"),
-            (m.RejectRequest, "reject"),
+        for request_type, name, extra in (
+            (m.AcceptRequest, "accept", {}),
+            (m.DiscardRequest, "discard", {}),
+            (m.ApproveRequest, "approve", {"override": st.booleans()}),
+            (m.RejectRequest, "reject", {"override": st.booleans()}),
         )
     ),
     (
