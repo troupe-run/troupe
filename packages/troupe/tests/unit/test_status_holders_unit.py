@@ -11,6 +11,8 @@ from typing import Any
 import pytest
 
 from cli_core_stand_in import StandIn, stand_in
+from client_messages_shared import ENDED_SUMMARY
+from client_schemas import check, is_valid
 from troupe.cli.commands import _holders_of, _waiting_lines
 from troupe.cli.questions import _for_line
 from troupe.cli.render import holding_said, is_marked, role_held
@@ -20,6 +22,7 @@ from troupe.core.errors import TroupeError
 from troupe.core.identity import Identity
 from troupe.core.runs import holding
 from troupe.core.runs.holding import Reader, carried_with_waits, listed, reader
+from troupe_plugin_sdk.messages import ProtocolError
 
 CONFIG = {
     "people": {
@@ -269,3 +272,27 @@ def test_an_approve_that_kept_the_work_and_a_rehearsal_are_returned_as_they_are(
     assert asyncio.run(carried_with_waits(kept, session)) is kept
     status = _empty()
     assert asyncio.run(carried_with_waits(status, session)) is status
+
+
+# The protocol's refusals (design D3): the schema and the messages refuse the same
+
+
+def test_a_perform_result_with_you_and_no_waits_is_refused_by_the_schema_and_the_message() -> None:
+    data = {"run": ENDED_SUMMARY, "you": "sam"}
+    assert not is_valid(data, "perform-result.schema.json")
+    with pytest.raises(ProtocolError, match="you comes only with waits"):
+        m.PerformResult.from_data(data)
+    waits = {"role": "qa", "holders": ["sam"], "yours": True}
+    check({**data, "waits": waits}, "perform-result.schema.json")
+    assert m.PerformResult.from_data({**data, "waits": waits}).you == "sam"
+
+
+@pytest.mark.parametrize("mine", [True, False])
+@pytest.mark.parametrize("with_", [{"run": "0193b0a2"}, {"limit": 5}])
+def test_mine_with_a_run_or_a_limit_is_refused_by_the_schema_and_the_message(
+    mine: bool, with_: dict[str, Any]
+) -> None:
+    data = {"mine": mine, **with_}
+    assert not is_valid(data, "status-request.schema.json")
+    with pytest.raises(ProtocolError, match="mine lists what waits for you, not runs"):
+        m.StatusRequest.from_data(data)
