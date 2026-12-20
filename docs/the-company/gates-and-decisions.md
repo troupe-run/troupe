@@ -22,9 +22,8 @@ approvers: [troupe, director]
   default, work lands without anyone having to accept it. When the changes conflict with what you've changed since,
   it can't act, and passes the gate to the next approver.
 - **Any other role** is one the theatre declares: the built-in `director`, or one of your own, such as `qa`.
-  Any person who runs troupe in the theatre can answer for it, whether or not config lists them as holding it.
-  When the gate reaches it, the run waits for that role's answer. A role nobody holds can be named too: roles say
-  whom to ask.
+  Its holders answer for it, and anyone else only with `--override`, recorded as an override. When the gate
+  reaches it, the run waits for that role's answer. A role nobody holds can be named too: roles say whom to ask.
 
 An actor that sets no approvers gets `troupe`, then `director`. `approvers: [director]` makes every run wait for you,
 as the [first run](../opening-night/first-performance.md)'s example actors do, and `approvers: [troupe, qa]` keeps
@@ -50,8 +49,8 @@ whose run it was, how it ended, what it changed, and why it came to the role, su
 - `troupe perform` says the run succeeded and its work waits, and exits 4: waiting, not failure.
 - `troupe status` lists every open cue above the runs, with the role each is for.
 - `troupe diff <run>` shows the changes. `troupe approve <run>` keeps them, and `troupe reject <run>` throws them
-  away. Both take `--reason` and `--rehearse`. While a cue is open, `troupe accept` and `troupe discard` are refused,
-  so nothing gets round the gate.
+  away. Both take `--reason`, `--rehearse` and `--override`. While a cue is open, `troupe accept` and
+  `troupe discard` are refused, so nothing gets round the gate.
 
 ## Between a flow's steps
 
