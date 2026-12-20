@@ -172,7 +172,8 @@ the policy setting, and its source, that allowed it, in `allowedBy`; an enforced
 ### Requirement: Approvals come only from a gate
 An event's `approvals` SHALL be empty unless the event lets a run's work through its gate (spec: gates): the run's
 acceptance at a gate, or `Run.ChangesApproved` between a flow's steps. Such an event SHALL hold exactly one approval,
-whose actor is the event's own actor. An approval SHALL name its actor, a non-empty role and an RFC 3339 time in UTC.
+whose actor is the event's own actor. An approval SHALL name its actor, a non-empty role, whether the actor held the
+role (`holder`, a boolean), and an RFC 3339 time in UTC.
 
 #### Scenario: A config change
 - **WHEN** a person runs `troupe config set`
@@ -184,8 +185,8 @@ whose actor is the event's own actor. An approval SHALL name its actor, a non-em
 
 #### Scenario: An approval at a gate
 - **WHEN** ada approves a run's cue
-- **THEN** the acceptance's lineage has one approval, with ada as actor and role `director`, the same actor as the
-  event's
+- **THEN** the acceptance's lineage has one approval, with ada as actor, role `director` and `holder` true, the same
+  actor as the event's
 
 #### Scenario: An approval between steps
 - **WHEN** ada approves a flow's step waiting before its last
@@ -300,3 +301,11 @@ status and logs SHALL show the recorded person, not the one config would map the
 - **WHEN** config declares no people, and a person whose git `user.email` is `ada@example.com` runs
   `troupe config set 'people.ada.emails=["ada@example.com"]'`
 - **THEN** that change's lineage actor has no `person`, and the next command they run names the person `ada`
+
+### Requirement: An approval says whether its actor held the role
+An approval without `holder`, or with one that isn't a boolean, SHALL be refused with `events.lineage-invalid`,
+naming the approval, and nothing SHALL be written.
+
+#### Scenario: An approval without holder
+- **WHEN** an event is recorded whose lineage's approval has no `holder`, or one that isn't a boolean
+- **THEN** recording fails with `events.lineage-invalid`, naming the approval, and nothing is written

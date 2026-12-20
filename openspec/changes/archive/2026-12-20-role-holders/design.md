@@ -49,6 +49,7 @@ It takes the identity's raw value, never its kind (people spec, "A person's shap
 a role"), so agents holding roles later needs no change here. The no-people rule names `director` by the constant
 roles already has (`troupe.core.roles.DIRECTOR`), not a new literal. This is the function #848 shares: whichever
 pull request merges second rebases onto the other's and deletes its own copy.
+#848 merged first, so this change uses its `holds` and `holders_said`.
 
 Alternative: work it out from the `PersonMatch` `identify()` already put on the identity. Rejected: it's absent for
 an agent and for no people, so every caller would rebuild the no-people rule, and #848 needs it for identities

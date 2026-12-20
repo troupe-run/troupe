@@ -177,8 +177,12 @@ def test_an_open_question_and_a_waiting_cue_name_the_actor() -> None:
 
 def test_troupes_own_answer_after_the_deadline_says_no_holder_and_reads_back() -> None:
     # role-holders design D5: troupe's answer says nothing about holding the role.
-    data = {key: value for key, value in ANSWERED.items() if key != "holder"} | {"by": TROUPE}
+    # A question for qa, not director, so the role said is the question's own.
+    data = {key: value for key, value in ANSWERED.items() if key != "holder"}
+    data |= {"by": TROUPE, "role": "qa"}
     check(data, "logs-update.schema.json")
     update = m.parse_update(m.LogsUpdate, data)
     assert update.to_data() == data
-    assert ", for director, at 2026-12-10T09:00:00.000Z" in render_log_entry(data)
+    assert render_log_entry(data).endswith(
+        "answered drop by core@build-01, for qa, at 2026-12-10T09:00:00.000Z: nobody uses it"
+    )
