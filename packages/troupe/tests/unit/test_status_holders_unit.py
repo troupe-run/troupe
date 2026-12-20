@@ -4,6 +4,7 @@ lists what's yours first, and marks it", "Status --mine lists only what's yours"
 names the holders of the role it's for"; status-holders design D2, D4 to D6)."""
 
 import asyncio
+import io
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -13,12 +14,14 @@ import pytest
 from cli_core_stand_in import StandIn, stand_in
 from client_messages_shared import ENDED_SUMMARY
 from client_schemas import check, is_valid
+from troupe.cli import commands
 from troupe.cli.commands import _holders_of, _waiting_lines
 from troupe.cli.questions import _for_line
 from troupe.cli.render import holding_said, is_marked, role_held
 from troupe.core.client import messages as m
 from troupe.core.client.session import Session
 from troupe.core.errors import TroupeError
+from troupe.core.exit_codes import ExitCode
 from troupe.core.identity import Identity
 from troupe.core.runs import holding
 from troupe.core.runs.holding import Reader, carried_with_waits, listed, reader
@@ -296,3 +299,140 @@ def test_mine_with_a_run_or_a_limit_is_refused_by_the_schema_and_the_message(
     assert not is_valid(data, "status-request.schema.json")
     with pytest.raises(ProtocolError, match="mine lists what waits for you, not runs"):
         m.StatusRequest.from_data(data)
+
+
+def test_a_perform_results_refusal_of_you_without_waits_says_so_whole() -> None:
+    with pytest.raises(ProtocolError) as refused:
+        m.PerformResult.from_data({"run": ENDED_SUMMARY, "you": "sam"})
+    assert str(refused.value) == "PerformResult: you comes only with waits"
+
+
+def test_mines_refusal_with_a_limit_says_so_whole() -> None:
+    with pytest.raises(ProtocolError) as refused:
+        m.StatusRequest.from_data({"mine": True, "limit": 5})
+    assert str(refused.value) == (
+        "StatusRequest: mine lists what waits for you, not runs: give it alone"
+    )
+
+
+_ASKED = {
+    "question": {"headline": "Ship it?", "answer": {"type": "yes-no"}, "to": "qa"},
+    "performance": A,
+    "run": B,
+    "performed": {"kind": "flow", "name": "review"},
+    "step": 1,
+    "steps": 2,
+    "yours": False,
+    "askedAt": "2026-12-20T09:00:00.000Z",
+}
+
+
+@pytest.mark.parametrize(
+    ("message", "data"),
+    [
+        (m.Waits, {"role": "qa", "yours": False}),
+        (m.OpenCue, _cue(C, "qa", [], yours=False)),
+        (m.OpenQuestion, _question(A, "qa", [], yours=False)),
+        (m.QuestionResult, _ASKED),
+    ],
+    ids=["Waits", "OpenCue", "OpenQuestion", "QuestionResult"],
+)
+def test_a_holder_that_isnt_a_persons_handle_is_refused_naming_where_it_is(
+    message: type[m.Waits], data: dict[str, Any]
+) -> None:
+    with pytest.raises(ProtocolError) as refused:
+        message.from_data({**data, "holders": ["sam", "Bad Handle"]})
+    assert str(refused.value) == (
+        f"{message.__name__}.holders[1]: must be a person's handle, not 'Bad Handle'"
+    )
+
+
+# What yours decides, and perform's stop as the CLI says it (design D5, D6)
+
+
+def test_holding_said_names_you_only_when_its_yours() -> None:
+    # A reader whose person isn't a holder: `you` alone never puts them first.
+    assert holding_said("qa", ["ada", "sam"], yours=False, you="sam") == "(held by ada, sam)"
+
+
+def test_a_stop_names_you_first_when_the_result_says_its_yours() -> None:
+    waits = {"role": "qa", "holders": ["ada", "sam"], "yours": True}
+    assert _holders_of({"waits": waits, "you": "sam"})("qa") == "qa (held by you, ada)"
+
+
+LANDING = "dddddddd-0000-7000-8000-000000000000"
+PERFORMANCE = "eeeeeeee-0000-7000-8000-000000000000"
+QA_WAITS = {"role": "qa", "holders": ["sam"], "yours": False}
+GATED = {"state": "waiting", "worktree": "/w", "cue": {"role": "qa"}}
+
+
+def _ended(run: str, **extra: Any) -> dict[str, Any]:  # noqa: ANN401
+    return {
+        "runId": run,
+        "performanceId": PERFORMANCE,
+        "step": 1,
+        "state": "ended",
+        "outcome": "succeeded",
+        **extra,
+    }
+
+
+def _said(result: dict[str, Any], *, flow: bool = False) -> tuple[ExitCode, str]:
+    stdout, stderr = io.StringIO(), io.StringIO()
+    code = commands._performed(result, stdout, stderr, flow=flow)
+    return code, stderr.getvalue()
+
+
+def test_a_flow_ended_by_a_tool_with_its_landing_at_qas_gate_names_qas_holders() -> None:
+    result = {
+        "run": _ended(A, step=2, tool={"name": "wait", "inputs": {}}),
+        "performance": {"state": "waiting", "step": 2, "steps": 2},
+        "landing": _ended(LANDING, changes=GATED),
+        "waits": QA_WAITS,
+    }
+    code, said = _said(result)
+    assert code == ExitCode.WAITING
+    assert "its work waits at its gate for qa (held by sam):" in said
+    assert "`troupe approve eeeeeeee`" in said  # settled through the performance
+
+
+def test_a_flows_kept_landing_names_its_gates_holders_and_settles_through_the_performance() -> None:
+    result = {
+        "run": _ended(A, step=2),
+        "performance": {"state": "ended", "step": 2, "steps": 2},
+        "landing": _ended(LANDING, changes=GATED),
+        "waits": QA_WAITS,
+    }
+    _, said = _said(result)
+    assert "run dddddddd succeeded, and its work waits at its gate for qa (held by sam):" in said
+    assert "`troupe approve eeeeeeee`" in said
+
+
+def test_a_run_waiting_at_its_own_gate_names_its_holders() -> None:
+    result = {"run": _ended(A, changes=GATED), "waits": QA_WAITS}
+    code, said = _said(result)
+    assert code == ExitCode.WAITING
+    assert "its work waits at its gate for qa (held by sam):" in said
+    assert "`troupe approve aaaaaaaa`" in said
+
+
+def test_a_one_step_runs_hint_settles_it_by_the_run() -> None:
+    pending = {"state": "pending", "worktree": "/w"}
+    assert "`troupe accept aaaaaaaa`" in str(commands._settle_hint(_ended(A, changes=pending)))
+
+
+def test_status_mine_puts_each_of_yours_on_its_own_line(core: StandIn) -> None:
+    core.reply(
+        "status",
+        m.StatusResult.from_data(
+            {
+                **_empty().to_data(),
+                "questions": [_question(A, "qa", ["sam"], yours=True)],
+                "cues": [_cue(C, "qa", ["sam"], yours=True)],
+                "you": "sam",
+            }
+        ),
+    )
+    [question, cue] = core.run("status", "--mine").out
+    assert question == '→ aaaaaaaa  review  step 1/2 asks qa (held by you): "Ship it?"'
+    assert cue.startswith("→ waiting: run cccccccc of writer for qa (held by you), since ")
