@@ -592,6 +592,11 @@ CODES: dict[str, ErrorCode] = {
         "Someone other than a person, such as an agent, tried to answer a question for a role: for "
         "now, only a person can answer for one.",
     ),
+    "question.not-held": ErrorCode(
+        ExitCode.FAILURE,
+        "A person answered a question for a role they don't hold without --override: roles say "
+        "whom to ask, and anyone may answer in their place, but they must say so.",
+    ),
     "question.no-recommendation": ErrorCode(
         ExitCode.FAILURE,
         "The recommended answer was asked for, but the question has no recommendation.",
@@ -662,6 +667,11 @@ CODES: dict[str, ErrorCode] = {
         ExitCode.FAILURE,
         "Someone other than a person, such as an agent, tried to answer a cue for a role: for now, "
         "only a person can answer for one.",
+    ),
+    "gate.not-held": ErrorCode(
+        ExitCode.FAILURE,
+        "A person approved or rejected a cue for a role they don't hold without --override: roles "
+        "say whom to ask, and anyone may answer in their place, but they must say so.",
     ),
     # A request that isn't understood is a usage error from any surface (design D15).
     "client.invalid-request": ErrorCode(

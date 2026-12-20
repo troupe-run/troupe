@@ -95,6 +95,7 @@ def decide_step_end(step: StepEnded) -> Allowed:
             {"role": gates.TROUPE},
             lineage="troupe",
             approved_as=gates.TROUPE,
+            approval_holder=True,
         )
         return Allowed(emits=(ended, approve))
     work = landing(changes, built=built) if step.last else None
@@ -139,6 +140,7 @@ def decide_troupes_turn(
                     {"role": gates.TROUPE, "at_end": True},
                     lineage="troupe",
                     approved_as=gates.TROUPE,
+                    approval_holder=True,
                 ),
             ),
             effects=(Effect("check", {"run": view.run_id, "diff": work}, "before", name="check"),),
@@ -157,6 +159,7 @@ def decide_troupes_turn(
                 },
                 lineage="troupe",
                 approved_as=gates.TROUPE,
+                approval_holder=True,
             ),
             Emit(UUID(view.performance), "end", {"outcome": "completed"}, lineage="troupe"),
         ),

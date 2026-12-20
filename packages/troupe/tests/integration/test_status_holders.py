@@ -292,7 +292,9 @@ def test_answering_on_to_the_next_question_names_its_holders(tmp_path: Path) -> 
     first = _performed_flow(made, "release")
     assert first.waits == m.Waits(role="director", holders=["ada"], yours=False)
     assert first.run is not None
-    asked = {"run": first.run.performance_id[:8], "value": "yes", "reason": "ready"}
+    # Sam answers director's question, which is Ada's, so they say they're answering anyway.
+    run = first.run.performance_id[:8]
+    asked = {"run": run, "value": "yes", "reason": "ready", "override": True}
     answered = asyncio.run(call("answer", asked, made.session(), lambda _: None))
     carried = m.PerformResult.from_data(answered["carriedOn"])
     assert carried.waits == m.Waits(role="qa", holders=["sam"], yours=True)

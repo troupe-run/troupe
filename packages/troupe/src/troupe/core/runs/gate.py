@@ -11,17 +11,18 @@ When a worktree run ends ``succeeded`` with a captured diff, its approvers are t
 
 troupe's steps are recorded as troupe itself (a system actor), through cli, as part of the perform
 command: they share its change id, and its command is their cause. ``approve`` and ``reject`` are a
-person's own commands: for now, any person can give them, for a cue of any role, and an agent
-identity is refused.
+person's own commands: a person answers for a role they hold, or, with ``--override``, for one they
+don't, recorded as ``holder: false`` (role-holders design D3, D5). An agent identity is refused.
 """
 
 import asyncio
+import functools
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from troupe.core import gates
+from troupe.core import gates, people
 from troupe.core.client import messages as m
 from troupe.core.client.dispatch import Send
 from troupe.core.client.session import Session
@@ -179,14 +180,24 @@ def troupes_step(
 # Answering a cue
 
 
-def _holder(store: EventStore, role: str) -> Identity:
-    """Who is answering ``role``'s cue, refused unless a person: until troupe checks who answers
-    for a role, any person can answer for any role (spec: gates, "For now, any person can answer
-    for any role")."""
+def answerer(
+    store: EventStore, run: str, role: str, *, override: bool, command: str
+) -> tuple[Identity, bool]:
+    """Who is answering ``run``'s cue for ``role``, and whether they hold it, by config as it
+    stands now: an agent is refused whatever it gives, and someone who doesn't hold the role
+    unless they give ``--override`` (spec: gates, "An agent can't answer a cue", "Answering a cue
+    for a role you don't hold needs --override"; role-holders design D2, D3). ``command``:
+    approve or reject, as the refusal's fix names it."""
+    from troupe.core.config.stream import read  # config reads its stream through the store
+
     identity = store.identify()
     if not isinstance(identity, Identity) or identity.kind != "human":
         raise gates.not_a_holder(role, getattr(identity, "kind", "unknown"))
-    return identity
+    config = read(store).config
+    held = people.holds(config, identity.id, role)
+    if not held and not override:
+        raise gates.not_held(run, role, people.holders(config, role), command)
+    return identity, held
 
 
 def _approve(
@@ -198,7 +209,8 @@ def _approve(
 ) -> m.AcceptResult:
     from troupe.core.runs.handling import answer
 
-    result = answer(request, session, backends, announce, approve=True, holder=_holder, read=read)
+    who = functools.partial(answerer, override=bool(request.override), command="approve")
+    result = answer(request, session, backends, announce, approve=True, holder=who, read=read)
     if not isinstance(result, m.AcceptResult):
         raise TypeError("approve answered with a reject's result")
     return result
@@ -212,7 +224,8 @@ def _reject(
 ) -> m.DiscardResult:
     from troupe.core.runs.handling import answer
 
-    result = answer(request, session, backends, announce, approve=False, holder=_holder)
+    who = functools.partial(answerer, override=bool(request.override), command="reject")
+    result = answer(request, session, backends, announce, approve=False, holder=who)
     if not isinstance(result, m.DiscardResult):
         raise TypeError("reject answered with an approve's result")
     return result

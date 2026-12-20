@@ -166,11 +166,23 @@ def _run_discard(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) 
     return commands.run_discard(arguments, stdout, stderr)
 
 
+OVERRIDE_HELP = (
+    "answer for the role though you don't hold it: anyone may, and it's recorded as an override"
+)
+"""The help for --override on answer, approve and reject (role-holders design D7)."""
+
+
+def _configure_override(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--override", action="store_true", help=OVERRIDE_HELP)
+
+
 def _configure_approve(parser: argparse.ArgumentParser) -> None:
     _configure_settle(
         parser,
-        "check the cue is open and the changes apply cleanly, and name the files, changing nothing",
+        "check the cue is open, you may answer it and the changes apply cleanly, and name the "
+        "files, changing nothing",
     )
+    _configure_override(parser)
 
 
 def _run_approve(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
@@ -181,6 +193,7 @@ def _run_approve(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) 
 
 def _configure_reject(parser: argparse.ArgumentParser) -> None:
     _configure_settle(parser, "name the worktree that would be removed, removing nothing")
+    _configure_override(parser)
 
 
 APPROVE_HELP = (
@@ -271,6 +284,7 @@ def _configure_answer_question(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="check the answer, and show the steps that would run, recording nothing",
     )
+    _configure_override(parser)
 
 
 def _run_answer(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:

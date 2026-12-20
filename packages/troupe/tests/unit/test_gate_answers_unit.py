@@ -13,6 +13,7 @@ from uuid import UUID
 
 import pytest
 
+from configrecording import record_change
 from settletesting import BRIEF, Theatre, ref, refusal, worktree
 from troupe.core.client import messages as m
 from troupe.core.events.decider import Emit
@@ -52,6 +53,7 @@ def _kept_by_troupe(theatre: Theatre, run: Run) -> None:
         "accept_changes",
         {"diff": BRIEF["diff"], "files": ["a.txt"], "approved_as": "troupe", "whole": False},
         approved_as="troupe",
+        approval_holder=True,
     )
     handling.record(theatre.store, [emit], {}, gate.troupe_command(theatre.store, person))
 
@@ -167,32 +169,115 @@ def test_the_agent_check_fails_when_the_holder_check_lets_an_agent_answer(
     theatre: Theatre, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # A planted wrong decision (#587 design D1): whoever answers is taken as the holder.
-    monkeypatch.setattr(gate, "_holder", lambda store, role: store.identify())
+    monkeypatch.setattr(gate, "answerer", lambda store, *_, **__: (store.identify(), True))
     with pytest.raises(pytest.fail.Exception):
         _agent_refused(theatre)
 
 
 def test_a_person_approves_a_declared_roles_cue_in_that_role(theatre: Theatre) -> None:
-    # Roles are advisory: any person answers a cue for any role, recorded in the cue's role.
+    # Roles are advisory: anyone answers a cue for any role with --override, recorded in the
+    # cue's role, as someone who doesn't hold it (nobody does: no people are configured).
     run = _waiting(theatre, "qa")
-    theatre.call(gate.approve, m.ApproveRequest(ref(run), reason="fine"), BOB)
+    request = m.ApproveRequest(ref(run), reason="fine", override=True)
+    theatre.call(gate.approve, request, BOB)
     accepted = theatre.last(run)
     assert accepted.topic.endswith("Run.ChangesAccepted")
     [approval] = accepted.lineage["approvals"]
     assert (approval["actor"]["id"], approval["role"]) == ("bob@example.com", "qa")
+    assert approval["holder"] is False
     [summary] = theatre.call(status, m.StatusRequest(run=run.run_id)).runs
     *_, step = summary.gate or []
     assert isinstance(step, m.ApprovedStep)
-    assert (step.role, step.actor.id) == ("qa", "bob@example.com")
+    assert (step.role, step.actor.id, step.holder) == ("qa", "bob@example.com", False)
 
 
 def test_a_person_rejects_a_declared_roles_cue_recording_that_role(theatre: Theatre) -> None:
     run = _waiting(theatre, "qa")
-    theatre.call(gate.reject, m.RejectRequest(ref(run), reason="wrong file"), BOB)
+    request = m.RejectRequest(ref(run), reason="wrong file", override=True)
+    theatre.call(gate.reject, request, BOB)
     rejected = theatre.last(run)
     assert rejected.topic.endswith("Run.ChangesRejected")
     assert json.loads(rejected.state)["role"] == "qa"
+    assert json.loads(rejected.state)["holder"] is False
     assert rejected.lineage["actor"]["id"] == "bob@example.com"
+
+
+# Requirement: Answering a cue for a role you don't hold needs --override (role-holders D3, D4)
+
+SAM = {"TROUPE_ACTOR": "human:sam@example.com"}
+
+
+def _sam_holds_qa(theatre: Theatre) -> None:
+    record_change(
+        theatre.store,
+        [
+            (["roles", "qa"], {"description": "Checks behaviour before release"}),
+            (["people", "sam"], {"emails": ["sam@example.com"], "roles": ["qa"]}),
+            (["people", "ada"], {"emails": ["ada@example.com"], "roles": ["director"]}),
+        ],
+    )
+
+
+def test_approving_or_rejecting_for_a_role_you_dont_hold_is_refused_naming_its_holders(
+    theatre: Theatre,
+) -> None:
+    _sam_holds_qa(theatre)
+    run = _waiting(theatre, "qa")
+    for answer, request, verb in (
+        (gate.approve, m.ApproveRequest(ref(run), reason="fine"), "approve"),
+        (gate.reject, m.RejectRequest(ref(run), reason="wrong"), "reject"),
+        (gate.approve, m.ApproveRequest(ref(run), rehearse=True), "approve"),
+        (gate.reject, m.RejectRequest(ref(run), rehearse=True), "reject"),
+    ):
+        error = refusal(theatre, answer, request)
+        assert error.code == "gate.not-held"
+        assert error.details == {"role": "qa", "holders": ["sam"]}
+        assert error.problem == f"Run {ref(run)} is for qa (held by sam); you don't hold qa."
+        assert error.fix.startswith(f"Add --override to {verb} anyway")
+    assert theatre.git.calls == []
+    assert _state(theatre, run) == "waiting"
+
+
+def test_a_role_nobody_holds_is_refused_saying_so(theatre: Theatre) -> None:
+    run = _waiting(theatre, "qa")
+    error = refusal(theatre, gate.reject, m.RejectRequest(ref(run), reason="wrong"))
+    assert error.details == {"role": "qa", "holders": []}
+    assert "(nobody holds qa)" in error.problem
+
+
+def test_approving_anyway_records_an_approval_by_someone_who_doesnt_hold_the_role(
+    theatre: Theatre,
+) -> None:
+    _sam_holds_qa(theatre)
+    run = _waiting(theatre, "qa")
+    theatre.call(gate.approve, m.ApproveRequest(ref(run), reason="fine", override=True))
+    [approval] = theatre.last(run).lineage["approvals"]
+    assert (approval["role"], approval["holder"]) == ("qa", False)
+    assert approval["actor"]["person"] == {"kind": "person", "handle": "ada"}
+
+
+@pytest.mark.parametrize("override", [False, True])
+def test_a_holder_approves_as_one_with_or_without_override(
+    theatre: Theatre, override: bool
+) -> None:
+    _sam_holds_qa(theatre)
+    run = _waiting(theatre, "qa")
+    request = m.ApproveRequest(ref(run), reason="fine", override=override or None)
+    theatre.call(gate.approve, request, SAM)
+    [approval] = theatre.last(run).lineage["approvals"]
+    assert (approval["actor"]["id"], approval["holder"]) == ("sam@example.com", True)
+
+
+def test_with_no_people_a_director_cue_is_answered_as_a_holder(theatre: Theatre) -> None:
+    run = _waiting(theatre)
+    theatre.call(gate.reject, m.RejectRequest(ref(run), reason="wrong"), BOB)
+    assert json.loads(theatre.last(run).state)["holder"] is True
+
+
+def test_an_agent_is_refused_even_with_override(theatre: Theatre) -> None:
+    run = _waiting(theatre, "qa")
+    request = m.RejectRequest(ref(run), override=True)
+    assert refusal(theatre, gate.reject, request, AGENT).code == "gate.not-a-holder"
 
 
 def test_an_agent_answering_a_declared_roles_cue_is_refused_naming_that_role(

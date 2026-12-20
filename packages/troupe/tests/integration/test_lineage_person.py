@@ -164,8 +164,11 @@ def _gated(made: Harness, people: dict[str, Any]) -> m.RunSummary:
     return made.perform(asked).run
 
 
-def _approve(made: Harness, run: str) -> None:
-    request = m.ApproveRequest.from_data({"run": run, "reason": "fine"})
+def _approve(made: Harness, run: str, *, override: bool = False) -> None:
+    asked: dict[str, Any] = {"run": run, "reason": "fine"}
+    if override:
+        asked["override"] = True
+    request = m.ApproveRequest.from_data(asked)
     asyncio.run(gate.approve(request, made.session(), made.send, backends=made.backends()))
 
 
@@ -188,7 +191,7 @@ def test_an_approval_names_the_person_and_a_later_move_of_the_email_doesnt_chang
     tmp_path: Path,
 ) -> None:
     made = Harness(committed(tmp_path))
-    run = _gated(made, {"ada": {"emails": ["ada@example.com"]}})
+    run = _gated(made, {"ada": {"emails": ["ada@example.com"], "roles": ["director"]}})
     _approve(made, run.run_id)
     lineage = _acceptance(made, run.run_id)
     [approval] = lineage["approvals"]
@@ -230,7 +233,7 @@ def test_an_unmatched_person_runs_and_stays_unmatched_after_being_added(tmp_path
     assert all(actor["person"] == NONE for actor in humans)
     assert all("person" not in actor for actor in agents)
     _set(made.repo, made.env, (["people", "bob", "emails"], ["bob@example.com"]))
-    _approve(made, run.run_id)
+    _approve(made, run.run_id, override=True)  # bob doesn't hold director: nobody does
     assert _acceptance(made, run.run_id)["actor"]["person"] == {"kind": "person", "handle": "bob"}
     started = _summary(made, run.run_id).started_by.to_data()
     assert started["person"] == NONE
@@ -246,9 +249,11 @@ def _gate_lines(made: Harness, run_id: str) -> list[str]:
 def test_status_shows_an_unmatched_approver_as_no_person(tmp_path: Path) -> None:
     made = Harness(committed(tmp_path), env={**BOB, **ALLOW})
     run = _gated(made, {"ada": {"emails": ["ada@example.com"]}})
-    _approve(made, run.run_id)
+    _approve(made, run.run_id, override=True)
     assert any(
-        line.startswith("  gate: approved by bob@example.com (no person) as director")
+        line.startswith(
+            "  gate: approved by bob@example.com (no person) for director, as an override"
+        )
         for line in _gate_lines(made, run.run_id)
     )
 
@@ -285,7 +290,12 @@ def test_a_questions_answer_names_the_person_in_the_run_summary(tmp_path: Path) 
     sam = {"TROUPE_ACTOR": "human:sam@example.com", **ALLOW}
     made = Harness(committed(tmp_path), env=sam)
     actor(made, "writer", INIT, OK)
-    _set(made.repo, sam, (["people", "sam", "emails"], ["sam@example.com"]))
+    _set(
+        made.repo,
+        sam,
+        (["people", "sam", "emails"], ["sam@example.com"]),
+        (["people", "sam", "roles"], ["director"]),
+    )
     ask = {
         "tool": "ask",
         "with": {

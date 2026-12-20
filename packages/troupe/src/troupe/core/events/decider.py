@@ -64,21 +64,31 @@ class Refusal:
 @dataclass(frozen=True)
 class EffectResult:
     """An emit's argument that is the value an effect returned, resolved at record time: an
-    accept's files are what applying its diff changed."""
+    accept's files are what applying its diff changed. The handler may also give one before the
+    record, from what it knows after deciding: whether the person answering a cue holds its role
+    (``HOLDER``; role-holders design D5)."""
 
     name: str
+
+
+HOLDER = EffectResult("holder")
+"""Whether the person answering a cue holds its role, which the handler gives at record time: a
+cue's answer is decided before who answers it is checked (role-holders design D3, D5)."""
 
 
 @dataclass(frozen=True)
 class Emit:
     """One event to record, named as the aggregate method that records it, with its arguments.
-    ``approved_as`` puts one approval, in that role, in this event's lineage only."""
+    ``approved_as`` puts one approval, in that role, in this event's lineage only, and
+    ``approval_holder`` says whether its actor held that role: given, or resolved at record time
+    as an argument is. An approval without it is a caller's bug."""
 
     stream: UUID
     method: str
     arguments: Mapping[str, Any] = field(default_factory=dict)
     lineage: LineageRole = "command"
     approved_as: str | None = None
+    approval_holder: bool | EffectResult | None = None
     source: Source | None = None
     """The file this event was read from, recorded in its lineage: a hand edit's."""
 

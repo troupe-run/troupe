@@ -80,9 +80,12 @@ gate.
 - **A gate is addressed to a role,** never to "the human" or to a particular person. Whoever holds the role, a
   person or an agent, picks it up. So when someone else takes the role over, decisions follow them without your
   process changing. See [Roles and actors](roles-and-actors.md).
-- **For now any person who runs troupe in the theatre can answer a cue for any role,** whether or not config lists
-  them as holding it, and the answer is recorded in the role the cue was for. troupe doesn't yet check who answers
-  for a role ([#847](https://github.com/troupe-run/troupe/issues/847)). An agent can't answer a cue yet.
+- **A role's holders answer its cues, and anyone else may by saying so.** `troupe approve` and `troupe reject` for
+  a role you don't hold are refused, naming who holds it, unless you add `--override`; the answer is then recorded
+  as an override, in the role the cue was for, with `holder: false`. With no people listed, whoever runs troupe
+  holds `director`. Roles route work and record who acted, not who may act
+  ([Configure roles and people](../stagecraft/configure-roles.md#answer-for-a-role-you-dont-hold)). An agent can't
+  answer a cue yet.
 - **A [question](escalation.md) is a cue too,** addressed to a role in the same way: a flow's `ask` step asks one,
   and so does an agent mid-step, when it reaches a decision that isn't its own. `troupe status` lists it above the
   runs, and `troupe answer` answers it.

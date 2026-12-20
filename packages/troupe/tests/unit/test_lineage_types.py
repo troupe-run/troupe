@@ -28,6 +28,8 @@ from troupe.core.events.lineage import (
 from troupe.core.identity import Identity, PersonMatch
 from troupe.core.ulid import new_ulid
 
+HUMAN = {"kind": "human", "id": "ada@example.com", "source": "vcs"}
+
 HASH = "sha256:" + "ab" * 32
 ACTORS: list[Actor] = [
     Identity(kind="human", id="ada@example.com", source="vcs"),
@@ -103,7 +105,7 @@ def test_lineage_with_an_approval_and_a_reason_validates() -> None:
         change=change,
         cause=built.cause,
         vcs=built.vcs,
-        approvals=(Approval(actor=ACTORS[0], role="owner", at=built.at),),
+        approvals=(Approval(actor=ACTORS[0], role="owner", holder=False, at=built.at),),
     ).to_data()
     assert is_valid(data, "lineage.schema.json")
     assert lineage_problem(data) is None
@@ -168,6 +170,7 @@ INVALID: list[dict[str, Any]] = [
                     "person": {"kind": "person", "handle": "ada"},
                 },
                 "role": "director",
+                "holder": True,
                 "at": "2026-10-12T03:04:05.678Z",
             }
         ]
@@ -186,7 +189,13 @@ INVALID: list[dict[str, Any]] = [
     lineage(cause={"kind": "event", "id": new_ulid()}),
     lineage(cause={"kind": "command", "id": HASH}),
     lineage(change="not-a-ulid"),
-    lineage(approvals=[{"actor": {"kind": "unknown"}, "role": "", "at": LINEAGE["at"]}]),
+    lineage(
+        approvals=[{"actor": {"kind": "unknown"}, "role": "", "holder": True, "at": LINEAGE["at"]}]
+    ),
+    # An approval says whether its actor held the role, as true or false (role-holders D5).
+    lineage(approvals=[{"actor": HUMAN, "role": "qa", "at": LINEAGE["at"]}]),
+    lineage(approvals=[{"actor": HUMAN, "role": "qa", "holder": None, "at": LINEAGE["at"]}]),
+    lineage(approvals=[{"actor": HUMAN, "role": "qa", "holder": "no", "at": LINEAGE["at"]}]),
     lineage(vcs={"adapter": "git", "branch": ""}),
     lineage(vcs={"adapter": "git", "branch": None}),
     lineage(vcs={"adapter": "git", "head": None}),
@@ -414,7 +423,7 @@ def test_lineage_with_troupes_own_approval_validates() -> None:
         change=change,
         cause=built.cause,
         vcs=built.vcs,
-        approvals=(Approval(actor=troupe, role="troupe", at=built.at),),
+        approvals=(Approval(actor=troupe, role="troupe", holder=True, at=built.at),),
     ).to_data()
     assert data["actor"] == {"kind": "system", "id": "core@build-01"}
     assert is_valid(data, "lineage.schema.json")

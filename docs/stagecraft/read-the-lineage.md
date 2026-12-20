@@ -7,8 +7,8 @@ prerelease: true
 
 Every event troupe records carries its [lineage](../the-company/lineage.md): who, through what, when, why, and as
 part of what. This page shows how to answer questions about runs from it today, including who let a run's work
-through its [gate](../the-company/gates-and-decisions.md), in which role, and which person they were. Saying whether
-they hold that role needs the rest of [roles](../the-company/roles-and-actors.md), which isn't built yet.
+through its [gate](../the-company/gates-and-decisions.md), in which role, which person they were, and whether they held
+that [role](../the-company/roles-and-actors.md).
 
 ## Who ran this, and on what?
 
@@ -35,8 +35,9 @@ its audit found, and what happened at its gate. Add `--follow` to keep watching 
 
 `troupe status <run>` shows a worktree run's approvers, with where they came from, and each step at its gate: a pass
 when troupe couldn't keep the changes, the cue that asked a role, and the answer, with who gave it, in which role, and
-why. troupe's own approval shows as `core@<host>`, troupe acting by itself. In the event files, the event that kept
-the work carries the approval in its lineage's `approvals`.
+why. An answer from someone who didn't hold the role says so: `approved by ada@example.com (person ada) for qa, as an
+override`. troupe's own approval shows as `core@<host>`, troupe acting by itself. In the event files, the event that
+kept the work carries the approval in its lineage's `approvals`, with `holder` saying whether its actor held the role.
 
 ## Which person was it?
 
@@ -74,9 +75,3 @@ of the performance it's part of, names that performance in its `performance`, so
 
 The history is text in `.troupe/events/`, one event per line, committed with the rest of your theatre. So git's own
 tools work on it too: `git log .troupe/events/` shows when each part of the history was committed, and by whom.
-
-## Still to come
-
-- **Whether an approver holds the role.** An approval records the role its cue was for, such as `qa`, who gave it,
-  and the person they matched. Whether they hold that role isn't recorded yet
-  ([#847](https://github.com/troupe-run/troupe/issues/847)).

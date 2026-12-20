@@ -37,9 +37,43 @@
       "description": "The role the person answered in: the role the question was for.",
       "$ref": "../question.schema.json#/$defs/role"
     },
+    "holder": {
+      "description": "Whether the person who answered held the role, by config when they answered: false for an answer given with --override. Absent on troupe's own answer, taken when the question's deadline passed (its lineage's actor is of kind system), and required on every other. It says whether the actor held the role, never what kind of actor it is.",
+      "type": "boolean"
+    },
     "recommended": {
       "description": "Whether the person answered with the question's recommendation (troupe answer --recommended).",
       "type": "boolean"
     }
+  },
+  "if": {
+    "properties": {
+      "lineage": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "../lineage.schema.json"
+          }
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "../lineage.schema.json#/$defs/systemActor"
+          }
+        },
+        "unevaluatedProperties": false
+      }
+    }
+  },
+  "then": {
+    "not": {
+      "required": [
+        "holder"
+      ]
+    }
+  },
+  "else": {
+    "required": [
+      "holder"
+    ]
   }
 }

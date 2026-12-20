@@ -46,6 +46,16 @@ recorded.
 - **WHEN** `TROUPE_ACTOR` is `agent:bot` and `troupe answer <performance> yes --reason "fine" --override` is run
 - **THEN** it is refused with `question.not-a-holder`, and the question stays open
 
+### Requirement: troupe's own answer records no holder
+troupe's own answer to a question, taken when its deadline passed, SHALL record no `holder`: it says nothing about
+holding the role. Status and logs SHALL show it for the role, neither as a holder's nor as an override.
+
+#### Scenario: troupe's answer after the deadline
+- **WHEN** a question for `director` whose deadline takes the recommendation passes unanswered, and a person resumes
+  the performance
+- **THEN** the answer event's lineage names troupe, its payload holds role `director` and no `holder`, and `troupe logs`
+  shows the answer by troupe, for director, the recommendation
+
 ## MODIFIED Requirements
 
 ### Requirement: Answering can be rehearsed
@@ -76,15 +86,14 @@ SHALL be shown as an override: for the role, as an override. `troupe status <run
 
 #### Scenario: Logs of an override
 - **WHEN** `sam` holds `qa`, and ada, whose email `ada` lists, answered a question for `qa` yes with `--override`
-- **THEN** `troupe logs` shows `answered yes by ada@example.com (person ada), for qa, as an override`, with her reason
+- **THEN** `troupe logs` shows `answered yes by ada@example.com (person ada), for qa, as an override`, with their reason
 - **AND** `troupe status <run>` shows the same
 
 ### Requirement: The question and its answer are events with lineage
 The question SHALL be recorded in its run's pause, with troupe's lineage. The answer SHALL be its own event on the ask
 run, recorded with the run's end in one batch, whose lineage names who answered, via the surface they used, with their
 reason, and whose payload holds the answer as a typed value, the role they answered in, whether they held it
-(`holder`), and whether it was the recommendation. `holder` SHALL say whether the actor held the role, never what kind
-of actor it is.
+(`holder`, never what kind of actor it is), and whether it was the recommendation.
 
 #### Scenario: The answer's lineage
 - **WHEN** ada answers yes with `--reason "looks fine"`

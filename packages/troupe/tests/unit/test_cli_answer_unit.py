@@ -104,6 +104,16 @@ def test_each_form_of_answer_is_sent_as_given_with_its_reason(
     assert core.requests == [("answer", {"run": SHORT, **sent, "reason": "looks fine"})]
 
 
+def test_override_is_sent_only_when_given(core: StandIn) -> None:
+    # spec: questions, "Answering for a role you don't hold needs --override"; design D7.
+    core.reply("answer", _result(ANSWERED_RUN, COMPLETED, rehearsed=False))
+    ran = core.run("answer", SHORT, "yes", "--reason", "ok", "--override")
+    assert ran.code == ExitCode.OK, ran.stderr
+    assert core.requests == [
+        ("answer", {"run": SHORT, "value": "yes", "reason": "ok", "override": True})
+    ]
+
+
 def test_an_answer_without_a_reason_is_a_usage_error_sending_nothing(core: StandIn) -> None:
     ran = core.run("answer", SHORT, "yes")
     assert ran.code == ExitCode.USAGE

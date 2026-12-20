@@ -697,6 +697,7 @@
           "required": [
             "step",
             "role",
+            "holder",
             "actor",
             "at"
           ],
@@ -710,6 +711,10 @@
             },
             "role": {
               "$ref": "#/$defs/role"
+            },
+            "holder": {
+              "description": "Whether the actor held the role when they answered: false for an override. troupe's own approval: true.",
+              "type": "boolean"
             },
             "actor": {
               "description": "Who answered: troupe itself (system), or a person.",
@@ -1246,6 +1251,10 @@
         "role": {
           "$ref": "#/$defs/pause/properties/answered/properties/role"
         },
+        "holder": {
+          "$ref": "#/$defs/pause/properties/answered/properties/holder",
+          "description": "Whether they held the role: false for an override. Absent on troupe's own answer, taken when the question's deadline passed (by is of kind system), and required on every other."
+        },
         "answer": {
           "$ref": "#/$defs/pause/properties/answered/properties/answer"
         },
@@ -1255,6 +1264,25 @@
         "recommended": {
           "$ref": "#/$defs/pause/properties/answered/properties/recommended"
         }
+      },
+      "if": {
+        "properties": {
+          "by": {
+            "$ref": "../lineage.schema.json#/$defs/systemActor"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "holder"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "holder"
+        ]
       }
     },
     "noticeUpdate": {
@@ -1366,7 +1394,7 @@
           }
         },
         "answered": {
-          "description": "Who answered its question, when, in which role, with what, why, and whether it was the recommendation. Absent: it's still waiting, waited for a time, or was cancelled.",
+          "description": "Who answered its question, when, in which role and whether they held it, with what, why, and whether it was the recommendation. Absent: it's still waiting, waited for a time, or was cancelled.",
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -1390,6 +1418,10 @@
               "description": "The role they answered in.",
               "$ref": "../question.schema.json#/$defs/role"
             },
+            "holder": {
+              "description": "Whether they held the role when they answered: false for an override. Absent on troupe's own answer, taken when the question's deadline passed (by is of kind system), and required on every other.",
+              "type": "boolean"
+            },
             "answer": {
               "description": "The answer, as a typed value.",
               "$ref": "../value.schema.json#/$defs/value"
@@ -1403,6 +1435,25 @@
               "description": "Whether they answered with the recommendation (--recommended).",
               "type": "boolean"
             }
+          },
+          "if": {
+            "properties": {
+              "by": {
+                "$ref": "../lineage.schema.json#/$defs/systemActor"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "holder"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "holder"
+            ]
           }
         },
         "call": {

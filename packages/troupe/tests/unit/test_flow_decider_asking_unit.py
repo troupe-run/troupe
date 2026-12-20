@@ -95,8 +95,14 @@ def answer(
     recommended: bool = False,
     holder: Identity = ADA,
     recording: values.Recording = NOW,
+    config: dict[str, Any] | None = None,
+    override: bool = False,
 ) -> Answer:
-    return Answer(perf(), given, recommended, holder, recording, "looks fine")
+    """An answer from ``holder``; with no ``config``, no people are configured, so whoever answers
+    holds director, which the questions here are for."""
+    return Answer(
+        perf(), given, recommended, holder, recording, "looks fine", config or {}, override
+    )
 
 
 def refusal_of(decision: Allowed | Refusal) -> Refusal:
@@ -136,7 +142,11 @@ def test_an_answer_records_it_ends_the_ask_with_its_output_and_carries_on() -> N
     decision = allowed(flow.decide(folded, answer("yes")))
     yes = {"type": "yes-no", "value": "yes"}
     assert emitted(decision) == [
-        (ask.run_id, "answer", {"answer": yes, "role": "director", "recommended": False}),
+        (
+            ask.run_id,
+            "answer",
+            {"answer": yes, "role": "director", "holder": True, "recommended": False},
+        ),
         (
             ask.run_id,
             "end_tool",
@@ -215,7 +225,12 @@ def test_taking_the_recommendation_records_it_marked_as_recommended() -> None:
     keep = {"answer": {"type": "choice", "value": ["keep"]}, "rationale": "the tests pass"}
     folded, _, _ = asking_flow(KEEP_DROP, keep)
     recorded = answered(flow.decide(folded, answer(None, recommended=True)))
-    assert recorded == {"answer": keep["answer"], "role": "director", "recommended": True}
+    assert recorded == {
+        "answer": keep["answer"],
+        "role": "director",
+        "holder": True,
+        "recommended": True,
+    }
 
 
 def test_taking_a_recommendation_there_isnt_is_refused() -> None:
@@ -246,6 +261,77 @@ def test_the_holder_is_checked_before_the_value() -> None:
     folded, _, _ = asking_flow()
     refusal = refusal_of(flow.decide(folded, answer("maybe", holder=BOT)))
     assert refusal.code == "question.not-a-holder"
+
+
+# Answering for a role you don't hold (spec: questions, "Answering for a role you don't hold needs
+# --override", "An agent can't answer a question"; role-holders design D3, D4)
+
+ADA_PERSON = {"emails": ["ada@example.com"], "roles": ["director"]}
+SAM_HOLDS_QA: dict[str, Any] = {
+    "roles": {"qa": {"description": "Checks behaviour before release"}},
+    "people": {"sam": {"emails": ["sam@example.com"], "roles": ["qa"]}, "ada": ADA_PERSON},
+}
+SAM = Identity(kind="human", id="sam@example.com", source="vcs")
+BOB = Identity(kind="human", id="bob@example.com", source="vcs")
+
+
+def asking_qa() -> FlowState:
+    """writer let go on, then an ask for qa."""
+    writer = actor_run(1, settled="approved")
+    ask = ask_run(2, {**question(YES_NO), "to": "qa"})
+    return state([writer, ask], steps=3)
+
+
+def test_someone_who_doesnt_hold_the_role_is_refused_naming_its_holders_and_the_flag() -> None:
+    refusal = refusal_of(flow.decide(asking_qa(), answer("yes", config=SAM_HOLDS_QA)))
+    assert refusal.code == "question.not-held"
+    assert refusal.details == {"role": "qa", "holders": ["sam"]}
+    assert refusal.problem == f"{SHORT} is for qa (held by sam); you don't hold qa."
+    assert refusal.fix.startswith("Add --override to answer anyway")
+
+
+def test_with_override_someone_who_doesnt_hold_the_role_is_recorded_as_not_a_holder() -> None:
+    decision = flow.decide(asking_qa(), answer("yes", config=SAM_HOLDS_QA, override=True))
+    assert answered(decision)["role"] == "qa"
+    assert answered(decision)["holder"] is False
+
+
+def test_a_holder_is_recorded_as_one_with_or_without_override() -> None:
+    for override in (False, True):
+        given = answer("yes", holder=SAM, config=SAM_HOLDS_QA, override=override)
+        assert answered(flow.decide(asking_qa(), given))["holder"] is True
+
+
+def test_a_role_nobody_holds_is_refused_saying_so() -> None:
+    config = {**SAM_HOLDS_QA, "people": {"ada": ADA_PERSON}}
+    refusal = refusal_of(flow.decide(asking_qa(), answer("yes", config=config)))
+    assert refusal.details == {"role": "qa", "holders": []}
+    assert "(nobody holds qa)" in refusal.problem
+
+
+def test_an_identity_nobody_lists_is_refused_even_for_director_once_people_are_configured() -> None:
+    folded, _, _ = asking_flow()
+    refusal = refusal_of(flow.decide(folded, answer("yes", holder=BOB, config=SAM_HOLDS_QA)))
+    assert refusal.code == "question.not-held"
+    assert refusal.details == {"role": "director", "holders": ["ada"]}
+
+
+def test_with_no_people_whoever_answers_for_director_holds_it() -> None:
+    folded, _, _ = asking_flow()
+    assert answered(flow.decide(folded, answer("yes", holder=BOB)))["holder"] is True
+
+
+def test_an_agent_is_refused_even_with_override() -> None:
+    given = answer("yes", holder=BOT, config=SAM_HOLDS_QA, override=True)
+    assert refusal_of(flow.decide(asking_qa(), given)).code == "question.not-a-holder"
+
+
+def test_holding_is_checked_after_the_agent_and_before_the_value() -> None:
+    assert refusal_of(flow.decide(asking_qa(), answer("maybe", config=SAM_HOLDS_QA))).code == (
+        "question.not-held"
+    )
+    overriding = answer("maybe", config=SAM_HOLDS_QA, override=True)
+    assert refusal_of(flow.decide(asking_qa(), overriding)).code == "question.invalid-answer"
 
 
 # The other commands while asking (D9)
@@ -414,6 +500,7 @@ def test_resume_from_the_deadline_on_takes_the_recommendation_as_troupe(late: ti
     assert answered(decision) == {
         "answer": {"type": "yes-no", "value": "yes"},
         "role": "director",
+        "holder": None,  # troupe's answer says nothing about holding the role, left out (D5)
         "recommended": True,
     }
     reason = "no answer by 2026-12-07 09:00+11:00; took the recommendation"

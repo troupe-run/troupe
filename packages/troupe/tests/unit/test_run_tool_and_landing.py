@@ -195,7 +195,7 @@ def test_a_pass_at_the_writers_end_then_another_at_the_landing() -> None:
     run.approve_changes("director", at_end=True)
     run.pass_gate("troupe", "director", ["src/b.txt"])
     run.raise_cue("director", BRIEF)
-    run.reject_changes("director")
+    run.reject_changes("director", holder=True)
     assert names(run)[-1] == "Run.ChangesRejected"
 
 
@@ -235,7 +235,7 @@ def test_a_landing_settles_the_run_for_good() -> None:
         lambda run: run.pass_gate("troupe", "director", ["src/a.txt"]),
         lambda run: run.approve_changes("troupe"),
         lambda run: run.approve_changes("troupe", at_end=True),
-        lambda run: run.reject_changes("director"),
+        lambda run: run.reject_changes("director", holder=True),
         lambda run: run.accept_changes("sha256:" + "0" * 64, ["src/a.txt"]),
         lambda run: run.discard_changes(),
     ],
@@ -280,14 +280,14 @@ def asking() -> Run:
 
 def test_an_ask_pauses_is_answered_then_ends_with_its_output() -> None:
     run = asking()
-    run.answer(YES, "director", recommended=False)
+    run.answer(YES, "director", holder=True, recommended=False)
     run.end_tool(outcome("succeeded"), ASK_OUTPUT)
     assert names(run) == ["Run.Answered", "Run.Ended"]
 
 
 def test_an_answer_records_its_value_role_and_whether_it_was_the_recommendation() -> None:
     run = asking()
-    run.answer(YES, "director", recommended=True)
+    run.answer(YES, "director", holder=True, recommended=True)
     (answered,) = run.collect_events()
     assert answered.answer == YES  # type: ignore[attr-defined]
     assert answered.role == "director"  # type: ignore[attr-defined]
@@ -311,11 +311,11 @@ def test_an_answer_only_after_an_answer_cue_once_and_before_the_end(before: str)
         run.pause(CUE)
     else:
         run = asking()
-        run.answer(YES, "director", recommended=False)
+        run.answer(YES, "director", holder=True, recommended=False)
         if before == "ended":
             run.end_tool(outcome("succeeded"), ASK_OUTPUT)
     run.collect_events()
-    code = refused(lambda: run.answer(YES, "director", recommended=False))
+    code = refused(lambda: run.answer(YES, "director", holder=True, recommended=False))
     assert code == "run.out-of-sequence"
     assert names(run) == []
 
@@ -331,7 +331,7 @@ def test_an_answer_never_comes_beside_a_resume() -> None:
     run.pause(CUE)
     run.resume(early=False)
     run.collect_events()
-    assert refused(lambda: run.answer(YES, "director", recommended=False)) == (
+    assert refused(lambda: run.answer(YES, "director", holder=True, recommended=False)) == (
         "run.out-of-sequence"
     )
 
@@ -382,7 +382,7 @@ def test_a_question_that_timed_out_is_never_answered() -> None:
     run = asking()
     run.notice(TIMED_OUT)
     run.collect_events()
-    assert refused(lambda: run.answer(YES, "director", recommended=False)) == (
+    assert refused(lambda: run.answer(YES, "director", holder=True, recommended=False)) == (
         "run.out-of-sequence"
     )
 

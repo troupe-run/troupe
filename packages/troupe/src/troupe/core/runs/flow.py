@@ -23,6 +23,7 @@ from uuid import UUID
 from troupe.core import gates
 from troupe.core.client import messages as m
 from troupe.core.events.decider import (
+    HOLDER,
     Allowed,
     Continue,
     Effect,
@@ -157,7 +158,10 @@ class Resume:
 @dataclass(frozen=True)
 class Answer:
     """Answer a performance's question (questions D9, D10): ``given`` is None with
-    ``recommended``, and ``recording`` brings the clock and zone, so deciding stays pure."""
+    ``recommended``, and ``recording`` brings the clock and zone, so deciding stays pure.
+    ``config``: the config tree as it stood when the command found who answers, which says who
+    holds the question's role; ``override``: answer though they don't (role-holders design D2,
+    D3)."""
 
     ref: Ref
     given: values.Given | None
@@ -165,6 +169,8 @@ class Answer:
     holder: Identity
     recording: values.Recording
     reason: str
+    config: Mapping[str, Any]
+    override: bool
 
 
 Command = Approve | Reject | Accept | Discard | Diff | Resume | Answer
@@ -898,7 +904,7 @@ def _answered(
     if not approve:
         return Allowed(
             emits=(
-                Emit(run, "reject_changes", {"role": role}),
+                Emit(run, "reject_changes", {"role": role, "holder": HOLDER}),
                 Emit(perf, "end", {"outcome": "rejected"}),
             ),
             effects=(
@@ -912,7 +918,15 @@ def _answered(
         # troupe's turn at its gate, checked again (D13).
         keeps = {"at_end": True} if step_of(view) == state.landing_step else {}
         return Allowed(
-            emits=(Emit(run, "approve_changes", {"role": role, **keeps}, approved_as=role),),
+            emits=(
+                Emit(
+                    run,
+                    "approve_changes",
+                    {"role": role, **keeps},
+                    approved_as=role,
+                    approval_holder=HOLDER,
+                ),
+            ),
             effects=(Effect("went-on", {"run": view.run_id}, "at-record"),),
             then=Continue("carry-on", {"run": view.run_id}),
             result={"run": view.run_id, "role": role},
@@ -925,6 +939,7 @@ def _answered(
                 "accept_changes",
                 {"diff": work, "files": EffectResult("apply"), "approved_as": role, "whole": False},
                 approved_as=role,
+                approval_holder=HOLDER,
             ),
             Emit(perf, "end", {"outcome": "completed"}),
         ),

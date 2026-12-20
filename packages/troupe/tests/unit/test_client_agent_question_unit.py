@@ -29,6 +29,7 @@ QUESTION = {
     "toSource": "default",
 }
 ADA = {"kind": "human", "id": "ada@example.com", "source": "env"}
+TROUPE = {"kind": "system", "id": "core@build-01"}
 PAUSED = {
     "kind": "run-paused",
     "runId": RUN,
@@ -44,6 +45,7 @@ ANSWERED = {
     "role": "director",
     "answer": {"type": "choice", "value": ["drop"]},
     "reason": "nobody uses it",
+    "holder": True,
     "recommended": False,
 }
 
@@ -67,8 +69,20 @@ def test_an_agents_question_and_answer_read_back_as_the_logs_schemas_shape_them(
         {key: value for key, value in ANSWERED.items() if key != "reason"},
         {**ANSWERED, "role": "Writer"},
         {**ANSWERED, "answer": {"type": "choice"}},
+        {key: value for key, value in ANSWERED.items() if key != "holder"},
+        {**ANSWERED, "holder": "no"},
+        {**ANSWERED, "by": TROUPE},
     ],
-    ids=["a seq", "a resume's field", "no reason", "a role that isn't a name", "an untyped answer"],
+    ids=[
+        "a seq",
+        "a resume's field",
+        "no reason",
+        "a role that isn't a name",
+        "an untyped answer",
+        "no holder",
+        "a holder that isn't true or false",
+        "troupe's own answer saying a holder",
+    ],
 )
 def test_a_logged_answer_that_isnt_as_written_is_refused_by_both(given: dict[str, Any]) -> None:
     assert not is_valid(given, "logs-update.schema.json")
@@ -81,6 +95,14 @@ def test_the_logs_show_who_was_asked_what_then_who_answered_what_and_why() -> No
     assert asked.endswith(f'paused on ask c3: asked director: "{HEADLINE}"')
     assert answered.endswith(
         "answered drop by ada@example.com, as director, at 2026-12-10T09:00:00.000Z: nobody uses it"
+    )
+
+
+def test_an_override_is_said_in_the_answers_line() -> None:
+    line = render_log_entry({**ANSWERED, "role": "qa", "holder": False})
+    assert line.endswith(
+        "answered drop by ada@example.com, for qa, as an override, at 2026-12-10T09:00:00.000Z: "
+        "nobody uses it"
     )
 
 
@@ -151,3 +173,12 @@ def test_an_open_question_and_a_waiting_cue_name_the_actor() -> None:
     cue["headline"] = HEADLINE
     check(cue, "status-result.schema.json#/$defs/performance/properties/cue")
     assert m.PerformanceQuestion.from_data(cue).to_data() == cue
+
+
+def test_troupes_own_answer_after_the_deadline_says_no_holder_and_reads_back() -> None:
+    # role-holders design D5: troupe's answer says nothing about holding the role.
+    data = {key: value for key, value in ANSWERED.items() if key != "holder"} | {"by": TROUPE}
+    check(data, "logs-update.schema.json")
+    update = m.parse_update(m.LogsUpdate, data)
+    assert update.to_data() == data
+    assert ", for director, at 2026-12-10T09:00:00.000Z" in render_log_entry(data)

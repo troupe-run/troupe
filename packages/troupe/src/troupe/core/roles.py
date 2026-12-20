@@ -20,8 +20,8 @@ __all__ = ["BUILT_IN", "DIRECTOR", "ROLES", "TROUPE", "Role", "declared", "names
 ROLES = "roles"
 """The config kind roles are declared in, by its key at the top of config."""
 DIRECTOR = "director"
-"""The built-in role: the default for questions and approvers. Any person can answer for it until
-troupe checks who answers for a role."""
+"""The built-in role: the default for questions and approvers, and, with no people configured, the
+one role whoever is acting holds (``troupe.core.people.holds``)."""
 TROUPE = "troupe"
 """troupe's own automatic approver: reserved, never a role config declares."""
 DESCRIPTION = "description"

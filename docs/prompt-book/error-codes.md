@@ -147,6 +147,7 @@ Details schema: [`error/gate.schema.json`](https://github.com/troupe-run/troupe/
 |---|---|---|---|
 | `gate.no-cue` | 1 (`FAILURE`) | A run or performance named to approve or reject has no open cue at a gate to answer. | `run` (string); `state` (one of `"pending"`, `"waiting"`, `"approved"`, `"accepted"`, `"discarded"`, `"rejected"`, `"none"`, `"uncaptured"`) |
 | `gate.not-a-holder` | 1 (`FAILURE`) | Someone other than a person, such as an agent, tried to answer a cue for a role: for now, only a person can answer for one. | `role` (string); `kind` (one of `"agent"`) |
+| `gate.not-held` | 1 (`FAILURE`) | A person approved or rejected a cue for a role they don't hold without --override: roles say whom to ask, and anyone may answer in their place, but they must say so. | `role` (string); `holders` (list of string) |
 
 ### identity
 
@@ -221,6 +222,7 @@ Details schema: [`error/question.schema.json`](https://github.com/troupe-run/tro
 | `question.no-longer-fits` | 1 (`FAILURE`) | An agent's question stopped fitting its answer type between the runner's check and troupe's, as the day changed, so its run ended. | `field` (string); `valid` (string) |
 | `question.no-recommendation` | 1 (`FAILURE`) | The recommended answer was asked for, but the question has no recommendation. | `performance` (string); `run` (string) |
 | `question.not-a-holder` | 1 (`FAILURE`) | Someone other than a person, such as an agent, tried to answer a question for a role: for now, only a person can answer for one. | `role` (string); `kind` (one of `"agent"`) |
+| `question.not-held` | 1 (`FAILURE`) | A person answered a question for a role they don't hold without --override: roles say whom to ask, and anyone may answer in their place, but they must say so. | `role` (string); `holders` (list of string) |
 
 ### replace
 

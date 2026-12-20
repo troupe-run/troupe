@@ -95,19 +95,7 @@
             "source": {"$ref": "#/$defs/identitySource"}
           }
         },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["kind", "id"],
-          "properties": {
-            "kind": {"const": "system"},
-            "id": {
-              "description": "troupe acting by itself: the component and the host it runs on, such as core@build-01, or a source troupe asked, reporting what it saw, such as github@build-01. No identity source resolved it, so it has none.",
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9-]*@[^\\s@]+$"
-            }
-          }
-        },
+        {"$ref": "#/$defs/systemActor"},
         {
           "type": "object",
           "additionalProperties": false,
@@ -127,6 +115,21 @@
       "description": "The identity source that resolved the actor, such as env, vcs or os-login, or troupe for an agent troupe assigned.",
       "type": "string",
       "minLength": 1
+    },
+    "systemActor": {
+      "title": "System actor",
+      "description": "troupe acting by itself, as an actor. An answer it takes after a question's deadline says nothing about holding the role.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": {"const": "system"},
+        "id": {
+          "description": "troupe acting by itself: the component and the host it runs on, such as core@build-01, or a source troupe asked, reporting what it saw, such as github@build-01. No identity source resolved it, so it has none.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*@[^\\s@]+$"
+        }
+      }
     },
     "person": {
       "title": "Person",
@@ -214,10 +217,14 @@
       "title": "Approval",
       "type": "object",
       "additionalProperties": false,
-      "required": ["actor", "role", "at"],
+      "required": ["actor", "role", "holder", "at"],
       "properties": {
         "actor": {"$ref": "#/$defs/actor"},
         "role": {"type": "string", "minLength": 1},
+        "holder": {
+          "description": "Whether the actor held the role, by config when it approved: false for an approval given with --override, true for troupe's own. It says whether the actor held the role, never what kind of actor it is.",
+          "type": "boolean"
+        },
         "at": {"$ref": "#/$defs/timestamp"}
       }
     },

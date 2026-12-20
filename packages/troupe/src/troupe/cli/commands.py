@@ -777,6 +777,15 @@ def _settle_params(arguments: argparse.Namespace) -> dict[str, Any]:
     return params
 
 
+def _answer_params(arguments: argparse.Namespace) -> dict[str, Any]:
+    """approve's and reject's request: a settle's, with ``override`` when it's given
+    (role-holders design D7)."""
+    params = _settle_params(arguments)
+    if arguments.override:
+        params["override"] = True
+    return params
+
+
 def _on_notice(stderr: TextIO) -> Update:
     def show(update: dict[str, Any]) -> None:
         print(render_notice(update["notice"]), file=stderr, flush=True)
@@ -796,7 +805,7 @@ def run_accept(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
 
 
 def run_approve(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
-    params = _settle_params(arguments)
+    params = _answer_params(arguments)
     # Approving a flow's step before its last carries the flow on in the foreground, sending
     # perform's updates (spec: flows, "Approving a waiting flow carries it on").
     steps = {"total": 1}
@@ -909,7 +918,7 @@ def run_resume(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
 
 
 def run_reject(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
-    params = _settle_params(arguments)
+    params = _answer_params(arguments)
     result = _call("reject", params, _session(), _on_notice(stderr), _ignore_cancel)
     if result["rehearsed"]:
         print(f"rejecting run {result['run']} would remove {result['worktree']}", file=stdout)

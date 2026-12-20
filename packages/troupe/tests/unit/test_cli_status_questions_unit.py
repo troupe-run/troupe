@@ -83,6 +83,7 @@ ANSWERED: dict[str, Any] = {
     "role": "director",
     "answer": {"type": "yes-no", "value": "yes"},
     "reason": "looks fine",
+    "holder": True,
     "recommended": False,
 }
 
@@ -168,6 +169,15 @@ def test_an_ask_runs_pause_shows_the_question_then_the_answer_who_role_and_why()
         f'  asked director: "{HEADLINE}" at {AT}',
         f"  answered yes by ada@example.com, as director, at {ANSWERED_AT}: looks fine",
     ]
+
+
+def test_an_answer_from_someone_who_didnt_hold_the_role_is_shown_as_an_override() -> None:
+    # spec: questions, "Logs of an override"; role-holders design D6.
+    overridden = {**ANSWERED, "role": "qa", "holder": False}
+    answered = {**ASK_RUN, "pause": {**ASK_RUN["pause"], "answered": overridden}}
+    assert render_pause(answered)[1] == (
+        f"  answered yes by ada@example.com, for qa, as an override, at {ANSWERED_AT}: looks fine"
+    )
 
 
 def test_taking_the_recommendation_is_said_and_an_open_question_shows_no_answer() -> None:

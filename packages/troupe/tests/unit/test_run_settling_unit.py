@@ -515,6 +515,7 @@ def test_keeping_at_a_gate_records_the_command_and_its_approval(theatre: Theatre
             "whole": False,
         },
         approved_as="director",
+        approval_holder=True,
     )
     handling.record(theatre.store, [emit], {}, command)
     accepted = theatre.last(run)

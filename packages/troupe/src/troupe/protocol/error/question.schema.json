@@ -70,6 +70,38 @@
         {
           "properties": {
             "code": {
+              "const": "question.not-held"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "role",
+                "holders"
+              ],
+              "properties": {
+                "role": {
+                  "description": "The role the question is for.",
+                  "$ref": "../question.schema.json#/$defs/role"
+                },
+                "holders": {
+                  "description": "The handles of the people who hold the role, in handle order. Empty: nobody holds it.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{0,63}$"
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
               "const": "question.no-recommendation"
             },
             "details": {

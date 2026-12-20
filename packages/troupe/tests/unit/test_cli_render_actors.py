@@ -40,7 +40,9 @@ def test_an_actor_is_shown_by_its_id_and_its_recorded_person(
 def _approved(actor: dict[str, Any]) -> list[str]:
     run = {
         "approvers": {"value": ["director"], "source": "actor"},
-        "gate": [{"step": "approved", "role": "director", "actor": actor, "at": AT}],
+        "gate": [
+            {"step": "approved", "role": "director", "holder": True, "actor": actor, "at": AT}
+        ],
     }
     return render_gate(run)
 
@@ -62,6 +64,7 @@ def test_a_questions_answer_names_the_person() -> None:
             "role": "qa",
             "answer": {"type": "text", "value": "yes"},
             "reason": "tested",
+            "holder": True,
             "recommended": False,
         },
     }
@@ -86,6 +89,7 @@ def test_a_logged_answer_names_the_person() -> None:
         "role": "qa",
         "answer": {"type": "text", "value": "yes"},
         "reason": "tested",
+        "holder": True,
         "recommended": False,
     }
     said = render_logged_pause(logged)

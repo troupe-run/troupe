@@ -54,6 +54,7 @@ class ApproveRequest(Message):
     run: str = json_field("run", pattern=RUN_REF)
     reason: str | None = json_field("reason", default=None, min_length=1)
     rehearse: bool | None = json_field("rehearse", default=None)
+    override: bool | None = json_field("override", default=None)
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,7 @@ class AnswerRequest(Message):
     other: str | None = json_field("other", default=None, min_length=1)
     recommended: bool | None = json_field("recommended", default=None)
     rehearse: bool | None = json_field("rehearse", default=None)
+    override: bool | None = json_field("override", default=None)
 
     def _check(self, where: str) -> None:
         given = [self.value is not None, self.choices is not None, self.other is not None]
@@ -109,6 +111,7 @@ class RejectRequest(Message):
     run: str = json_field("run", pattern=RUN_REF)
     reason: str | None = json_field("reason", default=None, min_length=1)
     rehearse: bool | None = json_field("rehearse", default=None)
+    override: bool | None = json_field("override", default=None)
 
 
 @dataclass(frozen=True)

@@ -15,7 +15,7 @@ import asyncio
 import contextlib
 import dataclasses
 import functools
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -74,7 +74,7 @@ async def resume(
     wait-for once its source says its transition has happened (wait-for design D8)."""
     seen: list[Checked] = []
 
-    def command(ref: Ref, _: Identity | None) -> flow.Command:
+    def command(ref: Ref, _: Answerer | None) -> flow.Command:
         return flow.Resume(
             ref,
             at=session.clock(),
@@ -103,6 +103,15 @@ async def resume(
 
 
 @dataclass(frozen=True)
+class Answerer:
+    """Who gives a command decided knowing who gives it (an answer), and config as it stood when
+    they were found, which says which roles they hold (role-holders design D2)."""
+
+    identity: Identity
+    config: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
 class Paused:
     """A command that carries on a performance a tool step holds (resume, answer): the
     performance or run named, the command's name for the home and driven checks, the flow command
@@ -110,7 +119,7 @@ class Paused:
 
     run: str
     check: str
-    command: Callable[[Ref, Identity | None], flow.Command]
+    command: Callable[[Ref, Answerer | None], flow.Command]
     reason: str | None
     rehearse: bool
     identify: bool = False
@@ -146,7 +155,7 @@ async def carry_on_paused(
         functools.partial(read_state, store, session.theatre, ref.performance, runs=resolved.runs)
     )
     run_checks(checks_for(ref, given.check), state, local, held=False)
-    who = await asyncio.to_thread(_identity, store) if given.identify else None
+    who = await asyncio.to_thread(_answerer, store) if given.identify else None
     if given.observe is not None:
         await given.observe(state, store)
         if not given.rehearse:
@@ -296,6 +305,14 @@ def _claim(
         fresh, _ = read_state(store, theatre, performance)
         refuse_unless_allowed(decide(fresh))
         raise
+
+
+def _answerer(store: EventStore) -> Answerer:
+    """Who answers, and config as it stands now, read once, beside the person their identity
+    maps to (D2)."""
+    from troupe.core.config.stream import read  # config reads its stream through the store
+
+    return Answerer(_identity(store), read(store).config)
 
 
 def _identity(store: EventStore) -> Identity:

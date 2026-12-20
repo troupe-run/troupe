@@ -11,17 +11,18 @@ doesn't take. The rest is resume's order (``resume.carry_on_paused``): the home 
 decided again holding the performance's claim, one batch recorded as the person answering with
 their reason (the run's ``Run.Answered``, its ``Run.Ended`` with the answer as output, and the
 performance's end when that was its last step and nothing waits to land), then the remaining
-steps driven with config as it was at the performance's start.
+steps driven with config as it was at the performance's start. Someone who doesn't hold the
+question's role answers only with ``--override``, decided with config as it stood when they were
+found (role-holders design D2, D3).
 """
 
 from troupe.core.client import messages as m
 from troupe.core.client.dispatch import Send
 from troupe.core.client.session import Session
-from troupe.core.identity import Identity
 from troupe.core.runs import flow
 from troupe.core.runs.backends import Backends
 from troupe.core.runs.flow import Ref
-from troupe.core.runs.resume import Paused, carry_on_paused
+from troupe.core.runs.resume import Answerer, Paused, carry_on_paused
 from troupe.core.tools.context import machine_recording
 from troupe_plugin_sdk import values
 
@@ -32,12 +33,21 @@ async def answer(
     """Answer the question the performance ``request.run`` names asks, and carry it on."""
     given = given_of(request)
 
-    def command(ref: Ref, holder: Identity | None) -> flow.Command:
-        if holder is None:
+    def command(ref: Ref, who: Answerer | None) -> flow.Command:
+        if who is None:
             raise TypeError("an answer is decided knowing who gives it")
         recording = machine_recording(session)
         recommended = bool(request.recommended)
-        return flow.Answer(ref, given, recommended, holder, recording, request.reason)
+        return flow.Answer(
+            ref,
+            given,
+            recommended,
+            who.identity,
+            recording,
+            request.reason,
+            who.config,
+            bool(request.override),
+        )
 
     done = await carry_on_paused(
         Paused(request.run, "answer", command, request.reason, bool(request.rehearse), True),

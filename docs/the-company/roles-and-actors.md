@@ -12,7 +12,8 @@ takes over from an agent, or an agent from a person.
 ## Actors today
 
 A theatre can declare its roles and list the people who hold them ([below](#roles)): questions and an actor's
-approvers can name a role, and troupe checking who answers for one is still to come. Actors are built.
+approvers can name a role, and someone who doesn't hold a role answers for it only with `--override`. Actors are
+built.
 `troupe perform <actor>` runs an actor by name, and every event troupe records names the actor that made it, in its
 [lineage](lineage.md):
 
@@ -115,17 +116,21 @@ hold, such as `.troupe/people/sam.yaml` holding `emails: [sam@example.com]` and 
 identifies a person, and every email listed is visible to anyone who can read the repository.
 [Configure roles and people](../stagecraft/configure-roles.md) shows how.
 
-Declaring roles and listing who holds them is built. What uses them is decided, and still to come in this release
+Declaring roles, listing who holds them, and answering for one are built. How troupe uses them
 ([#61](https://github.com/troupe-run/troupe/issues/61)):
 
 - **Work goes to roles,** never to "the human" or a particular agent. [Gates](gates-and-decisions.md) and
   [escalations](escalation.md) are addressed to a role, and whoever holds it picks them up. A question can already go
   to any declared role, and an agent offered `ask` is told each role's description; a gate goes to the role its
   approvers name.
-- **Roles are advisory.** A role says whom to ask, not who may answer: its holders are asked first, and anyone else
-  who answers says so, and it's recorded. A role's description says what it's for, never who may hold it, so agents
-  can hold roles later without a role or a person changing.
-- **Lineage records which holder acted, and in which role.**
+- **Roles are advisory claims for routing and attribution, not access control.** A role says whom to ask, not who
+  may answer: its holders are asked first, and anyone else who answers says so with `--override`, and it's recorded
+  ([Configure roles and people](../stagecraft/configure-roles.md#answer-for-a-role-you-dont-hold)). Anyone who can
+  edit the repository can edit the people list, so enforcing who may answer comes later, with policies and verified
+  identity. A role's description says what it's for, never who may hold it, so agents can hold roles later without a
+  role or a person changing.
+- **Lineage records who acted, in which role, and whether they held it.** An answer or approval names the role and
+  says `holder: true` or `false`, beside the person the actor matched.
 - **troupe can act by itself,** recorded as an actor of kind `system`: that's how lineage shows a change troupe
   observed, such as a merge, by the source's own actor (`github@<host>`).
 

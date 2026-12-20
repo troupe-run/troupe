@@ -374,7 +374,7 @@ ASK_STARTED = recorded(
 ASK_PAUSED = recorded(a.PAUSED, {"cue": ASK_CUE}, "2026-12-05T03:22:00.000Z")
 ANSWERED = recorded(
     a.ANSWERED,
-    {"answer": YES, "role": "director", "recommended": False},
+    {"answer": YES, "role": "director", "holder": True, "recommended": False},
     "2026-12-05T03:40:00.000Z",
     actor=PERSON,
     reason="looks fine",
@@ -410,6 +410,7 @@ def test_an_answered_run_carries_who_when_role_answer_and_why(tmp_path: Path) ->
         "role": "director",
         "answer": YES,
         "reason": "looks fine",
+        "holder": True,
         "recommended": False,
     }
     assert "resumed" not in data["pause"]
@@ -432,6 +433,7 @@ def test_an_answered_run_carries_who_when_role_answer_and_why(tmp_path: Path) ->
                     "role": "director",
                     "answer": YES,
                     "reason": "r",
+                    "holder": True,
                     "recommended": False,
                 },
             },
@@ -458,6 +460,7 @@ def test_a_pause_whose_end_doesnt_match_its_cue_is_refused_by_the_type(
             "role": "Reviewer",
             "answer": YES,
             "reason": "r",
+            "holder": True,
             "recommended": False,
         },
         {
@@ -466,6 +469,7 @@ def test_a_pause_whose_end_doesnt_match_its_cue_is_refused_by_the_type(
             "role": "director",
             "answer": YES,
             "reason": "r",
+            "holder": True,
             "recommended": 1,
         },
         {
@@ -474,9 +478,17 @@ def test_a_pause_whose_end_doesnt_match_its_cue_is_refused_by_the_type(
             "role": "director",
             "answer": "yes",
             "reason": "r",
+            "holder": True,
             "recommended": False,
         },
-        {"by": PERSON, "at": AT, "role": "director", "answer": YES, "recommended": False},
+        {
+            "by": PERSON,
+            "at": AT,
+            "role": "director",
+            "answer": YES,
+            "holder": True,
+            "recommended": False,
+        },
     ],
 )
 def test_an_answered_that_breaks_its_form_is_refused_by_schema_and_type(

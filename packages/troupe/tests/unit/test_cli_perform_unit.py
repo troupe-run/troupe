@@ -485,7 +485,7 @@ def test_a_run_kept_at_its_gate_names_the_files_and_who_approved_and_exits_0(
         "settledAt": AT,
         "files": ["AUDITION.md"],
     }
-    gate = [{"step": "approved", "role": "troupe", "actor": TROUPE, "at": AT}]
+    gate = [{"step": "approved", "role": "troupe", "holder": True, "actor": TROUPE, "at": AT}]
     core.reply("perform", _run(changes=kept, gate=gate), _started())
     ran = core.run("perform", "lead")
     assert ran.code == ExitCode.OK

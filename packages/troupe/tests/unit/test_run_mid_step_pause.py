@@ -234,7 +234,7 @@ def test_an_answer_carries_an_agents_run_on_to_more_events_another_pause_and_its
     run = new_run()
     reported(run, 0)
     run.pause(ASKED, _asked())
-    run.answer(YES, "director", recommended=False)
+    run.answer(YES, "director", holder=True, recommended=False)
     reported(run, 1)
     run.pause(CUE, mid_step(seq=1))
     run.resume(early=False)
@@ -252,9 +252,9 @@ def test_an_answer_carries_an_agents_run_on_to_more_events_another_pause_and_its
 def test_an_agents_second_question_is_answered_on_its_own() -> None:
     run = new_run()
     run.pause(ASKED, _asked())
-    run.answer(YES, "director", recommended=False)
+    run.answer(YES, "director", holder=True, recommended=False)
     run.pause(ASKED, _asked("q2"))
-    run.answer(YES, "director", recommended=True)
+    run.answer(YES, "director", holder=True, recommended=True)
     run.end(outcome("succeeded"), None)
     assert names(run).count("Run.Answered") == 2
 
@@ -269,7 +269,7 @@ def test_a_timed_out_agents_question_ends_its_run_failed_after_the_notice() -> N
 
 def _answer_to_a_wait(run: Run) -> Callable[[], object]:
     run.pause(CUE, mid_step())
-    return lambda: run.answer(YES, "director", recommended=False)
+    return lambda: run.answer(YES, "director", holder=True, recommended=False)
 
 
 def _resume_of_a_question(run: Run) -> Callable[[], object]:
@@ -289,21 +289,21 @@ def _failed_end_with_no_notice(run: Run) -> Callable[[], object]:
 
 def _second_answer(run: Run) -> Callable[[], object]:
     run.pause(ASKED, _asked())
-    run.answer(YES, "director", recommended=False)
-    return lambda: run.answer(YES, "director", recommended=False)
+    run.answer(YES, "director", holder=True, recommended=False)
+    return lambda: run.answer(YES, "director", holder=True, recommended=False)
 
 
 def _answer_after_the_end(run: Run) -> Callable[[], object]:
     run.pause(ASKED, _asked())
-    run.answer(YES, "director", recommended=False)
+    run.answer(YES, "director", holder=True, recommended=False)
     run.end(outcome("succeeded"), None)
-    return lambda: run.answer(YES, "director", recommended=False)
+    return lambda: run.answer(YES, "director", holder=True, recommended=False)
 
 
 def _answer_after_it_timed_out(run: Run) -> Callable[[], object]:
     run.pause(ASKED, _asked())
     run.notice(TIMED_OUT)
-    return lambda: run.answer(YES, "director", recommended=False)
+    return lambda: run.answer(YES, "director", holder=True, recommended=False)
 
 
 @pytest.mark.parametrize(

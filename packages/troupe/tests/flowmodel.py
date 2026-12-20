@@ -27,7 +27,7 @@ from runtesting import STAGE
 from runtesting import outcome as ran
 from storetesting import files_service
 from troupe.core.events import EventStore
-from troupe.core.events.decider import Allowed, Emit
+from troupe.core.events.decider import HOLDER, Allowed, Emit
 from troupe.core.runs import flow, flow_turns, gate, handling, queries
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import PERFORM_PID_FILE, lease_dir
@@ -124,7 +124,9 @@ def record(line: Line, emits: tuple[Emit, ...], results: dict[str, Any] | None =
     store = line.store()
     command = store.command(via="cli").in_performance(line.performance)
     roles = {"command": command, "agent": command, "troupe": gate.troupe_command(store, command)}
-    handling.record(store, emits, results or {}, roles)
+    # A person's answer at a gate: the handler gives whether they hold its role (role-holders
+    # design D5); this model's people always do.
+    handling.record(store, emits, {HOLDER.name: True, **(results or {})}, roles)
     if line.leases:
         # What settling a run does to its worktree: troupe's keep, accept, discard and reject
         # remove it; letting its work go on keeps it for the next step to build on.

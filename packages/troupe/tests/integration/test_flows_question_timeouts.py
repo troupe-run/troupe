@@ -192,6 +192,7 @@ def test_after_the_deadline_resume_records_troupes_answer_and_carries_on(repo: R
     answered = _event(made, ask, "Run.Answered")
     assert answered["answer"] == {"type": "yes-no", "value": "yes"}
     assert answered["recommended"] is True
+    assert "holder" not in answered  # troupe's says nothing about holding it (role-holders D5)
     lineage = answered["_lineage"]
     assert lineage["actor"]["kind"] == "system"
     assert lineage["reason"] == "no answer by 2026-12-11 21:00+11:00; took the recommendation"

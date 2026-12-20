@@ -21,7 +21,7 @@ from flow_decider_shared import (
     refused,
     state,
 )
-from troupe.core.events.decider import Continue
+from troupe.core.events.decider import HOLDER, Continue
 from troupe.core.runs import flow
 from troupe.core.runs.flow import (
     Accept,
@@ -250,7 +250,7 @@ def test_reject_at_the_landing_rejects_and_ends_rejected() -> None:
     folded, writer, _ = landing_flow()
     decision = allowed(flow.decide(folded, Reject(perf())))
     assert emitted(decision) == [
-        (writer.run_id, "reject_changes", {"role": "director"}),
+        (writer.run_id, "reject_changes", {"role": "director", "holder": HOLDER}),
         (PERF, "end", {"outcome": "rejected"}),
     ]
 

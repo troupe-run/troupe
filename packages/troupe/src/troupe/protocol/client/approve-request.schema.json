@@ -21,6 +21,10 @@
     "rehearse": {
       "description": "Change nothing: check that the cue is open, the person may answer it, and the diff applies cleanly, and report the files it would change. Absent means false.",
       "type": "boolean"
+    },
+    "override": {
+      "description": "Approve for the role though the person's identity doesn't hold it, recorded as an override (holder false). Without it, an answer for a role the person doesn't hold is refused. Absent means false.",
+      "type": "boolean"
     }
   }
 }

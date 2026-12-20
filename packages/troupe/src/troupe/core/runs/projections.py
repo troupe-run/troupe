@@ -270,6 +270,7 @@ class RunView:
                     "by": lineage.get("actor"),
                     "at": _at(recording),
                     "role": state["role"],
+                    "holder": state.get("holder"),
                     "answer": state["answer"],
                     "reason": lineage.get("reason"),
                     "recommended": state["recommended"],
@@ -325,11 +326,11 @@ class RunView:
             approvals = lineage.get("approvals") or []
             if not approvals:
                 return
-            role, step = approvals[0]["role"], "approved"
+            role, held, step = approvals[0]["role"], approvals[0]["holder"], "approved"
             if recording.topic == CHANGES_APPROVED:
                 self.went_on_as = (str(role), str(lineage.get("change")))
         elif recording.topic == CHANGES_REJECTED:
-            role, step = state["role"], "rejected"
+            role, held, step = state["role"], state["holder"], "rejected"
         else:
             return
         self.gate.append(
@@ -337,6 +338,7 @@ class RunView:
                 {
                     "step": step,
                     "role": role,
+                    "holder": held,
                     "actor": lineage.get("actor"),
                     "reason": lineage.get("reason"),
                     "at": _at(recording),

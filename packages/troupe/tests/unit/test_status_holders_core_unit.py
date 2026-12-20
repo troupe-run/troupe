@@ -95,7 +95,13 @@ def test_an_answer_carrying_on_to_another_question_gives_that_its_holders(
     theatre: Theatre,
 ) -> None:
     release, _ = _two_flows(theatre)
-    answered = theatre.answer(release.run.performance_id, value="yes", reason="ship it")  # type: ignore[union-attr]
+    # Ada answers qa's question, which is sam's, so they say they're answering anyway.
+    answered = theatre.answer(
+        release.run.performance_id,  # type: ignore[union-attr]
+        value="yes",
+        reason="ship it",
+        override=True,
+    )
     assert answered.carried_on.waits is None
     decorated = asyncio.run(carried_with_waits(answered, theatre.session()))
     assert isinstance(decorated, m.AnswerResult)

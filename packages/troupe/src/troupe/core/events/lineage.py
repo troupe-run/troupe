@@ -160,8 +160,13 @@ class StageLineage:
 
 @dataclass(frozen=True)
 class Approval:
+    """One approval at a gate: who approved, in which role, whether they held it, and when.
+    ``holder`` is false for an approval given with ``--override``, and true for troupe's own (spec:
+    lineage, "An approval says whether its actor held the role"; role-holders design D5)."""
+
     actor: Actor
     role: str
+    holder: bool
     at: str
 
 
@@ -189,7 +194,8 @@ class Lineage:
             "change": self.change,
             "cause": self.cause.to_data(),
             "approvals": [
-                {"actor": actor_data(a.actor), "role": a.role, "at": a.at} for a in self.approvals
+                {"actor": actor_data(a.actor), "role": a.role, "holder": a.holder, "at": a.at}
+                for a in self.approvals
             ],
             "vcs": self.vcs.to_data(),
         }
@@ -342,16 +348,21 @@ def _approvals_problem(approvals: object) -> str | None:
         return "approvals must be a list"
     for index, approval in enumerate(approvals):
         where = f"approvals[{index}]"
-        if not isinstance(approval, Mapping) or set(approval) != {"actor", "role", "at"}:
-            return f"{where} must be {{actor, role, at}}"
+        if not isinstance(approval, Mapping) or set(approval) != {"actor", "role", "holder", "at"}:
+            return f"{where} must be {{actor, role, holder, at}}"
         problem = (
             _actor_problem(f"{where}.actor", approval["actor"])
             or (None if _nonempty(approval["role"]) else f"{where}.role must be non-empty")
+            or _holder_problem(f"{where}.holder", approval["holder"])
             or _match(f"{where}.at", approval["at"], TIME, "an RFC 3339 UTC time")
         )
         if problem:
             return problem
     return None
+
+
+def _holder_problem(where: str, holder: object) -> str | None:
+    return None if isinstance(holder, bool) else f"{where} must be true or false"
 
 
 def _vcs_problem(vcs: object) -> str | None:
