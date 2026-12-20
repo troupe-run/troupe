@@ -481,7 +481,7 @@ def test_an_ask_run_paused_on_its_question_answered_and_ended_validates_by_topic
         "toSource": "default",
     }
     run.pause({"kind": "answer", "question": question})
-    run.answer(YES, "director", recommended=True)
+    run.answer(YES, "director", holder=True, recommended=True)
     output = {
         "answer": {"shape": VALUE_SHAPE, "data": YES},
         "reason": _text("looks fine"),
@@ -520,7 +520,7 @@ def test_an_answer_that_isnt_a_typed_value_is_refused_by_its_schema(
             },
         }
     )
-    run.answer(answer, "director", recommended=False)  # type: ignore[arg-type]
+    run.answer(answer, "director", holder=True, recommended=False)  # type: ignore[arg-type]
     with pytest.raises(ProtocolGuardError, match=r"Run\.Answered"):
         _recorded(tmp_path, run)
 

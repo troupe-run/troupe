@@ -303,9 +303,11 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `run.changes-settled` | A run's changes were already accepted, discarded or rejected, which is final, or approved: a flow's step let through, whose work is settled with its flow's through the performance (`accept` or `discard`), or followed with `logs --follow` while the flow carries on |
 | `run.waiting-at-gate` | A run's changes wait at its gate for a role's answer, so accept and discard are refused; it names the role and the `troupe approve` or `troupe reject` command |
 | `gate.no-cue` | `troupe approve` or `troupe reject` was given a run with no open cue; it names the state its changes are in, and for pending ones `troupe accept` and `troupe discard` |
-| `gate.not-a-holder` | An agent identity tried to answer a cue for a role: for now, only a person can answer for one, since troupe doesn't yet check who holds it |
+| `gate.not-a-holder` | An agent identity tried to answer a cue for a role: for now, only a person can answer for one, with or without `--override` |
+| `gate.not-held` | A person tried to approve or reject a cue for a role they don't hold without `--override`; details name the role and its holders |
 | `question.invalid-answer` | `troupe answer` gave a value the question's answer type doesn't take, or took a recommendation it no longer takes; its details name the field and what's valid, never the value |
-| `question.not-a-holder` | An agent identity tried to answer a question for `director`: for now, only a person can answer for a role, since troupe doesn't yet check who holds it |
+| `question.not-a-holder` | An agent identity tried to answer a question for a role: for now, only a person can answer for one, with or without `--override` |
+| `question.not-held` | A person tried to answer a question for a role they don't hold without `--override`; details name the role and its holders |
 | `question.no-recommendation` | `troupe answer --recommended` named a question that has no recommendation |
 | `question.no-longer-fits` | (notice) An ask step's recommendation fitted when the flow was set but not when it was asked (a `today` bound moved past it), so the step failed; its details name the field and what's valid, never the value |
 | `question.timed-out` | (notice) A question's deadline passed unanswered and its limit fails the step, or takes a recommendation that no longer fits, so `troupe resume` failed it; its details name the deadline |

@@ -302,21 +302,22 @@ troupe discard <run> [--reason <reason>] [--rehearse]
 Answer a run's open cue by approving its changes: apply them to your files, unstaged, all or nothing, and record your approval.
 
 ```text
-troupe approve <run> [--reason <reason>] [--rehearse]
+troupe approve <run> [--reason <reason>] [--rehearse] [--override]
 ```
 
 | Argument | Required | What it is |
 |---|---|---|
 | `<run>` | Yes | A run's id, or its performance's, or at least the first 8 characters of either |
 | `--reason <reason>` | No | Why, recorded in the lineage |
-| `--rehearse` | No | Check the cue is open and the changes apply cleanly, and name the files, changing nothing |
+| `--rehearse` | No | Check the cue is open, you may answer it and the changes apply cleanly, and name the files, changing nothing |
+| `--override` | No | Answer for the role though you don't hold it: anyone may, and it's recorded as an override |
 
 ### `troupe reject`
 
 Answer a run's open cue by rejecting its changes: remove its worktree, keeping nothing it wrote, and record why. It removes files, not git state.
 
 ```text
-troupe reject <run> [--reason <reason>] [--rehearse]
+troupe reject <run> [--reason <reason>] [--rehearse] [--override]
 ```
 
 | Argument | Required | What it is |
@@ -324,6 +325,7 @@ troupe reject <run> [--reason <reason>] [--rehearse]
 | `<run>` | Yes | A run's id, or its performance's, or at least the first 8 characters of either |
 | `--reason <reason>` | No | Why, recorded in the lineage |
 | `--rehearse` | No | Name the worktree that would be removed, removing nothing |
+| `--override` | No | Answer for the role though you don't hold it: anyone may, and it's recorded as an override |
 
 ### `troupe resume`
 
@@ -358,7 +360,7 @@ troupe question <run> [--json]
 Answer the question a performance asks, with a reason, and carry it on: a flow's ask step ends and the next step is told the answer, or the agent that asked mid-step carries on with it; then its remaining steps run.
 
 ```text
-troupe answer <run> [<value>] [--choice <label>] [--other <text>] [--recommended] --reason <text> [--rehearse]
+troupe answer <run> [<value>] [--choice <label>] [--other <text>] [--recommended] --reason <text> [--rehearse] [--override]
 ```
 
 | Argument | Required | What it is |
@@ -370,6 +372,7 @@ troupe answer <run> [<value>] [--choice <label>] [--other <text>] [--recommended
 | `--recommended` | No | Take the question's recommendation as the answer |
 | `--reason <text>` | Yes | Why, recorded with the answer |
 | `--rehearse` | No | Check the answer, and show the steps that would run, recording nothing |
+| `--override` | No | Answer for the role though you don't hold it: anyone may, and it's recorded as an override |
 
 ### `troupe config set`
 

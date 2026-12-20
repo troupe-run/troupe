@@ -10,7 +10,7 @@ answering for a role you don't hold needs `--override`, and is recorded as one) 
 ## Why
 
 A theatre can say that `sam` holds `qa`, and route questions and gates to `qa`, but troupe still lets anyone answer
-for any role without a word: ada can answer sam's question by mistake, and nothing records that she wasn't the one
+for any role without a word: ada can answer sam's question by mistake, and nothing records that they weren't the one
 asked. Roles stay advisory, so anyone may still answer, but they now have to say they mean to, and the record says
 whether the actor held the role.
 

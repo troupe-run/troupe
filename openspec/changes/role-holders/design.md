@@ -83,10 +83,11 @@ that have no answerer, and the identity check already sits at one seam after the
 empty), the question's built beside its agent refusal in `flow_asking`, the cue's in `troupe.core.gates`, both from one
 function that says the holders (`troupe.core.people.holders_said`):
 
-- problem: `01JD6a2b is for qa (held by sam); you don't hold qa.`, with `held by ada and sam` for two holders and
-  `held by ada, lee and sam` for more; `(nobody holds qa)` when nobody does. A run's cue says `Run 01JD9c3d is for
-  qa ...`. The id is the performance's (a question) or the run's (a cue), shortened to eight characters as status
-  shows it.
+- problem: `01JD6a2b is for qa (held by sam); you don't hold qa.`, with `held by ada, sam` for two holders and
+  `held by ada, lee, sam` for more, listed with commas as #848's status lists them, with `you` first where the reader
+  holds it (`held by you, ada`, which a refusal never needs); `(nobody holds qa)` when nobody does. A run's cue says
+  `Run 01JD9c3d is for qa ...`. The id is the performance's (a question) or the run's (a cue), shortened to eight
+  characters as status shows it.
 - fix: `Add --override to answer anyway: roles say whom to ask, and anyone may answer in their place, recorded as an
   override.` (`approve` / `reject` for a cue).
 
@@ -99,10 +100,17 @@ The messages say nothing about later slices or issues.
 - `Run.ChangesRejected` gains `holder: bool`, required in `events/run-changes-rejected.schema.json`.
 - Lineage's `approval` gains a required `holder: bool`; `troupe.core.events.lineage.Approval` gains the field, its
   validator refuses an approval without one (`events.lineage-invalid`). troupe's own approvals record `holder: true`:
-  `troupe` is troupe's own approver, and nothing else approves as it.
+  `troupe` is troupe's own approver, and nothing else approves as it: troupe holds the reserved `troupe` role it
+  approves in.
+- troupe's own answer to a question whose deadline passed, its recommendation, records no `holder` (owner,
+  2026-12-20): it says nothing about holding the role. `Run.Answered` requires `holder` unless its lineage's actor is
+  of kind `system` (lineage's `systemActor`), where it's absent, as #844's `person` is absent on an agent. The client's
+  pause answer and logged answer follow by `by`, and status and logs say troupe's answer `for director`, with neither
+  `as` nor an override.
 
-Pre-1.0 there are no old records (config.yaml), so none of these is optional. `holder` sits beside the role, and the
-actor's `person` stays in lineage: the record says whether the actor held the role, never what kind of actor it is.
+Pre-1.0 there are no old records (config.yaml), so none of these is optional, apart from troupe's own answer above.
+`holder` sits beside the role, and the actor's `person` stays in lineage: the record says whether the actor held the
+role, never what kind of actor it is.
 
 The gate's decision is made before the answerer is known (D3), so its emits can't carry `holder` themselves. The
 handler fills it in after `answerer`: an emit that records a person's approval or a rejection names it as a value

@@ -78,7 +78,7 @@ def test_a_pass_then_a_cue_then_an_approval_in_the_cues_role_is_the_order_of_a_c
 
 def test_a_cue_then_a_rejection_settles_the_changes_as_rejected() -> None:
     run = cued(ended())
-    run.reject_changes("director")
+    run.reject_changes("director", holder=True)
     assert names(run) == ["Run.CueRaised", "Run.ChangesRejected"]
     assert run.settled == "rejected"
 
@@ -110,13 +110,13 @@ def test_while_a_cue_is_open_anything_but_its_roles_answer_is_refused_as_waiting
 def test_a_rejection_with_no_open_cue_is_refused_as_no_cue() -> None:
     run = ended()
     with pytest.raises(TroupeError) as caught:
-        run.reject_changes("director")
+        run.reject_changes("director", holder=True)
     assert caught.value.code == "gate.no-cue"
 
 
 def test_a_rejected_run_can_be_settled_no_more() -> None:
     run = cued(ended())
-    run.reject_changes("director")
+    run.reject_changes("director", holder=True)
     with pytest.raises(TroupeError) as caught:
         run.accept_changes(DIFF, ["src/a.txt"], approved_as="director")
     assert caught.value.code == "run.changes-settled"

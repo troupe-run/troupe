@@ -73,8 +73,16 @@ EVENT: dict[str, Any] = {
             id="no version control",
         ),
         pytest.param(
-            lineage(approvals=[{"actor": LINEAGE["actor"], "role": "owner", "at": AT}]),
+            lineage(
+                approvals=[{"actor": LINEAGE["actor"], "role": "owner", "holder": True, "at": AT}]
+            ),
             id="an approval",
+        ),
+        pytest.param(
+            lineage(
+                approvals=[{"actor": LINEAGE["actor"], "role": "qa", "holder": False, "at": AT}]
+            ),
+            id="an approval given as an override",
         ),
         pytest.param(
             lineage(
@@ -99,7 +107,12 @@ EVENT: dict[str, Any] = {
             lineage(
                 actor={"kind": "system", "id": "core@build-01"},
                 approvals=[
-                    {"actor": {"kind": "system", "id": "core@build-01"}, "role": "troupe", "at": AT}
+                    {
+                        "actor": {"kind": "system", "id": "core@build-01"},
+                        "role": "troupe",
+                        "holder": True,
+                        "at": AT,
+                    }
                 ],
             ),
             id="troupe acting by itself, approving in role troupe",
@@ -395,3 +408,44 @@ def test_a_recorded_pass_through_list_holds_names_and_their_source() -> None:
 )
 def test_a_recorded_pass_through_list_refuses_anything_else(passthrough: dict[str, Any]) -> None:
     assert not PASSTHROUGH.is_valid(passthrough)
+
+
+# A question's answer says whether its actor held the role, except troupe's own after the deadline
+# (spec: questions, "The question and its answer are events with lineage"; role-holders design D5).
+
+TROUPE = {"kind": "system", "id": "core@build-01"}
+PERFORMANCE = "6c1e2a3b-0000-4000-8000-000000000002"
+
+
+def _answered(actor: dict[str, Any], **holder: bool) -> dict[str, Any]:
+    return {
+        "lineage": lineage(actor=actor, performance=PERFORMANCE, reason="looks fine"),
+        "timestamp": EVENT["state"]["timestamp"],
+        "answer": {"type": "yes-no", "value": "yes"},
+        "role": "director",
+        "recommended": True,
+        **holder,
+    }
+
+
+@pytest.mark.parametrize(
+    ("payload", "valid"),
+    [
+        (_answered(LINEAGE["actor"], holder=True), True),
+        (_answered(LINEAGE["actor"], holder=False), True),
+        (_answered(LINEAGE["actor"]), False),
+        (_answered(TROUPE), True),
+        (_answered(TROUPE, holder=True), False),
+    ],
+    ids=[
+        "a holder's",
+        "an override",
+        "a person's without holder",
+        "troupe's after the deadline, without holder",
+        "troupe's with holder",
+    ],
+)
+def test_an_answer_says_whether_it_was_a_holders_except_troupes_own(
+    payload: dict[str, Any], *, valid: bool
+) -> None:
+    assert is_valid(payload, "events/run-answered.schema.json") is valid

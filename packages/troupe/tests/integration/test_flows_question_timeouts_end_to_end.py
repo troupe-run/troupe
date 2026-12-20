@@ -130,7 +130,7 @@ def test_after_the_deadline_resume_takes_the_recommendation_and_reviewer_is_told
     logs = _troupe(repo, "logs", short)
     assert logs.returncode == 0, logs.stderr
     answer = next(line for line in logs.stdout.splitlines() if "answered yes by core@" in line)
-    assert ", as director, the recommendation, at " in answer
+    assert ", for director, the recommendation, at " in answer
     assert answer.endswith("; took the recommendation")
 
 

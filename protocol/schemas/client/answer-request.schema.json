@@ -44,6 +44,10 @@
     "rehearse": {
       "description": "Change nothing: make every check answer makes, the answer's parse included, and return the remaining steps' rehearsal. Absent means false.",
       "type": "boolean"
+    },
+    "override": {
+      "description": "Answer for the role though the person's identity doesn't hold it, recorded as an override (holder false). Without it, an answer for a role the person doesn't hold is refused. Absent means false.",
+      "type": "boolean"
     }
   },
   "oneOf": [

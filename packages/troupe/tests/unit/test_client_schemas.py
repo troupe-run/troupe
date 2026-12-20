@@ -137,6 +137,7 @@ WAITING: dict[str, Any] = {
 APPROVED_STEP: dict[str, Any] = {
     "step": "approved",
     "role": "director",
+    "holder": True,
     "actor": {"kind": "human", "id": "ada@example.com", "source": "vcs"},
     "at": AT,
 }

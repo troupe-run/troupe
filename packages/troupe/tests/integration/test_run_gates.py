@@ -281,37 +281,11 @@ def test_approving_after_fixing_a_conflict_keeps_the_work_with_the_persons_appro
     assert lineage["reason"] == "fine"
     [approval] = lineage["approvals"]
     assert (approval["actor"], approval["role"]) == (lineage["actor"], "director")
+    assert approval["holder"] is True
     after = summary(made, run.run_id)
     assert after.changes is not None
     assert after.changes.state == "accepted"
     assert [step.TYPE for step in after.gate or []] == ["passed", "cue", "approved"]
-
-
-# Requirement: For now, any person can answer for any role
-
-
-def test_a_person_config_doesnt_list_as_holding_director_may_still_approve(repo: Repo) -> None:
-    # Spec: gates, "A person config doesn't list as holding director": roles are advisory, and
-    # troupe doesn't yet check who answers, so ada approves though only sam holds director.
-    made = Harness(repo)
-    sam = {"emails": ["sam@example.com"], "roles": ["director"]}
-    asked = configured(
-        made,
-        INIT,
-        write("src/a.txt", "two\n"),
-        OK,
-        effects=EVERYWHERE,
-        approvers=["director"],
-        people={"sam": sam},
-    )
-    assert (repo.path / ".troupe" / "people" / "sam.yaml").is_file()
-    run = made.perform(asked).run
-    approve(made, run.run_id, reason="fine")
-    [*_, (topic, accepted)] = history(made, run.run_id)
-    assert topic == "Run.ChangesAccepted"
-    [approval] = accepted["_lineage"]["approvals"]
-    assert approval["actor"]["id"] == "ada@example.com"
-    assert approval["role"] == "director"
 
 
 # Requirement: Rejecting a cue removes the worktree
@@ -327,6 +301,7 @@ def test_rejecting_removes_the_worktree_and_records_who_why_and_the_role(repo: R
     [*_, (topic, rejected)] = history(made, run.run_id)
     assert topic == "Run.ChangesRejected"
     assert rejected["role"] == "director"
+    assert rejected["holder"] is True
     assert rejected["_lineage"]["actor"]["id"] == "ada@example.com"
     assert rejected["_lineage"]["reason"] == "wrong file"
     assert rejected["_lineage"]["approvals"] == []

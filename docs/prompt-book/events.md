@@ -83,6 +83,7 @@ The payload of the question a paused run asked being answered (topic troupe.core
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
 | `answer` | object (Text value) or object (Number value) or object (Duration value) or object (Date value) or object (Time value) or object (Datetime value) or object (Zone value) or object (Yes-no value) or object (Choice value) | Yes | The answer, as a typed value checked against the question's answer type. |
 | `role` | string | Yes | The role the person answered in: the role the question was for. |
+| `holder` | boolean | No | Whether the person who answered held the role, by config when they answered: false for an answer given with --override. Absent on troupe's own answer, taken when the question's deadline passed (its lineage's actor is of kind system), and required on every other. It says whether the actor held the role, never what kind of actor it is. |
 | `recommended` | boolean | Yes | Whether the person answered with the question's recommendation (troupe answer --recommended). |
 
 ### Run.ChangesAccepted
@@ -125,6 +126,7 @@ The payload of a rejection at a worktree run's gate (topic troupe.core.runs.aggr
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
 | `role` | string | Yes | The role that rejected, which the cue was for. |
+| `holder` | boolean | Yes | Whether the person who rejected held the role, by config when they rejected: false for a rejection given with --override. It says whether the actor held the role, never what kind of actor it is. |
 
 ### Run.CueRaised
 
@@ -266,7 +268,7 @@ Where an event came from: who made it, through what, when, why, as part of which
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
-| `actor` | object | Yes | Who made the event: a person or an agent resolved through an identity source, troupe itself (system), or, where nobody can be known, such as a hand edit to a file, an explicit unknown. Never null. |
+| `actor` | object or object (System actor) | Yes | Who made the event: a person or an agent resolved through an identity source, troupe itself (system), or, where nobody can be known, such as a hand edit to a file, an explicit unknown. Never null. |
 | `via` | one of `"cli"`, `"file"`, `"runner"`, `"server"` | Yes | The surface the event came through. A closed set: a new surface is a schema change. |
 | `at` | string | Yes | When troupe recorded the event, in UTC. |
 | `reason` | string | No | Why, in the actor's words. Absent: none was given. |

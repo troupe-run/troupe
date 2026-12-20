@@ -257,6 +257,7 @@ class CueStep(GateStep):
 class ApprovedStep(GateStep):
     TYPE: ClassVar[str | None] = "approved"
     role: GateRole = json_field("role", pattern=ROLE)
+    holder: bool = json_field("holder")
     actor: ActorData = json_field("actor")
     reason: str | None = json_field("reason", default=None, min_length=1)
     at: str = json_field("at", pattern=TIME)
@@ -266,6 +267,7 @@ class ApprovedStep(GateStep):
 class RejectedStep(GateStep):
     TYPE: ClassVar[str | None] = "rejected"
     role: GateRole = json_field("role", pattern=ROLE)
+    holder: bool = json_field("holder")
     actor: ActorData = json_field("actor")
     reason: str | None = json_field("reason", default=None, min_length=1)
     at: str = json_field("at", pattern=TIME)
@@ -530,14 +532,22 @@ class ResumedData(Message):
     reason: str | None = json_field("reason", default=None, min_length=1)
 
 
+def check_answer_holder(by: ActorData, holder: bool | None, where: str) -> None:
+    """An answer says whether its actor held the role, except troupe's own, taken after the
+    question's deadline, which says nothing about holding it (role-holders design D5)."""
+    if (holder is None) != (by.kind == "system"):
+        raise fail(f"{where}.holder", "is required on an answer, and absent on troupe's own")
+
+
 @dataclass(frozen=True, kw_only=True)
 class AnsweredData(Message):
-    """Who answered a paused run's question, when, in which role, with what and why (questions
-    design D13)."""
+    """Who answered a paused run's question, when, in which role and whether they held it, with
+    what and why (questions design D13; role-holders design D6)."""
 
     by: ActorData = json_field("by")
     at: str = json_field("at", pattern=TIME)
     role: str = json_field("role", pattern=ROLE)
+    holder: bool | None = json_field("holder", default=None)
     answer: dict[str, object] = json_field("answer")
     reason: str = json_field("reason", min_length=1)
     recommended: bool = json_field("recommended")
@@ -545,6 +555,7 @@ class AnsweredData(Message):
     def _check(self, where: str) -> None:
         from troupe_plugin_sdk import values
 
+        check_answer_holder(self.by, self.holder, where)
         try:
             values.read_value(self.answer, field="answer")
         except values.Refused as refused:
@@ -830,106 +841,12 @@ class Paused(Tagged):
 
 
 @dataclass(frozen=True)
-class LoggedNotice(Tagged):
-    """A notice troupe raised for a run and recorded in its history, in its place among the run's
-    events, and when troupe recorded it. Its kind isn't ``notice``, which marks the notices a query
-    sends itself, outside the run's history (run-notices-in-history design D8)."""
-
-    TYPE: ClassVar[str | None] = "run-notice"
-    run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
-    at: str = json_field("at", pattern=TIME)
-    notice: NoticeData = json_field("notice")
-
-
-@dataclass(frozen=True)
-class LoggedPause(Tagged):
-    """An actor's run paused mid-step, in its place among the run's events: after the tool_call
-    it names (runner-resume design D12)."""
-
-    TYPE: ClassVar[str | None] = "run-paused"
-    run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
-    at: str = json_field("at", pattern=TIME)
-    cue: TimeCueData | AnswerCueData | EventCueData = json_field("cue")
-    call: PausedCall = json_field("call")
-
-
-@dataclass(frozen=True, kw_only=True)
-class LoggedResume(Tagged):
-    """An actor's run paused mid-step carried on, in its place among the run's events: before
-    the resumed part's (runner-resume design D12)."""
-
-    TYPE: ClassVar[str | None] = "run-resumed"
-    run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
-    by: ActorData = json_field("by")
-    at: str = json_field("at", pattern=TIME)
-    early: bool = json_field("early")
-    reason: str | None = json_field("reason", default=None, min_length=1)
-
-
-@dataclass(frozen=True, kw_only=True)
-class LoggedAnswer(Tagged):
-    """The answer to an actor's run's question, in its place among the run's events: after its
-    pause, before the next part's (mid-step-ask design D10)."""
-
-    TYPE: ClassVar[str | None] = "run-answered"
-    run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
-    by: ActorData = json_field("by")
-    at: str = json_field("at", pattern=TIME)
-    role: str = json_field("role", pattern=ROLE)
-    answer: dict[str, object] = json_field("answer")
-    reason: str = json_field("reason", min_length=1)
-    recommended: bool = json_field("recommended")
-
-    def _check(self, where: str) -> None:
-        from troupe_plugin_sdk import values
-
-        try:
-            values.read_value(self.answer, field="answer")
-        except values.Refused as refused:
-            raise fail(f"{where}.answer", refused.problem) from None
-
-
-@dataclass(frozen=True, kw_only=True)
-class LoggedObservation(Tagged):
-    """What a source answered about the pull request an actor's run's wait-for call waits on, in
-    its place among the run's events (wait-for design D10)."""
-
-    TYPE: ClassVar[str | None] = "run-observed"
-    run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
-    by: str = json_field("by", min_length=1)
-    at: str = json_field("at", pattern=TIME)
-    source: str = json_field("source", min_length=1)
-    subject: dict[str, object] = json_field("subject")
-    transition: str = json_field("transition", min_length=1)
-    outcome: Literal["reached", "not-yet"] = json_field("outcome")
-    state: dict[str, object] = json_field("state")
-    event: dict[str, object] | None = json_field("event", default=None)
-
-
-LogEntry = (
-    LoggedEvent | LoggedNotice | LoggedPause | LoggedResume | LoggedAnswer | LoggedObservation
-)
-"""One entry of a run's log: a run event, a recorded notice, or an actor's run's pause, resume,
-answer or observation."""
-
-
-@dataclass(frozen=True)
 class NoticeUpdate(Tagged):
     TYPE: ClassVar[str | None] = "notice"
     notice: NoticeData = json_field("notice")
 
 
 PerformUpdate = PerformanceStarted | Started | Paused | LoggedEvent | NoticeUpdate
-LogsUpdate = (
-    LoggedEvent
-    | LoggedNotice
-    | LoggedPause
-    | LoggedResume
-    | LoggedAnswer
-    | LoggedObservation
-    | NoticeUpdate
-    | Started
-)
 
 
 # Results and the queries' requests.
@@ -1055,22 +972,6 @@ class PerformResult(Message):
             raise fail(where, "landing comes only with run")
 
 
-@dataclass(frozen=True)
-class LogsRequest(Message):
-    run: str = json_field("run", pattern=RUN_REF)
-    follow: bool | None = json_field("follow", default=None)
-
-
-@dataclass(frozen=True)
-class LogsResult(Message):
-    run: RunSummary = json_field("run")
-    log: list[LogEntry] = json_field("log")
-    notices: list[NoticeData] = json_field("notices")
-    steps: list[RunSummary] | None = json_field("steps", default=None, min_items=2)
-    """Every step's run, in order, when a performance of more than one step was named: ``log``
-    then holds every step's entries, and ``run`` is its last step's."""
-
-
 def parse_update(kind: object, data: object) -> Message:
     """An update for a method whose updates are ``kind`` (PerformUpdate or LogsUpdate)."""
     message = decode(kind, data, "update")
@@ -1079,10 +980,12 @@ def parse_update(kind: object, data: object) -> Message:
     return message
 
 
-# Config and init's messages, the words a split performance is said in, settling a run's changes,
-# and status's messages, in modules of their own, read here as every other message is.
+# Config and init's messages, logs' entries, the words a split performance is said in, settling a
+# run's changes, and status's messages, in modules of their own, read here as every other message
+# is.
 # PerformResult's annotation names PerformanceSummary, read when it's evaluated, after this.
 from troupe.core.client.config_messages import *  # noqa: E402, F403
+from troupe.core.client.log_messages import *  # noqa: E402, F403
 from troupe.core.client.question_messages import *  # noqa: E402, F403
 from troupe.core.client.settle_messages import *  # noqa: E402, F403
 from troupe.core.client.split_words import *  # noqa: E402, F403

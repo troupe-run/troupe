@@ -102,8 +102,19 @@ def _runs(theatre: Theatre, performance: str) -> list[str]:
     return [run for _, run in sorted(runs)]
 
 
+def _since(captured: dict[str, Any]) -> dict[str, Any]:
+    """The fixture with what later changes added on purpose: role-holders records whether the
+    person who answered held the question's role (role-holders design D5), and Ada, with no
+    people configured, holds director."""
+    for events in captured.values():
+        for event in events:
+            if event["topic"] == "Run.Answered":
+                event["payload"]["holder"] = True
+    return captured
+
+
 def test_wait_wait_until_and_ask_steps_record_what_they_recorded(theatre: Theatre) -> None:
-    assert record(theatre) == json.loads(FIXTURE.read_text(encoding="utf-8"))
+    assert record(theatre) == _since(json.loads(FIXTURE.read_text(encoding="utf-8")))
 
 
 def test_a_machine_name_with_a_uuid_in_it_takes_no_number() -> None:

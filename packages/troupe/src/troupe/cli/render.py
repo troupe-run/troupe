@@ -158,7 +158,8 @@ def render_logged_pause(logged: Mapping[str, Any]) -> str:
     D12; mid-step-ask D10): its seq column is blank, since none has one. ``paused on wait c7
     until ...``; ``paused on ask c3: asked director: "Keep b?"``; ``resumed by ada@example.com,
     cut short: the build is done``; ``answered drop by ada@example.com, as director, at ...:
-    nobody uses it``."""
+    nobody uses it``, or ``..., for qa, as an override, at ...`` from someone who didn't hold the
+    role."""
     if logged["kind"] == "run-paused":
         call, cue = logged["call"], logged["cue"]
         if cue.get("kind") == "answer":
@@ -177,8 +178,9 @@ def render_logged_pause(logged: Mapping[str, Any]) -> str:
         by = actor_said(logged["by"])
         recommended = " (the recommendation)" if logged["recommended"] else ""
         said = (
-            f"answered {value_text(logged['answer'])}{recommended} by {by}, as {logged['role']}, "
-            f"at {logged['at']}: {logged['reason']}"
+            f"answered {value_text(logged['answer'])}{recommended} by {by}, "
+            f"{role_said(logged['role'], holder=logged.get('holder'))}, at {logged['at']}: "
+            f"{logged['reason']}"
         )
     else:
         by = actor_said(logged["by"])
@@ -269,6 +271,17 @@ def actor_said(actor: Mapping[str, Any]) -> str:
     if person["kind"] == "none":
         return f"{shown} (no person)"
     return f"{shown} (person {person['handle']})"
+
+
+def role_said(role: str, *, holder: bool | None) -> str:
+    """The role an answer, approval or rejection was given in, as status and logs say it: ``as
+    qa`` from someone who held it, ``for qa, as an override`` from someone who didn't, and ``for
+    qa`` for troupe's own answer after the deadline, which records no holder (spec: questions,
+    "Logs show the question and its answer"; gates, "A run's summary shows its gate";
+    role-holders design D5, D6)."""
+    if holder is None:
+        return f"for {role}"
+    return f"as {role}" if holder else f"for {role}, as an override"
 
 
 def actor_shown(run: Mapping[str, Any]) -> str:
@@ -410,7 +423,8 @@ def _question_and_answer(pause: Mapping[str, Any]) -> list[str]:
         by = actor_said(answered["by"])
         taken = ", the recommendation" if answered["recommended"] else ""
         lines.append(
-            f"  answered {value_text(answered['answer'])} by {by}, as {answered['role']}{taken}, "
+            f"  answered {value_text(answered['answer'])} by {by}, "
+            f"{role_said(answered['role'], holder=answered.get('holder'))}{taken}, "
             f"at {answered['at']}: {answered['reason']}"
         )
     return lines
@@ -557,7 +571,8 @@ def _gate_step(step: Mapping[str, Any]) -> str:
         return f"cue for {step['role']} at {step['at']}"
     actor = step["actor"]
     reason = f": {step['reason']}" if "reason" in step else ""
-    return f"{step['step']} by {actor_said(actor)} as {step['role']} at {step['at']}{reason}"
+    said = role_said(step["role"], holder=step["holder"])
+    return f"{step['step']} by {actor_said(actor)} {said} at {step['at']}{reason}"
 
 
 def render_cue(cue: Mapping[str, Any], you: str | None = None) -> str:

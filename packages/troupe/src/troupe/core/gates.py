@@ -12,6 +12,7 @@ from typing import Literal
 
 from troupe.core.errors import TroupeError
 from troupe.core.events.lineage import System
+from troupe.core.people import holders_said
 from troupe.core.roles import DIRECTOR as DIRECTOR
 from troupe.core.roles import TROUPE as TROUPE
 from troupe.platform.processes import host_name
@@ -168,11 +169,25 @@ def no_cue(run_id: str, state: str) -> TroupeError:
 
 
 def not_a_holder(role: str, kind: str) -> TroupeError:
-    """An answer for ``role`` from an identity that isn't a person's (spec: gates, "For now, any
-    person can answer for any role"; gates-to-roles design D5)."""
+    """An answer for ``role`` from an identity that isn't a person's (spec: gates, "An agent can't
+    answer a cue"; gates-to-roles design D5)."""
     return TroupeError(
         "gate.not-a-holder",
         problem=f"An {kind} can't answer for {role}: for now, only a person can answer for a role.",
         fix="Answer as a person: unset TROUPE_ACTOR, or set it to human:<id>.",
         details={"role": role, "kind": kind},
+    )
+
+
+def not_held(run: str, role: str, holders: tuple[str, ...], command: str) -> TroupeError:
+    """A cue's answer for ``role`` from someone who doesn't hold it and didn't give
+    ``--override`` (spec: gates, "Answering a cue for a role you don't hold needs --override";
+    role-holders design D4). ``command``: approve or reject."""
+    return TroupeError(
+        "gate.not-held",
+        problem=f"Run {run[:8]} is for {role} ({holders_said(role, holders)}); you don't hold "
+        f"{role}.",
+        fix=f"Add --override to {command} anyway: roles say whom to ask, and anyone may answer in "
+        "their place, recorded as an override.",
+        details={"role": role, "holders": list(holders)},
     )

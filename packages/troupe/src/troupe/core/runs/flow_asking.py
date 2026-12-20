@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from troupe.core import gates
+from troupe.core import gates, people
 from troupe.core.events.decider import Allowed, Continue, Emit, Refusal
 from troupe.core.notices import QUESTION_TIMED_OUT, Notice
 from troupe.core.questions import record
@@ -110,6 +110,9 @@ def asking(state: FlowState, command: Command) -> Allowed | Refusal:
 
 
 def _answer(state: FlowState, asked: RunView, command: Answer) -> Allowed | Refusal:
+    """An answer, checked in order: an agent is refused whatever it gives; then someone who
+    doesn't hold the question's role, unless they override; then the value (spec: questions,
+    "Answering for a role you don't hold needs --override"; role-holders design D3)."""
     question = question_of(asked)
     holder = command.holder
     if holder.kind != "human":
@@ -120,26 +123,43 @@ def _answer(state: FlowState, asked: RunView, command: Answer) -> Allowed | Refu
             "Answer as a person: unset TROUPE_ACTOR, or set it to human:<id>.",
             {"role": question.to, "kind": holder.kind},
         )
+    held = people.holds(command.config, holder.id, question.to)
+    if not held and not command.override:
+        return _not_held(state, question.to, command.config)
     value = _value(state, question, command)
     if isinstance(value, Refusal):
         return value
-    return _answered(
-        state,
-        asked,
-        _Answered(value, command.reason, f"{holder.kind}:{holder.id}", command.recommended),
+    by = f"{holder.kind}:{holder.id}"
+    return _answered(state, asked, _Answered(value, command.reason, by, command.recommended, held))
+
+
+def _not_held(state: FlowState, role: str, config: Mapping[str, Any]) -> Refusal:
+    """The refusal of an answer for ``role`` from someone who doesn't hold it and didn't give
+    ``--override``, naming the role's holders (role-holders design D4)."""
+    holders = people.holders(config, role)
+    return Refusal(
+        "question.not-held",
+        f"{state.short} is for {role} ({people.holders_said(role, holders)}); you don't hold "
+        f"{role}.",
+        "Add --override to answer anyway: roles say whom to ask, and anyone may answer in their "
+        "place, recorded as an override.",
+        {"role": role, "holders": list(holders)},
     )
 
 
 @dataclass(frozen=True)
 class _Answered:
     """An answer as the ask run records it: the typed value, its reason, who gave it (their
-    identity's ``kind:id``) and whether it was the recommendation. ``troupe``: it's troupe's,
-    taken after the deadline, so its event carries troupe's lineage (question-timeouts D6)."""
+    identity's ``kind:id``), whether it was the recommendation and whether they held the role.
+    ``troupe``: it's troupe's, taken after the deadline, so its event carries troupe's lineage
+    (question-timeouts D6), and ``holder`` is None: troupe's answer says nothing about holding
+    the role, so its event leaves it out (role-holders design D5)."""
 
     value: values.Value
     reason: str
     by: str
     recommended: bool
+    holder: bool | None
     troupe: bool = False
 
 
@@ -162,6 +182,7 @@ def _answered(state: FlowState, asked: RunView, answer: _Answered) -> Allowed:
         {
             "answer": answer.value.to_data(),
             "role": question.to,
+            "holder": answer.holder,
             "recommended": answer.recommended,
         },
         lineage="troupe" if answer.troupe else "command",
@@ -250,7 +271,9 @@ def _resume(
         )
     reason = f"no answer by {until}; took the recommendation"
     by = f"system:{gates.troupe_actor().id}"
-    return _answered(state, asked, _Answered(recommendation.answer, reason, by, True, troupe=True))
+    return _answered(
+        state, asked, _Answered(recommendation.answer, reason, by, True, None, troupe=True)
+    )
 
 
 def _fails(

@@ -354,6 +354,7 @@ def test_a_runs_gate_steps_follow_its_approvers_in_order() -> None:
             {
                 "step": "approved",
                 "role": "director",
+                "holder": True,
                 "actor": {"kind": "human", "id": "ada@example.com", "source": "vcs"},
                 "reason": "fine",
                 "at": at,
@@ -377,12 +378,35 @@ def test_troupes_own_approval_names_it_by_its_system_id() -> None:
             {
                 "step": "approved",
                 "role": "troupe",
+                "holder": True,
                 "actor": {"kind": "system", "id": "core@build-01"},
                 "at": at,
             }
         ],
     )
     assert f"  gate: approved by core@build-01 as troupe at {at}" in render_run(run)
+
+
+@pytest.mark.parametrize("step", ["approved", "rejected"])
+def test_an_answer_at_the_gate_from_someone_who_didnt_hold_the_role_is_shown_as_an_override(
+    step: str,
+) -> None:
+    # spec: gates, "A run approved as an override"; role-holders design D6.
+    at = "2026-11-21T09:17:00.000Z"
+    ada = {
+        "kind": "human",
+        "id": "ada@example.com",
+        "source": "vcs",
+        "person": {"kind": "person", "handle": "ada"},
+    }
+    run = _run(
+        changes={"state": "accepted", "settledAt": at, "files": ["src/a.txt"]},
+        gate=[
+            {"step": step, "role": "qa", "holder": False, "actor": ada, "reason": "ok", "at": at}
+        ],
+    )
+    shown = f"  gate: {step} by ada@example.com (person ada) for qa, as an override at {at}: ok"
+    assert shown in render_run(run)
 
 
 def test_waiting_changes_name_the_role_they_wait_for() -> None:

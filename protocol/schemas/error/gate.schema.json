@@ -73,6 +73,38 @@
           "required": [
             "details"
           ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "gate.not-held"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "role",
+                "holders"
+              ],
+              "properties": {
+                "role": {
+                  "description": "The role the cue is for.",
+                  "$ref": "../client/run.schema.json#/$defs/role"
+                },
+                "holders": {
+                  "description": "The handles of the people who hold the role, in handle order. Empty: nobody holds it.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{0,63}$"
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
         }
       ]
     }

@@ -24,6 +24,7 @@ from troupe.core.client.session import Session
 from troupe.core.errors import TroupeError
 from troupe.core.events import Approval, Command, EventStore
 from troupe.core.events.decider import (
+    HOLDER,
     Allowed,
     Check,
     Effect,
@@ -36,6 +37,7 @@ from troupe.core.events.decider import (
 from troupe.core.events.lineage import timestamp
 from troupe.core.events.port import BatchPlan
 from troupe.core.files import directory_lock
+from troupe.core.identity import Identity
 from troupe.core.notices import Notice
 from troupe.core.runs import flow
 from troupe.core.runs.backends import PERFORM_PID_FILE, Backends, lease_dir
@@ -345,18 +347,23 @@ def recordable(
 
 
 def checked_record(
-    store: EventStore, emits: Sequence[Emit], commands: Command | Mapping[str, Command]
+    store: EventStore,
+    emits: Sequence[Emit],
+    commands: Command | Mapping[str, Command],
+    given: Mapping[str, Any] | None = None,
 ) -> tuple[Callable[[], None], Callable[[Mapping[str, Any]], None]]:
     """``run_effects``' ready and record for ``emits``: ready checks the batch's plan before any
     effect (recordable), and record hands the store the plan it checked, which refuses a batch
-    the plan doesn't cover, a caller's bug (#553 review r13, R13-2)."""
+    the plan doesn't cover, a caller's bug (#553 review r13, R13-2). ``given``: values the emits
+    resolve beside the effects' results, known before the record (``HOLDER``; role-holders design
+    D5)."""
     checked: list[BatchPlan] = []
 
     def ready() -> None:
         checked.append(recordable(store, emits, commands))
 
     def write(results: Mapping[str, Any]) -> None:
-        record(store, emits, results, commands, checked=checked[-1])
+        record(store, emits, {**results, **(given or {})}, commands, checked=checked[-1])
 
     return ready, write
 
@@ -381,7 +388,8 @@ def record(
 ) -> None:
     """Record ``emits``, in one batch, through their aggregates (whose guards stay the last line),
     each with the lineage of its role's command (``command``, ``troupe`` or ``agent``), and an
-    emit's ``approved_as`` as one approval, by that command's actor, in its own events' lineage."""
+    emit's ``approved_as`` as one approval, by that command's actor, in its own events' lineage,
+    with whether the actor held its role."""
     by_role = {"command": commands} if isinstance(commands, Command) else dict(commands)
     loaded: dict[UUID, Aggregate] = {}
     events: list[Any] = []
@@ -394,7 +402,7 @@ def record(
         getattr(aggregate, emit.method)(**resolve(emit.arguments, results))
         command = by_role[emit.lineage]
         approvals = (
-            [Approval(actor=command.actor, role=emit.approved_as, at=timestamp(store.clock()))]
+            [_approval(emit, emit.approved_as, command, results, timestamp(store.clock()))]
             if emit.approved_as is not None
             else []
         )
@@ -402,6 +410,17 @@ def record(
         events.extend(collected)
         lineages.extend([command.lineage(approvals=approvals)] * len(collected))
     store.record_with_lineages(events, lineages, checked=checked)
+
+
+def _approval(
+    emit: Emit, role: str, command: Command, results: Mapping[str, Any], at: str
+) -> Approval:
+    """The approval ``emit`` puts in its lineage: its role, its command's actor, and whether the
+    actor held the role, resolved from ``results`` when the handler gives it (D5)."""
+    held = resolve({"holder": emit.approval_holder}, results)["holder"]
+    if not isinstance(held, bool):
+        raise TypeError(f"an approval as {role} with no holder: {emit!r}")
+    return Approval(actor=command.actor, role=role, holder=held, at=at)
 
 
 class Effects:
@@ -641,7 +660,7 @@ def answer(
     announce: Announce,
     *,
     approve: bool,
-    holder: Callable[[EventStore, str], Any],
+    holder: Callable[[EventStore, str, str], tuple[Identity, bool]],
     read: tuple[Resolved, tuple[FlowState, Local]] | None = None,
 ) -> m.AcceptResult | m.DiscardResult:
     """approve at a run's last gate (keeping its work), or reject at any gate: a person's answer
@@ -661,9 +680,13 @@ def answer(
     answering: dict[str, Any] = {}
 
     def who(state: FlowState, decided: Allowed) -> None:
-        # Only a person answers a cue, of any role: checked over the decision's cue role, so a
-        # refusal of the step's state comes first, as it always has.
-        answering["identity"] = holder(store, str((decided.result or {})["role"]))
+        # Only a person answers a cue, and one who doesn't hold its role only with --override:
+        # checked over the decision's cue role, so a refusal of the step's state comes first, as
+        # it always has (role-holders design D3).
+        result = decided.result or {}
+        answering["identity"], answering["held"] = holder(
+            store, str(result["run"]), str(result["role"])
+        )
 
     def command_for(state: FlowState) -> Command:
         # The one command the record and its check use, rehearsed or not (review r13, R13-1).
@@ -673,7 +696,8 @@ def answer(
     def execute(state: FlowState, decided: Allowed) -> m.AcceptResult | m.DiscardResult:
         command = command_for(state)
         effects = Effects(store, theatre, session, backends, state, announce, command)
-        ready, write = checked_record(store, decided.emits, command)
+        held = {HOLDER.name: answering["held"]}
+        ready, write = checked_record(store, decided.emits, command, held)
         results = run_effects(decided, effects.do, write, effects.notice, ready=ready)
         result = decided.result or {}
         if approve:

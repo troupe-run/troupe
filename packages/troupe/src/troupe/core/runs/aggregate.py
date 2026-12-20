@@ -365,20 +365,25 @@ class Run(Aggregate):
     def _resumed(self, early: bool) -> None:
         self.resumed = True
 
-    def answer(self, answer: dict[str, Any], role: str, *, recommended: bool) -> None:
+    def answer(
+        self, answer: dict[str, Any], role: str, *, holder: bool | None, recommended: bool
+    ) -> None:
         """Record that the question the run paused on was answered with ``answer`` (a typed value's
-        data), in ``role``. Once a pause, only after a pause on an answer cue and before the end
-        (questions D6). An agent's question is never followed by a resume: the answer carries its
-        run on (mid-step-ask design D7)."""
+        data), in ``role``, and whether whoever answered held it (``holder``), None, left out, for
+        troupe's own answer after the question's deadline (role-holders design D5). Once a pause,
+        only after a pause on an answer cue and before the end (questions D6). An agent's question
+        is never followed by a resume: the answer carries its run on (mid-step-ask design D7)."""
         if self.waiting_for != "answer" or self.answered or self.timed_out or self.ended:
             raise _out_of_sequence(
                 self.run_id,
                 "an answer came with no question asked, twice, after it timed out, or late.",
             )
-        self._answered(answer=answer, role=role, recommended=recommended)
+        self._answered(answer=answer, role=role, holder=holder, recommended=recommended)
 
     @event("Answered")
-    def _answered(self, answer: dict[str, Any], role: str, recommended: bool) -> None:
+    def _answered(
+        self, answer: dict[str, Any], role: str, recommended: bool, holder: bool | None = None
+    ) -> None:
         self.answered = True
 
     def _can_settle(self, *, whole: bool = False) -> None:
@@ -499,15 +504,16 @@ class Run(Aggregate):
         self.cue = None  # answered
         self.passed = False  # a pass at the landing is the landing's own
 
-    def reject_changes(self, role: str) -> None:
-        """Record that the open cue's role rejected the changes. Needs an open cue for ``role``."""
+    def reject_changes(self, role: str, holder: bool) -> None:
+        """Record that the open cue's role rejected the changes, and whether whoever rejected
+        held it (role-holders design D5). Needs an open cue for ``role``."""
         self._can_settle()
         if self.cue != role:
             raise gates.no_cue(self.run_id, "pending")
-        self._changes_rejected(role=role)
+        self._changes_rejected(role=role, holder=holder)
 
     @event("ChangesRejected")
-    def _changes_rejected(self, role: str) -> None:
+    def _changes_rejected(self, role: str, holder: bool) -> None:
         self.settled = "rejected"
 
 

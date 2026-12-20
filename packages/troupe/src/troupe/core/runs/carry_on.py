@@ -20,7 +20,13 @@ from troupe.core.client.dispatch import Send
 from troupe.core.client.session import Session
 from troupe.core.config.stream import config_at
 from troupe.core.events import Command, EventStore
-from troupe.core.events.decider import Allowed, refuse_unless_allowed, run_checks, run_effects
+from troupe.core.events.decider import (
+    HOLDER,
+    Allowed,
+    refuse_unless_allowed,
+    run_checks,
+    run_effects,
+)
 from troupe.core.files import directory_lock
 from troupe.core.runners.limit_layers import Flag
 from troupe.core.runs import flow, gate, inputs
@@ -164,7 +170,9 @@ async def _carry_on(
     role = str(decided.result["role"])
     step = flow.step_of(view)
     store = await asyncio.to_thread(backends.event_store, session)
-    identity = gate._holder(store, role)
+    identity, held = gate.answerer(
+        store, view.run_id, role, override=bool(request.override), command="approve"
+    )
     prepared = await prepare(session, send, backends)
     store = prepared.store
     artifacts = backends.artifact_store(session)
@@ -207,7 +215,7 @@ async def _carry_on(
         # The approval's command first, so its change is known: went-on names it before it's
         # recorded, and only that record matches it (#553 deep review pass 6, P6-1).
         command = store.command(via="cli", actor=identity, reason=request.reason)
-        await asyncio.to_thread(_let_go_on, prepared, pinned, command)
+        await asyncio.to_thread(_let_go_on, prepared, pinned, command, held)
         approved = await asyncio.to_thread(view_of, store, view.run_id)
         done = await asyncio.to_thread(_steps_so_far, prepared, view, step)
         work = landing(changes, built=flow.built_on_earlier(view))
@@ -235,11 +243,12 @@ async def _carry_on(
     )
 
 
-def _let_go_on(prepared: _Prepared, ref: Ref, command: Command) -> None:
+def _let_go_on(prepared: _Prepared, ref: Ref, command: Command, held: bool) -> None:
     """Record the step's Run.ChangesApproved as ``command``, under its settle lock, so a second
     answer can't race it: decided again inside the lock, and went-on, an at-record effect, written
     just before the record, so an approve that was beaten, by another approve or a reject, never
-    writes it (#553 deep review pass 7, P7-1). The lock is let go before the flow carries on."""
+    writes it (#553 deep review pass 7, P7-1). The lock is let go before the flow carries on.
+    ``held``: whether the person approving holds the cue's role, for the approval (D5)."""
     store, theatre, session = prepared.store, prepared.session.theatre, prepared.session
     run_id = str(ref.run)  # the pinned run: its lock, and the decision, are for it
     with directory_lock(settle_lock(theatre, run_id)):
@@ -250,7 +259,7 @@ def _let_go_on(prepared: _Prepared, ref: Ref, command: Command) -> None:
         effects = Effects(
             store, theatre, session, prepared.backends, again, lambda _: None, command
         )
-        ready, write = checked_record(store, decided.emits, command)
+        ready, write = checked_record(store, decided.emits, command, {HOLDER.name: held})
         run_effects(decided, effects.do, write, effects.notice, ready=ready)
 
 

@@ -68,6 +68,8 @@ def answer_params(arguments: argparse.Namespace) -> dict[str, Any]:
     params: dict[str, Any] = {"run": arguments.run, key: given, "reason": arguments.reason}
     if arguments.rehearse:
         params["rehearse"] = True
+    if arguments.override:
+        params["override"] = True
     return params
 
 

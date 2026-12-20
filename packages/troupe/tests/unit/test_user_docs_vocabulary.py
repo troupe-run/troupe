@@ -273,6 +273,11 @@ USES = (
     ),
     Use(
         "the-company/roles-and-actors.md",
+        "edit the repository can edit the people list",
+        "who can push to the git repository, which is why roles are claims, not access control",
+    ),
+    Use(
+        "the-company/roles-and-actors.md",
         "every email listed is visible to anyone who can read the repository",
         WHO_SEES_EMAILS,
     ),

@@ -286,6 +286,7 @@ def gate_steps(draw: st.DrawFn) -> list[dict[str, Any]]:
         answer: dict[str, Any] = {
             "step": draw(st.sampled_from(["approved", "rejected"])),
             "role": draw(ROLES),
+            "holder": draw(st.booleans()),
             "actor": draw(ANSWERERS),
             "at": draw(TIMES),
         }

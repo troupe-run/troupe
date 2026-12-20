@@ -101,10 +101,13 @@ roles:
   refused, naming the roles there are. A role can't be unset while someone holds it; take it out of their `roles`
   first.
 - **Roles are advisory.** A role says whom to ask, not who may answer. Nothing is refused because a role has no
-  holder, because you remove a role's last holder, or because nobody holds `director`.
-- **Roles are claims, not access control.** Anyone can set their git `user.email` or `TROUPE_ACTOR`, and anyone who
-  can edit the repository can edit `.troupe/people/`. troupe uses people and roles to route work and to record who
-  acted, not to keep anyone out.
+  holder, because you remove a role's last holder, or because nobody holds `director`. Answering for a role you
+  don't hold takes `--override` ([below](#answer-for-a-role-you-dont-hold)).
+- **Roles are claims for routing and attribution, not access control.** Anyone can set their git `user.email` or
+  `TROUPE_ACTOR`, and anyone who can edit the repository can edit `.troupe/people/`. troupe uses people and roles to
+  route work and to record who acted, not to keep anyone out. Enforcing who may answer comes later, with policies,
+  and is stronger once identity is verified ([#12](https://github.com/troupe-run/troupe/issues/12),
+  [#838](https://github.com/troupe-run/troupe/issues/838)).
 
 ### Rename a person
 
@@ -138,6 +141,38 @@ $ troupe status
 - **`--json`** gives each question and cue `holders` (handles, in order) and `yours`, and the result `you`, the handle
   of the person you are, when you are one.
 
+## Answer for a role you don't hold
+
+A role's holders are the ones asked, but anyone may answer in their place, as long as they say so. With `sam`
+holding `qa`, ada answering a question for `qa` is refused, naming the role and who holds it, and nothing is
+recorded:
+
+```console
+$ troupe answer 01JD6a2b yes --reason "tested it on staging"
+troupe: 01JD6a2b is for qa (held by sam); you don't hold qa.
+  Add --override to answer anyway: roles say whom to ask, and anyone may answer in their place, recorded as an
+  override.
+```
+
+With `--override`, the answer is recorded:
+
+```console
+$ troupe answer 01JD6a2b yes --reason "tested it on staging" --override
+```
+
+`troupe approve` and `troupe reject` at a [gate](../the-company/gates-and-decisions.md) work the same way. A role
+nobody holds is refused the same way, saying `nobody holds qa`, and an identity no person lists holds no role, so it
+always needs `--override` once people are listed. `--rehearse` makes the same check. An agent can't answer for a
+role, with or without `--override`.
+
+Each answer, approval and rejection records the role and whether the person who gave it held it (`holder`), beside
+the person their identity matched ([Lineage](../the-company/lineage.md#what-lineage-says)). Status and logs say an
+override plainly:
+
+```text
+answered yes by ada@example.com (person ada), for qa, as an override, at 2026-12-18T10:42:00.000Z: tested it on staging
+```
+
 ## Not built yet
 
 Until the rest of roles lands in this release:
@@ -145,9 +180,6 @@ Until the rest of roles lands in this release:
 - An actor's approvers can name any declared role, such as `approvers: [troupe, qa]`, but only one role after
   `troupe` for now, since a cued role can't pass a gate on yet
   ([Gates and decisions](../the-company/gates-and-decisions.md#who-approves)).
-- troupe doesn't yet check who answers for a role: any person can answer a question or a cue for any role, whether
-  or not config lists them as holding it, and an agent can't answer one
-  ([#847](https://github.com/troupe-run/troupe/issues/847)).
 
 ## Who you are, today
 

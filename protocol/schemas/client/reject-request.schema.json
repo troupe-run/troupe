@@ -21,6 +21,10 @@
     "rehearse": {
       "description": "Change nothing: make every check a reject makes, and report the worktree it would remove. Absent means false.",
       "type": "boolean"
+    },
+    "override": {
+      "description": "Reject for the role though the person's identity doesn't hold it, recorded as an override (holder false). Without it, an answer for a role the person doesn't hold is refused. Absent means false.",
+      "type": "boolean"
     }
   }
 }

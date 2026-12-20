@@ -560,6 +560,35 @@ def test_a_rehearsed_reject_names_the_worktree_and_exits_would_change(core: Stan
     assert ran.out == [f"rejecting run {RUN_ID} would remove {WORKTREE}"]
 
 
+@pytest.mark.parametrize(
+    ("method", "result"),
+    [
+        (
+            "approve",
+            AcceptResult.from_data(
+                {"run": RUN_ID, "files": ["AUDITION.md"], "rehearsed": False, "notices": []}
+            ),
+        ),
+        (
+            "reject",
+            DiscardResult.from_data(
+                {"run": RUN_ID, "worktree": WORKTREE, "rehearsed": False, "notices": []}
+            ),
+        ),
+    ],
+)
+def test_override_is_sent_only_when_given(core: StandIn, method: str, result: Any) -> None:  # noqa: ANN401
+    # spec: gates, "Approve and reject commands"; role-holders design D7.
+    core.reply(method, result)
+    core.reply(method, result)
+    core.run(method, SHORT, "--reason", "fine", "--override")
+    core.run(method, SHORT, "--reason", "fine")
+    assert core.requests == [
+        (method, {"run": SHORT, "reason": "fine", "override": True}),
+        (method, {"run": SHORT, "reason": "fine"}),
+    ]
+
+
 # Requirement: Status shows open cues and a run's gate (spec: gates)
 
 

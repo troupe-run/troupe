@@ -32,8 +32,11 @@ theatre's history can answer: who did this, through what, when, why, as part of 
 - **`approvals`:** who approved it, and in which role. Only the event that lets a run's work through a
   [gate](gates-and-decisions.md) has one: keeping the work, or, between a [flow](flows.md)'s steps, letting it go on to
   the next step (`Run.ChangesApproved`). It's troupe's own, in role `troupe`, when the changes applied cleanly or a
-  flow's step was let through, or a person's, in the role whose cue they answered, when they approved it. Every other
-  event's is empty.
+  flow's step was let through, or a person's, in the role whose cue they answered, when they approved it. Each says
+  whether its actor held the role (`holder`): `false` for an approval given with `--override`, `true` for troupe's
+  own. A question's answer and a rejection at a gate record the same, beside their role, except troupe's own answer
+  after a question's deadline, which records none. It says whether the actor held the role, never what kind of actor
+  it is. Every other event's is empty.
 - **`vcs`:** the version-control state it was made in: the branch and commit, and for a change made from a file,
   the file and its contents before and after, by hash.
 - **`stage`:** for an event a run recorded, the stage the actor ran on, whether troupe could enforce what it
@@ -70,10 +73,5 @@ troupe works out the person when it records the event, from config as it stands 
 later moves to someone else, or a person is renamed or removed, events already recorded still name the person they
 named, and `troupe status` and `troupe logs` show that. Changing who's listed changes only what's recorded from then
 on. So a `troupe config set` that adds you to people records no person on that change; your next command names you.
-
-## What comes next
-
-- **Roles.** Lineage will record whether whoever answers or approves for a role holds it
-  ([#61](https://github.com/troupe-run/troupe/issues/61), [#847](https://github.com/troupe-run/troupe/issues/847)).
 
 [Read the lineage](../stagecraft/read-the-lineage.md) shows how to answer questions from it.
