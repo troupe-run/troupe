@@ -28,7 +28,7 @@ RUN = "5e1c2a3b"
 def test_each_form_of_answer_validates_round_trips_and_is_given_as_typed(
     form: dict[str, Any], given: values.Given | None
 ) -> None:
-    data = {"run": RUN, **form, "reason": "looks fine", "rehearse": True}
+    data = {"run": RUN, **form, "reason": "looks fine", "rehearse": True, "override": True}
     check(data, "answer-request.schema.json")
     request = m.AnswerRequest.from_data(data)
     assert request.to_data() == data
@@ -45,6 +45,7 @@ def test_each_form_of_answer_validates_round_trips_and_is_given_as_typed(
         ({"run": RUN, "recommended": False, "reason": "fine"}, "recommended"),
         ({"run": RUN, "choices": [], "reason": "fine"}, "item"),
         ({"run": RUN, "value": "yes", "reason": ""}, "reason"),
+        ({"run": RUN, "value": "yes", "reason": "fine", "override": "yes"}, "override"),
     ],
 )
 def test_an_answer_request_the_schema_refuses_the_message_refuses_too(
