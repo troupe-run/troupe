@@ -24,8 +24,9 @@ A question is a [cue](../prompt-book/glossary.md) addressed to a role, carrying 
 It goes to a role, never to "the human": any role the theatre [declares](../stagecraft/configure-roles.md), such as
 `director` or `qa`, whether or not anyone holds it. Whoever holds the role picks it up. Anyone else may answer in
 their place with `troupe answer --override`, recorded as an override
-([Configure roles and people](../stagecraft/configure-roles.md#answer-for-a-role-you-dont-hold)). A role a question names can't be removed until nothing names it, and renaming a role carries every
-`to` that names it. See [Roles and actors](roles-and-actors.md).
+([Configure roles and people](../stagecraft/configure-roles.md#answer-for-a-role-you-dont-hold)). A role a
+question names can't be removed until nothing names it, and renaming a role carries every `to` that names it. See
+[Roles and actors](roles-and-actors.md).
 
 ## Asking between steps
 
@@ -45,7 +46,8 @@ troupe: step 1/2 ask: waiting for an answer from director.
   is refused, naming what it does. Then the flow carries on in your terminal, and its next step is told the
   question, the answer, who gave it, in which role, and why.
 
-A question is answered once, in the flow's home, by whoever runs troupe there. `troupe discard <performance>` ends a
+A question is answered once, in the flow's home, by a holder of its role who runs troupe there, or by anyone else
+with `--override`. `troupe discard <performance>` ends a
 flow that asks instead. A recommendation is checked when the flow is set and again when the question is asked: one
 that no longer fits, such as a date that has passed, fails the step.
 
@@ -131,5 +133,4 @@ standard. A question then brings a brief, not a bare question.
 
 ## Not decided yet
 
-Reaching the person who holds a question's role, rather than whoever runs troupe, comes once config says who holds
-which role.
+Reaching the person who holds a question's role, rather than waiting for them to run troupe in the flow's home.
