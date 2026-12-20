@@ -14,6 +14,7 @@ import pytest
 
 from cli_core_stand_in import StandIn, stand_in
 from troupe.cli.render import render_pause, render_question
+from troupe.core.client import messages as m
 from troupe.core.client.messages import LogsResult, StatusResult
 from troupe.core.exit_codes import ExitCode
 
@@ -273,14 +274,17 @@ def test_status_prints_the_limit_on_the_questions_line(core: StandIn) -> None:
 
 
 def test_troupes_answer_is_shown_with_its_reason_and_the_recommendation() -> None:
+    # troupe's own answer records no holder, so it's shown for its role, neither as a holder's
+    # nor as an override (spec: questions, "troupe's own answer records no holder").
     troupe = {
-        **ANSWERED,
+        **{key: value for key, value in ANSWERED.items() if key != "holder"},
         "by": {"kind": "system", "id": "core@studio"},
         "recommended": True,
         "reason": "no answer by 2026-12-07 09:00+11:00; took the recommendation",
     }
+    assert m.AnsweredData.from_data(troupe).to_data() == troupe  # the shape troupe records
     answered = {**ASK_RUN, "pause": {**ASK_RUN["pause"], "answered": troupe}}
     assert render_pause(answered)[1] == (
-        f"  answered yes by core@studio, as director, the recommendation, at {ANSWERED_AT}: "
+        f"  answered yes by core@studio, for director, the recommendation, at {ANSWERED_AT}: "
         "no answer by 2026-12-07 09:00+11:00; took the recommendation"
     )
