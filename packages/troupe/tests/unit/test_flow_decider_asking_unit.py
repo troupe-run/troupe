@@ -287,7 +287,10 @@ def test_someone_who_doesnt_hold_the_role_is_refused_naming_its_holders_and_the_
     assert refusal.code == "question.not-held"
     assert refusal.details == {"role": "qa", "holders": ["sam"]}
     assert refusal.problem == f"{SHORT} is for qa (held by sam); you don't hold qa."
-    assert refusal.fix.startswith("Add --override to answer anyway")
+    assert refusal.fix == (
+        "Add --override to answer anyway: roles say whom to ask, and anyone may answer in their "
+        "place, recorded as an override."
+    )
 
 
 def test_with_override_someone_who_doesnt_hold_the_role_is_recorded_as_not_a_holder() -> None:

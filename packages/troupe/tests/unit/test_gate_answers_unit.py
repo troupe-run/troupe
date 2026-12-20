@@ -233,7 +233,10 @@ def test_approving_or_rejecting_for_a_role_you_dont_hold_is_refused_naming_its_h
         assert error.code == "gate.not-held"
         assert error.details == {"role": "qa", "holders": ["sam"]}
         assert error.problem == f"Run {ref(run)} is for qa (held by sam); you don't hold qa."
-        assert error.fix.startswith(f"Add --override to {verb} anyway")
+        assert error.fix == (
+            f"Add --override to {verb} anyway: roles say whom to ask, and anyone may answer in "
+            "their place, recorded as an override."
+        )
     assert theatre.git.calls == []
     assert _state(theatre, run) == "waiting"
 

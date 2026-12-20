@@ -186,3 +186,16 @@ def test_troupes_own_answer_after_the_deadline_says_no_holder_and_reads_back() -
     assert render_log_entry(data).endswith(
         "answered drop by core@build-01, for qa, at 2026-12-10T09:00:00.000Z: nobody uses it"
     )
+
+
+def test_an_answer_that_says_no_holder_is_refused_naming_where_and_why() -> None:
+    # role-holders design D5: the refusal names the field, in the message that held it.
+    without = {key: value for key, value in ANSWERED.items() if key != "holder"}
+    said = "holder: is required on an answer, and absent on troupe's own"
+    with pytest.raises(ProtocolError) as logged:
+        m.LoggedAnswer.from_data(without)
+    assert str(logged.value) == f"LoggedAnswer.{said}"
+    answered = {key: value for key, value in without.items() if key not in ("kind", "runId")}
+    with pytest.raises(ProtocolError) as paused:
+        m.AnsweredData.from_data(answered)
+    assert str(paused.value) == f"AnsweredData.{said}"

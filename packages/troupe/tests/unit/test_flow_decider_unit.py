@@ -431,9 +431,9 @@ def ended(
 
 def test_a_middle_step_troupe_passes_is_let_go_on_in_its_ends_batch() -> None:
     decided = flow_turns.decide_step_end(ended(1, last=False, approvers=("troupe", "director")))
-    assert [(e.method, e.lineage, e.approved_as) for e in decided.emits] == [
-        ("end", "agent", None),
-        ("approve_changes", "troupe", "troupe"),
+    assert [(e.method, e.lineage, e.approved_as, e.approval_holder) for e in decided.emits] == [
+        ("end", "agent", None, None),
+        ("approve_changes", "troupe", "troupe", True),  # troupe holds role troupe (D5)
     ]
 
 
@@ -481,13 +481,25 @@ def test_troupes_turn_keeps_pending_work_and_skips_work_settled_meanwhile() -> N
     last = run(1)
     decided = flow_turns.decide_troupes_turn(last, performance_ended=False)
     assert decided is not None
-    assert [(e.method, e.approved_as) for e in decided.emits] == [
-        ("accept_changes", "troupe"),
-        ("end", None),
+    assert [(e.method, e.approved_as, e.approval_holder) for e in decided.emits] == [
+        ("accept_changes", "troupe", True),
+        ("end", None, None),
     ]
     assert flow_turns.decide_troupes_turn(last, performance_ended=True) is None
     assert (
         flow_turns.decide_troupes_turn(run(1, settled="accepted"), performance_ended=False) is None
+    )
+
+
+def test_troupes_turn_approves_pending_work_to_keep_at_the_end_as_its_holder() -> None:
+    # troupe approves in role troupe, which it holds (role-holders design D5).
+    decided = flow_turns.decide_troupes_turn(run(1), performance_ended=False, keep_at_end=True)
+    assert decided is not None
+    [approve] = decided.emits
+    assert (approve.method, approve.approved_as, approve.approval_holder) == (
+        "approve_changes",
+        "troupe",
+        True,
     )
 
 
