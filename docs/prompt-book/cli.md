@@ -38,6 +38,10 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   agent paused its run mid-step with a pausing tool, 130
   cancelled with Ctrl-C, and 1
   otherwise, including a performance that failed though its last run succeeded, which standard output explains.
+  Where it stops for a role, it names who holds it: `step 2/3 ask: waiting for an answer from qa (held by sam)`, or
+  that the run's work waits at its gate for `qa (held by sam)`, or `(nobody holds qa)`; with no people configured, a
+  stop for `director` reads as before. `answer`, `resume` and `approve` say the same where they stop, and the JSON
+  result's `waits` gives the role, its `holders` and whether it's `yours`.
 - **`troupe status`** lists every open question first, as `01JD6…  review  step 1/2 asks qa (held by sam): "<headline>"`,
   whether a flow's ask step or an agent mid-step asked it (its JSON names the agent's actor), and every open cue,
   each naming who holds its role, or `(nobody holds qa)`. The ones for roles you hold come first, marked `→`
