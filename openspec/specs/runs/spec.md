@@ -325,9 +325,11 @@ While following, a run whose `perform` stops without recording an end SHALL be n
 `LOGS_LEASE_CHECK_SECONDS`, though nothing was written. Following SHALL then stop with the notice `run.interrupted`.
 
 #### Scenario: Perform dies while the run is followed
-- **WHEN** a person follows a running run's logs and its `perform` is killed
-- **THEN** following stops within `LOGS_LEASE_CHECK_SECONDS`, plus the time to read the run, with the run `interrupted`
-  and the notice `run.interrupted`
+- **WHEN** a person follows a running run's logs, with the store's fallback poll and check intervals set past the
+  test's length so that nothing else wakes following, and its `perform` is killed once following has made its first
+  lease check
+- **THEN** following stops at its first lease check that starts after `perform` has ended, so within
+  `LOGS_LEASE_CHECK_SECONDS` plus the time to read the run, with the run `interrupted` and the notice `run.interrupted`
 
 ### Requirement: Following's limits are named settings
 The interval at which following checks a run's lease SHALL be the setting `LOGS_LEASE_CHECK_SECONDS`, with its

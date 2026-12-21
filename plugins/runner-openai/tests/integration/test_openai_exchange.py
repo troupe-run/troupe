@@ -7,6 +7,7 @@ Its tests that stay in their own process are in unit/test_openai_exchange_unit.p
 
 import gzip
 import json
+from collections.abc import Mapping
 from typing import Any
 
 import pytest
@@ -36,7 +37,7 @@ from troupe_runner_openai.exchange import (
     StoppedError,
     exchange,
 )
-from troupe_runner_openai.service import Service, parse_endpoint
+from troupe_runner_openai.service import Opened, Service, parse_endpoint
 
 
 class Run:
@@ -52,16 +53,36 @@ class Run:
         self.waits: list[float] = []
         self.limits = limits
 
-    def __call__(self, stream_timeout: float = 5.0, stop: bool = False) -> Any:  # noqa: ANN401
+    def __call__(
+        self,
+        stream_timeout: float = 5.0,
+        stop: bool = False,
+        first_stream_timeout: float | None = None,
+    ) -> Any:  # noqa: ANN401
+        """``first_stream_timeout``: the stream timeout of the first attempt only, when a test is
+        about that attempt's silence. Every later attempt gets ``stream_timeout``, so a loaded
+        machine can't make the answer after the retry time out too (#830)."""
+
         def wait(seconds: float) -> bool:
             self.waits.append(seconds)
             return stop
 
         endpoint = parse_endpoint(self.endpoint)
         service = Service(endpoint, KEY, stream_timeout=stream_timeout)
+        first = (
+            service
+            if first_stream_timeout is None
+            else Service(endpoint, KEY, stream_timeout=first_stream_timeout)
+        )
+        attempts: list[Mapping[str, Any]] = []
+
+        def stream(params: Mapping[str, Any]) -> Opened:
+            attempts.append(params)
+            return (first if len(attempts) == 1 else service).stream(params)
+
         try:
             return exchange(
-                service.stream,
+                stream,
                 PARAMS,
                 endpoint.responses_url,
                 self.retries.append,
@@ -72,6 +93,8 @@ class Run:
             )
         finally:
             service.close()
+            if first is not service:
+                first.close()
 
 
 def _failed(run: Run) -> str:
@@ -305,7 +328,7 @@ def test_a_stream_named_with_a_parameter_or_named_not_at_all_is_read(reply: Repl
 def test_a_stream_silent_past_the_timeout_is_abandoned_and_retried_as_network() -> None:
     with FakeEndpoint([Reply(lines=sse([Pause(2)])), text_reply("ok")]) as fake:
         run = Run(fake)
-        assert run(stream_timeout=0.3).text == "ok"
+        assert run(first_stream_timeout=0.3).text == "ok"
     assert run.retries[0].reason == "network"
     assert "sent nothing for 0.3 seconds" in run.retries[0].message
 
@@ -574,7 +597,7 @@ def test_only_the_runner_retries_so_the_service_sees_exactly_its_attempts() -> N
 def test_a_connection_held_with_nothing_sent_is_abandoned_after_the_stream_timeout() -> None:
     with FakeEndpoint([Reply(lines=[Hold()]), text_reply("ok")]) as fake:
         run = Run(fake)
-        assert run(stream_timeout=0.3).text == "ok"
+        assert run(first_stream_timeout=0.3).text == "ok"
     assert [r.reason for r in run.retries] == ["network"]
     assert len(fake.requests) == 2
 

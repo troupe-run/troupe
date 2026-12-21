@@ -10,7 +10,7 @@ import json
 import re
 import threading
 import uuid
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +69,31 @@ def _start(
     )
 
 
+class _ShortFirstChat(Client):
+    """A client whose first chat alone has the idle timeout ``first``, the silence a test is about,
+    and every later chat ``idle_timeout``: so a loaded machine can't make the answer after the
+    retry silent too (#830)."""
+
+    def __init__(self, endpoint: str, first: float, idle_timeout: float) -> None:
+        super().__init__(endpoint, idle_timeout=idle_timeout)
+        self._first: Client | None = Client(endpoint, idle_timeout=first)
+
+    def chat(self, body: bytes) -> Generator[bytes]:
+        first, self._first = self._first, None
+        if first is None:
+            yield from super().chat(body)
+            return
+        try:
+            yield from first.chat(body)
+        finally:
+            first.close()
+
+    def close(self) -> None:
+        if self._first is not None:
+            self._first.close()
+        super().close()
+
+
 def _run(
     tmp_path: Path,
     answers: Sequence[Answer],
@@ -77,6 +102,7 @@ def _run(
     model: str = "fake",
     window: int = WINDOW,
     idle_timeout: float = 30.0,
+    first_idle_timeout: float | None = None,
     step_tools: bool = False,
     **start: Any,  # noqa: ANN401 - _start's keywords
 ) -> tuple[Recorder, FakeOllama]:
@@ -90,7 +116,11 @@ def _run(
             model=model,
             window=window,
             engine_version="0.40.14",
-            client=Client(fake.url, idle_timeout=idle_timeout),
+            client=(
+                Client(fake.url, idle_timeout=idle_timeout)
+                if first_idle_timeout is None
+                else _ShortFirstChat(fake.url, first_idle_timeout, idle_timeout)
+            ),
             sink=sink,
             step_tools=step_tools,
         ).run()
@@ -692,10 +722,9 @@ def test_retries_spent_end_the_run_naming_the_status(tmp_path: Path) -> None:
     assert (sink.result.status, sink.result.reason) == ("error", "server")
 
 
-@pytest.mark.timing_sensitive
 def test_a_silent_stream_is_a_network_retry(tmp_path: Path) -> None:
     silent = Answer([message("a")], silent=True)
-    sink, _ = _run(tmp_path, [silent, final("ok")], idle_timeout=0.3)
+    sink, _ = _run(tmp_path, [silent, final("ok")], first_idle_timeout=0.3)
     (retry,) = sink.of(p.RetryEvent)
     assert retry.reason == "network"
     assert sink.result.status == "ok"

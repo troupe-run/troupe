@@ -103,6 +103,23 @@ interval before noticing would pass the old test and fails this one, so the new 
 Other tests with the same shape are found by a read-only sweep and the re-run record, and listed in the PR body. One
 is changed only with the coordinator's say (worker prompt). Tests checked and left are listed too, with why.
 
+The sweep found 25 candidates, none in the re-run record. The coordinator took in the three of #830's own kind
+(2026-12-22; D7). The other 22 are plausible but unproven. They're listed in the PR body as checked and left, and in
+troupe#888 (a Task on the board), each with its file, line, bound and why load could exceed it.
+
+### D7. A silence-then-retry test gives the short timeout to the silent attempt only
+
+`test_a_silent_stream_is_a_network_retry` (runner-ollama), and runner-openai's
+`test_a_stream_silent_past_the_timeout_is_abandoned_and_retried_as_network` and
+`test_a_connection_held_with_nothing_sent_is_abandoned_after_the_stream_timeout`, set one 0.3 s timeout for the
+whole run. So the answer after the retry had 0.3 s too, and a late fake made a second retry, failing an exact count.
+As in D1, only what the test is about gets the short timeout. The ollama test's client is a test subclass,
+`_ShortFirstChat`, whose first chat runs on a client with 0.3 s and every later one on 30 s. The openai `Run` helper
+takes `first_stream_timeout`, a service for the first attempt only. A connect timeout on the first attempt is also a
+network retry, so the ollama test needs no retry of its own. The openai service has its own connect timeout. The
+exact counts stay, and a planted 1 s delay before the fake's second answer fails the old tests and passes the new.
+The ollama test loses `timing_sensitive`: nothing in it can now turn on load.
+
 ## Risks / Trade-offs
 
 - [Wrapping private functions (`run_state`, `_woken`) ties the tests to following's structure] → This module already

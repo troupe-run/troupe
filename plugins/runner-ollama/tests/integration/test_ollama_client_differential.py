@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar
 
+import httpx2
 import pytest
 
 from fake_ollama import Answer, FakeOllama, Line, Settings, done, final, message, serving
@@ -37,7 +38,13 @@ LIMIT = 1024
 """The line limit the line-length cases give the client."""
 
 IDLE = 0.3
-"""The idle timeout the silence cases give the client."""
+"""The idle timeout the silence cases give the client: the silence each one is about."""
+
+ANSWERED_WITHIN = 30.0
+"""The idle timeout every other case gives the client, and how long a case waits for the fake to
+record its requests: far past what a loaded machine takes, so slowness can't turn an answer into
+silence. With 0.3 s, a status, a redirect or a closed connection read as silence under load (#830,
+#861)."""
 
 
 @dataclass(frozen=True)
@@ -77,6 +84,8 @@ class Case:
     sent: Sequence[Sent]
     answers: Sequence[Answer] = ()
     settings: Settings = field(default_factory=Settings)
+    idle: float = ANSWERED_WITHIN
+    """The client's idle timeout: IDLE only for a case about silence."""
 
 
 def _line(data: dict[str, object]) -> bytes:
@@ -170,6 +179,7 @@ CASES: list[Case] = [
         Raised(RetryableError, f"Ollama sent nothing for {IDLE:g}s", reason="network"),
         [CHAT],
         [Answer([A], silent=True)],
+        idle=IDLE,
     ),
     Case(
         "a request answered with nothing at all",
@@ -177,6 +187,7 @@ CASES: list[Case] = [
         Raised(RetryableError, f"Ollama sent nothing for {IDLE:g}s", reason="network"),
         [CHAT],
         [Answer(before_headers=True)],
+        idle=IDLE,
     ),
     Case(
         "a line over the limit",
@@ -221,6 +232,7 @@ CASES: list[Case] = [
         Raised(UnreachableError, message_prefix=""),
         [Sent("GET /api/version")],
         settings=Settings(silent_preflight=True),
+        idle=IDLE,
     ),
     Case(
         "a model Ollama has",
@@ -249,9 +261,9 @@ def _call(client: Client, case: Case) -> object:
         client.close()
         return list(client.chat(BODY))
     if case.call == "version":
-        return client.version(IDLE)
+        return client.version(case.idle)
     model = case.call.removeprefix("show:")
-    return client.show(model, IDLE)
+    return client.show(model, case.idle)
 
 
 def _received(fake: FakeOllama) -> list[Sent]:
@@ -259,11 +271,30 @@ def _received(fake: FakeOllama) -> list[Sent]:
     return [Sent(f"{methods.get(r.path, 'POST')} {r.path}", r.body) for r in fake.requests]
 
 
-@pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
-@pytest.mark.timing_sensitive(issue=830)
-def test_the_client_does_what_it_did_before_the_move_to_httpx2(case: Case) -> None:
+def _connect_timed_out(error: BaseException) -> bool:
+    """Whether ``error`` came from a connect that timed out, so its request was never sent."""
+    cause: BaseException | None = error
+    while cause is not None:
+        if isinstance(cause, httpx2.ConnectTimeout):
+            return True
+        cause = cause.__cause__ or cause.__context__
+    return False
+
+
+def _recorded(fake: FakeOllama, count: int) -> list[Sent]:
+    """The requests the fake received, once it has recorded ``count`` or ANSWERED_WITHIN has
+    passed. A client that sent its request and timed out is still read by the fake, later."""
+    deadline = time.monotonic() + ANSWERED_WITHIN
+    while len(fake.requests) < count and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return _received(fake)
+
+
+def _attempted(case: Case) -> bool:
+    """Make the case's call against a fresh fake and check what it returned or raised, and what
+    the fake received. False, with nothing checked, when a silence case's connect timed out."""
     with serving(case.answers, case.settings) as fake:
-        client = Client(fake.url, idle_timeout=IDLE, line_max_bytes=LIMIT)
+        client = Client(fake.url, idle_timeout=case.idle, line_max_bytes=LIMIT)
         if isinstance(case.expect, Returned):
             assert _call(client, case) == case.expect.value
         else:
@@ -271,6 +302,8 @@ def test_the_client_does_what_it_did_before_the_move_to_httpx2(case: Case) -> No
             with pytest.raises(expected.kind) as caught:
                 _call(client, case)
             error = caught.value
+            if case.idle < ANSWERED_WITHIN and _connect_timed_out(error):
+                return False
             if expected.message is not None:
                 assert str(error) == expected.message
             if expected.message_prefix is not None:
@@ -279,7 +312,24 @@ def test_the_client_does_what_it_did_before_the_move_to_httpx2(case: Case) -> No
                 wanted = getattr(expected, name)
                 if wanted is not None:
                     assert getattr(error, name) == wanted, name
-        assert _received(fake) == list(case.sent)
+        assert _recorded(fake, len(case.sent)) == list(case.sent)
+    return True
+
+
+@pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
+def test_the_client_does_what_it_did_before_the_move_to_httpx2(case: Case) -> None:
+    """Each case's call returns or raises what it did, and the fake receives what it did.
+
+    A silence case's IDLE also bounds the client's connect, and on a loaded machine a connect can
+    take longer. Such an attempt sent nothing, so it says nothing about silence: it is tried again,
+    with a fresh fake and client, until one connects or ANSWERED_WITHIN has passed (#830). Any other
+    failure fails at once."""
+    deadline = time.monotonic() + ANSWERED_WITHIN
+    while not _attempted(case):
+        assert time.monotonic() < deadline, (
+            f"no attempt's connect to the fake finished within {IDLE:g}s, "
+            f"in {ANSWERED_WITHIN:g}s of attempts"
+        )
 
 
 def test_a_refused_chat_connection_is_a_network_retry_naming_the_failure(

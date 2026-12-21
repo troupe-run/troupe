@@ -1,6 +1,7 @@
 """status and logs read runs back from projections (spec: runs; perform-status-logs design D11 to
 D13)."""
 
+import asyncio
 import contextlib
 import math
 import os
@@ -488,15 +489,24 @@ def test_perform_writes_its_own_pid_into_its_lease(tmp_path: Path) -> None:
         child.kill()
 
 
-@pytest.mark.timing_sensitive(issue=808)
-def test_following_an_interrupted_run_returns_at_once_saying_why(tmp_path: Path) -> None:
+def test_following_an_interrupted_run_returns_at_once_saying_why(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # "At once" is that following never waits, on a wake or its lease interval, before it stops:
+    # not a wall-clock bound, which starting the follower on a loaded machine can exceed (#808).
     repo = theatre(tmp_path)
     child = Child(repo, HANG)
     child.kill()
-    harness = Harness(repo)
-    started = time.monotonic()
-    result = harness.logs(run=child.run_id, follow=True)
-    assert time.monotonic() - started < defaults.SUBSCRIBE_POLL_SECONDS + 5
+    waits: list[float] = []
+    woken = queries._woken
+
+    async def waited(wake: asyncio.Event, cancel: asyncio.Event, timeout: float) -> bool:
+        waits.append(timeout)
+        return await woken(wake, cancel, timeout)
+
+    monkeypatch.setattr(queries, "_woken", waited)
+    result = Harness(repo).logs(run=child.run_id, follow=True)
+    assert waits == [], "following waited before it found the run interrupted"
     assert result.run.state == "interrupted"
     assert [n.code for n in result.notices] == ["run.interrupted"]
 
@@ -780,19 +790,39 @@ def test_following_an_unwatchable_store_sends_its_polling_notice_first_and_still
     assert result.run.state == "ended"
 
 
-@pytest.mark.timing_sensitive(issue=805)
 def test_killing_perform_while_its_run_is_followed_stops_following_within_the_lease_check(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # The store can't wake following within the test (WATCH_ONLY), and the kill writes nothing, so
+    # only following's own lease check can stop it. The first check that starts once perform has
+    # ended must be the one that finds it gone: within LOGS_LEASE_CHECK_SECONDS without timing a
+    # loaded machine (#805). Checks under way during the kill may still find it running.
     repo = theatre(tmp_path)
     child = Child(repo, HANG)
-    harness = Harness(repo, store_options=QUIET)
-    thread, result = follow_in_background(harness, child.run_id)
-    time.sleep(1.0)
-    killed = time.monotonic()
-    child.kill()
-    thread.join(timeout=30)
-    assert result, "following didn't stop"
-    assert time.monotonic() - killed < defaults.LOGS_LEASE_CHECK_SECONDS + 3
+    checks: list[tuple[float, str]] = []
+    checked_running = threading.Event()
+    check = queries.run_state
+
+    def checked(view: RunView, path: Path) -> m.State:
+        started = time.monotonic()
+        state = check(view, path)
+        checks.append((started, state))
+        if state == "running":
+            checked_running.set()
+        return state
+
+    monkeypatch.setattr(queries, "run_state", checked)
+    harness = Harness(repo, store_options=WATCH_ONLY)
+    try:
+        thread, result = follow_in_background(harness, child.run_id)
+        assert checked_running.wait(WITHIN), f"following made no lease check in {WITHIN:g}s"
+    finally:
+        child.kill()
+    ended = time.monotonic()
+    thread.join(timeout=WITHIN)
+    assert result, f"following hadn't stopped {WITHIN:g}s after perform was killed"
+    after = [state for started, state in checks if started > ended]
+    assert after, checks
+    assert after[0] != "running", checks
     assert result[0].run.state == "interrupted"
     assert [n.code for n in result[0].notices] == ["run.interrupted"]
