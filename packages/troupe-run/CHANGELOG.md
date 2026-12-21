@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.0](https://github.com/troupe-run/troupe/compare/troupe-run-v0.6.0...troupe-run-v0.7.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* **bundle:** troupe 0.7.0 and troupe-plugin-sdk 0.5.0 have breaking changes: see packages/troupe/CHANGELOG.md and packages/troupe-plugin-sdk/CHANGELOG.md.
+
+### Features
+
+* **bundle:** ship 3 component releases ([c3502bd](https://github.com/troupe-run/troupe/commit/c3502bd9a43541b243f932fd8366910df46b1f11))
+
 ## [0.6.0](https://github.com/troupe-run/troupe/compare/troupe-run-v0.5.0...troupe-run-v0.6.0) (2026-12-17)
 
 
