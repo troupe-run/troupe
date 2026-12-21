@@ -59,7 +59,7 @@ dev = [
     "pycryptodome>=4.7.0",
     "pytest-xdist>=3.9.0",
     # scripts/tests/unit/test_ci_workflow.py reads CI's triggers and job conditions (ci-on-merge-queue design D2).
-    "pyyaml>=6.0.4",
+    "pyyaml>=6.0.5",
     "types-pyyaml>=6.0.12.20261206",
     "coverage>=7.18.0",
     "pytest-cov>=7.1.0",
