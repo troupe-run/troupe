@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from cli_core_stand_in import StandIn, stand_in
+from runtesting import STAGE
 from troupe.cli.render import render_event
 from troupe.core.client.messages import (
     ApproveResult,
@@ -34,11 +35,6 @@ BASE = "06e610bf0077235089a2da29b9fbc7fafd000c2a"
 WORKTREE = f".troupe/local/worktrees/{RUN_ID}"
 EMPTY = "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 DIFF = "sha256:2f743dfc4438f26e732e5e3af0a9c8b6d90289a70ea6983bd659db36e6bfef35"
-STAGE = {
-    "name": "local",
-    "effects": "unenforced",
-    "allowedBy": {"setting": "allow_unenforced_local_stage", "source": "env"},
-}
 PENDING = {
     "state": "pending",
     "diff": DIFF,

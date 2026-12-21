@@ -344,6 +344,14 @@ let the next push run it.
   until the bundle's release pull request merges, every push to `main` rebuilds the open release or pinning pull
   request and starts its checks again. Keep other troupe pull requests out of the queue meanwhile (the `hold` label
   keeps auto-merge from queuing one), and don't approve an infrastructure apply that delivers into troupe's `main`.
+- **A pinning pull request that `main` broke is closed and reopened, by the owner.** When its checks fail because of
+  `main`, not the pull request, a fix on `main` doesn't reach it by itself (#836: #833 failed the changelog-links test
+  that #835 then fixed on `main`). `gh pr update-branch` is refused, since the "release branches" ruleset lets only
+  the release App update `release-please--*`. Re-running its CI tests the same merge commit, so it fails again. And
+  `pin-bundle` rebuilds the branch only after a component release. A reopen is a new `pull_request` event, so CI builds
+  a fresh merge commit on the current `main`, and the App's branch and commit stay untouched. Before it, check that
+  the merge commit's parents include the fix ([working-on-a-pr.md, "Picking up a fix on
+  main"](working-on-a-pr.md#picking-up-a-fix-on-main)). If closing turned auto-merge off, set it again afterwards.
 - **Sweep the board afterwards.** A release pull request's body copies each commit's `closes #n` (troupe#637 closes
   #593), so the board moves those already closed issues' cards back to In Progress. Set them back to Done.
 - **A cancelled macOS leg is a re-run.** A leg cancelled with "not acquired by Runner of type hosted" ran no test. If

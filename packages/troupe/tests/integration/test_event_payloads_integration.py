@@ -17,6 +17,7 @@ from runtesting import (
     INIT,
     OK,
     PERFORMANCE,
+    STAGE,
     Harness,
     ensure_performance,
     failing_at,
@@ -320,11 +321,6 @@ def test_a_recorded_payload_with_a_field_its_topic_does_not_define_is_refused(
 # Requirement: Every error, notice and recorded event is checked as tests make it
 
 HASH = "sha256:" + "ab" * 32
-STAGE = {
-    "name": "local",
-    "effects": "unenforced",
-    "allowedBy": {"setting": "allow_unenforced_local_stage", "source": "env"},
-}
 
 
 def _run() -> Run:

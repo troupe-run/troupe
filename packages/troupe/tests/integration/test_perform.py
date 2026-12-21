@@ -15,7 +15,19 @@ import pytest
 import claude_stand_in
 import ollama_stand_in
 from perform_shared import FAKE_SECRET, configured, nothing_written
-from runtesting import ADA, ALLOW, INIT, OK, Harness, failing_at, request, script, theatre, turn
+from runtesting import (
+    ADA,
+    ALLOW,
+    INIT,
+    OK,
+    STAGE,
+    Harness,
+    failing_at,
+    request,
+    script,
+    theatre,
+    turn,
+)
 from storetesting import git_service, snapshot
 from troupe.core import defaults, interim
 from troupe.core.artifacts import ArtifactStore, MemoryArtifactStore
@@ -31,11 +43,6 @@ from troupe_plugin_sdk.messages import Message
 
 AGENT = {"kind": "agent", "id": "tester", "source": "troupe"}
 ADA_ACTOR = {"kind": "human", "id": "ada@example.com", "source": "env"}
-LOCAL = {
-    "name": "local",
-    "effects": "unenforced",
-    "allowedBy": {"setting": "allow_unenforced_local_stage", "source": "env"},
-}
 
 
 def history(harness: Harness, run_id: str) -> list[Any]:
@@ -180,7 +187,7 @@ def test_the_start_is_the_persons_and_everything_else_the_agents_under_one_chang
     change = lineages[0]["change"]
     assert {lineage["change"] for lineage in lineages} == {change}
     assert all(lineage["cause"] == {"kind": "command", "id": change} for lineage in lineages)
-    assert all(lineage["stage"] == LOCAL for lineage in lineages)
+    assert all(lineage["stage"] == STAGE for lineage in lineages)
     assert all(lineage["vcs"]["adapter"] == "git" for lineage in lineages)
 
 

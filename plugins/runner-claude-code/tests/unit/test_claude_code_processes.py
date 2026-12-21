@@ -1,7 +1,8 @@
-"""Finding, starting and stopping Claude Code's process, on every platform (design D6, D7, D9).
+"""Finding `claude` on the runner's own `PATH`, and mapping Claude Code's exit status onto the
+runner's exit code, on every platform (design D7, D9).
 
-Its tests that start a process, open a socket or use a git theatre are in
-integration/test_claude_code_processes_integration.py."""
+Starting and stopping Claude Code's process (design D6), and the other tests that start a process,
+open a socket or use a git theatre, are in integration/test_claude_code_processes_integration.py."""
 
 import os
 import stat

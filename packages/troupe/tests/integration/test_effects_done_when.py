@@ -9,16 +9,10 @@ from uuid import UUID
 
 import pytest
 
-from runtesting import INIT, OK, Harness, request, script, theatre
+from runtesting import INIT, OK, STAGE, Harness, request, script, theatre
 from troupe.core.client import messages as m
 from troupe.core.runners import host
 from troupe_plugin_sdk import runner as p
-
-LOCAL = {
-    "name": "local",
-    "effects": "unenforced",
-    "allowedBy": {"setting": "allow_unenforced_local_stage", "source": "env"},
-}
 
 
 def _tool(name: str, input_: dict[str, Any], *, refused: bool) -> dict[str, Any]:
@@ -49,7 +43,7 @@ def _unenforced(harness: Harness, run_id: str) -> bool:
     records = list(harness.stores[0].history(UUID(run_id)))
     lineages = [record.lineage for record in records]
     return bool(lineages) and all(
-        lineage is not None and lineage["stage"] == LOCAL for lineage in lineages
+        lineage is not None and lineage["stage"] == STAGE for lineage in lineages
     )
 
 

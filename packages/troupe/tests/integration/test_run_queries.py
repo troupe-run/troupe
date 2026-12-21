@@ -19,11 +19,12 @@ from gitrepo import Repo, clone
 from held_processes import ended_process
 from platform_locks_shared import held_by_another_process
 from recorded_limits import DEFAULT_LIMITS
-from run_queries_shared import STAGE, Child, started
+from run_queries_shared import Child, started
 from runtesting import (
     INIT,
     OK,
     PERFORMANCE,
+    STAGE,
     Harness,
     ensure_performance,
     failing_at,

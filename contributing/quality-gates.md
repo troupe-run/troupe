@@ -19,7 +19,7 @@ delivered. The gates read it strictly: a misspelt key or a wrong type fails the 
 | OpenSpec | A main spec or active change that fails OpenSpec's strict validation at the version the guard pins | Every local check, scoped or full; on CI, the guard job instead |
 | Coverage | A package more than 0.6 points below its baseline, a package with no baseline below 80%, or a source file in no package | CI's Linux, Python 3.15 leg, on a full check only |
 | Dependency audit | A changed `uv.lock` with a high or critical advisory, or one of unknown severity, that has a fix | CI's Linux, Python 3.15 leg, when `uv.lock` changed |
-| Mutation report | Never fails on survivors: it's a report | Each ready pull request, and weekly on `main` |
+| Mutation report | Never fails on survivors: it's a report | Each ready pull request, and nightly on `main` |
 
 CI's legs run once a pull request is marked ready, on every merge group, and on `main` after each merge. Each leg passes
 `--base`, the commit the work is judged against: a pull request's merge commit's first parent, a merge group's base,
@@ -238,11 +238,13 @@ can't run under mutmut; `scripts/mutation.json` lists them under `deselect`, eac
 
 ### On your pull request
 
-`.github/workflows/mutation-pr.yml` runs when a pull request is marked ready, and on each push after that, never on
-a draft. It mutates the functions and lines the pull request changed, on its merge with `main`, within 45 minutes
+`.github/workflows/mutation-pr.yml` runs once, when a pull request is marked ready (or opened as ready), never on a
+draft. It mutates the functions and lines the pull request changed, on its merge with `main`, within 45 minutes
 (`pr_budget_minutes`). It keeps one comment on the pull request, "Mutation testing of this pull request's changes",
-edited on each push, listing the mutants that survive on changed lines and the run's time.
+listing the mutants that survive on changed lines, the head it measured and the run's time.
 
+- **A later push mutates nothing.** It marks the comment **Not current**, naming the head it measured and the head
+  now. To mutate the current head, add the `mutate` label; the run takes it off again, so it can be added again.
 - **It isn't a required check**, and it succeeds when it finds survivors. Only its own failure to run fails it.
 - **Answer a survivor** with a test that fails for it, or exempt the line with `# pragma: no mutate` and a reason.
 - **No comment** when the pull request changed nothing under the packages above and has no comment from an earlier
@@ -250,23 +252,34 @@ edited on each push, listing the mutants that survive on changed lines and the r
 - **A pull request that changes only tests gets no useful report**: the run mutates only the source the pull request
   changes, so its comment says no file it mutation tests changed. Don't cite that comment as evidence. Put the scores
   of a local run (below) in the pull request's description, with each surviving mutant's reason, as #522 did; the next
-  scheduled run on `main` confirms them after the merge.
+  nightly run on `main` confirms them after the merge.
 
-### Weekly
+### Nightly
 
-infrastructure's `.github/workflows/mutation.yml` mutates troupe's `main` every Sunday at 03:23 UTC. A module (one
-source file) with at least 10 mutants, all run within the budget, is **under** when its score is below 60% or below
-its baseline. Each module that's under gets one issue in troupe, labelled `test-quality` and on the board, listing
-its surviving mutants. A run opens at most 5 new ones, updates the rest in place, and closes each when its module is
-back over. A survivor on a line changed since the last run names the pull request that added it.
+infrastructure's `.github/workflows/mutation.yml` mutates troupe's `main` every night at 03:23 UTC, within 4 hours
+(`budget_minutes`). Each run picks up the last run's saved results and tests what changed since, and what the last
+run left untested. A module (one source file) with at least 10 mutants, all run within the budget, is **judged**, and
+it's **under** when its score is below 60% or below its baseline. Each module that's under gets one issue in troupe,
+labelled `test-quality` and on the board, listing its surviving mutants. A run opens at most 5 new ones, updates the
+rest in place, and closes each when its module is back over. A survivor on a line changed since the last run names
+the pull request that added it.
 
-troupe was added to the weekly run on 18 November 2026 (infrastructure#332), and the run hasn't completed on troupe
-yet, so no `test-quality` issue exists so far. [#455](https://github.com/troupe-run/troupe/issues/455) updates this
-page once it has.
+What a contributor sees after a run:
+
+- **The run's summary**, in the `keep the issues` job of the run in infrastructure's Actions: a table of every module
+  with its score, its mutants and whether it was judged; what the run did to each module's issue; how many results it
+  carried over from the run before; and the baselines to raise (below).
+- **A `test-quality` issue per module that's under**, titled with its score, for example "Mutation score 29.1% in
+  troupe.core.runs.questions (under 60%)". It links the run, counts the mutants caught, surviving and reached by no
+  test, and lists the surviving mutants by file and line with each one's diff. A long list ends with how many more
+  there are: `mutmut results` in a checkout lists them all. The
+  [open ones](https://github.com/troupe-run/troupe/issues?q=is%3Aopen+label%3Atest-quality) are the modules to test
+  better.
 
 **Baselines only move up, by hand.** A module's baseline goes in `quality-gates.toml`, under
-`[mutation.baselines."<module>"]`. troupe has none yet. The run never writes one: its summary, and each module's
-issue, give the entries to raise, and you raise them in an ordinary pull request.
+`[mutation.baselines."<module>"]`. troupe has none yet ([#886](https://github.com/troupe-run/troupe/issues/886)).
+The run never writes one: its summary, and each module's issue, give the entries to raise, and you raise them in an
+ordinary pull request.
 
 ### On your own machine
 
