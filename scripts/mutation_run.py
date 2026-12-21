@@ -5,7 +5,7 @@ Usage: python scripts/mutation_run.py REPOSITORY CHECKOUT OUT [--previous SHA] [
 
 REPOSITORY names an entry in scripts/mutation.json; CHECKOUT is a throwaway checkout of it, which
 this changes (it writes mutmut's configuration and output there). OUT is the report to write
-(scripts/mutation_report.py's shape). --previous is the commit the previous weekly run tested,
+(scripts/mutation_report.py's shape). --previous is the commit the previous scheduled run tested,
 for attributing new survivors (design D8). --only limits the run to what a pull request changed:
 a JSON object from mutation_pr.py's plan, {unit: [mutmut name globs or Stryker file:range]}
 (design D9). The budget is the settings' budget_minutes, or pr_budget_minutes with --only; a run
