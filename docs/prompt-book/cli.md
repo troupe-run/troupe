@@ -77,7 +77,9 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
 - **`troupe approve`** and **`troupe reject`** answer a run that waits at its gate. Approve keeps its changes:
   it applies them to your files, unstaged, all or nothing, and records your approval. Reject removes its worktree.
   Accept and discard are refused for such a run, and name these instead. Approving a flow's step before its last
-  lets the work go on and runs the rest of the flow, as `perform` would, exiting as it does.
+  lets the work go on and runs the rest of the flow, as `perform` would, exiting as it does. Answering for a role you
+  don't hold is refused with `gate.not-held` unless you pass `--override` ([Answer for a role you don't
+  hold](../stagecraft/configure-roles.md#answer-for-a-role-you-dont-hold)).
 - **`troupe accept`** applies the changes of a worktree run that reached no gate (one that didn't succeed) to your
   files, unstaged, all or nothing, then removes its worktree. If they don't apply cleanly it changes nothing and
   names the files.
@@ -98,6 +100,8 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   `--other` text for a choice, or take the recommendation with `--recommended`. An answer that doesn't fit is refused
   with `question.invalid-answer`, naming what's valid, and the question still waits. [Walk a flow through every
   cue](../stagecraft/walk-through-every-cue.md) shows all three.
+  Answering for a role you don't hold is refused with `question.not-held` unless you pass `--override` ([Answer for a
+  role you don't hold](../stagecraft/configure-roles.md#answer-for-a-role-you-dont-hold)).
 - **A flow that stopped is settled whole.** When a flow's step fails or is cancelled, `troupe accept <performance>`
   keeps the flow's work so far, and `troupe discard <performance>` removes it. Naming one of its runs is refused with
   `performance.settled-whole`, since each step builds on the ones before.
