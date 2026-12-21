@@ -3,6 +3,7 @@
 
 Its tests that stay in their own process are in unit/test_processes_unit.py."""
 
+import queue
 import statistics
 import subprocess
 import sys
@@ -248,17 +249,28 @@ class Writer:
             text=True,
         )
         self.began: float | None = None  # when the last recording's append began
+        self._lines: queue.Queue[str] = queue.Queue()
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self) -> None:
+        """Each line the writer prints, onto ``_lines``, so a wait for one is bounded; then ""
+        once its output ends."""
+        assert self.process.stdout is not None
+        for line in self.process.stdout:
+            self._lines.put(line)
+        self._lines.put("")
 
     def record(self) -> None:
         assert self.process.stdin is not None
         self.process.stdin.write("record\n")
         self.process.stdin.flush()
 
-    def appended_at(self) -> float:
-        """When the last recording's append returned, once it has been recorded."""
-        assert self.process.stdout is not None
+    def appended_at(self, within: float = WITHIN) -> float:
+        """When the last recording's append returned, once it has been recorded: the writer's
+        own report, waited for up to ``within`` so a stalled writer fails as the writer (#806)."""
+        deadline = time.monotonic() + within
         appended: float | None = None
-        while (line := self.process.stdout.readline()) != "recorded\n":
+        while (line := self._line(deadline)) != "recorded\n":
             if line.startswith("APPENDING "):
                 self.began = float(line.split()[1])
                 continue
@@ -266,6 +278,17 @@ class Writer:
             appended = float(line.split()[1])
         assert appended is not None
         return appended
+
+    def _line(self, deadline: float) -> str:
+        try:
+            line = self._lines.get(timeout=max(0.0, deadline - time.monotonic()))
+        except queue.Empty:
+            raise AssertionError(
+                "the writer process hadn't reported its append within its wait: the writer "
+                "stalled, not the store"
+            ) from None
+        assert line, ("the writer's output ended before it reported its append", self.stderr())
+        return line
 
     def stderr(self) -> str:
         return self.process.stderr.read() if self.process.stderr else ""
@@ -411,22 +434,25 @@ class Polled:
 
 
 def polled(
-    store: TextStore, heard: threading.Event, writer: Writer, recording: Recording, count: int = 5
+    store: TextStore, heard: Heard, writer: Writer, recording: Recording, count: int = 5
 ) -> list[Polled]:
     """Each of ``count`` events the writer records, as ``delays()`` measures them (each must arrive
-    and be the one event the store's order gained), with the look that delivered it."""
+    and be the one event the store's order gained), with the look that delivered it. The writer's
+    own report of its append comes first, so a stalled writer fails as the writer; then the
+    delivery, timed to when the store told the listener (``Heard.at``). Each is waited for up to
+    WITHIN: the poll's timing is what the look index and the median check (#806)."""
     measured: list[Polled] = []
     for _ in range(count):
         before = store.max_notification_id() or 0
         delivered = len(recording.deliveries())
         heard.clear()
         writer.record()
-        assert heard.wait(10)
-        woke = time.time()
         appended = writer.appended_at()
+        assert heard.wait(WITHIN), f"the store delivered nothing within {WITHIN:g}s of the append"
+        assert heard.at is not None
         # The listener is told inside the look, before the look is recorded as delivering.
-        assert recording.wait_for_deliveries(delivered + 1, 10), recording.looks
-        measured.append(Polled(appended, woke - appended, recording.deliveries()[delivered]))
+        assert recording.wait_for_deliveries(delivered + 1, WITHIN), recording.looks
+        measured.append(Polled(appended, heard.at - appended, recording.deliveries()[delivered]))
         assert store.max_notification_id() == before + 1
     return measured
 
@@ -501,7 +527,7 @@ def test_a_listened_store_reads_a_segment_only_when_its_watch_reports_a_change(
         assert unprompted(looks, reports, quiet) == [], (looks, reports)
 
 
-@pytest.mark.timing_sensitive(issue=806)
+@pytest.mark.timing_sensitive
 def test_a_refused_watch_falls_back_to_an_announced_poll_at_its_interval_and_delivers_at_next_look(
     tmp_path: Path, writer: Writer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -541,14 +567,16 @@ def test_a_watch_that_never_reports_is_caught_by_the_check_then_the_store_polls(
         assert "events.subscription-polling" not in [n.code for n in store.notices()]
         # The subscription delivers once as it starts, for writes made while its watch was set up.
         # Recording before that has run would let it deliver this event, and no check would miss it.
-        assert recording.wait_for_looks(1, 5), "the subscription never made its start-up delivery"
+        assert recording.wait_for_looks(1, WITHIN), (
+            "the subscription never made its start-up delivery"
+        )
         writer.record()
         appended = writer.appended_at()
-        assert heard.wait(10)
+        assert heard.wait(WITHIN)
         assert time.time() - appended < 1.0 + STALL_SECONDS  # only the check can deliver it
         # The event is delivered at once; the store falls back once the watch has had a grace
         # period to report it late.
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + WITHIN
         while not (
             polling := [n for n in store.notices() if n.code == "events.subscription-polling"]
         ):
@@ -588,7 +616,7 @@ def test_a_watch_that_reports_an_event_just_after_a_check_found_it_isnt_counted_
         heard.clear()
         writer.record()
         writer.appended_at()
-        assert heard.wait(5)  # the check found it before the watch reported it
+        assert heard.wait(WITHIN)  # the check found it before the watch reported it
         manual.reported.set()  # the notification arrives late, within the grace period
         time.sleep(1.5)
         assert "events.subscription-polling" not in [n.code for n in store.notices()]

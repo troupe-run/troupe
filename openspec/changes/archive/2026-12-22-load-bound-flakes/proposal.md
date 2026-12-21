@@ -41,8 +41,12 @@ about, and a bound that has to stay is generous and says why.
   and one lease check. It drops the 6 s bound.
 - Each test's `timing_sensitive` marker loses its `issue`. A test keeps the marker only if its result can still turn
   on load (contributing/testing.md, "Timing-sensitive tests").
-- A sweep for other tests with the same shape, a fixed short bound that holds only on an idle machine, is reported to
-  the coordinator. None is taken in without the coordinator's say. troupe#559 and #799 were checked and left out: #559
+- A sweep for other tests with the same shape, a fixed short bound that holds only on an idle machine, found three of
+  #830's own kind, which are taken in (coordinator decision, 2026-12-22). `test_a_silent_stream_is_a_network_retry`
+  (runner-ollama), and two runner-openai exchange tests about a silent stream, gave the answer after their retry the same
+  0.3 s timeout as the silence. A late fake then added a retry, and their exact count failed. Only the first, silent
+  attempt now gets the short timeout. The sweep's other 22 candidates are listed in the PR body as checked and left,
+  and in troupe#888 so the list isn't lost. troupe#559 and #799 were checked and left out: #559
   is bounded by the hunt's own stop limit by design, and #799 is an ordering race, not a bound. The reasons are on each
   issue.
 
@@ -62,6 +66,8 @@ None.
 
 Tests only, and the one spec scenario:
 `plugins/runner-ollama/tests/integration/test_ollama_client_differential.py`,
+`plugins/runner-ollama/tests/integration/test_ollama_conversation.py`,
+`plugins/runner-openai/tests/integration/test_openai_exchange.py`,
 `packages/troupe/tests/integration/test_run_queries.py` and
 `packages/troupe-store-text/tests/integration/test_processes.py`. No troupe code, setting or default changes. The
 runner's own idle timeout (`STREAM_IDLE_TIMEOUT_SECONDS`, 300 s) is longer than any OS takes to give up a TCP connect,
