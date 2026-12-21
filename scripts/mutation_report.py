@@ -47,7 +47,7 @@ class Survivor:
     line: int
     change: str  # the mutated line, as the tool shows it
     commit: str | None = None  # the commit that last changed the line (design D8)
-    new: bool = False  # changed since the previous weekly run's tested commit (design D8)
+    new: bool = False  # changed since the previous scheduled run's tested commit (design D8)
 
 
 @dataclass(frozen=True)
@@ -238,7 +238,7 @@ def attribute(
 ) -> Report:
     """The report with each survivor's last commit, and `new` when that commit isn't in `previous`.
 
-    `previous` is the commit the previous weekly run tested this repository at. Without one (the
+    `previous` is the commit the previous scheduled run tested this repository at. Without one (the
     first run, or one whose report has expired), nothing is new. A survivor whose line git can't
     blame is left with no commit and not new, and `log` is told why: one survivor's attribution
     never costs the report (#377, mutation-blame design D2).
