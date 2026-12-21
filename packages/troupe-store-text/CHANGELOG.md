@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/troupe-run/troupe/compare/troupe-store-text-v0.4.0...troupe-store-text-v0.4.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **store:** look again after arming a watch on an events/ ancestor ([7933c68](https://github.com/troupe-run/troupe/commit/7933c68c0ae7c7ed0f5c9cfa8be3050974b5ce3f))
+
 ## [0.4.0](https://github.com/troupe-run/troupe/compare/troupe-store-text-v0.3.0...troupe-store-text-v0.4.0) (2026-12-17)
 
 

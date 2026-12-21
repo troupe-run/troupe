@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.7.0](https://github.com/troupe-run/troupe/compare/protocol-v0.6.0...protocol-v0.7.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* **lineage:** lineage's human actor may carry person, a closed object {kind: person, handle} or {kind: none}; an agent, system or unknown actor has none. Readers of lineage, and of the client protocol's actors that refer to it, must accept it.
+* troupe_plugin_sdk.questions has no ROLES, and problems() and call_problems() take a required roles argument. A run start's ask must carry its roles as its to input's enum, or the SDK refuses it, naming Pausing.tools[n].inputs.to.
+
+### Features
+
+* ask any declared role, telling the agent what each is for ([93e1734](https://github.com/troupe-run/troupe/commit/93e17348cd5278adca0ebaa5ee7284f7f7faf1fc)), closes [#845](https://github.com/troupe-run/troupe/issues/845)
+* **config:** declare roles in config, each with a description ([0233d39](https://github.com/troupe-run/troupe/commit/0233d3930bcf33fce0ed1cb46934f33eab3bf133)), closes [#842](https://github.com/troupe-run/troupe/issues/842)
+* **config:** list people, the emails that are them and their roles ([d34dee8](https://github.com/troupe-run/troupe/commit/d34dee895bcf37f197135def6fa2a3f6c2a19bd7)), closes [#843](https://github.com/troupe-run/troupe/issues/843)
+* **gates:** let approvers name any declared role ([bf64aeb](https://github.com/troupe-run/troupe/commit/bf64aebd774c48c7bb1468c74361394ef0d169a3)), closes [#846](https://github.com/troupe-run/troupe/issues/846)
+* **lineage:** name the person a human identity maps to ([0e55340](https://github.com/troupe-run/troupe/commit/0e553405c1e38cf29194ea03dfe4057a929d9984))
+* **runs:** answer for a role as its holder, or with --override ([582d832](https://github.com/troupe-run/troupe/commit/582d832ec28e50134bbc748be0d2df1a52cd94b6))
+* **status:** name each waiting role's holders, yours first ([f37a22d](https://github.com/troupe-run/troupe/commit/f37a22dd7a27db0cdd95cfe69a2b07fecf823e50))
+
 ## [0.6.0](https://github.com/troupe-run/troupe/compare/protocol-v0.5.0...protocol-v0.6.0) (2026-12-17)
 
 
