@@ -90,6 +90,21 @@ def test_a_logged_answer_that_isnt_as_written_is_refused_by_both(given: dict[str
         m.parse_update(m.LogsUpdate, given)
 
 
+@pytest.mark.parametrize(
+    ("answer", "problem"),
+    [
+        ({"type": "choice"}, "must have exactly one of value and other"),
+        ({"type": "nope", "value": 1}, "isn't a type"),
+    ],
+)
+def test_a_logged_answers_refused_value_is_said_at_the_entrys_answer(
+    answer: dict[str, Any], problem: str
+) -> None:
+    with pytest.raises(ProtocolError) as refused:
+        m.parse_update(m.LogsUpdate, {**ANSWERED, "answer": answer})
+    assert str(refused.value) == f"update.answer: {problem}"
+
+
 def test_the_logs_show_who_was_asked_what_then_who_answered_what_and_why() -> None:
     asked, answered = render_log_entry(PAUSED), render_log_entry(ANSWERED)
     assert asked.endswith(f'paused on ask c3: asked director: "{HEADLINE}"')

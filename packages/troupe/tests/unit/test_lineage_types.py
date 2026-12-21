@@ -304,6 +304,13 @@ def test_a_null_where_a_field_should_be_left_out_is_refused_naming_the_field(
     assert field in (lineage_problem(data) or "")
 
 
+@pytest.mark.parametrize("holder", [None, "no", 1])
+def test_an_approvals_holder_that_isnt_true_or_false_is_refused_naming_it(holder: object) -> None:
+    approval = {"actor": HUMAN, "role": "qa", "holder": holder, "at": LINEAGE["at"]}
+    problem = lineage_problem(lineage(approvals=[approval]))
+    assert problem == "approvals[0].holder must be true or false"
+
+
 def test_a_lineage_with_nothing_optional_to_say_leaves_those_fields_out() -> None:
     change = new_ulid()
     data = Lineage(
