@@ -15,7 +15,7 @@ from typing import Any
 from gitrepo import Repo
 from held_processes import HeldProcess
 from recorded_limits import DEFAULT_LIMITS
-from runtesting import PERFORMANCE, ensure_performance, request
+from runtesting import PERFORMANCE, STAGE, ensure_performance, request
 from storetesting import (
     WITHIN,
 )
@@ -28,11 +28,6 @@ START_WITHIN = GIT_TIMEOUT_SECONDS + WITHIN
 """Seconds a perform child has to print STARTED before it dumps its stack and ends: past the limit
 on one git call, which a slow runner can come close to before the run's first event (#613), plus
 WITHIN for everything else (git-timeout-flake design D2)."""
-STAGE = {
-    "name": "local",
-    "effects": "unenforced",
-    "allowedBy": {"setting": "allow_unenforced_local_stage", "source": "env"},
-}
 
 
 class Child:

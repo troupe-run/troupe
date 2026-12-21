@@ -1,6 +1,7 @@
-"""Finding, starting and stopping Claude Code's process, on every platform (design D6, D7, D9).
+"""Starting and stopping Claude Code's process, on every platform (design D6).
 
-Its tests that stay in their own process are in unit/test_claude_code_processes.py."""
+Finding `claude` and mapping its exit status, whose tests stay in their own process, are in
+unit/test_claude_code_processes.py."""
 
 import os
 import sys

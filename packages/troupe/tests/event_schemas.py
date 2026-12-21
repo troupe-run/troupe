@@ -12,6 +12,7 @@ import jsonschema
 
 import protocol_schemas
 from protocol_schemas import PROTOCOL_BASE, SCHEMAS
+from runtesting import STAGE
 
 FILES = (
     "lineage.schema.json",
@@ -51,11 +52,7 @@ LINEAGE: dict[str, Any] = {
     "vcs": {"adapter": "git", "branch": "main", "head": "a" * 40},
 }
 
-UNENFORCED_LOCAL: dict[str, Any] = {
-    "name": "local",
-    "effects": "unenforced",
-    "allowedBy": {"setting": "allow_unenforced_local_stage", "source": "env"},
-}
+UNENFORCED_LOCAL: dict[str, Any] = STAGE
 ENFORCED: dict[str, Any] = {"name": "docker", "effects": "enforced"}
 
 

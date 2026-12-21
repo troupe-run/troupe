@@ -4,10 +4,10 @@ Usage: uv run scripts/openspec_pinned.py
 
 The guard's openspec-strict rule runs on GitHub with the OpenSpec that `.github/workflows/guard.yml`
 pins as OPENSPEC_VERSION. A contributor's own OpenSpec may be another version that judges
-differently (2.3.0 accepts a requirement over 500 characters that 2.0.0 refuses), so this reads the
-pin from guard.yml on every run and validates every main spec and active change with that version,
-judging the report with the guard's own reading and refusal (spec: openspec-gate;
-check-pinned-openspec design D1-D4). scripts/check.py runs it as its `openspec strict` gate.
+differently, so this reads the pin from guard.yml on every run and validates every main spec and
+active change with that version, judging the report with the guard's own reading and refusal
+(spec: openspec-gate; check-pinned-openspec design D1-D4). scripts/check.py runs it as its
+`openspec strict` gate.
 
 The version comes from an `openspec` on PATH that reports the pin, otherwise from npx at the pin,
 offline first. Anything else is a refusal naming the pin and the fix: never a pass, a skip, or a
