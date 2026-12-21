@@ -449,3 +449,28 @@ def test_an_answer_says_whether_it_was_a_holders_except_troupes_own(
     payload: dict[str, Any], *, valid: bool
 ) -> None:
     assert is_valid(payload, "events/run-answered.schema.json") is valid
+
+
+def _rejected(**holder: object) -> dict[str, Any]:
+    return {
+        "lineage": lineage(performance=PERFORMANCE, reason="not yet"),
+        "timestamp": EVENT["state"]["timestamp"],
+        "role": "qa",
+        **holder,
+    }
+
+
+@pytest.mark.parametrize(
+    ("payload", "valid"),
+    [
+        (_rejected(holder=True), True),
+        (_rejected(holder=False), True),
+        (_rejected(), False),
+        (_rejected(holder="yes"), False),
+    ],
+    ids=["a holder's", "an override", "without holder", "a holder that isn't true or false"],
+)
+def test_a_rejection_says_whether_its_actor_held_the_role(
+    payload: dict[str, Any], *, valid: bool
+) -> None:
+    assert is_valid(payload, "events/run-changes-rejected.schema.json") is valid
