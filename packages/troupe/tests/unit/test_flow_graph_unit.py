@@ -410,8 +410,9 @@ def test_dominates_agrees_with_every_path(flow: dict[str, Any], earlier: str, la
     assert dominates(flow, earlier, later) == expected
 
 
-def test_failed_or_timeout_routed_to_land_is_refused_as_landing_unapproved_work() -> None:
-    """#897 Q9 (2026-12-22): a failed or timed-out step lands nothing."""
+def test_failed_or_timeout_routed_to_land_is_refused_as_work_that_never_lands() -> None:
+    """#897 Q9 (2026-12-22): a failed or timed-out step lands nothing (spec: flows, "A failed or
+    timed-out exit never lands")."""
     flow = {
         "start": "write",
         "steps": {
@@ -421,8 +422,7 @@ def test_failed_or_timeout_routed_to_land_is_refused_as_landing_unapproved_work(
     [(path, rule, fix, _)] = _found(flow)
     assert path == _step("write", "next", "failed")
     assert rule == (
-        "step write's exit failed names land: a failed or timed-out step lands nothing, as no "
-        "gate approved it"
+        "step write's exit failed names land: a failed or timed-out step's work never lands"
     )
     assert fix == "troupe config set flows.post.steps.write.next.failed <step, discard or stop>"
 

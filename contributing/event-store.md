@@ -73,10 +73,7 @@ A segment's first line is its header; every later line is one event. Lines are s
   | `troupe.core.runs.aggregate:Run.Exited` | [`events/run-exited.schema.json`](../protocol/schemas/events/run-exited.schema.json) |
   | `troupe.core.runs.aggregate:Run.ChangesAccepted` | [`events/run-changes-accepted.schema.json`](../protocol/schemas/events/run-changes-accepted.schema.json) |
   | `troupe.core.runs.aggregate:Run.ChangesDiscarded` | [`events/run-changes-discarded.schema.json`](../protocol/schemas/events/run-changes-discarded.schema.json) |
-  | `troupe.core.runs.aggregate:Run.GatePassed` | [`events/run-gate-passed.schema.json`](../protocol/schemas/events/run-gate-passed.schema.json) |
-  | `troupe.core.runs.aggregate:Run.CueRaised` | [`events/run-cue-raised.schema.json`](../protocol/schemas/events/run-cue-raised.schema.json) |
-  | `troupe.core.runs.aggregate:Run.ChangesRejected` | [`events/run-changes-rejected.schema.json`](../protocol/schemas/events/run-changes-rejected.schema.json) |
-  | `troupe.core.runs.aggregate:Run.ChangesApproved` | [`events/run-changes-approved.schema.json`](../protocol/schemas/events/run-changes-approved.schema.json) |
+  | `troupe.core.runs.aggregate:Run.LandingConflicted` | [`events/run-landing-conflicted.schema.json`](../protocol/schemas/events/run-landing-conflicted.schema.json) |
   | `troupe.core.runs.aggregate:Run.Paused` | [`events/run-paused.schema.json`](../protocol/schemas/events/run-paused.schema.json) |
   | `troupe.core.runs.aggregate:Run.Resumed` | [`events/run-resumed.schema.json`](../protocol/schemas/events/run-resumed.schema.json) |
   | `troupe.core.runs.aggregate:Run.Answered` | [`events/run-answered.schema.json`](../protocol/schemas/events/run-answered.schema.json) |
@@ -169,8 +166,9 @@ same batch: `Command.record(events, settles=heads)` records a settling event fir
 and the events after it follow it. Settling events are content-addressed like any other, so two clones that settle
 a fork to the same state record one event. Runs don't merge their forks: a run is written by one `perform` in one
 clone, so a forked run is a fault, and loading it to record on it is refused, in troupe's words (`forks.load_stream`,
-which also words a split performance's stream), since settling is no command a person has. A run's gate can still be
-answered differently on two branches that are then merged: the run then reads `forked`, with every end its stream's
+which also words a split performance's stream), since settling is no command a person has. A run's changes can still be
+settled differently on two branches that are then merged (a landing conflict accepted on one and discarded on the
+other, say): the run then reads `forked`, with every end its stream's
 heads hold, each folded alone, and status gives `run.forked` (#572). `history` refuses nothing, so an aggregate that
 reads it checks that every parent is here itself, and refuses with `events.missing-parent` as `load` would.
 
@@ -214,7 +212,7 @@ say is left out, never written as `null`.
 | `reason` | Why, in the actor's words. Left out when none was given |
 | `change` | The correlation id: minted by a command, and carried by every event that follows from it |
 | `cause` | `{kind: command, id: <change>}` for a command's own events, or `{kind: event, id: <id>}` for a reaction |
-| `approvals` | Who approved it, in which role: one approval on the event that lets a run's work through its gate, the acceptance that keeps it or, between a flow's steps, `Run.ChangesApproved` (troupe's, in role `troupe`, or a person's, in the role whose cue they answered), and empty on every other event |
+| `approvals` | Who approved it: only the acceptance that lands a flow's work carries any, troupe's landing entry (role `troupe`, `landing: {outcome, files?}`, no `holder`); empty on every other event |
 | `vcs` | The adapter; the branch, left out when HEAD is detached or the adapter has no branches; HEAD, left out before the first commit; and for an event made from a file, its theatre-relative path and its before and after content hashes, each left out when the file didn't exist or no longer does |
 | `stage` | For an event a run recorded, the stage the actor ran on and whether its effects were `enforced` or `unenforced`; for an unenforced run, the policy setting and source that allowed it (`allowedBy`). Left out for every other event |
 | `performance` | The performance the event belongs to: required on every event of a performance's stream and of a run's stream, whoever records it, and refused on every other event, such as a config change. Checked by topic when an event is recorded (`events.lineage-invalid`), and by each event's schema |

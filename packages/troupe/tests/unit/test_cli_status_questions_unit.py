@@ -1,9 +1,9 @@
 """Status, ``status <run>`` and logs showing questions, through the CLI against a stand-in core:
-open questions listed first, before open cues and runs, a waiting performance's line naming who
-it waits for, and an ask run's question then its answer (spec: questions, "Status lists open
-questions first", "Logs show the question and its answer"; question-limits, "Status shows an open
-question's limit", "Logs show a question that timed out"; questions design D13; question-timeouts
-D9)."""
+open questions listed first, before open landing conflicts and runs, a waiting performance's line
+naming who it waits for, and an ask run's question then its answer (spec: questions, "Status lists
+open questions first", "Logs show the question and its answer"; question-limits, "Status shows an
+open question's limit", "Logs show a question that timed out"; questions design D13;
+question-timeouts D9)."""
 
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -23,6 +23,7 @@ WAIT_RUN_ID = "5e1c2a3b-0000-4000-8000-00000000000b"
 ASKING = "7a1c0d2e-0000-4000-8000-00000000000a"
 PAUSED = "7a1c0d2e-0000-4000-8000-00000000000b"
 GATED = "6b2d1e3f-0000-4000-8000-00000000000c"
+LANDED = "5c3e2f4a-0000-4000-8000-00000000000d"
 AT = "2026-12-05T03:22:00.000Z"
 ANSWERED_AT = "2026-12-05T03:30:00.000Z"
 UNTIL = "2099-12-05T14:32:00+11:00"
@@ -74,9 +75,11 @@ OPEN_QUESTION = {
     "askedAt": AT,
 }
 CUE = {
+    "performanceId": LANDED,
     "run": GATED,
-    "actor": "writer",
+    "performed": {"kind": "flow", "name": "post"},
     "role": "director",
+    "files": ["NOTES.md"],
     "holders": [],
     "yours": True,
     "raisedAt": AT,
@@ -129,7 +132,7 @@ def _status(questions: list[dict[str, Any]]) -> StatusResult:
 # Requirement: Status lists open questions first
 
 
-def test_status_lists_a_question_before_a_gates_cue_a_wait_and_the_runs(
+def test_status_lists_a_question_before_a_landing_conflict_a_wait_and_the_runs(
     core: StandIn, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The reader's clock decides whether the wait is still to come, so it's held at the pause,
@@ -143,7 +146,7 @@ def test_status_lists_a_question_before_a_gates_cue_a_wait_and_the_runs(
     assert ran.code == ExitCode.OK
     out = ran.out
     assert out[0] == f'{ASKING[:8]}  review  step confirm asks director: "{HEADLINE}"'
-    assert out[1].startswith(f"waiting: run {GATED[:8]} of writer for director")
+    assert out[1].startswith(f"{LANDED[:8]}  post  waiting for director: the landing conflicts in")
     asking = next(line for line in out if line.startswith(ASKING))
     assert asking.endswith("review  step confirm (ask): waiting for an answer from director")
     paused = next(line for line in out if line.startswith(PAUSED))
@@ -156,7 +159,7 @@ def test_status_with_nothing_asked_lists_no_questions(core: StandIn) -> None:
     core.reply("status", _status([]))
     out = core.run("status").out
     assert not any(" asks director: " in line for line in out)
-    assert out[0].startswith(f"waiting: run {GATED[:8]}")
+    assert out[0].startswith(f"{LANDED[:8]}  post  waiting for director")
 
 
 def test_an_open_questions_line_names_its_performance_flow_step_role_and_headline() -> None:

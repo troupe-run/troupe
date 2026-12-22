@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/config/role.schema.json",
   "title": "Role",
-  "description": "One role's config file, .troupe/roles/<name>.yaml: a job in this theatre's process, such as qa, which questions and approvals can be addressed to. The file's name is the role's name: lowercase letters, digits and -, starting with a letter, at most 64. Actors, roles and flows share one set of names, and troupe (troupe's own automatic approver), discard and stop are reserved. director is built in and always declared; its file holds only an override of its built-in description. A role says what it's for and nothing about who may hold it. troupe writes this file from the theatre's config events, and every field is set with troupe config set.",
+  "description": "One role's config file, .troupe/roles/<name>.yaml: a job in this theatre's process, such as qa, which questions, and the steps a flow gives a role, can be addressed to. The file's name is the role's name: lowercase letters, digits and -, starting with a letter, at most 64. Actors, roles and flows share one set of names, and troupe (troupe itself, as its landing check's role), discard and stop are reserved. director is built in and always declared; its file holds only an override of its built-in description. A role says what it's for and nothing about who may hold it. troupe writes this file from the theatre's config events, and every field is set with troupe config set.",
   "type": "object",
   "additionalProperties": false,
   "required": ["description"],

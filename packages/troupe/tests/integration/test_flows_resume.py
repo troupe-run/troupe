@@ -1,7 +1,8 @@
 """Resuming a paused flow, in process against a real git theatre: refused before it's due, carried
 on when due or cut short with a reason, a second wait, config edited while waiting, a Ctrl-C
 before the resume is recorded, the landing at the flow's end and its conflict, and discard while
-paused (spec: pauses; flows, "Waiting at the landing"; pause-and-resume design D8, D9, D13)."""
+paused (spec: pauses; flows; landing-check; pause-and-resume design D8, D9, D13; remove-gates
+design D3)."""
 
 import dataclasses
 import shutil
@@ -188,31 +189,6 @@ def test_resuming_a_trailing_wait_lands_the_last_actor_steps_work(repo: Repo) ->
     assert (topic, end["outcome"]) == ("Performance.Ended", "completed")
 
 
-def test_a_person_approving_the_landing_step_keeps_it_and_resume_lands_it(repo: Repo) -> None:
-    # Person first at the landing step, a wait after it: approving records atEnd, the wait
-    # pauses, and resume lands writer's work when the flow ends (D13; #676 review).
-    from troupe.core.runs.carry_on import approve
-
-    made = _Clocked(repo)
-    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK, approvers=["director"])
-    flow(made, "review", [{"actor": "writer"}, {"tool": "wait", "with": {"for": "10m"}}])
-    last = run_flow(made, "review")
-    assert last.changes is not None
-    assert last.changes.state == "waiting"
-    settle(made, approve, m.ApproveRequest.from_data({"run": last.performance_id}))
-    writer, wait = runs_of(made, last.performance_id)
-    approved = dict(events(made, writer))["Run.ChangesApproved"]
-    assert (approved["atEnd"], approved["role"]) == (True, "director")
-    assert _topics(made, wait) == ["Run.Started", "Run.Paused"]
-    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") != "written\n"
-    made.now = DUE
-    _resume(made, last.performance_id)
-    assert _topics(made, writer)[-1] == "Run.ChangesAccepted"
-    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "written\n"
-    *_, (topic, end) = events(made, last.performance_id)
-    assert (topic, end["outcome"]) == ("Performance.Ended", "completed")
-
-
 def test_resuming_a_leading_wait_runs_the_actor_and_lands_its_work(repo: Repo) -> None:
     # The actor after a leading wait is built on nothing: its own diff is the work, and its gate
     # lands it (#676 review).
@@ -227,25 +203,34 @@ def test_resuming_a_leading_wait_runs_the_actor_and_lands_its_work(repo: Repo) -
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "written\n"
 
 
-def test_a_conflict_at_the_landing_passes_to_director_and_reject_ends_it(repo: Repo) -> None:
+@pytest.mark.parametrize("command", ["accept", "discard"])
+def test_a_conflict_at_the_landing_waits_for_director_and_a_settle_ends_it(
+    repo: Repo, command: str
+) -> None:
+    from troupe.core.runs.changes import accept, discard
+
     made = _paused_review(repo)
     last = run_flow(made, "review")
-    (repo.path / "src" / "a.txt").write_text("mine meanwhile\n", encoding="utf-8")
+    (repo.path / "src" / "a.txt").write_bytes(b"mine meanwhile\n")
     made.now = DUE
     result = _resume(made, last.performance_id)
     writer, _ = runs_of(made, last.performance_id)
-    topics = _topics(made, writer)
-    assert topics[-2:] == ["Run.GatePassed", "Run.CueRaised"]
+    assert _topics(made, writer)[-1] == "Run.LandingConflicted"
     assert result.carried_on.performance is not None
     assert result.carried_on.performance.state == "waiting"
     assert "Performance.Ended" not in _topics(made, last.performance_id)
-    from troupe.core.runs.gate import reject
-
-    settle(made, reject, m.RejectRequest.from_data({"run": last.performance_id}))
-    assert _topics(made, writer)[-1] == "Run.ChangesRejected"
+    if command == "accept":
+        (repo.path / "src" / "a.txt").write_bytes(b"one\n")  # as committed
+        settle(made, accept, m.AcceptRequest.from_data({"run": last.performance_id}))
+        assert _topics(made, writer)[-1] == "Run.ChangesAccepted"
+        outcome, text = "completed", "written\n"
+    else:
+        settle(made, discard, m.DiscardRequest.from_data({"run": last.performance_id}))
+        assert _topics(made, writer)[-1] == "Run.ChangesDiscarded"
+        outcome, text = "rejected", "mine meanwhile\n"
     *_, (topic, end) = events(made, last.performance_id)
-    assert (topic, end["outcome"]) == ("Performance.Ended", "rejected")
-    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "mine meanwhile\n"
+    assert (topic, end["outcome"]) == ("Performance.Ended", outcome)
+    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == text
 
 
 # Requirement: Discarding a paused performance

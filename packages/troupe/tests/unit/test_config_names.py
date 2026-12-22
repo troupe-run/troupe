@@ -37,12 +37,12 @@ def test_the_reserved_names_are_troupe_land_discard_and_stop() -> None:
     assert sorted(RESERVED_NAMES) == ["discard", "land", "stop", "troupe"]
 
 
-def test_declaring_the_role_troupe_is_refused_naming_troupes_automatic_approver() -> None:
+def test_declaring_the_role_troupe_is_refused_naming_troupe_itself() -> None:
     problem = _only({"roles": {"troupe": {"description": "Automatic checks"}}})
     assert problem.path == ("roles", "troupe")
     assert problem.rule == (
-        "troupe is reserved: it's troupe's own automatic approver, so no actor, role, flow or "
-        "step can take it"
+        "troupe is reserved: it's troupe itself, as its landing check is recorded, so no actor, "
+        "role, flow or step can take it"
     )
     assert problem.fix == (
         "Give the role another name. To rename one config holds: troupe config mv roles.troupe "
@@ -87,7 +87,7 @@ def test_a_role_named_land_is_refused_as_the_built_in_end_that_lands_the_work() 
 def test_an_actor_named_troupe_is_refused_as_troupes_automatic_approver() -> None:
     problem = _only({"actors": {"troupe": ACTOR}})
     assert problem.path == ("actors", "troupe")
-    assert "troupe's own automatic approver" in problem.rule
+    assert "troupe itself, as its landing check is recorded" in problem.rule
 
 
 @pytest.mark.parametrize("name", sorted(RESERVED_NAMES))

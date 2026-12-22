@@ -2,18 +2,18 @@
 (role-holders design D2, D3, D5): each piece the handlers hand on, checked where it's handed on."""
 
 import asyncio
-import contextlib
 from types import SimpleNamespace
 from typing import Any, cast
 from uuid import UUID
 
 import pytest
 
+from troupe.core import people
 from troupe.core.client import messages as m
 from troupe.core.events.decider import HOLDER, Emit
 from troupe.core.identity import Identity
+from troupe.core.runs import acting, flow, handling
 from troupe.core.runs import answer as answering
-from troupe.core.runs import carry_on, flow, gate, handling
 from troupe.core.runs.resume import Answerer, Paused
 
 RUN = "6c1e2a3b-0000-4000-8000-000000000001"
@@ -42,45 +42,12 @@ def test_checked_record_hands_record_the_plan_ready_checked_and_the_given_holder
     assert recorded["args"][2] == {"apply": ["a.txt"], HOLDER.name: False}
 
 
-def test_an_approval_with_no_holder_is_a_bug_naming_its_role() -> None:
-    emit = Emit(UUID(RUN), "approve_changes", {}, approved_as="qa")
-    with pytest.raises(TypeError, match=r"^an approval as qa with no holder: Emit"):
-        handling._approval(emit, "qa", cast("Any", None), {}, "2026-12-20T00:00:00.000Z")
-
-
-@pytest.mark.parametrize(
-    ("command", "request_type", "result_type", "approve"),
-    [
-        (gate._approve, m.ApproveRequest, m.AcceptResult, True),
-        (gate._reject, m.RejectRequest, m.DiscardResult, False),
-    ],
-    ids=["approve", "reject"],
-)
-def test_approve_and_reject_hand_the_handler_their_announcer_and_who_answers(
-    monkeypatch: pytest.MonkeyPatch,
-    command: Any,  # noqa: ANN401
-    request_type: Any,  # noqa: ANN401
-    result_type: Any,  # noqa: ANN401
-    *,
-    approve: bool,
-) -> None:
-    seen: dict[str, Any] = {}
-
-    def answer(*args: Any, **kwargs: Any) -> object:  # noqa: ANN401
-        seen["args"], seen["kwargs"] = args, kwargs
-        return object.__new__(result_type)
-
-    monkeypatch.setattr(handling, "answer", answer)
-    request = request_type(run=RUN, override=True)
-    announce, read = (lambda _: None), cast("Any", object())
-    extra = {"read": read} if approve else {}
-    command(request, "session", "backends", announce, **extra)
-    assert seen["args"] == (request, "session", "backends", announce)
-    who = seen["kwargs"].pop("holder")
-    verb = "approve" if approve else "reject"
-    assert (who.func, who.keywords) == (gate.answerer, {"override": True, "command": verb})
-    assert seen["kwargs"] == {"approve": approve, **extra}
-    assert seen["kwargs"]["approve"] is approve
+def test_an_approval_that_isnt_troupes_landing_entry_is_a_bug_naming_its_role() -> None:
+    emit = Emit(UUID(RUN), "accept_changes", {}, approved_as="qa")
+    with pytest.raises(
+        TypeError, match=r"^an approval as qa that isn't troupe's landing entry: Emit"
+    ):
+        handling._approval(emit, "qa", "2026-12-20T00:00:00.000Z")
 
 
 def test_an_answer_is_decided_with_who_answers_their_config_and_override(
@@ -111,121 +78,59 @@ def test_an_answer_is_decided_with_who_answers_their_config_and_override(
     assert decided.override is True
 
 
-# A flow's step before its last, approved: carry_on asks who answers, then records the approval
-# with whether they hold the role (role-holders design D3, D5).
+# A landing conflict's settle: whether the person settling holds its role, by config now
+# (remove-gates design D5); anyone may settle it.
 
 
-def _nothing(*_: object, **__: object) -> None:
-    return None
-
-
-def _quiet(*_: object, **__: object) -> contextlib.nullcontext[None]:
-    return contextlib.nullcontext()
+def _emit(arguments: dict[str, Any]) -> Emit:
+    return Emit(UUID(RUN), "accept_changes", arguments)
 
 
 @pytest.mark.parametrize("held", [True, False])
-def test_letting_a_step_go_on_records_its_approval_with_whether_it_was_held(
+def test_a_settle_that_asks_records_whether_the_person_holds_its_role(
     monkeypatch: pytest.MonkeyPatch, *, held: bool
 ) -> None:
-    seen: dict[str, Any] = {}
+    from troupe.core.config import stream
 
-    def checked_record(*args: Any) -> tuple[object, object]:  # noqa: ANN401
-        seen["args"] = args
-        return object(), object()
+    asked: list[tuple[object, object, str]] = []
 
-    again = SimpleNamespace(performance="the performance")
-    decided = SimpleNamespace(emits=("an emit",))
-    command = SimpleNamespace(in_performance=lambda performance: ("command in", performance))
-    monkeypatch.setattr(carry_on, "directory_lock", _quiet)
-    monkeypatch.setattr(carry_on, "settle_lock", _nothing)
-    monkeypatch.setattr(carry_on, "read_state", lambda *_: (again, "local"))
-    monkeypatch.setattr(carry_on, "run_checks", _nothing)
-    monkeypatch.setattr(carry_on, "refuse_unless_allowed", lambda _: decided)
-    monkeypatch.setattr(flow, "decide", _nothing)
-    monkeypatch.setattr(carry_on, "Effects", lambda *_: SimpleNamespace(do=None, notice=None))
-    monkeypatch.setattr(carry_on, "checked_record", checked_record)
-    monkeypatch.setattr(carry_on, "run_effects", _nothing)
-    store = object()
-    prepared = SimpleNamespace(store=store, session=SimpleNamespace(theatre="t"), backends=None)
-    ref = cast("Any", SimpleNamespace(performance="p", run=RUN))
-    carry_on._let_go_on(cast("Any", prepared), ref, cast("Any", command), held)
-    assert seen["args"] == (
-        store,
-        ("an emit",),
-        ("command in", "the performance"),
-        {HOLDER.name: held},
+    def holds(config: object, who: object, role: str) -> bool:
+        asked.append((config, who, role))
+        return held
+
+    config: dict[str, Any] = {"people": {}}
+    monkeypatch.setattr(stream, "read", lambda _: SimpleNamespace(config=config))
+    monkeypatch.setattr(people, "holds", holds)
+    store = cast("Any", SimpleNamespace(identify=lambda: ADA))
+    decided = cast("Any", SimpleNamespace(emits=(_emit({"role": "director", "holder": HOLDER}),)))
+    assert handling._holder(store, decided) == {HOLDER.name: held}
+    assert asked == [(config, ADA.id, "director")]
+
+
+def test_a_settle_that_asks_nothing_reads_no_config() -> None:
+    store = cast("Any", SimpleNamespace(identify=lambda: pytest.fail("read who settles")))
+    decided = cast("Any", SimpleNamespace(emits=(_emit({"role": "director"}), _emit({}))))
+    assert handling._holder(store, decided) == {}
+
+
+def test_troupe_s_landing_entry_is_troupe_s_own_with_no_holder() -> None:
+    emit = Emit(
+        UUID(RUN),
+        "accept_changes",
+        {},
+        approved_as="troupe",
+        approval_landing={"outcome": "conflict", "files": ["NOTES.md"]},
     )
+    entry = handling._approval(emit, "troupe", "2026-12-20T00:00:00.000Z")
+    assert entry.actor == acting.troupe_actor()
+    assert entry.role == "troupe"
+    assert "holder" not in entry.to_data()
+    assert entry.landing == {"outcome": "conflict", "files": ["NOTES.md"]}
 
 
-@pytest.mark.parametrize(("override", "overriding"), [(True, True), (None, False)])
-@pytest.mark.parametrize("held", [True, False])
-def test_carrying_a_flow_on_asks_who_answers_then_lets_it_go_on_with_whether_they_hold_it(
-    monkeypatch: pytest.MonkeyPatch, override: bool | None, *, overriding: bool, held: bool
-) -> None:
-    seen: dict[str, Any] = {}
-    store = SimpleNamespace(command=lambda **asked: ("command", asked))
-
-    def answerer(*args: Any, **kwargs: Any) -> tuple[Identity, bool]:  # noqa: ANN401
-        seen["answerer"] = (args, kwargs)
-        return ADA, held
-
-    def let_go_on(*args: Any) -> None:  # noqa: ANN401
-        seen["let go on"] = args
-        raise Stop
-
-    async def prepare(*_: object) -> object:
-        return prepared
-
-    async def remaining(*_: object) -> object:
-        return SimpleNamespace(
-            name="release",
-            steps={},
-            direction="",
-            inputs={},
-            after=lambda _: ("next", "done"),
-            from_=lambda _: [],
-        )
-
-    view = SimpleNamespace(run_id=RUN, workspace={"base": "b"}, changes=lambda: {"diff": "d"})
-    state = SimpleNamespace(run=lambda _: view, performance="the performance")
-    prepared = SimpleNamespace(store=store)
-    backends = SimpleNamespace(
-        event_store=lambda _: store, artifact_store=lambda _: SimpleNamespace(read=lambda _: b"")
-    )
-    monkeypatch.setattr(flow, "step_of", lambda _: 1)
-    monkeypatch.setattr(flow, "decide", _nothing)
-    monkeypatch.setattr(flow, "Approve", _nothing)
-    monkeypatch.setattr(gate, "answerer", answerer)
-    monkeypatch.setattr(carry_on, "prepare", prepare)
-    monkeypatch.setattr(carry_on, "remaining", remaining)
-    monkeypatch.setattr(carry_on, "changed_files", lambda _: [])
-    monkeypatch.setattr(carry_on, "stopped_says", _quiet)
-    monkeypatch.setattr(carry_on, "claim_performance", _quiet)
-    monkeypatch.setattr(carry_on, "pinned_ref", lambda *_: "pinned")
-    monkeypatch.setattr(carry_on, "read_state", lambda *_: ("fresh", "local"))
-    monkeypatch.setattr(carry_on, "checks_for", _nothing)
-    monkeypatch.setattr(carry_on, "run_checks", _nothing)
-    monkeypatch.setattr(carry_on, "refuse_unless_allowed", _nothing)
-    monkeypatch.setattr(carry_on, "_let_go_on", let_go_on)
-    request = m.ApproveRequest(run=RUN, reason="fine", override=override)
-    session = SimpleNamespace(theatre="t", cancel=SimpleNamespace(requested=False))
-    decided = SimpleNamespace(result={"run": RUN, "role": "qa"})
-    with pytest.raises(Stop):
-        asyncio.run(
-            carry_on._carry_on(
-                request,
-                cast("Any", session),
-                cast("Any", None),
-                cast("Any", backends),
-                cast("Any", None),
-                cast("Any", state),
-                cast("Any", decided),
-            )
-        )
-    args, kwargs = seen["answerer"]
-    assert args == (store, RUN, "qa")
-    assert kwargs == {"override": overriding, "command": "approve"}
-    assert kwargs["override"] is overriding
-    command = ("command", {"via": "cli", "actor": ADA, "reason": "fine"})
-    assert seen["let go on"] == (prepared, "pinned", command, held)
-    assert seen["let go on"][3] is held
+@pytest.mark.parametrize("method", ["discard_changes", "end", "exit"])
+def test_an_approval_on_an_event_that_lands_no_work_is_a_bug(method: str) -> None:
+    # Approvals come only from exits and the landing check (spec: lineage; remove-gates D6).
+    emit = Emit(UUID(RUN), method, {}, approved_as="troupe", approval_landing={"outcome": "clean"})
+    with pytest.raises(TypeError, match=r"^an approval on an event that lands no work: Emit"):
+        handling.record(cast("Any", None), [emit], {}, {})

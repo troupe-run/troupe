@@ -27,8 +27,6 @@ MESSAGES = {
         "diff": ("request", "result"),
         "accept": ("request", "result"),
         "discard": ("request", "result"),
-        "approve": ("request", "result"),
-        "reject": ("request", "result"),
         "resume": ("request", "result"),
         "answer": ("request", "result"),
         "question": ("request", "result"),

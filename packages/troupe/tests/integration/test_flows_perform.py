@@ -1,6 +1,7 @@
 """Performing a flow, in process against a real git theatre: its steps run in order as one
-performance, each built on the work before it, told what came before, with gates between steps
-and the last step's gate landing the whole flow (spec: flows; actor-sequences design D2 to D6)."""
+performance, each built on the work before it, told what came before, with nothing between steps
+and troupe's landing check landing the whole flow (spec: flows, landing-check; actor-sequences
+design D2 to D6; remove-gates design D2, D7)."""
 
 import asyncio
 import json
@@ -71,26 +72,23 @@ def test_a_rehearsal_refused_by_the_second_step_records_nothing(repo: Repo) -> N
     assert not [u for u in made.updates if u.get("kind") in ("performance-started", "started")]
 
 
-# Requirement: Before the last step, approving lets the work go on
+# Requirement: Each step goes on to the next on the work so far, with nothing between
 
 
-def test_a_step_that_changes_nothing_reaches_no_gate_and_the_next_goes_on(repo: Repo) -> None:
+def test_a_step_that_changes_nothing_goes_on_to_the_next(repo: Repo) -> None:
     made = Harness(repo)
     actor(made, "looker", INIT, OK)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     flow(made, "look", [{"actor": "looker"}, {"actor": "writer"}])
     last = run_flow(made, "look")
     first, _second = runs_of(made, last.performance_id)
-    assert "Run.ChangesApproved" not in [t for t, _ in events(made, first)]
+    assert "Run.ChangesAccepted" not in [t for t, _ in events(made, first)]
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "written\n"
     # The model the store-layer tests build states with captures what this perform recorded.
     assert not capture_disagrees(_recorded(made, last.performance_id), ("nothing", "work"))
 
 
-# troupe first only: with a role first, the empty middle step reaches no gate either, which is
-# the decider's (test_flow_decider_unit.py's
-# test_a_step_that_changed_nothing_reaches_no_gate_whoever_is_first); the git path is the same.
-def test_a_middle_step_that_changes_nothing_reaches_no_gate_and_the_last_step_runs(
+def test_a_middle_step_that_changes_nothing_goes_on_and_the_last_step_runs(
     repo: Repo,
 ) -> None:
     before = (repo.path / "src" / "a.txt").read_bytes()
@@ -106,10 +104,9 @@ def test_a_middle_step_that_changes_nothing_reaches_no_gate_and_the_last_step_ru
     assert made.theatre == [before, before, before]
     middle_events = events(made, middle)
     topics = [t for t, _ in middle_events]
-    assert "Run.ChangesApproved" not in topics
-    assert "Run.CueRaised" not in topics
+    assert "Run.ChangesAccepted" not in topics
     assert "sofar" not in dict(middle_events)["Run.Ended"]["changes"]
-    # The last step was built on the writer's work, and its gate landed both.
+    # The last step was built on the writer's work, and the landing check landed both.
     [(_, started), *_] = events(made, third)
     assert started["workspace"]["builtOn"] == middle
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "written\n"
@@ -121,37 +118,10 @@ def test_a_middle_step_that_changes_nothing_reaches_no_gate_and_the_last_step_ru
     assert not capture_disagrees(_recorded(made, last.performance_id), ("work", "nothing", "work"))
 
 
-def test_a_role_first_between_steps_stops_the_flow_waiting_at_that_steps_gate(
-    repo: Repo,
-) -> None:
-    made = Harness(repo)
-    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK, approvers=["director"])
-    actor(made, "reviewer", INIT, write("src/b.txt", "from the reviewer\n"), OK)
-    actor(made, "tester", INIT, write("src/c.txt", "from the tester\n"), OK)
-    flow(
-        made,
-        "review",
-        [
-            {"actor": "writer"},
-            {"actor": "reviewer"},
-            {"actor": "tester"},
-        ],
-    )
-    last = run_flow(made, "review")
-    assert (last.step, last.seq) == ("writer", 1)
-    assert last.changes is not None
-    assert last.changes.state == "waiting"
-    assert len(runs_of(made, last.performance_id)) == 1
-    [(_, start), *_] = events(made, last.run_id)
-    assert start["approvers"] == {"value": ["director"], "source": "actor"}
-    # The performance waits with its step: it isn't ended.
-    assert "Performance.Ended" not in [t for t, _ in events(made, last.performance_id)]
+# Requirement: The landing check lands the whole flow
 
 
-# Requirement: The last step's gate lands the whole flow
-
-
-def test_the_last_steps_gate_is_reached_with_only_the_earlier_steps_work(repo: Repo) -> None:
+def test_a_last_step_that_changed_nothing_lands_the_earlier_steps_work(repo: Repo) -> None:
     made = Harness(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     actor(made, "checker", INIT, OK)
@@ -251,7 +221,7 @@ def test_a_three_step_flow_performed_once(repo: Repo, subtests: pytest.Subtests)
         assert len(runs) == 3
         assert last.run_id == runs[-1]
         assert (last.step, last.seq) == ("tester", 3)
-        # The last gate kept the whole performance's work: every step's file is in the theatre.
+        # The landing check kept the whole performance's work: every step's file is in the theatre.
         for name, text in (("a", "writer"), ("b", "reviewer"), ("c", "tester")):
             assert (repo.path / "src" / f"{name}.txt").read_text(encoding="utf-8") == (
                 f"from the {text}\n"
@@ -310,14 +280,11 @@ def test_a_three_step_flow_performed_once(repo: Repo, subtests: pytest.Subtests)
         assert b"src/a.txt" in sofar
         assert b"src/b.txt" in sofar
 
-    with subtests.test("troupe lets each earlier step through at once, recording its approval"):
+    with subtests.test("an earlier step's work goes on with nothing settled and no approval"):
         history = events(made, first)
-        assert [t for t, _ in history][-3:] == ["Run.Ended", "Run.Exited", "Run.ChangesApproved"]
-        approved = history[-1][1]
-        assert approved["role"] == "troupe"
-        [approval] = approved["_lineage"]["approvals"]
-        assert approval["role"] == "troupe"
-        assert approved["_lineage"]["performance"] == performance
+        assert [t for t, _ in history][-2:] == ["Run.Ended", "Run.Exited"]
+        assert all(event["_lineage"]["approvals"] == [] for _, event in history)
+        assert history[-1][1]["_lineage"]["performance"] == performance
 
     with subtests.test("a step is told the direction, its own, and the step before"):
         # What the text is, case by case, is unit/test_step_builders_unit.py's; this is perform
@@ -373,7 +340,7 @@ def test_a_three_step_flow_performed_once(repo: Repo, subtests: pytest.Subtests)
             "performer": "writer",
             "inputs": {},
             "outputs": {},
-            "status": {"outcome": "succeeded", "changes": "approved"},
+            "status": {"outcome": "succeeded", "changes": "went-on"},
             "exit": "done",
         }
         assert list(STEP.iter_errors(read_back)) == []
@@ -439,7 +406,6 @@ def test_a_flows_rehearsal_shows_every_step_and_records_nothing(repo: Repo) -> N
         INIT,
         write("src/b.txt", "from the reviewer\n"),
         OK,
-        approvers=["director"],
     )
     actor(made, "tester", INIT, write("src/c.txt", "from the tester\n"), OK)
     flow(
@@ -460,9 +426,6 @@ def test_a_flows_rehearsal_shows_every_step_and_records_nothing(repo: Repo) -> N
     assert rehearsal.steps is not None
     assert [step.actor for step in rehearsal.steps] == ["writer", "reviewer", "tester"]
     assert rehearsal.actor == "writer"
-    approvers = rehearsal.steps[1].approvers
-    assert approvers is not None
-    assert approvers.to_data() == {"value": ["director"], "source": "actor"}
     # Each step's direction is its own on top of the flow's, so they differ.
     directions = [step.direction for step in rehearsal.steps]
     assert directions[1] != directions[0]
@@ -531,7 +494,7 @@ def test_a_step_that_changes_a_non_ascii_file_is_named_in_the_next_steps_brief(
     assert "Files it changed: src/café.txt." in direction_of(made, second)
 
 
-# The third adding only: one that changes nothing reaches no gate, which is gate.reaches_gate's
+# The third adding only: one that changes nothing lands nothing, which is flow_turns.lands's
 # (unit/test_step_builders_unit.py); the revert's capture is the same either way.
 def test_a_step_that_undoes_the_work_so_far_hands_on_nothing_to_undo(repo: Repo) -> None:
     before = (repo.path / "src" / "a.txt").read_bytes()
@@ -589,11 +552,9 @@ def test_a_last_step_that_undoes_the_flow_lands_nothing_and_reads_back(repo: Rep
     )
 
 
-# The last step changing too: with no own diff, the cue's counts are the work so far's, which is
-# gate.cue_changes's (unit/test_step_builders_unit.py); the conflict is the same git path.
-def test_a_conflict_at_the_last_gate_asks_director_about_the_whole_flow(repo: Repo) -> None:
-    # The person edits src/a.txt while the last step runs, so troupe's keep of the work so far
-    # conflicts and passes to director (#553 deep review F1).
+def test_a_conflict_at_the_landing_waits_for_director_on_the_whole_flow(repo: Repo) -> None:
+    # The person edits src/a.txt while the last step runs, so the landing of the work so far
+    # conflicts and waits for director (#553 deep review F1; remove-gates design D3).
     made = Recording(repo)
     actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK)
     actor(made, "tester", INIT, write("src/c.txt", "from the tester\n"), OK)
@@ -608,15 +569,12 @@ def test_a_conflict_at_the_last_gate_asks_director_about_the_whole_flow(repo: Re
     made.on_running = edit
     last = run_flow(made, "review")
     assert last.changes is not None
-    assert last.changes.state == "waiting"
+    assert last.changes.state == "conflicted"
+    assert not (repo.path / "src" / "c.txt").exists()  # nothing of it landed
     *_, (ended, _) = events(made, last.performance_id)
     assert ended == "Performance.Started"  # open, waiting for director
-    cue = next(state for topic, state in events(made, last.run_id) if topic == "Run.CueRaised")
-    brief = cue["brief"]
-    sofar = dict(events(made, last.run_id))["Run.Ended"]["changes"]["sofar"]
-    assert brief["diff"] == sofar
-    # Its counts are the whole flow's: the writer's modified file, and the tester's added one.
-    assert (brief["added"], brief["modified"], brief["deleted"]) == (1, 1, 0)
+    conflict = next(e for t, e in events(made, last.run_id) if t == "Run.LandingConflicted")
+    assert (conflict["files"], conflict["role"]) == (["src/a.txt"], "director")
 
 
 # Requirement (step-references): every earlier step reads back the same way; the performance's

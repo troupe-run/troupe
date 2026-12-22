@@ -77,25 +77,18 @@ EVENT: dict[str, Any] = {
         ),
         pytest.param(
             lineage(
-                approvals=[{"actor": LINEAGE["actor"], "role": "owner", "holder": True, "at": AT}]
-            ),
-            id="an approval",
-        ),
-        pytest.param(
-            lineage(
-                approvals=[{"actor": LINEAGE["actor"], "role": "qa", "holder": False, "at": AT}]
-            ),
-            id="an approval given as an override",
-        ),
-        pytest.param(
-            lineage(
                 approvals=[
                     {"step": "write", "visit": 1, "exit": "done", "actor": AGENT, "at": AT},
                     {"step": "review", "visit": 1, "exit": "approve", "actor": AGENT, "at": AT},
-                    {"actor": LINEAGE["actor"], "role": "director", "holder": True, "at": AT},
+                    {
+                        "actor": {"kind": "system", "id": "core@build-01"},
+                        "role": "troupe",
+                        "landing": {"outcome": "clean"},
+                        "at": AT,
+                    },
                 ]
             ),
-            id="the exits on a landing's path, then the gate's approval",
+            id="the exits on a landing's path, then troupe's landing check",
         ),
         pytest.param(
             lineage(
@@ -139,12 +132,26 @@ EVENT: dict[str, Any] = {
                     {
                         "actor": {"kind": "system", "id": "core@build-01"},
                         "role": "troupe",
-                        "holder": True,
+                        "landing": {"outcome": "clean"},
                         "at": AT,
                     }
                 ],
             ),
-            id="troupe acting by itself, approving in role troupe",
+            id="troupe's landing check, clean, with no holder",
+        ),
+        pytest.param(
+            lineage(
+                approvals=[
+                    {"step": "review", "visit": 1, "exit": "approve", "actor": AGENT, "at": AT},
+                    {
+                        "actor": {"kind": "system", "id": "core@build-01"},
+                        "role": "troupe",
+                        "landing": {"outcome": "conflict", "files": ["NOTES.md"]},
+                        "at": AT,
+                    },
+                ],
+            ),
+            id="an exit's approval, then troupe's landing check after a conflict",
         ),
         pytest.param(LINEAGE, id="an event recorded outside a stage, with no reason"),
         pytest.param(lineage(vcs={"adapter": "git", "head": "a" * 40}), id="a detached HEAD"),
@@ -161,6 +168,37 @@ def test_lineage_the_schema_accepts(value: dict[str, Any]) -> None:
 @pytest.mark.parametrize(
     "value",
     [
+        *(
+            pytest.param(
+                lineage(
+                    approvals=[
+                        {
+                            "actor": {"kind": "system", "id": "core@build-01"},
+                            "role": "troupe",
+                            "at": AT,
+                        }
+                        | entry
+                    ]
+                ),
+                id=said,
+            )
+            for entry, said in (
+                (
+                    {"landing": {"outcome": "clean"}, "holder": True},
+                    "troupe's landing with a holder",
+                ),
+                ({"landing": {"outcome": "conflict"}}, "a landing conflict without its files"),
+                (
+                    {"landing": {"outcome": "clean", "files": ["NOTES.md"]}},
+                    "a clean landing naming files",
+                ),
+                (
+                    {"landing": {"outcome": "clean"}, "role": "director"},
+                    "a landing in another role",
+                ),
+                ({"role": "director"}, "an approval with no holder and no landing"),
+            )
+        ),
         pytest.param(lineage(actor=None), id="null actor"),
         pytest.param(without(LINEAGE, "actor"), id="missing actor"),
         pytest.param(lineage(actor={"kind": "unknown", "id": "ada"}), id="unknown with an id"),
@@ -520,29 +558,58 @@ def test_an_answer_says_whether_it_was_a_holders_except_troupes_own(
     assert is_valid(payload, "events/run-answered.schema.json") is valid
 
 
-def _rejected(**holder: object) -> dict[str, Any]:
+def _settled(**fields: object) -> dict[str, Any]:
     return {
-        "lineage": lineage(performance=PERFORMANCE, reason="not yet"),
+        "lineage": lineage(performance=PERFORMANCE, reason="fixed by hand"),
         "timestamp": EVENT["state"]["timestamp"],
-        "role": "qa",
-        **holder,
+        **fields,
     }
 
 
+@pytest.mark.parametrize("schema", ["accepted", "discarded"])
 @pytest.mark.parametrize(
-    ("payload", "valid"),
+    ("fields", "valid"),
     [
-        (_rejected(holder=True), True),
-        (_rejected(holder=False), True),
-        (_rejected(), False),
-        (_rejected(holder="yes"), False),
+        ({}, True),
+        ({"role": "director", "holder": True}, True),
+        ({"role": "director", "holder": False}, True),
+        ({"role": "director"}, False),
+        ({"holder": True}, False),
+        ({"role": "director", "holder": "yes"}, False),
     ],
-    ids=["a holder's", "an override", "without holder", "a holder that isn't true or false"],
+    ids=[
+        "settling no conflict",
+        "a holder settling a conflict",
+        "anyone else settling a conflict",
+        "a role without holder",
+        "holder without a role",
+        "a holder that isn't true or false",
+    ],
 )
-def test_a_rejection_says_whether_its_actor_held_the_role(
-    payload: dict[str, Any], *, valid: bool
+def test_a_settle_names_a_conflicts_role_and_holder_together_or_not_at_all(
+    schema: str, fields: dict[str, Any], *, valid: bool
 ) -> None:
-    assert is_valid(payload, "events/run-changes-rejected.schema.json") is valid
+    payload = _settled(**fields)
+    if schema == "accepted":
+        payload |= {"diff": "sha256:" + "0" * 64, "files": ["NOTES.md"]}
+    assert is_valid(payload, f"events/run-changes-{schema}.schema.json") is valid
+
+
+@pytest.mark.parametrize(
+    ("fields", "valid"),
+    [
+        ({"files": ["NOTES.md"], "role": "director"}, True),
+        ({"files": [], "role": "director"}, False),
+        ({"role": "director"}, False),
+        ({"files": ["NOTES.md"]}, False),
+        ({"files": ["NOTES.md"], "role": "director", "approver": "troupe"}, False),
+    ],
+    ids=["files and the role", "no files", "without files", "without a role", "a gate's approver"],
+)
+def test_a_landing_conflict_names_its_files_and_role(
+    fields: dict[str, Any], *, valid: bool
+) -> None:
+    assert is_valid(_settled(**fields), "events/run-landing-conflicted.schema.json") is valid
 
 
 # Requirement: A performance's start records where each exit routes (spec: performances)

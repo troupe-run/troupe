@@ -77,7 +77,7 @@ changes state SHALL be `went-on` for work a later step took on, and never `waiti
 - **THEN** it doesn't validate against the client protocol's run schema
 
 ### Requirement: Status and perform's results carry an open landing conflict
-The status result SHALL carry `landings`: every open landing conflict that can be settled here, newest first, each
+The status result's `cues` SHALL be every open landing conflict that can be settled here, newest first, each
 with its performance, the landing run, what was performed, the role `director`, the files and when it was recorded.
 A performance whose landing conflicts SHALL carry a cue of kind `landing` naming the role and the files, and
 perform's, resume's and answer's results SHALL carry it when they stop there. Its fix SHALL name `troupe accept` and
@@ -85,7 +85,7 @@ perform's, resume's and answer's results SHALL carry it when they stop there. It
 
 #### Scenario: Status's landing conflicts
 - **WHEN** a flow's landing conflicted in `NOTES.md` and a surface sends a status request
-- **THEN** the result's `landings` holds it, with the performance, the run, `director` and `NOTES.md`, and it
+- **THEN** the result's `cues` holds it, with the performance, the run, `director` and `NOTES.md`, and it
   validates against the status result schema
 
 #### Scenario: Perform stopping at a conflict

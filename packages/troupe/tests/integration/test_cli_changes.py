@@ -37,9 +37,9 @@ RUN_ID = re.compile(r"troupe: run ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 
 def performed(repo: Repo) -> tuple[str, str]:
-    """Perform a worktree actor that changes src/a.txt and then fails, so its changes reach no
-    gate and are pending for accept or discard (spec: gates, "A worktree run that succeeds with
-    changes passes a gate"); its run id and perform's standard error."""
+    """Perform a worktree actor that changes src/a.txt and then fails, so its changes don't land
+    and are pending for accept or discard (spec: landing-check); its run id and perform's
+    standard error."""
     configure(repo, script(INIT, WRITE, FAIL), workspace="worktree", effects={"write": ["**"]})
     repo.commit_all("config")
     code, _, err = cli("perform", "tester")
@@ -158,11 +158,11 @@ def test_rehearsing_a_worktree_perform_shows_the_base_and_makes_no_worktree(repo
 # Integration: perform, look, accept; perform again, discard (worktree-stage task 8.1)
 
 
-def test_a_clean_run_is_kept_by_troupe_and_a_waiting_one_rejected_leaving_the_first_kept(
+def test_a_clean_run_lands_and_a_conflicting_one_discarded_leaving_the_first_landed(
     repo: Repo,
 ) -> None:
-    # Spec: gates, "troupe approves clean changes by itself", "Rejecting a cue removes the
-    # worktree"; end to end through the CLI.
+    # Spec: landing-check, "A clean landing", "Discarding a conflicted landing"; end to end
+    # through the CLI (remove-gates D3).
     configure(
         repo,
         script(INIT, WRITE, {"writeFile": {"path": "new.txt", "content": "new\n"}}, OK),
@@ -184,18 +184,21 @@ def test_a_clean_run_is_kept_by_troupe_and_a_waiting_one_rejected_leaving_the_fi
         script(INIT, {"writeFile": {"path": "src/a.txt", "content": "three\n"}}, OK),
         workspace="worktree",
         effects={"write": ["**"]},
-        approvers=["director"],
         name="second.json",
     )
-    repo.commit_all("wait for a person")
+    repo.commit_all("change it again")
+    repo.write("src/a.txt", "mine meanwhile\n")
     code, out, err = cli("perform", "tester")
     assert code == ExitCode.WAITING, err
+    assert "the landing conflicts in src/a.txt" in err
     second = succeeded_run(out)
-    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "two\n"
-    assert cli("reject", second[:8], "--reason", "not yet")[0] == ExitCode.OK
-    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "two\n"
+    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "mine meanwhile\n"
+    code, out, _ = cli("status", second[:8])
+    assert "  changes: conflicted: src/a.txt" in out
+    assert cli("discard", second[:8], "--reason", "not yet")[0] == ExitCode.OK
+    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "mine meanwhile\n"
     assert not (repo.path / ".troupe" / "local" / "worktrees" / first).exists()
     assert not (repo.path / ".troupe" / "local" / "worktrees" / second).exists()
     code, out, _ = cli("status", second[:8])
     assert code == ExitCode.OK
-    assert "  changes: rejected" in out
+    assert "  changes: discarded" in out

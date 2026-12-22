@@ -48,7 +48,7 @@
       }
     },
     "flow": {
-      "description": "The example flow: its name, its first step, and its steps in the order they run, each with its id, its performer and the approvers its gate tries. Absent: there was no audition.",
+      "description": "The example flow: its name, its first step, and its steps in the order they run, each with its id, its performer or the tool it runs, and its exits with where each goes. Absent: there was no audition.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -72,25 +72,52 @@
             "additionalProperties": false,
             "required": [
               "step",
-              "performer",
-              "approvers"
+              "exits"
             ],
             "properties": {
               "step": {
                 "$ref": "run.schema.json#/$defs/stepId"
               },
               "performer": {
+                "description": "The actor the step performs. Absent: the step runs a tool.",
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9-]{0,63}$"
               },
-              "approvers": {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "type": "string"
+              "tool": {
+                "description": "The tool the step runs, such as ask. Absent: the step performs an actor.",
+                "$ref": "../tool/declaration.schema.json#/properties/name"
+              },
+              "exits": {
+                "description": "The exits a run of the step can choose, in the order written, each with where it goes: the id of the step it goes on to, or the end land, discard or stop. troupe's own failed and timeout aren't listed.",
+                "type": "object",
+                "minProperties": 1,
+                "propertyNames": {
+                  "pattern": "^[a-z][a-z0-9-]{0,63}$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,63}$"
                 }
               }
-            }
+            },
+            "oneOf": [
+              {
+                "required": [
+                  "performer"
+                ],
+                "properties": {
+                  "tool": false
+                }
+              },
+              {
+                "required": [
+                  "tool"
+                ],
+                "properties": {
+                  "performer": false
+                }
+              }
+            ]
           }
         }
       }

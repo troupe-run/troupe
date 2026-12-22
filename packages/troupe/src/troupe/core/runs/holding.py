@@ -1,4 +1,4 @@
-"""Who holds the role a question or a gate waits for, and whether the reader does (spec:
+"""Who holds the role a question or a landing conflict waits for, and whether the reader does (spec:
 status-and-logs, "Status names the holders of each waiting item's role"; status-holders design D2,
 D6).
 
@@ -83,8 +83,8 @@ def listed[T: _Waiting](newest: list[T], mine: bool | None) -> list[T]:
 
 
 def _waits_for(result: m.PerformResult) -> str | None:
-    """The role a perform result stops for: its run's question, else the gate its run's or its
-    landing's changes wait at; None when it stops for no role."""
+    """The role a perform result stops for: its run's question, else the landing conflict its
+    run's or its landing's changes wait on; None when it stops for no role."""
     run = result.run
     if run is None:
         return None
@@ -93,8 +93,8 @@ def _waits_for(result: m.PerformResult) -> str | None:
         return str(pause.cue.question["to"])
     for summary in (run, result.landing):
         changes = None if summary is None else summary.changes
-        if changes is not None and changes.cue is not None:
-            return changes.cue.role
+        if changes is not None and changes.conflict is not None:
+            return changes.conflict.role
     return None
 
 
@@ -112,9 +112,9 @@ def with_waits(result: m.PerformResult, store: EventStore) -> m.PerformResult:
 
 
 async def carried_with_waits(result: Message, session: Session) -> Message:
-    """A perform, resume, answer or approve result with ``waits`` on the perform result it is or
-    carries on, read from the session's own store (design D6). Approving that kept the work
-    carries nothing on, and is returned as it is."""
+    """A perform, resume or answer result with ``waits`` on the perform result it is or carries
+    on, read from the session's own store (design D6). One that carries nothing on is returned as
+    it is."""
     from troupe.core.stores import open_event_store
 
     carried = getattr(result, "carried_on", None)
@@ -125,5 +125,5 @@ async def carried_with_waits(result: Message, session: Session) -> Message:
     decorated = await asyncio.to_thread(with_waits, performed, store)
     if isinstance(result, m.PerformResult):
         return decorated
-    carrying: Any = result  # an answer, resume or approve result: each has carried_on
+    carrying: Any = result  # an answer or resume result: each has carried_on
     return replace(carrying, carried_on=decorated)  # type: ignore[no-any-return]

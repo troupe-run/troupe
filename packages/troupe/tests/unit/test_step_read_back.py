@@ -23,7 +23,7 @@ WAIT_OUTPUT = {
 PR = {"pr": {"type": "number", "value": 12}}
 
 
-def _writer(changes: str | None = "approved", outputs: dict[str, Any] | None = None) -> Earlier:
+def _writer(changes: str | None = "went-on", outputs: dict[str, Any] | None = None) -> Earlier:
     return Earlier(
         1,
         "writer",
@@ -70,7 +70,7 @@ def test_an_actor_step_reads_back_its_kind_empty_values_outcome_and_changes() ->
         "performer": "writer",
         "inputs": {},
         "outputs": {},
-        "status": {"outcome": "succeeded", "changes": "approved"},
+        "status": {"outcome": "succeeded", "changes": "went-on"},
         "exit": "done",
     }
 
@@ -147,7 +147,7 @@ def test_no_inputs_no_file(inputs: dict[str, Any] | None) -> None:
                 "tool": "wait",
                 "inputs": {},
                 "outputs": {},
-                "status": {"outcome": "succeeded", "changes": "approved"},
+                "status": {"outcome": "succeeded", "changes": "went-on"},
             },
         ),
         (

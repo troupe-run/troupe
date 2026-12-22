@@ -1,15 +1,14 @@
-"""A flow that waits or stops, in process against a real git theatre: approve carries a waiting flow
-on with config as at its start, reject ends it, and a stopped flow is settled whole through its
-performance (spec: flows, performances; actor-sequences design D7, D8).
+"""A flow stopped part-way, in process against a real git theatre: its work so far is settled whole
+through its performance, by accept or discard, whether a step failed or Ctrl-C came in a step or
+between two; and a flow that runs to its end has each step start on the work so far and lands it
+whole (spec: flows, performances, landing-check; remove-gates design D2, D7).
 
 The refusals and reads around them, where git does nothing, are in unit/test_flows_settle_unit.py
-at the store layer, and in unit/test_flow_decider_unit.py (#587's test layers). What stays here is
-one test per command and each perform or approve failure that leaves work behind."""
+at the store layer, and in unit/test_flow_decider_unit.py (#587's test layers); settling a landing
+that conflicts is integration/test_landing_check.py's. What stays here is one test per command and
+each perform failure that leaves work behind."""
 
-import asyncio
-import contextlib
 import importlib
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -20,7 +19,6 @@ from event_service_shared import recorded_lines
 from flowtesting import (
     FAIL,
     actor,
-    direction_of,
     events,
     flow,
     run_flow,
@@ -30,12 +28,11 @@ from flowtesting import (
 )
 from gitrepo import Repo
 from run_workspaces_shared import write
-from runtesting import INIT, OK, Harness, committed, record_settling
+from runtesting import INIT, OK, Harness, committed
 from troupe.core.client import messages as m
-from troupe.core.client.session import CancelSignal
 from troupe.core.errors import TroupeError
 from troupe.core.notices import Notice
-from troupe.core.runs import carry_on, changes, gate, queries
+from troupe.core.runs import changes, queries
 from troupe.core.workspaces import worktree_path
 
 
@@ -44,131 +41,33 @@ def repo(tmp_path: Path) -> Repo:
     return committed(tmp_path)
 
 
-# Requirement: Approving a waiting flow carries it on
+# Requirement: A flow's steps run one after another on the work so far, with no wait between
 
 
-def _waiting_at_writer(made: Harness) -> m.RunSummary:
-    three_steps(made)
-    # A step's gate tries its actor's approvers (flow-steps-map: no step approvers).
-    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK, approvers=["director"])
-    made.repo.commit_all("config")
-    waiting = run_flow(made, "review", "Add the feature.")
-    assert waiting.changes is not None
-    assert waiting.changes.state == "waiting"
-    return waiting
-
-
-def approve_flow(made: Harness, run: str, **fields: Any) -> m.ApproveResult:  # noqa: ANN401
-    request = m.ApproveRequest.from_data({"run": run, **fields})
-    return asyncio.run(
-        carry_on.approve(request, made.session(), made.send, backends=made.backends())
-    )
-
-
-def test_approving_a_waiting_step_carries_the_flow_on_as_configured_at_its_start_to_its_landing(
-    repo: Repo,
-) -> None:
+def test_each_step_starts_on_the_work_so_far_and_the_flow_lands_it_whole(repo: Repo) -> None:
     made = Harness(repo)
-    waiting = _waiting_at_writer(made)
-    # While it waits, the reviewer is changed to fail: the flow still runs it as it was.
-    actor(made, "reviewer", INIT, FAIL)
-    made.repo.commit_all("config")
-    # Named by its performance, as `troupe approve <performance>` does: its waiting step.
-    result = approve_flow(made, waiting.performance_id[:8], reason="looks right")
-    assert result.files == ["src/a.txt"]
-    assert result.carried_on is not None
-    last = result.carried_on.run
-    assert last is not None
-    assert (last.step, last.seq) == ("tester", 3)
+    three_steps(made)
+    last = run_flow(made, "review", "Add the feature.")
+    first, second, third = runs_of(made, last.performance_id)
+    assert third == last.run_id
+    for name, text in (("a", "from the writer\n"), ("b", "from the reviewer\n")):
+        assert (repo.path / "src" / f"{name}.txt").read_text(encoding="utf-8") == text
+    assert (repo.path / "src" / "c.txt").read_text(encoding="utf-8") == "from the tester\n"
+    for run_id in (first, second, third):
+        assert not worktree_path(repo.path, run_id).exists()
+    # Nothing between steps: each earlier run's work went on, and no event on it has approvals.
+    for run_id in (first, second):
+        recorded = events(made, run_id)
+        assert "Run.ChangesAccepted" not in [topic for topic, _ in recorded]
+        assert all(event["_lineage"]["approvals"] == [] for _, event in recorded)
+        store = made.backends().event_store(made.session())
+        assert (changes.view_of(store, run_id).changes() or {})["state"] == "went-on"
+    [(_, started)] = [(t, e) for t, e in events(made, second) if t == "Run.Started"]
+    assert started["came_from"]["run"] == first
     assert last.changes is not None
     assert last.changes.state == "accepted"
-    assert last.outcome == "succeeded"
-    for name in ("a", "b", "c"):
-        assert (repo.path / "src" / f"{name}.txt").exists()
-    assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") == "from the reviewer\n"
-    history = events(made, waiting.run_id)
-    topic, approved = history[-1]
-    assert topic == "Run.ChangesApproved"
-    assert approved["role"] == "director"
-    [approval] = approved["_lineage"]["approvals"]
-    assert approval["actor"]["id"] == "ada@example.com"
-    assert approved["_lineage"]["reason"] == "looks right"
-    *_, (ended, end) = events(made, waiting.performance_id)
-    assert ended == "Performance.Ended"
-    assert end["outcome"] == "completed"
-    # The steps it ran were told the flow's direction and what came before.
-    _, second, _ = runs_of(made, waiting.performance_id)
-    told = direction_of(made, second)
-    assert told.startswith("Add the feature.\n\nReview what the writer changed.")
-    assert "Step writer: succeeded." in told
-
-
-def test_a_rehearsed_approve_checks_the_remaining_steps_and_changes_nothing(repo: Repo) -> None:
-    made = Harness(repo)
-    waiting = _waiting_at_writer(made)
-    before = [line["topic"] for line in recorded_lines(repo.path)]
-    result = approve_flow(made, waiting.run_id, rehearse=True)
-    assert result.rehearsed
-    assert result.carried_on is not None
-    rehearsal = result.carried_on.rehearsal
-    assert rehearsal is not None
-    assert rehearsal.steps is not None
-    assert [step.actor for step in rehearsal.steps] == ["reviewer", "tester"]
-    assert [line["topic"] for line in recorded_lines(repo.path)] == before
-    assert len(runs_of(made, waiting.performance_id)) == 1
-
-
-def test_approving_the_last_step_keeps_the_work_as_it_always_has(repo: Repo) -> None:
-    made = Harness(repo)
-    three_steps(made)
-    actor(
-        made,
-        "reviewer",
-        INIT,
-        write("src/b.txt", "from the reviewer\n"),
-        OK,
-        approvers=["director"],
-    )
-    flow(made, "review", [{"actor": "writer"}, {"actor": "reviewer"}])
-    waiting = run_flow(made, "review")
-    assert (waiting.step, waiting.seq) == ("reviewer", 2)
-    result = approve_flow(made, waiting.run_id)
-    assert result.carried_on is None
-    assert sorted(result.files) == ["src/a.txt", "src/b.txt"]
-    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "from the writer\n"
-
-
-# Requirement: Rejecting a waiting flow ends it
-
-
-def test_rejecting_a_waiting_middle_step_removes_every_worktree_and_ends_it_rejected(
-    repo: Repo,
-) -> None:
-    before = (repo.path / "src" / "a.txt").read_bytes()
-    made = Harness(repo)
-    three_steps(made)
-    actor(
-        made,
-        "reviewer",
-        INIT,
-        write("src/b.txt", "from the reviewer\n"),
-        OK,
-        approvers=["director"],
-    )
-    flow(made, "review", [{"actor": "writer"}, {"actor": "reviewer"}, {"actor": "tester"}])
-    waiting = run_flow(made, "review")
-    assert (waiting.step, waiting.seq) == ("reviewer", 2)
-    request = m.RejectRequest.from_data({"run": waiting.run_id, "reason": "wrong approach"})
-    asyncio.run(gate.reject(request, made.session(), made.send, backends=made.backends()))
-    runs = runs_of(made, waiting.performance_id)
-    assert len(runs) == 2  # the third step never ran
-    for run_id in runs:
-        assert not worktree_path(repo.path, run_id).exists()
-    assert (repo.path / "src" / "a.txt").read_bytes() == before
-    assert not (repo.path / "src" / "c.txt").exists()
-    *_, (ended, end) = events(made, waiting.performance_id)
-    assert ended == "Performance.Ended"
-    assert end["outcome"] == "rejected"
+    *_, (ended, end) = events(made, last.performance_id)
+    assert (ended, end["outcome"]) == ("Performance.Ended", "completed")
 
 
 # Requirement: A stopped flow is settled whole
@@ -337,36 +236,6 @@ def test_a_step_that_cant_be_built_leaves_the_work_so_far_to_settle_whole(
     assert [t for t, _ in events(good, second)][-1] == "Run.ChangesDiscarded"
 
 
-# accept only: a discard of a flow gone on is the matrix's (its end-to-end "gone on" state), and
-# the outcome each command ends it with is the decider's (#587).
-def test_a_carried_on_flow_that_fails_before_its_next_step_starts_is_accepted_whole(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    made = Harness(repo)
-    waiting = _waiting_at_writer(made)
-    perform_module = importlib.import_module("troupe.core.runs.perform")
-
-    def broken(*args: Any) -> Any:  # noqa: ANN401
-        raise TroupeError(
-            "vcs.failed", problem="git failed", fix="f", details={"command": "git", "exitStatus": 1}
-        )
-
-    monkeypatch.setattr(perform_module, "plan_worktree", broken)
-    with pytest.raises(TroupeError):
-        approve_flow(made, waiting.run_id)
-    monkeypatch.undo()
-    assert [t for t, _ in events(made, waiting.run_id)][-1] == "Run.ChangesApproved"
-    assert runs_of(made, waiting.performance_id) == [waiting.run_id]
-    result = _settle(
-        made, changes.accept, m.AcceptRequest.from_data({"run": waiting.performance_id})
-    )
-    assert result.files == ["src/a.txt"]
-    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "from the writer\n"
-    assert not worktree_path(repo.path, waiting.run_id).exists()
-    *_, (ended, end) = events(made, waiting.performance_id)
-    assert (ended, end["outcome"]) == ("Performance.Ended", "completed")
-
-
 @pytest.mark.parametrize("command", ["accept", "discard"])
 def test_a_step_whose_snapshot_fails_after_the_earlier_worktree_is_gone_leaves_work_to_settle(
     repo: Repo, command: str
@@ -473,67 +342,56 @@ def test_a_flow_whose_perform_died_making_step_two_is_discarded_whole_in_one_bat
     assert len(set(changes_of)) == 1
 
 
-# Requirement: Ctrl-C during approve exits as perform does (#553 deep review pass 2, P2-2)
+# Requirement: Ctrl-C between two steps leaves the work so far to settle whole
 
 
-def test_ctrl_c_in_approve_after_the_approval_cancels_before_the_next_step(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("command", ["accept", "discard"])
+def test_ctrl_c_between_steps_ends_the_flow_cancelled_and_its_work_is_settled_whole(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, command: str
 ) -> None:
+    before = (repo.path / "src" / "a.txt").read_bytes()
     made = Harness(repo)
-    waiting = _waiting_at_writer(made)
-    original = carry_on._steps_so_far
+    perform_module = importlib.import_module("troupe.core.runs.perform")
+    real_earlier = perform_module._earlier
 
     def pressed(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
-        made.cancel.request()  # just after the approval is recorded
-        return original(*args, **kwargs)
+        made.cancel.request()  # step 1 has ended, and step 2 hasn't started
+        return real_earlier(*args, **kwargs)
 
-    monkeypatch.setattr(carry_on, "_steps_so_far", pressed)
-    made.cancel = CancelSignal()  # the perform's is bound to its own loop, closed since
-    result = approve_flow(made, waiting.run_id)
-    assert result.carried_on is not None
-    assert result.carried_on.run is not None
-    assert result.carried_on.run.run_id == waiting.run_id
-    assert result.carried_on.performance is not None
-    assert result.carried_on.performance.outcome == "cancelled"
-    assert runs_of(made, waiting.performance_id) == [waiting.run_id]
-    assert [t for t, _ in events(made, waiting.run_id)][-1] == "Run.ChangesApproved"
+    monkeypatch.setattr(perform_module, "_earlier", pressed)
+    three_steps(made)
+    stopped = run_flow(made, "review")
+    monkeypatch.undo()
+    [first] = runs_of(made, stopped.performance_id)
+    assert stopped.run_id == first
+    *_, (ended, end) = events(made, stopped.performance_id)
+    assert (ended, end["outcome"]) == ("Performance.Ended", "cancelled")
+    store = made.backends().event_store(made.session())
+    assert (changes.view_of(store, first).changes() or {})["state"] == "pending"
+    if command == "accept":
+        result = settle(made, changes.accept, m.AcceptRequest(run=stopped.performance_id))
+        assert result.files == ["src/a.txt"]
+        assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "from the writer\n"
+    else:
+        settle(made, changes.discard, m.DiscardRequest(run=stopped.performance_id))
+        assert (repo.path / "src" / "a.txt").read_bytes() == before
+    assert not worktree_path(repo.path, first).exists()
 
 
-def test_ctrl_c_in_approve_before_the_approval_records_nothing(repo: Repo) -> None:
+# Requirement: A flow's last step that changed nothing itself still lands the work so far (#553
+# deep review pass 3, P3-1; GitHub's review of ff8babdc)
+
+
+def test_a_flow_whose_last_step_changed_nothing_lands_the_work_so_far(repo: Repo) -> None:
     made = Harness(repo)
-    waiting = _waiting_at_writer(made)
-    before = [t for t, _ in events(made, waiting.run_id)]
-    made.cancel = CancelSignal()  # the perform's is bound to its own loop, closed since
-    made.cancel.request()
-    result = approve_flow(made, waiting.run_id)
-    assert [t for t, _ in events(made, waiting.run_id)] == before
-    assert result.carried_on is not None
-    assert result.carried_on.run is not None
-    assert result.carried_on.run.changes is not None
-    assert result.carried_on.run.changes.state == "waiting"
-
-
-# Requirement: A flow's last step that changed nothing itself still holds its work (#553 deep
-# review pass 3, P3-1; GitHub's review of ff8babdc)
-
-
-def _noop_last(made: Harness, approvers: list[str] | None) -> m.RunSummary:
     actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK)
-    actor(made, "checker", INIT, OK, **({} if approvers is None else {"approvers": approvers}))
+    actor(made, "checker", INIT, OK)
     flow(made, "review", [{"actor": "writer"}, {"actor": "checker"}])
-    return run_flow(made, "review")
-
-
-def test_approving_a_flow_waiting_at_a_no_change_last_step_keeps_the_work_so_far(
-    repo: Repo,
-) -> None:
-    # Accept and discard of it are refused, pointing to its gate: unit/test_flows_settle_unit.py.
-    made = Harness(repo)
-    waiting = _noop_last(made, ["director"])
-    assert worktree_path(repo.path, waiting.run_id).exists()
-    result = approve_flow(made, waiting.run_id)
-    assert result.carried_on is None
+    last = run_flow(made, "review")
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "from the writer\n"
+    assert not worktree_path(repo.path, last.run_id).exists()
+    *_, (ended, end) = events(made, last.performance_id)
+    assert (ended, end["outcome"]) == ("Performance.Ended", "completed")
 
 
 # Requirement: a flow that stopped in this clone is settled here, whatever failed when (#553
@@ -544,7 +402,7 @@ def test_a_flow_whose_middle_end_was_recorded_before_a_failure_is_settled_here(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # A notice raised while step 1's changes are captured can't be recorded (a full disk): its
-    # end and troupe's approval are recorded, then perform fails with run.recording-failed. The
+    # end is recorded, then perform fails with run.recording-failed. The
     # flow stopped in this clone, so it reads as interrupted here and can be settled (P6-1).
     perform_module = importlib.import_module("troupe.core.runs.perform")
     recording = importlib.import_module("troupe.core.runs.recording")
@@ -576,108 +434,9 @@ def test_a_flow_whose_middle_end_was_recorded_before_a_failure_is_settled_here(
         u["performanceId"] for u in made.updates if u.get("kind") == "performance-started"
     )
     [first] = runs_of(made, performance)
-    assert [t for t, _ in events(made, first)][-1] == "Run.ChangesApproved"
+    assert "Run.Ended" in [t for t, _ in events(made, first)]
     good = Harness(repo)
     store = good.backends().event_store(good.session())
     assert queries.summarise_performance(store, performance, repo.path).state == "interrupted"
     result = _settle(good, changes.accept, m.AcceptRequest.from_data({"run": performance}))
     assert result.files == ["src/a.txt"]
-
-
-def test_an_approval_that_failed_to_record_then_one_pulled_from_elsewhere_reads_as_elsewhere(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # approve here failed to record its approval; another clone's approval of the same step
-    # was pulled since. That clone is carrying the flow on (P6-1's carry-on rule).
-    made = Harness(repo)
-    waiting = _waiting_at_writer(made)
-
-    def failing(*args: Any) -> None:  # noqa: ANN401
-        raise OSError(28, "No space left on device")
-
-    monkeypatch.setattr(carry_on, "_let_go_on", failing)
-    with pytest.raises(OSError, match="No space"):
-        approve_flow(made, waiting.run_id)
-    monkeypatch.undo()
-    store = made.backends().event_store(made.session())
-    record_settling(
-        store,
-        waiting.run_id,
-        "from the other clone",
-        lambda run: run.approve_changes("director"),
-        performance=waiting.performance_id,
-        approved_as="director",
-    )
-    summary = queries.summarise_performance(store, waiting.performance_id, repo.path)
-    assert summary.state == "unfinished-elsewhere"
-
-
-def test_a_late_second_approve_leaves_this_clones_go_on_intact(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # A second approve read the step as waiting before the first recorded its approval, then
-    # got the claim after the first stopped before step 2 started. It's refused as settled, and
-    # must not have touched went-on: the flow stopped in this clone, so it stays settleable here
-    # (#553 deep review pass 7, P7-1).
-    made = Harness(repo)
-    waiting = _waiting_at_writer(made)
-    store = made.backends().event_store(made.session())
-    stale = changes.view_of(store, waiting.run_id)
-    perform_module = importlib.import_module("troupe.core.runs.perform")
-
-    def broken(*args: Any) -> Any:  # noqa: ANN401
-        raise TroupeError(
-            "vcs.failed", problem="git failed", fix="f", details={"command": "git", "exitStatus": 1}
-        )
-
-    monkeypatch.setattr(perform_module, "plan_worktree", broken)
-    with pytest.raises(TroupeError):
-        approve_flow(made, waiting.run_id)
-    monkeypatch.undo()
-    assert queries.summarise_performance(store, waiting.performance_id, repo.path).state == (
-        "interrupted"
-    )
-    real_view_of = changes.view_of  # what carry_on imports
-    calls = {"n": 0}
-
-    def view_of(store_: Any, ref: str) -> Any:  # noqa: ANN401
-        calls["n"] += 1
-        return stale if calls["n"] == 1 else real_view_of(store_, ref)
-
-    monkeypatch.setattr(carry_on, "view_of", view_of)
-    with pytest.raises(TroupeError) as second:
-        approve_flow(made, waiting.run_id)
-    monkeypatch.undo()
-    assert second.value.code == "run.changes-settled"
-    assert queries.summarise_performance(store, waiting.performance_id, repo.path).state == (
-        "interrupted"
-    )
-    result = _settle(
-        made, changes.accept, m.AcceptRequest.from_data({"run": waiting.performance_id})
-    )
-    assert result.files == ["src/a.txt"]
-
-
-def test_an_approve_cancelled_after_a_reject_landed_during_its_claim_says_rejected(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # While approve waited for its claim, a reject (which takes only the settle lock) settled the
-    # step, and Ctrl-C came too. approve is refused as for any settled step, not told the step
-    # still waits (#553 deep review pass 8, N8-2).
-    made = Harness(repo)
-    waiting = _waiting_at_writer(made)
-    real_claim = queries.claim_performance
-    made.cancel = CancelSignal()
-
-    @contextlib.contextmanager
-    def claim_after_a_reject(theatre: Path, performance: str) -> Iterator[None]:
-        request = m.RejectRequest.from_data({"run": waiting.run_id, "reason": "no"})
-        gate._reject(request, made.session(), made.backends(), lambda _: None)
-        made.cancel.request()
-        with real_claim(theatre, performance):
-            yield
-
-    monkeypatch.setattr(carry_on, "claim_performance", claim_after_a_reject)
-    with pytest.raises(TroupeError) as refused:
-        approve_flow(made, waiting.run_id)
-    assert refused.value.code == "run.changes-settled"

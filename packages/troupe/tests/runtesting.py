@@ -353,9 +353,10 @@ def record_settling(
     moved here from troupe.core.runs.changes so nothing new can bypass them). Records what
     ``settle`` does to the run, as ``command`` (a person's command, through
     cli, by default), naming the run's ``performance`` in its lineage. With ``approved_as``, the
-    run's events carry one approval in that role, by the command's own actor, as a holder of it
-    (spec: lineage, "Approvals come only from a gate"). ``also``: other runs of the performance
-    settled in the same batch, by the same command, with no approval. It never ends a
+    run's events carry one landing entry, ``clean``, in that role, by the command's own actor
+    (spec: lineage, "Approvals come only from exits and the landing check"). ``also``: other runs
+    of the performance settled in the same batch, by the same command, with no approval. It never
+    ends a
     performance: only the flow decider's emits do, so every way of ending one is checked against
     what one line leaves open (#553 review r6, R6-4)."""
     run = store.load(UUID(run_id))
@@ -366,7 +367,14 @@ def record_settling(
         command or store.command(via="cli", actor=store.identify(), reason=reason)
     ).in_performance(performance)
     approvals = (
-        [Approval(command.actor, approved_as, holder=True, at=timestamp(store.clock()))]
+        [
+            Approval(
+                command.actor,
+                approved_as,
+                at=timestamp(store.clock()),
+                landing={"outcome": "clean"},
+            )
+        ]
         if approved_as is not None
         else []
     )

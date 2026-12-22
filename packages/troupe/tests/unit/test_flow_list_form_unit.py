@@ -53,7 +53,7 @@ def test_a_list_without_ids_is_fixed_by_the_map_of_its_steps_under_their_actors(
     [problem] = problems(_config(steps))
     assert problem.fix == (
         "Write the steps as a map, with each step's other fields (direction, with, tools, runs) "
-        "as they were, its approvers on its actor, and runs.timeout as its timeout: "
+        "as they were, no approvers, and runs.timeout as its timeout: "
         '{"start": "writer", "steps": {"writer": {"performer": "writer", "next": "reviewer"}, '
         '"reviewer": {"performer": "reviewer"}}}'
     )

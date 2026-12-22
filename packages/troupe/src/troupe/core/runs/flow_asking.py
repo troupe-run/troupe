@@ -1,6 +1,6 @@
 """The flow decider for a performance that asks a question (spec: questions, "The flow decider has
 an asking phase", "A question is answered once, in its home, by its role's holder"; questions
-design D9, D10): what answer, resume, discard, diff, approve, reject and accept may do while an
+design D9, D10): what answer, resume, discard, diff and accept may do while an
 ask step waits for its answer, and answer's refusal when nothing is asked. ``flow.decide`` hands
 an asking performance here, beside ``flow_paused``, whose discard and diff it shares.
 
@@ -14,23 +14,21 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from troupe.core import gates, people
+from troupe.core import people
 from troupe.core.events.decider import Allowed, Continue, Emit, Refusal
 from troupe.core.notices import QUESTION_TIMED_OUT, Notice
 from troupe.core.questions import record
 from troupe.core.questions.limits import Limit
+from troupe.core.runs import acting
 from troupe.core.runs.flow import (
     Accept,
     Answer,
-    Approve,
     Command,
     Diff,
     Discard,
     FlowState,
-    Reject,
     Resume,
     _named,
-    _state_of,
     settled_whole_refusal,
     step_name,
 )
@@ -77,7 +75,7 @@ def _asking_said(state: FlowState) -> str:
 
 def asking(state: FlowState, command: Command) -> Allowed | Refusal:
     """An asking performance: answer carries it on, discard ends it, diff shows its work so far;
-    resume is refused with ``performance.asking``, and approve, reject and accept are refused,
+    resume is refused with ``performance.asking``, and accept is refused,
     naming answer and discard (D9)."""
     asked = state.latest
     match command:
@@ -85,14 +83,6 @@ def asking(state: FlowState, command: Command) -> Allowed | Refusal:
             return _answer(state, asked, command)
         case Resume(_, at, now, recording, changes):
             return _resume(state, asked, at, now=now, recording=recording, changes=changes)
-        case Approve(ref) | Reject(ref):
-            view = _named(state, ref)
-            return Refusal(
-                "gate.no-cue",
-                f"{_asking_said(state)}: there's no gate to answer.",
-                asking_fix(state),
-                {"run": view.run_id, "state": _state_of(view) or "waiting"},
-            )
         case Accept(ref) if ref.kind == "run" and state.multi:
             return settled_whole_refusal(state, _named(state, ref), "accept")
         case Discard(ref) if ref.kind == "run" and state.multi:
@@ -283,7 +273,7 @@ def _resume(
             changes,
         )
     reason = f"no answer by {until}; took the recommendation"
-    by = f"system:{gates.troupe_actor().id}"
+    by = f"system:{acting.troupe_actor().id}"
     return _answered(
         state, asked, _Answered(recommendation.answer, reason, by, True, None, troupe=True)
     )

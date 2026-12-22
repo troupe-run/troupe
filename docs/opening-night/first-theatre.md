@@ -22,11 +22,12 @@ there's a theatre already, here or above, and it refuses outside a git repositor
 Add `--rehearse` to see what it would make, and make nothing.
 
 `troupe init --audition` also defines working example actors, `lead` and `reviewer`, that run Claude Code, and a flow,
-`review`, that runs them in turn, and prints what to run next. `--runner` gives them another runner: `anthropic`,
-`claude-code`, `mistralrs`, `ollama`, `openai` or `scripted`, which runs offline with no account. A runner that comes as
-an [extra](install.md#runners-that-come-as-extras) has to be installed first: `troupe init` refuses with
-`runner.not-installed`, naming the extra. For `mistralrs`, it also prepares the runner's engine once, so the first run
-starts quickly, and says how that went. [Your first performance](first-performance.md) starts there.
+`review`, that runs them in turn and then asks you whether to keep the work, and prints what to run next. `--runner`
+gives them another runner: `anthropic`, `claude-code`, `mistralrs`, `ollama`, `openai` or `scripted`, which runs offline
+with no account. A runner that comes as an [extra](install.md#runners-that-come-as-extras) has to be installed first:
+`troupe init` refuses with `runner.not-installed`, naming the extra. For `mistralrs`, it also prepares the runner's
+engine once, so the first run starts quickly, and says how that went. [Your first performance](first-performance.md)
+starts there.
 
 ## Put it under git
 

@@ -200,12 +200,16 @@ def test_resume_whose_run_is_waiting_with_no_ctrl_c_isn_t_said_to_be_cancelled(
     assert "cancelled" not in ran.stderr
 
 
-def test_resume_reaching_a_conflict_at_the_landing_exits_4_naming_approve(core: StandIn) -> None:
+def test_resume_reaching_a_conflict_at_the_landing_exits_4_naming_accept_and_discard(
+    core: StandIn,
+) -> None:
+    # spec: landing-check, "The conflict line" (remove-gates D3).
     performance = {
         **{k: v for k, v in PERFORMANCE_WAITING.items() if k != "cue"},
         "step": "write",
         "seq": 1,
         "steps": 2,
+        "cue": {"kind": "landing", "step": "write", "seq": 1, "role": "director", "files": ["a"]},
     }
     core.reply(
         "resume",
@@ -222,7 +226,11 @@ def test_resume_reaching_a_conflict_at_the_landing_exits_4_naming_approve(core: 
     )
     ran = core.run("resume", SHORT)
     assert ran.code == ExitCode.WAITING
-    assert f"`troupe approve {SHORT}`" in ran.stderr
+    assert (
+        f"the landing conflicts in a: troupe accept {SHORT} once it applies, or troupe discard "
+        f"{SHORT}" in ran.stderr
+    )
+    assert "approve" not in ran.stderr
 
 
 def test_resume_rehearsed_at_the_last_step_says_nothing_more_runs(core: StandIn) -> None:

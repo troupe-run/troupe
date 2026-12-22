@@ -54,14 +54,13 @@ def lines_said(lines: Sequence[tuple[str, str, str | None]]) -> str:
     def one(phase: str, step: str, outcome: str | None) -> str:
         return {
             "in-step": f"step {step} stopped in its run",
-            "waiting": f"step {step} waiting at its gate",
+            "waiting": f"step {step}'s landing conflicting",
             "gone-on": f"step {step}'s work went on and never landed",
             "pending-last": f"step {step}'s work pending",
             "ended-unsettled": f"{outcome} at step {step}, its work left",
             "nothing-kept": "completed with nothing to keep",
             "paused": f"step {step} paused",
             "asking": f"step {step} asking a question",
-            "landing": f"its work waiting to land after step {step}",
         }.get(phase, outcome or "settled")
 
     counted: dict[str, int] = {}

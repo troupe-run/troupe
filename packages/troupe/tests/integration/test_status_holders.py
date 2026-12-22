@@ -124,30 +124,42 @@ def test_a_role_nobody_holds_says_so_and_nothing_is_marked_for_a_reader_who_is_n
     ]
 
 
-def _gated(made: Harness, role: str) -> m.RunSummary:
-    asked = configured(
-        made, INIT, write("src/a.txt", "two\n"), OK, effects=EVERYWHERE, approvers=[role]
-    )
-    return made.perform(asked).run
+def _conflicting(made: Harness) -> dict[str, Any]:
+    """A worktree actor writing src/a.txt, which the reader then changes too, so its landing
+    conflicts and waits for director (remove-gates D3)."""
+    asked = configured(made, INIT, write("src/a.txt", "two\n"), OK, effects=EVERYWHERE)
+    made.repo.write("src/a.txt", "mine meanwhile\n")
+    return asked
+
+
+def _conflicted(made: Harness) -> m.RunSummary:
+    return made.perform(_conflicting(made)).run
 
 
 def test_an_open_cue_names_its_roles_holders_and_yours_comes_before_anothers_question(
     tmp_path: Path,
 ) -> None:
-    made = _theatre(tmp_path, SAM)
-    _, review = _two_flows(made)
-    run = _gated(made, "qa")
+    made = _theatre(tmp_path, ADA_ENV)
+    release, _ = _two_flows(made)
+    run = _conflicted(made)
     result = _status(made)
     [cue] = result.cues
-    assert (cue.holders, cue.yours) == (["sam"], True)
-    # Your question, then your cue, then the other question.
+    assert (cue.role, cue.files, cue.holders, cue.yours) == (
+        "director",
+        ["src/a.txt"],
+        ["ada"],
+        True,
+    )
+    # Your question, then your landing conflict, then the other question.
     lines = _waiting_lines(result.to_data())
     assert lines[0].startswith("→ ")
-    assert " asks qa (held by you)" in lines[0]
-    assert lines[1].startswith(
-        f"→ waiting: run {run.run_id[:8]} of {run.actor} for qa (held by you), "
+    assert " asks director (held by you)" in lines[0]
+    assert lines[1].startswith(f"→ {run.performance_id[:8]}  ")
+    assert lines[1].endswith(
+        "waiting for director (held by you): the landing conflicts in src/a.txt: troupe accept "
+        f"{run.performance_id[:8]} once it applies, or troupe discard {run.performance_id[:8]}"
     )
-    assert lines[2].startswith(f"  {review.performance_id[:8]}  review  ")
+    assert lines[2].startswith(f"  {release.performance_id[:8]}  release  ")
 
 
 def test_with_no_people_director_reads_as_before_and_another_role_says_nobody_holds_it(
@@ -218,7 +230,7 @@ def test_with_no_people_director_is_yours_and_reads_as_before_when_nobody_can_be
 def test_mine_lists_only_yours_and_no_runs(tmp_path: Path) -> None:
     made = _theatre(tmp_path, SAM)
     _two_flows(made)
-    _gated(made, "director")
+    _conflicted(made)  # for director, which ada holds
     result = _status(made, mine=True)
     assert [q.to for q in result.questions] == ["qa"]
     assert (result.cues, result.runs, result.performances) == ([], [], [])
@@ -303,15 +315,18 @@ def test_answering_on_to_the_next_question_names_its_holders(tmp_path: Path) -> 
     assert out[0].endswith(": step ask-2 (ask): waiting for an answer from qa (held by you)")
 
 
-def test_perform_stopping_at_a_gate_names_its_holders(tmp_path: Path) -> None:
+def test_perform_stopping_at_a_landing_conflict_names_its_holders(tmp_path: Path) -> None:
+    # spec: status-and-logs, "Stopping at a landing conflict".
     made = _theatre(tmp_path, ADA_ENV)
-    asked = configured(
-        made, INIT, write("src/a.txt", "two\n"), OK, effects=EVERYWHERE, approvers=["qa"]
-    )
+    _set(made, (["people", "sam", "roles"], ["director"]), (["people", "ada", "roles"], []))
+    asked = _conflicting(made)
     result = with_waits(made.perform_result(asked), made.event_store(made.session()))
-    assert result.waits == m.Waits(role="qa", holders=["sam"], yours=False)
+    assert result.waits == m.Waits(role="director", holders=["sam"], yours=False)
     _, err = _shown(result)
-    assert any("its work waits at its gate for qa (held by sam): exit 4" in line for line in err)
+    assert any(
+        "the landing conflicts in src/a.txt, for director (held by sam): troupe accept " in line
+        for line in err
+    )
 
 
 def test_perform_stopping_for_a_role_nobody_holds_says_so(tmp_path: Path) -> None:

@@ -123,7 +123,7 @@ def test_discard_while_an_actor_run_waits_ends_it_cancelled_then_discards_its_wo
     decision = allowed(flow.decide(state([tester], steps=1), Discard(perf())))
     assert emitted(decision) == [
         (tester.run_id, "end", {"outcome": {"outcome": "cancelled"}, "recording": None}),
-        (tester.run_id, "discard_changes", {"whole": False, "unanswered": False}),
+        (tester.run_id, "discard_changes", {}),
         (PERF, "end", {"outcome": "rejected"}),
     ]
     assert {effect.kind for effect in decision.effects} == {"remove", "sweep", "remove-scratch"}
@@ -132,7 +132,7 @@ def test_discard_while_an_actor_run_waits_ends_it_cancelled_then_discards_its_wo
 
 def test_discard_while_a_later_actor_step_waits_discards_it_and_not_the_one_before() -> None:
     # The writer's work was let go on: the waiting tester holds the work so far.
-    writer = actor_run(1, settled="approved")
+    writer = actor_run(1, went_on=True)
     tester = waiting_actor(2)
     folded = state([writer, tester], steps=2)
     assert folded.holder == tester
@@ -166,7 +166,7 @@ def test_diff_while_an_actor_run_waits_mid_step_says_it_s_paused_not_interrupted
     """Its run has no end, so its changes aren't captured yet: diff says the run is paused, with
     what a paused performance allows, for the performance or the run named, in a one-step flow
     or a longer one (review of 4d7cbb0d)."""
-    writer = actor_run(1, settled="approved")
+    writer = actor_run(1, went_on=True)
     for runs, steps in (([waiting_actor(1)], 1), ([writer, waiting_actor(2)], 2)):
         tester = runs[-1]
         folded = state(runs, steps=steps)

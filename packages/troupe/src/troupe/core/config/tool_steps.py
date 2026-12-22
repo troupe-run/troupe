@@ -69,19 +69,10 @@ def _step_problems(
 ) -> list[Problem]:
     """One step's shape problems, ``at`` its path; ``ids`` the flow's steps."""
     found: list[Problem] = []
-    performer = step.get(PERFORMER, step.get("actor"))
-    actor = performer if isinstance(performer, str) and TOOL_NAME.match(performer) else "<actor>"
     approvers = (
-        (
-            "a tool step changes no files, so it reaches no gate",
-            f"Unset {shown((*at, 'approvers'))}.",
-        )
-        if "tool" in step and PERFORMER not in step and "actor" not in step
-        else (
-            "a step's gate tries its actor's approvers, else troupe then director",
-            f"Unset {shown((*at, 'approvers'))}, and set the approvers on its actor: troupe "
-            f"config set {shown(('actors', actor, 'approvers'))} ...",
-        )
+        "a step has no approvers: an approval is a step whose exits are its outcomes",
+        f"Unset {shown((*at, 'approvers'))}, and add a step that approves, as the audition's "
+        "review flow does (troupe init --audition).",
     )
     refused = {
         "actor": (
@@ -197,12 +188,12 @@ def _next_problems(
                     )
                 )
             if exit_ in ("failed", "timeout") and route == LAND:
-                # Nothing approved a failed or timed-out step's work, so it lands nothing (#897 Q9).
+                # A failed or timed-out step's work never lands (#897 Q9).
                 found.append(
                     Problem(
                         where,
                         f"{step_label(sid, tool)}'s exit {exit_} names land: a failed or "
-                        "timed-out step lands nothing, as no gate approved it",
+                        "timed-out step's work never lands",
                         f"troupe config set {shown(where)} <step, discard or stop>",
                     )
                 )
@@ -307,7 +298,7 @@ def _list_form(at: tuple[str, ...], steps: list[object]) -> Problem:
         at,
         "steps is a map of steps by id, each going on to the one its next names, not a list",
         f"Write the steps as a map, with each step's other fields (direction, with, tools, runs) "
-        f"as they were, its approvers on its actor, and runs.timeout as its timeout: "
+        f"as they were, no approvers, and runs.timeout as its timeout: "
         f"{json.dumps(written)}",
     )
 

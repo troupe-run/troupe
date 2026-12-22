@@ -80,10 +80,12 @@ AUDITION_FILES = [
 ]
 """The files a Claude Code audition writes after the git files, in the order it writes them."""
 FLOW_STEPS = [
-    {"step": "lead", "performer": "lead", "approvers": ["director"]},
-    {"step": "reviewer", "performer": "reviewer", "approvers": ["director"]},
+    {"step": "lead", "exits": {"done": "reviewer"}, "performer": "lead"},
+    {"step": "reviewer", "exits": {"done": "approve"}, "performer": "reviewer"},
+    {"step": "approve", "exits": {"keep": "land", "throw-away": "discard"}, "tool": "ask"},
 ]
-"""The audition's flow steps as init's result names them (spec: client-protocol)."""
+"""The audition's flow steps as init's result names them, each with its exits and where each
+goes (spec: client-protocol, "An audition's result")."""
 
 
 # Requirement: Init makes a theatre in the current directory
@@ -195,7 +197,7 @@ def test_an_audition_records_one_change_for_both_actors_and_the_flow_with_a_comm
     assert result["flow"] == {"name": "review", "start": "lead", "steps": FLOW_STEPS}
     paths = {tuple(entry["path"]) for entry in result["entries"]}
     for actor in ("lead", "reviewer"):
-        for value in ("runner", "expect", "character", "approvers"):
+        for value in ("runner", "expect", "character"):
             assert ("actors", actor, value) in paths
         assert any(path[:3] == ("actors", actor, "options") for path in paths)
         assert any(path[:3] == ("actors", actor, "effects") for path in paths)
@@ -245,7 +247,6 @@ def test_the_ollama_actor_has_its_runtime_a_model_write_effects_no_expect_and_th
         "model": auditions.OLLAMA_AUDITION_MODEL,
         "effects": {"write": ["**"]},
         "expect": [],
-        "approvers": ["director"],
         "character": auditions.CHARACTER,
     }
     assert "workspace" not in lead
@@ -268,7 +269,6 @@ def test_the_openai_actor_names_its_runtime_and_model_with_small_limits_and_writ
         "options": {"maxTurns": 10, "maxTotalTokens": 100_000},
         "effects": {"write": ["**"]},
         "expect": [],
-        "approvers": ["director"],
         "character": auditions.CHARACTER,
     }
     assert "workspace" not in lead
@@ -291,7 +291,6 @@ def test_the_anthropic_actor_names_its_runtime_and_model_with_small_limits_and_w
         "options": {"maxTurns": 10, "maxTotalTokens": 100_000},
         "effects": {"write": ["**"]},
         "expect": [],
-        "approvers": ["director"],
         "character": auditions.CHARACTER,
     }
     assert "workspace" not in lead
@@ -310,7 +309,6 @@ def test_the_mistralrs_actor_names_the_in_process_runtime_and_no_model(repo: Rep
         "options": {"maxTurns": 10},
         "effects": {"write": ["**"]},
         "expect": [],
-        "approvers": ["director"],
         "character": auditions.CHARACTER,
     }
 
@@ -408,7 +406,6 @@ def test_the_claude_code_actor_has_a_small_budget_read_tools_write_effects_and_n
         "options": {"maxBudgetUsd": 1, "allowedTools": ["Read", "Glob", "Grep"]},
         "effects": {"write": ["**"]},
         "expect": [],
-        "approvers": ["director"],
         "character": auditions.CHARACTER,
     }
     assert "workspace" not in lead
@@ -657,11 +654,12 @@ def test_an_init_request_that_names_a_path_is_refused_naming_the_field(repo: Rep
     assert not (repo.path / ".troupe").exists()
 
 
-# Requirement: Every audition's actor waits for a person (spec: auditions; manual-gates decision 8)
+# spec: actors, "An actor has no approvers" (remove-gates design D1)
 
 
-def test_the_auditions_actor_file_holds_its_approvers(repo: Repo) -> None:
+def test_the_auditions_actor_files_hold_no_approvers(repo: Repo) -> None:
     _init(repo.path, _env(repo), audition={"runner": "scripted"})
-    text = (repo.path / ".troupe" / "actors" / "lead.yaml").read_text(encoding="utf-8")
-    assert "approvers:\n  - director\n" in text
-    assert read(git_service(repo)).config["actors"]["lead"]["approvers"] == ["director"]
+    for name in ("lead", "reviewer"):
+        text = (repo.path / ".troupe" / "actors" / f"{name}.yaml").read_text(encoding="utf-8")
+        assert "approvers" not in text
+        assert "approvers" not in read(git_service(repo)).config["actors"][name]

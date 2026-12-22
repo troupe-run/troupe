@@ -15,8 +15,8 @@ import pytest
 from cli_runs_shared import cli, pin_clock, repo_fixture  # noqa: F401
 from gitrepo import Repo
 from storetesting import git_service
-from troupe.core import gates
 from troupe.core.exit_codes import ExitCode
+from troupe.core.runs import acting
 from troupe.core.runs.queries import _recordings
 
 INIT = {"event": {"type": "init", "runner": {"name": "scripted", "version": "0.1.0"}, "tools": []}}
@@ -152,7 +152,7 @@ def test_a_zero_wait_is_paused_resumed_by_troupe_and_carried_on_in_the_same_comm
     assert topics.count("Run.Paused") == 1
     assert topics.index("Run.Paused") < topics.index("Run.Resumed") < topics.index("Run.Ended")
     [(_, resumed)] = [(t, s) for t, s in history if t == RESUMED]
-    assert resumed["lineage"]["actor"] == gates.troupe_actor().to_data()
+    assert resumed["lineage"]["actor"] == acting.troupe_actor().to_data()
     assert resumed["early"] is False
     [(_, ended)] = [(t, s) for t, s in history if t == ENDED]
     assert ended["outcome"]["outcome"] == "succeeded"

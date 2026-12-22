@@ -130,21 +130,58 @@ WORKTREE_SUMMARY: dict[str, Any] = changed(
         "dirty": False,
     },
     changes={"state": "pending", "diff": HASH, "worktree": ".troupe/local/worktrees/x"},
-    approvers={"value": ["troupe", "director"], "source": "default"},
 )
-WAITING: dict[str, Any] = {
-    "state": "waiting",
+CONFLICTED: dict[str, Any] = {
+    "state": "conflicted",
     "diff": HASH,
     "worktree": ".troupe/local/worktrees/x",
-    "cue": {"role": "director", "raisedAt": AT},
+    "conflict": {"files": ["NOTES.md"], "role": "director", "at": AT},
 }
-APPROVED_STEP: dict[str, Any] = {
-    "step": "approved",
-    "role": "director",
-    "holder": True,
-    "actor": {"kind": "human", "id": "ada@example.com", "source": "vcs"},
+"""A landing run's changes while its landing conflict is open (remove-gates design D3, D9)."""
+SETTLED_CONFLICT: dict[str, Any] = {
+    "outcome": "conflict",
+    "files": ["NOTES.md"],
     "at": AT,
+    "settled": {
+        "by": "accepted",
+        "actor": {"kind": "human", "id": "ada@example.com", "source": "vcs"},
+        "role": "director",
+        "holder": False,
+        "at": AT,
+    },
 }
+"""A landing run's landing, a conflict ada settled without holding director (design D5)."""
+
+
+LANDING_CUE: dict[str, Any] = {
+    "performanceId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+    "run": "1f8fad5b-d9cb-469f-a165-70867728950e",
+    "performed": {"kind": "flow", "name": "review"},
+    "role": "director",
+    "files": ["NOTES.md"],
+    "holders": [],
+    "yours": True,
+    "raisedAt": AT,
+}
+"""status's open landing conflict (remove-gates design D3)."""
+
+LANDING_WAIT: dict[str, Any] = {
+    "performanceId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+    "performed": {"kind": "flow", "name": "review"},
+    "steps": 2,
+    "state": "waiting",
+    "step": "reviewer",
+    "seq": 2,
+    "runs": ["1f8fad5b-d9cb-469f-a165-70867728950e"],
+    "cue": {
+        "step": "reviewer",
+        "seq": 2,
+        "kind": "landing",
+        "role": "director",
+        "files": ["NOTES.md"],
+    },
+}
+"""A performance waiting at its landing conflict, as status summarises it."""
 
 
 STEP_WORKSPACE: dict[str, Any] = {
@@ -181,35 +218,31 @@ SPLIT_OPEN = {
             "run": "1f8fad5b-d9cb-469f-a165-70867728950e",
             "step": "reviewer",
             "seq": 2,
-            "state": "waiting",
+            "state": "conflicted",
         },
         {
             "run": "2f8fad5b-d9cb-469f-a165-70867728950e",
             "step": "reviewer",
             "seq": 2,
-            "state": "waiting",
+            "state": "conflicted",
         },
     ],
 }
 
 
 ACCEPTED = [
-    ("perform-result.schema.json", {"run": WORKTREE_SUMMARY}, "a worktree run with its approvers"),
-    # A flow's steps (spec: flows; actor-sequences design D3, D4, D5)
+    ("perform-result.schema.json", {"run": WORKTREE_SUMMARY}, "a worktree run"),
+    # A flow's steps (spec: flows; actor-sequences design D3, D4; remove-gates design D7, D9)
     (
         "perform-result.schema.json",
         {
             "run": changed(
                 WORKTREE_SUMMARY,
                 workspace=STEP_WORKSPACE,
-                changes={"state": "approved", "diff": HASH, "sofar": HASH, "settledAt": AT},
-                approvers={"value": ["troupe"], "source": "actor"},
-                gate=[
-                    {**APPROVED_STEP, "role": "troupe", "actor": {"kind": "system", "id": "core@b"}}
-                ],
+                changes={"state": "went-on", "diff": HASH, "sofar": HASH, "settledAt": AT},
             )
         },
-        "a flow's step let through, built on the step before, with its actor's approvers",
+        "a flow's step whose work went on, built on the step before",
     ),
     (
         "perform-result.schema.json",
@@ -231,22 +264,44 @@ ACCEPTED = [
         {
             "run": changed(
                 WORKTREE_SUMMARY,
-                changes=WAITING,
-                gate=[{"step": "cue", "role": "director", "at": AT}],
+                changes=CONFLICTED,
+                landing={"outcome": "conflict", "files": ["NOTES.md"], "at": AT},
             )
         },
-        "a run waiting at its gate, with its cue",
+        "a landing run waiting at its landing conflict",
     ),
     (
         "perform-result.schema.json",
         {
             "run": changed(
                 WORKTREE_SUMMARY,
-                changes={"state": "rejected", "settledAt": AT},
-                gate=[{**APPROVED_STEP, "step": "rejected", "reason": "no"}],
+                changes={"state": "accepted", "settledAt": AT, "files": ["NOTES.md"]},
+                landing={"outcome": "clean", "at": AT},
             )
         },
-        "a run rejected at its gate",
+        "a landing run troupe's check kept",
+    ),
+    (
+        "perform-result.schema.json",
+        {
+            "run": changed(
+                WORKTREE_SUMMARY,
+                changes={"state": "accepted", "settledAt": AT, "files": ["NOTES.md"]},
+                landing=SETTLED_CONFLICT,
+            )
+        },
+        "a landing conflict someone who doesn't hold director accepted",
+    ),
+    (
+        "status-result.schema.json",
+        {
+            "questions": [],
+            "cues": [LANDING_CUE],
+            "performances": [LANDING_WAIT],
+            "runs": [],
+            "notices": [],
+        },
+        "a performance waiting at its landing conflict, and its cue",
     ),
     ("perform-request.schema.json", PERFORM, "everything"),
     ("perform-request.schema.json", {"actor": "t"}, "only what's required"),
@@ -791,131 +846,126 @@ REFUSED = [
             "run": changed(
                 WORKTREE_SUMMARY,
                 changes={
-                    "state": "approved",
+                    "state": "went-on",
                     "diff": HASH,
                     "settledAt": AT,
                     "worktree": ".troupe/local/worktrees/x",
                 },
             )
         },
-        "approved changes with a worktree",
+        "changes that went on with a worktree",
     ),
     (
         "perform-result.schema.json",
-        {"run": changed(WORKTREE_SUMMARY, changes={"state": "approved", "diff": HASH})},
-        "approved changes with no settling time",
+        {"run": changed(WORKTREE_SUMMARY, changes={"state": "went-on", "diff": HASH})},
+        "changes that went on with no settling time",
+    ),
+    # Gates are gone (remove-gates design D4, D9)
+    *(
+        ("perform-result.schema.json", {"run": changed(WORKTREE_SUMMARY, changes=gone)}, said)
+        for gone, said in (
+            (CONFLICTED | {"state": "waiting"}, "changes waiting at a gate"),
+            ({"state": "approved", "diff": HASH, "settledAt": AT}, "approved changes"),
+            ({"state": "rejected", "settledAt": AT}, "rejected changes"),
+        )
     ),
     (
         "perform-result.schema.json",
-        {"run": changed(WORKTREE_SUMMARY, approvers={"value": ["troupe"], "source": "flow"})},
-        "approvers from a source that isn't actor or default",
+        {"run": changed(WORKTREE_SUMMARY, approvers={"value": ["troupe"], "source": "actor"})},
+        "a worktree run with approvers",
     ),
     (
         "perform-result.schema.json",
-        {"run": changed(WORKTREE_SUMMARY, approvers={"value": ["troupe"], "source": "step"})},
-        "approvers from a step, which no longer sets them",
+        {"run": changed(WORKTREE_SUMMARY, gate=[{"step": "cue", "role": "director", "at": AT}])},
+        "a run with a gate",
     ),
-    # A run's gate (spec: gates; manual-gates design D6)
-    (
-        "perform-result.schema.json",
-        {"run": changed(WORKTREE_SUMMARY, drop_approvers=None)},
-        "a worktree run without approvers",
-    ),
-    (
-        "perform-result.schema.json",
-        {"run": changed(SUMMARY, approvers={"value": ["director"], "source": "actor"})},
-        "a run in the theatre with approvers",
-    ),
-    (
-        "perform-result.schema.json",
-        {"run": changed(SUMMARY, gate=[APPROVED_STEP])},
-        "a run in the theatre with a gate",
-    ),
+    # A landing conflict (remove-gates design D3, D5)
     (
         "perform-result.schema.json",
         {
             "run": changed(
-                WORKTREE_SUMMARY, changes={k: v for k, v in WAITING.items() if k != "cue"}
+                WORKTREE_SUMMARY, changes={k: v for k, v in CONFLICTED.items() if k != "conflict"}
             )
         },
-        "waiting changes without their cue",
+        "conflicted changes without their conflict",
     ),
     (
         "perform-result.schema.json",
         {
             "run": changed(
                 WORKTREE_SUMMARY,
-                changes={**WORKTREE_SUMMARY["changes"], "cue": WAITING["cue"]},
+                changes={**WORKTREE_SUMMARY["changes"], "conflict": CONFLICTED["conflict"]},
             )
         },
-        "a cue on pending changes",
-    ),
-    (
-        "perform-result.schema.json",
-        {
-            "run": changed(
-                WORKTREE_SUMMARY, gate=[{"step": "escalated", "role": "director", "at": AT}]
-            )
-        },
-        "a gate step that doesn't exist",
+        "a conflict on pending changes",
     ),
     (
         "perform-result.schema.json",
         {
             "run": changed(
                 WORKTREE_SUMMARY,
-                gate=[{k: v for k, v in APPROVED_STEP.items() if k != "actor"}],
+                changes=CONFLICTED | {"conflict": {**CONFLICTED["conflict"], "files": []}},
             )
         },
-        "an approved step without who approved",
+        "a conflict in no files",
+    ),
+    (
+        "perform-result.schema.json",
+        {"run": changed(SUMMARY, landing={"outcome": "clean", "at": AT})},
+        "a run in the theatre with a landing",
+    ),
+    (
+        "perform-result.schema.json",
+        {"run": changed(WORKTREE_SUMMARY, landing={"outcome": "conflict", "at": AT})},
+        "a landing conflict without its files",
+    ),
+    (
+        "perform-result.schema.json",
+        {"run": changed(WORKTREE_SUMMARY, landing={**SETTLED_CONFLICT, "outcome": "clean"})},
+        "a clean landing that names files and who settled it",
     ),
     *(
         (
             "perform-result.schema.json",
-            {"run": changed(WORKTREE_SUMMARY, gate=[step])},
+            {"run": changed(WORKTREE_SUMMARY, landing={**SETTLED_CONFLICT, "settled": settled})},
             said,
         )
-        for step, said in (
+        for settled, said in (
             (
-                {k: v for k, v in APPROVED_STEP.items() if k != "holder"} | {"step": "approved"},
-                "an approved step that doesn't say if they held the role",
+                {k: v for k, v in SETTLED_CONFLICT["settled"].items() if k != "holder"},
+                "a settled conflict that doesn't say if they held the role",
             ),
             (
-                APPROVED_STEP | {"step": "approved", "holder": "yes"},
-                "an approved step whose holder isn't true or false",
+                SETTLED_CONFLICT["settled"] | {"holder": "yes"},
+                "a settled conflict whose holder isn't true or false",
+            ),
+            (
+                SETTLED_CONFLICT["settled"] | {"by": "rejected"},
+                "a conflict settled by a rejection",
             ),
         )
     ),
     *(
         (
-            "perform-result.schema.json",
-            {"run": changed(WORKTREE_SUMMARY, gate=[step])},
+            "status-result.schema.json",
+            {"runs": [], "questions": [], "cues": [cue], "performances": [], "notices": []},
             said,
         )
-        for step, said in (
-            (
-                {k: v for k, v in APPROVED_STEP.items() if k != "holder"} | {"step": "rejected"},
-                "a rejected step that doesn't say if they held the role",
-            ),
-            (
-                APPROVED_STEP | {"step": "rejected", "holder": "yes"},
-                "a rejected step whose holder isn't true or false",
-            ),
+        for cue, said in (
+            ({k: v for k, v in LANDING_CUE.items() if k != "files"}, "a landing cue without files"),
+            (LANDING_CUE | {"actor": "writer"}, "a gate's cue, naming its actor"),
         )
     ),
     (
-        "perform-result.schema.json",
+        "status-result.schema.json",
         {
-            "run": changed(
-                WORKTREE_SUMMARY,
-                changes={
-                    "state": "rejected",
-                    "settledAt": AT,
-                    "worktree": ".troupe/local/worktrees/x",
-                },
-            )
+            "runs": [],
+            "questions": [],
+            "cues": [],
+            "notices": [],
+            "performances": [LANDING_WAIT | {"cue": LANDING_WAIT["cue"] | {"files": []}}],
         },
-        "rejected changes that still name a worktree",
+        "a performance waiting at a landing conflict in no files",
     ),
     (
         "status-result.schema.json",

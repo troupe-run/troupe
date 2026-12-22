@@ -16,8 +16,16 @@ DUE = datetime(2026, 12, 5, 3, 32, tzinfo=UTC)
 
 
 def actor_run(
-    step: int, *, settled: str | None = None, at_end: bool = False, cue: str | None = None
+    step: int,
+    *,
+    settled: str | None = None,
+    went_on: bool = False,
+    conflict: bool = False,
+    work: bool = True,
 ) -> RunView:
+    """An actor step's run, ended succeeded with work. ``went_on``: a later step started on its
+    work; ``conflict``: its landing conflicts in NOTES.md (remove-gates design D3, D7);
+    ``work``: False when it changed nothing, so nothing waits to land."""
     run_id = f"{step:08x}-1111-4111-8111-111111111111"
     workspace: dict[str, Any] = {
         "kind": "worktree",
@@ -26,8 +34,9 @@ def actor_run(
         **({"builtOn": "earlier"} if step > 1 else {}),
     }
     captured: dict[str, Any] = {"added": 1, "modified": 0, "deleted": 0}
-    captured["diff"] = f"sha256:{step:064x}"
-    if step > 1:
+    if work:
+        captured["diff"] = f"sha256:{step:064x}"
+    if step > 1 and work:
         captured["sofar"] = f"sha256:{step + 100:064x}"
     return RunView(
         run_id,
@@ -40,8 +49,8 @@ def actor_run(
         ended={"outcome": {"outcome": "succeeded"}, "changes": captured},
         settled=settled,
         settled_at=AT if settled else None,
-        cue={"role": cue, "at": AT} if cue else None,
-        at_end=at_end,
+        conflict={"files": ["NOTES.md"], "role": "director", "at": AT} if conflict else None,
+        went_on_at=AT if went_on else None,
         performance=PERF,
     )
 

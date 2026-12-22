@@ -197,8 +197,8 @@ def test_an_actor_naming_a_role_another_line_renamed_conflicts_with_the_rename(
 
 
 def test_a_rule_spanning_the_renamed_entitys_own_values_isnt_the_renames_conflict() -> None:
-    # An approvers list needs its actor's workspace (a related path inside the actor's own): the
-    # rename changes neither, so the other line broke it alone.
+    # An actor's approvers are refused whatever its other values (remove-gates design D1): the
+    # rename changes nothing the refusal reads, so the other line broke it alone.
     records = base_records()
     in_theatre = step(records, 2, records[0].id, [(("actors", "tester", "workspace"), "theatre")])
     step(records, 3, in_theatre, rename("tester", "author"))

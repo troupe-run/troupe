@@ -30,7 +30,6 @@ TEXT = DOC.read_text(encoding="utf-8")
 RUNNERS_DOC = (DOC.parent / "runners.md").read_text(encoding="utf-8")
 PREFIXES = {
     "client",
-    "gate",
     "perform",
     "performance",
     "policy",

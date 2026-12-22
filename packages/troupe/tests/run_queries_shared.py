@@ -162,11 +162,6 @@ def started(store: EventStore, workspace: dict[str, Any]) -> Run:
         limits=DEFAULT_LIMITS,
         step="tester",
         seq=1,
-        approvers=(
-            {"value": ["troupe", "director"], "source": "default"}
-            if workspace.get("kind") == "worktree"
-            else None
-        ),
     )
     ensure_performance(store)
     store.command(via="cli", performance=PERFORMANCE).record(run.collect_events())

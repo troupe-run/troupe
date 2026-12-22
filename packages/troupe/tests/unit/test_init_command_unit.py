@@ -235,8 +235,9 @@ FLOW = m.InitFlow(
     name="review",
     start="lead",
     steps=[
-        m.InitFlowStep(step="lead", performer="lead", approvers=["director"]),
-        m.InitFlowStep(step="reviewer", performer="reviewer", approvers=["director"]),
+        m.InitFlowStep(step="lead", exits={"done": "reviewer"}, performer="lead"),
+        m.InitFlowStep(step="reviewer", exits={"done": "approve"}, performer="reviewer"),
+        m.InitFlowStep(step="approve", exits={"keep": "land", "throw-away": "discard"}, tool="ask"),
     ],
 )
 
@@ -257,7 +258,6 @@ def test_an_audition_records_its_actors_and_flow_as_config_set_would(
     assert result.flow == FLOW
     assert result.files == [*GIT_FILES, *_written("for this change")]
     paths = [
-        ["approvers"],
         ["effects", "write"],
         ["expect"],
         ["options", "script", "steps"],
@@ -267,13 +267,28 @@ def test_an_audition_records_its_actors_and_flow_as_config_set_would(
         *(["actors", "lead", *path] for path in paths),
         *(["actors", "reviewer", *path] for path in paths),
         ["flows", "review", "start"],
+        *(
+            ["flows", "review", "steps", "approve", *path]
+            for path in (
+                ["next", "keep"],
+                ["next", "throw-away"],
+                ["tool"],
+                ["with", "answer", "options"],
+                ["with", "answer", "type"],
+                ["with", "detail"],
+                ["with", "headline"],
+                ["with", "synopsis"],
+                ["with", "to"],
+            )
+        ),
         ["flows", "review", "steps", "lead", "next"],
         ["flows", "review", "steps", "lead", "performer"],
         ["flows", "review", "steps", "reviewer", "direction"],
+        ["flows", "review", "steps", "reviewer", "next"],
         ["flows", "review", "steps", "reviewer", "performer"],
     ]
-    assert result.entries[4]["after"] == "scripted"
-    assert result.entries[9]["after"] == "scripted"
+    assert result.entries[3]["after"] == "scripted"
+    assert result.entries[7]["after"] == "scripted"
     # Each step its own group, by id (flow-steps-map design D7, D10).
     paths_of = [(cast("list[str]", e["path"]), e["after"]) for e in result.entries]
     flow = {tuple(path[2:]): after for path, after in paths_of if path[0] == "flows"}
@@ -282,7 +297,22 @@ def test_an_audition_records_its_actors_and_flow_as_config_set_would(
         ("steps", "lead", "next"): "reviewer",
         ("steps", "lead", "performer"): "lead",
         ("steps", "reviewer", "direction"): REVIEWER_DIRECTION,
+        ("steps", "reviewer", "next"): "approve",
         ("steps", "reviewer", "performer"): "reviewer",
+        ("steps", "approve", "tool"): "ask",
+        ("steps", "approve", "next", "keep"): "land",
+        ("steps", "approve", "next", "throw-away"): "discard",
+        ("steps", "approve", "with", "to"): "director",
+        ("steps", "approve", "with", "headline"): "Keep the flow's work?",
+        ("steps", "approve", "with", "synopsis"): (
+            "lead and reviewer changed your files in their worktrees."
+        ),
+        ("steps", "approve", "with", "detail"): [{"ref": "diff"}],
+        ("steps", "approve", "with", "answer", "type"): "choice",
+        ("steps", "approve", "with", "answer", "options"): [
+            {"label": "keep", "consequence": "applied to your files, unstaged"},
+            {"label": "throw-away", "consequence": "worktrees removed, your files unchanged"},
+        ],
     }
     assert result.notices == []
     events = files_service(repo).history(aggregate.STREAM)
@@ -337,7 +367,7 @@ def test_a_rehearsed_audition_reports_what_it_would_write_and_makes_nothing(
     assert result.flow == FLOW
     assert result.change is None
     assert result.notices == []
-    assert len(result.entries) == 15
+    assert len(result.entries) == 23
     assert [type(s) for s in result.steps] == [m.CommitStep, m.AllowLocalStageStep, m.PerformStep]
     assert _made(repo) == []
     assert sent == []

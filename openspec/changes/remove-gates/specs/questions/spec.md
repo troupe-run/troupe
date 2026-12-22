@@ -78,10 +78,11 @@ and outside the performance's home, or while something drives it, as accept is.
 - **THEN** it is refused as accept is outside the performance's home
 
 ### Requirement: Answering carries the performance on
-Once an answer is accepted, `troupe answer` SHALL record it with the ask run's end, whose output is the answer, its
-reason, who answered and in which role, then follow the exit its answer chose, running the remaining steps in the
-foreground, with config as it was at the performance's start. It SHALL send perform's updates, print as `perform` does
-and exit as `perform` does (0, 1, 4 or 130). When the exit lands the flow, the landing check SHALL run.
+Once an answer is accepted, `troupe answer` SHALL record it with the ask run's end: its output is the answer, its
+reason, who answered and in which role, and its exit is the option chosen when the step's choices are its exits, else
+`done`. It SHALL then go where that exit routes, running the steps after it in the foreground with config as at the
+performance's start, or ending it, and print and exit as `perform` does (0, 1, 4 or 130). An exit that lands SHALL run the
+landing check.
 
 #### Scenario: The issue's flow
 - **WHEN** `troupe perform review` asked and exited 4, and a person runs `troupe answer 01JD6 yes --reason "looks
@@ -105,10 +106,10 @@ and exit as `perform` does (0, 1, 4 or 130). When the exit lands the flow, the l
 - **THEN** the exit `keep` routes to `land`, the landing check applies the work, the performance ends `completed`, and
   answer exits 0
 
-#### Scenario: Throwing the work away
-- **WHEN** the audition's flow asks at `approve`, and a person runs `troupe answer <performance> throw-away`
-- **THEN** the exit `throw-away` routes to `discard`, the worktrees are gone, the person's files are unchanged, and the
-  performance ends `rejected`
+#### Scenario: An answer that discards
+- **WHEN** the ask step `confirm` has `next: {keep: land, throw-away: discard}` and director answers `throw-away`
+- **THEN** its run records exit `throw-away`, nothing lands, the performance ends `rejected`, its worktrees are gone,
+  the person's files are unchanged, and answer exits 1
 
 ## REMOVED Requirements
 

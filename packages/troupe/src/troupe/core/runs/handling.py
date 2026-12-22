@@ -1,6 +1,6 @@
-"""The handlers of a person's commands on a performance: approve, reject, accept, discard and
-diff, each run through the decider primitive over the flow decider (spec: commands, flows;
-actor-sequences design D12; Decision troupe#562).
+"""The handlers of a person's commands on a performance: accept, discard and diff, each run
+through the decider primitive over the flow decider (spec: commands, flows; actor-sequences
+design D12; Decision troupe#562).
 
 Each reads the performance and its runs (``read_state``), runs the checks only this clone can make
 (``checks``: something drives it here; it's going on in another clone), decides with
@@ -19,6 +19,7 @@ from uuid import UUID
 
 from eventsourcing.domain import Aggregate
 
+from troupe.core import people
 from troupe.core.client import messages as m
 from troupe.core.client.session import Session
 from troupe.core.errors import TroupeError
@@ -39,14 +40,13 @@ from troupe.core.events.port import BatchPlan
 from troupe.core.files import directory_lock
 from troupe.core.identity import Identity
 from troupe.core.notices import Notice
-from troupe.core.runs import flow
+from troupe.core.runs import acting, flow
 from troupe.core.runs.backends import PERFORM_PID_FILE, Backends, lease_dir
 from troupe.core.runs.changes import conflict_error, not_removed, settle_lock, sweep_worktrees
 from troupe.core.runs.flow import FlowState, Local, Ref
 from troupe.core.runs.forks import load_stream
 from troupe.core.runs.projections import RunView
 from troupe.core.runs.queries import (
-    _went_on_here,
     claim_performance,
     performance_driven,
     performance_running,
@@ -54,7 +54,6 @@ from troupe.core.runs.queries import (
     read_lines,
     read_performance,
     read_runs,
-    record_went_on,
     resolve_ref,
     run_state,
 )
@@ -128,7 +127,6 @@ def read_state(
         # (owner: a missing input is an error, not a fall-through).
         raise _start_missing(performance, [run.run_id for run in mine])
     steps, outcome = view.steps, view.outcome
-    latest = max(mine, key=flow.step_of)
     pids = frozenset(
         view.run_id
         for view in mine
@@ -137,10 +135,7 @@ def read_state(
     home = first.run_id in pids
     local = Local(
         home=home,
-        fault=home
-        and steps > 1
-        and outcome is None
-        and _made_elsewhere(performance, mine, latest, pids, theatre),
+        fault=home and steps > 1 and outcome is None and _made_elsewhere(mine, pids),
         driven=performance_driven(theatre, performance),
         run_states={view.run_id: run_state(view, theatre) for view in mine if view.ended is None},
         worktrees_here=frozenset(
@@ -156,7 +151,6 @@ def read_state(
                 line_outcome,
                 line_runs,
                 local,
-                landing=view.landing,
                 routes=view.routes,
             )
             for line_outcome, line_runs in read_lines(store, performance, mine)
@@ -175,23 +169,16 @@ def read_state(
         split=view.split,
         lines=lines,
         forked=forked & {run.run_id for run in mine},
-        landing=view.landing,
         routes=view.routes,
     )
     return state, local
 
 
-def _made_elsewhere(
-    performance: str, mine: list[RunView], latest: RunView, pids: frozenset[str], theatre: Path
-) -> bool:
+def _made_elsewhere(mine: list[RunView], pids: frozenset[str]) -> bool:
     """Whether a flow holds progress its home didn't make: a step whose start this clone has no
-    pid for, or a latest step let go on by a person whose approval went-on doesn't name. Each
-    earlier approval is followed by a step start, which has its own pid (R5 [43])."""
-    if any(view.run_id not in pids for view in mine):
-        return True
-    state = (latest.changes() or {}).get("state")
-    gone_on = latest.ended is not None and state == "approved"
-    return gone_on and not _went_on_here(performance, latest, theatre)
+    pid for. No step waits between steps, so every step's start is its home's (remove-gates
+    design D7)."""
+    return any(view.run_id not in pids for view in mine)
 
 
 def _start_missing(performance: str, runs: list[str]) -> TroupeError:
@@ -212,24 +199,18 @@ def _start_missing(performance: str, runs: list[str]) -> TroupeError:
 
 def driven_check(ref: Ref, command: str) -> Check[FlowState, Local]:
     """Something drives the performance in this clone: accept, discard and diff naming the
-    performance are refused, for any number of steps; approve, reject and anything naming a run,
-    only for a flow. An answer at a waiting gate, or to an open question, isn't: a concurrent
-    approve and reject race on the settle lock, two answers on the claim, and the loser gets the
-    table's refusal. The caller's own claim isn't counted
-    (#553 deep review pass 10, P10-3)."""
+    performance are refused, for any number of steps; anything naming a run, only for a flow. An
+    answer to an open question isn't: two answers race on the claim, and the loser gets the
+    table's refusal. The caller's own claim isn't counted (#553 deep review pass 10, P10-3)."""
 
     def check(state: FlowState, local: Local, *, held: bool) -> Refusal | None:
         if held or not local.driven:
-            return None
-        answering = command in ("approve", "reject")
-        if answering and state.phase == "waiting":
             return None
         if command == "answer" and state.phase == "asking":
             # Two answers race on the claim, and the loser is refused with the decider's
             # performance.not-asking once the winner's is recorded (questions D11).
             return None
-        whole = ref.kind == "performance" and not answering
-        if whole or state.multi:
+        if ref.kind == "performance" or state.multi:
             return Refusal.of(performance_running(state.performance))
         return None
 
@@ -249,9 +230,8 @@ def performance_elsewhere(
         return TroupeError(
             "performance.elsewhere",
             problem=f"Performance {performance} holds progress recorded in another clone: a step "
-            "started there (this clone has no pid for it), or a step let go on there (its "
-            "went-on, in .troupe/local/performances, doesn't name that approval). Only the clone "
-            "that ran it answers or settles it; answers from elsewhere are #12's.",
+            "started there (this clone has no pid for it). Only the clone that ran it answers or "
+            "settles it; answers from elsewhere are #12's.",
             fix=f"troupe discard {short} removes its work and worktrees here"
             + (f"; troupe diff {short} shows its work so far first." if diff else "."),
             details={"performance": performance},
@@ -403,6 +383,10 @@ def store_allows(store: EventStore, decided: Allowed, performance: str) -> bool:
     return True
 
 
+_LANDS = "accept_changes"
+"""The one aggregate method whose event may carry approvals: the landing run's acceptance."""
+
+
 def record(
     store: EventStore,
     emits: Sequence[Emit],
@@ -414,14 +398,17 @@ def record(
 ) -> None:
     """Record ``emits``, in one batch, through their aggregates (whose guards stay the last line),
     each with the lineage of its role's command (``command``, ``troupe`` or ``agent``), and an
-    emit's ``approved_as`` as one approval, by that command's actor, in its own events' lineage,
-    with whether the actor held its role. A ``Run.Exited`` an emit's end records takes its
+    emit's ``exits`` and ``approved_as`` landing entry as the approvals in its own events'
+    lineage (remove-gates design D6). A ``Run.Exited`` an emit's end records takes its
     ``exited_as`` role's lineage, when it names one (step-exits design D4)."""
     by_role = {"command": commands} if isinstance(commands, Command) else dict(commands)
     loaded: dict[UUID, Aggregate] = {}
     events: list[Any] = []
     lineages: list[Lineage] = []
     for emit in emits:
+        if emit.approved_as is not None and emit.method != _LANDS:
+            # Approvals come only from exits and the landing check (remove-gates design D6).
+            raise TypeError(f"an approval on an event that lands no work: {emit!r}")
         arguments = resolve(emit.arguments, results)
         if emit.new is not None:
             aggregate = emit.new(**arguments)
@@ -435,12 +422,12 @@ def record(
             loaded[emit.stream] = aggregate
             getattr(aggregate, emit.method)(**arguments)
         command = by_role[emit.lineage]
-        gate_approval = (
-            [_approval(emit, emit.approved_as, command, results, timestamp(store.clock()))]
+        landing_entry = (
+            [_approval(emit, emit.approved_as, timestamp(store.clock()))]
             if emit.approved_as is not None
             else []
         )
-        approvals: list[Approval | ExitApproval] = [*emit.exits, *gate_approval]
+        approvals: list[Approval | ExitApproval] = [*emit.exits, *landing_entry]
         collected = list(aggregate.collect_events())
         events.extend(collected)
         lineages.extend(
@@ -452,15 +439,13 @@ def record(
     store.record_with_lineages(events, lineages, checked=checked, requires=requires)
 
 
-def _approval(
-    emit: Emit, role: str, command: Command, results: Mapping[str, Any], at: str
-) -> Approval:
-    """The approval ``emit`` puts in its lineage: its role, its command's actor, and whether the
-    actor held the role, resolved from ``results`` when the handler gives it (D5)."""
-    held = resolve({"holder": emit.approval_holder}, results)["holder"]
-    if not isinstance(held, bool):
-        raise TypeError(f"an approval as {role} with no holder: {emit!r}")
-    return Approval(actor=command.actor, role=role, holder=held, at=at)
+def _approval(emit: Emit, role: str, at: str) -> Approval:
+    """troupe's landing entry ``emit`` puts in its lineage: by troupe itself, whoever's command
+    records it, with no holder (remove-gates design D6). A person's accept after a conflict
+    carries troupe's ``conflict`` entry, not their own approval."""
+    if emit.approval_landing is None:
+        raise TypeError(f"an approval as {role} that isn't troupe's landing entry: {emit!r}")
+    return Approval(actor=acting.troupe_actor(), role=role, at=at, landing=emit.approval_landing)
 
 
 class Effects:
@@ -474,12 +459,11 @@ class Effects:
         backends: Backends | None,
         state: FlowState,
         announce: Announce,
-        command: Command | None = None,
         *,
         work: Mapping[str, bytes] | None = None,
     ) -> None:
         self.store, self.theatre, self.session = store, theatre, session
-        self.backends, self.state, self.announce, self.command = backends, state, announce, command
+        self.backends, self.state, self.announce = backends, state, announce
         self.work = dict(work or {})
         """The bytes of a diff the caller has already read, by its artifact reference."""
         self.notices: list[m.NoticeData] = []
@@ -496,11 +480,6 @@ class Effects:
         match effect.kind:
             case "apply":
                 return list(self.apply(str(arguments["run"]), str(arguments["diff"])))
-            case "check":
-                # Whether the work applies now, changing nothing (pause-and-resume D13).
-                return list(
-                    self.apply(str(arguments["run"]), str(arguments["diff"]), rehearse=True)
-                )
             case "remove":
                 # What was removed, relative to the theatre; None when nothing was left (#553
                 # review r5, R5-2).
@@ -527,13 +506,6 @@ class Effects:
                 notice = remove_recorded_scratch(str(arguments["scratch"]))
                 if notice is not None:
                     self.announce(notice)
-                return None
-            case "went-on":
-                if self.command is None:
-                    raise TypeError("went-on needs the command's change")
-                record_went_on(
-                    self.theatre, self.state.performance, str(arguments["run"]), self.command.change
-                )
                 return None
         raise TypeError(f"no such effect: {effect.kind}")
 
@@ -647,8 +619,8 @@ def settle(
 
     def execute(state: FlowState, decided: Allowed) -> m.AcceptResult | m.DiscardResult:
         command = command_for(state)
-        effects = Effects(store, theatre, session, backends, state, announce, command)
-        ready, write = checked_record(store, decided.emits, command)
+        effects = Effects(store, theatre, session, backends, state, announce)
+        ready, write = checked_record(store, decided.emits, command, _holder(store, decided))
         results = run_effects(decided, effects.do, write, effects.notice, ready=ready)
         result = decided.result or {}
         if accept:
@@ -693,104 +665,29 @@ def settle(
     return handler.handle(rehearse=rehearsed if rehearse else None)
 
 
-def answer(
-    request: m.ApproveRequest | m.RejectRequest,
-    session: Session,
-    backends: Backends,
-    announce: Announce,
-    *,
-    approve: bool,
-    holder: Callable[[EventStore, str, str], tuple[Identity, bool]],
-    read: tuple[Resolved, tuple[FlowState, Local]] | None = None,
-) -> m.AcceptResult | m.DiscardResult:
-    """approve at a run's last gate (keeping its work), or reject at any gate: a person's answer
-    to an open cue. approve at a flow's step before its last carries the flow on (carry_on).
-    ``read``: the reference and the state its caller already read, outside any lock, used for
-    the first read (git-once-per-command design D2)."""
-    theatre = session.theatre
-    store = backends.event_store(session)
-    if read is None:
-        resolved = resolve_command(store, request.run)
-        first = read_state(store, theatre, resolved.ref.performance, runs=resolved.runs)
-    else:
-        resolved, first = read
-    ref = resolved.ref
-    decide_with = flow.Approve(ref) if approve else flow.Reject(ref)
-    rehearse = bool(request.rehearse)
-    answering: dict[str, Any] = {}
+def _holder(store: EventStore, decided: Allowed) -> dict[str, bool]:
+    """Whether the person settling a landing conflict holds its role, by config as it stands now
+    (remove-gates design D5): anyone may settle it, and the settle records whether they hold it.
+    Empty when no emit asks (``HOLDER``)."""
+    roles = {
+        str(emit.arguments["role"])
+        for emit in decided.emits
+        if emit.arguments.get("holder") is HOLDER and "role" in emit.arguments
+    }
+    if not roles:
+        return {}
+    from troupe.core.config.stream import read  # config reads its stream through the store
 
-    def who(state: FlowState, decided: Allowed) -> None:
-        # Only a person answers a cue, and one who doesn't hold its role only with --override:
-        # checked over the decision's cue role, so a refusal of the step's state comes first, as
-        # it always has (role-holders design D3).
-        result = decided.result or {}
-        answering["identity"], answering["held"] = holder(
-            store, str(result["run"]), str(result["role"])
-        )
-
-    def command_for(state: FlowState) -> Command:
-        # The one command the record and its check use, rehearsed or not (review r13, R13-1).
-        command = store.command(via="cli", actor=answering["identity"], reason=request.reason)
-        return command.in_performance(state.performance)
-
-    def execute(state: FlowState, decided: Allowed) -> m.AcceptResult | m.DiscardResult:
-        command = command_for(state)
-        effects = Effects(store, theatre, session, backends, state, announce, command)
-        held = {HOLDER.name: answering["held"]}
-        ready, write = checked_record(store, decided.emits, command, held)
-        results = run_effects(decided, effects.do, write, effects.notice, ready=ready)
-        result = decided.result or {}
-        if approve:
-            return m.AcceptResult(
-                run=str(result["run"]),
-                files=list(results.get("apply", [])),
-                rehearsed=False,
-                notices=effects.notices,
-            )
-        return m.DiscardResult(
-            run=str(result["run"]), worktree=str(result["worktree"]), rehearsed=False, notices=[]
-        )
-
-    def rehearsed(state: FlowState, decided: Allowed) -> m.AcceptResult | m.DiscardResult:
-        recordable(store, decided.emits, command_for(state))
-        result = decided.result or {}
-        if approve:
-            apply = next(effect for effect in decided.effects if effect.kind == "apply")
-            effects = Effects(store, theatre, session, backends, state, announce)
-            files = effects.apply(
-                str(apply.arguments["run"]), str(apply.arguments["diff"]), rehearse=True
-            )
-            return m.AcceptResult(
-                run=str(result["run"]), files=list(files), rehearsed=True, notices=[]
-            )
-        return m.DiscardResult(
-            run=str(result["run"]), worktree=str(result["worktree"]), rehearsed=True, notices=[]
-        )
-
-    handler: Handler[FlowState, Local, m.AcceptResult | m.DiscardResult] = Handler(
-        read=first_then_fresh(first, lambda: read_state(store, theatre, ref.performance)),
-        decide=lambda state: flow.decide(state, decide_with),
-        execute=execute,
-        checks=checks_for(ref, "approve" if approve else "reject"),
-        after_decide=[who],
-        lock=_settle_lock(theatre),
-        pin=lambda state, first: _pinned(state, first, approve=approve),
-    )
-    return handler.handle(rehearse=rehearsed if rehearse else None)
+    identity = store.identify()
+    config = read(store).config
+    who = identity.id if isinstance(identity, Identity) else None
+    return {HOLDER.name: all(people.holds(config, who, role) for role in roles)}
 
 
 def pinned_ref(state: FlowState, first: Allowed) -> Ref:
     """The run the first decision was for, named outright: the decision inside the locks is for
     it, not for whichever run is latest by then (#553 review r1, R1-1)."""
     return Ref("run", state.performance, str((first.result or {})["run"]))
-
-
-def _pinned(
-    state: FlowState, first: Allowed, *, approve: bool
-) -> Callable[[FlowState], Allowed | Refusal]:
-    ref = pinned_ref(state, first)
-    command = flow.Approve(ref) if approve else flow.Reject(ref)
-    return lambda fresh: flow.decide(fresh, command)
 
 
 def diff(request: m.DiffRequest, session: Session, backends: Backends) -> m.DiffResult:

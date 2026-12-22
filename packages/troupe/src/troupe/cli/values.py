@@ -276,6 +276,15 @@ def value_of(path: Sequence[str], text: str, *, runner: str | None, as_json: boo
         if _json_type(value) not in kinds:
             raise _usage(path, f"{dotted} is a {'list' if 'array' in kinds else 'group'}")
         return value
+    from troupe.core.refused_keys import refused_whatever_its_value
+
+    if refused_whatever_its_value(path):
+        # Config refuses it, naming its fix, whatever it holds: read it as JSON when it is, so the
+        # person gets that refusal rather than one about the value's type.
+        try:
+            return strict_json.loads(text)
+        except strict_json.StrictJSONError:
+            return text
     raise _usage(
         path,
         f"the schema doesn't give {dotted} one type, so troupe can't tell how to read the value",

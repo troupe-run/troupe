@@ -188,12 +188,14 @@ class InitActor(Message):
 
 @dataclass(frozen=True)
 class InitFlowStep(Message):
-    """One step of the example flow: its id, its performer, and the approvers its gate tries, in
-    order: its performer's (flow-steps-map design D7)."""
+    """One step of the example flow: its id, its performer or the tool it runs, and the exits its
+    run can choose, each with where it goes: a step's id, or the end land, discard or stop
+    (remove-gates design D8)."""
 
     step: str = json_field("step", pattern=ACTOR_NAME)
-    performer: str = json_field("performer", pattern=ACTOR_NAME)
-    approvers: list[str] = json_field("approvers", min_items=1)
+    exits: dict[str, str] = json_field("exits")
+    performer: str | None = json_field("performer", default=None, pattern=ACTOR_NAME)
+    tool: str | None = json_field("tool", default=None, min_length=1)
 
 
 @dataclass(frozen=True)

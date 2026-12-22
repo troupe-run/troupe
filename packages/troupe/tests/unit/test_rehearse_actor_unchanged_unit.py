@@ -4,9 +4,9 @@ D4). A differential test: the data and the CLI's lines in rehearse_actor_golden.
 from main's code (troupe 3eee4aaa) before rehearse-every-cue changed anything, since main's code
 can't be imported beside this branch's. A deliberate change to an actor's rehearsal updates them in
 the same commit: flow-steps-map (design D5) named the flow's steps by id, with each one's ``next``,
-its exits and the flow's ``start``, and took approvers off steps; the actors' own are unchanged.
-step-exits (design D11) records an unrouted timeout as ending ``timed-out``, writes no ``next``,
-and shows a route to the landing as ``land``."""
+its exits and the flow's ``start``, and took approvers off steps; remove-gates (design D1) took
+them off actors too. step-exits (design D11) records an unrouted timeout as ending ``timed-out``,
+writes no ``next``, and shows a route to the landing as ``land``."""
 
 import io
 import json
@@ -38,7 +38,6 @@ def theatre(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Theatre:
             "effects": {"write": ["**"]},
             "expect": ["notes.md"],
             "character": "You write.",
-            "approvers": ["director"],
         },
     )
     theatre.configure(
@@ -59,7 +58,6 @@ def theatre(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Theatre:
             "workspace": "worktree",
             "effects": {"write": ["checked.md"]},
             "expect": [],
-            "approvers": ["director"],
         },
     )
     theatre.flow(

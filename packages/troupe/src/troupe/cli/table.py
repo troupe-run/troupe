@@ -169,47 +169,11 @@ def _run_discard(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) 
 OVERRIDE_HELP = (
     "answer for the role though you don't hold it: anyone may, and it's recorded as an override"
 )
-"""The help for --override on answer, approve and reject (role-holders design D7)."""
+"""The help for --override on answer (role-holders design D7)."""
 
 
 def _configure_override(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--override", action="store_true", help=OVERRIDE_HELP)
-
-
-def _configure_approve(parser: argparse.ArgumentParser) -> None:
-    _configure_settle(
-        parser,
-        "check the cue is open, you may answer it and the changes apply cleanly, and name the "
-        "files, changing nothing",
-    )
-    _configure_override(parser)
-
-
-def _run_approve(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
-    from troupe.cli import commands  # loaded when the command runs (design D2)
-
-    return commands.run_approve(arguments, stdout, stderr)
-
-
-def _configure_reject(parser: argparse.ArgumentParser) -> None:
-    _configure_settle(parser, "name the worktree that would be removed, removing nothing")
-    _configure_override(parser)
-
-
-APPROVE_HELP = (
-    "Answer a run's open cue by approving its changes: apply them to your files, unstaged, all or "
-    "nothing, and record your approval."
-)
-REJECT_HELP = (
-    "Answer a run's open cue by rejecting its changes: remove its worktree, keeping nothing it "
-    "wrote, and record why. It removes files, not git state."
-)
-
-
-def _run_reject(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
-    from troupe.cli import commands  # loaded when the command runs (design D2)
-
-    return commands.run_reject(arguments, stdout, stderr)
 
 
 def _configure_resume(parser: argparse.ArgumentParser) -> None:
@@ -319,8 +283,6 @@ RUN_COMMANDS: tuple[Command, ...] = (
         _run_accept,
     ),
     Command("discard", DISCARD_HELP, _configure_discard, _run_discard),
-    Command("approve", APPROVE_HELP, _configure_approve, _run_approve),
-    Command("reject", REJECT_HELP, _configure_reject, _run_reject),
     Command("resume", RESUME_HELP, _configure_resume, _run_resume),
     Command("question", QUESTION_HELP, _configure_question, _run_question),
     Command("answer", ANSWER_HELP, _configure_answer_question, _run_answer),

@@ -131,12 +131,11 @@ def run_changes(draw: st.DrawFn) -> dict[str, Any]:
     state = draw(
         st.sampled_from(
             [
-                "waiting",
+                "conflicted",
                 "pending",
-                "approved",
+                "went-on",
                 "accepted",
                 "discarded",
-                "rejected",
                 "none",
                 "uncaptured",
                 "forked",
@@ -161,15 +160,15 @@ def run_changes(draw: st.DrawFn) -> dict[str, Any]:
             data["sofar"] = draw(HASHES)
     if draw(st.booleans()):
         data["shared"] = draw(SHARED)
-    if state in ("approved", "accepted", "discarded", "rejected"):
+    if state in ("went-on", "accepted", "discarded"):
         data["settledAt"] = draw(TIMES)
     elif state == "forked":  # every end, none picked (#572)
         end = {"state": "accepted", "at": draw(TIMES), "file": "e.jsonl"}
-        data["ends"] = [end, {**end, "state": "rejected", "branch": "b"}]
+        data["ends"] = [end, {**end, "state": "discarded", "branch": "b"}]
     else:
         data["worktree"] = ".troupe/local/worktrees/0f8fad5b-d9cb-469f-a165-70867728950e"
-    if state == "waiting":
-        data["cue"] = {"role": "director", "raisedAt": draw(TIMES)}
+    if state == "conflicted":
+        data["conflict"] = {"files": ["NOTES.md"], "role": "director", "at": draw(TIMES)}
     return data
 
 
@@ -212,7 +211,7 @@ def performance_summaries(draw: st.DrawFn) -> dict[str, Any]:
                 "seq": st.integers(1, steps),
                 "state": st.sampled_from(
                     [
-                        "waiting",
+                        "conflicted",
                         "pending",
                         "none",
                         "uncaptured",
@@ -257,13 +256,6 @@ def performance_summaries(draw: st.DrawFn) -> dict[str, Any]:
 
 
 PERFORMANCE_SUMMARIES = performance_summaries()
-ROLES = st.sampled_from(["troupe", "director"])
-APPROVERS = st.fixed_dictionaries(
-    {
-        "value": st.sampled_from([["troupe", "director"], ["director"]]),
-        "source": st.sampled_from(["actor", "default"]),
-    }
-)
 ANSWERERS = st.sampled_from(
     [
         {"kind": "system", "id": "core@build-01"},
@@ -273,35 +265,25 @@ ANSWERERS = st.sampled_from(
 
 
 @st.composite
-def gate_steps(draw: st.DrawFn) -> list[dict[str, Any]]:
-    """A run's gate steps, in an order a gate records them."""
-    steps: list[dict[str, Any]] = []
+def landings(draw: st.DrawFn) -> dict[str, Any]:
+    """What troupe's landing check did with a run's work: clean, or a conflict, maybe settled."""
     if draw(st.booleans()):
-        steps.append(
-            {
-                "step": "passed",
-                "approver": "troupe",
-                "to": "director",
-                "files": ["src/a.txt"],
-                "at": draw(TIMES),
-            }
+        return {"outcome": "clean", "at": draw(TIMES)}
+    landing: dict[str, Any] = {"outcome": "conflict", "files": ["NOTES.md"], "at": draw(TIMES)}
+    if draw(st.booleans()):
+        landing["settled"] = draw(
+            st.fixed_dictionaries(
+                {
+                    "by": st.sampled_from(["accepted", "discarded"]),
+                    "actor": ANSWERERS,
+                    "role": st.just("director"),
+                    "holder": st.booleans(),
+                    "at": TIMES,
+                },
+                optional={"reason": TEXT},
+            )
         )
-    cued: bool = draw(st.booleans())
-    if steps or cued:
-        steps.append({"step": "cue", "role": "director", "at": draw(TIMES)})
-    answered: bool = draw(st.booleans())
-    if answered:
-        answer: dict[str, Any] = {
-            "step": draw(st.sampled_from(["approved", "rejected"])),
-            "role": draw(ROLES),
-            "holder": draw(st.booleans()),
-            "actor": draw(ANSWERERS),
-            "at": draw(TIMES),
-        }
-        if draw(st.booleans()):
-            answer["reason"] = "fine"
-        steps.append(answer)
-    return steps
+    return landing
 
 
 RUN_CHANGES = run_changes()
@@ -377,9 +359,8 @@ def summaries(draw: st.DrawFn) -> dict[str, Any]:
             summary["transcriptFormat"] = draw(st.sampled_from(["native", "kinds"]))
     if summary["workspace"] != {"kind": "theatre"}:
         summary["changes"] = draw(RUN_CHANGES)
-        summary["approvers"] = draw(APPROVERS)
-        if steps := draw(gate_steps()):
-            summary["gate"] = steps
+        if draw(st.booleans()):
+            summary["landing"] = draw(landings())
     return summary
 
 
@@ -499,9 +480,11 @@ CASES: list[tuple[object, str, st.SearchStrategy[Any]]] = [
                 "cues": st.lists(
                     st.fixed_dictionaries(
                         {
+                            "performanceId": RUN_IDS,
                             "run": RUN_IDS,
-                            "actor": st.just("writer"),
+                            "performed": st.just({"kind": "flow", "name": "build"}),
                             "role": st.just("director"),
+                            "files": st.just(["NOTES.md"]),
                             "holders": HOLDERS,
                             "yours": st.booleans(),
                             "raisedAt": TIMES,
@@ -709,8 +692,6 @@ CASES += [
         for request_type, name, extra in (
             (m.AcceptRequest, "accept", {}),
             (m.DiscardRequest, "discard", {}),
-            (m.ApproveRequest, "approve", {"override": st.booleans()}),
-            (m.RejectRequest, "reject", {"override": st.booleans()}),
         )
     ),
     (
@@ -750,36 +731,6 @@ CASES += [
         ),
     ),
     (
-        m.ApproveResult,
-        "approve-result.schema.json",
-        st.fixed_dictionaries(
-            {
-                "run": RUN_IDS,
-                "files": st.lists(TEXT, min_size=1, max_size=3),
-                "rehearsed": st.booleans(),
-                "notices": st.lists(NOTICES, max_size=2),
-            },
-            # Approving a flow's step before its last carries the flow on (actor-sequences D7).
-            optional={
-                "carriedOn": st.fixed_dictionaries(
-                    {"run": SUMMARIES}, optional={"performance": PERFORMANCE_SUMMARIES}
-                )
-            },
-        ),
-    ),
-    (
-        m.DiscardResult,
-        "reject-result.schema.json",
-        st.fixed_dictionaries(
-            {
-                "run": RUN_IDS,
-                "worktree": st.just(".troupe/local/worktrees/0f8fad5b"),
-                "rehearsed": st.booleans(),
-                "notices": st.lists(NOTICES, max_size=2),
-            }
-        ),
-    ),
-    (
         m.InitRequest,
         "init-request.schema.json",
         st.fixed_dictionaries(
@@ -813,9 +764,15 @@ CASES += [
                             st.fixed_dictionaries(
                                 {
                                     "step": STEP_IDS,
-                                    "performer": NAMES,
-                                    "approvers": st.lists(NAMES, min_size=1, max_size=2),
+                                    "exits": st.dictionaries(
+                                        NAMES, STEP_IDS, min_size=1, max_size=2
+                                    ),
                                 }
+                            ).flatmap(
+                                lambda step: st.one_of(
+                                    st.builds(lambda name: {**step, "performer": name}, NAMES),
+                                    st.just({**step, "tool": "ask"}),
+                                )
                             ),
                             min_size=1,
                             max_size=3,

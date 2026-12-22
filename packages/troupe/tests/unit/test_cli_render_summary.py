@@ -34,7 +34,6 @@ ENDED: dict[str, Any] = {
     "effectCheck": {"kind": "none"},
     "workspace": {"kind": "worktree", "path": WORKTREE, "base": BASE, "dirty": False},
     "changes": {"state": "pending", "diff": DIFF, "worktree": WORKTREE},
-    "approvers": {"value": ["troupe", "director"], "source": "default"},
     "state": "ended",
     "outcome": "failed",
     "events": 42,
@@ -90,7 +89,6 @@ def test_the_summary_of_an_ended_worktree_run_with_every_line() -> None:
         "  changes: pending",
         f"  diff: {DIFF}",
         f"  worktree: {WORKTREE}",
-        "  approvers: troupe, director (default)",
         "  notices:",
         "    2026-11-21T09:15:00.000Z run.silent: Quiet.",
     ]
@@ -107,7 +105,6 @@ def test_the_summary_of_a_running_theatre_run_started_by_no_one_known() -> None:
         },
         workspace={"kind": "theatre"},
         changes=None,
-        approvers=None,
         state="running",
         outcome=None,
         endedAt=None,
@@ -146,8 +143,9 @@ def test_a_recording_that_stopped_at_a_notice_names_the_notice() -> None:
 
 def _changes_lines(changes: dict[str, Any]) -> list[str]:
     lines = render_run(_run(changes=changes))
-    # Up to the approvers line, which every worktree run's summary ends its changes with.
-    return lines[lines.index(f"  transcript: {TRANSCRIPT}") + 1 : -1]
+    # From the transcript's line to the notices, which follow a run's changes.
+    after = lines[lines.index(f"  transcript: {TRANSCRIPT}") + 1 :]
+    return after[: after.index("  notices:")] if "  notices:" in after else after
 
 
 def test_pending_changes_name_their_counts_and_what_was_left_out() -> None:
@@ -218,7 +216,7 @@ def test_forked_changes_list_every_end_with_its_branch_and_no_settle_time() -> N
                 "file": ".troupe/events/a.jsonl",
             },
             {
-                "state": "rejected",
+                "state": "discarded",
                 "at": "2026-11-21T10:05:00.000Z",
                 "file": ".troupe/events/b.jsonl",
             },
@@ -227,7 +225,7 @@ def test_forked_changes_list_every_end_with_its_branch_and_no_settle_time() -> N
     assert _changes_lines(changes) == [
         "  changes: forked (1 added, 0 modified, 0 deleted)",
         "    accepted on main at 2026-11-21T10:00:00.000Z (.troupe/events/a.jsonl)",
-        "    rejected on one branch at 2026-11-21T10:05:00.000Z (.troupe/events/b.jsonl)",
+        "    discarded on one branch at 2026-11-21T10:05:00.000Z (.troupe/events/b.jsonl)",
         f"  diff: {DIFF}",
     ]
 
@@ -251,7 +249,7 @@ def test_changes_that_could_not_be_captured_name_the_error() -> None:
 def _audit(outside: list[dict[str, Any]], workspace: str = "worktree") -> list[str]:
     fields: dict[str, Any] = {"audit": {"outside": outside}}
     if workspace == "theatre":
-        fields |= {"workspace": {"kind": "theatre"}, "changes": None, "approvers": None}
+        fields |= {"workspace": {"kind": "theatre"}, "changes": None}
     return render_audit(_run(**fields))
 
 
@@ -336,85 +334,70 @@ def test_a_list_line_of_a_run_still_going_shows_its_state() -> None:
     assert render_run_line(run).startswith(f"{LINE}  running              tester ")
 
 
-# Requirement: A run's summary shows its gate (spec: runs, cli; manual-gates)
+# Requirement: Logs show a landing's outcome after the run's events (spec: landing-check)
+
+AT = "2026-11-21T09:17:00.000Z"
+ADA = {
+    "kind": "human",
+    "id": "ada@example.com",
+    "source": "vcs",
+    "person": {"kind": "person", "handle": "ada"},
+}
 
 
-def test_a_runs_gate_steps_follow_its_approvers_in_order() -> None:
-    at = "2026-11-21T09:17:00.000Z"
+def test_a_clean_landing_says_troupe_kept_it() -> None:
     run = _run(
-        changes={"state": "accepted", "settledAt": at, "files": ["src/a.txt"]},
-        gate=[
-            {
-                "step": "passed",
-                "approver": "troupe",
-                "to": "director",
-                "files": ["src/a.txt"],
-                "at": at,
-            },
-            {"step": "cue", "role": "director", "at": at},
-            {
-                "step": "approved",
-                "role": "director",
-                "holder": True,
-                "actor": {"kind": "human", "id": "ada@example.com", "source": "vcs"},
-                "reason": "fine",
-                "at": at,
-            },
-        ],
+        changes={"state": "accepted", "settledAt": AT, "files": ["src/a.txt"]},
+        landing={"outcome": "clean", "at": AT},
+    )
+    assert f"  landing: clean, kept by troupe at {AT}" in render_run(run)
+
+
+def test_a_conflicted_landing_settled_by_a_holder_names_both_in_order() -> None:
+    settled = {"by": "accepted", "actor": ADA, "role": "director", "holder": True, "at": AT}
+    run = _run(
+        changes={"state": "accepted", "settledAt": AT, "files": ["src/a.txt"]},
+        landing={"outcome": "conflict", "files": ["src/a.txt"], "at": AT, "settled": settled},
     )
     lines = render_run(run)
-    start = lines.index("  approvers: troupe, director (default)")
-    assert lines[start + 1 : start + 4] == [
-        f"  gate: troupe passed to director at {at}: src/a.txt conflicts with your files",
-        f"  gate: cue for director at {at}",
-        f"  gate: approved by ada@example.com as director at {at}: fine",
-    ]
-
-
-def test_troupes_own_approval_names_it_by_its_system_id() -> None:
-    at = "2026-11-21T09:17:00.000Z"
-    run = _run(
-        changes={"state": "accepted", "settledAt": at, "files": ["src/a.txt"]},
-        gate=[
-            {
-                "step": "approved",
-                "role": "troupe",
-                "holder": True,
-                "actor": {"kind": "system", "id": "core@build-01"},
-                "at": at,
-            }
-        ],
+    start = lines.index(f"  landing: conflicts in src/a.txt at {AT}")
+    assert lines[start + 1] == (
+        f"  landing: accepted by ada@example.com (person ada) for director, holding it at {AT}"
     )
-    assert f"  gate: approved by core@build-01 as troupe at {at}" in render_run(run)
 
 
-@pytest.mark.parametrize("step", ["approved", "rejected"])
-def test_an_answer_at_the_gate_from_someone_who_didnt_hold_the_role_is_shown_as_an_override(
-    step: str,
-) -> None:
-    # spec: gates, "A run approved as an override"; role-holders design D6.
-    at = "2026-11-21T09:17:00.000Z"
-    ada = {
-        "kind": "human",
-        "id": "ada@example.com",
-        "source": "vcs",
-        "person": {"kind": "person", "handle": "ada"},
+@pytest.mark.parametrize("by", ["accepted", "discarded"])
+def test_a_conflict_settled_by_someone_not_holding_director_isnt_an_override(by: str) -> None:
+    # remove-gates design D5: anyone may settle it, so it's said plainly, with its reason.
+    settled = {
+        "by": by,
+        "actor": ADA,
+        "role": "director",
+        "holder": False,
+        "reason": "ok",
+        "at": AT,
     }
     run = _run(
-        changes={"state": "accepted", "settledAt": at, "files": ["src/a.txt"]},
-        gate=[
-            {"step": step, "role": "qa", "holder": False, "actor": ada, "reason": "ok", "at": at}
-        ],
+        changes={"state": by, "settledAt": AT},
+        landing={"outcome": "conflict", "files": ["src/a.txt"], "at": AT, "settled": settled},
     )
-    shown = f"  gate: {step} by ada@example.com (person ada) for qa, as an override at {at}: ok"
+    shown = (
+        f"  landing: {by} by ada@example.com (person ada) for director, not holding it at {AT}: ok"
+    )
     assert shown in render_run(run)
+    assert not any("override" in line for line in render_run(run))
 
 
-def test_waiting_changes_name_the_role_they_wait_for() -> None:
-    waiting = {
-        "state": "waiting",
+def test_conflicted_changes_name_their_files() -> None:
+    conflicted = {
+        "state": "conflicted",
         "diff": DIFF,
         "worktree": WORKTREE,
-        "cue": {"role": "director", "raisedAt": "2026-11-21T09:17:00.000Z"},
+        "conflict": {"files": ["NOTES.md", "src/a.txt"], "role": "director", "at": AT},
     }
-    assert "  changes: waiting for director" in render_run(_run(changes=waiting))
+    assert "  changes: conflicted: NOTES.md, src/a.txt" in render_run(_run(changes=conflicted))
+
+
+def test_changes_that_went_on_say_so() -> None:
+    went = {"state": "went-on", "diff": DIFF, "settledAt": AT}
+    assert any(line.startswith("  changes: went on") for line in render_run(_run(changes=went)))

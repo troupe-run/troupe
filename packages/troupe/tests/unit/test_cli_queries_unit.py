@@ -21,7 +21,7 @@ from cli_core_stand_in import StandIn, stand_in
 from troupe.cli.commands import _write_exactly
 from troupe.cli.render import (
     render_audit,
-    render_gate,
+    render_landing,
     render_log_entry,
     render_performance_line,
     render_run,
@@ -41,6 +41,7 @@ from troupe.core.exit_codes import ExitCode
 
 RUN_ID = "57468ead-167b-4c35-887e-1af08e16144c"
 SHORT = "57468ead"
+PERFORMANCE = "7a1c0d2e-0000-4000-8000-00000000000a"
 BASE = "06e610bf0077235089a2da29b9fbc7fafd000c2a"
 WORKTREE = f".troupe/local/worktrees/{RUN_ID}"
 EMPTY = "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -85,7 +86,6 @@ RUN: dict[str, Any] = {
     "transcriptFormat": "native",
     "stderr": EMPTY,
     "changes": PENDING,
-    "approvers": {"value": ["troupe", "director"], "source": "default"},
 }
 EVENTS: list[dict[str, Any]] = [
     {
@@ -137,7 +137,6 @@ def _run(**fields: Any) -> dict[str, Any]:  # noqa: ANN401
 RUNNING = _run(
     workspace={"kind": "theatre"},
     changes=None,
-    approvers=None,
     state="running",
     outcome=None,
     endedAt=None,
@@ -251,7 +250,7 @@ def test_logs_prints_the_log_then_the_runs_outcome(core: StandIn) -> None:
         *(render_log_entry(entry) for entry in log),
         f"run {RUN_ID}: succeeded",
         *render_audit(_run()),
-        *render_gate(_run()),
+        *render_landing(_run()),
     ]
     assert ran.err == NOTICE_LINES
 
@@ -269,7 +268,7 @@ def test_logs_names_a_renamed_actor_and_the_audit(core: StandIn) -> None:
         f"run {RUN_ID}: succeeded",
         "  actor: lead (now star)",
         *render_audit(run),
-        *render_gate(run),
+        *render_landing(run),
     ]
     assert len(render_audit(run)) > 0
 
@@ -291,7 +290,7 @@ def test_followed_entries_are_shown_as_they_come_and_not_again(core: StandIn) ->
         render_log_entry(EVENTS[1]),
         f"run {RUN_ID}: succeeded",
         *render_audit(_run()),
-        *render_gate(_run()),
+        *render_landing(_run()),
     ]
     assert ran.err == NOTICE_LINES
 
@@ -521,111 +520,58 @@ def test_ctrl_c_during_a_command_that_cant_be_cancelled_changes_nothing(
     assert core.calls[1].session.theatre == Path.cwd()
 
 
-# Requirement: Approve and reject commands (spec: gates)
+# Requirement: Status lists a landing conflict first, with its fix (spec: landing-check)
+
+AT = "2026-11-26T07:00:00.000Z"
+CONFLICTED = {
+    **PENDING,
+    "state": "conflicted",
+    "conflict": {"files": ["NOTES.md"], "role": "director", "at": AT},
+}
 
 
-def test_approve_sends_the_run_and_reason_and_lists_the_files_it_kept(core: StandIn) -> None:
-    result = {"run": RUN_ID, "files": ["AUDITION.md"], "rehearsed": False, "notices": []}
-    core.reply("approve", AcceptResult.from_data(result))
-    ran = core.run("approve", SHORT, "--reason", "fine")
-    assert core.requests == [("approve", {"run": SHORT, "reason": "fine"})]
-    assert ran.code == ExitCode.OK
-    assert ran.out == [f"run {RUN_ID} approved, its changes kept, unstaged:", "  AUDITION.md"]
-
-
-def test_a_rehearsed_approve_says_what_it_would_change_and_exits_would_change(
-    core: StandIn,
-) -> None:
-    result = {"run": RUN_ID, "files": ["AUDITION.md"], "rehearsed": True, "notices": []}
-    core.reply("approve", AcceptResult.from_data(result))
-    ran = core.run("approve", SHORT, "--rehearse")
-    assert core.requests == [("approve", {"run": SHORT, "rehearse": True})]
-    assert ran.code == ExitCode.WOULD_CHANGE
-    assert ran.out == [f"approving run {RUN_ID} would change:", "  AUDITION.md"]
-
-
-def test_reject_says_what_it_removed_and_what_it_leaves(core: StandIn) -> None:
-    result = {"run": RUN_ID, "worktree": WORKTREE, "rehearsed": False, "notices": []}
-    core.reply("reject", DiscardResult.from_data(result))
-    ran = core.run("reject", SHORT, "--reason", "wrong file")
-    assert core.requests == [("reject", {"run": SHORT, "reason": "wrong file"})]
-    assert ran.code == ExitCode.OK
-    assert ran.out == [f"run {RUN_ID} rejected: removed {WORKTREE}"]
-    assert ran.err[-1].startswith("troupe: rejecting removes files, not git state")
-
-
-def test_a_rehearsed_reject_names_the_worktree_and_exits_would_change(core: StandIn) -> None:
-    result = {"run": RUN_ID, "worktree": WORKTREE, "rehearsed": True, "notices": []}
-    core.reply("reject", DiscardResult.from_data(result))
-    ran = core.run("reject", SHORT, "--rehearse")
-    assert ran.code == ExitCode.WOULD_CHANGE
-    assert ran.out == [f"rejecting run {RUN_ID} would remove {WORKTREE}"]
-
-
-@pytest.mark.parametrize(
-    ("method", "result"),
-    [
-        (
-            "approve",
-            AcceptResult.from_data(
-                {"run": RUN_ID, "files": ["AUDITION.md"], "rehearsed": False, "notices": []}
-            ),
-        ),
-        (
-            "reject",
-            DiscardResult.from_data(
-                {"run": RUN_ID, "worktree": WORKTREE, "rehearsed": False, "notices": []}
-            ),
-        ),
-    ],
-)
-def test_override_is_sent_only_when_given(core: StandIn, method: str, result: Any) -> None:  # noqa: ANN401
-    # spec: gates, "Approve and reject commands"; role-holders design D7.
-    core.reply(method, result)
-    core.reply(method, result)
-    core.run(method, SHORT, "--reason", "fine", "--override")
-    core.run(method, SHORT, "--reason", "fine")
-    assert core.requests == [
-        (method, {"run": SHORT, "reason": "fine", "override": True}),
-        (method, {"run": SHORT, "reason": "fine"}),
-    ]
-
-
-# Requirement: Status shows open cues and a run's gate (spec: gates)
-
-
-def test_status_shows_each_open_cue_before_the_runs(core: StandIn) -> None:
-    cue = {
+def _conflict_cue() -> dict[str, Any]:
+    return {
+        "performanceId": PERFORMANCE,
         "run": RUN_ID,
-        "actor": "writer",
+        "performed": {"kind": "flow", "name": "review"},
         "role": "director",
+        "files": ["NOTES.md"],
         "holders": [],
         "yours": True,
-        "raisedAt": "2026-11-26T07:00:00.000Z",
+        "raisedAt": AT,
     }
-    core.reply("status", _status(_run(), cues=(cue,)))
+
+
+def test_status_shows_each_landing_conflict_before_the_runs_with_its_fix(core: StandIn) -> None:
+    run = _run(changes=CONFLICTED)
+    core.reply("status", _status(run, cues=(_conflict_cue(),)))
     ran = core.run("status")
+    p8 = PERFORMANCE[:8]
     assert ran.out[0] == (
-        f"waiting: run {SHORT} of writer for director, since 2026-11-26T07:00:00.000Z: "
-        f"troupe approve {SHORT} keeps the work, or troupe reject {SHORT}"
+        f"{p8}  review  waiting for director: the landing conflicts in NOTES.md: troupe accept "
+        f"{p8} once it applies, or troupe discard {p8}"
     )
-    assert ran.out[1:] == [render_run_line(_run())]
+    assert ran.out[1:] == [render_run_line(run)]
 
 
-def test_a_waiting_run_is_shown_as_waiting_in_the_list(core: StandIn) -> None:
-    waiting = {
-        **PENDING,
-        "state": "waiting",
-        "cue": {"role": "director", "raisedAt": "2026-11-26T07:00:00.000Z"},
-    }
-    line = render_run_line(_run(changes=waiting))
+def test_a_conflicted_run_is_shown_as_waiting_in_the_list() -> None:
+    line = render_run_line(_run(changes=CONFLICTED))
     assert f"run {RUN_ID[:8]}  succeeded, waiting" in line
 
 
-def test_status_of_a_run_shows_its_approvers(core: StandIn) -> None:
+def test_status_of_a_run_names_no_approvers(core: StandIn) -> None:
     core.reply("status", _status(_run()))
     ran = core.run("status", SHORT)
-    assert "  approvers: troupe, director (default)" in ran.out
+    assert not any("approvers" in line for line in ran.out)
+
+
+def test_status_of_a_conflicted_run_names_its_files_and_the_landing(core: StandIn) -> None:
+    landing = {"outcome": "conflict", "files": ["NOTES.md"], "at": AT}
+    core.reply("status", _status(_run(changes=CONFLICTED, landing=landing)))
+    ran = core.run("status", SHORT)
+    assert any(line.startswith("  changes: conflicted: NOTES.md") for line in ran.out)
+    assert f"  landing: conflicts in NOTES.md at {AT}" in ran.out
 
 
 # Requirement: A run is listed and summarised with its performance (spec: performances; flows)
@@ -797,23 +743,3 @@ def test_a_split_performance_says_what_each_branch_left() -> None:
         }
     )
     assert line.endswith("split across branches: rejected; step reviewer waiting on two")
-
-
-def test_a_cue_whose_exit_goes_on_says_approving_lets_the_work_go_on_to_its_step(
-    core: StandIn,
-) -> None:
-    # spec: flows, "The same step, two exits"
-    cue = {
-        "run": RUN_ID,
-        "actor": "writer",
-        "role": "director",
-        "holders": [],
-        "yours": True,
-        "raisedAt": "2026-11-26T07:00:00.000Z",
-        "goesOn": "rewrite",
-    }
-    core.reply("status", _status(_run(), cues=(cue,)))
-    ran = core.run("status")
-    assert ran.out[0].endswith(
-        f"troupe approve {SHORT} lets the work go on to rewrite, or troupe reject {SHORT}"
-    )

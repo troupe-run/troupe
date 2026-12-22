@@ -19,39 +19,37 @@ performance would, shows what would run, and starts and records nothing.
 output gets `performance <id>: run <id> succeeded`. It exits by the performance's outcome: a performance that failed
 exits 1 even when its last run succeeded, as when that run's changes couldn't be captured, and says so.
 
-Wherever a command takes a run (`status`, `logs`, `diff`, `accept`, `discard`, `approve`, `reject`), the
-performance's id works too, or its first 8 characters. `approve` and `reject` act on the step waiting at its gate,
-`accept`, `discard` and `diff` on the performance's work as a whole, and `status` and `logs` show every step. A
+Wherever a command takes a run (`status`, `logs`, `diff`, `accept`, `discard`), the performance's id works too, or
+its first 8 characters. `accept`, `discard` and `diff` act on the performance's work as a whole, and `status` and `logs` show every step. A
 prefix that matches both a run and a performance is refused, listing both.
 
 A performance is recorded as its own stream of events:
 
 - **`Performance.Started`:** what was performed (an actor or a flow, by name), the step it starts at, its steps by
-  id (each step's performer or tool, its `next`, where each of its exits goes, and for a run in its own worktree, its
-  approvers and where they came from), the direction, by reference, and the config version. A one-actor
+  id (each step's performer or tool, its `next`, where each of its exits goes), the direction, by reference, and the config version. A one-actor
   performance's single step is named for its actor. It's recorded together with its first run's start, so neither
   is ever there without the other.
 - **`Performance.Ended`:** how it ended, once nothing more will happen in it: `completed` when its path landed and
   its work was kept, or there was none; `failed` when a step exited `failed` with nothing routed, or its changes
   couldn't be captured; `timed-out` when a step exited `timeout` with nothing routed; `stopped` when an exit went to
-  `stop`; `rejected` when its work was turned down at its gate or discarded, or an exit went to `discard`;
-  `cancelled` when you cancelled its run. `failed`, `timed-out` and `stopped` hold its work for `troupe accept` or
-  `troupe discard`. It's
-  recorded together with whatever settled it: the run's end, troupe keeping its work, or your answer at the gate. A
-  performance whose work waits for you hasn't ended. If its `troupe perform` stopped before it could end it, your
+  `stop`; `rejected` when its work was thrown away (an exit to `discard`, or your discard); `cancelled` when you
+  cancelled its run. `failed`, `timed-out` and `stopped` hold its work for `troupe accept` or `troupe discard`. It's
+  recorded together with whatever settled it: the run's end, troupe landing its work, or your accept or discard. A
+  performance whose work waits for you, such as a landing that conflicts, hasn't ended. If its `troupe perform`
+  stopped before it could end it, your
   `troupe accept` ends it `completed`, and your `troupe discard` ends it `rejected`.
 
 Every event of a performance and of its runs names the performance in its [lineage](lineage.md).
 
 `troupe status` lists the most recent performances, newest first. An actor's performance is one line: the
 performance's id, then its run's first 8 characters, then the run. A flow's line names it and where it is, such as
-`review  waiting at step review`, with its runs listed under it. `troupe status <run>` shows the run's performance and
+`review  step approve (ask): waiting for an answer from director`, with its runs listed under it. `troupe status <run>` shows the run's performance and
 its step, and `troupe status <performance>` shows a flow's line and every step.
 
-**Records from before 0.8.0.** A troupe before 0.8.0 numbered a performance's steps instead of naming them. Such a
-performance still reads as history: `troupe status` and `troupe logs` show it, its runs, outcome and logs as recorded,
+**Records from before 0.8.0.** A troupe before 0.8.0 numbered a performance's steps instead of naming them, and
+let runs wait at gates. Such a performance still reads as history, its gates included: `troupe status` and `troupe logs` show it, its runs, outcome and logs as recorded,
 marked `recorded by an older troupe`. One still open can't be carried on: every command that would carry it on or
-settle it (`approve`, `reject`, `resume`, `answer`, `accept`, `diff`) refuses with `performance.recorded-before`, and
+settle it (`resume`, `answer`, `accept`, `diff`) refuses with `performance.recorded-before`, and
 only `troupe discard <performance>` ends it.
 
 **Records from before 0.5.0.** A troupe before 0.5.0 wrote its events in an older record format, which this troupe
@@ -141,7 +139,7 @@ env: [VIRTUAL_ENV, GITHUB_TOKEN]
 `troupe perform --rehearse` shows the list a run would pass, where it came from and which names aren't set, and
 refuses what `perform` would. A run paused mid-step that `troupe resume` carries on passes the names its start
 recorded, with the values in the environment of the command that resumes it, and is checked against policy again. A
-step that `troupe approve` or `troupe resume` starts as a new run resolves its own list, as `perform` does.
+step that `troupe answer` or `troupe resume` starts as a new run resolves its own list, as `perform` does.
 
 ## What a run records
 
@@ -172,15 +170,13 @@ A run is recorded as its own stream of [events](../prompt-book/events.md), all s
   config or hooks that changed in git while it ran.
 - **`Run.Exited`:** the exit its step took, recorded with its end: `done` when it succeeded, `timeout` when its time
   limit ran out, or `failed`. A cancelled run records none.
-- **`Run.GatePassed`:** at the run's gate, troupe couldn't keep its changes, because they conflict with your files,
-  so it passed the gate to the next approver.
-- **`Run.CueRaised`:** the gate reached a role other than `troupe`, such as `director`, and the run waits for you to
-  approve or reject it.
-- **`Run.ChangesAccepted`:** the run's changes were kept, and its diff was applied to your files: by troupe at the
-  gate, by your approval, or by your accept.
-- **`Run.ChangesDiscarded`:** you discarded the run's changes, and its worktree was removed.
-- **`Run.ChangesRejected`:** you rejected the run's changes at its gate, and its worktree was removed.
-- **`Run.ChangesApproved`:** a [flow](flows.md)'s step before its last was let through its gate, by troupe or by your approval, so its work went on to the next step. When only tool steps follow it, it's approved to be kept when the flow ends, and lands then.
+- **`Run.LandingConflicted`:** at the flow's landing, the work didn't apply to your files, because you'd changed the
+  same lines: it names the files, and waits for `director`. troupe changed nothing.
+- **`Run.ChangesAccepted`:** the run's changes were kept, and its diff was applied to your files: by troupe's landing
+  check, or by your accept. After a landing conflict, it records that you settled it, in the role `director`, and
+  whether you hold it.
+- **`Run.ChangesDiscarded`:** you discarded the run's changes, and its worktree was removed. After a landing conflict,
+  it records the same as an accept.
 - **`Run.Paused`:** the run paused on its cue: for a `wait` or a `wait-until`, the instant it's due; for an `ask`,
   its question; for a `wait-for`, the pull request and the transition it waits for. A tool step's run pauses at most once. An
   actor's run can pause each time its agent calls a pausing tool mid-step, one call at a time, and the pause names the
@@ -422,23 +418,24 @@ where your file system can (APFS on macOS, Btrfs or XFS on Linux, a Dev Drive on
 almost no extra disk space. It still takes about as long to make as a checkout, because git reads every file to
 check it matches the commit. Changes you haven't committed aren't in it: troupe tells you when there are some.
 
-When the run ends, troupe captures what it changed as a diff and keeps it. A run that succeeded then passes its
-[gate](gates-and-decisions.md): its actor's approvers decide whether its work is kept.
+When the run ends, troupe captures what it changed as a diff and keeps it. A run that succeeded and ends its flow
+then lands, through troupe's [landing check](approvals-and-decisions.md#the-landing-check):
 
-- **By default, clean work is kept.** troupe applies the diff to your files, unstaged and all or nothing, removes the
-  worktree, and records that it approved it. If you've changed the same lines since, it changes nothing and passes
-  the gate to you.
-- **When the gate reaches a role** (`director`, or one your approvers name, such as `qa`), the run waits, with its
-  worktree in place: `troupe diff <run>` shows the diff, `troupe approve <run>` keeps it as above, and
-  `troupe reject <run>` removes the worktree, leaving your files as they were. An actor whose approvers are `["director"]` always waits for you.
-- **A run that didn't succeed** reaches no gate: its changes wait, and `troupe accept <run>` keeps them or
+- **Clean work is kept.** troupe applies the diff to your files, unstaged and all or nothing, removes the worktree,
+  and records the landing as its own: `troupe: clean`.
+- **Work that conflicts waits.** If you've changed the same lines since, troupe changes nothing, and the run waits
+  for `director`, with its worktree in place: `troupe diff <run>` shows the diff, `troupe accept <run>` keeps it once
+  it applies, and `troupe discard <run>` removes the worktree, leaving your files as they were.
+- **To see the work before it's yours,** end the flow with an [approval](approvals-and-decisions.md) step, as the
+  first run's flow does.
+- **A run that didn't succeed** doesn't land: its changes wait, and `troupe accept <run>` keeps them or
   `troupe discard <run>` removes the worktree.
 
 Keeping work leaves the changes uncommitted, like any edit of your own. The next run starts from your latest commit,
 so it won't see them: commit after keeping a run's work when the next run should build on it.
 
-Keeping, rejecting or discarding is recorded with who did it and why, and it's final. Changes the run made under
-`.troupe/` are never part of the diff, so a run can't write your history or config through its gate.
+Keeping or discarding is recorded with who did it and why, and it's final. Changes the run made under
+`.troupe/` are never part of the diff, so a run can't write your history or config through its landing.
 
 **A worktree catches mistakes, not intent.** It contains nothing: the actor can still write outside it or reach the
 network, which is why [policy](#policy) still has to allow the local stage. And every worktree shares your

@@ -83,7 +83,6 @@ def test_an_actors_file_holds_every_field_config_sets_in_the_schemas_order(repo:
     # (spec: config-files, "Each actor is projected to its own files").
     code, _, err = _tester(
         "actors.tester.workspace=worktree",
-        'actors.tester.approvers=["director"]',
         "actors.tester.onContextFull=compact",
         'actors.tester.env=["VIRTUAL_ENV"]',
         'actors.tester.tools=["wait"]',
@@ -101,7 +100,6 @@ def test_an_actors_file_holds_every_field_config_sets_in_the_schemas_order(repo:
     assert list(data) == list(schema["properties"])
     assert data["effects"] == {"write": ["out/**"]}
     assert data["workspace"] == "worktree"
-    assert data["approvers"] == ["director"]
     assert data["onContextFull"] == "compact"
     assert data["runtime"] == "ollama"
     assert data["model"] == "llama3.2"

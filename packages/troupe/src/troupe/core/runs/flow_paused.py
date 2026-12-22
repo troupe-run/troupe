@@ -1,5 +1,5 @@
 """The flow decider for a paused performance (spec: pauses; pause-and-resume design D8): what
-resume, discard, diff, approve, reject and accept may do while a tool step waits on its cue, and
+resume, discard, diff and accept may do while a tool step waits on its cue, and
 resume's refusal when nothing is paused. ``flow.decide`` hands a paused performance here; it's a
 module of its own only to keep ``flow`` small enough to review in one read."""
 
@@ -12,18 +12,17 @@ from troupe.core.notices import WAIT_FOR_TIMED_OUT, Notice
 from troupe.core.runs.flow import (
     FINAL,
     Accept,
-    Approve,
     Command,
     Diff,
     Discard,
     FlowState,
     Ref,
-    Reject,
     Resume,
     _diff,
     _discard,
     _named,
-    _state_of,
+    conflict_fix,
+    conflict_said,
     settled_whole_refusal,
     split_refusal,
     step_name,
@@ -99,21 +98,13 @@ def _paused_said(state: FlowState) -> str:
 
 def paused(state: FlowState, command: Command) -> Allowed | Refusal:
     """A paused performance: resume carries it on, discard ends it, diff shows its work so far;
-    approve, reject and accept are refused, naming resume and discard (D8)."""
+    accept is refused, naming resume and discard (D8)."""
     paused = state.latest
     match command:
         case Resume() as resume:
             if _event(paused) is not None:
                 return _resume_event(state, paused, resume)
             return _resume(state, paused, resume.at, now=resume.now)
-        case Approve(ref) | Reject(ref):
-            view = _named(state, ref)
-            return Refusal(
-                "gate.no-cue",
-                f"{_paused_said(state)}: there's no gate to answer.",
-                paused_fix(state),
-                {"run": view.run_id, "state": _state_of(view) or "waiting"},
-            )
         case Accept(ref) if ref.kind == "run" and state.multi:
             return settled_whole_refusal(state, _named(state, ref), "accept")
         case Discard(ref) if ref.kind == "run" and state.multi:
@@ -162,9 +153,11 @@ def diff_while_waiting(state: FlowState, ref: Ref, said: str, fix: str) -> Allow
 
 def ends_with(state: FlowState, paused: RunView, exit_: str = "done") -> list[Emit]:
     """The performance's end, when the tool step waiting, carried on, leaves by an ``exit_`` that
-    ends it (D8; questions D6; step-exits design D7): ``land`` ends it completed unless a landing
-    waits, landed when the flow ends; any other end, with the outcome it routes to."""
+    ends it (D8; questions D6; step-exits design D7): ``land`` ends it completed unless work waits
+    for the landing check, which ends it then (remove-gates design D2); any other end, with the
+    outcome it routes to."""
     from troupe.core.config.names import LAND
+    from troupe.core.runs.flow_turns import landing_holder  # builds on flow, as this module does
     from troupe.core.runs.routes import DISCARDED, ending
 
     if state.routes is not None:
@@ -176,9 +169,7 @@ def ends_with(state: FlowState, paused: RunView, exit_: str = "done") -> list[Em
         to = LAND if step_of(paused) >= state.steps else None
         if to is None:
             return []
-    holder = state.holder
-    lands = holder is not None and holder.at_end and _state_of(holder) == "approved"
-    if to == LAND and lands:
+    if to == LAND and landing_holder(state, paused.run_id) is not None:
         return []
     said = ending(exit_, to)
     if said == DISCARDED:  # troupe's discard, once this is recorded (step-exits D7)
@@ -506,9 +497,9 @@ def state_said(state: FlowState) -> tuple[str, str]:
     if state.phase == "split":
         fix = split_refusal(state).fix
         said = "it's split across branches"
-    elif state.phase in ("waiting", "landing"):
-        fix = f"Answer its gate: troupe approve {short} or troupe reject {short}."
-        said = "it waits at a gate"
+    elif state.phase == "waiting":
+        fix = f"Its landing conflicts: {conflict_fix(state)}"
+        said = conflict_said(state)
     elif state.phase == "settled":
         fix = "Nothing more can be done with it: its work was settled."
         said = "it has ended"

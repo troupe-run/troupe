@@ -73,25 +73,43 @@ ALLOW_NOTE = (
     "add it once to ~/.zshrc or ~/.bashrc: it then applies to every theatre you run."
 )
 PERFORM_LINE = f"3. troupe perform review --direction '{DIRECTION}'"
+LANDS = (
+    "Its work lands in your files when its last step ends, if it applies cleanly; if it conflicts "
+    "with your changes, it waits for you: keep it with troupe accept, or throw it away with troupe "
+    "discard."
+)
+"""What a flow with no ask step does when it ends (spec: init, "The note follows the flow in the
+result"; landing-check)."""
+WAITS = (
+    "It then waits at approve for you. See the work with troupe diff <performance>; then troupe "
+    "answer <performance> keep --reason TEXT lands it in your files, unstaged, and throw-away "
+    "instead throws it away, leaving your files unchanged."
+)
+"""Where the audition's flow waits, and how to answer it (spec: init, "The perform step names the
+approval step"; remove-gates design D8)."""
+ALONE = (
+    "troupe perform lead runs lead alone, and lands its work in your files at once, unstaged: git "
+    "restore puts back a file it changed, and git clean -f removes a file it added."
+)
 FLOW_NOTES = [
-    "   # The flow review runs lead, then reviewer, each in its own worktree on the work before "
-    "it. At its gates, troupe passes lead's work on when it applies cleanly, and reviewer's work "
-    "waits for you: see the flow's work with troupe diff, then keep it with troupe approve, or "
-    "throw it away with troupe reject.",
-    "   # troupe perform lead runs lead alone.",
+    "   # The flow review runs lead first, and its work goes on to reviewer: each step works in "
+    f"its own worktree, on the work before it. {WAITS}",
+    f"   # {ALONE}",
 ]
 WORKTREE_NOTE = (
-    "   # The run works in its own worktree, and waits at its gate for you: see what it did with "
-    "troupe diff, then keep it with troupe approve, or throw it away with troupe reject."
+    "   # The run works in its own worktree, and troupe keeps its work in your files when it ends, "
+    "if it applies cleanly; if it conflicts, it waits for you: keep it with troupe accept, or "
+    "throw it away with troupe discard."
 )
 """The perform step's note when the result names no flow to perform."""
 
 
 STEPS: list[dict[str, Any]] = [
-    {"step": "lead", "performer": "lead", "approvers": ["troupe", "director"]},
-    {"step": "reviewer", "performer": "reviewer", "approvers": ["director"]},
+    {"step": "lead", "performer": "lead", "exits": {"done": "reviewer"}},
+    {"step": "reviewer", "performer": "reviewer", "exits": {"done": "approve"}},
+    {"step": "approve", "tool": "ask", "exits": {"keep": "land", "throw-away": "discard"}},
 ]
-"""The audition's flow steps as the result names them, approvers included."""
+"""The audition's flow steps as the result names them."""
 
 CHARACTERS_LINE = (
     "Their characters, the prompts they run with, are .troupe/actors/lead.md and "
@@ -234,7 +252,7 @@ def test_an_audition_with_claude_code_prints_each_step_to_copy_with_its_notes(
             ".troupe/flows/review.yaml",
         ),
         "Defined the actors lead and reviewer, with the claude-code runner, and the flow review: "
-        "lead, then reviewer.",
+        "lead, then reviewer, then approve.",
         CHARACTERS_LINE,
         "",
         "Next:",
@@ -270,7 +288,7 @@ def test_a_rehearsed_audition_names_the_actor_and_its_character_but_no_steps(
     assert ran.code == ExitCode.WOULD_CHANGE
     assert ran.out[-3:] == [
         "Would define the actors lead and reviewer, with the claude-code runner, and the flow "
-        "review: lead, then reviewer.",
+        "review: lead, then reviewer, then approve.",
         CHARACTERS_LINE,
         "Rehearsal: nothing was made, written or recorded.",
     ]
@@ -283,7 +301,7 @@ def test_actors_with_no_character_file_get_no_line_about_one(core: StandIn) -> N
     assert core.requests == [("init", {"audition": {"runner": "scripted"}})]
     assert ran.out[6:9] == [
         "Defined the actors lead and reviewer, with the scripted runner, and the flow review: "
-        "lead, then reviewer.",
+        "lead, then reviewer, then approve.",
         "",
         "Next:",
     ]
@@ -449,50 +467,40 @@ def test_ctrl_c_during_init_asks_the_core_to_cancel_and_prints_nothing_more(
     assert ran.stderr == ""
 
 
-# The perform step's note says what the result's flow does, gate by gate: nothing is assumed about
-# a step the result doesn't describe (review of #594, finding 2).
+# The perform step's note says what the result's flow does: nothing is assumed about a step the
+# result doesn't describe (review of #594, finding 2).
 
 
-def test_a_one_step_flow_is_described_as_one_run_waiting_for_you() -> None:
+def test_a_one_step_flow_is_described_as_one_run_that_lands() -> None:
     flow = {
         "name": "solo",
         "start": "lead",
-        "steps": [{"step": "lead", "performer": "lead", "approvers": ["director"]}],
+        "steps": [{"step": "lead", "performer": "lead", "exits": {"done": "land"}}],
     }
     assert init_cli._flow_notes(flow, "solo") == [
-        "The flow solo runs lead, in its own worktree. At its gates, lead's work waits for you: "
-        "see the flow's work with troupe diff, then keep it with troupe approve, or throw it away "
-        "with troupe reject.",
-        "troupe perform lead runs lead alone.",
+        f"The flow solo runs lead, in its own worktree. {LANDS}",
+        ALONE,
     ]
 
 
-def test_an_earlier_step_that_waits_for_a_person_is_not_said_to_be_passed_on() -> None:
-    flow = {
-        "name": "review",
-        "start": "lead",
-        "steps": [
-            {"step": "lead", "performer": "lead", "approvers": ["director"]},
-            {"step": "reviewer", "performer": "reviewer", "approvers": ["director"]},
-        ],
-    }
+def test_a_flow_of_actor_steps_alone_lands_when_its_last_step_ends_and_names_no_answer() -> None:
+    # spec: init, "The note follows the flow in the result".
+    steps = [STEPS[0], {**STEPS[1], "exits": {"done": "land"}}]
+    flow = {"name": "review", "start": "lead", "steps": steps}
     (note, _) = init_cli._flow_notes(flow, "review")
-    assert "troupe passes" not in note
-    assert "At its gates, lead's work waits for you, and reviewer's work waits for you:" in note
+    assert note.startswith("The flow review runs lead first, and its work goes on to reviewer")
+    assert note.endswith(LANDS)
+    assert "troupe answer" not in note
 
 
-def test_a_flow_whose_every_gate_troupe_tries_first_names_no_answer_to_give() -> None:
-    flow = {
-        "name": "review",
-        "start": "lead",
-        "steps": [
-            {"step": "lead", "performer": "lead", "approvers": ["troupe", "director"]},
-            {"step": "reviewer", "performer": "reviewer", "approvers": ["troupe", "director"]},
-        ],
-    }
-    (note, _) = init_cli._flow_notes(flow, "review")
-    assert note.endswith(
-        "troupe passes lead and reviewer's work on when it applies cleanly. troupe diff shows "
-        "the flow's work."
+def test_the_auditions_note_names_its_approve_step_and_how_to_answer_it() -> None:
+    # spec: init, "The perform step names the approval step".
+    (note, alone) = init_cli._flow_notes(
+        {"name": "review", "start": "lead", "steps": STEPS}, "review"
     )
-    assert "troupe approve" not in note
+    assert note.endswith(WAITS)
+    for said in ("waits at approve", "troupe diff", "troupe answer", "keep", "throw-away"):
+        assert said in note
+    for gone in ("troupe approve", "troupe reject", "gate"):
+        assert gone not in note
+    assert alone.startswith("troupe perform lead runs lead alone, and lands its work")

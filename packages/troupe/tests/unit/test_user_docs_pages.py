@@ -244,11 +244,15 @@ def test_the_runtimes_page_gives_the_shortest_key_as_the_code_does() -> None:
 # Requirement: The first run answers its gate and says how to drop the wait (spec: user-docs)
 
 
-def test_the_first_runs_keep_section_approves_the_flow_names_reject_and_gives_no_accept() -> None:
+def test_the_first_runs_keep_section_says_the_work_landed_and_how_to_undo_it_with_git() -> None:
+    # The interim first run lands with no wait (remove-gates design D2); task 7.4 brings the
+    # approve step's answer here once S3 is merged.
     text = section(PAGE, "Keep it, or not")
-    assert sh_lines(text) == ["troupe diff <performance>", "troupe approve <performance>"]
-    assert "`troupe reject <performance>`" in text
-    assert "troupe accept" not in text
+    assert sh_lines(text) == []
+    for said in ("`git status`", "`git diff`", "`git clean -f NOTES.md`", "`git restore <file>`"):
+        assert said in text
+    assert "troupe approve" not in text
+    assert "troupe reject" not in text
 
 
 def test_the_first_run_says_a_flow_runs_and_not_that_flows_come_later() -> None:
@@ -260,10 +264,11 @@ def test_the_first_run_says_a_flow_runs_and_not_that_flows_come_later() -> None:
     assert "aren't built" not in text
 
 
-def test_the_first_run_says_clean_work_is_kept_without_asking_and_how_to_drop_the_wait() -> None:
-    text = section(PAGE, "Keep clean work without asking")
-    assert sh_lines(text) == ["troupe config unset actors.lead.approvers"]
-    assert "troupe approves them itself" in text
+def test_the_first_run_says_one_actor_lands_at_once_and_how_to_undo_it() -> None:
+    text = " ".join(section(PAGE, "Perform one actor").split())
+    assert "it lands the same way" in text
+    assert "`git clean -f TODO.md`" in text
+    assert "approvers" not in (DOCS / PAGE).read_text(encoding="utf-8")
 
 
 def test_the_first_run_says_exit_4_is_a_success_waiting_for_you_not_a_failure() -> None:
@@ -274,4 +279,7 @@ def test_the_first_run_says_exit_4_is_a_success_waiting_for_you_not_a_failure() 
     table = (DOCS / "prompt-book" / "cli.md").read_text(encoding="utf-8")
     row = next(line for line in table.splitlines() if line.startswith("| 4 |"))
     assert "`WAITING`" in row
-    assert "run succeeded" in row
+    # 4 is a performance waiting, at a landing conflict among others, with its work not yet in
+    # your files (remove-gates design D3).
+    assert "landing conflicts" in row
+    assert "aren't in your files yet" in row

@@ -17,7 +17,7 @@ from run_changes_shared import call_discard
 from run_workspaces_shared import configured, write
 from runtesting import INIT, OK, Harness, committed
 from troupe.core.client import messages as m
-from troupe.core.runs import carry_on, changes, gate, handling
+from troupe.core.runs import changes, handling
 from troupe.core.runs.queries import read_runs
 
 EVERYWHERE = {"write": ["**"]}
@@ -65,34 +65,11 @@ def _call(made: Harness, handler: Any, request: Any) -> Any:  # noqa: ANN401
     return asyncio.run(handler(request, made.session(), made.send, backends=made.backends()))
 
 
-def _at_gate(repo: Repo) -> tuple[Harness, str]:
-    made = Harness(repo)
-    asked = configured(made, INIT, write("src/a.txt", "two\n"), OK, effects=EVERYWHERE)
-    asked["approvers"] = ["director"]
-    made.configure(asked)
-    repo.commit_all("approvers")
-    return made, made.perform(asked).run.run_id
-
-
 def _pending(repo: Repo) -> tuple[Harness, str]:
-    """A run whose audit failed, so its changes reach no gate and wait for accept or discard."""
+    """A run whose audit failed, so its changes never land and wait for accept or discard."""
     made = Harness(repo)
     asked = configured(made, INIT, write("src/a.txt", "two\n"), OK)
     return made, made.perform(asked).run.run_id
-
-
-def test_approve_reads_the_runs_once_outside_its_locks(repo: Repo, reads: list[str]) -> None:
-    made, run = _at_gate(repo)
-    reads.clear()
-    _call(made, carry_on.approve, m.ApproveRequest.from_data({"run": run}))
-    assert reads == ["outside", "inside"]
-
-
-def test_reject_reads_the_runs_once_outside_its_locks(repo: Repo, reads: list[str]) -> None:
-    made, run = _at_gate(repo)
-    reads.clear()
-    _call(made, gate.reject, m.RejectRequest.from_data({"run": run}))
-    assert reads == ["outside", "inside"]
 
 
 def test_accept_reads_the_runs_once_outside_its_locks(repo: Repo, reads: list[str]) -> None:

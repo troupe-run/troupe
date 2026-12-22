@@ -1,6 +1,6 @@
 """What split is, checked by construction (#553 reviews r6 and r7; owner, 2026-11-30, "B: exact
-chain"): a model drives the real deciders (a step's end, troupe's turn, the advance between steps,
-and a person's approve, reject, accept, discard and diff), records each decision through
+chain"): a model drives the real deciders (a step's end, troupe's landing check, the advance
+between steps, and a person's accept, discard and diff), records each decision through
 ``handling.record`` into a real store, and reads it back as status does.
 
 - A single line, however it goes, never reads split, and has at most one end. It also always has
@@ -137,7 +137,7 @@ def _merged(root: Path, line: Line, branches: list[Line]) -> list[tuple[bool, fl
         merged = root / f"merged-{first.name}"
         shutil.copytree(first, merged)
         _merge(merged, second)
-        reader = Line(merged, line.performance, line.steps, line.person)
+        reader = Line(merged, line.performance, line.steps)
         state = reader.fold(fresh=True)
         if state.phase == "split":
             settled.append(_oracle(state, alone, reader))
@@ -151,7 +151,7 @@ def _branches(root: Path, line: Line) -> list[Line]:
     out = []
     for name in ("a", "b"):
         shutil.copytree(line.path, root / name)
-        branch = Line(root / name, line.performance, line.steps, line.person, line.work)
+        branch = Line(root / name, line.performance, line.steps, line.work)
         branch.stops = st.booleans()  # stop often, so a branch stops where another went on
         out.append(branch)
     return out
@@ -175,20 +175,20 @@ def test_two_branches_merged_read_split_exactly_when_their_chains_diverge(
             )
 
 
-def test_a_step_that_changed_nothing_below_a_reject_is_one_line() -> None:
+def test_a_step_that_changed_nothing_below_a_discard_is_one_line() -> None:
     # Review r6, R6-1: the advance walks past a step that changed nothing, unsettled, so a
-    # single line rejected later left it open, and split read it as split. Replayed, so it
+    # single line discarded later left it open, and split read it as split. Replayed, so it
     # doesn't depend on the search finding it.
     with _theatre() as path:
-        # Two steps, troupe then a role; step 1 changes nothing and goes on; step 2
-        # works and waits at its gate.
-        data = _Scripted(2, False, True, "succeeded", "nothing", False, False)
-        data.values += ["succeeded", "work", False, "reject", "performance"]
+        # Two steps; step 1 changes nothing and goes on; step 2 works, and its landing
+        # conflicts.
+        data = _Scripted(2, "succeeded", "nothing", False, False)
+        data.values += ["succeeded", "work", "conflict", False, "discard", "performance"]
         line = _begin(data, path)  # type: ignore[arg-type]
         _command(line, data)  # type: ignore[arg-type]
         state = line.fold()
         assert state.outcome == "rejected"
-        assert [_said(view) for view in state.runs] == [(1, "none", True), (2, "rejected", True)]
+        assert [_said(view) for view in state.runs] == [(1, "none", True), (2, "discarded", True)]
         assert state.phase == "settled"
 
 
@@ -206,133 +206,34 @@ def _replay(prefix: list[Any], a: list[Any], b: list[Any]) -> list[tuple[bool, f
         return _merged(root, line, branches)
 
 
-THREE_STEPS_FIRST_WAITS = [3, True, False, False, "succeeded", "work", False]
-TWO_STEPS_FIRST_WAITS = [2, True, False, "succeeded", "work", False]
-APPROVE_TWICE_THEN_DIE = [2, "approve", "performance", False, "succeeded", "work", False]
-APPROVE_TWICE_THEN_DIE += ["approve", "performance", True]
-"""Step 1 approved, step 2 works and waits, approved, and perform dies before step 3."""
+STOPPED_AT_TWO = [2, "succeeded", "work", False, False, "failed", "work", False]
+"""Step 1 works and goes on; step 2 fails with its work: the work so far is held."""
+CONFLICTED = [2, "succeeded", "work", False, False, "succeeded", "work", "conflict", False]
+"""Step 2 works too, and the landing conflicts."""
+DIED_BEFORE_LANDING = [2, "succeeded", "work", False, False, "succeeded", "work", "crash", False]
+"""Step 2 works, and perform dies before troupe's landing check: the work is pending."""
+CANCELLED_BETWEEN = [3, "succeeded", "work", True]
+"""Step 1 works, and Ctrl-C comes before step 2 starts."""
+ACCEPT = [1, "accept", "performance", False]
+DISCARD = [1, "discard", "performance"]
 
 
 @pytest.mark.parametrize(
     ("name", "prefix", "a", "b", "split"),
     [
-        # Review r7, R7-1: rejected on one; approved on the other, step 2 going on and perform
-        # dying before step 3: no run is open, every run settled, and it isn't one line.
-        (
-            "R7-1",
-            THREE_STEPS_FIRST_WAITS,
-            [1, "reject", "performance"],
-            [1, "approve", "performance", False, "succeeded", "work", False, True],
-            True,
-        ),
-        # R7-4: both end it rejected (one approving, step 2 crashing, then discarding): the ends
-        # are one event, but the chains still diverge.
-        (
-            "R7-4",
-            TWO_STEPS_FIRST_WAITS,
-            [2, "approve", "performance", False, "crash", "discard", "performance"],
-            [1, "reject", "performance"],
-            True,
-        ),
-        # S1: rejected on one; on the other, step 2 waits at its gate.
-        (
-            "S1",
-            [3, True, True, False, "succeeded", "work", False],
-            [1, "reject", "performance"],
-            [1, "approve", "performance", False, "succeeded", "work", False],
-            True,
-        ),
-        # S2/S5: both approve; each step 2 fails with its work pending.
-        (
-            "S2",
-            TWO_STEPS_FIRST_WAITS,
-            [1, "approve", "performance", False, "failed", "work", False],
-            [1, "approve", "performance", False, "failed", "work", False],
-            True,
-        ),
-        # S4: both approve; each has a step 2 waiting, and nothing ended it.
-        (
-            "S4",
-            [3, True, True, False, "succeeded", "work", False],
-            [1, "approve", "performance", False, "succeeded", "work", False],
-            [1, "approve", "performance", False, "succeeded", "work", False],
-            True,
-        ),
-        # Review r8, A: both approve twice, then die before step 3: each branch's step 2 was let
-        # go on and never landed.
-        (
-            "R8-A",
-            [3, True, True, False, "succeeded", "work", False],
-            APPROVE_TWICE_THEN_DIE,
-            APPROVE_TWICE_THEN_DIE,
-            True,
-        ),
-        # R8, the Ctrl-C variant: rejected on one; on the other step 2 works and Ctrl-C ends it
-        # cancelled, its work left.
-        (
-            "R8-Ctrl-C",
-            THREE_STEPS_FIRST_WAITS,
-            [1, "reject", "performance"],
-            [1, "approve", "performance", False, "succeeded", "work", True],
-            True,
-        ),
-        # R8, C: step 2 let go on and never landed on one; step 2 waiting on the other. The
-        # sweep mustn't take the first's worktree with the second's discard.
-        (
-            "R8-C",
-            [3, True, True, False, "succeeded", "work", False],
-            APPROVE_TWICE_THEN_DIE,
-            [1, "approve", "performance", False, "succeeded", "work", False],
-            True,
-        ),
-        # R8, D: one approve; one branch goes on to step 2 and dies before step 3; the other dies
-        # before carrying on, then discards.
-        (
-            "R8-D",
-            THREE_STEPS_FIRST_WAITS,
-            [1, "approve", "performance", False, "succeeded", "work", False, True],
-            [2, "approve", "performance", True, "discard", "performance"],
-            True,
-        ),
-        # Review r9, R9-1: step 1's run stream forks (approved on one, rejected on the other);
-        # the merge reads that run forked (#572).
-        (
-            "R9-gone-on",
-            TWO_STEPS_FIRST_WAITS,
-            [1, "approve", "performance", True],
-            [1, "reject", "performance"],
-            True,
-        ),
-        (
-            "R9-interrupted",
-            TWO_STEPS_FIRST_WAITS,
-            [1, "approve", "performance", False, "crash"],
-            [1, "reject", "performance"],
-            True,
-        ),
-        (
-            "R9-could-not-start",
-            TWO_STEPS_FIRST_WAITS,
-            [1, "approve", "performance", False, "could-not-start", "nothing", False],
-            [1, "reject", "performance"],
-            True,
-        ),
+        # A stopped flow accepted on one branch and discarded on the other: the holder's stream
+        # forks (#572), and the chains diverge.
+        ("stopped", STOPPED_AT_TWO, ACCEPT, DISCARD, True),
+        # A conflicted landing, accepted once it applies on one, discarded on the other.
+        ("conflicted", CONFLICTED, ACCEPT, DISCARD, True),
+        # The landing never checked: accepted on one, discarded on the other.
+        ("died before landing", DIED_BEFORE_LANDING, ACCEPT, DISCARD, True),
+        # Ctrl-C between steps: the work so far, accepted on one and discarded on the other.
+        ("Ctrl-C between steps", CANCELLED_BETWEEN, ACCEPT, DISCARD, True),
         # No over-flag: the same decision on both branches is one event, one line.
-        (
-            "identical",
-            TWO_STEPS_FIRST_WAITS,
-            [1, "reject", "performance"],
-            [1, "reject", "performance"],
-            False,
-        ),
+        ("identical", STOPPED_AT_TWO, DISCARD, DISCARD, False),
         # No over-flag: one branch added nothing, as a fast-forward or a cherry-pick carries.
-        (
-            "carried",
-            THREE_STEPS_FIRST_WAITS,
-            [1, "approve", "performance", False, "succeeded", "work", False, True],
-            [0],
-            False,
-        ),
+        ("carried", CONFLICTED, ACCEPT, [0], False),
     ],
 )
 def test_a_replayed_history_reads_split_exactly_when_its_branches_diverge(
@@ -348,14 +249,13 @@ def test_a_replayed_history_reads_split_exactly_when_its_branches_diverge(
 
 
 END_SITES = {
-    "_answered": {"rejected", "completed"},
     "_accept": {"completed"},
     "_discard": {"rejected"},
     "_discard_split": {"rejected"},
-    "decide_troupes_turn": {"completed"},
+    "decide_landing": {"completed"},
     # decide_step_end's: an exit routed to stop, or an unrouted failed or timeout (step-exits
     # design D7, D10). _ended emits only the step's run's end, never the performance's.
-    "_ungated": {"completed", "failed", "timed-out", "stopped", "cancelled"},
+    "_unlanded": {"completed", "failed", "timed-out", "stopped", "cancelled"},
     "_ended": set(),
     "decide_advance": {"cancelled"},
     "ends_with": {"completed", "failed", "timed-out", "stopped"},

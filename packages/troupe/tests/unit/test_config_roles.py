@@ -1,9 +1,9 @@
 """The roles config kind: what a role must hold, its file, and what a rename of one may do (spec:
 roles; config, "Config's kinds are actors and runtimes"; config-files, "Each role in config is
 projected to its own file", "Role files are a known kind"; config-renames, "The built-in director's
-name is never renamed to or from", "A role's rename carries the approvers that name it";
+name is never renamed to or from", "A role's rename carries every to that names it";
 config-hand-edits, "A role's file moved by hand is renamed like any entity's"; roles-config design
-D2, D3, D5, D6; gates-to-roles design D6)."""
+D2, D3, D5, D6)."""
 
 from pathlib import Path
 from typing import Any
@@ -317,8 +317,8 @@ def test_a_rename_across_kinds_names_both_kinds(
     assert words in _refused(config, path, source).problem
 
 
-# spec: config-renames. Requirement: A role's rename carries the approvers that name it
-# (gates-to-roles design D6)
+# spec: config-renames. Requirement: A role's rename carries every to that names it. An actor has
+# no approvers for it to carry (remove-gates design D1).
 
 SCRIPTED: dict[str, Any] = {
     "runner": "scripted",
@@ -333,27 +333,8 @@ def _carried(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [entry for entry in entries if "renamedFrom" not in entry]
 
 
-def _with_approvers(**actors: list[str]) -> dict[str, Any]:
-    return {
-        "roles": {"qa": QA},
-        "actors": {name: {**SCRIPTED, "approvers": list(a)} for name, a in actors.items()},
-    }
-
-
-def test_a_roles_rename_sets_each_actors_approvers_that_name_it_in_place() -> None:
-    whole = _with_approvers(tester=["troupe", "qa"], writer=["troupe", "director"])
-    entries = change(whole, [QUALITY])
-    assert _carried(entries) == [
-        {
-            "path": ["actors", "tester", "approvers"],
-            "before": value_hash(["troupe", "qa"]),
-            "after": ["troupe", "quality"],
-        }
-    ]
-    after = apply(whole, entries)
-    assert after["actors"]["tester"]["approvers"] == ["troupe", "quality"]
-    assert after["actors"]["writer"]["approvers"] == ["troupe", "director"]
-    assert problems(after) == []
+def _with_actors(*names: str) -> dict[str, Any]:
+    return {"roles": {"qa": QA}, "actors": {name: dict(SCRIPTED) for name in names}}
 
 
 def _asking(to: str) -> dict[str, Any]:
@@ -369,9 +350,8 @@ def _asking(to: str) -> dict[str, Any]:
 
 
 def test_a_roles_rename_sets_a_flows_ask_step_whose_to_names_it_at_the_steps_own_path() -> None:
-    # A step has no approvers of its own (flow-steps-map design D10): what a flow names a role by
-    # is an ask step's with.to, carried one entry per step.
-    whole = {**_with_approvers(writer=["troupe", "director"]), "flows": {"review": _asking("qa")}}
+    # What a flow names a role by is an ask step's with.to, carried one entry per step.
+    whole = {**_with_actors("writer"), "flows": {"review": _asking("qa")}}
     entries = change(whole, [QUALITY])
     assert _carried(entries) == [
         {
@@ -385,7 +365,7 @@ def test_a_roles_rename_sets_a_flows_ask_step_whose_to_names_it_at_the_steps_own
 
 def test_a_roles_rename_sets_nothing_on_an_actor_or_flow_naming_another_role() -> None:
     whole = {
-        **_with_approvers(writer=["troupe", "director"]),
+        **_with_actors("writer"),
         "flows": {"review": _asking("director")},
     }
     [rename] = change(whole, [QUALITY])

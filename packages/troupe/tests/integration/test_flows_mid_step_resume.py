@@ -1,6 +1,6 @@
 """Resuming an actor's run paused mid-step in a flow, in process against a real git theatre: the
 same run carries on in its own worktree, its changes cover the whole run, the flow goes on after
-its gate, time paused isn't counted against its timeout, and resume refuses what it can't carry
+its exit, time paused isn't counted against its timeout, and resume refuses what it can't carry
 on (spec: pauses, "Resume carries an agent's run on as the same run", "Time paused doesn't count
 against a run's timeout", "A waiting run keeps its workspace and scratch directory", "A resumed
 run's changes and audit cover the whole run", "Resume refuses what it can't carry on";

@@ -86,7 +86,6 @@ FIELD_ORDER = (
     "effects",
     "outputs",
     "workspace",
-    "approvers",
     "onContextFull",
     "env",
     "tools",
@@ -99,6 +98,15 @@ FIELD_ORDER = (
 """The actor file's keys: every field of its schema, in its order. The character is the actor's .md
 file. A test checks it against the schema, so a field added there can't be left out of the file
 (#288)."""
+RENDERED_ACTOR_ORDER = (
+    *FIELD_ORDER[: FIELD_ORDER.index("workspace") + 1],
+    "approvers",
+    *FIELD_ORDER[FIELD_ORDER.index("workspace") + 1 :],
+)
+"""The order an actor's file is written in: its fields, and ``approvers`` where troupe wrote it
+before they were refused, so config recorded with them shows the path the refusal names, in place
+(remove-gates design D1)."""
+
 RUNTIME_FIELD_ORDER = ("$schema", "endpoint", "model", "credential", "engine", "prices")
 """The runtime file's keys, in its schema's order. A test checks it against the schema, so a field
 added there can't be left out of the file."""
@@ -190,7 +198,7 @@ def render_actor(actor: Mapping[str, Any]) -> dict[str, bytes]:
     """An actor's files, by their names (``<name>.yaml``, and ``<name>.md`` for a character)."""
     url = actor_schema_url()
     fields: dict[str, Any] = {"$schema": url}
-    for key in FIELD_ORDER[1:]:
+    for key in RENDERED_ACTOR_ORDER[1:]:
         if key in actor:
             fields[key] = _sorted(actor[key])
     text = io.StringIO()

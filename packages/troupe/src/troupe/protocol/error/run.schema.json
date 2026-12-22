@@ -572,49 +572,14 @@
                 },
                 "settled": {
                   "enum": [
-                    "approved",
+                    "went-on",
                     "accepted",
-                    "discarded",
-                    "rejected"
+                    "discarded"
                   ]
                 },
                 "at": {
                   "description": "When they were settled. Absent: not known where the refusal was made.",
                   "$ref": "../lineage.schema.json#/$defs/timestamp"
-                }
-              }
-            }
-          },
-          "required": [
-            "details"
-          ]
-        },
-        {
-          "properties": {
-            "code": {
-              "const": "run.waiting-at-gate"
-            },
-            "details": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "run",
-                "role",
-                "command"
-              ],
-              "properties": {
-                "run": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "role": {
-                  "description": "The role the cue is for.",
-                  "$ref": "../client/run.schema.json#/$defs/role"
-                },
-                "command": {
-                  "description": "The command that answers the cue, troupe approve or troupe reject with the run.",
-                  "type": "string",
-                  "minLength": 1
                 }
               }
             }

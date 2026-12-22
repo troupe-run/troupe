@@ -2,11 +2,10 @@
 it, reads it as interrupted, or stops following it while the next step is being made (spec: flows,
 "A stopped flow stops whole"; actor-sequences design D2, D8, D10; #553 deep review F2, F6).
 
-The tests that need a live perform or approve holding the lease, or a follower in another process,
+The tests that need a live perform holding the lease, or a follower in another process,
 run end to end; the refusals given a held lease run at the store layer, at the end of this file,
 with git's work stood in for (#587's test layers)."""
 
-import asyncio
 import contextlib
 import os
 import subprocess
@@ -27,7 +26,7 @@ from runtesting import ADA, ALLOW, INIT, OK, Harness, committed
 from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
 from troupe.core.files import directory_lock
-from troupe.core.runs import carry_on, changes, handling, queries
+from troupe.core.runs import changes, handling, queries
 from troupe.core.runs.backends import PERFORM_PID_FILE, performance_lease_dir
 from troupe.core.runs.queries import claim_performance
 from troupe.platform.processes import namespace_token
@@ -46,7 +45,7 @@ def _performance(made: Harness) -> str:
 
 def _between_steps(made: Recording, action: Any) -> None:  # noqa: ANN401
     """Run ``action`` once, while perform plans the second step's worktree: after the first
-    step's end and approval are recorded, before the second step's start is."""
+    step's end and exit are recorded, before the second step's start is."""
     state = {"running": 0, "done": False}
     made.on_running = lambda: state.__setitem__("running", state["running"] + 1)
 
@@ -108,7 +107,7 @@ def test_between_steps_the_flow_reads_as_running_and_accept_is_refused(
     last = run_flow(made, "review")
     assert seen["state"] == "running"
     assert seen["refused"] == "performance.running"
-    # perform went on undisturbed, and its last gate landed the whole flow, recorded.
+    # perform went on undisturbed, and its landing check landed the whole flow, recorded.
     assert (last.step, last.seq) == ("tester", 2)
     assert last.changes is not None
     assert last.changes.state == "accepted"
@@ -118,60 +117,6 @@ def test_between_steps_the_flow_reads_as_running_and_accept_is_refused(
     # A finished perform leaves no pid in its performance's lease.
     lease = performance_lease_dir(repo.path, last.performance_id)
     assert not (lease / PERFORM_PID_FILE).exists()
-
-
-def test_a_carried_on_flow_cant_be_settled_while_approve_drives_it(repo: Repo) -> None:
-    made = Recording(repo)
-    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK, approvers=["director"])
-    actor(made, "tester", INIT, write("src/c.txt", "from the tester\n"), OK)
-    flow(made, "review", [{"actor": "writer"}, {"actor": "tester"}])
-    waiting = run_flow(made, "review")
-    seen: dict[str, Any] = {}
-
-    def settle() -> None:
-        other = Harness(repo)
-        try:
-            changes._discard(
-                m.DiscardRequest.from_data({"run": waiting.performance_id}),
-                other.session(),
-                other.backends(),
-                lambda _: None,
-            )
-        except TroupeError as error:
-            seen["refused"] = error.code
-
-    # The writer's run already ran: the next differing_from_head is the tester's planning.
-    state = {"done": False}
-
-    def wrap(store: Any) -> Any:  # noqa: ANN401
-        inner = store.vcs
-
-        class _Vcs:
-            def __getattr__(self, name: str) -> Any:  # noqa: ANN401
-                if name != "differing_from_head":
-                    return getattr(inner, name)
-
-                def differing() -> Any:  # noqa: ANN401
-                    if not state["done"]:
-                        state["done"] = True
-                        settle()
-                    return inner.differing_from_head()
-
-                return differing
-
-        store.vcs = _Vcs()
-        return store
-
-    made.store_wrapper = wrap
-    request = m.ApproveRequest.from_data({"run": waiting.run_id})
-    result = asyncio.run(
-        carry_on.approve(request, made.session(), made.send, backends=made.backends())
-    )
-    assert seen["refused"] == "performance.running"
-    assert result.carried_on is not None
-    assert result.carried_on.run is not None
-    assert result.carried_on.run.changes is not None
-    assert result.carried_on.run.changes.state == "accepted"
 
 
 def test_logs_follow_a_flow_through_a_slow_gap_between_steps(
@@ -237,87 +182,14 @@ def test_ctrl_c_between_steps_starts_no_next_step_and_leaves_the_work_to_settle(
     assert result.files == ["src/a.txt"]
 
 
-# accept and discard hold the performance while they settle it (#553 deep review pass 2, P2-3)
-
-
-# A second approve doesn't wait on the first (#553 deep review pass 2, P2-4)
-
-
-@pytest.mark.timing_sensitive
-def test_a_second_approve_while_the_flow_is_driven_is_refused_after_the_short_claim_wait(
-    repo: Repo,
-) -> None:
-    made = Harness(repo)
-    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK, approvers=["director"])
-    actor(made, "tester", INIT, OK)
-    flow(made, "review", [{"actor": "writer"}, {"actor": "tester"}])
-    waiting = run_flow(made, "review")
-    lease = performance_lease_dir(repo.path, waiting.performance_id)
-    lease.mkdir(parents=True, exist_ok=True)
-    started = time.monotonic()
-    with directory_lock(lease):
-        (lease / PERFORM_PID_FILE).write_bytes(_live_pid_file())
-        with pytest.raises(TroupeError) as refused:
-            asyncio.run(
-                carry_on.approve(
-                    m.ApproveRequest.from_data({"run": waiting.run_id}),
-                    made.session(),
-                    made.send,
-                    backends=made.backends(),
-                )
-            )
-    assert refused.value.code == "performance.running"
-    assert time.monotonic() - started < 10
-    assert [t for t, _ in events(made, waiting.run_id)][-1] == "Run.CueRaised"
-
-
-def _live_pid_file() -> bytes:
-    token = namespace_token()
-    return f"{os.getpid()}\n{token}\n".encode() if token else f"{os.getpid()}\n".encode()
-
-
-def test_approving_a_flow_while_it_is_driven_says_it_is_carrying_on(repo: Repo) -> None:
-    # #553 deep review pass 9, N9-1: between two steps, the step let go on is settled, and the
-    # flow is still going.
-    made = Recording(repo)
-    _two_steps(made)
-    seen: dict[str, Any] = {}
-
-    def answer() -> None:
-        performance = _performance(made)
-        other = Harness(repo)
-        try:
-            asyncio.run(
-                carry_on.approve(
-                    m.ApproveRequest.from_data({"run": performance}),
-                    other.session(),
-                    other.send,
-                    backends=other.backends(),
-                )
-            )
-        except TroupeError as error:
-            seen["refused"] = error
-
-    def in_a_thread() -> None:
-        worker = threading.Thread(target=answer)
-        worker.start()
-        worker.join(60)
-
-    _between_steps(made, in_a_thread)
-    run_flow(made, "review")
-    refused = seen["refused"]
-    assert refused.code in ("run.changes-settled", "performance.running")
-    assert "final" not in refused.fix
-    assert "--follow" in refused.fix
-
-
 # At the store layer (#587's test layers): a lease held, with no git. Each state is flowstates.py's;
 # the commands run through their real handlers, with git's work stood in for. The claim's wait is
 # shortened, as its length isn't what these check (owner, 2026-12-02: tests may inject it).
 
-FAILED_AT_TWO: list[object] = [2, F, F, S, "work", F, F, "failed", "work", F]
+FAILED_AT_TWO: list[object] = [2, S, "work", F, F, "failed", "work", F]
 """writer, then breaker, which fails holding work: an ended performance."""
-FIRST_WAITS: list[object] = [2, T, F, S, "work", F]
+GONE_ON: list[object] = [3, S, "work", F, T]
+"""Step 1's work went on, and perform stopped before step 2 started."""
 
 
 @pytest.fixture
@@ -349,14 +221,14 @@ def test_a_performance_whose_lease_is_held_is_refused_whatever_its_runs_say(
 
 @pytest.mark.usefixtures("short_claim")
 @pytest.mark.parametrize("command", ["accept", "discard"])
-def test_a_settle_that_raced_approves_start_is_refused_under_the_lease(
+def test_a_settle_that_raced_a_drives_start_is_refused_under_the_lease(
     tmp_path: Path, command: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The settle's own check ran before approve took the lease (forced by reading "not driven"),
-    # so only holding the lease can refuse it. That approve holds it at that moment is
-    # test_a_carried_on_flow_cant_be_settled_while_approve_drives_it's, end to end.
-    # Step 1 approved here, the flow let go on, step 2 not yet started: as approve leaves it.
-    state = built(tmp_path, "gone-on", *FIRST_WAITS, commands=(("approve", "performance", T),))
+    # The settle's own check ran before a drive took the lease (forced by reading "not driven"),
+    # so only holding the lease can refuse it. That perform holds it between steps is
+    # test_between_steps_the_flow_reads_as_running_and_accept_is_refused's, end to end.
+    # Step 1's work went on, step 2 not yet started.
+    state = built(tmp_path, "gone-on", *GONE_ON)
     monkeypatch.setattr(handling, "performance_driven", lambda *_: False)
     with claim_performance(tmp_path, state.performance):
         assert _refused(state, command).code == "performance.running"
@@ -392,6 +264,6 @@ def test_the_lease_checks_fail_when_a_settle_ignores_the_lease(
     # A planted wrong decision (#587 design D1): a claim that never waits for the lease.
     monkeypatch.setattr(handling, "claim_performance", lambda *_: contextlib.nullcontext())
     with pytest.raises((AssertionError, pytest.fail.Exception)):
-        test_a_settle_that_raced_approves_start_is_refused_under_the_lease(
+        test_a_settle_that_raced_a_drives_start_is_refused_under_the_lease(
             tmp_path, "accept", monkeypatch
         )

@@ -79,7 +79,7 @@ def _before_the_rules(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_declaring_the_role_troupe_is_refused_and_records_nothing(repo: Repo) -> None:
     error = _set_refused(repo, ["roles", "troupe", "description"], "Automatic checks")
     assert error.details["path"] == ["roles", "troupe"]
-    assert "troupe's own automatic approver" in error.problem
+    assert "troupe itself, as its landing check is recorded" in error.problem
 
 
 def test_troupe_from_inside_a_value_is_refused_naming_roles(repo: Repo) -> None:
@@ -103,7 +103,7 @@ def test_a_flow_named_stop_is_refused_naming_the_built_in_end(repo: Repo) -> Non
 def test_an_actor_named_troupe_is_refused_naming_troupes_automatic_approver(repo: Repo) -> None:
     error = _set_refused(repo, ["actors", "troupe"], ACTOR)
     assert error.details["path"] == ["actors", "troupe"]
-    assert "troupe's own automatic approver" in error.problem
+    assert "troupe itself, as its landing check is recorded" in error.problem
 
 
 def test_config_already_holding_the_actor_troupe_refuses_any_change_naming_its_rename(

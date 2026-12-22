@@ -48,7 +48,7 @@
     },
     "approvals": {
       "title": "Approvals",
-      "description": "Who approved the event, and in which role: the gate's approval for an event that lets a run's work through its gate, after the exits on the path of the work when it lands. Empty when nobody had to.",
+      "description": "Who approved the event, and in which role: on the event that lands a flow's work, every exit chosen on its path and troupe's landing check. Empty on every other event.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/approval"
@@ -329,13 +329,13 @@
     },
     "approval": {
       "title": "Approval",
-      "description": "An approval: a gate's, or one exit on the path of the work a landing lands.",
+      "description": "One approval on a landing's path: an exit a step's performer chose, or troupe's own landing check, with its outcome.",
       "oneOf": [
         {
-          "$ref": "#/$defs/gateApproval"
+          "$ref": "#/$defs/exitApproval"
         },
         {
-          "$ref": "#/$defs/exitApproval"
+          "$ref": "#/$defs/landingApproval"
         }
       ]
     },
@@ -388,34 +388,6 @@
         }
       }
     },
-    "gateApproval": {
-      "title": "Gate approval",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "actor",
-        "role",
-        "holder",
-        "at"
-      ],
-      "properties": {
-        "actor": {
-          "$ref": "#/$defs/actor"
-        },
-        "role": {
-          "type": "string",
-          "minLength": 1
-        },
-        "holder": {
-          "description": "Whether the actor held the role, by config when it approved: false for an approval given with --override, true for troupe's own. It says whether the actor held the role, never what kind of actor it is.",
-          "type": "boolean"
-        },
-        "at": {
-          "$ref": "#/$defs/timestamp"
-        }
-      },
-      "description": "Who let a run's work through its gate, in which role, whether they held it, and when."
-    },
     "exitApproval": {
       "title": "Exit approval",
       "description": "One exit chosen on the path of the work a landing lands: the step, its visit, the exit, who chose it (the step's agent, the person who answered its question, or troupe for failed and timeout) and when.",
@@ -467,6 +439,71 @@
         "holder": [
           "role"
         ]
+      }
+    },
+    "landingApproval": {
+      "title": "troupe's landing check",
+      "description": "troupe's own entry on the event that lands a flow's work: its landing check's outcome. Its role is troupe, and it has no holder.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actor",
+        "role",
+        "landing",
+        "at"
+      ],
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/actor"
+        },
+        "role": {
+          "const": "troupe"
+        },
+        "landing": {
+          "description": "troupe's landing check's outcome: clean, or conflict with the files that didn't apply when a person then accepted the work. Present exactly on troupe's own entry, whose role is troupe.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "outcome"
+          ],
+          "properties": {
+            "outcome": {
+              "enum": [
+                "clean",
+                "conflict"
+              ]
+            },
+            "files": {
+              "description": "The files that didn't apply. Present exactly when outcome is conflict.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "conflict"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "files"
+            ]
+          },
+          "else": {
+            "properties": {
+              "files": false
+            }
+          }
+        },
+        "at": {
+          "$ref": "#/$defs/timestamp"
+        }
       }
     }
   }

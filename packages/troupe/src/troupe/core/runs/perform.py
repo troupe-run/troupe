@@ -63,13 +63,13 @@ from troupe.core.runs import (
     exits,
     flow_stopped,
     flow_turns,
-    gate,
     parts,
     plan,
     run_limits,
     step_tool_checks,
     visits,
 )
+from troupe.core.runs import landing as landings
 from troupe.core.runs.backends import PERFORM_PID_FILE, performance_lease_dir, pid_file
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
@@ -97,7 +97,6 @@ from troupe.core.runs.plan import (
     refuse_inputs_out_of_bounds,
 )
 from troupe.core.runs.plan import _from_config as _from_config
-from troupe.core.runs.plan import _rehearsed_approvers as _rehearsed_approvers
 from troupe.core.runs.plan import _StepPlan as _StepPlan
 from troupe.core.runs.plan import _ToolStepPlan as _ToolStepPlan
 from troupe.core.runs.plan import _What as _What
@@ -147,7 +146,8 @@ def _pid_file() -> bytes:
 def performance_lease(theatre: Path, performance_id: str) -> Iterator[None]:
     """Hold the performance for as long as the block drives it, with this process's id in the
     lease, so between two steps nothing reads it as interrupted or settles it (#553 deep review
-    F2). Taken before the first step's start is recorded, released after the last step's gate."""
+    F2). Taken before the first step's start is recorded, released after the flow's landing
+    check."""
     lease = performance_lease_dir(theatre, performance_id)
     lease.mkdir(parents=True, exist_ok=True)
     with directory_lock(lease), leased_pid(lease):
@@ -348,7 +348,7 @@ def _rehearse_start(prepared: _Prepared, first: Ready, begun: PerformanceStart) 
 
 @contextlib.contextmanager
 def stopped_says(prepared: _Prepared, performance_id: str) -> Iterator[None]:
-    """A flow that perform, or approve carrying it on, leaves with an error, part-way: the error's
+    """A flow that perform, or resume carrying it on, leaves with an error, part-way: the error's
     fix also says what settles the work so far, read from the flow decider once the drive has let
     go of the flow, so it names only a command that state allows (#553 decider, R5 [32])."""
     try:
@@ -369,7 +369,7 @@ def stopped_says(prepared: _Prepared, performance_id: str) -> Iterator[None]:
 async def prepare(
     session: Session, send: Send, backends: Backends, flag: Flag | None = None
 ) -> _Prepared:
-    """What every perform, and approve carrying a flow on, runs its steps with: the store, who
+    """What every perform, and resume carrying a flow on, runs its steps with: the store, who
     is performing, the stage's admission under policy, and the scratch root."""
     store = await asyncio.to_thread(backends.event_store, session)
     person_identity = await asyncio.to_thread(store.identify)
@@ -419,12 +419,13 @@ async def _drive(
     came_by: str | None = None,
 ) -> m.RunSummary:
     """Run the step ``at``, as the performance's ``seq``th run, then the step each run's exit
-    routes to, each built on the one before, until an exit that ends the performance, a gate that
-    waits, or a step that doesn't go on; the last run's summary (step-exits design D2). ``steps``
-    are the steps planned, by id. ``earlier`` are the steps that ran before ``at``, and ``before``
-    the last of them, when approve carries a waiting flow on: a cancel before the next step starts
-    returns it (actor-sequences design D2, D7), and ``came_by`` its exit. ``reenter`` carries
-    ``at``'s paused run on, rather than starting it (D10)."""
+    routes to, each built on the one before, until an exit that ends the performance, a step that
+    pauses, or a step that doesn't go on; the last run's summary (step-exits design D2;
+    remove-gates design D7: no step waits between steps). ``steps`` are the steps planned, by id.
+    ``earlier`` are the steps that ran before ``at``, and ``before`` the last of them, when resume
+    carries a paused flow on: a cancel before the next step starts returns it (actor-sequences
+    design D2, D7), and ``came_by`` its exit. ``reenter`` carries ``at``'s paused run on, rather
+    than starting it (D10)."""
     store, artifacts = prepared.store, prepared.backends.artifact_store(prepared.session)
     done: list[Earlier] = list(earlier or [])
     summary: m.RunSummary | None = before
@@ -456,7 +457,9 @@ async def _drive(
                 return view.summary("waiting")
             summary = view.summary("ended")
             exit_ = _exit_taken(view)
-            await asyncio.to_thread(at_end, prepared, performance_id, ready.position.route(exit_))
+            await asyncio.to_thread(
+                at_end, prepared, performance_id, view.run_id, ready.position.route(exit_)
+            )
             move = flow_turns.decide_advance(
                 flow_turns.Advance(
                     performance=performance_id,
@@ -508,7 +511,7 @@ async def _drive(
                 raise RuntimeError("only a later step is cancelled before it starts") from None
             return summary
         if view.paused:
-            # Its agent's call paused it mid-step: perform stops here, at no gate (D8).
+            # Its agent's call paused it mid-step: perform stops here (D8).
             return view.summary("waiting")
         summary = view.summary("ended")
         changes = summary.changes.to_data() if summary.changes is not None else {}
@@ -538,9 +541,12 @@ async def _drive(
                 ready.step.what.actor,
                 view,
                 declares_outputs=bool(ready.step.what.outputs),
+                going_on=True,
             )
         )
-        built_on = _BuiltOn(view.run_id, _so_far(changes, built_on))
+        # What its end captured, not its summary's changes: a step that undid the work so far
+        # reads none there, its own diff (the undo) left out (remove-gates: no gate settles it).
+        built_on = _BuiltOn(view.run_id, _so_far(view.captured, built_on))
         following, seq, taken = position.goes_on(exit_), seq + 1, exit_
     if summary is None:
         raise RuntimeError("a performance has at least one step")
@@ -587,7 +593,7 @@ def _cancel_between_steps(prepared: _Prepared, performance_id: str) -> None:
         flow_turns.Advance(
             performance=performance_id,
             outcome="succeeded",
-            state="approved",
+            state="pending",
             last=False,
             cancelled=True,
             ended=loaded.outcome is not None,
@@ -597,11 +603,12 @@ def _cancel_between_steps(prepared: _Prepared, performance_id: str) -> None:
     record(store, move.emits, {}, command)
 
 
-def _so_far(changes: dict[str, Any], built_on: _BuiltOn | None) -> str | None:
-    """The performance's diff so far after a step whose changes are ``changes``, built on
-    ``built_on`` (None for the first step): unchanged when the step changed nothing itself, else
-    its work so far, None when that left nothing, as when it undid the steps before it."""
-    if "diff" not in changes:
+def _so_far(changes: Mapping[str, Any] | None, built_on: _BuiltOn | None) -> str | None:
+    """The performance's diff so far after a step whose end captured ``changes`` (None when it
+    captured nothing), built on ``built_on`` (None for the first step): unchanged when the step
+    changed nothing itself, else its work so far, None when that left nothing, as when it undid
+    the steps before it."""
+    if changes is None or "diff" not in changes:
         return built_on.patch if built_on is not None else None
     return landing(changes, built=built_on is not None)
 
@@ -614,9 +621,12 @@ def _earlier(
     view: RunView,
     *,
     declares_outputs: bool = False,
+    going_on: bool = False,
 ) -> Earlier:
     """The step that just ran, as later steps are told about it and read its history. An actor
-    that ``declares_outputs`` has the outputs its run's end recorded (agent-step-tools D10)."""
+    that ``declares_outputs`` has the outputs its run's end recorded (agent-step-tools D10).
+    ``going_on``: the next step is about to start on its work, so its pending changes read as
+    ``went-on``, as they will once that step's start names it (remove-gates design D9)."""
     [logged] = fold_runs(store.history(UUID(view.run_id)), keep_log=True).values()
     step_id = visits.step_id_of(view.started)
     if view.tool is not None:
@@ -649,9 +659,16 @@ def _earlier(
         tuple(logged.log),
         step_id=step_id,
         exit=(view.exited or {}).get("exit"),
-        changes=str(changes["state"]) if "state" in changes else None,
+        changes=_state_said(changes, going_on=going_on),
         outputs=_recorded_outputs(view) if declares_outputs else None,
     )
+
+
+def _state_said(changes: Mapping[str, Any], *, going_on: bool) -> str | None:
+    state = changes.get("state")
+    if state is None:
+        return None
+    return "went-on" if going_on and state == "pending" else str(state)
 
 
 def _recorded_outputs(view: RunView) -> dict[str, Any]:
@@ -751,7 +768,7 @@ async def _run_step(
     history: dict[str, bytes] | None = None,
     came_from: dict[str, str] | None = None,
 ) -> RunView:
-    """Run one step of a performance as a run, from its lease to its gate, and return the run as
+    """Run one step of a performance as a run, from its lease to its end, and return the run as
     recorded. The first step's start records the performance's (``start``)."""
     session, store, backends, send = (
         prepared.session,
@@ -806,7 +823,6 @@ async def _run_step(
             limits=ready.limits,
             step=step,
             start=start,
-            read=artifacts.read,
             came_from=came_from,
         )
         try:
@@ -880,7 +896,7 @@ async def _carry_out(
     built: bool,
     carried: parts.Carried | None = None,
 ) -> RunView:
-    """A step's run from its runner's start to its gate, in parts: its first, or, carried on by
+    """A step's run from its runner's start to its end, in parts: its first, or, carried on by
     resume, the next (D10). ``made``: its worktree and the shared state before it. The run as
     recorded: waiting, when a part paused on a cue that isn't due."""
     session, store, backends = prepared.session, prepared.store, prepared.backends
@@ -1120,19 +1136,14 @@ async def _troupes_turn(
     *,
     built: bool,
 ) -> None:
-    """troupe's turn at a run's gate, when its list starts with troupe: keep the changes, or pass
-    and raise a cue (spec: gates; manual-gates design D3). A list that starts with a role other
-    than troupe had its cue recorded with the end. ``built``: its worktree was built on earlier
+    """troupe's landing check after an actor step whose exit routes to ``land``, with work to
+    land (remove-gates design D2). An exit routed on to tool steps waits for one of theirs to
+    route to ``land`` (``flow_ends.land_at_end``). ``built``: its worktree was built on earlier
     steps' work, which a flow's first actor step's isn't, even after a tool step (D5)."""
-    approvers = step.approvers
     if (
-        approvers is None
-        or changes is None
-        # An exit that goes on settled the gate with the step's end; one that ends, or a troupe's
-        # exit, reaches none (step-exits D8).
-        or not step.position.lands(exit_)
-        or not gate.reaches_gate(outcome, changes, built=built)
-        or gate.first_is_cued(approvers.value)
+        changes is None
+        or step.position.reach(exit_) != "lands"
+        or not flow_turns.lands(outcome, changes, built=built)
     ):
         return
     work = landing(changes, built=built)
@@ -1140,18 +1151,7 @@ async def _troupes_turn(
         return
     patch = await asyncio.to_thread(artifacts.read, work)
     await asyncio.to_thread(
-        functools.partial(
-            gate.troupes_step,
-            store,
-            theatre,
-            patch,
-            run_id,
-            approvers.value,
-            person,
-            announce,
-            # Tool steps follow: kept when the flow ends, checked now (D13).
-            **({"keep_at_end": True} if step.position.gate(exit_) == "keeps" else {}),
-        )
+        functools.partial(landings.land, store, theatre, patch, run_id, person, announce)
     )
 
 

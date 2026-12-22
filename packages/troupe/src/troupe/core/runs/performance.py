@@ -7,17 +7,17 @@ beside the run id. Its events:
 - ``Performance.Started``: recorded in the same batch as its first run's start, so neither is
   ever recorded without the other. It holds what was performed (``{kind: actor, name}``; flows add
   their own kind), its first step (``start``) and its steps by id (each step's performer or tool,
-  its ``next``, where each of its exits goes, and its approvers with where they came from when the
-  performer works in a worktree; flow-steps-map design D5), the direction's artifact reference,
-  the config version, and its inputs as typed values (empty when it has none; step-references
-  D5). One an older troupe recorded has a list of steps in order and no ``start`` (design D8).
+  and where each of its exits goes; flow-steps-map design D5), the direction's
+  artifact reference, the config version, and its inputs as typed values (empty when it has none;
+  step-references D5). One an older troupe recorded has a list of steps in order and no
+  ``start`` (design D8).
 - ``Performance.Ended``: once nothing more will happen in it, with its outcome: ``completed``,
   ``failed``, ``timed-out``, ``stopped`` (both from a step's exit, holding its work; step-exits
   design D7), ``rejected`` or ``cancelled``. It is recorded in the same batch as the event that
-  settles the performance: the run's end, troupe's acceptance, a person's answer at the gate, or a
-  person's accept or discard of a run whose perform stopped before the performance ended. A
-  performance whose work waits at a gate, or whose perform stopped without an end, has none until
-  then.
+  settles the performance: the run's end, troupe's acceptance at the landing check, or a person's
+  accept or discard of a conflicted landing or of a run whose perform stopped before the
+  performance ended. A performance whose landing conflicts, or whose perform stopped without an
+  end, has none until then.
 
 Every event of a performance, and of its runs, names it in its lineage (spec: lineage). A second
 end is a fault (a bug or a replay), never retried. The topics are these classes' import paths, so
@@ -44,11 +44,11 @@ OUTCOMES: tuple[Outcome, ...] = (
 
 
 def outcome_of(run_outcome: str | None, changes: dict[str, Any] | None = None) -> Outcome:
-    """A performance's outcome from its run's, for a run that ended with no gate to follow:
+    """A performance's outcome from its run's, for a run that ended with no landing check to follow:
     ``succeeded`` is ``completed``, ``cancelled`` is ``cancelled``, and every other is ``failed``
     (performances design D3). A run that succeeded but whose changes couldn't be captured is
-    ``failed`` too: its work can never reach its gate, and only a discard settles it (owner,
-    2026-11-28, troupe#545)."""
+    ``failed`` too: its work can never reach the landing check, and only a discard settles it
+    (owner, 2026-11-28, troupe#545)."""
     if run_outcome == "succeeded":
         uncaptured = changes is not None and "error" in changes
         return "failed" if uncaptured else "completed"
@@ -102,17 +102,6 @@ def _goes_on_to(step: Mapping[str, Any]) -> list[str]:
     ]
 
 
-def landing_of(start: str | None, steps: Mapping[str, Any] | Sequence[Any]) -> int | None:
-    """A performance's landing step's place on its path: its last performer's step, whose gate
-    lands the work; None when it has none (pause-and-resume D13)."""
-    places = [
-        at
-        for at, (_, step) in enumerate(path_of(start, steps), start=1)
-        if "performer" in step or "actor" in step
-    ]
-    return places[-1] if places else None
-
-
 def _out_of_sequence(performance_id: str, problem: str) -> TroupeError:
     return TroupeError(
         "performance.out-of-sequence",
@@ -148,7 +137,7 @@ class Performance(Aggregate):
         """Its first step's id; None for one an older troupe recorded (flow-steps-map D8)."""
         self.timeout = timeout
         """perform's ``--timeout``, in seconds, which every actor step takes, including the steps
-        approve or resume carries on (run-limits design D4); None when it wasn't given."""
+        a resume or an answer carries on (run-limits design D4); None when it wasn't given."""
         self.performed = performed
         self.steps = steps
         self.path = path_of(start, steps)

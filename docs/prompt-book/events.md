@@ -48,13 +48,13 @@ The payload of config's settling event (topic troupe.core.config.aggregate:Confi
 
 ### Performance.Ended
 
-The payload of a performance's end (topic troupe.core.runs.performance:Performance.Ended): nothing more will happen in it. Recorded in the same batch as the event that settled it: its run's end, troupe's acceptance at the gate, or a person's answer. At most one. Absent: the performance's work waits at a gate, or its perform stopped without an end.
+The payload of a performance's end (topic troupe.core.runs.performance:Performance.Ended): nothing more will happen in it. Recorded in the same batch as the event that settled it: its run's end, troupe's acceptance at the landing, or a person's answer, accept or discard. At most one. Absent: the performance waits (at a question, a pause or a landing conflict), or its perform stopped without an end.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names this performance. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `outcome` | one of `"completed"`, `"failed"`, `"timed-out"`, `"stopped"`, `"rejected"`, `"cancelled"` | Yes | How it ended: completed when its path landed and its work was kept or there was none; failed when a step exited failed with nothing routed, or its changes couldn't be captured; timed-out when a step exited timeout with nothing routed; stopped when an exit went to stop; rejected when its work was turned down at a gate or discarded, or an exit went to discard; cancelled when a step was cancelled. failed, timed-out and stopped hold its work for troupe accept or troupe discard. |
+| `outcome` | one of `"completed"`, `"failed"`, `"timed-out"`, `"stopped"`, `"rejected"`, `"cancelled"` | Yes | How it ended: completed when its path landed and its work was kept or there was none; failed when a step exited failed with nothing routed, or its changes couldn't be captured; timed-out when a step exited timeout with nothing routed; stopped when an exit went to stop; rejected when its work was discarded, by an exit routed to discard or by troupe discard; cancelled when a step was cancelled. failed, timed-out and stopped hold its work for troupe accept or troupe discard. |
 
 ### Performance.Started
 
@@ -72,7 +72,7 @@ The payload of a performance's first event (topic troupe.core.runs.performance:P
 | `direction` | string | Yes | The direction the performance was given, as a reference to the artifact holding it. |
 | `config` | list of string | Yes | The config version the performance started with: the ids of the config stream's heads, sorted. |
 | `inputs` | object | Yes | The performance's inputs, by name, each a typed value as given with troupe perform --input and parsed by the flow's declaration of it (spec: step-references). Empty for an actor, and for a flow that declares none. |
-| `timeout` | number | No | The run timeout troupe perform --timeout gave, in seconds: every actor step the performance runs takes it, including steps run when approve or resume carries the flow on. Absent: perform wasn't given one. |
+| `timeout` | number | No | The run timeout troupe perform --timeout gave, in seconds: every actor step the performance runs takes it, including steps run when answer or resume carries the flow on. Absent: perform wasn't given one. |
 
 ### Run.Answered
 
@@ -89,7 +89,7 @@ The payload of the question a paused run asked being answered (topic troupe.core
 
 ### Run.ChangesAccepted
 
-The payload of a run's acceptance (topic troupe.core.runs.aggregate:Run.ChangesAccepted): the person applied its captured diff to the theatre's working tree, unstaged. Recorded after the diff applied. Final: nothing else settles the run's changes after it.
+The payload of a run's acceptance (topic troupe.core.runs.aggregate:Run.ChangesAccepted): the person, or troupe's landing check, applied its captured diff to the theatre's working tree, unstaged. Recorded after the diff applied. Final: nothing else settles the run's changes after it. When it settles a landing conflict, it names the conflict's role and whether the person held it.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
@@ -97,48 +97,19 @@ The payload of a run's acceptance (topic troupe.core.runs.aggregate:Run.ChangesA
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
 | `diff` | string | Yes | The diff that was applied: the reference the run's end recorded. |
 | `files` | list of string | Yes | The files it changed, relative to the repository's top level. |
-
-### Run.ChangesApproved
-
-The payload of an approval at a flow's step before its last (topic troupe.core.runs.aggregate:Run.ChangesApproved): the step's work goes on to the next step, built on it, and nothing reaches the theatre yet. Its lineage carries the approval, troupe's in role troupe or a person's in the cue's role. Final once the next step has started on the work: if the flow stops before that, accepting or discarding the flow whole settles this step's changes after it. Marked atEnd, it's the flow's last actor step, with tool steps after it, approved to be kept when the flow ends: then it isn't final, and the landing (a pass and a cue, an acceptance or a rejection) or a whole discard follows.
-
-| Field | Holds | Always there | What it is |
-|---|---|---|---|
-| `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
-| `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `role` | string | Yes | The role that let the work go on: troupe, or the role the open cue was for. |
-| `atEnd` | `true` | No | The work is kept when the flow's last step ends, since tool steps follow this one. Absent: it goes on to the next step. |
+| `role` | string | No | The role the landing conflict's cue was for, when this settles one: director. Present exactly when this event settles a landing conflict, with holder. |
+| `holder` | boolean | No | Whether the person who settled the landing conflict held its role, by config when they settled it. Anyone may settle one; it says whether they held the role, never what kind of actor they are. Present exactly with role. |
 
 ### Run.ChangesDiscarded
 
-The payload of a run's discard (topic troupe.core.runs.aggregate:Run.ChangesDiscarded): the person removed its worktree, and nothing reached the theatre. The diff's artifact is kept. It doesn't undo what the run changed in the repository's shared state. Final: nothing else settles the run's changes after it.
+The payload of a run's discard (topic troupe.core.runs.aggregate:Run.ChangesDiscarded): the person removed its worktree, or an exit routed to discard did, and nothing reached the theatre. The diff's artifact is kept. It doesn't undo what the run changed in the repository's shared state. Final: nothing else settles the run's changes after it. When it settles a landing conflict, it names the conflict's role and whether the person held it.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-
-### Run.ChangesRejected
-
-The payload of a rejection at a worktree run's gate (topic troupe.core.runs.aggregate:Run.ChangesRejected): the role the open cue was for removed the run's worktree, and nothing reached the theatre. The reason is in the lineage. Final: nothing else settles the run's changes after it.
-
-| Field | Holds | Always there | What it is |
-|---|---|---|---|
-| `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
-| `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `role` | string | Yes | The role that rejected, which the cue was for. |
-| `holder` | boolean | Yes | Whether the person who rejected held the role, by config when they rejected: false for a rejection given with --override. It says whether the actor held the role, never what kind of actor it is. |
-
-### Run.CueRaised
-
-The payload of a cue at a worktree run's gate (topic troupe.core.runs.aggregate:Run.CueRaised): an open request to a role other than troupe, such as director, to approve or reject the run's changes, with a brief that makes sense without the run's other events. At most one. The run's changes wait until the role answers.
-
-| Field | Holds | Always there | What it is |
-|---|---|---|---|
-| `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
-| `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `role` | string | Yes | The role the cue is for. |
-| `brief` | object (Brief) | Yes | What the role needs to answer: whose run it was, how it ended, what it changed and where the diff is, and why the cue came to this role. |
+| `role` | string | No | The role the landing conflict's cue was for, when this settles one: director. Present exactly when this event settles a landing conflict, with holder. |
+| `holder` | boolean | No | Whether the person who settled the landing conflict held its role, by config when they settled it. Anyone may settle one; it says whether they held the role, never what kind of actor they are. Present exactly with role. |
 
 ### Run.Ended
 
@@ -164,18 +135,16 @@ The payload of a run's exit (topic troupe.core.runs.aggregate:Run.Exited): the e
 | `exit` | string | Yes | An exit a step took, by its name: one its step declares, chosen by its agent with Finish or by the answer to its question, done when the step has that single exit, or failed or timeout, which every step has. |
 | `reason` | string | No | Why the step took this exit: for an exit its agent chose, Finish's reason; for failed, the error code of the run's end, exit-not-chosen when its agent ended without choosing one of several exits, or its outcome when it has none. Absent: an exit that needs none. |
 
-### Run.GatePassed
+### Run.LandingConflicted
 
-The payload of a pass at a worktree run's gate (topic troupe.core.runs.aggregate:Run.GatePassed): an approver couldn't act, so the gate went to the next approver in the run's list. Only troupe passes, when the run's diff doesn't apply cleanly to the working tree; nothing was applied. At most one, after the run's end and before any cue.
+The payload of a landing that conflicted (topic troupe.core.runs.aggregate:Run.LandingConflicted): at its flow's landing, troupe's check found that the work so far, held by this run, doesn't apply cleanly to the working tree, so it changed no file and kept the worktrees. Recorded by troupe itself. It's the open cue: the performance waits until a person accepts the work (once it applies) or discards it. At most one, after the run's end and before any settle.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names the performance the run is a step of. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `approver` | string | Yes | The approver that passed. |
-| `to` | string | Yes | The approver the gate went to next. |
-| `reason` | one of `"conflict"` | Yes | Why it couldn't act: conflict, the diff doesn't apply cleanly to the working tree. A closed set. |
 | `files` | list of string | Yes | The files whose part of the diff doesn't apply to the working tree, relative to the theatre. |
+| `role` | string | Yes | The role the cue is for: director, until the built-in role goes (#900). |
 
 ### Run.Noticed
 
@@ -262,7 +231,6 @@ The payload of a run's first event (topic troupe.core.runs.aggregate:Run.Started
 | `step` | string | Yes | The run's step in its performance, by the step's id: the flow's step id, or for an actor's performance the actor's name. |
 | `seq` | integer | Yes | The run's place in the order its performance's runs started, counting from 1: always 1 for an actor's performance. |
 | `came_from` | object | No | The run before this one in its performance and the exit it took, which routed here. Absent: the run is its performance's first. |
-| `approvers` | object (Approvers) | No | A worktree run's approvers, as troupe resolved them when the run started: the order its gate tries them in, and where they came from. Present exactly when the run works in a worktree. |
 | `runtime` | object (Resolved runtime) | No | The runtime the run talked to, as troupe resolved it when the run started, each value with its source: the model is always resolved, and a credential is named by its variable, never its value. Absent: the actor named no runtime. |
 | `tool` | object (Tool) | No | A tool's run: the tool and its inputs, each a typed value. Absent: the run is an actor's. |
 
@@ -288,7 +256,7 @@ Where an event came from: who made it, through what, when, why, as part of which
 | `reason` | string | No | Why, in the actor's words. Absent: none was given. |
 | `change` | string | Yes | The correlation id: minted by the command that started this, and carried by every event that follows from it, reactions included. |
 | `cause` | object | Yes | What made the event happen: the command that recorded it directly (its id is the change id), or the event it reacts to. Never null. |
-| `approvals` | list of object (Gate approval) or object (Exit approval) | Yes | Who approved the event, and in which role: the gate's approval for an event that lets a run's work through its gate, after the exits on the path of the work when it lands. Empty when nobody had to. |
+| `approvals` | list of object (Exit approval) or object (troupe's landing check) | Yes | Who approved the event, and in which role: on the event that lands a flow's work, every exit chosen on its path and troupe's landing check. Empty on every other event. |
 | `vcs` | object (Version-control state) | Yes | The state the event was made in. |
 | `stage` | object | No | Absent: the event was recorded outside a stage, such as by a person's command. |
 | `performance` | string | No | The performance the event belongs to: every event in a performance's stream or a run's stream names one, whoever recorded it. Absent: the event isn't part of any performance, such as a config change. Each event's own schema says which. |

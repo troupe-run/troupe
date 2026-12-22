@@ -2,12 +2,6 @@
   "pair": {
     "data": {
       "actor": "writer",
-      "approvers": {
-        "source": "actor",
-        "value": [
-          "director"
-        ]
-      },
       "character": {
         "hash": "sha256:89e143fcc5d32bd287cbc03f3688b10c5e1a3011858832f2075a306ecad18d26",
         "length": 10
@@ -66,12 +60,6 @@
       "steps": [
         {
           "actor": "writer",
-          "approvers": {
-            "source": "actor",
-            "value": [
-              "director"
-            ]
-          },
           "character": {
             "hash": "sha256:89e143fcc5d32bd287cbc03f3688b10c5e1a3011858832f2075a306ecad18d26",
             "length": 10
@@ -132,12 +120,6 @@
         },
         {
           "actor": "checker",
-          "approvers": {
-            "source": "actor",
-            "value": [
-              "director"
-            ]
-          },
           "config": [
             "<config>"
           ],
@@ -207,7 +189,6 @@
       "    config: <config>",
       "    workspace: its own worktree, made at ba5e000000000000000000000000000000000000",
       "    env: none passed through",
-      "    approvers: director (actor)",
       "  exits: done → checker, failed → ends failed, timeout → ends timed-out",
       "step checker: would perform checker",
       "    runner: scripted",
@@ -219,7 +200,6 @@
       "    config: <config>",
       "    workspace: its own worktree, made at ba5e000000000000000000000000000000000000",
       "    env: none passed through",
-      "    approvers: director (actor)",
       "  exits: done → land, failed → ends failed, timeout → ends timed-out",
       "Rehearsal: nothing was started or recorded."
     ]
@@ -279,12 +259,6 @@
   "writer": {
     "data": {
       "actor": "writer",
-      "approvers": {
-        "source": "actor",
-        "value": [
-          "director"
-        ]
-      },
       "character": {
         "hash": "sha256:89e143fcc5d32bd287cbc03f3688b10c5e1a3011858832f2075a306ecad18d26",
         "length": 10
@@ -341,7 +315,6 @@
       "  config: <config>",
       "  workspace: its own worktree, made at ba5e000000000000000000000000000000000000",
       "  env: none passed through",
-      "  approvers: director (actor)",
       "Rehearsal: nothing was started or recorded."
     ]
   }

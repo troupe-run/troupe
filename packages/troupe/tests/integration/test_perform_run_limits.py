@@ -21,9 +21,9 @@ from troupe.core.config.projection import flush
 from troupe.core.config.stream import read as read_config
 from troupe.core.errors import TroupeError
 from troupe.core.runners.limits import RunLimits
-from troupe.core.runs import carry_on
 from troupe.core.runs.aggregate import ENDED, STARTED
 from troupe.core.runs.perform import perform
+from troupe.core.runs.resume import resume
 
 SHORT = RunLimits(start_timeout=10.0, cancel_grace=2.0, run_timeout=20.0)
 """The harness's own limits, which stand below every layer (design D8)."""
@@ -151,9 +151,9 @@ def test_a_hand_edited_malformed_timeout_refuses_before_anything_is_recorded(
 # A flow's steps: a step's own limits, and --timeout carried on with the performance.
 
 
-def _flow_of_two(made: Harness, first: dict[str, Any], **writer: Any) -> None:  # noqa: ANN401
-    """writer then reviewer: the first step with ``first``, its actor with ``writer``."""
-    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK, **writer)
+def _flow_of_two(made: Harness, first: dict[str, Any]) -> None:
+    """writer then reviewer: the first step with ``first``."""
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     actor(made, "reviewer", INIT, OK)
     flow(made, "review", [{"actor": "writer", **first}, {"actor": "reviewer"}])
 
@@ -174,17 +174,23 @@ def test_a_steps_timeout_beats_its_actors(tmp_path: Path) -> None:
     assert _started(made, reviewer)["limits"]["run_timeout"]["source"] == "caller"
 
 
-def test_a_flow_carried_on_by_approve_keeps_its_timeout(tmp_path: Path) -> None:
+def test_a_flow_carried_on_by_resume_keeps_its_timeout(tmp_path: Path) -> None:
     made = Harness(committed(tmp_path), limits=SHORT)
-    _flow_of_two(made, {}, approvers=["director"])
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
+    actor(made, "reviewer", INIT, OK)
+    flow(
+        made,
+        "review",
+        [{"actor": "writer"}, {"tool": "wait", "with": {"for": "10m"}}, {"actor": "reviewer"}],
+    )
     parsed = m.PerformRequest.from_data({"actor": "review", "timeout": "3h"})
     result = asyncio.run(perform(parsed, made.session(), made.send, backends=made.backends()))
     assert result.run is not None
     waiting = result.run
-    assert waiting.changes is not None
-    assert waiting.changes.state == "waiting"
-    settle(made, carry_on.approve, m.ApproveRequest.from_data({"run": waiting.performance_id}))
-    writer, reviewer = runs_of(made, waiting.performance_id)
+    assert waiting.state == "waiting"
+    asked = m.ResumeRequest.from_data({"run": waiting.performance_id, "now": True, "reason": "go"})
+    settle(made, resume, asked)
+    writer, _, reviewer = runs_of(made, waiting.performance_id)
     for run in (writer, reviewer):
         limit = _started(made, run)["limits"]["run_timeout"]
         assert limit == {"value": 10800.0, "source": "flag", "set_by": "--timeout"}

@@ -1,5 +1,5 @@
-"""The flow decider for a performance that asks: the asking phase, and answer, resume, approve,
-reject, accept, discard and diff while it asks (spec: questions, "The flow decider has an asking
+"""The flow decider for a performance that asks: the asking phase, and answer, resume, accept,
+discard and diff while it asks (spec: questions, "The flow decider has an asking
 phase", "Troupe answer records an answer checked against its type", "A question is answered once,
 in its home, by its role's holder"; pauses, "Resume is decided by the flow's decider"; questions
 design D9, D10). decide is pure, so these need no theatre and no git. Each refusal is built into its
@@ -30,11 +30,9 @@ from troupe.core.runs import flow
 from troupe.core.runs.flow import (
     Accept,
     Answer,
-    Approve,
     Diff,
     Discard,
     FlowState,
-    Reject,
     Resume,
 )
 from troupe.core.runs.flow_asking import VALUE
@@ -82,9 +80,11 @@ def asking_flow(
     recommendation: dict[str, Any] | None = None,
     *,
     steps: int = 3,
+    work: bool = True,
 ) -> tuple[FlowState, RunView, RunView]:
-    """writer let go on, then an ask, with reviewer to come."""
-    writer = actor_run(1, settled="approved")
+    """writer gone on, then an ask, with reviewer to come. ``work``: False when writer changed
+    nothing, so nothing waits to land."""
+    writer = actor_run(1, went_on=True, work=work)
     ask = ask_run(2, question(answer or YES_NO, recommendation))
     return state([writer, ask], steps=steps), writer, ask
 
@@ -129,7 +129,7 @@ def test_an_open_question_folds_to_asking_holding_the_work_before_it() -> None:
 
 
 def test_an_answered_question_is_walked_past_and_never_held() -> None:
-    writer = actor_run(1, settled="approved")
+    writer = actor_run(1, went_on=True)
     folded = state([writer, ask_run(2, question(YES_NO), ended="succeeded")])
     assert (folded.phase, folded.holder) == ("gone-on", writer)
 
@@ -165,13 +165,13 @@ def test_an_answer_records_it_ends_the_ask_with_its_output_and_carries_on() -> N
 
 
 def test_answering_a_last_ask_with_nothing_to_land_ends_the_performance() -> None:
-    folded, _, _ = asking_flow(steps=2)
+    folded, _, _ = asking_flow(steps=2, work=False)
     decision = allowed(flow.decide(folded, answer("no")))
     assert emitted(decision)[-1] == (PERF, "end", {"outcome": "completed"})
 
 
 def test_answering_a_last_ask_with_a_landing_pending_leaves_the_end_to_the_landing() -> None:
-    writer = actor_run(1, settled="approved", at_end=True)
+    writer = actor_run(1, went_on=True)
     folded = state([writer, ask_run(2, question(YES_NO))], steps=2)
     decision = allowed(flow.decide(folded, answer("yes")))
     assert [method for _, method, _ in emitted(decision)] == ["answer", "end_tool"]
@@ -277,7 +277,7 @@ BOB = Identity(kind="human", id="bob@example.com", source="vcs")
 
 def asking_qa() -> FlowState:
     """writer let go on, then an ask for qa."""
-    writer = actor_run(1, settled="approved")
+    writer = actor_run(1, went_on=True)
     ask = ask_run(2, {**question(YES_NO), "to": "qa"})
     return state([writer, ask], steps=3)
 
@@ -349,18 +349,6 @@ def test_resume_while_asking_is_refused_naming_question_and_answer() -> None:
     assert f"troupe answer {SHORT}" in refusal.fix
 
 
-@pytest.mark.parametrize("command", [Approve, Reject])
-def test_approve_and_reject_while_asking_are_refused_naming_answer_and_discard(
-    command: type[Approve] | type[Reject],
-) -> None:
-    folded, _, _ = asking_flow()
-    refusal = refusal_of(flow.decide(folded, command(perf())))
-    assert refusal.code == "gate.no-cue"
-    assert f"troupe answer {SHORT}" in refusal.fix
-    assert f"troupe discard {SHORT}" in refusal.fix
-    assert "resume" not in refusal.fix
-
-
 def test_accept_while_asking_is_refused_waiting_with_no_instant() -> None:
     folded, _, ask = asking_flow()
     refusal = refusal_of(flow.decide(folded, Accept(perf())))
@@ -380,7 +368,7 @@ def test_discard_while_asking_discards_the_work_cancels_the_ask_and_rejects() ->
     folded, writer, ask = asking_flow()
     decision = allowed(flow.decide(folded, Discard(perf())))
     assert emitted(decision) == [
-        (writer.run_id, "discard_changes", {"whole": True, "unanswered": False}),
+        (writer.run_id, "discard_changes", {}),
         (ask.run_id, "end_tool", {"outcome": {"outcome": "cancelled"}, "output": None}),
         (PERF, "end", {"outcome": "rejected"}),
     ]
@@ -403,8 +391,8 @@ def test_diff_of_a_flow_asking_before_any_work_says_there_is_none_so_far() -> No
 # Answering a performance that asks nothing (D9)
 
 
-def _waiting_at_a_gate() -> list[RunView]:
-    return [actor_run(1, cue="director")]
+def _its_landing_conflicting() -> list[RunView]:
+    return [actor_run(1, conflict=True)]
 
 
 def _paused_on_a_wait() -> list[RunView]:
@@ -414,18 +402,18 @@ def _paused_on_a_wait() -> list[RunView]:
         pauses=[{"cue": {"kind": "time", "until": "2026-12-05T14:32:00+11:00"}, "pausedAt": AT}],
         performance=PERF,
     )
-    return [actor_run(1, settled="approved"), wait]
+    return [actor_run(1, went_on=True), wait]
 
 
 def _answered_already() -> list[RunView]:
-    return [actor_run(1, settled="approved"), ask_run(2, question(YES_NO), ended="succeeded")]
+    return [actor_run(1, went_on=True), ask_run(2, question(YES_NO), ended="succeeded")]
 
 
 @pytest.mark.parametrize(
     ("runs", "outcome", "names"),
     [
         (_paused_on_a_wait(), None, f"troupe resume {SHORT}"),
-        (_waiting_at_a_gate(), None, f"troupe approve {SHORT}"),
+        (_its_landing_conflicting(), None, f"troupe accept {SHORT} once it applies"),
         (_answered_already(), None, None),
         ([actor_run(1, settled="accepted")], "completed", "Nothing more can be done"),
     ],
@@ -455,8 +443,9 @@ def limited(
     steps: int = 3,
     answer: dict[str, Any] = YES_NO,
     recommendation: dict[str, Any] = RECOMMEND_YES,
+    work: bool = True,
 ) -> tuple[FlowState, RunView]:
-    """writer let go on, then an ask with a limit until UNTIL, with reviewer to come."""
+    """writer gone on, then an ask with a limit until UNTIL, with reviewer to come."""
     asked = question(answer, recommendation)
     asked["limit"] = {
         "timeout": 172800,
@@ -466,7 +455,7 @@ def limited(
         "onTimeoutSource": "step",
     }
     ask = ask_run(2, asked)
-    return state([actor_run(1, settled="approved"), ask], steps=steps), ask
+    return state([actor_run(1, went_on=True, work=work), ask], steps=steps), ask
 
 
 def resuming(at: datetime) -> Resume:
@@ -516,7 +505,7 @@ def test_resume_from_the_deadline_on_takes_the_recommendation_as_troupe(late: ti
 
 
 def test_taking_the_recommendation_at_the_last_step_ends_the_performance() -> None:
-    folded, _ = limited("recommendation", steps=2)
+    folded, _ = limited("recommendation", steps=2, work=False)
     decision = allowed(flow.decide(folded, resuming(UNTIL)))
     assert [e.method for e in decision.emits] == ["answer", "end_tool", "end"]
 

@@ -62,7 +62,8 @@ def test_a_flow_that_pauses_stops_at_the_wait_with_its_cue(repo: Repo) -> None:
     writer, wait = runs_of(made, last.performance_id)
     assert wait == last.run_id
     # writer's work went on; reviewer never started; the performance has no end.
-    assert "Run.ChangesApproved" in _topics(made, writer)
+    assert _topics(made, writer)[-2:] == ["Run.Ended", "Run.Exited"]
+    assert "Run.ChangesAccepted" not in _topics(made, writer)
     assert _topics(made, wait) == ["Run.Started", "Run.Paused"]
     [_, (_, paused)] = events(made, wait)
     due = datetime.fromisoformat(paused["cue"]["until"])
@@ -98,7 +99,7 @@ def test_a_wait_due_at_once_passes_the_work_on_and_the_flow_lands(repo: Repo) ->
     told = direction_of(made, reviewer)
     assert "Step wait for 0s: succeeded." in told
     assert "wait, succeeded: .troupe/performance/2-wait/" in told
-    # Both actors' work landed at reviewer's gate.
+    # Both actors' work landed at the flow's end.
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "written\n"
     assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") == "reviewed\n"
     *_, (ended, end) = events(made, last.performance_id)
@@ -122,10 +123,10 @@ def test_a_flow_of_a_wait_alone_completes_with_nothing_to_keep(repo: Repo) -> No
     assert wait_end["_lineage"]["change"] in store_lineages
 
 
-# Requirement: Approving the last actor step before tool steps keeps its work at the end
+# Requirement: Tool steps after the last actor step land the work at the flow's end
 
 
-def test_troupe_approves_the_last_actor_step_to_keep_at_the_end_and_it_lands(repo: Repo) -> None:
+def test_the_last_actor_steps_work_lands_at_the_flows_end_after_a_tool_step(repo: Repo) -> None:
     made = _Clocked(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     flow(made, "draft", [{"actor": "writer"}, {"tool": "wait", "with": {"for": "0s"}}])
@@ -133,48 +134,27 @@ def test_troupe_approves_the_last_actor_step_to_keep_at_the_end_and_it_lands(rep
     writer, wait = runs_of(made, last.performance_id)
     assert last.run_id == wait
     writer_events = events(made, writer)
-    approved = dict(writer_events)["Run.ChangesApproved"]
-    assert approved["atEnd"] is True
-    assert approved["role"] == "troupe"
-    # Landed on writer's run when the flow ended.
+    assert "Run.ChangesApproved" not in dict(writer_events)
+    # Landed on writer's run when the flow ended, by troupe's landing check.
     assert [t for t, _ in writer_events][-1] == "Run.ChangesAccepted"
+    # Each step's exit on the path, then troupe's own entry (step-exits design D12).
+    *exits, approval = dict(writer_events)["Run.ChangesAccepted"]["_lineage"]["approvals"]
+    assert [(e["step"], e["exit"]) for e in exits] == [("writer", "done"), ("wait", "done")]
+    assert (approval["role"], approval["landing"]) == ("troupe", {"outcome": "clean"})
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "written\n"
     *_, (ended, end) = events(made, last.performance_id)
     assert (ended, end["outcome"]) == ("Performance.Ended", "completed")
 
 
-def test_a_kept_at_the_end_step_leaves_the_files_unchanged_while_it_waits(repo: Repo) -> None:
+def test_work_going_on_leaves_the_files_unchanged_while_a_wait_holds_it(repo: Repo) -> None:
     made = _Clocked(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     flow(made, "draft", [{"actor": "writer"}, {"tool": "wait", "with": {"for": "1h"}}])
     last = run_flow(made, "draft")
     writer, _ = runs_of(made, last.performance_id)
-    assert dict(events(made, writer))["Run.ChangesApproved"]["atEnd"] is True
+    assert _topics(made, writer)[-1] == "Run.Exited"
     assert "Run.ChangesAccepted" not in _topics(made, writer)
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") != "written\n"
-
-
-# Requirement: A step's gate is part of the step
-
-
-def test_a_role_first_before_a_wait_is_cued_at_writers_end(repo: Repo) -> None:
-    made = _Clocked(repo)
-    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK, approvers=["director"])
-    actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK)
-    flow(
-        made,
-        "review",
-        [
-            {"actor": "writer"},
-            {"tool": "wait", "with": {"for": "10m"}},
-            {"actor": "reviewer"},
-        ],
-    )
-    last = run_flow(made, "review")
-    assert (last.step, last.seq) == ("writer", 1)
-    assert last.changes is not None
-    assert last.changes.state == "waiting"
-    assert len(runs_of(made, last.performance_id)) == 1
 
 
 # Requirement: Rehearsing a flow shows its tool steps
@@ -209,7 +189,7 @@ def test_rehearsing_a_flow_shows_its_tool_step_and_records_nothing(repo: Repo) -
 
 def test_a_flow_starting_with_a_wait_lands_its_first_actors_work(repo: Repo) -> None:
     # The actor after a leading tool step is built on nothing: its own diff is the work so far,
-    # and its gate lands it (flows, "The last step's gate lands the whole flow"; D5; #676 review).
+    # and the flow's end lands it (flows, "A flow lands by the landing check"; D5; #676 review).
     made = _Clocked(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     flow(made, "later", [{"tool": "wait", "with": {"for": "0s"}}, {"actor": "writer"}])
@@ -238,7 +218,7 @@ def test_a_flow_with_waits_around_its_actor_lands_it_at_the_end(repo: Repo) -> N
     assert result.run is not None
     last = result.run
     _, writer, wait = runs_of(made, last.performance_id)
-    assert dict(events(made, writer))["Run.ChangesApproved"]["atEnd"] is True
+    assert "Run.ChangesApproved" not in _topics(made, writer)
     assert _topics(made, writer)[-1] == "Run.ChangesAccepted"
     # The result names the last run and, beside it, the work that landed (client-protocol,
     # "Perform's result names the work that landed after a tool step").

@@ -19,6 +19,12 @@ it, with nothing asked and no approval recorded. Its run's `Run.Exited` and the 
 - **WHEN** the step `write` changes nothing and its `next` is `review`
 - **THEN** `review` starts on the work before `write`, and `write`'s changes are `none`
 
+#### Scenario: A route that lands through tool steps alone
+- **WHEN** `write` changes `src/a.txt`, `review` changes nothing and goes on to the `ask` step `confirm`, whose `yes`
+  routes to `land` and `no` to the actor step `fix`, and the person answers `yes`
+- **THEN** `write`'s change lands by the landing check, and the performance ends `completed`
+- **AND** answering `no` instead runs `fix` on that work, and the flow then lands both
+
 ### Requirement: A flow lands by the landing check
 When a flow ends by landing, at a step with no `next` that exits `done` or at an exit routed to `land`, troupe SHALL
 apply the performance's whole diff to the person's files by the landing check (spec: landing-check). A flow that ends
@@ -87,6 +93,16 @@ one of its commands.
 - **WHEN** the wait `pause` ends and its `next` is `review`
 - **THEN** `review` starts on the work so far, and nothing but the wait's end and exit is recorded for it
 
+### Requirement: A failed or timed-out exit never lands
+A `failed` or `timeout` exit SHALL NOT route to `land`: a step that failed or timed out didn't do what it was asked,
+so its work never lands. Setting one SHALL be refused, naming the exit, with the fix to route it to a step,
+`discard` or `stop`.
+
+#### Scenario: A failed exit routed to land
+- **WHEN** a person sets `write`'s `next` to `{done: review, failed: land}`
+- **THEN** it is refused, naming `flows.post.steps.write.next.failed` and that a failed or timed-out step's work
+  never lands, with the fix `troupe config set flows.post.steps.write.next.failed <step, discard or stop>`
+
 ## MODIFIED Requirements
 
 ### Requirement: A flow is a config kind of its own
@@ -116,10 +132,11 @@ Config commands SHALL set, get, unset and rename flows as they do actors, and a 
 - **THEN** config holds the flow `review` with the tool step `pause` between `write` and `review`
 
 ### Requirement: Performing a flow runs its steps in order
-`troupe perform <name>` SHALL perform the flow when `<name>` is a flow, recording one performance, and running its
-steps from `start`, each the step its predecessor's exit routes to, as a run, one after another, until the flow ends,
-a pause, or a landing that conflicts. A rehearsal SHALL check every step, show `start` and each step as its run would
-start, with its performer or tool and its exits, and run nothing; one refusal refuses the whole flow.
+`troupe perform <name>` SHALL perform the flow when `<name>` is a flow, recording one performance and running its
+steps from `start` as runs, one after another, each the step the exit before it routes to, until an exit reaches an
+end, a step pauses, or a landing conflicts. A rehearsal SHALL check every step, show `start` and each step as its run
+would start, with its performer or tool and each exit's route, the built-in ends included, and run nothing; one
+refusal refuses the whole flow.
 
 #### Scenario: A flow that runs to the end
 - **WHEN** a person performs the flow `review` (`write`, then `review`), each run succeeds, and the work applies
@@ -130,8 +147,15 @@ start, with its performer or tool and its exits, and run nothing; one refusal re
 #### Scenario: A rehearsal shows every step
 - **WHEN** a person rehearses the flow `review` (`write` by writer, then `review` by reviewer)
 - **THEN** it shows `start: write`, and both steps, each with its performer, runner, effects and workspace and no
-  approvers, `write`'s exits `done → review`, `failed` and `timeout` ending the performance, and `review`'s `done →
-  lands`, and nothing is recorded
+  approvers, `write`'s exits `done → review`, `failed → ends failed` and `timeout → ends timed-out`, and `review`'s
+  `done → land`, and nothing is recorded
+
+#### Scenario: A rehearsal shows every exit
+- **WHEN** a person rehearses the flow `post` with `write: {performer: writer, next: review}` and `review: {performer:
+  editor, next: {approve: land, amend: rewrite, reject: discard}}`, and `rewrite: {performer: writer}`
+- **THEN** it shows `start: write`, `write`'s exits `done → review`, `failed → ends failed` and `timeout → ends
+  timed-out`, `review`'s `approve → land`, `amend → rewrite`, `reject → discard`, `failed → ends failed` and `timeout
+  → ends timed-out`, and `rewrite`'s `done → land`, and nothing is recorded
 
 #### Scenario: A rehearsal with one refused step
 - **WHEN** a person rehearses a flow whose second step's runtime has no credential
@@ -144,6 +168,10 @@ start, with its performer or tool and its exits, and run nothing; one refusal re
 #### Scenario: A flow of tools alone
 - **WHEN** a person performs a flow whose only step is `pause`, a wait of 0s
 - **THEN** the wait ends at once, and the performance ends `completed` with nothing to keep
+
+#### Scenario: A branch not taken
+- **WHEN** `review` in the flow `post` exits `approve`, routed to `land`
+- **THEN** `rewrite` doesn't run, and troupe's landing check lands the work
 
 ### Requirement: Each step works on the steps before it
 Each step SHALL work in its own worktree, made at the performance's base commit with the performance's changes so far
@@ -159,15 +187,20 @@ those changes. The person's files SHALL NOT change until the flow lands (spec: l
 - **THEN** the theatre's own files are as they were before the perform
 
 ### Requirement: A stopped flow stops whole
-Discarding a flow's work before it ends SHALL end the performance `rejected` and remove every worktree it made. A step
-that doesn't succeed SHALL end it `failed` (`cancelled` for Ctrl-C), with nothing after it run, and its work so far
-SHALL be accepted or discarded only as a whole, through the performance: naming one of its runs SHALL be refused with
-`performance.settled-whole`, whose fix names what the flow's state allows. A waiting performance SHALL NOT time out.
+Discarding a flow's work before it ends SHALL end the performance `rejected` and remove its worktrees. An unrouted
+`failed` or `timeout` exit, or one routed to `stop`, SHALL end it with nothing after it run (`cancelled` for Ctrl-C),
+its work settled only whole, through the performance: naming one of its runs SHALL be refused with
+`performance.settled-whole`. A waiting performance SHALL NOT time out.
 
 #### Scenario: A failed second step
-- **WHEN** step 2 of 3 fails after step 1 changed files
-- **THEN** step 3 doesn't run, the performance ends `failed`, and `troupe accept <performance>` applies steps 1 and 2's
-  changes together
+- **WHEN** step `review` fails after step `write` changed files, and `review` routes no `failed`
+- **THEN** nothing after it runs, the performance ends `failed`, and `troupe accept <performance>` applies `write`'s
+  and `review`'s changes together
+
+#### Scenario: A step that stops
+- **WHEN** `review`'s run exits `hold`, routed to `stop`
+- **THEN** nothing after it runs, the performance ends `stopped` with its work held, and `troupe accept
+  <performance>` or `troupe discard <performance>` settles it
 
 #### Scenario: Naming one of a failed flow's runs
 - **WHEN** a person runs `troupe accept` with step 1's run id from a failed two-step performance
@@ -263,9 +296,11 @@ the tool step, and the work SHALL be held by the step that last had it.
 - **THEN** reviewer's worktree holds writer's change to `src/a.txt`
 
 ### Requirement: A step's next names the step its done exit goes on to
-A step's `next` SHALL be the id of one step of the same flow, the step that runs after it when it exits `done`. A step
-with no `next` SHALL end the flow when it exits `done`, and the flow lands by the landing check (spec:
-landing-check). A `next` naming no step of the flow SHALL be refused, naming the flow, the step and the edge.
+A step's `next` SHALL be one step id or built-in end, its single exit `done` routed there, or a map from exit names
+to routes, each exactly one step of the same flow or one of `land`, `discard` and `stop`. A list, an empty route, or
+a route naming nothing SHALL be refused, naming the flow, the step and the exit. A step with no `next`, or whose map
+routes only `failed` and `timeout`, SHALL have the single exit `done`, which lands the work by the landing check
+(spec: landing-check).
 
 #### Scenario: A next naming no step
 - **WHEN** a person sets `flows.post.steps.write.next` to `reveiw`, and `post` has no step `reveiw`
@@ -273,7 +308,20 @@ landing-check). A `next` naming no step of the flow SHALL be refused, naming the
 
 #### Scenario: A list in next
 - **WHEN** a person sets `flows.post.steps.write.next` to `[review, test]`
-- **THEN** it is refused, saying `next` names one step
+- **THEN** it is refused, saying an exit names one step or end
+
+#### Scenario: Named exits
+- **WHEN** a person sets `flows.post.steps.review.next` to `{approve: land, amend: rewrite, reject: discard}`
+- **THEN** config holds it, and `review`'s exits are `approve`, `amend`, `reject`, `failed` and `timeout`
+
+#### Scenario: An exit routed to nothing
+- **WHEN** a person sets `flows.post.steps.review.next.approve` to an empty value
+- **THEN** it is refused, naming `flows.post.steps.review.next.approve`, with the fix naming `land`, `discard`, `stop`
+  and the flow's steps
+
+#### Scenario: Only failed routed
+- **WHEN** the step `write` has `next: {failed: fix}`, and its run succeeds
+- **THEN** it exits `done`, and troupe's landing check lands the work
 
 ### Requirement: The list form and a step's approvers, id and actor are refused
 A flow's `steps` given as a list SHALL be refused, with a fix that shows the same steps as a map with `start` and
@@ -334,3 +382,9 @@ the performance.
 **Reason**: Restated without troupe's turn at a gate (#898) as "A flow's next move is decided over its steps and
 exits".
 **Migration**: None needed.
+
+### Requirement: A step's gate follows the exit it took
+**Reason**: Gates are removed (#898): no step has a gate to follow its exit. Where the work goes still follows the
+exit: on to the step it routes to, or to the landing check at `land`.
+**Migration**: None needed. "A step's work goes on by its exit" and "A flow lands by the landing check" replace it,
+and "A failed or timed-out exit never lands" keeps its refusal.

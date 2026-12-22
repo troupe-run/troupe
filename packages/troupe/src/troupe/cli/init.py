@@ -19,7 +19,6 @@ from troupe.core.client.session import CancelSignal, Session
 from troupe.core.defaults import RUNTIMES
 from troupe.core.errors import TroupeError
 from troupe.core.exit_codes import ExitCode
-from troupe.core.gates import DIRECTOR, TROUPE
 from troupe.core.runtimes import VARIABLE_PATTERN, env_name
 from troupe.core.schemas import INSTALL_PAGE
 from troupe.core.theatre import THEATRE_DIR
@@ -175,56 +174,55 @@ def _step_notes(
 
 
 def _flow_notes(flow: dict[str, Any] | None, name: str) -> list[str]:
-    """What performing the flow does, step by step, and how to perform its first actor alone."""
+    """What performing the flow does, step by step, where it waits for the person, and how to
+    perform its first actor alone (remove-gates design D8)."""
     if flow is None or flow["name"] != name:
         return [
-            "The run works in its own worktree, and waits at its gate for you: see what it did "
-            "with troupe diff, then keep it with troupe approve, or throw it away with troupe "
-            "reject."
+            "The run works in its own worktree, and troupe keeps its work in your files when it "
+            "ends, if it applies cleanly; if it conflicts, it waits for you: keep it with troupe "
+            "accept, or throw it away with troupe discard."
         ]
     steps = flow["steps"]
-    actors = [step["performer"] for step in steps]
-    runs = (
-        f"The flow {name} runs {', then '.join(actors)}, each in its own worktree on the work "
-        "before it."
-        if len(actors) > 1
-        else f"The flow {name} runs {actors[0]}, in its own worktree."
-    )
-    # Each gate as the result's approvers say: troupe first lets clean work through; a person's
-    # role first waits for them (spec: gates). Nothing is assumed about a step the result doesn't
-    # describe.
-    passed = [step["performer"] for step in steps if step["approvers"][0] == TROUPE]
-    waiting = [step for step in steps if step["approvers"][0] != TROUPE]
-    gates = []
-    if passed:
-        gates.append(f"troupe passes {' and '.join(passed)}'s work on when it applies cleanly")
-    gates.extend(
-        f"{step['performer']}'s work waits for {_role(step['approvers'][0])}" for step in waiting
-    )
-    if waiting and waiting[0] is not steps[-1]:
-        # A gate before the last: approving it lets the flow go on (flow-steps-map design D7).
-        answer = (
-            ": troupe approve lets the flow go on from a step's gate, and at the last keeps the "
-            "flow's work. See it with troupe diff, or throw it away with troupe reject."
-        )
-    elif waiting:
-        answer = (
-            ": see the flow's work with troupe diff, then keep it with troupe approve, or throw it "
-            "away with troupe reject."
+    actors = [step["performer"] for step in steps if "performer" in step]
+    asks = [step for step in steps if step.get("tool") == "ask"]
+    if len(actors) > 1:
+        runs = (
+            f"The flow {name} runs {actors[0]} first, and its work goes on to "
+            f"{', then '.join(actors[1:])}: each step works in its own worktree, on the work "
+            "before it."
         )
     else:
-        answer = ". troupe diff shows the flow's work."
+        runs = f"The flow {name} runs {actors[0]}, in its own worktree."
+    if asks:
+        ask = asks[0]
+        (first, to), *others = ask["exits"].items()
+        answers = f"troupe answer <performance> {first} --reason TEXT {_end_said(to)}"
+        answers += "".join(f", and {exit_} instead {_end_said(to)}" for exit_, to in others)
+        waits = (
+            f" It then waits at {ask['step']} for you. See the work with troupe diff "
+            f"<performance>; then {answers}."
+        )
+    else:
+        waits = (
+            " Its work lands in your files when its last step ends, if it applies cleanly; if it "
+            "conflicts with your changes, it waits for you: keep it with troupe accept, or throw "
+            "it away with troupe discard."
+        )
     return [
-        f"{runs} At its gates, {', and '.join(gates)}{answer}",
-        f"troupe perform {actors[0]} runs {actors[0]} alone.",
+        runs + waits,
+        f"troupe perform {actors[0]} runs {actors[0]} alone, and lands its work in your files at "
+        "once, unstaged: git restore puts back a file it changed, and git clean -f removes a "
+        "file it added.",
     ]
 
 
-def _role(role: str) -> str:
-    """Who a gate waits for: you, since with no people configured whoever runs troupe holds
-    director (spec: people, "An identity holds a role when it maps to a person who lists the
-    role")."""
-    return "you" if role == DIRECTOR else role
+def _end_said(to: str) -> str:
+    """Where an exit goes, as the note says it."""
+    return {
+        "land": "lands it in your files, unstaged",
+        "discard": "throws it away, leaving your files unchanged",
+        "stop": "stops, holding the work",
+    }.get(to, f"goes on to {to}")
 
 
 def render_init(result: dict[str, Any], directory: Path, stdout: TextIO) -> None:
@@ -247,7 +245,7 @@ def render_init(result: dict[str, Any], directory: Path, stdout: TextIO) -> None
     defined += f"{actors[0]['runner']} runner"
     flow = result.get("flow")
     if flow is not None:
-        steps = ", then ".join(step["performer"] for step in flow["steps"])
+        steps = ", then ".join(step["step"] for step in flow["steps"])
         defined += f", and the flow {flow['name']}: {steps}"
     print(f"{defined}.", file=stdout)
     characters = [f"{THEATRE_DIR}/actors/{actor['name']}.md" for actor in actors]

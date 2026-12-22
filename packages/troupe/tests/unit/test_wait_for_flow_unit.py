@@ -9,8 +9,8 @@ import pytest
 
 from resumetesting import Theatre, files_theatre, wait
 from sourcetesting import FakeSource, failed
-from troupe.core import gates
 from troupe.core.client import messages as m
+from troupe.core.runs import acting
 from troupe.core.runs.queries import status
 
 PR_12 = {"tool": "wait-for", "with": {"source": "github", "pr": 12, "transition": "merged"}}
@@ -75,7 +75,7 @@ def test_the_observation_is_recorded_by_the_sources_system_actor_in_the_persons_
     started = theatre.event(paused.run_id, "Run.Started")
     assert observed["_lineage"]["actor"] == {
         "kind": "system",
-        "id": gates.source_actor("github").id,
+        "id": acting.source_actor("github").id,
     }
     assert observed["_lineage"]["actor"]["id"].startswith("github@")
     assert observed["_lineage"]["change"] == started["_lineage"]["change"]
@@ -162,7 +162,7 @@ def test_a_tool_runs_summary_lists_what_its_source_saw_in_order(
     result = theatre.call(logs, m.LogsRequest.from_data({"run": paused.run_id}))
     lines = render_run(result.to_data()["run"])
     start = lines.index("  observations:")
-    actor = gates.source_actor("github").id
+    actor = acting.source_actor("github").id
     assert [line.split(" ", 5)[-1] for line in lines[start + 1 : start + 3]] == [
         f"{actor} saw PR #12 in troupe-run/troupe open, not merged yet",
         f"{actor} saw PR #12 in troupe-run/troupe merged by ada at 2026-12-11T08:31:00Z",

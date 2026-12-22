@@ -1,4 +1,4 @@
-"""What a perform, resume or approve would run, shown and never started: each step as its run
+"""What a perform or resume would run, shown and never started: each step as its run
 would start, a tool step with its inputs, an input reference resolved and a step-output
 reference shown as what it names (spec: flows, "Rehearsing a flow"; step-references design D7).
 Split from perform."""
@@ -20,7 +20,6 @@ from troupe.core.runs.passthrough import Passthrough
 from troupe.core.runs.plan import (
     Performed,
     StepPosition,
-    _rehearsed_approvers,
     _routed,
     _ToolStepPlan,
 )
@@ -224,7 +223,6 @@ def _rehearsal(
         ),
         runtime=m.ResolvedRuntime.from_data(runtime.to_data()) if runtime is not None else None,
         passthrough=_passthrough(ready.passthrough),
-        approvers=_rehearsed_approvers(ready.step),
     )
 
 

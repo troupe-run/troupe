@@ -175,10 +175,7 @@
             "troupe.core.runs.aggregate:Run.Exited",
             "troupe.core.runs.aggregate:Run.ChangesAccepted",
             "troupe.core.runs.aggregate:Run.ChangesDiscarded",
-            "troupe.core.runs.aggregate:Run.GatePassed",
-            "troupe.core.runs.aggregate:Run.CueRaised",
-            "troupe.core.runs.aggregate:Run.ChangesRejected",
-            "troupe.core.runs.aggregate:Run.ChangesApproved",
+            "troupe.core.runs.aggregate:Run.LandingConflicted",
             "troupe.core.runs.aggregate:Run.Paused",
             "troupe.core.runs.aggregate:Run.Resumed",
             "troupe.core.runs.aggregate:Run.Answered",
@@ -323,62 +320,14 @@
           "if": {
             "properties": {
               "topic": {
-                "const": "troupe.core.runs.aggregate:Run.GatePassed"
+                "const": "troupe.core.runs.aggregate:Run.LandingConflicted"
               }
             }
           },
           "then": {
             "properties": {
               "state": {
-                "$ref": "events/run-gate-passed.schema.json"
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "topic": {
-                "const": "troupe.core.runs.aggregate:Run.CueRaised"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "state": {
-                "$ref": "events/run-cue-raised.schema.json"
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "topic": {
-                "const": "troupe.core.runs.aggregate:Run.ChangesRejected"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "state": {
-                "$ref": "events/run-changes-rejected.schema.json"
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "topic": {
-                "const": "troupe.core.runs.aggregate:Run.ChangesApproved"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "state": {
-                "$ref": "events/run-changes-approved.schema.json"
+                "$ref": "events/run-landing-conflicted.schema.json"
               }
             }
           }
@@ -539,10 +488,7 @@
               "troupe.core.runs.aggregate:Run.Exited",
               "troupe.core.runs.aggregate:Run.ChangesAccepted",
               "troupe.core.runs.aggregate:Run.ChangesDiscarded",
-              "troupe.core.runs.aggregate:Run.GatePassed",
-              "troupe.core.runs.aggregate:Run.CueRaised",
-              "troupe.core.runs.aggregate:Run.ChangesRejected",
-              "troupe.core.runs.aggregate:Run.ChangesApproved",
+              "troupe.core.runs.aggregate:Run.LandingConflicted",
               "troupe.core.runs.performance:Performance.Started",
               "troupe.core.runs.performance:Performance.Ended",
               "troupe.core.config.aggregate:Config.Changed",

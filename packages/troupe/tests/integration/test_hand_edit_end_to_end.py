@@ -3,7 +3,6 @@ config-files; hand-edit-sweep tasks 7.1)."""
 
 import io
 import json
-import re
 from pathlib import Path
 
 import pytest
@@ -52,10 +51,7 @@ def test_config_by_hand_from_init_to_sync(repo: Repo) -> None:
     repo.commit_all("Add a troupe theatre")
     yaml_text = (repo.path / LEAD_YAML).read_text("utf-8")
     (repo.path / LEAD_YAML).write_text(
-        # Working in place has no gate, so the audition's approvers go with it.
-        "# lead: tuned by hand\n"
-        + re.sub(r"approvers:\n(  - .*\n)+", "", yaml_text)
-        + "workspace: theatre\n",
+        "# lead: tuned by hand\n" + yaml_text + "workspace: theatre\n",
         encoding="utf-8",
     )
     (repo.path / LEAD_MD).write_bytes(b"You are terse.\n")

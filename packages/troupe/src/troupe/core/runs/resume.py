@@ -6,7 +6,7 @@ it may go on: its cue due, or ``--now`` with a reason, cutting it short. Holding
 performance's claim, the resume is decided again and recorded in one batch (the run's
 ``Run.Resumed``, its ``Run.Ended`` with the tool's output, and the performance's end when that
 was its last step and nothing waits to land), and the flow's remaining steps run with perform's
-driver, as approve carries a flow on: in the foreground, with config as it was when the
+driver: in the foreground, with config as it was when the
 performance started. A Ctrl-C before the batch is recorded records nothing. ``carry_on_paused`` is
 that order, shared with ``troupe answer`` (questions D11).
 """
@@ -34,7 +34,7 @@ from troupe.core.events.decider import (
 )
 from troupe.core.events.service import Command, EventStore
 from troupe.core.identity import Identity
-from troupe.core.runs import flow, gate
+from troupe.core.runs import acting, flow
 from troupe.core.runs.backends import Backends
 from troupe.core.runs.carry_on import _steps_so_far, remaining
 from troupe.core.runs.changes import landing, view_of
@@ -263,7 +263,7 @@ async def carry_on_paused(
                 # Its exit ends the performance: land what waits to be kept at the end (D13), or
                 # discard it (step-exits D7).
                 to = left.routes.route(left.at, exit_)
-                await asyncio.to_thread(at_end, prepared, state.performance, to)
+                await asyncio.to_thread(at_end, prepared, state.performance, carried_on.run_id, to)
                 summary = carried_on.summary("ended")
             else:
                 done = await asyncio.to_thread(_steps_so_far, prepared, carried_on, step)
@@ -377,7 +377,7 @@ def _commands(
     troupes = decided.result.get("troupeReason")
     return {
         "command": person,
-        "troupe": gate.troupe_command(
+        "troupe": acting.troupe_command(
             prepared.store, person, str(troupes) if troupes is not None else None
         ),
     }
@@ -388,10 +388,7 @@ def _record(prepared: _Prepared, state: FlowState, decided: Allowed, reason: str
     troupe decided by itself with troupe's lineage."""
     store, session = prepared.store, prepared.session
     commands = _commands(prepared, state, decided, reason)
-    command = commands["command"]
-    effects = Effects(
-        store, session.theatre, session, prepared.backends, state, lambda _: None, command
-    )
+    effects = Effects(store, session.theatre, session, prepared.backends, state, lambda _: None)
     ready, write = checked_record(store, decided.emits, commands)
     run_effects(decided, effects.do, write, effects.notice, ready=ready)
 

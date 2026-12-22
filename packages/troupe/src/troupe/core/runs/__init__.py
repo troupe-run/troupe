@@ -50,19 +50,6 @@ async def _discard(request: Any, session: Session, send: Send) -> Message:  # no
     return await discard(request, session, send)
 
 
-async def _approve(request: Any, session: Session, send: Send) -> Message:  # noqa: ANN401
-    from troupe.core.runs.carry_on import approve
-    from troupe.core.runs.holding import carried_with_waits
-
-    return await carried_with_waits(await approve(request, session, send), session)
-
-
-async def _reject(request: Any, session: Session, send: Send) -> Message:  # noqa: ANN401
-    from troupe.core.runs.gate import reject
-
-    return await reject(request, session, send)
-
-
 async def _resume(request: Any, session: Session, send: Send) -> Message:  # noqa: ANN401
     from troupe.core.runs.holding import carried_with_waits
     from troupe.core.runs.resume import resume
@@ -92,8 +79,6 @@ def methods() -> Mapping[str, Method]:
         "diff": Method(m.DiffRequest, _diff),
         "accept": Method(m.AcceptRequest, _accept),
         "discard": Method(m.DiscardRequest, _discard),
-        "approve": Method(m.ApproveRequest, _approve),
-        "reject": Method(m.RejectRequest, _reject),
         "resume": Method(m.ResumeRequest, _resume),
         "answer": Method(m.AnswerRequest, _answer),
         "question": Method(m.QuestionRequest, _question),

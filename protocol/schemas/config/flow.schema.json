@@ -108,7 +108,7 @@
     },
     "toolStep": {
       "title": "Tool step",
-      "description": "A step troupe runs itself, other than ask and wait-for, with no runner or worktree: it changes no files, reaches no gate, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.",
+      "description": "A step troupe runs itself, other than ask and wait-for, with no runner or worktree: it changes no files, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -199,7 +199,7 @@
     },
     "askStep": {
       "title": "Ask step",
-      "description": "A step that asks a role a question and waits for its answer, which the next step is told. It changes no files, reaches no gate, and passes the work before it on unchanged.",
+      "description": "A step that asks a role a question and waits for its answer, which the next step is told. It changes no files, and passes the work before it on unchanged.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -230,7 +230,7 @@
     },
     "waitForStep": {
       "title": "Wait-for step",
-      "description": "A step that waits for a pull request to reach a transition outside troupe, checked when the step starts and once on each troupe resume, whose output the next step is told. It changes no files, reaches no gate, and passes the work before it on unchanged. Its declaration (protocol/schemas/tool/) says what it takes in with.",
+      "description": "A step that waits for a pull request to reach a transition outside troupe, checked when the step starts and once on each troupe resume, whose output the next step is told. It changes no files, and passes the work before it on unchanged. Its declaration (protocol/schemas/tool/) says what it takes in with.",
       "type": "object",
       "additionalProperties": false,
       "required": [

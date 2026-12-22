@@ -1,13 +1,12 @@
 """Each troupe command asks git a given question once (spec: vcs, "A command asks git each question
 once"; git-once-per-command design D5; troupe#604).
 
-``config set``, ``perform`` and ``approve`` run through the in-process CLI with ``GIT_TRACE`` on, so
-git itself lists every command it ran. A spy on ``subprocess.Popen`` gives each one's directory,
-which ``GIT_TRACE`` doesn't print. A command repeated with the same arguments in the same directory
-fails the test, unless ``DELIBERATE`` names it, with why it's asked again."""
+``config set`` and ``perform``, its landing check included, run through the in-process CLI with
+``GIT_TRACE`` on, so git itself lists every command it ran. A spy on ``subprocess.Popen`` gives each
+one's directory, which ``GIT_TRACE`` doesn't print. A command repeated with the same arguments in
+the same directory fails the test, unless ``DELIBERATE`` names it, with why it's asked again."""
 
 import json
-import re
 import shlex
 import subprocess
 from collections import Counter
@@ -44,7 +43,7 @@ class Deliberate:
 DELIBERATE = (
     Deliberate(
         ("rev-parse", "--git-common-dir", "--git-path", "HEAD"),
-        frozenset({"config set", "perform", "approve"}),
+        frozenset({"config set", "perform"}),
         None,
         "the adapter's branch token locating the files it watches: its own cache reads again "
         "after a racy read (vcs spec, 'A state read at a racy time is read again'), so how often "
@@ -52,7 +51,7 @@ DELIBERATE = (
     ),
     Deliberate(
         ("rev-parse", "HEAD", "--symbolic-full-name"),
-        frozenset({"config set", "perform", "approve"}),
+        frozenset({"config set", "perform"}),
         None,
         "the adapter's branch-and-HEAD read: its own cache, read again after a racy read or when "
         "its token moves (git status refreshing the index moves it), so how often depends on "
@@ -201,20 +200,19 @@ def _count(asked: list[Asked], starts: tuple[str, ...], where: str = "theatre") 
     return sum(1 for one in asked if one.argv[: len(starts)] == starts and one.where == where)
 
 
-def _gated_actor(repo: Repo) -> None:
+def _worktree_actor(repo: Repo) -> None:
     actor = {
         "runner": "scripted",
         "options": script(INIT, write("src/a.txt", "two\n"), OK),
         "expect": [],
         "effects": {"write": ["**"]},
         "workspace": "worktree",
-        "approvers": ["director"],
     }
     (repo.path / "actor.json").write_text(json.dumps(actor), encoding="utf-8")
 
 
 def test_config_set_asks_git_each_question_once(repo: Repo, traced: Traced) -> None:
-    _gated_actor(repo)
+    _worktree_actor(repo)
     asked, _ = traced.run("config", "set", "actors.tester=@actor.json")
     assert _repeats("config set", asked) == {}
     assert _count(asked, MERGE_LOOKUP) == 1
@@ -225,26 +223,15 @@ def test_config_set_asks_git_each_question_once(repo: Repo, traced: Traced) -> N
 def test_perform_asks_git_each_question_once_but_the_merge_state_once_per_sync(
     repo: Repo, traced: Traced
 ) -> None:
-    _gated_actor(repo)
+    _worktree_actor(repo)
     traced.run("config", "set", "actors.tester=@actor.json")
     repo.commit_all("config")
-    asked, _ = traced.run("perform", "tester", expect=4)  # 4: waiting at director's gate
+    asked, _ = traced.run("perform", "tester")
     assert _repeats("perform", asked) == {}
     assert _count(asked, MERGE_LOOKUP) == 2
     assert _count(asked, HEAD_PARENTS) == 2
     assert _count(asked, LAYOUT, "worktree") == 1
-
-
-def test_approve_asks_git_each_question_once(repo: Repo, traced: Traced) -> None:
-    _gated_actor(repo)
-    traced.run("config", "set", "actors.tester=@actor.json")
-    repo.commit_all("config")
-    traced.run("perform", "tester", expect=4)
-    _, out = traced.run("status", "--json")
-    run_id = re.search(r'"runId": ?"([0-9a-f-]{36})"', out)
-    assert run_id is not None, out
-    asked, _ = traced.run("approve", run_id.group(1))
-    assert _repeats("approve", asked) == {}
+    # The landing check reads the work's files and checks it applies once each.
     assert _count(asked, DIFF_FILES) == 1
     assert _count(asked, DIFF_CHECK) == 1
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "two\n"
@@ -256,10 +243,10 @@ def test_each_deliberate_repeat_is_still_asked_more_than_once_somewhere(
     # A reason for a repeat that no longer happens would hide the next one: each entry must
     # still describe what a command does. The branch-and-HEAD reads repeat only when a read is
     # racy, so they may not repeat here.
-    _gated_actor(repo)
+    _worktree_actor(repo)
     traced.run("config", "set", "actors.tester=@actor.json")
     repo.commit_all("config")
-    asked, _ = traced.run("perform", "tester", expect=4)
+    asked, _ = traced.run("perform", "tester")
     counts = Counter(asked)
     for known in DELIBERATE:
         if known.most is None:

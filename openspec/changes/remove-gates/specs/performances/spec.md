@@ -225,10 +225,11 @@ command that would carry it on or settle it SHALL be refused with `performance.r
 ## ADDED Requirements
 
 ### Requirement: A performance ends once nothing more can happen in it
-A performance's end SHALL be recorded once nothing more can happen in it: `completed` when its flow landed or there
-was no work to keep, `failed` when a step didn't succeed or its changes couldn't be captured, `rejected` when its work
-was discarded, by a person or a flow's `discard` end, and `cancelled` when a step was cancelled. A performance that
-waits, on a question, a pause or a landing conflict, or whose `perform` stopped without an end, SHALL have no end yet.
+A performance's end SHALL be recorded once nothing more can happen in it: `completed` (it landed, or had no work to
+keep), `failed` (a step exited `failed` unrouted, or its changes couldn't be captured), `timed-out` (a step exited
+`timeout` unrouted), `stopped` (an exit routed to `stop`), `rejected` (its work was discarded) or `cancelled`. One
+that waits on a question, a pause or a landing conflict, or whose `perform` stopped without an end, SHALL have none
+yet.
 
 #### Scenario: A run that succeeds without changes
 - **WHEN** a person performs an actor whose run succeeds and changes nothing
@@ -255,10 +256,14 @@ waits, on a question, a pause or a landing conflict, or whose `perform` stopped 
 - **WHEN** a flow's landing conflicts in `NOTES.md`
 - **THEN** the performance has no end until a person accepts or discards it
 
+#### Scenario: An exit to discard
+- **WHEN** a step's run exits `reject`, routed to `discard`
+- **THEN** the performance ends `rejected`, in the same batch as the run's end, and its worktrees are removed
+
 ### Requirement: Perform's exit code follows how the performance ended
 `troupe perform` SHALL exit 0 when the performance ended `completed`, 4 when it waits (on a question, a pause or a
-landing conflict), 130 when `cancelled`, and 1 otherwise or when the performance ended `failed`, saying why on
-standard output. A `perform` refused before the run starts SHALL exit with its error's code.
+landing conflict), 130 when `cancelled`, and 1 otherwise, including `failed`, `timed-out`, `stopped` and `rejected`,
+saying why on standard output. A `perform` refused before the run starts SHALL exit with its error's code.
 
 #### Scenario: Cancelled with Ctrl-C
 - **WHEN** a person cancels a run with Ctrl-C
@@ -284,6 +289,20 @@ standard output. A `perform` refused before the run starts SHALL exit with its e
 #### Scenario: A flow that stops at a step whose changes couldn't be captured
 - **WHEN** a flow's step 2 of 3 succeeds but its changes can't be captured
 - **THEN** step 3 doesn't run, the performance ends `failed`, and `troupe perform` exits 1
+
+#### Scenario: A timed-out performance
+- **WHEN** a step's run times out with nothing routed
+- **THEN** `troupe perform` exits 1, and standard output says the step timed out, its work is held, and `troupe accept
+  <performance>` or `troupe discard <performance>` settles it
+
+#### Scenario: A timed-out performance with no work
+- **WHEN** a step exits `timeout` with nothing routed, or exits to `stop`, before any step changed a file
+- **THEN** standard output says where the performance ended and names only the commands that settle it, or that
+  there's nothing to do, never `troupe accept` when there's no work to keep
+
+#### Scenario: A discarding exit
+- **WHEN** a step's run exits to `discard`
+- **THEN** `troupe perform` exits 1, and standard output says the step's exit discarded the work
 
 ### Requirement: Status shows what each branch of a split performance left
 Status SHALL show a split performance as split, saying what each branch left, such as "rejected on one; step approve

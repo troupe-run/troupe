@@ -476,26 +476,24 @@ def test_an_expected_file_in_the_worktree_passes_the_effect_check(repo: Repo) ->
         write("out/hello.txt", "hello\n"),
         OK,
         effect={"kind": "files", "paths": ["out/hello.txt"]},
-        approvers=["director"],
     )
     run = made.perform(asked).run
     assert run.outcome == "succeeded"
-    # It waits at its gate for director, so the theatre doesn't have it yet.
-    assert not (repo.path / "out" / "hello.txt").exists()
+    # The check passed in the worktree, so the landing check applied it to the theatre.
+    assert (repo.path / "out" / "hello.txt").read_text(encoding="utf-8") == "hello\n"
 
 
 # Requirement: A run's changes are captured when it ends
 
 
-def test_a_failed_runs_changes_are_still_captured_pending_and_past_no_gate(repo: Repo) -> None:
+def test_a_failed_runs_changes_are_still_captured_pending_and_not_landed(repo: Repo) -> None:
     made = harness(repo)
     run = made.perform(configured(made, INIT, write("out/partial.txt", "x\n"), FAIL)).run
     assert run.outcome == "failed"
     assert event_of(made, run.run_id, "Run.Ended")["changes"]["added"] == 1
-    # A failed run reaches no gate: its changes are pending, and nothing reached the theatre.
+    # A failed run doesn't land: its changes are pending, and nothing reached the theatre.
     assert run.changes is not None
     assert run.changes.state == "pending"
-    assert run.gate is None
     assert not (repo.path / "out" / "partial.txt").exists()
 
 
@@ -528,7 +526,7 @@ def test_a_capture_that_fails_is_recorded_and_the_worktree_kept(repo: Repo) -> N
 
 
 def test_a_run_whose_capture_fails_ends_its_performance_failed(repo: Repo) -> None:
-    # Its work can never reach its gate, so the performance fails though the run succeeded
+    # Its work can never land, so the performance fails though the run succeeded
     # (spec: performances; owner, 2026-11-28, troupe#545).
     made = harness(repo, store_wrapper=_replacing("capture", _vcs_failed))
     asked = configured(made, INIT, write("a.txt", "a\n"), OK, effects={"write": ["**"]})
@@ -588,7 +586,7 @@ def test_a_config_change_during_the_run_is_recorded(repo: Repo) -> None:
 # Requirement: Perform says where a worktree run works; rehearsal
 
 
-def test_rehearsing_a_worktree_perform_names_the_base_and_approvers_and_makes_no_worktree(
+def test_rehearsing_a_worktree_perform_names_the_base_and_makes_no_worktree(
     repo: Repo,
 ) -> None:
     made = harness(repo)
@@ -599,15 +597,10 @@ def test_rehearsing_a_worktree_perform_names_the_base_and_approvers_and_makes_no
     assert result.rehearsal.workspace.kind == "worktree"
     assert result.rehearsal.workspace.base == repo.git("rev-parse", "HEAD").strip()
     assert not (repo.path / ".troupe" / "local" / "worktrees").exists()
-    # The approvers it would use: the actor sets none, so troupe then director.
-    assert result.rehearsal.approvers is not None
-    assert result.rehearsal.approvers.to_data() == {
-        "value": ["troupe", "director"],
-        "source": "default",
-    }
+    assert "approvers" not in result.rehearsal.to_data()
 
 
-def test_a_run_in_the_theatre_records_workspace_theatre_and_no_changes_or_approvers(
+def test_a_run_in_the_theatre_records_workspace_theatre_and_no_changes(
     repo: Repo,
 ) -> None:
     made = harness(repo, env={**ADA, **ALLOW})
@@ -618,7 +611,6 @@ def test_a_run_in_the_theatre_records_workspace_theatre_and_no_changes_or_approv
     assert "changes" not in event_of(made, run.run_id, "Run.Ended")
     assert run.changes is None
     assert "approvers" not in events[0]
-    assert run.approvers is None
     assert (repo.path / "out" / "hello.txt").is_file()
 
 

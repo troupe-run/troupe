@@ -11,8 +11,8 @@ takes over from an agent, or an agent from a person.
 
 ## Actors today
 
-A theatre can declare its roles and list the people who hold them ([below](#roles)): questions and an actor's
-approvers can name a role, and someone who doesn't hold a role answers for it only with `--override`. Actors are
+A theatre can declare its roles and list the people who hold them ([below](#roles)): questions, and so the flow steps that approve, can
+name a role, and someone who doesn't hold a role answers for it only with `--override`. Actors are
 built.
 `troupe perform <actor>` runs an actor by name, and every event troupe records names the actor that made it, in its
 [lineage](lineage.md):
@@ -113,7 +113,7 @@ names them: the actor's `env`, by name (`env: [VIRTUAL_ENV, GITHUB_TOKEN]`), els
 A theatre declares its roles in config, each with a description of what it's for in this theatre, such as
 `roles.qa.description="Checks behaviour before release"`. `director` is built in and always declared. Roles share
 one set of names with actors and flows, so a role can't take an actor's or a flow's name, and `troupe` (troupe's own
-automatic approver), `discard` and `stop` are reserved.
+actor, which records its landing check), `discard` and `stop` are reserved.
 
 Config also lists the **people** in the theatre, each by a handle, with the emails that are them and the roles they
 hold, such as `.troupe/people/sam.yaml` holding `emails: [sam@example.com]` and `roles: [qa]`. Only an email
@@ -123,17 +123,17 @@ identifies a person, and every email listed is visible to anyone who can read th
 Declaring roles, listing who holds them, and answering for one are built. How troupe uses them
 ([#61](https://github.com/troupe-run/troupe/issues/61)):
 
-- **Work goes to roles,** never to "the human" or a particular agent. [Gates](gates-and-decisions.md) and
+- **Work goes to roles,** never to "the human" or a particular agent. [Approvals](approvals-and-decisions.md) and
   [escalations](escalation.md) are addressed to a role, and whoever holds it picks them up. A question can already go
-  to any declared role, and an agent offered `ask` is told each role's description; a gate goes to the role its
-  approvers name.
+  to any declared role, and an agent offered `ask` is told each role's description. A landing that conflicts waits
+  for `director`.
 - **Roles are advisory claims for routing and attribution, not access control.** A role says whom to ask, not who
   may answer: its holders are asked first, and anyone else who answers says so with `--override`, and it's recorded
   ([Configure roles and people](../stagecraft/configure-roles.md#answer-for-a-role-you-dont-hold)). Anyone who can
   edit the repository can edit the people list, so enforcing who may answer comes later, with policies and verified
   identity. A role's description says what it's for, never who may hold it, so agents can hold roles later without a
   role or a person changing.
-- **Lineage records who acted, in which role, and whether they held it.** An answer or approval names the role and
+- **Lineage records who acted, in which role, and whether they held it.** An answer names the role and
   says `holder: true` or `false`, beside the person the actor matched.
 - **troupe can act by itself,** recorded as an actor of kind `system`: that's how lineage shows a change troupe
   observed, such as a merge, by the source's own actor (`github@<host>`).

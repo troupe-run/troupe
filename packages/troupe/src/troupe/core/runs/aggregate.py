@@ -26,15 +26,9 @@ A run is its own stream, keyed by its run id (a UUID minted by perform). Its eve
 - ``Run.Exited``: the exit the step took, with its reason: the one its agent chose with Finish or
   an answer chose, its step's single exit, ``failed`` or ``timeout``, in the same batch as the end,
   never apart from it; a cancelled run takes none (flow-steps-map design D4; step-exits design D4).
-- ``Run.GatePassed``: troupe couldn't keep a worktree run's changes at its gate (they conflict
-  with the working tree), so it passed the gate to the next approver. At most one, after the end
-  and before any cue (manual-gates design D1, D4).
-- ``Run.CueRaised``: the gate reached a role other than troupe, with a brief. At most one.
-- ``Run.ChangesApproved``: a flow's step before its last was let through its gate, so its work
-  goes on to the next step (actor-sequences design D5); or, marked ``atEnd``, the flow's last actor
-  step, with tool steps after it, was approved to be kept when the flow ends. That one doesn't
-  settle the run: its landing (a pass and cue, an acceptance or a rejection) or a whole discard
-  follows (pause-and-resume design D13).
+- ``Run.LandingConflicted``: troupe's landing check couldn't apply the flow's work, held by this
+  run, to the working tree, so it waits on a cue for ``director`` until accept or discard settles
+  it. At most one, after the end and before any settle (remove-gates design D3).
 - ``Run.Paused`` and ``Run.Resumed``: a tool's run paused on a cue, and was carried on, once each,
   before its end (pause-and-resume design D6). Only a time cue is resumed. An actor's run pauses
   when its agent calls a pausing tool mid-step, any number of times, each resumed (or, for an
@@ -55,13 +49,14 @@ A tool's run (pause-and-resume design D4) starts naming ``tool`` (``{name, input
 actor, runner, stage, effect check, direction and workspace, and ends with its ``output``,
 ``failed`` with none and a notice before it when the tool can't do what its step asks (questions
 design D5), or ``cancelled`` with none when its performance is discarded while it's paused.
-- ``Run.ChangesAccepted``, ``Run.ChangesDiscarded`` or ``Run.ChangesRejected``: what was done with
-  a worktree run's changes. At most one of them, after the end: settling is final (worktree-stage
-  design D6, D7). While a cue is open, only an acceptance approved in the cue's role, or a
-  rejection, settles them; a rejection needs an open cue. One exception: a flow's step let go on
-  (``Run.ChangesApproved``) whose work no later step took on, because the flow stopped first, may
-  then be accepted or discarded once, as the flow is settled whole (``whole``; actor-sequences
-  design D8).
+- ``Run.ChangesAccepted`` or ``Run.ChangesDiscarded``: what was done with a worktree run's
+  changes. At most one of them, after the end: settling is final (worktree-stage design D6, D7).
+  After a landing conflict, each names the cue's role and whether its actor held it (remove-gates
+  design D5).
+
+A troupe before remove-gates also recorded ``Run.GatePassed``, ``Run.CueRaised``,
+``Run.ChangesApproved`` and ``Run.ChangesRejected``. They're replayed, so such a performance can be
+read as history and discarded, and never recorded (design D10).
 
 A field with nothing to say (recording that didn't fail, a start with no runtime) is left
 out of the stored event, so each such parameter defaults to None and the event reads back without
@@ -80,7 +75,6 @@ from uuid import UUID
 
 from eventsourcing.domain import Aggregate, event
 
-from troupe.core import gates
 from troupe.core.errors import TroupeError
 from troupe.core.notices import QUESTION_TIMED_OUT, WAIT_FOR_NO_SUCH_PR, WAIT_FOR_TIMED_OUT
 from troupe.core.runs import exits
@@ -120,7 +114,7 @@ class Run(Aggregate):
         passthrough: dict[str, Any] | None = None,
         limits: dict[str, Any] | None = None,
         runtime: dict[str, Any] | None = None,
-        approvers: dict[str, Any] | None = None,
+        approvers: dict[str, Any] | None = None,  # an older troupe's start: replayed only (D10)
         tool: dict[str, Any] | None = None,
         came_from: dict[str, Any] | None = None,
     ) -> None:
@@ -142,8 +136,6 @@ class Run(Aggregate):
         self.timed_out = False
         """Its question's deadline passed and its limit failed the step: a ``question.timed-out``
         notice came after its pause on an answer (question-timeouts design D8)."""
-        self.at_end = False
-        """The changes were approved to be kept at the flow's end (pause-and-resume D13)."""
         self.step = step
         """The step's id in its flow, or the actor's name for an actor's performance (flow-steps-map
         design D5, D6); a number in a start an older troupe recorded, read only as history (D8)."""
@@ -155,7 +147,6 @@ class Run(Aggregate):
         self.exited: str | None = None
         """The exit its ``Run.Exited`` recorded; None before it, or for a run that ended with
         none."""
-        self.approvers = approvers
         self.runtime = runtime
         self.on_context_full = on_context_full
         self.passthrough = passthrough
@@ -175,9 +166,11 @@ class Run(Aggregate):
         self.next_seq = 0
         self.ended = False
         self.settled: str | None = None
-        self.passed = False
+        self.conflicted: str | None = None
+        """The role its landing conflict's cue is for; None unless the landing conflicted
+        (remove-gates design D3)."""
         self.cue: str | None = None
-        """The role an open cue is for; None while no cue is raised."""
+        """An older troupe's open gate cue, replayed only (design D10)."""
 
     def made_worktree(self, clones: list[str]) -> None:
         """Record that the run's worktree is made, with the clone mechanisms it used. Refused for a
@@ -445,7 +438,7 @@ class Run(Aggregate):
     ) -> None:
         self.answered = True
 
-    def _can_settle(self, *, whole: bool = False) -> None:
+    def _can_settle(self) -> None:
         self._no_tool("settling changes")
         if not self.ended:
             raise TroupeError(
@@ -454,122 +447,100 @@ class Run(Aggregate):
                 fix=f"Wait for the run to end, then try again: troupe status {self.run_id}",
                 details={"run": self.run_id},
             )
-        if self.settled is not None and not (self.settled == "approved" and (whole or self.at_end)):
-            # A step let go on isn't final (#553 deep review pass 9, N9-1).
-            fix = (
-                "Its work went on to its flow's next step, so it's settled with the flow's work: "
-                "through its performance, with troupe accept or troupe discard, once the flow has "
-                "stopped."
-                if self.settled == "approved"
-                else "Nothing more can be done with them: settling a run's changes is final."
-            )
+        if self.settled is not None:
             raise TroupeError(
                 "run.changes-settled",
                 problem=f"Run {self.run_id}'s changes were already {self.settled}.",
-                fix=fix,
+                fix="Nothing more can be done with them: settling a run's changes is final.",
                 details={"run": self.run_id, "settled": self.settled},
             )
 
     def _no_tool(self, what: str) -> None:
-        """A tool's run changes no files, so it reaches no gate and has no changes to settle."""
+        """A tool's run changes no files, so it has no changes to land or settle."""
         if self.tool is not None:
             raise _out_of_sequence(self.run_id, f"{what} came for a tool's run, which has none.")
 
-    def _at_gate(self, what: str) -> None:
-        self._no_tool(what)
-        landing = self.settled == "approved" and self.at_end
-        if not self.ended or (self.settled is not None and not landing):
-            raise _out_of_sequence(self.run_id, f"{what} came before its end or after it settled.")
+    def conflict_landing(self, files: list[str], role: str) -> None:
+        """Record that troupe's landing check couldn't apply the flow's work (``files``
+        conflict), so it waits on a cue for ``role`` (remove-gates design D3). Once, after the
+        end and before the changes are settled."""
+        self._no_tool("a landing conflict")
+        if not self.ended or self.settled is not None or self.conflicted is not None:
+            raise _out_of_sequence(
+                self.run_id, "a landing conflict came before its end, twice, or after it settled."
+            )
+        self._landing_conflicted(files=files, role=role)
 
-    def pass_gate(self, approver: str, to: str, files: list[str]) -> None:
-        """Record that ``approver`` couldn't keep the changes (``files`` conflict) and passed the
-        gate to ``to``. Only troupe passes, once, before any cue."""
-        self._at_gate("a pass")
-        if self.passed or self.cue is not None or approver != gates.TROUPE:
-            raise _out_of_sequence(self.run_id, f"{approver} passed its gate out of turn.")
-        self._gate_passed(approver=approver, to=to, reason="conflict", files=files)
+    @event("LandingConflicted")
+    def _landing_conflicted(self, files: list[str], role: str) -> None:
+        self.conflicted = role
+
+    def accept_changes(
+        self, diff: str, files: list[str], *, role: str | None = None, holder: bool | None = None
+    ) -> None:
+        """Record that the run's diff was applied to the theatre. Refused before the end and once
+        the changes are settled. ``role`` and ``holder``: a person settling a landing conflict,
+        in its cue's role, and whether they hold it (remove-gates design D5); given exactly when
+        the landing conflicted."""
+        self._can_settle()
+        self._settles_conflict(role, holder)
+        self._changes_accepted(diff=diff, files=files, role=role, holder=holder)
+
+    @event("ChangesAccepted")
+    def _changes_accepted(
+        self, diff: str, files: list[str], role: str | None = None, holder: bool | None = None
+    ) -> None:
+        self.settled = "accepted"
+
+    def discard_changes(
+        self, *, role: str | None = None, holder: bool | None = None, unanswered: bool = False
+    ) -> None:
+        """Record that the run's worktree was removed. Refused once the changes are settled. An
+        interrupted run, which has no end, can be discarded. ``role`` and ``holder``: as
+        accept_changes, for a conflicted landing. ``unanswered``: its landing conflict will never
+        be settled here, so it's discarded with it: its flow holds progress recorded in another
+        clone, or is split across branches."""
+        self._no_tool("a discard")
+        if self.settled is not None:
+            self._can_settle()
+        if not unanswered:
+            self._settles_conflict(role, holder)
+        self._changes_discarded(role=role, holder=holder)
+
+    @event("ChangesDiscarded")
+    def _changes_discarded(self, role: str | None = None, holder: bool | None = None) -> None:
+        self.settled = "discarded"
+
+    def _settles_conflict(self, role: str | None, holder: bool | None) -> None:
+        """A settle names the conflict's role and whether its actor holds it exactly when the
+        landing conflicted (remove-gates design D5)."""
+        if (role is None) != (holder is None) or (role is not None) != (
+            self.conflicted is not None
+        ):
+            raise _out_of_sequence(
+                self.run_id,
+                "a settle named a conflict's role and holder where there was no landing "
+                "conflict, or none where there was.",
+            )
+        if role is not None and role != self.conflicted:
+            raise _out_of_sequence(self.run_id, f"a settle named {role}, not its cue's role.")
+
+    # Gates' events, recorded by a troupe before remove-gates: replayed only, so an older
+    # performance can be read as history and discarded (design D10). Nothing records them.
 
     @event("GatePassed")
     def _gate_passed(self, approver: str, to: str, reason: str, files: list[str]) -> None:
-        self.passed = True
-
-    def raise_cue(self, role: str, brief: dict[str, Any]) -> None:
-        """Record a cue for ``role``, with its brief. Once, after the end and before settling."""
-        self._at_gate("a cue")
-        if self.cue is not None:
-            raise _out_of_sequence(self.run_id, "its cue is already raised.")
-        self._cue_raised(role=role, brief=brief)
+        pass
 
     @event("CueRaised")
     def _cue_raised(self, role: str, brief: dict[str, Any]) -> None:
         self.cue = role
 
-    def accept_changes(
-        self,
-        diff: str,
-        files: list[str],
-        *,
-        approved_as: str | None = None,
-        whole: bool = False,
-    ) -> None:
-        """Record that the run's diff was applied to the theatre. Refused before the end, once
-        the changes are settled, and while a cue is open unless approved in its role
-        (``approved_as``: the role of the approval the acceptance's lineage carries). ``whole``:
-        a stopped flow settled through this step, whose work went on to a step that never took
-        it on, so its approval isn't final (actor-sequences design D8)."""
-        self._can_settle(whole=whole)
-        if self.cue is not None and approved_as != self.cue:
-            raise gates.waiting_at_gate(self.run_id, self.cue, discarding=False)
-        self._changes_accepted(diff=diff, files=files)
-
-    @event("ChangesAccepted")
-    def _changes_accepted(self, diff: str, files: list[str]) -> None:
-        self.settled = "accepted"
-
-    def discard_changes(self, *, whole: bool = False, unanswered: bool = False) -> None:
-        """Record that the run's worktree was removed. Refused once the changes are settled. An
-        interrupted run, which has no end, can be discarded. ``whole``: as accept_changes.
-        ``unanswered``: its cue, still open, will never be answered, so it's discarded with it:
-        its flow holds progress recorded in another clone (#553, design D12, E3), or is split
-        across branches (owner, 2026-11-30)."""
-        self._no_tool("a discard")
-        if self.settled is not None:
-            self._can_settle(whole=whole)
-        if self.cue is not None and not unanswered:
-            raise gates.waiting_at_gate(self.run_id, self.cue, discarding=True)
-        self._changes_discarded()
-
-    @event("ChangesDiscarded")
-    def _changes_discarded(self) -> None:
-        self.settled = "discarded"
-
-    def approve_changes(self, role: str, *, at_end: bool = False) -> None:
-        """Record that ``role`` let a flow's step's work go on to the next step (spec: flows,
-        "Before the last step, approving lets the work go on"), or, ``at_end``, approved the
-        flow's last actor step's work to be kept when the flow ends (pause-and-resume D13).
-        Refused before the end and once the changes are settled; while a cue is open, only in the
-        cue's role."""
-        self._can_settle()
-        if self.settled is not None:  # approved at the end already: only the landing follows
-            raise _out_of_sequence(self.run_id, "its changes were approved a second time.")
-        if self.cue is not None and role != self.cue:
-            raise gates.waiting_at_gate(self.run_id, self.cue, discarding=False)
-        self._changes_approved(role=role, atEnd=True if at_end else None)
-
     @event("ChangesApproved")
     def _changes_approved(self, role: str, atEnd: bool | None = None) -> None:  # noqa: N803
-        self.settled = "approved"
-        self.at_end = bool(atEnd)
-        self.cue = None  # answered
-        self.passed = False  # a pass at the landing is the landing's own
-
-    def reject_changes(self, role: str, holder: bool) -> None:
-        """Record that the open cue's role rejected the changes, and whether whoever rejected
-        held it (role-holders design D5). Needs an open cue for ``role``."""
-        self._can_settle()
-        if self.cue != role:
-            raise gates.no_cue(self.run_id, "pending")
-        self._changes_rejected(role=role, holder=holder)
+        # Its work went on, which settles nothing now (design D7): discarding the performance
+        # removes its worktree as it does a current step's.
+        self.cue = None
 
     @event("ChangesRejected")
     def _changes_rejected(self, role: str, holder: bool) -> None:
@@ -584,6 +555,7 @@ ENDED = "troupe.core.runs.aggregate:Run.Ended"
 EXITED = "troupe.core.runs.aggregate:Run.Exited"
 CHANGES_ACCEPTED = "troupe.core.runs.aggregate:Run.ChangesAccepted"
 CHANGES_DISCARDED = "troupe.core.runs.aggregate:Run.ChangesDiscarded"
+LANDING_CONFLICTED = "troupe.core.runs.aggregate:Run.LandingConflicted"
 GATE_PASSED = "troupe.core.runs.aggregate:Run.GatePassed"
 CUE_RAISED = "troupe.core.runs.aggregate:Run.CueRaised"
 CHANGES_REJECTED = "troupe.core.runs.aggregate:Run.ChangesRejected"
@@ -601,13 +573,13 @@ TOPICS = (
     EXITED,
     CHANGES_ACCEPTED,
     CHANGES_DISCARDED,
-    GATE_PASSED,
-    CUE_RAISED,
-    CHANGES_REJECTED,
-    CHANGES_APPROVED,
+    LANDING_CONFLICTED,
     PAUSED,
     RESUMED,
     ANSWERED,
     OBSERVED,
 )
 """Every topic a run records."""
+OLD_TOPICS = (GATE_PASSED, CUE_RAISED, CHANGES_REJECTED, CHANGES_APPROVED)
+"""The gates' topics, which a troupe before remove-gates recorded: read only by the old-record
+reader and replayed by the aggregate, never recorded (remove-gates design D10)."""

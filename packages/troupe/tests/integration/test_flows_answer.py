@@ -82,15 +82,11 @@ def _answer(made: Harness, run: str, **asked: Any) -> m.AnswerResult:  # noqa: A
     return result
 
 
-def _review(
-    repo: Repo,
-    steps: list[dict[str, Any]],
-    **reviewer: Any,  # noqa: ANN401
-) -> _Clocked:
-    """writer and reviewer, ``reviewer`` the reviewer actor's other fields (its approvers)."""
+def _review(repo: Repo, steps: list[dict[str, Any]]) -> _Clocked:
+    """writer and reviewer, in a flow of ``steps``."""
     made = _Clocked(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
-    actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK, **reviewer)
+    actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK)
     flow(made, "review", steps)
     return made
 
@@ -147,9 +143,11 @@ def test_an_answer_is_recorded_with_the_asks_end_and_the_rest_of_the_flow_runs(
 def test_the_next_step_is_told_the_answer_and_reads_the_question_and_output(
     repo: Repo,
 ) -> None:
-    # reviewer waits at director's gate, so its worktree, and the history in it, stays.
-    made = _review(repo, [ASK, {"actor": "reviewer"}], approvers=["director"])
+    # reviewer's landing conflicts and waits for director, so its worktree, and the history in
+    # it, stays.
+    made = _review(repo, [ASK, {"actor": "reviewer"}])
     last = run_flow(made, "review")
+    (repo.path / "src" / "b.txt").write_text("mine\n", encoding="utf-8")
     _answer(made, last.performance_id, value="yes")
     ask, reviewer = runs_of(made, last.performance_id)
     told = direction_of(made, reviewer)

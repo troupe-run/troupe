@@ -151,7 +151,7 @@ class FlowActorStep(StrictModel):
 
 class FlowToolStep(StrictModel):
     """
-    A step troupe runs itself, other than ask and wait-for, with no runner or worktree: it changes no files, reaches no gate, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.
+    A step troupe runs itself, other than ask and wait-for, with no runner or worktree: it changes no files, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.
     """
 
     model_config = ConfigDict(
@@ -181,7 +181,7 @@ class FlowToolStep(StrictModel):
 
 class FlowAskStep(StrictModel):
     """
-    A step that asks a role a question and waits for its answer, which the next step is told. It changes no files, reaches no gate, and passes the work before it on unchanged.
+    A step that asks a role a question and waits for its answer, which the next step is told. It changes no files, and passes the work before it on unchanged.
     """
 
     model_config = ConfigDict(
@@ -207,7 +207,7 @@ class FlowAskStep(StrictModel):
 
 class FlowWaitForStep(StrictModel):
     """
-    A step that waits for a pull request to reach a transition outside troupe, checked when the step starts and once on each troupe resume, whose output the next step is told. It changes no files, reaches no gate, and passes the work before it on unchanged. Its declaration (protocol/schemas/tool/) says what it takes in with.
+    A step that waits for a pull request to reach a transition outside troupe, checked when the step starts and once on each troupe resume, whose output the next step is told. It changes no files, and passes the work before it on unchanged. Its declaration (protocol/schemas/tool/) says what it takes in with.
     """
 
     model_config = ConfigDict(

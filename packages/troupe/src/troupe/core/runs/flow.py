@@ -5,10 +5,12 @@ Decision troupe#562).
 ``fold`` reads the performance (its steps and its outcome) and its runs' views, which are folds of
 their recorded events with lineage, plus ``Local``: the few facts only this clone can see. It gives
 a ``FlowState``: the flow's phase, the run that holds its work so far, and what kind of work that
-is. ``decide`` is pure: given a state and a command (approve, reject, accept, discard, diff), it
+is. ``decide`` is pure: given a state and a command (accept, discard, diff, resume, answer), it
 gives the events to record and the effects around them (``Allowed``), or the refusal, with a fix
-that names only a command the same state allows. The handlers in gate, carry_on and changes run
-it through the decider primitive (``troupe.core.events.decider``).
+that names only a command the same state allows. The handlers in handling, carry_on and changes
+run it through the decider primitive (``troupe.core.events.decider``). A flow's landing check is
+troupe's own turn (``flow_turns.decide_landing``), not a person's command (remove-gates design
+D2).
 
 A flow's state is written over one position for a sequence: the step it's at and that step's
 phase. Later flow kinds (fork/join, loops, swarms) add positions and phases, not checks.
@@ -20,12 +22,11 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
 
-from troupe.core import gates
+from troupe.core import roles
 from troupe.core.client import messages as m
 from troupe.core.events.decider import (
     HOLDER,
     Allowed,
-    Continue,
     Effect,
     EffectResult,
     Emit,
@@ -33,35 +34,33 @@ from troupe.core.events.decider import (
 )
 from troupe.core.runs import old_records, visits
 from troupe.core.runs.flow_refusals import (
-    let_go_on_refusal,
     no_changes_refusal,
-    no_cue_refusal,
     not_ended_refusal,
     settled_refusal,
     uncaptured_refusal,
 )
 from troupe.core.runs.path_approvals import landing_approvals
 from troupe.core.runs.projections import RunView
-from troupe.core.runs.routes import Gate, Routes
+from troupe.core.runs.routes import Routes
 from troupe_plugin_sdk import values
 
 if TYPE_CHECKING:
     from troupe.core.identity import Identity
 
-SETTLED = ("approved", "accepted", "discarded", "rejected")
-FINAL = ("accepted", "discarded", "rejected")
-"""Settled for good. A run ``approved`` is settled only once a later step took its work on: one
-whose work never landed (its flow stopped before the next step, or a branch's line ends there)
-is work left (#553 review r8, R8-1)."""
-WENT_ON = ("approved", "none")
-"""A step's states that let the flow go on: let go on (approved), or changing nothing (none)."""
+SETTLED = ("went-on", "accepted", "discarded")
+FINAL = ("accepted", "discarded")
+"""Settled for good. A run whose work ``went-on`` is settled only while a later step holds its
+work: one whose work never landed (the step it went on to was walked past, or a branch's line
+ends there) is work left (#553 review r8, R8-1; remove-gates design D7)."""
+WENT_ON = ("went-on", "none")
+"""A step's states once the flow went on past it: its work taken on by the step its exit routed
+to (went-on), or changing nothing (none)."""
 
 Phase = Literal[
     "in-step",
     "waiting",
     "paused",
     "asking",
-    "landing",
     "gone-on",
     "pending-last",
     "ended-unsettled",
@@ -69,11 +68,10 @@ Phase = Literal[
     "settled",
     "split",
 ]
-"""Where a flow is, from its recorded events: a step started with no end; a step waiting at its
-gate; a tool's step paused on its cue, a time (pause-and-resume D8) or a question's answer
-(asking: questions D9); the flow's last step, a tool's, ended
-with the landing step's work waiting at its cue there (D13); a step that let its work go on with
-the next not started; the last step pending with troupe's turn never recorded; ended failed or
+"""Where a flow is, from its recorded events: a step started with no end; its landing waiting
+on a conflict (remove-gates design D3); a tool's step paused on its cue, a time (pause-and-resume
+D8) or a question's answer (asking: questions D9); a step ended with its work to go on and the
+next not started; the flow at its end with troupe's landing check never recorded; ended failed or
 cancelled with its work unsettled; ended completed with nothing to keep, its worktrees kept for
 discard; settled, so nothing more can happen; ended across branches whose histories were merged
 (split), so nothing more can happen but discarding the work every branch left."""
@@ -90,10 +88,9 @@ class Local:
 
     - ``home``: this clone is the performance's home, where its step 1 ran (step 1's run lease
       holds the pid perform wrote before recording its start);
-    - ``fault``: in the home, an open flow holds progress this clone didn't make (a step started,
-      or the latest step let go on by a person, elsewhere): D12's owner decision 7 says nothing
-      outside the home records any, so it's a fault, and only discard and diff are let through
-      (E3);
+    - ``fault``: in the home, an open flow holds progress this clone didn't make (a step started
+      elsewhere): D12's owner decision 7 says nothing outside the home records any, so it's a
+      fault, and only discard and diff are let through (E3);
     - ``driven``: something drives the performance here (its lease held by a live process);
     - ``run_states``: each run with no recorded end, running, interrupted or
       unfinished-elsewhere;
@@ -113,16 +110,6 @@ class Ref:
     kind: RefKind
     performance: str
     run: str | None = None
-
-
-@dataclass(frozen=True)
-class Approve:
-    ref: Ref
-
-
-@dataclass(frozen=True)
-class Reject:
-    ref: Ref
 
 
 @dataclass(frozen=True)
@@ -176,7 +163,7 @@ class Answer:
     override: bool
 
 
-Command = Approve | Reject | Accept | Discard | Diff | Resume | Answer
+Command = Accept | Discard | Diff | Resume | Answer
 
 
 @dataclass(frozen=True)
@@ -201,18 +188,12 @@ class FlowState:
     forked: frozenset[str] = frozenset()
     """Its runs whose own streams forked: each reads forked, with every end (#572), and the
     store refuses to record on one (#553 review r9)."""
-    landing: int | None = None
-    """Its landing step, the last actor step; None means its last step (D13)."""
     routes: Routes | None = None
     """Where each step's exits go, as its start recorded them (step-exits design D2); None for an
-    older troupe's record, read by ``landing`` alone."""
+    older troupe's record, which reads as history."""
     old: bool = False
     """An older troupe recorded it: it reads as history, and only discard settles it while it's
     open (flow-steps-map design D8)."""
-
-    @property
-    def landing_step(self) -> int:
-        return self.landing if self.landing is not None else self.steps
 
     @property
     def open_runs(self) -> tuple[RunView, ...]:
@@ -249,31 +230,6 @@ def step_of(view: RunView) -> int:
 def step_at(view: RunView) -> dict[str, Any]:
     """The run's step as messages name it: its id and its ``seq`` (flow-steps-map design D5)."""
     return visits.step_at(view.started)
-
-
-def exit_taken(view: RunView) -> str:
-    """The exit the run's end recorded; ``""`` before its end, or for a run that took none."""
-    exited = view.exited or {}
-    return str(exited.get("exit") or "")
-
-
-def gate_of(state: FlowState, view: RunView, exit_: str | None = None) -> Gate:
-    """The gate ``view``'s run reaches by ``exit_``, else the exit it took (step-exits design D8):
-    read from the routes its performance's start recorded. An older troupe's record, which has
-    none, reads its place on the path: its last step lands, its landing step keeps, and any other
-    goes on (pause-and-resume D13)."""
-    taken = exit_ if exit_ is not None else exit_taken(view)
-    if state.routes is not None:
-        return state.routes.gate(step_name(view), taken)
-    at = step_of(view)
-    if at >= state.steps:
-        return "lands"
-    return "keeps" if at == state.landing_step else "goes-on"
-
-
-def _next_name(state: FlowState, view: RunView) -> str:
-    """The step of the run after ``view``'s, which took its work on."""
-    return step_name(state.runs[state.index(view.run_id) + 1])
 
 
 def step_name(view: RunView) -> str:
@@ -373,7 +329,7 @@ SPLIT = m.SPLIT
 
 
 def open_runs(runs: Sequence[RunView]) -> tuple[RunView, ...]:
-    """The runs whose changes aren't settled: work a branch left, waiting at a gate, pending,
+    """The runs whose changes aren't settled: work a branch left, a conflicted landing, pending,
     changing nothing, uncaptured, or with no end. Not a run whose own history forked: its ends
     say what each branch left, and each branch's line reads it alone (#572)."""
     return tuple(
@@ -399,7 +355,7 @@ def _phase(
     states = [_state_of(view) for view in runs]
     held = _state_of(holder) if holder is not None else None
     if outcome == "rejected":
-        return "settled"  # only a reject, or a discard, in its home ends it rejected
+        return "settled"  # only a discard in its home ends it rejected
     if outcome == "completed":
         if "accepted" in states or held in ("discarded", None) or holder is None:
             return "settled"
@@ -409,24 +365,17 @@ def _phase(
         settled = holder is None or held in ("accepted", "discarded")
         return "settled" if settled else "ended-unsettled"
     latest = runs[-1]
-    state = _state_of(latest)
     if latest.paused:
         return _waiting_on(latest)
     if latest.ended is None:
         return "in-step"
-    if latest.tool is not None and holder is not None:
-        # The work passed through the tool steps after the landing step (D13).
-        held = _state_of(holder)
-        if held == "waiting":
-            return "landing"
-        if held == "approved" and holder.at_end and len(runs) >= steps:
-            return "pending-last"
-    if state == "waiting":
-        return "waiting"
-    if state == "pending" and len(runs) >= steps:
-        return "pending-last"
-    if state in ("accepted", "discarded", "rejected"):
+    if held == "conflicted":
+        return "waiting"  # its landing conflicts: accept or discard settles it (D3, D5)
+    if held in FINAL:
         return "settled"
+    if len(runs) >= steps:
+        # At the flow's end with its work unlanded: troupe's landing check was never recorded.
+        return "pending-last"
     return "gone-on"
 
 
@@ -447,7 +396,6 @@ def fold(
     split: bool = False,
     lines: tuple[FlowState, ...] = (),
     forked: frozenset[str] = frozenset(),
-    landing: int | None = None,
     routes: Routes | None = None,
 ) -> FlowState:
     """A performance's state, from its planned steps, its outcome, its runs in step order and what
@@ -467,7 +415,6 @@ def fold(
         ends=ends,
         lines=lines,
         forked=forked,
-        landing=landing,
         routes=routes,
         old=old_records.is_old(ordered),
     )
@@ -495,22 +442,17 @@ def not_a_worktree_refusal(view: RunView) -> Refusal:
     )
 
 
-def waiting_refusal(
-    state: FlowState, view: RunView, changes: Mapping[str, Any], *, discarding: bool
-) -> Refusal:
-    if not state.multi:
-        return Refusal.of(
-            gates.waiting_at_gate(view.run_id, changes["cue"]["role"], discarding=discarding)
-        )
-    role = changes["cue"]["role"]
+def conflict_fix(state: FlowState) -> str:
+    """What settles a landing conflict, by anyone (remove-gates design D3, D5)."""
     short = state.short
-    return Refusal(
-        "run.waiting-at-gate",
-        f"Performance {state.performance} waits at step {step_name(view)}'s gate for {role}: its "
-        "work is answered there, not accepted or discarded.",
-        f"Answer it: troupe approve {short} or troupe reject {short}.",
-        {"run": view.run_id, "role": role, "command": f"troupe approve {short}"},
-    )
+    return f"troupe accept {short} once it applies, or troupe discard {short}."
+
+
+def conflict_said(state: FlowState) -> str:
+    """A landing conflict as a line says it: ``the landing conflicts in NOTES.md``."""
+    conflict = (state.holder.changes() or {}).get("conflict") if state.holder else None
+    files = ", ".join((conflict or {}).get("files") or ())
+    return f"the landing conflicts in {files}"
 
 
 def settled_whole_refusal(state: FlowState, view: RunView, command: str) -> Refusal:
@@ -526,11 +468,11 @@ def settled_whole_refusal(state: FlowState, view: RunView, command: str) -> Refu
         )
     elif state.local.driven:
         fix = (
-            f"It's in use (a perform or approve is driving it, or an accept or discard is settling "
-            f"it): check troupe status {short}, and name the performance once it stops."
+            f"It's in use (a perform, resume or answer is driving it, or an accept or discard is "
+            f"settling it): check troupe status {short}, and name the performance once it stops."
         )
-    elif state.phase in ("waiting", "landing"):
-        fix = f"It waits at its gate: troupe approve {short} or troupe reject {short}."
+    elif state.phase == "waiting":
+        fix = conflict_fix(state)
     elif state.phase == "paused":
         from troupe.core.runs.flow_paused import paused_fix
 
@@ -688,8 +630,6 @@ def decide(state: FlowState, command: Command) -> Allowed | Refusal:
             return flow_paused.paused(state, command)
         return flow_paused.not_paused_refusal(state)
     match command:
-        case Approve(ref) | Reject(ref):
-            return _answer(state, ref, approve=isinstance(command, Approve))
         case Accept(ref):
             return _settle(state, ref, accept=True)
         case Discard(ref):
@@ -700,7 +640,7 @@ def decide(state: FlowState, command: Command) -> Allowed | Refusal:
 
 
 def _split(state: FlowState, command: Command) -> Allowed | Refusal:
-    """A split performance: approve, reject and accept are refused; diff shows a run, or the
+    """A split performance: accept is refused; diff shows a run, or the
     performance's work when only one run holds any; discard settles every open run, one event
     each, and ends it rejected when nothing had ended it."""
     match command:
@@ -777,10 +717,7 @@ def _discard_split(state: FlowState) -> Allowed | Refusal:
         Emit(
             UUID(view.run_id),
             "discard_changes",
-            {
-                "whole": (view.changes() or {}).get("state") == "approved",
-                "unanswered": (view.changes() or {}).get("state") == "waiting",
-            },
+            {"unanswered": (view.changes() or {}).get("state") == "conflicted"},
         )
         for view in runs
     ]
@@ -808,154 +745,6 @@ def _discard_split(state: FlowState) -> Allowed | Refusal:
             Effect("sweep", {"skip": ids}, "after"),
         ),
         result={"run": ids[-1], "runs": ids},
-    )
-
-
-def _answer(state: FlowState, ref: Ref, *, approve: bool) -> Allowed | Refusal:
-    view = _named(state, ref)
-    changes = view.changes()
-    if state.phase == "landing" and state.holder is not None:
-        return _answer_landing(state, state.holder, view, ref, approve=approve)
-    if not state.multi:
-        return _answer_single(state, view, changes, approve=approve)
-    own = _state_of(view)
-    if state.phase == "waiting" and view.run_id == state.latest.run_id:
-        return _answered(state, view, changes or {}, approve=approve)
-    if state.phase == "settled":
-        if changes is not None and own in SETTLED:
-            return settled_refusal(view, changes)
-        return no_cue_refusal(view.run_id, own or "none")
-    holder = state.holder
-    taken_on = holder is not None and state.index(view.run_id) < state.index(holder.run_id)
-    if state.phase == "waiting" or taken_on:
-        waits = state.latest
-        if state.phase == "waiting":
-            kept = gate_of(state, waits) in ("lands", "keeps")
-            keeps = "keeps the flow's work" if kept else "lets its work go on"
-            then = (
-                f"The flow waits at step {step_name(waits)}'s gate: troupe approve "
-                f"{state.short} {keeps}, troupe reject {state.short} ends it."
-            )
-        else:
-            from troupe.core.runs import flow_stopped  # builds on this module
-
-            then = f"Settle the flow instead: {flow_stopped.stopped_fix(state)}"
-        went = (
-            f"Run {view.run_id[:8]}'s work went on to step {_next_name(state, view)}, which "
-            "took it on."
-        )
-        fix = f"{went} {then}"
-        if changes is not None and own in SETTLED:
-            return (
-                settled_refusal(view, changes, fix)
-                if own != "approved"
-                else let_go_on_refusal(view, changes, fix)
-            )
-        return no_cue_refusal(view.run_id, own or "none", fix)
-    if holder is None:
-        # The latest step is still going: the driven and elsewhere checks have refused it, so
-        # this is a run going on with nothing to say beyond its own state.
-        return no_cue_refusal(
-            view.run_id, own or "uncaptured", f"Follow it with troupe logs {state.short} --follow."
-        )
-    from troupe.core.runs import flow_stopped  # builds on this module
-
-    fix = flow_stopped.stopped_fix(state)
-    held = holder.changes()
-    if held is not None and held["state"] == "approved":
-        return let_go_on_refusal(holder, held, fix)
-    return no_cue_refusal(view.run_id, own or "uncaptured", fix)
-
-
-def _answer_landing(
-    state: FlowState, lander: RunView, view: RunView, ref: Ref, *, approve: bool
-) -> Allowed | Refusal:
-    """The flow's last step, a tool's, ended, and the landing step's work waits at its cue
-    there: approve and reject answer it as they answer a last step's (D13)."""
-    if ref.kind == "performance" or view.run_id == lander.run_id:
-        return _answered(state, lander, lander.changes() or {}, approve=approve, lands=True)
-    return no_cue_refusal(
-        view.run_id,
-        _state_of(view) or "none",
-        f"The flow waits at step {step_name(lander)}'s gate, where its work lands: troupe "
-        f"approve {state.short} keeps the flow's work, troupe reject {state.short} ends it.",
-    )
-
-
-def _answer_single(
-    state: FlowState, view: RunView, changes: Mapping[str, Any] | None, *, approve: bool
-) -> Allowed | Refusal:
-    if changes is None:
-        return no_cue_refusal(view.run_id, "none")
-    if changes["state"] in SETTLED:
-        return settled_refusal(view, changes)
-    if changes["state"] != "waiting":
-        return no_cue_refusal(view.run_id, str(changes["state"]))
-    return _answered(state, view, changes, approve=approve)
-
-
-def _answered(
-    state: FlowState,
-    view: RunView,
-    changes: Mapping[str, Any],
-    *,
-    approve: bool,
-    lands: bool = False,
-) -> Allowed:
-    """An answer at a gate: ``lands``, at the landing step's cue at the flow's end (D13)."""
-    role = str(changes["cue"]["role"])
-    run = UUID(view.run_id)
-    perf = UUID(state.performance)
-    last = lands or gate_of(state, view) == "lands"
-    if not approve:
-        return Allowed(
-            emits=(
-                Emit(run, "reject_changes", {"role": role, "holder": HOLDER}),
-                Emit(perf, "end", {"outcome": "rejected"}),
-            ),
-            effects=(
-                Effect("remove", {"run": view.run_id}, "before"),
-                Effect("sweep", {"skip": (view.run_id,)}, "after"),
-            ),
-            result={"run": view.run_id, "worktree": changes["worktree"], "role": role},
-        )
-    if not last:
-        # The landing step, with tool steps after it: kept when the flow ends, landed then as
-        # troupe's turn at its gate, checked again (D13).
-        keeps = {"at_end": True} if gate_of(state, view) == "keeps" else {}
-        return Allowed(
-            emits=(
-                Emit(
-                    run,
-                    "approve_changes",
-                    {"role": role, **keeps},
-                    approved_as=role,
-                    approval_holder=HOLDER,
-                ),
-            ),
-            effects=(Effect("went-on", {"run": view.run_id}, "at-record"),),
-            then=Continue("carry-on", {"run": view.run_id}),
-            result={"run": view.run_id, "role": role},
-        )
-    work = landing(changes, built=built_on_earlier(view))
-    return Allowed(
-        emits=(
-            Emit(
-                run,
-                "accept_changes",
-                {"diff": work, "files": EffectResult("apply"), "approved_as": role, "whole": False},
-                approved_as=role,
-                exits=landing_approvals(state.runs),
-                approval_holder=HOLDER,
-            ),
-            Emit(perf, "end", {"outcome": "completed"}),
-        ),
-        effects=(
-            Effect("apply", {"run": view.run_id, "diff": work}, "before", name="apply"),
-            Effect("remove", {"run": view.run_id}, "after"),
-            Effect("sweep", {"skip": (view.run_id,)}, "after"),
-        ),
-        result={"run": view.run_id, "role": role},
     )
 
 
@@ -1036,8 +825,8 @@ def _nothing_held_refusal(state: FlowState) -> Refusal:
 def _flow_refusal(
     state: FlowState, holder: RunView, held: Mapping[str, Any] | None, *, accept: bool
 ) -> Allowed | Refusal | None:
-    """What a flow's phase says before its holder's kind does: settled,
-    waiting at a gate, or a later run that the walk to the holder shouldn't have passed."""
+    """What a flow's phase says before its holder's kind does: settled, or a later run that the
+    walk to the holder shouldn't have passed. A landing conflict is settled by either (D5)."""
     latest = state.latest
     if state.phase == "settled":
         # Only from a settled run: a settled flow has one, or it would read split (#553 review
@@ -1053,17 +842,11 @@ def _flow_refusal(
         if settled is None:
             raise RuntimeError(f"performance {state.performance} reads settled with no settled run")
         return settled_refusal(settled, settled.changes() or {})
-    if state.phase == "waiting":
-        return waiting_refusal(state, latest, latest.changes() or {}, discarding=not accept)
-    if state.phase == "landing":
-        return waiting_refusal(state, holder, held or {}, discarding=not accept)
     for later in state.later:
         view = state.run(later)
         later_changes = view.changes() or {}
-        if later_changes.get("state") in SETTLED:
+        if later_changes.get("state") in FINAL:
             return settled_refusal(view, later_changes)
-        if later_changes.get("state") == "waiting":
-            return waiting_refusal(state, view, later_changes, discarding=not accept)
     return None
 
 
@@ -1080,8 +863,6 @@ def _settle_single(state: FlowState, view: RunView, *, accept: bool) -> Allowed 
             return not_ended_refusal(view, run_state)
         if changes["state"] in SETTLED:
             return settled_refusal(view, changes)
-        if changes["state"] == "waiting":
-            return waiting_refusal(state, view, changes, discarding=False)
         if changes["state"] == "none":
             return no_changes_refusal(view, changes)
         if changes["state"] == "uncaptured":
@@ -1091,23 +872,35 @@ def _settle_single(state: FlowState, view: RunView, *, accept: bool) -> Allowed 
         return not_ended_refusal(view, run_state)
     if changes["state"] in SETTLED:
         return settled_refusal(view, changes)
-    if changes["state"] == "waiting":
-        return waiting_refusal(state, view, changes, discarding=True)
     return _discard(state, view, changes, ends="rejected" if state.outcome is None else None)
+
+
+def _conflict(changes: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """The landing conflict the changes wait on, settled by whoever accepts or discards them."""
+    return changes.get("conflict") if changes.get("state") == "conflicted" else None
 
 
 def _accept(
     state: FlowState, holder: RunView, changes: Mapping[str, Any], *, ends: str | None
 ) -> Allowed:
-    stranded = changes.get("state") == "approved"
+    """Accept the work so far. After a landing conflict, the acceptance names the cue's role and
+    whether its actor holds it, and lists the path's exits, then troupe's landing entry,
+    ``conflict`` with its files (remove-gates design D5, D6)."""
     work = landing(changes, built=built_on_earlier(holder))
+    conflict = _conflict(changes)
+    arguments: dict[str, Any] = {"diff": work, "files": EffectResult("apply")}
+    approval: dict[str, Any] = {}
+    if conflict is not None:
+        arguments |= {"role": conflict["role"], "holder": HOLDER}
+        approval = {
+            "approved_as": roles.TROUPE,
+            "approval_landing": {"outcome": "conflict", "files": list(conflict["files"])},
+            # The path's exits come first, as at a clean landing (step-exits design D12).
+            "exits": landing_approvals(state.runs),
+        }
     emits = [
-        Emit(
-            UUID(holder.run_id),
-            "accept_changes",
-            {"diff": work, "files": EffectResult("apply"), "approved_as": None, "whole": stranded},
-        ),
-        *(Emit(UUID(later), "discard_changes", {"whole": False}) for later in state.later),
+        Emit(UUID(holder.run_id), "accept_changes", arguments, **approval),
+        *(Emit(UUID(later), "discard_changes", {}) for later in state.later),
     ]
     if ends is not None:
         emits.append(Emit(UUID(state.performance), "end", {"outcome": ends}))
@@ -1135,12 +928,17 @@ def left(state: FlowState) -> tuple[RunView, ...]:
 def _discard(
     state: FlowState, holder: RunView, changes: Mapping[str, Any], *, ends: str | None
 ) -> Allowed:
-    stranded = changes.get("state") == "approved"
-    # Progress recorded elsewhere: its home discards it, a cue still open included (E3).
+    """Discard the work so far. After a landing conflict, the discard names the cue's role and
+    whether its actor holds it (remove-gates design D5); progress recorded elsewhere is discarded
+    by its home with its conflict unsettled (E3)."""
+    conflict = _conflict(changes)
     gone = state.local.fault
+    own: dict[str, Any] = {"unanswered": True} if gone and conflict is not None else {}
+    if conflict is not None and not gone:
+        own = {"role": conflict["role"], "holder": HOLDER}
     emits = [
-        Emit(UUID(holder.run_id), "discard_changes", {"whole": stranded, "unanswered": gone}),
-        *(Emit(UUID(later), "discard_changes", {"whole": False}) for later in state.later),
+        Emit(UUID(holder.run_id), "discard_changes", own),
+        *(Emit(UUID(later), "discard_changes", {}) for later in state.later),
     ]
     if ends is not None:
         emits.append(Emit(UUID(state.performance), "end", {"outcome": ends}))

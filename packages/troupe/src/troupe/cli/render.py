@@ -274,11 +274,10 @@ def actor_said(actor: Mapping[str, Any]) -> str:
 
 
 def role_said(role: str, *, holder: bool | None) -> str:
-    """The role an answer, approval or rejection was given in, as status and logs say it: ``as
+    """The role an answer was given in, as status and logs say it: ``as
     qa`` from someone who held it, ``for qa, as an override`` from someone who didn't, and ``for
     qa`` for troupe's own answer after the deadline, which records no holder (spec: questions,
-    "Logs show the question and its answer"; gates, "A run's summary shows its gate";
-    role-holders design D5, D6)."""
+    "Logs show the question and its answer"; role-holders design D5, D6)."""
     if holder is None:
         return f"for {role}"
     return f"as {role}" if holder else f"for {role}, as an override"
@@ -550,7 +549,7 @@ def render_run(run: Mapping[str, Any]) -> list[str]:
         lines.append(f"  recording stopped at {at}: {failed['error']['code']}")
     if "changes" in run:
         lines.extend(_changes(run["changes"]))
-    lines.extend(render_gate(run))
+    lines.extend(render_landing(run))
     lines.extend(_notices(run))
     return lines
 
@@ -571,41 +570,38 @@ def render_parts(run: Mapping[str, Any]) -> list[str]:
     return lines
 
 
-def render_gate(run: Mapping[str, Any]) -> list[str]:
-    """A worktree run's approvers, with where they came from, and each step at its gate, for its
-    summary and its logs (spec: gates, "A run's summary shows its gate", "Status shows open
-    cues and a run's gate")."""
-    approvers = run.get("approvers")
-    if approvers is None:
+def render_landing(run: Mapping[str, Any]) -> list[str]:
+    """What troupe's landing check did with a flow's landing run's work, for its summary and its
+    logs (spec: landing-check, "Logs show a landing's outcome after the run's events"): kept clean
+    by troupe, or the conflict with its files, then who settled it, in which role and whether
+    they held it. Nothing for any other run."""
+    landing = run.get("landing")
+    if landing is None:
         return []
-    lines = [f"  approvers: {', '.join(approvers['value'])} ({approvers['source']})"]
-    for step in run.get("gate", []):
-        lines.append(f"  gate: {_gate_step(step)}")
+    if landing["outcome"] == "clean":
+        return [f"  landing: clean, kept by troupe at {landing['at']}"]
+    lines = [f"  landing: conflicts in {', '.join(landing['files'])} at {landing['at']}"]
+    settled = landing.get("settled")
+    if settled is not None:
+        reason = f": {settled['reason']}" if "reason" in settled else ""
+        # Anyone may settle it, so not holding the role isn't an override (remove-gates D5).
+        holding = "holding it" if settled["holder"] else "not holding it"
+        said = f"for {settled['role']}, {holding}"
+        lines.append(
+            f"  landing: {settled['by']} by {actor_said(settled['actor'])} {said} at "
+            f"{settled['at']}{reason}"
+        )
     return lines
 
 
-def _gate_step(step: Mapping[str, Any]) -> str:
-    if step["step"] == "passed":
-        return (
-            f"{step['approver']} passed to {step['to']} at {step['at']}: "
-            f"{', '.join(step['files'])} conflicts with your files"
-        )
-    if step["step"] == "cue":
-        return f"cue for {step['role']} at {step['at']}"
-    actor = step["actor"]
-    reason = f": {step['reason']}" if "reason" in step else ""
-    said = role_said(step["role"], holder=step["holder"])
-    return f"{step['step']} by {actor_said(actor)} {said} at {step['at']}{reason}"
-
-
 def render_cue(cue: Mapping[str, Any], you: str | None = None) -> str:
-    """One line for an open cue in status's list, naming its role's holders, and what approving
-    does: keeps the work, or lets it go on to the step its run's exit goes on to."""
-    short = cue["run"][:8]
-    approving = f"lets the work go on to {cue['goesOn']}" if "goesOn" in cue else "keeps the work"
+    """One line for an open landing conflict in status's list, naming its role's holders and what
+    settles it (spec: landing-check, "Status lists a landing conflict first, with its fix")."""
+    short = str(cue["performanceId"])[:8]
     return (
-        f"waiting: run {short} of {cue['actor']} for {role_held(cue['role'], cue, you)}, since "
-        f"{cue['raisedAt']}: troupe approve {short} {approving}, or troupe reject {short}"
+        f"{short}  {cue['performed']['name']}  waiting for {role_held(cue['role'], cue, you)}: "
+        f"the landing conflicts in {', '.join(cue['files'])}: troupe accept {short} once it "
+        f"applies, or troupe discard {short}"
     )
 
 
@@ -646,8 +642,10 @@ def _changes(changes: Mapping[str, Any]) -> list[str]:
     """A worktree run's changes, for its summary."""
     state = changes["state"]
     line = f"  changes: {state}"
-    if "cue" in changes:
-        line = f"  changes: waiting for {changes['cue']['role']}"
+    if state == "went-on":
+        line = "  changes: went on"
+    if "conflict" in changes:
+        line = f"  changes: conflicted: {', '.join(changes['conflict']['files'])}"
     if "added" in changes:
         line += (
             f" ({changes['added']} added, {changes['modified']} modified, "
@@ -699,7 +697,10 @@ def render_performance_line(
     at = f"step {performance['step']}"
     state = performance["state"]
     cue = performance.get("cue")
-    if cue is not None:
+    if cue is not None and cue.get("kind") == "landing":
+        # Its landing conflicts: anyone settles it (remove-gates design D3, D5).
+        where = f"waiting for {cue['role']}: the landing conflicts in {', '.join(cue['files'])}"
+    elif cue is not None:
         named = step_said(
             cue["step"], steps=performance["steps"], tool=cue["tool"], actor=cue.get("actor")
         )
@@ -790,9 +791,8 @@ def render_run_line(run: Mapping[str, Any]) -> str:
     characters, then the run (performances design D7). A one-step performance's line is its
     run's; a flow's runs are listed under its line."""
     status = run["outcome"] if run["state"] == "ended" else run["state"]
-    cue = (run.get("changes") or {}).get("cue")
-    if cue is not None:
-        status = f"{status}, waiting"
+    if (run.get("changes") or {}).get("state") == "conflicted":
+        status = f"{status}, waiting"  # its landing conflicts (remove-gates design D3)
     count = len(run.get("notices", []))
     noticed = f", {count} {'notice' if count == 1 else 'notices'}" if count else ""
     cost = run.get("cost")

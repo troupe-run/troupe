@@ -6,9 +6,9 @@ prerelease: true
 ---
 
 Every event troupe records carries its [lineage](../the-company/lineage.md): who, through what, when, why, and as
-part of what. This page shows how to answer questions about runs from it today, including who let a run's work
-through its [gate](../the-company/gates-and-decisions.md), in which role, which person they were, and whether they held
-that [role](../the-company/roles-and-actors.md).
+part of what. This page shows how to answer questions about runs from it today, including who chose each
+[approval](../the-company/approvals-and-decisions.md)'s exit that let a flow's work land, in which role, which person
+they were, and whether they held that [role](../the-company/roles-and-actors.md).
 
 ## Who ran this, and on what?
 
@@ -29,15 +29,16 @@ troupe logs <run>
 ```
 
 `troupe logs` shows each of a run's events in order, with when troupe recorded it, then the run's outcome, what
-its audit found, and what happened at its gate. Add `--follow` to keep watching until the run ends.
+its audit found, its exit, and how its work landed. Add `--follow` to keep watching until the run ends.
 
 ## Who let its work through?
 
-`troupe status <run>` shows a worktree run's approvers, with where they came from, and each step at its gate: a pass
-when troupe couldn't keep the changes, the cue that asked a role, and the answer, with who gave it, in which role, and
-why. An answer from someone who didn't hold the role says so: `approved by ada@example.com (person ada) for qa, as an
-override`. troupe's own approval shows as `core@<host>`, troupe acting by itself. In the event files, the event that
-kept the work carries the approval in its lineage's `approvals`, with `holder` saying whether its actor held the role.
+`troupe status <performance>` shows each step's exit, with who chose it, in which role, and why, and how its work
+landed: troupe's landing check, `clean`, or a conflict with its files and who settled it. An answer from someone who
+didn't hold the role says so: `answered keep by ada@example.com (person ada) for qa, as an override`. troupe's own
+landing shows as `core@<host>`, troupe acting by itself. In the event files, the event that landed the work carries
+the approvals in its lineage's `approvals`: every exit chosen on its path, each with `holder` saying whether its actor
+held the role, then troupe's landing outcome.
 
 ## Which person was it?
 
@@ -46,7 +47,7 @@ matched when it was recorded:
 
 ```text
   started by: ada@personal.dev (person ada) at 2026-12-19T09:14:02.000Z
-  gate: approved by bob@example.com (no person) as director at 2026-12-19T09:20:11.000Z
+  answered keep by bob@example.com (no person) as director at 2026-12-19T09:20:11.000Z
 ```
 
 `(no person)` means people were listed and nobody's emails held that id, such as an OS login name or a colleague not
@@ -69,7 +70,7 @@ Each event's full lineage is in the event files themselves, in `.troupe/events/`
 every event of a run carries the same `change` id, so you can tell what one command caused, and each event's `cause`
 says whether the command made it directly or it was recorded in reaction to another event. Every event of a run, and
 of the performance it's part of, names that performance in its `performance`, so you can gather everything one
-`troupe perform` led to, including an approval given later. No command shows that part yet.
+`troupe perform` led to, including an answer given later. No command shows that part yet.
 
 ## In git
 

@@ -75,6 +75,7 @@ def test_each_error_code_maps_to_a_defined_exit_code() -> None:
 # design D1): giving each code a meaning changes no code's exit code. config.path-malformed joined
 # them later, since every path it reads is typed on the command line (#815's sweep).
 USAGE_EXITS = {
+    "cli.removed",
     "usage.invalid",
     "usage.unknown-command",
     "usage.unknown-flag",

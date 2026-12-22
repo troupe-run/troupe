@@ -93,6 +93,120 @@ def test_an_answer_that_lands_lands_the_work_kept_for_the_end(repo: Repo) -> Non
     assert _landed(repo)
 
 
+def test_the_landing_lists_the_answer_s_exit_with_the_role_it_was_answered_as(
+    repo: Repo,
+) -> None:
+    # spec: lineage, "The landing lists every exit on its path": the answer's exit names the
+    # role the person answered as, then troupe's own landing entry follows.
+    made, performance = _asked(repo, _ask(KEEP_OR_THROW, {"keep": "land", "throw-away": "discard"}))
+    result = _answer(made, performance, "keep", "ship it")
+    writer, confirm = runs_of(made, performance)
+    # spec: client-protocol, "The audition answered keep": the answer's result is the ask's run,
+    # beside the run whose work landed, its changes accepted.
+    carried_on = result.carried_on
+    assert carried_on.run is not None
+    assert carried_on.run.run_id == confirm
+    assert carried_on.landing is not None
+    assert carried_on.landing.run_id == writer
+    assert (carried_on.landing.to_data().get("changes") or {}).get("state") == "accepted"
+    [accepted] = [data for topic, data in events(made, writer) if topic == "Run.ChangesAccepted"]
+    wrote, kept, landed = accepted["_lineage"]["approvals"]
+    assert (wrote["step"], wrote["exit"], wrote["actor"]["kind"]) == ("writer", "done", "agent")
+    assert "role" not in wrote
+    assert (kept["step"], kept["exit"], kept["actor"]["kind"]) == ("confirm", "keep", "human")
+    assert (kept["role"], kept["holder"]) == ("director", True)
+    assert (landed["role"], landed["landing"]) == ("troupe", {"outcome": "clean"})
+
+
+@pytest.mark.parametrize("answered", ["yes", "no"])
+def test_an_answer_lands_the_work_when_one_route_lands_and_another_goes_on_to_an_actor(
+    repo: Repo, answered: str
+) -> None:
+    # #899's report against remove-gates: review changes nothing, and confirm's no goes on to
+    # fix, an actor. confirm's yes lands writer's work, so review's end keeps the work so far
+    # for it; no runs fix on that work, which then lands with fix's own (spec: flows, "A step's
+    # work goes on by its exit").
+    from troupe.core.runs.queries import read_runs
+
+    made = Harness(repo)
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
+    actor(made, "reviewer", INIT, OK)
+    actor(made, "fixer", INIT, write("src/fixed.txt", "fixed\n"), OK)
+    flow(
+        made,
+        "post",
+        [
+            {"id": "write", "actor": "writer", "next": "review"},
+            {"id": "review", "actor": "reviewer", "next": "confirm"},
+            _ask({"type": "yes-no"}, {"yes": "land", "no": "fix"}),
+            {"id": "fix", "actor": "fixer"},
+        ],
+    )
+    last = run_flow(made, "post")
+    assert last.state == "waiting"
+    _answer(made, last.performance_id, answered, "why")
+    assert _ended(made, last.performance_id) == "completed"
+    assert _landed(repo)
+    fixed = repo.path / "src" / "fixed.txt"
+    assert fixed.exists() is (answered == "no")
+    runs = read_runs(made.backends().event_store(made.session()))
+    held = [
+        (view.run_id, (view.changes() or {}).get("state"))
+        for view in runs.values()
+        if view.performance == last.performance_id and view.tool is None
+    ]
+    # Nothing is left waiting to be settled once the performance has completed.
+    assert all(state not in ("pending", "conflicted") for _, state in held), held
+
+
+def test_an_answer_that_lands_nothing_still_ends_the_performance_completed(repo: Repo) -> None:
+    # #899's report: an exit routed to land with no work to land ends the performance, as the
+    # landing check does when nothing changed (spec: landing-check), rather than leaving it open.
+    made = Harness(repo)
+    actor(made, "writer", INIT, OK)
+    flow(
+        made,
+        "post",
+        [{"actor": "writer"}, _ask({"type": "yes-no"}, {"yes": "land", "no": "discard"})],
+    )
+    last = run_flow(made, "post")
+    assert last.state == "waiting"
+    _answer(made, last.performance_id, "yes", "nothing to see")
+    assert _ended(made, last.performance_id) == "completed"
+
+
+@pytest.mark.parametrize("writes", [True, False], ids=["writer-changes", "writer-changes-nothing"])
+@pytest.mark.parametrize(
+    "reviews", [True, False], ids=["reviewer-changes", "reviewer-changes-nothing"]
+)
+@pytest.mark.parametrize("otherwise", ["fix", "discard"])
+def test_an_answer_routed_to_land_always_ends_the_performance_with_what_there_is_to_land(
+    repo: Repo, *, writes: bool, reviews: bool, otherwise: str
+) -> None:
+    # The end as decided (flow_paused.ends_with) and the landing (flow_ends.land_at_end) read the
+    # run holding the work one way, flow_turns.landing_holder: were they to pick different runs,
+    # the performance would be left open or land the wrong work (#899's report).
+    made = Harness(repo)
+    actor(made, "writer", INIT, *([write("src/a.txt", "written\n")] if writes else []), OK)
+    actor(made, "reviewer", INIT, *([write("src/b.txt", "reviewed\n")] if reviews else []), OK)
+    actor(made, "fixer", INIT, OK)
+    steps: list[dict[str, Any]] = [
+        {"id": "write", "actor": "writer", "next": "review"},
+        {"id": "review", "actor": "reviewer", "next": "confirm"},
+        _ask({"type": "yes-no"}, {"yes": "land", "no": otherwise}),
+    ]
+    if otherwise == "fix":
+        steps.append({"id": "fix", "actor": "fixer"})
+    flow(made, "post", steps)
+    last = run_flow(made, "post")
+    assert last.state == "waiting"
+    _answer(made, last.performance_id, "yes", "ship it")
+    assert _ended(made, last.performance_id) == "completed"
+    assert _landed(repo) is writes
+    reviewed = (repo.path / "src" / "b.txt").read_text(encoding="utf-8")
+    assert (reviewed == "reviewed\n") is reviews
+
+
 def test_a_yes_no_answer_exits_by_its_value(repo: Repo) -> None:
     # spec: questions, "Yes or no".
     made, performance = _asked(repo, _ask({"type": "yes-no"}, {"yes": "land", "no": "discard"}))

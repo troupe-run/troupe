@@ -122,7 +122,7 @@ def test_the_start_of_a_flows_performance(repo: Repo) -> None:
     # spec: performances, "The start of a flow's performance"
     made = Harness(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
-    actor(made, "reviewer", INIT, OK, approvers=["director"])
+    actor(made, "reviewer", INIT, OK)
     _two_steps(made)
     last = run_flow(made, "review")
     start = _event(made, last.performance_id, "Performance.Started")
@@ -132,12 +132,10 @@ def test_the_start_of_a_flows_performance(repo: Repo) -> None:
         "write": {
             "performer": "writer",
             "exits": {"done": {"step": "review"}, "failed": FAILS, "timeout": TIMES_OUT},
-            "approvers": {"value": ["troupe", "director"], "source": "default"},
         },
         "review": {
             "performer": "reviewer",
             "exits": {"done": {"lands": True}, "failed": FAILS, "timeout": TIMES_OUT},
-            "approvers": {"value": ["director"], "source": "actor"},
         },
     }
 

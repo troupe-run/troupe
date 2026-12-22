@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 
-from troupe.core import gates
 from troupe.core.config.moves import refuse_move
 from troupe.core.config.projection import render
 from troupe.core.config.role_checks import role_problems
@@ -48,10 +47,11 @@ def test_renaming_director_says_its_an_override_and_how_to_declare_another_role(
     )
 
 
-def test_troupe_from_inside_a_value_is_refused_as_troupes_automatic_approver() -> None:
+def test_troupe_from_inside_a_value_is_refused_as_troupe_itself() -> None:
     [problem] = role_problems("troupe", QA, typed=[("roles",)])
     assert problem.rule == (
-        "it holds a role named troupe, which is reserved: troupe is troupe's own automatic approver"
+        "it holds a role named troupe, which is reserved: troupe is troupe itself, as its landing "
+        "check is recorded"
     )
 
 
@@ -69,20 +69,6 @@ def test_a_field_troupe_writes_is_fixed_by_unsetting_it() -> None:
     [problem] = role_problems("qa", {**QA, "$schema": "../role.schema.json"})
     assert problem.path == ("roles", "qa", "$schema")
     assert problem.fix == "Unset it."
-
-
-def test_every_undeclared_approver_role_is_named_once_in_order() -> None:
-    [rule] = [
-        problem.rule
-        for problem in gates.approvers_problems(
-            ["reviewer", "auditor", "director"], workspace=None, roles=("director",)
-        )
-        if "declared role" in problem.rule
-    ]
-    assert rule == (
-        "reviewer and auditor aren't declared roles: the roles are director, and troupe, troupe's "
-        "own automatic approver"
-    )
 
 
 @pytest.mark.parametrize("skipped", ["troupe", "Bad Name"])

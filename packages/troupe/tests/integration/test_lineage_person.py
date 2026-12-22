@@ -13,18 +13,18 @@ import pytest
 
 from flowtesting import actor, flow, run_flow, settle
 from gitrepo import Repo, make_repo
-from run_workspaces_shared import configured, write
+from run_workspaces_shared import Recording, configured, write
 from runtesting import ALLOW, INIT, OK, Harness, committed
 from storetesting import ADA, git_service
-from troupe.cli.render import render_gate, render_run
+from troupe.cli.render import render_run
 from troupe.core.client import messages as m
 from troupe.core.client.dispatch import call
 from troupe.core.client.session import Session
 from troupe.core.config import aggregate
 from troupe.core.events import EventStore
 from troupe.core.identity import Identity
-from troupe.core.runs import gate
 from troupe.core.runs.answer import answer
+from troupe.core.runs.changes import accept
 from troupe.core.runs.queries import status
 from troupe_identity_local import OsLoginSource
 
@@ -140,7 +140,7 @@ def test_adding_yourself_names_no_person_on_that_change_and_you_on_the_next(repo
     assert _last_actor(repo)["person"] == ADA_PERSON
 
 
-# Runs and gates, through the harness.
+# Runs and the settle of a landing conflict, through the harness.
 
 
 def _history(made: Harness, run_id: str) -> list[tuple[str, dict[str, Any]]]:
@@ -151,25 +151,20 @@ def _history(made: Harness, run_id: str) -> list[tuple[str, dict[str, Any]]]:
     ]
 
 
-def _gated(made: Harness, people: dict[str, Any]) -> m.RunSummary:
+def _conflicted(made: Recording, people: dict[str, Any]) -> m.RunSummary:
+    """A run whose landing conflicts: the person edits src/a.txt while it runs."""
+    made.on_running = lambda: (made.repo.path / "src" / "a.txt").write_bytes(b"mine\n")
     asked = configured(
-        made,
-        INIT,
-        write("src/a.txt", "two\n"),
-        OK,
-        effects=EVERYWHERE,
-        approvers=["director"],
-        people=people,
+        made, INIT, write("src/a.txt", "two\n"), OK, effects=EVERYWHERE, people=people
     )
     return made.perform(asked).run
 
 
-def _approve(made: Harness, run: str, *, override: bool = False) -> None:
-    asked: dict[str, Any] = {"run": run, "reason": "fine"}
-    if override:
-        asked["override"] = True
-    request = m.ApproveRequest.from_data(asked)
-    asyncio.run(gate.approve(request, made.session(), made.send, backends=made.backends()))
+def _accept(made: Harness, run: m.RunSummary) -> None:
+    """The person restores src/a.txt, as committed, and accepts the conflicted landing."""
+    (made.repo.path / "src" / "a.txt").write_bytes(b"one\n")
+    request = m.AcceptRequest.from_data({"run": run.performance_id, "reason": "fine"})
+    asyncio.run(accept(request, made.session(), made.send, backends=made.backends()))
 
 
 def _summary(made: Harness, run_id: str) -> m.RunSummary:
@@ -187,17 +182,20 @@ def _acceptance(made: Harness, run_id: str) -> dict[str, Any]:
     return lineage
 
 
-def test_an_approval_names_the_person_and_a_later_move_of_the_email_doesnt_change_it(
+def test_a_settle_names_the_person_and_a_later_move_of_the_email_doesnt_change_it(
     tmp_path: Path,
 ) -> None:
-    made = Harness(committed(tmp_path))
-    run = _gated(made, {"ada": {"emails": ["ada@example.com"], "roles": ["director"]}})
-    _approve(made, run.run_id)
+    made = Recording(committed(tmp_path))
+    run = _conflicted(made, {"ada": {"emails": ["ada@example.com"], "roles": ["director"]}})
+    _accept(made, run)
     lineage = _acceptance(made, run.run_id)
-    [exited, approval] = lineage["approvals"]
-    assert exited["exit"] == "done"  # the run's exit comes first (step-exits D12)
     assert lineage["actor"]["person"] == ADA_PERSON
-    assert approval["actor"] == lineage["actor"]
+    # The run's exit comes first (step-exits D12), then troupe's own entry, troupe's, with no
+    # person (remove-gates design D6).
+    [exited, approval] = lineage["approvals"]
+    assert exited["exit"] == "done"
+    assert approval["actor"]["kind"] == "system"
+    assert "person" not in approval["actor"]
     # The email moves from ada to sam: history isn't re-attributed.
     _set(
         made.repo,
@@ -206,19 +204,17 @@ def test_an_approval_names_the_person_and_a_later_move_of_the_email_doesnt_chang
         (["people", "sam", "emails"], ["ada@example.com"]),
     )
     assert _acceptance(made, run.run_id)["actor"]["person"] == ADA_PERSON
-    [*_, approved] = _summary(made, run.run_id).gate or []
-    assert approved.to_data()["actor"]["person"] == ADA_PERSON
+    landing = _summary(made, run.run_id).landing
+    assert landing is not None
+    assert landing.settled is not None
+    assert landing.settled.to_data()["actor"]["person"] == ADA_PERSON
     shown = render_run(_summary(made, run.run_id).to_data())
     assert "  started by: ada@example.com (person ada) at " in "\n".join(shown)
-    assert any(
-        line.startswith("  gate: approved by ada@example.com (person ada) as director")
-        for line in shown
-    )
 
 
 def test_an_unmatched_person_runs_and_stays_unmatched_after_being_added(tmp_path: Path) -> None:
-    made = Harness(committed(tmp_path), env={**BOB, **ALLOW})
-    run = _gated(made, {"ada": {"emails": ["ada@example.com"]}})
+    made = Recording(committed(tmp_path), env={**BOB, **ALLOW})
+    run = _conflicted(made, {"ada": {"emails": ["ada@example.com"]}})
     humans = [
         e["_lineage"]["actor"]
         for _, e in _history(made, run.run_id)
@@ -234,57 +230,13 @@ def test_an_unmatched_person_runs_and_stays_unmatched_after_being_added(tmp_path
     assert all(actor["person"] == NONE for actor in humans)
     assert all("person" not in actor for actor in agents)
     _set(made.repo, made.env, (["people", "bob", "emails"], ["bob@example.com"]))
-    _approve(made, run.run_id, override=True)  # bob doesn't hold director: nobody does
+    _accept(made, run)  # bob doesn't hold director: anyone may settle a conflict
     assert _acceptance(made, run.run_id)["actor"]["person"] == {"kind": "person", "handle": "bob"}
     started = _summary(made, run.run_id).started_by.to_data()
     assert started["person"] == NONE
 
 
 # Requirement: Status and logs name the person beside a human actor
-
-
-def _gate_lines(made: Harness, run_id: str) -> list[str]:
-    return render_gate(_summary(made, run_id).to_data())
-
-
-def test_status_shows_an_unmatched_approver_as_no_person(tmp_path: Path) -> None:
-    made = Harness(committed(tmp_path), env={**BOB, **ALLOW})
-    run = _gated(made, {"ada": {"emails": ["ada@example.com"]}})
-    _approve(made, run.run_id, override=True)
-    assert any(
-        line.startswith(
-            "  gate: approved by bob@example.com (no person) for director, as an override"
-        )
-        for line in _gate_lines(made, run.run_id)
-    )
-
-
-def test_with_no_people_status_shows_the_approver_by_id_alone(tmp_path: Path) -> None:
-    made = Harness(committed(tmp_path))
-    asked = configured(
-        made, INIT, write("src/a.txt", "two\n"), OK, effects=EVERYWHERE, approvers=["director"]
-    )
-    run = made.perform(asked).run
-    _approve(made, run.run_id)
-    shown = "\n".join(render_run(_summary(made, run.run_id).to_data()))
-    assert "  started by: ada@example.com at " in shown
-    assert "  gate: approved by ada@example.com as director at " in shown
-
-
-def test_troupes_own_approval_is_shown_by_its_id_alone(tmp_path: Path) -> None:
-    made = Harness(committed(tmp_path))
-    asked = configured(
-        made,
-        INIT,
-        write("src/a.txt", "two\n"),
-        OK,
-        effects=EVERYWHERE,
-        people={"ada": {"emails": ["ada@example.com"]}},
-    )
-    run = made.perform(asked).run
-    lines = _gate_lines(made, run.run_id)
-    assert any(line.startswith("  gate: approved by core@") for line in lines)
-    assert not any("person" in line for line in lines if "core@" in line)
 
 
 def test_a_questions_answer_names_the_person_in_the_run_summary(tmp_path: Path) -> None:

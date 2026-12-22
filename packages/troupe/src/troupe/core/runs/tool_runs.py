@@ -6,6 +6,7 @@ Split from perform, which drives every step."""
 import asyncio
 import dataclasses
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID, uuid4
 
@@ -16,7 +17,7 @@ from troupe.core.config.tool_steps import step_label
 from troupe.core.errors import TroupeError
 from troupe.core.events import Command, EventStore
 from troupe.core.files import directory_lock, replace_file
-from troupe.core.runs import gate, routes, tool_failed
+from troupe.core.runs import acting, routes, tool_failed
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import PERFORM_PID_FILE, lease_dir, pid_file
 from troupe.core.runs.briefs import Earlier
@@ -111,7 +112,15 @@ async def run_tool_step(
         )
         done = running.start(step.tool, step.inputs, context)
         await asyncio.to_thread(
-            _tool_outcome, store, person, run_id, performance_id, done, step.position, observed
+            _tool_outcome,
+            store,
+            session.theatre,
+            person,
+            run_id,
+            performance_id,
+            done,
+            step.position,
+            observed,
         )
         if isinstance(done, running.Failed):
             send(m.NoticeUpdate(notice=m.NoticeData.of(done.notice)))
@@ -176,6 +185,7 @@ def tool_starting(
 
 def _tool_outcome(
     store: EventStore,
+    theatre: Path,
     person: Command,
     run_id: str,
     performance_id: str,
@@ -189,10 +199,10 @@ def _tool_outcome(
     loaded = store.load(UUID(run_id))
     if not isinstance(loaded, Run):
         raise TypeError(f"run {run_id}'s stream doesn't hold a run")
-    troupe = gate.troupe_command(store, person)
+    troupe = acting.troupe_command(store, person)
     if isinstance(observed, Observation):
         loaded.observe(observed.to_data())
-        seen = gate.source_command(store, person, observed.source)
+        seen = acting.source_command(store, person, observed.source)
         seen.in_performance(performance_id).record(loaded.collect_events())
     if isinstance(done, running.Pause):
         if done.notice is not None:
@@ -210,7 +220,7 @@ def _tool_outcome(
     ending = routes.ending("done", position.route("done"))
     # discard's end is troupe's discard once this end is recorded (step-exits D7).
     over = (
-        flow_over(store, performance_id, ending)
+        flow_over(store, theatre, performance_id, run_id, ending)
         if position.ends("done") and ending != routes.DISCARDED
         else None
     )
@@ -273,7 +283,7 @@ def _tool_not_started(
         },
     )
     loaded.end_tool({"outcome": "could-not-start", "error": error.to_data()}, None)
-    troupe = gate.troupe_command(store, person).in_performance(performance_id)
+    troupe = acting.troupe_command(store, person).in_performance(performance_id)
     performance = store.load(UUID(performance_id))
     if not isinstance(performance, Performance):
         raise TypeError(f"performance {performance_id}'s stream doesn't hold a performance")
@@ -286,13 +296,14 @@ def _shown_reference(refusal: references.Refusal) -> str:
 
 
 def flow_over(
-    store: EventStore, performance_id: str, outcome: str = "completed"
+    store: EventStore, theatre: Path, performance_id: str, at: str, outcome: str = "completed"
 ) -> list[Any] | None:
     """The performance's end, recorded with its last step's end. ``outcome``: the end its exit
-    routes to (step-exits design D7), ``completed`` for ``land``, which waits instead when a
-    landing does: its landing step's work was approved to be kept at the end (D13). Any other end
-    is recorded even then, as resume's ``ends_with`` does: ``stop`` holds that work."""
-    if outcome == "completed" and pending_landing(store, performance_id) is not None:
+    routes to (step-exits design D7), ``completed`` for ``land``, which waits instead when the
+    path's latest actor step's work so far hasn't landed: the landing check ends it then
+    (remove-gates design D2). Any other end is recorded even then, as resume's ``ends_with``
+    does: ``stop`` holds that work."""
+    if outcome == "completed" and pending_landing(store, theatre, performance_id, at) is not None:
         return None
     loaded = store.load(UUID(performance_id))
     if not isinstance(loaded, Performance) or loaded.outcome is not None:
@@ -301,22 +312,14 @@ def flow_over(
     return list(loaded.collect_events())
 
 
-def pending_landing(store: EventStore, performance_id: str) -> RunView | None:
-    """The run whose work waits to land at the flow's end: approved to be kept at the end, and
-    not yet landed (pause-and-resume D13)."""
-    for view in fold_runs(_performance_runs(store, performance_id)).values():
-        changes = view.changes() or {}
-        if changes.get("state") == "approved" and changes.get("atEnd") is True:
-            return view
-    return None
+def pending_landing(
+    store: EventStore, theatre: Path, performance_id: str, at: str
+) -> RunView | None:
+    """The run whose work waits for the landing check when ``at``, a tool step's run, ends the
+    flow by ``land``: ``flow_turns.landing_holder``, the one reader of it (remove-gates design
+    D2)."""
+    from troupe.core.runs.flow_turns import landing_holder
+    from troupe.core.runs.handling import read_state
 
-
-def _performance_runs(store: EventStore, performance_id: str) -> list[Any]:
-    from troupe.core.runs.queries import read_runs
-
-    return [
-        recording
-        for view in read_runs(store).values()
-        if view.performance == performance_id
-        for recording in store.history(UUID(view.run_id))
-    ]
+    state, _ = read_state(store, theatre, performance_id)
+    return landing_holder(state, at)

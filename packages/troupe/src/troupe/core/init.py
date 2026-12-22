@@ -25,6 +25,7 @@ from troupe.core.client.dispatch import Method, Send
 from troupe.core.client.session import Session
 from troupe.core.config.changes import apply, change
 from troupe.core.config.commands import record_change
+from troupe.core.config.flow_graph import choosable, exits_of
 from troupe.core.config.kinds import check
 from troupe.core.config.projection import render
 from troupe.core.events.lineage import Actor
@@ -73,8 +74,9 @@ def _named(chosen: Audition) -> tuple[list[m.InitActor], m.InitFlow]:
     steps = [
         m.InitFlowStep(
             step=sid,
-            performer=str(step["performer"]),
-            approvers=[str(a) for a in chosen.actors[str(step["performer"])]["approvers"]],
+            exits={name: str(exits_of(step)[name]) for name in choosable(step)},
+            performer=step.get("performer"),
+            tool=step.get("tool"),
         )
         for sid, step in chosen.steps.items()
     ]

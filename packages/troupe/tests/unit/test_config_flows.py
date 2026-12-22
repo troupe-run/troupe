@@ -43,15 +43,15 @@ def test_a_flow_naming_the_same_actor_twice_is_valid() -> None:
     check(config({"actor": "writer"}, {"actor": "reviewer"}, {"actor": "writer"}))
 
 
-def test_a_steps_approvers_are_refused_with_the_fix_that_sets_them_on_its_actor() -> None:
+def test_a_steps_approvers_are_refused_saying_an_approval_is_a_step() -> None:
     found = problems(config({"actor": "writer", "approvers": ["director"]}))
     assert [(p.path, p.rule, p.fix) for p in found] == [
         (
             ("flows", "review", "steps", "writer", "approvers"),
-            "step writer's approvers: a step's gate tries its actor's approvers, else troupe then "
-            "director",
-            "Unset flows.review.steps.writer.approvers, and set the approvers on its actor: "
-            "troupe config set actors.writer.approvers ...",
+            "step writer's approvers: a step has no approvers: an approval is a step whose exits "
+            "are its outcomes",
+            "Unset flows.review.steps.writer.approvers, and add a step that approves, as the "
+            "audition's review flow does (troupe init --audition).",
         )
     ]
 
@@ -222,9 +222,10 @@ def test_a_step_naming_neither_a_performer_nor_a_tool_is_refused_naming_the_step
     ]
 
 
-def test_approvers_on_a_tool_step_are_refused_as_a_tool_step_reaches_no_gate() -> None:
+def test_approvers_on_a_tool_step_are_refused_as_on_any_step() -> None:
     assert _rules({**WAIT_10M, "approvers": ["director"]}) == [
-        "step wait's approvers: a tool step changes no files, so it reaches no gate"
+        "step wait's approvers: a step has no approvers: an approval is a step whose exits are "
+        "its outcomes"
     ]
 
 
@@ -500,9 +501,9 @@ def test_an_ask_step_naming_a_role_that_isnt_declared_is_refused_naming_the_role
     )
 
 
-def test_an_ask_step_with_approvers_is_refused_as_a_tool_step() -> None:
+def test_an_ask_step_with_approvers_is_refused_as_any_step_is() -> None:
     [rule] = _rules({"tool": "ask", "with": SHIP, "approvers": ["director"]})
-    assert rule.startswith("step ask's approvers: a tool step changes no files")
+    assert rule.startswith("step ask's approvers: a step has no approvers")
 
 
 def test_refusing_an_ask_step_records_nothing() -> None:

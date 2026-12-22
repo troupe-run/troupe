@@ -1,6 +1,5 @@
-"""Where a run's exit went, for status and logs: each summary's exit with its route, and a cue
-with the step approving lets its work go on to (spec: status-and-logs, "Status and logs show each
-step's exit and where it went"; flows, "A step's gate follows the exit it took")."""
+"""Where a run's exit went, for status and logs: each summary's exit with its route (spec:
+status-and-logs, "Status and logs show each step's exit and where it went")."""
 
 import dataclasses
 import functools
@@ -8,7 +7,6 @@ from collections.abc import Callable
 
 from troupe.core.client import messages as m
 from troupe.core.events import EventStore
-from troupe.core.runs.projections import RunView
 from troupe.core.runs.routes import Routes, route_data
 
 RoutesOf = Callable[[str], Routes | None]
@@ -49,15 +47,3 @@ def routed(summaries: list[m.RunSummary], routes_of: RoutesOf) -> list[m.RunSumm
         taken = dataclasses.replace(exit_, route=m.Route.from_data(to))
         found.append(dataclasses.replace(summary, exit=taken))
     return found
-
-
-def going_on(cue: m.OpenCue, view: RunView, routes_of: RoutesOf) -> m.OpenCue:
-    """``cue`` with the step approving lets its work go on to, when its run's exit goes on."""
-    step = (view.started or {}).get("step")
-    if view.exited is None or view.performance is None or not isinstance(step, str):
-        return cue
-    routes = routes_of(view.performance)
-    taken = str(view.exited["exit"])
-    if routes is None or routes.gate(step, taken) != "goes-on":
-        return cue
-    return dataclasses.replace(cue, goes_on=routes.goes_on(step, taken))

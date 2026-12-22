@@ -1,11 +1,9 @@
 """Answering for a role, in process against a real git theatre: someone who doesn't hold a
-question's or a cue's role answers only with --override, and the record says whether the actor held
+question's role answers only with --override, and the record says whether the actor held
 it (spec: questions, "Answering for a role you don't hold needs --override", "An agent can't answer
 a question", "Answering can be rehearsed", "The question and its answer are events with lineage",
-"Logs show the question and its answer"; gates, "Answering a cue for a role you don't hold needs
---override", "An agent can't answer a cue", "An approval is recorded in the lineage of the event
-that keeps the work", "Rejecting a cue removes the worktree", "A run's summary shows its gate";
-role-holders design D2 to D6)."""
+"Logs show the question and its answer"; landing-check, "Anyone may settle a landing conflict,
+recorded for director"; role-holders design D2 to D6; remove-gates design D5)."""
 
 from pathlib import Path
 from typing import Any
@@ -15,7 +13,7 @@ import pytest
 from configrecording import record_change
 from flowtesting import actor, events, flow, run_flow, settle
 from gitrepo import Repo
-from run_workspaces_shared import write
+from run_workspaces_shared import Recording, write
 from runtesting import ALLOW, INIT, OK, Harness, committed
 from storetesting import git_service
 from troupe.cli.render import render_run
@@ -23,8 +21,8 @@ from troupe.core.client import messages as m
 from troupe.core.config.projection import flush
 from troupe.core.config.stream import read as read_config
 from troupe.core.errors import TroupeError
-from troupe.core.runs import carry_on, gate
 from troupe.core.runs.answer import answer
+from troupe.core.runs.changes import accept, discard
 from troupe.core.runs.queries import status
 
 ADA = {"TROUPE_ACTOR": "human:ada@example.com", **ALLOW}
@@ -167,139 +165,37 @@ def test_rehearsing_an_answer_for_a_role_you_dont_hold_is_refused(repo: Repo) ->
     _still_asking(made, run)
 
 
-# Cues
+# Landing conflicts: anyone may settle one, recorded for director with whether they hold it
+# (remove-gates design D5); integration/test_landing_check.py records each settle.
 
 
-def _waiting(repo: Repo, approvers: list[str], *, people: bool = True) -> tuple[Harness, str]:
-    """A run of writer, waiting at its gate for ``approvers``' first: ada's harness and the run."""
-    made = Harness(repo, env=ADA)
-    if people:
-        _people(repo)
-    else:
-        _set(repo, (["roles", "qa"], QA))
-    actor(made, "writer", INIT, write("src/a.txt", "two\n"), OK, approvers=approvers)
+def _conflicted(repo: Repo) -> tuple[Harness, str]:
+    """A run of writer whose landing conflicts, ada editing src/a.txt while it ran: ada's
+    harness and the performance."""
+    made = Recording(repo, env=ADA)
+    _people(repo)
+    made.on_running = lambda: (repo.path / "src" / "a.txt").write_bytes(b"mine\n")
+    actor(made, "writer", INIT, write("src/a.txt", "two\n"), OK)
     waiting = run_flow(made, "writer")
     assert waiting.changes is not None
-    assert waiting.changes.state == "waiting"
-    return made, waiting.run_id
+    assert waiting.changes.state == "conflicted"
+    return made, waiting.performance_id
 
 
-def _last(made: Harness, run: str) -> tuple[str, dict[str, Any]]:
-    *_, last = events(made, run)
-    return last
-
-
-@pytest.mark.parametrize(
-    ("handler", "request_type", "verb", "rehearse"),
-    [
-        (gate.approve, m.ApproveRequest, "approve", False),
-        (gate.reject, m.RejectRequest, "reject", False),
-        (gate.approve, m.ApproveRequest, "approve", True),
-        (gate.reject, m.RejectRequest, "reject", True),
-    ],
-)
-def test_answering_a_cue_for_a_role_you_dont_hold_is_refused_naming_its_holders(
-    repo: Repo,
-    handler: Any,  # noqa: ANN401
-    request_type: Any,  # noqa: ANN401
-    verb: str,
-    rehearse: bool,
+@pytest.mark.parametrize("verb", ["accept", "discard"])
+def test_someone_who_doesnt_hold_director_settles_a_conflict_with_no_override(
+    repo: Repo, verb: str
 ) -> None:
-    made, run = _waiting(repo, ["qa"])
-    asked = {"run": run[:8], "reason": "fine", **({"rehearse": True} if rehearse else {})}
-    error = _refused(made, handler, request_type.from_data(asked))
-    assert error.code == "gate.not-held"
-    assert error.details == {"role": "qa", "holders": ["sam"]}
-    assert error.problem == f"Run {run[:8]} is for qa (held by sam); you don't hold qa."
-    assert error.fix.startswith(f"Add --override to {verb} anyway")
-    assert _last(made, run)[0] == "Run.CueRaised"
-    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "one\n"
-
-
-def test_approving_anyway_keeps_the_work_recording_the_approval_not_held(repo: Repo) -> None:
-    made, run = _waiting(repo, ["qa"])
-    request = m.ApproveRequest.from_data({"run": run[:8], "reason": "fine", "override": True})
-    settle(made, gate.approve, request)
-    topic, accepted = _last(made, run)
-    assert topic == "Run.ChangesAccepted"
-    [exited, approval] = accepted["_lineage"]["approvals"]
-    assert exited["exit"] == "done"  # the run's exit comes first (step-exits D12)
-    assert (approval["role"], approval["holder"]) == ("qa", False)
-    assert approval["actor"]["person"] == {"kind": "person", "handle": "ada"}
-    [summary] = settle(made, status, m.StatusRequest(run=run)).runs
-    shown = "\n".join(render_run(summary.to_data()))
-    assert "  gate: approved by ada@example.com (person ada) for qa, as an override at " in shown
-
-
-def test_a_holder_approves_without_override_recorded_as_one(repo: Repo) -> None:
-    _, run = _waiting(repo, ["qa"])
+    made, perf = _conflicted(repo)
+    (repo.path / "src" / "a.txt").write_bytes(b"one\n")  # as committed, so it applies
     sam = Harness(repo, env=SAM)
-    settle(sam, gate.approve, m.ApproveRequest.from_data({"run": run[:8], "reason": "fine"}))
-    [exited, approval] = _last(sam, run)[1]["_lineage"]["approvals"]
-    assert exited["exit"] == "done"  # the run's exit comes first (step-exits D12)
-    assert (approval["actor"]["id"], approval["role"], approval["holder"]) == (
-        "sam@example.com",
-        "qa",
-        True,
+    handler, request = (
+        (accept, m.AcceptRequest) if verb == "accept" else (discard, m.DiscardRequest)
     )
-
-
-def test_rejecting_a_cue_for_a_role_nobody_holds_is_refused_saying_so(repo: Repo) -> None:
-    made, run = _waiting(repo, ["qa"], people=False)
-    error = _refused(made, gate.reject, m.RejectRequest.from_data({"run": run[:8]}))
-    assert (error.code, error.details["holders"]) == ("gate.not-held", [])
-    assert "(nobody holds qa)" in error.problem
-
-
-def test_rejecting_anyway_records_the_role_not_held(repo: Repo) -> None:
-    made, run = _waiting(repo, ["qa"])
-    request = m.RejectRequest.from_data({"run": run[:8], "reason": "wrong", "override": True})
-    settle(made, gate.reject, request)
-    topic, rejected = _last(made, run)
-    assert topic == "Run.ChangesRejected"
-    assert (rejected["role"], rejected["holder"]) == ("qa", False)
-    assert rejected["_lineage"]["actor"]["id"] == "ada@example.com"
-
-
-def test_with_no_people_a_director_cue_is_approved_as_its_holder(repo: Repo) -> None:
-    made, run = _waiting(repo, ["director"], people=False)
-    settle(made, gate.approve, m.ApproveRequest.from_data({"run": run[:8], "reason": "fine"}))
-    [exited, approval] = _last(made, run)[1]["_lineage"]["approvals"]
-    assert exited["exit"] == "done"  # the run's exit comes first (step-exits D12)
-    assert approval["holder"] is True
-
-
-def test_an_agent_answering_a_cue_with_override_is_refused_as_not_a_holder(repo: Repo) -> None:
-    _, run = _waiting(repo, ["qa"])
-    agent = Harness(repo, env=AGENT)
-    request = m.RejectRequest.from_data({"run": run[:8], "override": True})
-    assert _refused(agent, gate.reject, request).code == "gate.not-a-holder"
-
-
-def _waiting_at_the_first_of_two(repo: Repo) -> tuple[Harness, str]:
-    """A flow of writer, waiting at its gate for qa, then reviewer."""
-    made = Harness(repo, env=ADA)
-    _people(repo)
-    actor(made, "writer", INIT, write("src/a.txt", "two\n"), OK, approvers=["qa"])
-    actor(made, "reviewer", INIT, write("src/b.txt", "two\n"), OK)
-    flow(made, "review", [{"actor": "writer"}, {"actor": "reviewer"}])
-    waiting = run_flow(made, "review")
-    return made, waiting.run_id
-
-
-def test_a_step_before_a_flows_last_isnt_let_go_on_by_someone_who_doesnt_hold_its_role(
-    repo: Repo,
-) -> None:
-    made, run = _waiting_at_the_first_of_two(repo)
-    error = _refused(made, carry_on.approve, m.ApproveRequest.from_data({"run": run[:8]}))
-    assert error.code == "gate.not-held"
-    assert _last(made, run)[0] == "Run.CueRaised"
-
-
-def test_letting_a_step_go_on_anyway_records_the_approval_not_held(repo: Repo) -> None:
-    made, run = _waiting_at_the_first_of_two(repo)
-    request = m.ApproveRequest.from_data({"run": run[:8], "reason": "fine", "override": True})
-    settle(made, carry_on.approve, request)
-    approved = [state for topic, state in events(made, run) if topic == "Run.ChangesApproved"]
-    [approval] = approved[0]["_lineage"]["approvals"]
-    assert (approval["role"], approval["holder"]) == ("qa", False)
+    rehearsed = settle(sam, handler, request.from_data({"run": perf[:8], "rehearse": True}))
+    assert rehearsed.rehearsed is True
+    settle(sam, handler, request.from_data({"run": perf[:8]}))
+    [run] = [r for r in made.status().runs if r.performance_id == perf]
+    *_, (topic, settled) = events(made, run.run_id)
+    assert topic == ("Run.ChangesAccepted" if verb == "accept" else "Run.ChangesDiscarded")
+    assert (settled["role"], settled["holder"]) == ("director", False)

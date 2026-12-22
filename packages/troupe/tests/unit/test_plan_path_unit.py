@@ -78,8 +78,8 @@ def test_the_last_actor_step_keeps_its_work_for_the_flows_end_when_tool_steps_fo
     _, plan = plan_steps(read_config(theatre.store()), "post", theatre.now, lambda: SYDNEY)
     planned = list(plan.steps.values())
     assert [step.position.step for step in planned] == ["write", "review", "rest"]
-    # review's gate keeps the work for the flow's end, which rest's done exit lands (D8).
-    assert [step.position.gate("done") for step in planned] == ["goes-on", "keeps", "lands"]
+    # review's exit keeps the work for the flow's end, which rest's done exit lands (D8).
+    assert [step.position.reach("done") for step in planned] == ["goes-on", "keeps", "lands"]
     assert [step.position.route("done") for step in planned] == ["review", "rest", "land"]
 
 
@@ -95,7 +95,7 @@ def test_the_last_step_lands_when_it_is_an_actors(
     theatre.configure(["flows", "post"], {"start": "write", "steps": steps})
     _, plan = plan_steps(read_config(theatre.store()), "post", theatre.now, lambda: SYDNEY)
     planned = list(plan.steps.values())
-    assert [(step.position.step, step.position.gate("done")) for step in planned] == [
+    assert [(step.position.step, step.position.reach("done")) for step in planned] == [
         ("write", "goes-on"),
         ("review", "lands"),
     ]
@@ -117,7 +117,7 @@ def test_a_one_actor_plan_is_one_step_named_for_its_actor(
     assert step.step_id == "writer"
     assert (plan.first().position.index, step.position.total) == (1, 1)
     assert step.position.goes_on("done") is None
-    assert step.position.gate("done") == "lands"
+    assert step.position.reach("done") == "lands"
     assert step.recorded()["exits"]["done"] == {"lands": True}
 
 

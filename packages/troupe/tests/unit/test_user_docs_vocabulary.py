@@ -416,9 +416,9 @@ GLOSSARY_TABLE = """\
 | rehearsal | A dry run of a performance |
 | audition | What troupe init --audition writes: a working example actor |
 | cue | What lets a waiting performance carry on. The name is provisional |
-| approver | A role that may let a run's work through its gate |
+| approver | Whoever chooses an approval step's exit |
 | tool | Something a flow's step runs instead of an actor, such as wait |
-| waiting | A performance stopped until its gate is answered, or its paused step resumed |
+| waiting | A performance stopped until its question is answered, or its paused step resumed |
 | question | A cue addressed to a role, carrying a brief |
 | escalation | An agent asking a question mid-step |
 """
@@ -597,15 +597,13 @@ def test_a_missing_term_is_named() -> None:
 
 
 def test_a_glossary_with_no_approver_row_is_named() -> None:
-    table = GLOSSARY_TABLE.replace(
-        "| approver | A role that may let a run's work through its gate |\n", ""
-    )
+    table = GLOSSARY_TABLE.replace("| approver | Whoever chooses an approval step's exit |\n", "")
     assert glossary_problems(table) == ["the glossary has no row for approver"]
 
 
 def test_a_glossary_with_no_waiting_row_is_named() -> None:
     table = GLOSSARY_TABLE.replace(
-        "| waiting | A performance stopped until its gate is answered, or its paused step "
+        "| waiting | A performance stopped until its question is answered, or its paused step "
         "resumed |\n",
         "",
     )

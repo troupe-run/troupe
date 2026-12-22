@@ -24,13 +24,12 @@ from gitrepo import Repo
 from run_workspaces_shared import write
 from runtesting import INIT, OK, Harness, committed
 from storetesting import git_service
-from troupe.core import gates
 from troupe.core.client import messages as m
 from troupe.core.client.session import CancelSignal, Session
 from troupe.core.config.projection import flush
 from troupe.core.config.stream import read as read_config
 from troupe.core.errors import TroupeError
-from troupe.core.runs import changes
+from troupe.core.runs import acting, changes
 from troupe.core.runs.answer import answer
 from troupe.core.runs.changes import discard
 from troupe.core.runs.resume import resume
@@ -299,7 +298,7 @@ def test_ctrl_c_before_the_answer_is_recorded_leaves_the_agents_question_open(re
 def test_after_the_deadline_resume_takes_the_recommendation_and_carries_the_agent_on(
     repo: Repo,
 ) -> None:
-    by = f"system:{gates.troupe_actor().id}"
+    by = f"system:{acting.troupe_actor().id}"
     made = _writer(
         repo,
         asks(

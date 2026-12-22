@@ -2,7 +2,7 @@
 roles-config design D2, D3).
 
 A role is a group holding only its description, which must be text that isn't blank. A reserved
-name (``names.RESERVED_NAMES``: ``troupe``, troupe's own automatic approver, among them) can't be
+name (``names.RESERVED_NAMES``: ``troupe``, troupe itself, among them) can't be
 declared; ``director`` is built in, and config holding it overrides its description.
 """
 

@@ -45,11 +45,6 @@ def new_run(workspace: dict[str, Any] = WORKTREE) -> Run:
         limits=DEFAULT_LIMITS,
         step="tester",
         seq=1,
-        approvers=(
-            {"value": ["troupe", "director"], "source": "default"}
-            if workspace.get("kind") == "worktree"
-            else None
-        ),
     )
 
 
@@ -262,6 +257,6 @@ def test_a_run_holding_more_than_one_end_reads_forked_even_when_its_ends_agree(
     assert changes["state"] == "forked"
     assert changes["ends"] == list(ends)
     assert {key: changes[key] for key in CAPTURED} == CAPTURED
-    assert not {"settledAt", "files", "worktree", "cue"} & changes.keys()
+    assert not {"settledAt", "files", "worktree", "conflict"} & changes.keys()
     m.ChangesData.from_data(changes)  # the shape the protocol takes
-    assert view.open_cue(Reader({}, "ada@example.com")) is None
+    assert view.open_cue(Reader({}, "ada@example.com"), m.Performed("actor", "tester")) is None

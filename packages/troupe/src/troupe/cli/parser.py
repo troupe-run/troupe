@@ -26,6 +26,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, NoReturn, TextIO
 
+from troupe.cli.removed import REMOVED, removed
 from troupe.core.errors import TroupeError
 from troupe.core.exit_codes import ExitCode
 
@@ -430,6 +431,9 @@ def _scan(
             if arg in _groups(commands):
                 scan.group = arg
                 continue
+            if arg in REMOVED:
+                # Gone in 0.8.0: refused with what replaced it, whatever follows (remove-gates D4).
+                raise removed(arg)
             if arg not in subparsers or " " in arg:  # a two-word command is two arguments
                 raise _unknown_command(arg, commands, sorted(known))
             scan.chosen = arg

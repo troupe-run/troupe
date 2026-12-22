@@ -1,9 +1,8 @@
 """The states a performance can be in, built at the store layer with flowmodel.py (#587's test
-layers): real decisions recorded into a store on a plain directory, this clone's leases and
-went-on written as perform and approve write them, and splits made by merging branches' event
-files. Each state is a list of draws replayed through the model, so it carries exactly what the
-deciders record; integration/test_flows_matrix.py builds a few of the same states with real
-performs.
+layers): real decisions recorded into a store on a plain directory, this clone's leases written as
+perform writes them, and splits made by merging branches' event files. Each state is a list of
+draws replayed through the model, so it carries exactly what the deciders record;
+integration/test_flows_matrix.py builds a few of the same states with real performs.
 
 Used by unit/test_flows_matrix_unit.py and the flows tests at the store layer."""
 
@@ -25,15 +24,13 @@ from troupe.core.client.session import CancelSignal, Session
 from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore
 from troupe.core.events.decider import Allowed, Refusal
-from troupe.core.runs import carry_on, changes, flow, gate, handling, queries
+from troupe.core.runs import changes, flow, handling, queries
 from troupe.core.runs.backends import PERFORM_PID_FILE, Backends, lease_dir
 from troupe.core.runs.queries import claim_performance
 from troupe_store_text.store import TextStore
 
-COMMANDS = ("approve", "reject", "accept", "discard", "diff")
+COMMANDS = ("accept", "discard", "diff")
 HANDLERS: dict[str, tuple[Any, Any]] = {
-    "approve": (carry_on.approve, m.ApproveRequest),
-    "reject": (gate.reject, m.RejectRequest),
     "accept": (changes.accept, m.AcceptRequest),
     "discard": (changes.discard, m.DiscardRequest),
     "diff": (changes.diff, m.DiffRequest),
@@ -118,8 +115,6 @@ def judge(built: Built, verb: str, ref_text: str) -> Allowed | Refusal:
         if refused is not None:
             return refused
     commands: dict[str, flow.Command] = {
-        "approve": flow.Approve(ref),
-        "reject": flow.Reject(ref),
         "accept": flow.Accept(ref),
         "discard": flow.Discard(ref),
         "diff": flow.Diff(ref),
@@ -128,8 +123,8 @@ def judge(built: Built, verb: str, ref_text: str) -> Allowed | Refusal:
 
 
 def line(path: Path, *draws: object, commands: tuple[tuple[object, ...], ...] = ()) -> Line:
-    """A performance performed in its home at ``path`` as ``draws`` say (steps, who's first at
-    each, then each step's end), then each of ``commands`` given in turn."""
+    """A performance performed in its home at ``path`` as ``draws`` say (steps, then each step's
+    end and, at the last, the landing check), then each of ``commands`` given in turn."""
     data = Scripted(*draws)
     made = begin(data, path, leases=True)  # type: ignore[arg-type]
     for given in commands:
@@ -188,7 +183,7 @@ def split(
     for n, draws in enumerate(branches):
         path = root / f"branch{n}"
         shutil.copytree(base.path, path)
-        branch = Line(path, base.performance, base.steps, base.person, base.work, leases=True)
+        branch = Line(path, base.performance, base.steps, base.work, leases=True)
         data = Scripted(*draws)
         while data.values:
             command(branch, data)  # type: ignore[arg-type]
@@ -201,7 +196,7 @@ def split(
     shutil.copytree(copies[0].path, merged)
     for other in copies[1:]:
         merge(merged, other.path)
-        # Every branch ran in the one clone: its local leases and went-on are this clone's.
+        # Every branch ran in the one clone: its local leases are this clone's.
         local = Path(".troupe") / "local"
         shutil.copytree(other.path / local, merged / local, dirs_exist_ok=True)
     for other in copies:
