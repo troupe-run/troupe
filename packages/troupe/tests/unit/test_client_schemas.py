@@ -1012,8 +1012,20 @@ REFUSED = [
                         "workspace": {"kind": "theatre"},
                     }
                 ),
+                "step": "writer",
+                "exits": LANDS,
                 "flow": "review",
-                "steps": [{**inner, "flow": "nested", "steps": [inner]}],
+                "start": "writer",
+                "steps": [
+                    {
+                        **inner,
+                        "step": "writer",
+                        "exits": LANDS,
+                        "flow": "nested",
+                        "start": "writer",
+                        "steps": [{**inner, "step": "writer", "exits": LANDS}],
+                    }
+                ],
             }
         },
         "a step's rehearsal holding a flow of its own",

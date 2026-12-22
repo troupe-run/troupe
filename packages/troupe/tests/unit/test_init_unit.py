@@ -61,10 +61,10 @@ def test_every_auditions_actor_waits_at_a_gate_for_director(runner: str) -> None
 
 
 @pytest.mark.parametrize("runner", sorted(interim.RUNNERS))
-def test_every_auditions_flow_lets_lead_through_and_waits_for_director_at_reviewer(
+def test_every_auditions_flow_starts_at_lead_and_goes_on_to_reviewer(
     runner: str,
 ) -> None:
-    # A step sets no approvers: lead's own let troupe through, reviewer's wait for director.
+    # A step sets no approvers, so each step waits for its actor's: director, after lead as well.
     chosen = auditions.audition(runner)
     assert chosen.start == "lead"
     assert chosen.steps == {
@@ -93,10 +93,7 @@ def test_the_flow_is_its_start_then_each_steps_values_on_their_own() -> None:
 def test_every_runners_reviewer_is_its_lead_but_for_the_reviewers_character(runner: str) -> None:
     actors = auditions.audition(runner).actors
     lead, reviewer = actors["lead"], actors["reviewer"]
-    # Its approvers differ too: lead's let troupe through (flow-steps-map design D7).
-    assert {**lead, "character": auditions.REVIEWER_CHARACTER, "approvers": ["director"]} == (
-        reviewer
-    )
+    assert {**lead, "character": auditions.REVIEWER_CHARACTER} == reviewer
     assert lead["character"] == auditions.CHARACTER
     assert auditions.REVIEWER_CHARACTER.strip()
     assert auditions.REVIEWER_CHARACTER != auditions.CHARACTER
