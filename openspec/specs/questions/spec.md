@@ -262,18 +262,18 @@ performance's start. It SHALL send perform's updates, print as `perform` does an
 #### Scenario: The issue's flow
 - **WHEN** `troupe perform review` asked and exited 4, and a person runs `troupe answer 01JD6 yes --reason "looks
   fine"`
-- **THEN** step 1's run records the answer and its end, reviewer runs and is told the answer, and answer exits as
+- **THEN** the ask step `confirm`'s run records the answer and its end, reviewer runs and is told the answer, and answer exits as
   perform would
 
 #### Scenario: The next step's brief
-- **WHEN** step 1 asked "Ship the writer's change to reviewers?" and ada answered yes with "looks fine"
+- **WHEN** the step `confirm` asked "Ship the writer's change to reviewers?" and ada answered yes with "looks fine"
 - **THEN** reviewer's direction says the step before asked director that question and ada answered yes, as director,
   with "looks fine"
 
 #### Scenario: Reading the answer's output
-- **WHEN** step 2 reads `.troupe/performance/1-ask/output.json`
+- **WHEN** the step after it reads `.troupe/performance/1-confirm/output.json`
 - **THEN** it reads the answer as a typed value, the reason, who answered and the role, and
-  `.troupe/performance/1-ask/question.json` holds the recorded question
+  `.troupe/performance/1-confirm/question.json` holds the recorded question
 
 #### Scenario: Answering the last step
 - **WHEN** a flow of writer then ask has writer's work approved to keep at the end, and the question is answered
@@ -346,19 +346,19 @@ stay open, and `troupe answer` SHALL exit 130.
 
 ### Requirement: Status lists open questions first
 `troupe status` without a run SHALL list every open question that can be answered here, whatever the limit on runs
-listed, before the runs, each as `<performance> <performed> step <k>/<n> asks <role>: "<headline>"`, in the order
+listed, before the runs, each as `<performance> <performed> step <step> asks <role>: "<headline>"`, in the order
 status-and-logs gives what's the reader's and what isn't. A question whose performance's home is elsewhere SHALL NOT
 be listed.
 
 #### Scenario: The issue's status
-- **WHEN** performance 01JD6… of the flow review asks "Ship the writer's change to reviewers?" at step 1 of 2,
+- **WHEN** performance 01JD6… of the flow review asks "Ship the writer's change to reviewers?" at its step `confirm`,
   config declares no people, and a person runs `troupe status`
-- **THEN** it lists `01JD6  review  step 1/2 asks director: "Ship the writer's change to reviewers?"` first, before
+- **THEN** it lists `01JD6  review  step confirm asks director: "Ship the writer's change to reviewers?"` first, before
   any open cue or run
 
 #### Scenario: Status as JSON
-- **WHEN** a person runs `troupe status --json` while a flow asks at step 1
-- **THEN** its `questions` list holds the performance, the run, the step, the role, its holders, whether it's yours,
+- **WHEN** a person runs `troupe status --json` while a flow asks at its step `confirm`
+- **THEN** its `questions` list holds the performance, the run, the step's id, the role, its holders, whether it's yours,
   the headline and when it was asked, and the performance's state is `waiting` with an `answer` cue
 
 #### Scenario: Nothing asked
@@ -379,14 +379,14 @@ be listed.
 - **THEN** the cue for `qa` is listed before the question for `director`
 
 ### Requirement: A performance waiting on a question says so
-A performance waiting on a question SHALL be in state `waiting`, its status line saying `step <k>/<n> ask: waiting for
-an answer from <role>`, and its summary's cue SHALL name the step, the tool `ask`, the kind `answer`, the role and the
+A performance waiting on a question SHALL be in state `waiting`, its status line saying `step <step> (ask): waiting for
+an answer from <role>` (no brackets when the step's id is `ask`), and its summary's cue SHALL name the step's id, the tool `ask`, the kind `answer`, the role and the
 headline.
 
 #### Scenario: A waiting performance's line
-- **WHEN** performance 01JD6… of the flow review asks director at step 1 of 2, and a person runs `troupe
+- **WHEN** performance 01JD6… of the flow review asks director at its step `confirm`, and a person runs `troupe
   status`
-- **THEN** its line ends `review  step 1/2 ask: waiting for an answer from director`
+- **THEN** its line ends `review  step confirm (ask): waiting for an answer from director`
 
 ### Requirement: Logs show the question and its answer
 An ask run's log SHALL show the question asked (its headline and role) and, once answered, the answer with who gave

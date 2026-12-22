@@ -15,9 +15,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from client_messages_shared import ENDED_SUMMARY as _ENDED_SUMMARY
-from client_messages_shared import HOLDERS
-from client_messages_shared import open_questions as _open_questions
+from client_messages_shared import ENDED_SUMMARY, HOLDERS, open_questions
 from client_schemas import check, is_valid
 from troupe.core.client import messages as m
 from troupe.core.events.lineage import timestamp
@@ -31,20 +29,6 @@ STEP_IDS = NAMES
 """A step's id: its key in its flow's steps, or its actor's name (flow-steps-map design D5)."""
 SEQS = st.integers(min_value=1, max_value=10)
 """A run's place in the order its performance's runs started (flow-steps-map design D5)."""
-# The shared summary and question still carry a step's number: name the step by its id, and
-# carry its seq (flow-steps-map design D5), until client_messages_shared moves too.
-ENDED_SUMMARY: dict[str, Any] = {**_ENDED_SUMMARY, "step": "tester", "seq": 1}
-
-
-def open_questions(
-    ids: st.SearchStrategy[str], times: st.SearchStrategy[str]
-) -> st.SearchStrategy[dict[str, Any]]:
-    """Status's open question, naming its step by id with its seq (flow-steps-map design D5)."""
-    return st.builds(
-        lambda q, step: {**q, "step": step, "seq": q.get("seq", q["step"])},
-        _open_questions(ids, times),
-        STEP_IDS,
-    )
 
 
 TEXT = st.text(min_size=1, max_size=20)

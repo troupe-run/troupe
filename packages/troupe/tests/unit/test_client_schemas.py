@@ -1024,8 +1024,9 @@ REFUSED = [
             "rehearsal": {
                 **inner,
                 "step": "writer",
+                "exits": LANDS,
                 "flow": "review",
-                "steps": [{**inner, "step": "writer"}],
+                "steps": [{**inner, "step": "writer", "exits": LANDS}],
             }
         },
         "a flow's rehearsal that doesn't name its start",

@@ -263,9 +263,11 @@ command it gives SHALL run as written in the docs check, with a stand-in `claude
 - **WHEN** the docs check runs each command the walkthrough gives, in order, in a git repository with a commit, with a
   stand-in `claude` on the path
 - **THEN** `troupe init --audition` exits 0, and the `troupe perform review --direction "..."` it gives prints
-  `run <id> succeeded` for `reviewer`'s run and exits 4, waiting at `reviewer`'s gate for `director`
-- **AND** the `troupe status`, `troupe logs --follow`, `troupe diff` and `troupe approve` it gives each exit 0 for that
-  performance, and the approve lands the flow's work in the theatre
+  `run <id> succeeded` for `lead`'s run and exits 4, waiting at `lead`'s gate for `director`
+- **AND** the first `troupe approve` it gives runs `reviewer` on `lead`'s work and exits 4, waiting at `reviewer`'s
+  gate for `director`
+- **AND** the `troupe status`, `troupe logs --follow`, `troupe diff` and last `troupe approve` it gives each exit 0 for
+  that performance, and the last approve lands the flow's work in the theatre
 
 #### Scenario: The walkthrough's steps are the ones init prints
 - **WHEN** the docs check compares the walkthrough's commit and allow commands with what `troupe init --audition`
@@ -280,9 +282,9 @@ check, with no `claude` on the path.
 #### Scenario: The offline walkthrough runs as written
 - **WHEN** the docs check runs each command of the offline path, in order, in a new git repository with no `claude`
   on the path
-- **THEN** its `troupe perform review` prints `run <id> succeeded` and exits 4, waiting at `reviewer`'s gate for
-  `director`
-- **AND** `troupe approve` on the performance lands the file both steps wrote, with `reviewer`'s content
+- **THEN** its `troupe perform review` prints `run <id> succeeded` and exits 4, waiting at `lead`'s gate for
+  `director`, and its first `troupe approve` exits 4, waiting at `reviewer`'s gate for `director`
+- **AND** its last `troupe approve` on the performance lands the file both steps wrote, with `reviewer`'s content
 
 ### Requirement: The first run explains the notice for uncommitted changes
 The first-run walkthrough SHALL say that a run works from the latest commit, and show the `workspace.uncommitted-unseen`
@@ -317,19 +319,21 @@ docs check, against a stand-in for the runner's service or engine. The docs chec
 #### Scenario: The Anthropic path runs as written
 - **WHEN** the docs check runs each command of the `anthropic` runner's section, in order, in a new git repository,
   with a stand-in Messages API service in place of Claude's API that writes a file at each step
-- **THEN** its `troupe perform review` prints `run <id> succeeded` and exits 4, waiting at `reviewer`'s gate for
-  `director`, and `troupe approve` on the performance lands the work
+- **THEN** its `troupe perform review` prints `run <id> succeeded` and exits 4, waiting at `lead`'s gate for
+  `director`, its first `troupe approve` exits 4 at `reviewer`'s gate, and its last `troupe approve` on the performance
+  lands the work
 
 #### Scenario: The mistral.rs path runs as written
 - **WHEN** the docs check runs each command of the `mistralrs` runner's section, in order, in a new git repository,
   with the engine stand-in in place of mistral.rs and its model, writing a file at each step
-- **THEN** its `troupe perform review` prints `run <id> succeeded` and exits 4, waiting at `reviewer`'s gate for
-  `director`, and `troupe approve` on the performance lands the work
+- **THEN** its `troupe perform review` prints `run <id> succeeded` and exits 4, waiting at `lead`'s gate for
+  `director`, its first `troupe approve` exits 4 at `reviewer`'s gate, and its last `troupe approve` on the performance
+  lands the work
 
 #### Scenario: Every runner's path reaches the reviewer's gate
 - **WHEN** the docs check runs the section of each runner troupe has, against its stand-in, writing a file at each step
-- **THEN** each section's `troupe perform review` exits 4 at `reviewer`'s gate, and `troupe approve` on the
-  performance exits 0 with the work in the theatre
+- **THEN** each section's `troupe perform review` exits 4 at `lead`'s gate, its first `troupe approve` exits 4 at
+  `reviewer`'s gate, and its last `troupe approve` on the performance exits 0 with the work in the theatre
 
 #### Scenario: A runner with no path
 - **WHEN** troupe gains a runner and the first-run walkthrough has no section for it
@@ -382,7 +386,7 @@ each gate. It SHALL no longer say flows aren't built.
 #### Scenario: Reading back an approved flow
 - **WHEN** the docs check runs the walkthrough's lineage commands after its `troupe approve`
 - **THEN** each exits 0, `troupe status <performance>` shows the performance `completed` with both steps, and
-  `troupe logs <performance>` shows `lead`'s gate approved by `troupe` and `reviewer`'s approved as `director`
+  `troupe logs <performance>` shows both steps' gates approved as `director`, each step's approvers from its actor
 
 #### Scenario: No page says flows aren't built
 - **WHEN** a reader reads the first-run walkthrough's opening
