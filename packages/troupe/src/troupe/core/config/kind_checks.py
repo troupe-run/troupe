@@ -97,7 +97,6 @@ def flow_problems(
         at = (*base, "steps", sid)
         if "tool" in step:
             found += tool_step_problems(at, sid, step, roles)
-            found += _recommendation_problems(at, sid, step, theatre or {})
             continue
         found += _performer_problems(at, sid, str(step["performer"]), actors)
     found += references.reference_problems(
@@ -131,55 +130,6 @@ def _performer_problems(
             "your files change only at its end",
             f"Set {shown((ACTORS, actor, 'workspace'))}=worktree, or name another actor.",
             related=((ACTORS, actor, "workspace"),),
-        )
-    ]
-
-
-def _recommendation_problems(
-    at: tuple[str, ...], sid: str, step: Mapping[str, Any], theatre: Mapping[str, Any]
-) -> list[Problem]:
-    """An ask step with no recommendation whose limit, resolved through the layers, takes the
-    recommendation (spec: question-limits, "A limit that takes a recommendation needs one";
-    question-timeouts design D3). It names the settings that made the limit, and in ``related``
-    the theatre's that took part, so a change to either side is refused, and a merge of the two
-    is a conflict. A malformed setting is refused by its own check, and isn't judged here."""
-    from troupe.core.config.tool_steps import step_label
-    from troupe.core.questions import limits
-
-    if step.get("tool") != "ask":
-        return []
-    given = step.get("with")
-    if not isinstance(given, Mapping) or "recommendation" in given:
-        return []
-    questions = theatre.get("questions")
-    step_layer, theatre_layer = limits.Layer.of(step), limits.Layer.of(questions)
-    try:
-        resolved = limits.resolve(step_layer, theatre_layer)
-    except limits.Malformed:
-        return []
-    if resolved is None or resolved.on_timeout != "recommendation":
-        return []
-    theatre_path = (THEATRE, "questions")
-    made: list[str] = []
-    related: list[tuple[str, ...]] = []
-    for setting, source in (
-        ("timeout", resolved.timeout_source),
-        ("onTimeout", resolved.on_timeout_source),
-    ):
-        if source == "theatre":
-            path = (*theatre_path, setting)
-            made.append(shown(path))
-            related.append(path)
-        else:
-            made.append(f"the step's {setting}")
-    return [
-        Problem(
-            at,
-            f"{step_label(sid, 'ask')} has a time limit that takes the recommendation (from "
-            f"{' and '.join(made)}), but its question has no recommendation to take",
-            f"Give step {sid} a recommendation in with, set its onTimeout to fail, or its "
-            "timeout to never.",
-            related=tuple(related),
         )
     ]
 

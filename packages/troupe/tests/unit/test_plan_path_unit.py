@@ -39,11 +39,13 @@ def test_the_plan_walks_the_path_from_start_whatever_the_maps_key_order(
     theatre.configure(
         ["flows", "rests"], {"start": PATH[0], "steps": {sid: steps[sid] for sid in order}}
     )
-    _, planned = plan_steps(read_config(theatre.store()), "rests", theatre.now, lambda: SYDNEY)
+    _, plan = plan_steps(read_config(theatre.store()), "rests", theatre.now, lambda: SYDNEY)
+    planned = list(plan.steps.values())
     assert all(isinstance(step, _ToolStepPlan) for step in planned)
     assert [step.position.step for step in planned] == PATH
-    assert [step.position.index for step in planned] == [1, 2, 3, 4]
-    assert [step.position.next for step in planned] == [*PATH[1:], None]
+    # A step's seq is given when the drive reaches it (step-exits design D2).
+    assert (plan.start, plan.first().position.index) == (PATH[0], 1)
+    assert [step.position.goes_on("done") for step in planned] == [*PATH[1:], None]
 
 
 def _actors(theatre: Theatre, *names: str) -> None:
@@ -73,11 +75,12 @@ def test_the_last_actor_step_on_the_path_lands_with_tool_steps_after_it(
         "write": {"performer": "writer", "next": "review"},
     }
     theatre.configure(["flows", "post"], {"start": "write", "steps": steps})
-    _, planned = plan_steps(read_config(theatre.store()), "post", theatre.now, lambda: SYDNEY)
+    _, plan = plan_steps(read_config(theatre.store()), "post", theatre.now, lambda: SYDNEY)
+    planned = list(plan.steps.values())
     assert [step.position.step for step in planned] == ["write", "review", "rest"]
-    assert [step.position.lands for step in planned] == [False, True, False]
-    assert [step.position.last for step in planned] == [False, False, True]
-    assert planned[1].position.next == "rest"
+    # review's gate keeps the work for the flow's end, which rest's done exit lands (D8).
+    assert [step.position.gate("done") for step in planned] == ["goes-on", "keeps", "lands"]
+    assert [step.position.route("done") for step in planned] == ["review", "rest", "land"]
 
 
 def test_the_last_step_lands_when_it_is_an_actors(
@@ -90,12 +93,13 @@ def test_the_last_step_lands_when_it_is_an_actors(
         "review": {"performer": "reviewer"},
     }
     theatre.configure(["flows", "post"], {"start": "write", "steps": steps})
-    _, planned = plan_steps(read_config(theatre.store()), "post", theatre.now, lambda: SYDNEY)
-    assert [(step.position.step, step.position.lands) for step in planned] == [
-        ("write", False),
-        ("review", True),
+    _, plan = plan_steps(read_config(theatre.store()), "post", theatre.now, lambda: SYDNEY)
+    planned = list(plan.steps.values())
+    assert [(step.position.step, step.position.gate("done")) for step in planned] == [
+        ("write", "goes-on"),
+        ("review", "lands"),
     ]
-    assert planned[-1].position.next is None
+    assert planned[-1].position.route("done") == "land"
 
 
 def test_a_one_actor_plan_is_one_step_named_for_its_actor(
@@ -104,16 +108,16 @@ def test_a_one_actor_plan_is_one_step_named_for_its_actor(
     # flow-steps-map D6: `troupe perform writer` plans one step whose id is writer.
     theatre = files_theatre(tmp_path, monkeypatch)
     _actors(theatre, "writer")
-    performed, planned = plan_steps(
+    performed, plan = plan_steps(
         read_config(theatre.store()), "writer", theatre.now, lambda: SYDNEY
     )
     assert performed.to_data() == {"kind": "actor", "name": "writer"}
-    [step] = planned
+    [step] = plan.steps.values()
     assert isinstance(step, _StepPlan)
     assert step.step_id == "writer"
-    assert (step.position.index, step.position.total) == (1, 1)
-    assert step.position.next is None
-    assert step.position.lands
+    assert (plan.first().position.index, step.position.total) == (1, 1)
+    assert step.position.goes_on("done") is None
+    assert step.position.gate("done") == "lands"
     assert step.recorded()["exits"]["done"] == {"lands": True}
 
 
@@ -129,8 +133,8 @@ def _write_limits(
         "review": {"performer": "reviewer"},
     }
     theatre.configure(["flows", "post"], {"start": "write", "steps": steps})
-    _, planned = plan_steps(read_config(theatre.store()), "post", theatre.now, lambda: SYDNEY)
-    write = planned[0]
+    _, plan = plan_steps(read_config(theatre.store()), "post", theatre.now, lambda: SYDNEY)
+    write = plan.steps["write"]
     assert isinstance(write, _StepPlan)
     resolved = run_limits.resolved_for(
         write.what.run_limits, run_limits.FromEnv(), run_limits.flag_of(timeout)

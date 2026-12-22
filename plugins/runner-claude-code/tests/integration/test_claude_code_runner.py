@@ -646,6 +646,29 @@ def test_with_the_step_tools_an_output_claude_sets_through_the_server_is_in_the_
     session.validate_all()
 
 
+def test_with_exits_a_finish_claude_calls_through_the_server_is_in_the_result(
+    tmp_path: Path, workspace: Path, record: Path, sessions: list[Session]
+) -> None:
+    # step-exits design D3: Finish is allowed with run/start's exits; the server writes its last
+    # valid choice to exit.json, and the result carries it. The refused call chooses nothing.
+    chosen = {"exit": "reject", "reason": "The tests fail."}
+    calls = json.dumps([["Finish", chosen], ["Finish", {"exit": "merge", "reason": "No."}]])
+    session = _session(
+        sessions,
+        workspace,
+        _env(tmp_path, record, fixture=_fixture("success-with-tools"), mcp_calls=calls),
+    )
+    session.start(capabilities=["step-tools"], exits=["done", "reject"])
+    messages = session.until_result()
+    seen = wait_for_record(record, "mcpResults")
+    assert [result["isError"] for result in seen["mcpResults"]] == [False, True]
+    settings = json.loads(seen["files"]["--settings"])
+    assert "mcp__troupe__Finish" in settings["permissions"]["allow"]
+    events = [m["params"] for m in messages if m.get("method") == "run/event"]
+    assert events[-1]["exit"] == chosen
+    session.validate_all()
+
+
 def test_without_the_step_tools_and_nothing_to_delete_or_move_no_server_starts(
     tmp_path: Path, workspace: Path, record: Path, sessions: list[Session]
 ) -> None:

@@ -102,8 +102,9 @@ def limit_of(context: cues.ToolContext) -> limits.Limit | None:
     settings = context.limits.resolve()
     if settings is None:
         return None
-    if settings.on_timeout != "fail":
-        # Refused at set (design D9), so a layer that takes the recommendation is a fault here.
+    if settings.on_timeout not in (None, "fail"):
+        # Refused at set (design D9), so a layer that takes the recommendation is a fault here. A
+        # wait-for step's deadline takes its timeout exit, and resolves none (step-exits D9).
         raise ValueError("a wait-for's limit only fails the step")
     recording = context.recording
     started = recording.now.astimezone(recording.zone).replace(microsecond=0)

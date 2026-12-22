@@ -328,8 +328,102 @@ def test_an_accepted_value_reads_back_and_passes_its_declarations_check(
 
 def test_the_sdks_definitions_are_the_ones_the_contract_publishes(tmp_path: Path) -> None:
     published = json.loads((STEP_TOOLS_SCHEMA).read_text(encoding="utf-8"))["$defs"]
-    offered = {d.name: d.input_schema for d in _tools(tmp_path).offered()}
+    tools = Tools(
+        workspace(tmp_path), outputs=PR, zone="Australia/Sydney", step_tools=True, exits=EXITS
+    )
+    offered = {d.name: d.input_schema for d in tools.offered()}
+    # A run narrows Finish's exit to its step's exits (step-exits design D3).
+    assert offered["Finish"]["properties"]["exit"].pop("enum") == list(EXITS)
     for name, schema in published.items():
         assert offered[name] == {key: value for key, value in schema.items() if key != "title"}, (
             name
         )
+
+
+# Finish (spec: step-tools, "Finish is offered at a step of several exits", "Finish checks its
+# call, and the last choice wins"; step-exits design D3)
+
+EXITS = ("keep", "throw-away")
+
+
+def _finishing(tmp_path: Path, exits: tuple[str, ...] = EXITS) -> Tools:
+    return Tools(workspace(tmp_path), step_tools=True, exits=exits)
+
+
+def test_finish_is_offered_after_output_naming_the_steps_exits(tmp_path: Path) -> None:
+    tools = Tools(
+        workspace(tmp_path), outputs=PR, zone="Australia/Sydney", step_tools=True, exits=EXITS
+    )
+    assert tools.names()[-3:] == ["Steps", "Output", "Finish"]
+    [finish] = [d for d in tools.offered() if d.name == "Finish"]
+    assert "keep or throw-away" in finish.description
+    assert finish.input_schema["properties"]["exit"]["enum"] == ["keep", "throw-away"]
+    assert finish.input_schema["required"] == ["exit", "reason"]
+
+
+def test_finish_isnt_offered_without_exits_or_without_the_capability(tmp_path: Path) -> None:
+    root = workspace(tmp_path)
+    assert "Finish" not in Tools(root, step_tools=True).names()
+    assert "Finish" not in Tools(root, exits=EXITS).names()
+    step = call(Tools(root, step_tools=True), "Finish", {"exit": "keep"})
+    assert step.is_error
+    assert step.output.startswith("There's no tool named 'Finish'.")
+
+
+def test_finish_chooses_an_exit_with_its_reason(tmp_path: Path) -> None:
+    tools = _finishing(tmp_path)
+    step = call(tools, "Finish", {"exit": "keep", "reason": "the tests pass"})
+    assert not step.is_error, step.output
+    assert step.output == "This step will exit keep when you finish."
+    assert tools.exit_data() == {"exit": "keep", "reason": "the tests pass"}
+
+
+def test_a_later_choice_replaces_an_earlier_one(tmp_path: Path) -> None:
+    tools = _finishing(tmp_path)
+    call(tools, "Finish", {"exit": "keep", "reason": "looks fine"})
+    step = call(tools, "Finish", {"exit": "throw-away", "reason": "it breaks the build"})
+    assert step.output == "This step will exit throw-away when you finish. It replaces keep."
+    assert tools.exit_data() == {"exit": "throw-away", "reason": "it breaks the build"}
+
+
+def test_an_exit_the_step_hasnt_is_an_error_naming_its_exits_and_changes_nothing(
+    tmp_path: Path,
+) -> None:
+    tools = _finishing(tmp_path)
+    call(tools, "Finish", {"exit": "keep", "reason": "looks fine"})
+    step = call(tools, "Finish", {"exit": "land", "reason": "ship it"})
+    assert step.is_error
+    assert step.output == (
+        "This step has no exit 'land', so none was chosen. Its exits are keep or throw-away."
+    )
+    assert tools.exit_data() == {"exit": "keep", "reason": "looks fine"}
+
+
+@pytest.mark.parametrize("arguments", [{"exit": "keep"}, {"exit": "keep", "reason": "  "}])
+def test_a_missing_or_blank_reason_is_an_error_and_chooses_nothing(
+    tmp_path: Path, arguments: dict[str, Any]
+) -> None:
+    tools = _finishing(tmp_path)
+    step = call(tools, "Finish", arguments)
+    assert step.is_error
+    assert tools.exit_data() is None
+
+
+def test_a_run_that_never_calls_finish_chose_no_exit(tmp_path: Path) -> None:
+    assert _finishing(tmp_path).exit_data() is None
+
+
+@settings(max_examples=30, deadline=None)
+@given(choices=st.lists(st.sampled_from([*EXITS, "land", "done"]), min_size=1, max_size=6))
+def test_the_last_valid_choice_is_the_one_kept(choices: list[str]) -> None:
+    from troupe_plugin_sdk.step_tools import Finish
+
+    finish = Finish(EXITS)
+    kept = None
+    for choice in choices:
+        try:
+            finish.choose({"exit": choice, "reason": f"because {choice}"})
+            kept = {"exit": choice, "reason": f"because {choice}"}
+        except StepToolError:
+            assert choice not in EXITS
+    assert finish.data() == kept

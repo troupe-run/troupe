@@ -18,6 +18,7 @@ from troupe.core import defaults, gates, interim
 from troupe.core.client import messages as m
 from troupe.core.config import references
 from troupe.core.config.merge import Merged
+from troupe.core.config.names import LAND
 from troupe.core.config.references import Reference, reference
 from troupe.core.config.tool_steps import step_label
 from troupe.core.config_paths import shown
@@ -30,6 +31,7 @@ from troupe.core.runners import limit_layers
 from troupe.core.runs import inputs
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
+from troupe.core.runs.routes import DONE, FAILED, TIMEOUT, Gate, Route, Routes
 from troupe.core.workspaces import (
     Kind,
 )
@@ -74,34 +76,62 @@ class Performed:
 
 @dataclass(frozen=True)
 class StepPosition:
-    """Where a run is in its performance: its place on the path from start, counting from 1, of
-    how many, which step is its landing (the path's last actor step, whose gate lands the work,
-    pause-and-resume D13), and its step's id and the id its done exit goes on to (flow-steps-map
-    design D9). A step runs once in this slice, so its place is its run's seq."""
+    """Where a run is in its performance: its run's seq, counting from 1, the count of its flow's
+    steps, its step's id, and where each of its step's exits goes (step-exits design D2). A step
+    runs at most once in this slice, so the seq is the order runs ran in, given when the drive
+    reaches the step: a plan's steps carry 0 until then."""
 
     index: int
+    """The run's seq: 1 for the performance's first run, else one after the run before it."""
     total: int
-    landing: int | None = None
-    """The landing step's index; None means the last step, as in a flow of actors alone."""
+    """How many steps the flow has: more than one makes it a flow, as perform's lines show."""
     step: str = ""
     """The step's id: its key in the flow's steps, or for an actor's performance the actor's."""
-    next: str | None = None
-    """The id of the step its done exit goes on to; None when it lands."""
+    routes: Routes | None = None
+    """Where every step's exits go; None for an actor performed alone, whose done lands."""
 
     @property
     def first(self) -> bool:
         return self.index == 1
 
-    @property
-    def last(self) -> bool:
-        """The performance's last step: nothing runs after it."""
-        return self.index == self.total
+    def all_routes(self) -> Routes:
+        if self.routes is not None:
+            return self.routes
+        return Routes(
+            self.step,
+            {self.step: {DONE: LAND, FAILED: None, TIMEOUT: None}},
+            frozenset({self.step}),
+        )
+
+    def route(self, exit_: str) -> Route:
+        """Where the step's ``exit_`` goes."""
+        return self.all_routes().route(self.step, exit_)
+
+    def goes_on(self, exit_: str) -> str | None:
+        """The step ``exit_`` goes on to; None when it ends the performance."""
+        return self.all_routes().goes_on(self.step, exit_)
+
+    def gate(self, exit_: str) -> Gate:
+        """The gate the step's run reaches leaving by ``exit_`` (D8)."""
+        return self.all_routes().gate(self.step, exit_)
+
+    def ends(self, exit_: str) -> bool:
+        """Whether leaving by ``exit_`` ends the performance: nothing runs after it."""
+        return self.goes_on(exit_) is None
+
+    def lands(self, exit_: str) -> bool:
+        """Whether the step's gate, leaving by ``exit_``, keeps the flow's work: at once when the
+        exit lands, else when the flow lands (D8: ``lands`` or ``keeps``)."""
+        return self.gate(exit_) in ("lands", "keeps")
 
     @property
-    def lands(self) -> bool:
-        """The landing step: its gate lands the flow's work, at once when it's the last step,
-        else when the flow's last step ends."""
-        return self.index == (self.landing if self.landing is not None else self.total)
+    def choosable(self) -> list[str]:
+        """The exits its run can choose: two or more, and its agent chooses with Finish (D3)."""
+        return self.all_routes().choosable(self.step)
+
+    def at(self, seq: int) -> StepPosition:
+        """The same step, reached as the performance's ``seq``th run."""
+        return dataclasses.replace(self, index=seq)
 
 
 @dataclass
@@ -314,6 +344,13 @@ class _StepPlan:
         return self.position.step
 
     @property
+    def exits(self) -> tuple[str, ...]:
+        """The exits its agent chooses among with Finish: its choosable exits when it has two or
+        more, else none, as its single exit is taken without a choice (step-exits design D3)."""
+        choosable = self.position.all_routes().choosable(self.step_id)
+        return tuple(choosable) if len(choosable) > 1 else ()
+
+    @property
     def approvers(self) -> StepApprovers | None:
         """The approvers its gate tries, its actor's or the default: None for a run in the
         theatre, which has none."""
@@ -364,13 +401,9 @@ class _ToolStepPlan:
 
 
 def _routed(position: StepPosition) -> dict[str, Any]:
-    """A step's ``next`` and ``exits`` as Performance.Started records them: done goes on to its
-    next step or lands, and failed and timeout end the performance failed (flow-steps-map design
-    D3, D5)."""
-    done: dict[str, Any] = {"step": position.next} if position.next else {"lands": True}
-    ends = {"ends": "failed"}
-    exits = {"done": done, "failed": ends, "timeout": ends}
-    return {"next": position.next, "exits": exits} if position.next else {"exits": exits}
+    """A step's ``exits`` as Performance.Started records them: where each goes (step-exits design
+    D11). ``next`` is no longer written: it's an older troupe's record."""
+    return {"exits": position.all_routes().recorded(position.step)}
 
 
 Step = _StepPlan | _ToolStepPlan
@@ -452,25 +485,46 @@ def _refuse_cannot_pause(what: _What, step: str | None = None, flow: str = "") -
     )
 
 
+@dataclass(frozen=True)
+class Plan:
+    """What a performance runs, by step (step-exits design D2): its first step's id, the steps
+    planned, by id, and where each exit goes. The drive starts at ``start`` and follows each run's
+    exit; a carried-on flow's plan holds only the steps reached from the one it carries on at."""
+
+    start: str
+    steps: dict[str, Step]
+    routes: Routes
+
+    def first(self) -> Step:
+        """The step the plan starts at, as the performance's first run."""
+        return placed(self.steps[self.start], 1)
+
+
+def placed(step: Step, seq: int) -> Step:
+    """``step`` reached as the performance's ``seq``th run."""
+    return dataclasses.replace(step, position=step.position.at(seq))
+
+
 def plan_steps(
     merged: Merged,
     name: str,
     now: datetime,
     zone: Callable[[], zoneinfo.ZoneInfo],
     *,
-    after: int = 0,
-) -> tuple[Performed, list[Step]]:
-    """What performing ``name`` runs: a flow's steps, on the path from its start, when config has a
-    flow of that name; otherwise the actor ``name``, as one step named for it (spec: flows,
-    "Performing a flow runs its steps in order"; flow-steps-map design D6, D9). Actors, roles and
-    flows share one set of names, so it's never both: a name config holds twice, or a reserved
+    at: str | None = None,
+) -> tuple[Performed, Plan]:
+    """What performing ``name`` runs: a flow's steps reached from its start, when config has a flow
+    of that name; otherwise the actor ``name``, as one step named for it (spec: flows, "Performing
+    a flow runs its steps in order"; flow-steps-map design D6; step-exits design D2). Actors, roles
+    and flows share one set of names, so it's never both: a name config holds twice, or a reserved
     one, is refused before either is picked. A tool step's inputs are typed at ``now``, in the
     machine's ``zone`` when the tool reads one (asked only then, wait-until design D8). Carrying a
-    flow on plans only the steps after the ``after``th on the path, its run's seq: the ones before
-    it have run, and their inputs are recorded, so they're never typed again."""
+    flow on plans only the steps reached from ``at``, the step it carries on at: the ones that ran
+    have their inputs recorded, so they're never typed again, and a tool step at ``at`` isn't
+    planned at all."""
     from troupe.core.config import flow_graph
 
-    if not after:
+    if at is None:
         # Config recorded before the shared and reserved names can break them: perform mustn't
         # pick a flow over an actor of the same name, or run a reserved one (shared-names D3).
         from troupe.core.config.names import check_performed
@@ -481,35 +535,39 @@ def plan_steps(
     if not isinstance(flow, dict):
         what = _from_config(merged, name, performed=True)
         _refuse_cannot_pause(what)
-        return Performed("actor", name), [_StepPlan(what, StepPosition(1, 1, step=name))]
+        alone = Routes(name, {name: {DONE: LAND, FAILED: None, TIMEOUT: None}}, frozenset({name}))
+        step = _StepPlan(what, StepPosition(0, 1, name, alone))
+        return Performed("actor", name), Plan(name, {name: step}, alone)
     steps: dict[str, Any] = flow["steps"]
-    order = flow_graph.path(flow)
-    actors = [index for index, sid in enumerate(order, start=1) if "performer" in steps[sid]]
-    landing = actors[-1] if actors else None
-    planned: list[Step] = []
-    for index, sid in enumerate(order, start=1):
-        if index <= after:
-            continue
+    start = flow_graph.start_of(flow)
+    if start is None:  # config's checks refuse a flow of several steps with no start
+        raise ValueError(f"flow {name} has no start")
+    routes = Routes.of_flow(flow, start)
+    reached = routes.reached_from(at if at is not None else start)
+    planned: dict[str, Step] = {}
+    for sid in [sid for sid in flow_graph.order(flow) if sid in reached]:
         step = steps[sid]
-        position = StepPosition(index, len(order), landing, sid, flow_graph.next_of(step))
+        position = StepPosition(0, len(steps), sid, routes)
         if "tool" in step:
+            if sid == at:
+                # A paused tool step carries on from what its start recorded, never planned again,
+                # so carrying it on doesn't ask the machine's zone (wait-until design D8).
+                continue
             from troupe.core import tools
 
             name_ = str(step["tool"])
             given: dict[str, Any] = dict(step.get("with") or {})
             refs = {key: ref for key, value in given.items() if (ref := reference(value))}
             written = {key: value for key, value in given.items() if key not in refs}
-            planned.append(
-                _ToolStepPlan(
-                    name_,
-                    tools.inputs(name_, written, now, zone),
-                    position,
-                    merged.heads,
-                    refs,
-                    theatre_to=_theatre_to(merged.config),
-                    limits=_step_limits(name_, step, merged.config),
-                    sources={"sources": merged.config.get("sources", {})},
-                )
+            planned[sid] = _ToolStepPlan(
+                name_,
+                tools.inputs(name_, written, now, zone),
+                position,
+                merged.heads,
+                refs,
+                theatre_to=_theatre_to(merged.config),
+                limits=_step_limits(name_, step, merged.config),
+                sources={"sources": merged.config.get("sources", {})},
             )
             continue
         what = _from_config(merged, str(step["performer"]), step=(name, sid, step))
@@ -517,16 +575,16 @@ def plan_steps(
             # A step's own list replaces its actor's, so [] offers nothing (#640 Q4).
             what = dataclasses.replace(what, tools=tuple(step["tools"]))
         _refuse_cannot_pause(what, sid, name)
-        planned.append(_StepPlan(what, position, step.get("direction")))
-    return Performed("flow", name), planned
+        planned[sid] = _StepPlan(what, position, step.get("direction"))
+    return Performed("flow", name), Plan(at if at is not None else start, planned, routes)
 
 
 def _step_limits(tool: str, step: Mapping[str, Any], config: Mapping[str, Any]) -> Layers:
     """A tool step's time-limit layers: its step's, and the theatre's ``questions`` for an ask or
     its ``waitFor`` for a wait-for, as a question's settings don't limit a wait for a pull
-    request (wait-for design D9)."""
+    request (wait-for design D9). Its deadline takes the step's ``timeout`` exit (step-exits D9)."""
     group = "waitFor" if tool == "wait-for" else "questions"
-    return Layers(Layer.of(step), Layer.of(_theatre_group(config, group)))
+    return Layers(Layer.of(step), Layer.of(_theatre_group(config, group)), exits=True)
 
 
 def declared_inputs(merged: Merged, name: str) -> dict[str, values.Declaration] | None:

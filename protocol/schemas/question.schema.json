@@ -134,15 +134,13 @@
     },
     "limit": {
       "title": "Time limit",
-      "description": "How long the question waits for an answer, resolved through config's layers when it was asked: after its deadline, troupe resume does what onTimeout says. Absent: it has no limit, and waits until it's answered or its performance is discarded.",
+      "description": "How long the question waits for an answer, resolved through config's layers when it was asked: after its deadline, troupe resume takes an ask step's timeout exit, or does what onTimeout says for an agent's mid-step question. Absent: it has no limit, and waits until it's answered or its performance is discarded.",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "timeout",
         "timeoutSource",
-        "until",
-        "onTimeout",
-        "onTimeoutSource"
+        "until"
       ],
       "properties": {
         "timeout": {
@@ -167,7 +165,7 @@
         },
         "onTimeout": {
           "title": "On timeout",
-          "description": "What troupe resume does after the deadline: recommendation takes the recommendation as the answer, which the question then has; fail fails the step.",
+          "description": "What troupe resume does after the deadline of an agent's mid-step question: recommendation takes the recommendation as the answer, which the question then has; fail fails the step. Absent: an ask step's question, whose deadline takes the step's timeout exit.",
           "enum": [
             "recommendation",
             "fail"
@@ -175,7 +173,7 @@
         },
         "onTimeoutSource": {
           "title": "On timeout's source",
-          "description": "Where onTimeout came from: a flow's ask step's onTimeout, the asking actor's questions.onTimeout, the theatre's questions.onTimeout, or the built-in default, fail.",
+          "description": "Where onTimeout came from: a flow's ask step's onTimeout, the asking actor's questions.onTimeout, the theatre's questions.onTimeout, or the built-in default, fail. Absent exactly when onTimeout is.",
           "enum": [
             "step",
             "actor",
@@ -183,6 +181,14 @@
             "default"
           ]
         }
+      },
+      "dependentRequired": {
+        "onTimeout": [
+          "onTimeoutSource"
+        ],
+        "onTimeoutSource": [
+          "onTimeout"
+        ]
       }
     },
     "headline": {

@@ -110,7 +110,8 @@ def _since(captured: dict[str, Any]) -> dict[str, Any]:
     people configured, holds director. flow-steps-map (design D4, D5) records the steps as a map
     by id with ``start`` and each step's exits, names each run's step by its id with its ``seq``
     and, after the first, the run it came from and the exit it took, and records ``Run.Exited``
-    (``done``) with each ``Run.Ended``, in its lineage."""
+    (``done``) with each ``Run.Ended``, in its lineage. step-exits (design D11) records no
+    ``next``, and ends an unrouted timeout ``timed-out``."""
     order: list[str] = []
     for events in captured.values():
         for event in events:

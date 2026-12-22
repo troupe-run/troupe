@@ -10,8 +10,9 @@ The tools are file tools: ``Read``, ``Write``, ``Edit``, ``Glob`` and ``Grep``, 
 Code names them, and troupe's own ``Delete`` and ``Move``. There's no shell (#239). With them come
 the step tools (spec: step-tools), offered when the runner took the ``step-tools`` capability at
 the handshake (``step_tools=True``): ``Steps``, which reads back the performance's earlier steps,
-and ``Output``, when the run's actor declares outputs, which sets one; ``outputs_data()`` gives what
-was set, for the result event. A run start's ``pausing`` adds the pausing tools it offers
+``Output``, when the run's actor declares outputs, which sets one, and ``Finish``, when run start
+names the step's exits, which chooses one; ``outputs_data()`` and ``exit_data()`` give what was set
+and chosen, for the result event. A run start's ``pausing`` adds the pausing tools it offers
 (``wait``, ``wait-until``): ``Tools.call`` checks a call to one and returns a ``PauseStep`` rather
 than carrying it out (runner-resume design D5).
 
@@ -38,7 +39,7 @@ import os
 import re
 import stat
 import tempfile
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -176,11 +177,21 @@ _TOOLS: dict[str, tuple[str, tuple[Field, ...]]] = {
             ),
         ),
     ),
+    agent_steps.FINISH: (
+        # Replaced by agent_steps.finish_description, which lists the run's exits.
+        "Choose which of this step's exits the run takes.",
+        (
+            Field("exit", "string", agent_steps.FINISH_SCHEMA["properties"]["exit"]["description"]),
+            Field(
+                "reason", "string", agent_steps.FINISH_SCHEMA["properties"]["reason"]["description"]
+            ),
+        ),
+    ),
 }
 
 NAMES: tuple[str, ...] = tuple(_TOOLS)
 """Every tool, in the order they're offered. The step tools are offered only with the capability,
-and ``Output`` only to a run with outputs."""
+``Output`` only to a run with outputs, and ``Finish`` only to a run with exits."""
 
 FILE_TOOLS: tuple[str, ...] = NAMES[: NAMES.index(agent_steps.STEPS)]
 """The file tools, which check paths and effects."""
@@ -488,11 +499,14 @@ class Tools:
         step_tools: bool = False,
         pausing: Pausing | None = None,
         clock: Callable[[], datetime] = _utc_now,
+        exits: Sequence[str] = (),
     ) -> None:
         self.workspace = Workspace(workspace, scratch)
         self.step_tools = step_tools
         """Whether the runner took the step-tools capability, so offers ``Steps`` and ``Output``."""
         self.outputs = agent_steps.Outputs(outputs or {}, zone)
+        self.finish = agent_steps.Finish(exits)
+        """The exit the run chooses with ``Finish``, offered when run start names exits."""
         self.scratch = None if scratch is None else Path(scratch)
         self.effects = effects
         self.limits = limits if limits is not None else ToolLimits()
@@ -516,6 +530,7 @@ class Tools:
             "Move": self._move,
             agent_steps.STEPS: self._steps,
             agent_steps.OUTPUT: self.outputs.set,
+            agent_steps.FINISH: self.finish.choose,
         }
 
     @classmethod
@@ -534,6 +549,7 @@ class Tools:
             declaration.outputs,
             declaration.zone,
             step_tools=step_tools,
+            exits=declaration.exits,
         )
 
     @classmethod
@@ -562,6 +578,7 @@ class Tools:
             step_tools=step_tools,
             pausing=params.pausing,
             clock=clock,
+            exits=declaration.exits,
         )
 
     def translate(self, declaration: Declaration) -> Tools:
@@ -578,6 +595,7 @@ class Tools:
             step_tools=self.step_tools,
             pausing=self.pausing,
             clock=self._clock,
+            exits=self.finish.exits,
         )
 
     @staticmethod
@@ -586,11 +604,13 @@ class Tools:
         outputs: Mapping[str, Output] | None = None,
         *,
         step_tools: bool = False,
+        exits: Sequence[str] = (),
     ) -> tuple[ToolDefinition, ...]:
         """Each tool's name, description and closed input schema, to offer the model: the file
-        tools, and with ``step_tools`` ``Steps``, and ``Output`` when there are ``outputs``, its
-        description listing them. With ``scratch``, each file tool's description names the
-        scratch directory as the place for temporary files."""
+        tools, and with ``step_tools`` ``Steps``, ``Output`` when there are ``outputs``, its
+        description listing them, and ``Finish`` when there are ``exits``, its ``exit`` one of
+        them. With ``scratch``, each file tool's description names the scratch directory as the
+        place for temporary files."""
         note = (
             ""
             if scratch is None
@@ -601,13 +621,19 @@ class Tools:
         for name, (description, fields) in _TOOLS.items():
             if name not in FILE_TOOLS and not step_tools:
                 continue
+            schema = _schema(fields)
             if name == agent_steps.OUTPUT:
                 if not outputs:
                     continue
                 description = agent_steps.output_description(outputs)
+            elif name == agent_steps.FINISH:
+                if not exits:
+                    continue
+                description = agent_steps.finish_description(exits)
+                schema = agent_steps.finish_schema(exits)
             elif name in FILE_TOOLS:
                 description += note
-            found.append(ToolDefinition(name, description, _schema(fields)))
+            found.append(ToolDefinition(name, description, schema))
         return tuple(found)
 
     def offered(self) -> tuple[ToolDefinition, ...]:
@@ -615,7 +641,12 @@ class Tools:
         one, with the step tools when the runner took them, ``Output`` when its actor declares
         outputs, then each pausing tool the run offers."""
         pausing = tuple(_pausing_definition(tool) for tool in self._pausing.values())
-        steps = Tools.definitions(self.scratch, self.outputs.declared, step_tools=self.step_tools)
+        steps = Tools.definitions(
+            self.scratch,
+            self.outputs.declared,
+            step_tools=self.step_tools,
+            exits=self.finish.exits,
+        )
         return steps + pausing
 
     def names(self) -> list[str]:
@@ -627,6 +658,11 @@ class Tools:
         """The outputs set, each its last value as a recorded typed value, for the result
         event's ``outputs``; None when none was set, so the result carries none."""
         return self.outputs.data() or None
+
+    def exit_data(self) -> dict[str, str] | None:
+        """The exit the agent last chose with ``Finish``, ``{exit, reason}``, for the result
+        event's ``exit``; None when it chose none."""
+        return self.finish.data()
 
     def pauses(self, name: str) -> bool:
         """Whether ``name`` is a pausing tool this run offers."""

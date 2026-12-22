@@ -360,6 +360,10 @@ class RunStartParams(Message):
     ``ask`` (mid-step-ask design D4)."""
     pausing: Pausing | None = json_field("pausing", default=None)
     """The pausing tools the actor is offered. None: the run offers none, and never pauses."""
+    exits: list[str] | None = json_field("exits", default=None, min_items=2, unique=True)
+    """The exits the run's step can take, which Finish chooses among (step-exits design D3). Only
+    to a runner that accepted step-tools, for a step of two or more; None otherwise, and the run
+    takes its step's one exit."""
     resume: Resume | None = json_field("resume", default=None)
     """Present when troupe carries a paused run on. None: the run starts from its direction."""
 
@@ -373,6 +377,9 @@ class RunStartParams(Message):
             raise fail(where, "zone comes with outputs, or with ask offered: zone without either")
         if self.outputs is not None and not self.outputs:
             raise fail(where, "outputs, when present, names at least one output")
+        for name in self.exits or ():
+            if not EXIT_NAME.fullmatch(name):
+                raise fail(f"{where}.exits", f"{name!r} isn't an exit's name")
 
 
 @dataclass(frozen=True)
@@ -575,6 +582,18 @@ ResultStatus = Literal["ok", "error", "paused"]
 call, to be carried on."""
 
 
+EXIT_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
+"""An exit's name, as a flow's step names it."""
+
+
+@dataclass(frozen=True)
+class ExitChosen(Message):
+    """The exit a run's agent chose with Finish, and why (step-exits design D3)."""
+
+    exit: str = json_field("exit", pattern=EXIT_NAME)
+    reason: str = json_field("reason", min_length=1)
+
+
 @dataclass(frozen=True)
 class ResultEvent(RunEvent):
     TYPE: ClassVar[str | None] = "result"
@@ -596,6 +615,9 @@ class ResultEvent(RunEvent):
     """Each output the agent set, by name, as a recorded typed value
     (value.schema.json#/$defs/value; ``Tools.outputs_data()`` gives them). Only when run/start
     carried outputs."""
+    exit: ExitChosen | None = json_field("exit", default=None)
+    """The exit the agent last chose with Finish (``Tools.exit_data()`` gives it). Only when
+    run/start carried exits; None when it chose none."""
     pause: PauseCall | None = json_field("pause", default=None)
     """The call the run paused on: present exactly when status is paused."""
 

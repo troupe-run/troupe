@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/runner/step-tools.schema.json",
   "title": "The step tools",
-  "description": "The two tools a runner that accepts the step-tools capability offers its agent (spec: step-tools): Steps, on every run, reads back every earlier step of the performance from .troupe/performance/<n>-<name>/step.json; Output, when run/start carries outputs, sets one of the actor's declared outputs, checked against its type. Each $defs entry is a tool's input schema, closed, exactly as a runner gives it to its model, with the tool's name as its title's first word. A runner outside this repository offers the same names and inputs.",
+  "description": "The tools a runner that accepts the step-tools capability offers its agent (spec: step-tools): Steps, on every run, reads back every earlier step of the performance from .troupe/performance/<n>-<name>/step.json; Output, when run/start carries outputs, sets one of the actor's declared outputs, checked against its type; Finish, when run/start carries exits, chooses the exit the step ends by. Each $defs entry is a tool's input schema, closed, exactly as a runner gives it to its model, with the tool's name as its title's first word. A runner outside this repository offers the same names and inputs.",
   "$defs": {
     "Steps": {
       "title": "Steps' input",
@@ -39,6 +39,27 @@
             "type": "string"
           },
           "description": "Its value: written as its type writes it (12, 1h30m, 2026-12-24, a choice's label), a JSON number for a number, or a list of labels for a choice of several."
+        }
+      }
+    },
+    "Finish": {
+      "title": "Finish's input",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "exit",
+        "reason"
+      ],
+      "properties": {
+        "exit": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$",
+          "description": "The exit the step ends by: one of run/start's exits, which a runner gives its model as this field's enum."
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Why this exit: what a person reading the step's path sees beside it."
         }
       }
     }

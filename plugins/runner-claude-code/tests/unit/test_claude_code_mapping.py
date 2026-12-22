@@ -758,3 +758,22 @@ def test_a_result_with_no_outputs_set_carries_none() -> None:
     mapper = Mapper("1.0", LIMIT, outputs=lambda: None)
     (result,) = [e for e in _feed(INIT, _result(), mapper=mapper) if e["type"] == "result"]
     assert "outputs" not in result
+
+
+# Finish: a result carries the exit the server wrote (step-exits design D3)
+
+
+def test_a_result_carries_the_exit_read_when_it_arrives() -> None:
+    # step-exits design D3: the exit is read when the result arrives, not when the mapper's made.
+    written: list[dict[str, str] | None] = [None]
+    mapper = Mapper("1.0", LIMIT, exit_=lambda: written[0])
+    written[0] = {"exit": "reject", "reason": "The tests fail."}
+    (result,) = [e for e in _feed(INIT, _result(), mapper=mapper) if e["type"] == "result"]
+    assert result["exit"] == {"exit": "reject", "reason": "The tests fail."}
+
+
+def test_a_result_with_no_exit_chosen_carries_none() -> None:
+    # step-exits design D3: no Finish call, no exit; and a run without exits reads none.
+    for mapper in (Mapper("1.0", LIMIT, exit_=lambda: None), Mapper("1.0", LIMIT)):
+        (result,) = [e for e in _feed(INIT, _result(), mapper=mapper) if e["type"] == "result"]
+        assert "exit" not in result

@@ -378,11 +378,8 @@ class Runner:
             if event.get("type") == "init":
                 # It checks every tool step's call with the SDK's tools (declared-effects D9).
                 event.setdefault("effects", "checked")
-            if event.get("type") == "result" and "outputs" not in event and self._tools is not None:
-                # What the tool steps set with Output, as a runner sends it (design D7).
-                outputs = self._tools.outputs_data()
-                if outputs is not None:
-                    event["outputs"] = outputs
+            if event.get("type") == "result":
+                self._with_step_tools(event)
             self._event(event)
         elif kind == "transcript":
             if isinstance(value, dict):
@@ -418,6 +415,21 @@ class Runner:
             self._echo_credential()
         elif kind == "tool":
             self._tool(value)
+
+    def _with_step_tools(self, result: dict[str, Any]) -> None:
+        """Add to a scripted result what the tool steps set, unless the script gives it itself:
+        the outputs set with Output, as a runner sends them (design D7), and the exit chosen with
+        Finish (step-exits design D3)."""
+        if self._tools is None:
+            return
+        if "outputs" not in result:
+            outputs = self._tools.outputs_data()
+            if outputs is not None:
+                result["outputs"] = outputs
+        if "exit" not in result:
+            chosen = self._tools.exit_data()
+            if chosen is not None:
+                result["exit"] = chosen
 
     def _tool(self, value: dict[str, Any]) -> None:
         """Carry out one call with the SDK's tools for run/start's declaration, send its two

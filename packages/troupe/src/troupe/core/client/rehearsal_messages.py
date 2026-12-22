@@ -72,12 +72,11 @@ class RehearsedTo(Message):
 @dataclass(frozen=True)
 class RehearsedLimit(Message):
     """A step's time limit as it would resolve, with no deadline: the step hasn't started
-    (question-timeouts design D4; wait-for design D9)."""
+    (question-timeouts design D4; wait-for design D9). After its deadline the step takes its
+    ``timeout`` exit, which the step's exits say where it goes (step-exits design D9)."""
 
     timeout: int = json_field("timeout", minimum=1)
     timeout_source: Literal["step", "theatre"] = json_field("timeoutSource")
-    on_timeout: Literal["recommendation", "fail"] = json_field("onTimeout")
-    on_timeout_source: Literal["step", "theatre", "default"] = json_field("onTimeoutSource")
 
 
 @dataclass(frozen=True)

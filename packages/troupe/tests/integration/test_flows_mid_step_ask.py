@@ -302,7 +302,12 @@ def test_after_the_deadline_resume_takes_the_recommendation_and_carries_the_agen
     by = f"system:{gates.troupe_actor().id}"
     made = _writer(
         repo,
-        asks(answer=["drop"], by=by),
+        asks(
+            answer=["drop"],
+            by=by,
+            role="director",
+            reason="no answer by 2026-12-11 21:00+11:00; took the recommendation",
+        ),
         OK,
         questions={"timeout": "1h", "onTimeout": "recommendation"},
     )
@@ -314,6 +319,11 @@ def test_after_the_deadline_resume_takes_the_recommendation_and_carries_the_agen
     assert answered["lineage"]["actor"]["kind"] == "system"
     [ended] = _all(made, paused.run_id, "Run.Ended")
     assert ended["outcome"]["outcome"] == "succeeded"
+    # The agent's run records its exit only as it ends, not when troupe answers (step-exits D4).
+    topics = _topics(made, paused.run_id)
+    assert topics.index("Run.Answered") < topics.index("Run.Ended") < topics.index("Run.Exited")
+    [exited] = _all(made, paused.run_id, "Run.Exited")
+    assert exited["exit"] == "done"
     assert _performance_end(made, paused.performance_id) == "completed"
 
 
@@ -337,7 +347,10 @@ def test_after_the_deadline_a_failing_limit_fails_the_step_and_removes_the_scrat
     # Its work is captured, so it waits for accept or discard (#740 review).
     assert "diff" in ended["changes"]
     assert "error" not in ended["changes"]
-    assert _performance_end(made, paused.performance_id) == "failed"
+    [exited] = _all(made, paused.run_id, "Run.Exited")
+    assert exited["exit"] == "timeout"
+    # Its timeout exit is unrouted, so the performance ends timed-out (#897).
+    assert _performance_end(made, paused.performance_id) == "timed-out"
     assert not scratch.exists()
     assert worktree_path(repo.path, paused.run_id).is_dir()
 
@@ -355,6 +368,38 @@ def _failed_by_its_limit(repo: Repo) -> tuple[_Clocked, m.RunSummary]:
     made.now = NOW + timedelta(hours=1)
     _resume(made, paused.performance_id, reason="the hour is up")
     return made, paused
+
+
+def test_after_the_deadline_a_recommendation_that_has_passed_exits_timeout_and_times_out(
+    repo: Repo,
+) -> None:
+    # spec: question-limits, "A date recommendation that has passed". The scripted runner checks
+    # the recommendation with the real clock, so it's tomorrow; troupe asks at NOW, when it fits,
+    # and resumes three days after the real today, when it no longer does.
+    tomorrow = (datetime.now(ZoneInfo("Australia/Sydney")) + timedelta(days=1)).date()
+    question = {
+        **QUESTION,
+        "answer": {"type": "date", "min": "today"},
+        "recommendation": {"answer": tomorrow.isoformat(), "rationale": "soonest"},
+    }
+    made = _writer(
+        repo,
+        write("src/a.txt", "before\n"),
+        asks(question),
+        OK,
+        questions={"timeout": "1h", "onTimeout": "recommendation"},
+    )
+    paused = run_flow(made, "release")
+    assert paused.state == "waiting"
+    made.now = datetime.now(UTC) + timedelta(days=3)
+    _resume(made, paused.performance_id)
+    assert _all(made, paused.run_id, "Run.Answered") == []
+    [noticed] = _all(made, paused.run_id, "Run.Noticed")
+    assert noticed["notice"]["code"] == "question.timed-out"
+    assert "the recommendation " in noticed["notice"]["problem"]
+    [exited] = _all(made, paused.run_id, "Run.Exited")
+    assert exited["exit"] == "timeout"
+    assert _performance_end(made, paused.performance_id) == "timed-out"
 
 
 def test_the_work_a_failing_limit_left_can_be_accepted(repo: Repo) -> None:

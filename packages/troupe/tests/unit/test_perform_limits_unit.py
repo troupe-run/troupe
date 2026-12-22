@@ -46,7 +46,7 @@ def _prepared(theatre: Theatre, flag: Flag | None, limits: RunLimits | None = No
 
 def _step(theatre: Theatre, actor: str = "writer") -> tuple[_StepPlan, Any]:
     merged = read_config(theatre.store())
-    _, [step] = plan_steps(merged, actor, theatre.now, lambda: SYDNEY)
+    [step] = plan_steps(merged, actor, theatre.now, lambda: SYDNEY)[1].steps.values()
     assert isinstance(step, _StepPlan)
     return step, merged
 
@@ -163,8 +163,8 @@ def _perform_handing_steps(
 ) -> _Handed:
     handed = _Handed()
 
-    async def drive(prepared: Any, steps: list[Any], *_: Any, **named: Any) -> None:  # noqa: ANN401
-        handed.steps.extend(step for step in steps if isinstance(step, _Ready))
+    async def drive(prepared: Any, steps: dict[str, Any], *_: Any, **named: Any) -> None:  # noqa: ANN401
+        handed.steps.extend(step for step in steps.values() if isinstance(step, _Ready))
         handed.start = named["start"]
         raise _StoppedError
 

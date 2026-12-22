@@ -256,9 +256,11 @@ class Session:
         outputs: dict[str, Any] | None = None,
         pausing: dict[str, Any] | None = None,
         resume: dict[str, Any] | None = None,
+        exits: list[str] | None = None,
     ) -> dict[str, Any]:
         """Initialize, then send run/start with a runtime naming ``endpoint`` (None: no runtime)
-        and, when given, ``engine``, ``outputs`` with a zone, ``pausing`` and ``resume``.
+        and, when given, ``engine``, ``outputs`` with a zone, ``pausing``, ``resume`` and
+        ``exits``.
         ``options`` default to TEST_LIMITS. ``valid=False`` marks a run/start the runner must
         refuse, which the contract's schema must refuse as well."""
         options = dict(TEST_LIMITS) if options is None else options
@@ -294,6 +296,8 @@ class Session:
             params["pausing"] = pausing
         if resume is not None:
             params["resume"] = resume
+        if exits is not None:
+            params["exits"] = exits
         return self.request("run/start", params)
 
     def scratch(self) -> Path:

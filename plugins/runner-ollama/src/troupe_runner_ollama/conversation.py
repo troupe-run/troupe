@@ -753,5 +753,9 @@ class Conversation:
         outputs = self._tools.outputs_data()
         if outputs is not None and pause is None:
             data["outputs"] = outputs
+        chosen = self._tools.exit_data()
+        if chosen is not None and pause is None:
+            # The exit its agent chose with Finish (step-exits design D3).
+            data["exit"] = chosen
         self._event(data, summary="message")
         self._ended = True

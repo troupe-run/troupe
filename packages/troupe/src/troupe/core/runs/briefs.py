@@ -301,12 +301,14 @@ def direction_for(
     own: str | None,
     earlier: Sequence[Earlier],
     inputs: Mapping[str, Any] | None = None,
+    exits: Sequence[str] = (),
 ) -> str:
     """What a step is told: the performance's direction, its inputs (each as recorded, a line
-    each, in name order), its own, the previous step's brief in full, and a line for each
-    earlier step. A first step of a performance with no inputs is told the performance's
-    direction alone, as a single run is (step-references design D9)."""
-    if not earlier and own is None and not inputs:
+    each, in name order), its own, the previous step's brief in full, a line for each earlier
+    step, and, for a step of several exits, which they are and to choose one with Finish
+    (step-exits design D3). A first step of a performance with no inputs and one exit is told
+    the performance's direction alone, as a single run is (step-references design D9)."""
+    if not earlier and own is None and not inputs and not exits:
         return performance
     parts = [performance] if performance else []
     if inputs:
@@ -320,7 +322,19 @@ def direction_for(
         parts.append(
             "Earlier steps, each with its brief, diff and log in the folder named:\n" + lines
         )
+    if exits:
+        parts.append(finishing(exits))
     return "\n\n".join(parts)
+
+
+def finishing(exits: Sequence[str]) -> str:
+    """What a step of several exits is told about them (step-exits design D3)."""
+    listed = f"{', '.join(exits[:-1])} or {exits[-1]}"
+    return (
+        f"This step can go on in more than one way, by its exits: {listed}. Before you end your "
+        "turn, call the Finish tool with the exit your work calls for and your reason; the last "
+        "one you choose is taken. If you choose none, the step fails."
+    )
 
 
 def log_text(log: Sequence[m.LogEntry]) -> str:

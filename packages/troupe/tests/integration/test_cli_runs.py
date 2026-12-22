@@ -406,8 +406,9 @@ def test_logs_follow_in_another_process_shows_a_running_runs_events_and_exits_0_
     assert troupe.finish()[0] == 0
     assert follow.returncode == 0, follow.stderr
     assert "turn: assistant: later" in follow.stdout
-    assert follow.stdout.splitlines()[-2:] == [
+    assert follow.stdout.splitlines()[-3:] == [
         f"run {run_id}: succeeded",
+        "  exit: done to land",
         "  audit: every change the run made was declared",
     ]
 

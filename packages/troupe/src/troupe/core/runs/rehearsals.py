@@ -62,7 +62,13 @@ def rehearsed(
         else _rehearsal(
             prepared,
             ready,
-            direction_for(direction, ready.step.own_direction, [], inputs_data(given)),
+            direction_for(
+                direction,
+                ready.step.own_direction,
+                [],
+                inputs_data(given),
+                ready.step.exits,
+            ),
             base,
         )
         for ready in steps
@@ -71,8 +77,11 @@ def rehearsed(
         replace(
             rehearsal,
             step_id=_position(ready).step,
-            next=_position(ready).next,
-            exits=m.Exits.from_data(_routed(_position(ready))["exits"]),
+            next=_position(ready).goes_on("done") if "done" in _position(ready).choosable else None,
+            exits={
+                name: m.Route.from_data(route)
+                for name, route in _routed(_position(ready))["exits"].items()
+            },
         )
         for rehearsal, ready in zip(each, steps, strict=True)
     ]
@@ -127,8 +136,6 @@ def _limit(step: _ToolStepPlan) -> rm.RehearsedLimit | None:
         {
             "timeout": settings.timeout,
             "timeoutSource": settings.timeout_source,
-            "onTimeout": settings.on_timeout,
-            "onTimeoutSource": settings.on_timeout_source,
         }
     )
 

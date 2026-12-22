@@ -9,7 +9,7 @@ import pytest
 from troupe.core import defaults
 from troupe.core.client import messages as m
 from troupe.core.runs import gate
-from troupe.core.runs.briefs import Earlier, direction_for, history_files, log_text
+from troupe.core.runs.briefs import Earlier, direction_for, finishing, history_files, log_text
 from troupe.core.vcs import Captured, SharedChange, SharedChanges
 from troupe.core.workspaces import HISTORY, _counts, _uncommitted, shared_changed, shared_data
 
@@ -229,3 +229,11 @@ def test_a_captures_counts_leave_out_the_history_troupe_wrote_but_count_the_rest
         left_out=(f"sub/{HISTORY}/1-writer/brief.md", "sub/.troupe/events/forged.jsonl"),
     )
     assert _counts(captured, "sub/") == {"added": 2, "modified": 1, "deleted": 0, "leftOut": 1}
+
+
+def test_a_step_of_several_exits_is_told_them_and_to_call_finish_last() -> None:
+    """step-exits design D3: even a first step with no inputs is told, after everything else."""
+    told = direction_for("Review it.", None, [], {}, ("done", "rework", "reject"))
+    assert told == "Review it.\n\n" + finishing(("done", "rework", "reject"))
+    assert "by its exits: done, rework or reject." in told
+    assert "call the Finish tool" in told

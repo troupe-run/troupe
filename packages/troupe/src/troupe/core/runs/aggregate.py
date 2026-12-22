@@ -23,9 +23,9 @@ A run is its own stream, keyed by its run id (a UUID minted by perform). Its eve
   history design D1, D4).
 - ``Run.Ended``: the outcome the run host derived, whether recording failed part-way, and, for a
   worktree run, the changes captured from its worktree.
-- ``Run.Exited``: the exit the step took, ``done``, ``failed`` (with its reason) or ``timeout``, in
-  the same batch as the end, never apart from it; a cancelled run takes none (flow-steps-map
-  design D4).
+- ``Run.Exited``: the exit the step took, with its reason: the one its agent chose with Finish or
+  an answer chose, its step's single exit, ``failed`` or ``timeout``, in the same batch as the end,
+  never apart from it; a cancelled run takes none (flow-steps-map design D4; step-exits design D4).
 - ``Run.GatePassed``: troupe couldn't keep a worktree run's changes at its gate (they conflict
   with the working tree), so it passed the gate to the next approver. At most one, after the end
   and before any cue (manual-gates design D1, D4).
@@ -277,8 +277,12 @@ class Run(Aggregate):
         outcome: dict[str, Any],
         recording: dict[str, Any] | None,
         changes: dict[str, Any] | None = None,
+        choosable: list[str] | None = None,
+        chosen: dict[str, Any] | None = None,
     ) -> None:
-        """Record how the run ended, with a worktree run's changes. Refused if it already has."""
+        """Record how the run ended, with a worktree run's changes, and the exit it took: of
+        ``choosable``, its step's exits a run can choose (``done`` when not given), the one
+        ``chosen``, else its agent's Finish (step-exits design D4). Refused if it already has."""
         if self.ended:
             raise _out_of_sequence(self.run_id, "the run's end is already recorded.")
         if self.tool is not None:
@@ -293,9 +297,15 @@ class Run(Aggregate):
                 self.run_id, "it ended while still paused, with no resume or answer."
             )
         self._ended(outcome=outcome, recording=recording, changes=changes)
-        self._exit(outcome, deadline_failed=timed_out)
+        self._exit(outcome, deadline_failed=timed_out, choosable=choosable, chosen=chosen)
 
-    def end_tool(self, outcome: dict[str, Any], output: dict[str, Any] | None) -> None:
+    def end_tool(
+        self,
+        outcome: dict[str, Any],
+        output: dict[str, Any] | None,
+        choosable: list[str] | None = None,
+        chosen: dict[str, Any] | None = None,
+    ) -> None:
         """Record how a tool's run ended, with its output. Refused for an actor's run, a second
         time, and while it's paused with no resume or answer, but for a ``cancelled`` end, with no
         output, when its performance is discarded (pause-and-resume D6, D8; questions D6). Only a
@@ -320,13 +330,28 @@ class Run(Aggregate):
                 self.run_id, "a tool's end carries its output exactly when it succeeded."
             )
         self._ended(outcome=outcome, output=output)
-        self._exit(outcome, deadline_failed=timed_out)
+        self._exit(outcome, deadline_failed=timed_out, choosable=choosable, chosen=chosen)
 
-    def _exit(self, outcome: dict[str, Any], *, deadline_failed: bool) -> None:
+    def _exit(
+        self,
+        outcome: dict[str, Any],
+        *,
+        deadline_failed: bool,
+        choosable: list[str] | None,
+        chosen: dict[str, Any] | None,
+    ) -> None:
         # In the same batch as its end, so no run ends without its exit (flow-steps-map D4).
         if not self.ended:
             raise _out_of_sequence(self.run_id, "an exit came before its end.")
-        exited = exits.exit_of(outcome, deadline_failed=deadline_failed)
+        offered = choosable or [exits.DONE]
+        picked = chosen if chosen is not None else exits.chosen_in(outcome)
+        if picked is not None and len(offered) > 1 and picked.get("exit") not in offered:
+            raise _out_of_sequence(
+                self.run_id, "its exit chosen isn't one its step can choose (step-exits D4)."
+            )
+        exited = exits.exit_of(
+            outcome, choosable=offered, chosen=chosen, deadline_failed=deadline_failed
+        )
         if exited is None:
             return
         if self.exited is not None:

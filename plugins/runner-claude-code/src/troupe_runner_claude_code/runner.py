@@ -47,6 +47,7 @@ from troupe_runner_claude_code.defaults import (
 from troupe_runner_claude_code.effects_server import (
     Resumed,
     read_notes,
+    read_written_exit,
     read_written_outputs,
     write_config,
 )
@@ -96,6 +97,8 @@ types is a later change."""
 
 NOTES_FILE = "notes.jsonl"
 """Where the MCP server notes a pausing call that reached it, in the private directory."""
+EXIT_FILE = "exit.json"
+"""Where the MCP server writes Finish's last choice, in the run's private directory."""
 
 _TROUPE = "troupe"
 _TROUPE_EOF = "troupe-eof"
@@ -125,6 +128,16 @@ def _outputs_reader(
     if not declaration.outputs:
         return None
     return lambda: read_written_outputs(path)
+
+
+def _exit_reader(
+    declaration: Declaration, path: Path
+) -> Callable[[], dict[str, str] | None] | None:
+    """Reads the exit the MCP server's Finish wrote to ``path``, for a step with exits; None for
+    one with none (step-exits design D3)."""
+    if not declaration.exits:
+        return None
+    return lambda: read_written_exit(path)
 
 
 @dataclass(frozen=True)
@@ -194,6 +207,7 @@ def _effects_server(request: _StartRequest, private: Path, outputs_file: Path) -
         tools=request.rules.mcp_tools,
         event_max_bytes=request.limit,
         outputs_file=outputs_file,
+        exit_file=private / EXIT_FILE,
         pausing=pausing,
         resumed=None
         if resume is None or carried is None
@@ -581,6 +595,7 @@ class Runner:
             __version__,
             request.limit,
             outputs=_outputs_reader(request.declaration, outputs_file),
+            exit_=_exit_reader(request.declaration, private / EXIT_FILE),
             pausing=None
             if pausing is None
             else MapPausing(

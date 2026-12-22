@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, TextIO
 
-from troupe.cli.render import ON_TIMEOUT_SAID, holding_said, when_text
+from troupe.cli.render import holding_said, timeout_said, when_text
 from troupe.core.exit_codes import ExitCode
 from troupe.core.value_text import duration_text
 
@@ -136,7 +136,7 @@ def question_lines(result: Mapping[str, Any], now: datetime | None = None) -> li
         _asked_by(result, performed, now),
     ]
     if "limit" in question:
-        lines.append(_limit_line(question["limit"], now))
+        lines.append(_limit_line(question["limit"], result.get("timeoutRoute"), now))
     lines += [
         "",
         "Answer it:",
@@ -168,12 +168,15 @@ def _asked_by(result: Mapping[str, Any], performed: Mapping[str, Any], now: date
     return f"Asked by: {performed['kind']} {performed['name']}, step {result['step']}, at {when}"
 
 
-def _limit_line(limit: Mapping[str, Any], now: datetime | None) -> str:
+def _limit_line(
+    limit: Mapping[str, Any], route: Mapping[str, Any] | None, now: datetime | None
+) -> str:
     """A question's time limit as ``troupe question`` shows it: ``Time limit: 2d, until 09:00;
     then resume takes the recommendation``, or ``Overdue since 09:00: resume fails the step``
-    once the deadline has passed (spec: question-limits, "Troupe question shows the limit")."""
+    once the deadline has passed; an ask step's says where its timeout exit goes, ``then resume
+    exits timeout to discard`` (spec: question-limits, "Troupe question shows the limit")."""
     until = str(limit["until"])
-    when, action = when_text(until, now), ON_TIMEOUT_SAID[str(limit["onTimeout"])]
+    when, action = when_text(until, now), timeout_said(limit.get("onTimeout"), route)
     if datetime.fromisoformat(until) <= (now or datetime.now().astimezone()):
         return f"Overdue since {when}: resume {action}"
     return f"Time limit: {duration_text(int(limit['timeout']))}, until {when}; then resume {action}"

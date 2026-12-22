@@ -5,15 +5,33 @@
   "description": "Where an event came from: who made it, through what, when, why, as part of which command and in reaction to what, with whose approval, and in what version-control state. Every event troupe records carries it. It is left out of the event's content hash, so two clones that make the same change agree on the event's id.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["actor", "via", "at", "change", "cause", "approvals", "vcs"],
+  "required": [
+    "actor",
+    "via",
+    "at",
+    "change",
+    "cause",
+    "approvals",
+    "vcs"
+  ],
   "properties": {
-    "actor": {"$ref": "#/$defs/actor"},
+    "actor": {
+      "$ref": "#/$defs/actor"
+    },
     "via": {
       "title": "Via",
       "description": "The surface the event came through. A closed set: a new surface is a schema change.",
-      "enum": ["cli", "file", "runner", "server"]
+      "enum": [
+        "cli",
+        "file",
+        "runner",
+        "server"
+      ]
     },
-    "at": {"$ref": "#/$defs/timestamp", "description": "When troupe recorded the event, in UTC."},
+    "at": {
+      "$ref": "#/$defs/timestamp",
+      "description": "When troupe recorded the event, in UTC."
+    },
     "reason": {
       "title": "Reason",
       "description": "Why, in the actor's words. Absent: none was given.",
@@ -25,14 +43,20 @@
       "title": "Change",
       "description": "The correlation id: minted by the command that started this, and carried by every event that follows from it, reactions included."
     },
-    "cause": {"$ref": "#/$defs/cause"},
+    "cause": {
+      "$ref": "#/$defs/cause"
+    },
     "approvals": {
       "title": "Approvals",
-      "description": "Who approved the event, and in which role. Empty when nobody had to.",
+      "description": "Who approved the event, and in which role: the gate's approval for an event that lets a run's work through its gate, after the exits on the path of the work when it lands. Empty when nobody had to.",
       "type": "array",
-      "items": {"$ref": "#/$defs/approval"}
+      "items": {
+        "$ref": "#/$defs/approval"
+      }
     },
-    "vcs": {"$ref": "#/$defs/vcs"},
+    "vcs": {
+      "$ref": "#/$defs/vcs"
+    },
     "stage": {
       "$ref": "#/$defs/stage",
       "description": "Absent: the event was recorded outside a stage, such as by a person's command."
@@ -74,11 +98,21 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind", "id", "source"],
+          "required": [
+            "kind",
+            "id",
+            "source"
+          ],
           "properties": {
-            "kind": {"const": "human"},
-            "id": {"$ref": "#/$defs/identityId"},
-            "source": {"$ref": "#/$defs/identitySource"},
+            "kind": {
+              "const": "human"
+            },
+            "id": {
+              "$ref": "#/$defs/identityId"
+            },
+            "source": {
+              "$ref": "#/$defs/identitySource"
+            },
             "person": {
               "$ref": "#/$defs/person",
               "description": "The person the identity mapped to when the event was recorded, by config as it stood then: a later config change doesn't change it. Absent: no people were configured."
@@ -88,19 +122,37 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind", "id", "source"],
+          "required": [
+            "kind",
+            "id",
+            "source"
+          ],
           "properties": {
-            "kind": {"const": "agent"},
-            "id": {"$ref": "#/$defs/identityId"},
-            "source": {"$ref": "#/$defs/identitySource"}
+            "kind": {
+              "const": "agent"
+            },
+            "id": {
+              "$ref": "#/$defs/identityId"
+            },
+            "source": {
+              "$ref": "#/$defs/identitySource"
+            }
           }
         },
-        {"$ref": "#/$defs/systemActor"},
+        {
+          "$ref": "#/$defs/systemActor"
+        },
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind"],
-          "properties": {"kind": {"const": "unknown"}}
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "unknown"
+            }
+          }
         }
       ]
     },
@@ -121,9 +173,14 @@
       "description": "troupe acting by itself, as an actor. An answer it takes after a question's deadline says nothing about holding the role.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "id"],
+      "required": [
+        "kind",
+        "id"
+      ],
       "properties": {
-        "kind": {"const": "system"},
+        "kind": {
+          "const": "system"
+        },
         "id": {
           "description": "troupe acting by itself: the component and the host it runs on, such as core@build-01, or a source troupe asked, reporting what it saw, such as github@build-01. No identity source resolved it, so it has none.",
           "type": "string",
@@ -138,9 +195,14 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind", "handle"],
+          "required": [
+            "kind",
+            "handle"
+          ],
           "properties": {
-            "kind": {"const": "person"},
+            "kind": {
+              "const": "person"
+            },
             "handle": {
               "description": "The person's handle in config, such as ada.",
               "type": "string",
@@ -151,8 +213,14 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind"],
-          "properties": {"kind": {"const": "none"}}
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "none"
+            }
+          }
         }
       ]
     },
@@ -163,14 +231,34 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind", "id"],
-          "properties": {"kind": {"const": "command"}, "id": {"$ref": "#/$defs/ulid"}}
+          "required": [
+            "kind",
+            "id"
+          ],
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "id": {
+              "$ref": "#/$defs/ulid"
+            }
+          }
         },
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind", "id"],
-          "properties": {"kind": {"const": "event"}, "id": {"$ref": "#/$defs/hash"}}
+          "required": [
+            "kind",
+            "id"
+          ],
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "id": {
+              "$ref": "#/$defs/hash"
+            }
+          }
         }
       ]
     },
@@ -181,26 +269,52 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["name", "effects"],
+          "required": [
+            "name",
+            "effects"
+          ],
           "properties": {
-            "name": {"$ref": "#/$defs/stageName"},
-            "effects": {"const": "enforced"}
+            "name": {
+              "$ref": "#/$defs/stageName"
+            },
+            "effects": {
+              "const": "enforced"
+            }
           }
         },
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["name", "effects", "allowedBy"],
+          "required": [
+            "name",
+            "effects",
+            "allowedBy"
+          ],
           "properties": {
-            "name": {"$ref": "#/$defs/stageName"},
-            "effects": {"const": "unenforced"},
+            "name": {
+              "$ref": "#/$defs/stageName"
+            },
+            "effects": {
+              "const": "unenforced"
+            },
             "allowedBy": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["setting", "source"],
+              "required": [
+                "setting",
+                "source"
+              ],
               "properties": {
-                "setting": {"description": "The policy setting that allowed the run, such as allow_unenforced_local_stage.", "type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
-                "source": {"description": "Where the setting's value came from, such as env.", "type": "string", "minLength": 1}
+                "setting": {
+                  "description": "The policy setting that allowed the run, such as allow_unenforced_local_stage.",
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "source": {
+                  "description": "Where the setting's value came from, such as env.",
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             }
           }
@@ -215,27 +329,29 @@
     },
     "approval": {
       "title": "Approval",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["actor", "role", "holder", "at"],
-      "properties": {
-        "actor": {"$ref": "#/$defs/actor"},
-        "role": {"type": "string", "minLength": 1},
-        "holder": {
-          "description": "Whether the actor held the role, by config when it approved: false for an approval given with --override, true for troupe's own. It says whether the actor held the role, never what kind of actor it is.",
-          "type": "boolean"
+      "description": "An approval: a gate's, or one exit on the path of the work a landing lands.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/gateApproval"
         },
-        "at": {"$ref": "#/$defs/timestamp"}
-      }
+        {
+          "$ref": "#/$defs/exitApproval"
+        }
+      ]
     },
     "vcs": {
       "title": "Version-control state",
       "description": "The state the event was made in.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["adapter"],
+      "required": [
+        "adapter"
+      ],
       "properties": {
-        "adapter": {"type": "string", "minLength": 1},
+        "adapter": {
+          "type": "string",
+          "minLength": 1
+        },
         "branch": {
           "description": "The branch. Absent: HEAD is detached, or the adapter has no branches; the adapter tells which.",
           "type": "string",
@@ -250,7 +366,9 @@
           "description": "The file the event was made from. Absent: the event wasn't made from a file.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["path"],
+          "required": [
+            "path"
+          ],
           "properties": {
             "path": {
               "description": "The file, relative to the theatre, with / separators. Never a host path.",
@@ -268,6 +386,87 @@
             }
           }
         }
+      }
+    },
+    "gateApproval": {
+      "title": "Gate approval",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actor",
+        "role",
+        "holder",
+        "at"
+      ],
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/actor"
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1
+        },
+        "holder": {
+          "description": "Whether the actor held the role, by config when it approved: false for an approval given with --override, true for troupe's own. It says whether the actor held the role, never what kind of actor it is.",
+          "type": "boolean"
+        },
+        "at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      },
+      "description": "Who let a run's work through its gate, in which role, whether they held it, and when."
+    },
+    "exitApproval": {
+      "title": "Exit approval",
+      "description": "One exit chosen on the path of the work a landing lands: the step, its visit, the exit, who chose it (the step's agent, the person who answered its question, or troupe for failed and timeout) and when.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step",
+        "visit",
+        "exit",
+        "actor",
+        "at"
+      ],
+      "properties": {
+        "step": {
+          "description": "The step's id.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "visit": {
+          "description": "Which visit of the step it was, from 1.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "exit": {
+          "description": "The exit it took.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "actor": {
+          "$ref": "#/$defs/actor"
+        },
+        "role": {
+          "description": "The role the step was taken as. Absent: its performer is an actor, not a role.",
+          "type": "string",
+          "minLength": 1
+        },
+        "holder": {
+          "description": "Whether the actor held the role. Present exactly when role is.",
+          "type": "boolean"
+        },
+        "at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      },
+      "dependentRequired": {
+        "role": [
+          "holder"
+        ],
+        "holder": [
+          "role"
+        ]
       }
     }
   }

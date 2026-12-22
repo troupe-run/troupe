@@ -25,6 +25,8 @@
           "enum": [
             "completed",
             "failed",
+            "timed-out",
+            "stopped",
             "rejected",
             "cancelled"
           ]
@@ -373,6 +375,10 @@
         "error": {
           "description": "Why the run didn't succeed, from the run's end. Only when state is ended. Absent: the outcome has no error, or the run hasn't ended.",
           "$ref": "../error.schema.json"
+        },
+        "exit": {
+          "description": "The exit the run's step took, with its reason, as its Run.Exited recorded it. Absent before its end, and for a cancelled run, which took none.",
+          "$ref": "exit-taken.schema.json"
         },
         "audit": {
           "description": "What the audit of the run's changes against its actor's declared effects found, as its end recorded it. Present exactly when the run has ended and its runner started, that is when an ended run's summary has a transcript.",

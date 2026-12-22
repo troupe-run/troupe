@@ -1,6 +1,6 @@
-"""troupe's Delete and Move, and the step tools Steps and Output, as an MCP server Claude Code can
-call (spec: claude-code-effects, "Delete and move effects are troupe's own tools"; declared-effects
-design D8; spec: step-tools, agent-step-tools design D6).
+"""troupe's Delete and Move, and the step tools Steps, Output and Finish, as an MCP server Claude
+Code can call (spec: claude-code-effects, "Delete and move effects are troupe's own tools";
+declared-effects design D8; spec: step-tools, agent-step-tools design D6; step-exits design D3).
 
 Claude Code has no tool for deleting or moving a file, only its shell, and a shell rule matches a
 command's text, not the paths it touches. So when an actor declares delete or move, the runner
@@ -81,9 +81,11 @@ def write_config(
     pausing: p.Pausing | None = None,
     resumed: Resumed | None = None,
     notes_file: Path | None = None,
+    exit_file: Path | None = None,
 ) -> None:
     """Write the server's config for one run to ``path``. ``outputs_file``: where Output's values
-    go, when the server offers it. ``pausing``: run start's, whose tools the server lists too;
+    go, when the server offers it; ``exit_file``: where Finish's choice goes, when the step has
+    exits (step-exits design D3). ``pausing``: run start's, whose tools the server lists too;
     ``resumed``: the call a resumed run carries on; ``notes_file``: where the server notes a
     pausing call that reached it (design D3). A run without pausing gets the config it had."""
     effects = declaration.effects
@@ -103,6 +105,9 @@ def write_config(
         data["outputs"] = outputs_data(declaration.outputs)
         data["zone"] = declaration.zone
         data["outputsFile"] = None if outputs_file is None else str(outputs_file)
+    if declaration.exits:
+        data["exits"] = list(declaration.exits)
+        data["exitFile"] = None if exit_file is None else str(exit_file)
     if pausing is not None:
         data["pausing"] = pausing.to_data()
         data["resumed"] = None if resumed is None else resumed.to_data()
@@ -127,6 +132,7 @@ class Server:
             outputs=read_outputs(config.get("outputs") or {}, field="outputs"),
             zone=config.get("zone"),
             step_tools="Steps" in config["tools"],
+            exits=tuple(config.get("exits") or ()),
             pausing=None
             if config.get("pausing") is None
             else p.Pausing.from_data(config["pausing"]),
@@ -142,6 +148,8 @@ class Server:
         self.notes_file = None if notes is None else Path(notes)
         outputs_file = config.get("outputsFile")
         self.outputs_file = None if outputs_file is None else Path(outputs_file)
+        exit_file = config.get("exitFile")
+        self.exit_file = None if exit_file is None else Path(exit_file)
         self.stderr = stderr if stderr is not None else sys.stderr.buffer
         # The server's events go nowhere: Claude Code gets only each call's result. A lone
         # surrogate replaced in a call's input is noted on standard error; the run records it from
@@ -200,6 +208,8 @@ class Server:
         step = self.tools.run(f"mcp-{self.calls}", name, arguments, self.numbering)
         if name == "Output" and not step.is_error and self.outputs_file is not None:
             write_outputs(self.outputs_file, self.tools.outputs_data() or {})
+        if name == "Finish" and not step.is_error and self.exit_file is not None:
+            write_outputs(self.exit_file, self.tools.exit_data() or {})
         return _ok(
             id_, {"content": [{"type": "text", "text": step.output}], "isError": step.is_error}
         )
@@ -263,6 +273,20 @@ def write_outputs(path: Path, outputs: Mapping[str, object]) -> None:
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise
+
+
+def read_written_exit(path: Path) -> dict[str, str] | None:
+    """The exit Finish last chose, as the server wrote it to ``path``: ``{exit, reason}``, or None
+    when it chose none, or the file isn't one (troupe then reads the run as choosing none)."""
+    try:
+        data = json.loads(path.read_bytes())
+    except OSError, ValueError:
+        return None
+    if not isinstance(data, dict) or set(data) != {"exit", "reason"}:
+        return None
+    if not all(isinstance(value, str) for value in data.values()):
+        return None
+    return {"exit": data["exit"], "reason": data["reason"]}
 
 
 def read_written_outputs(path: Path) -> dict[str, object] | None:

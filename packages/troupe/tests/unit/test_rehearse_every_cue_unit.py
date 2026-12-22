@@ -21,8 +21,9 @@ from troupe.core.sources.observe import Checker
 from troupe_vcs_files import FilesAdapter
 
 REMOTE = "https://github.com/troupe-run/troupe.git"
-ENDS = {"ends": "failed"}
-"""Where a step's failed and timeout exits go in this slice (flow-steps-map design D3)."""
+FAILS = {"ends": "failed"}
+TIMES_OUT = {"ends": "timed-out"}
+"""Where a step's failed and timeout exits go, unrouted (step-exits design D11)."""
 
 STEPS: list[dict[str, Any]] = [
     {"id": "build", "actor": "writer"},
@@ -98,12 +99,12 @@ def test_a_rehearsal_of_every_cue_shows_each_step_and_changes_nothing(theatre: T
     assert len(steps) == 6
     assert steps[0]["actor"] == "writer"
     assert (steps[0]["step"], steps[0]["next"]) == ("build", "pause")
-    assert steps[0]["exits"] == {"done": {"step": "pause"}, "failed": ENDS, "timeout": ENDS}
+    assert steps[0]["exits"] == {"done": {"step": "pause"}, "failed": FAILS, "timeout": TIMES_OUT}
     assert steps[1] == {
         "tool": {"name": "wait", "inputs": {"for": {"type": "duration", "value": 300}}},
         "step": "pause",
         "next": "wait-until",
-        "exits": {"done": {"step": "wait-until"}, "failed": ENDS, "timeout": ENDS},
+        "exits": {"done": {"step": "wait-until"}, "failed": FAILS, "timeout": TIMES_OUT},
     }
     assert steps[2]["tool"]["inputs"]["zone"] == {"type": "zone", "value": "Europe/London"}
     ask = steps[3]
@@ -112,8 +113,6 @@ def test_a_rehearsal_of_every_cue_shows_each_step_and_changes_nothing(theatre: T
     assert ask["timeout"] == {
         "timeout": 3600,
         "timeoutSource": "step",
-        "onTimeout": "fail",
-        "onTimeoutSource": "default",
     }
     wait_for = steps[4]
     assert wait_for["timeout"]["timeout"] == 7200
@@ -131,7 +130,7 @@ def test_a_rehearsal_of_every_cue_shows_each_step_and_changes_nothing(theatre: T
         "tool": {"name": "wait", "inputs": {}},
         "references": {"for": {"step": "pause", "output": "for"}},
         "step": "wait",
-        "exits": {"done": {"lands": True}, "failed": ENDS, "timeout": ENDS},
+        "exits": {"done": {"lands": True}, "failed": FAILS, "timeout": TIMES_OUT},
     }
     # Nothing recorded, no question open, no update about a run or a pause.
     assert _files(events) == before

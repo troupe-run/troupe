@@ -65,6 +65,10 @@
     "you": {
       "description": "The handle of the person whoever asked maps to. Absent: they map to no person, no people are configured, or troupe can't tell who they are.",
       "$ref": "status-result.schema.json#/$defs/you"
+    },
+    "timeoutRoute": {
+      "description": "Where an ask step's timeout exit goes after its question's deadline, as the performance's start recorded it (step-exits design D9). Absent: the question has no limit, or its limit's onTimeout says what resume does, as an agent's question's does.",
+      "$ref": "../events/performance-started.schema.json#/$defs/route"
     }
   }
 }

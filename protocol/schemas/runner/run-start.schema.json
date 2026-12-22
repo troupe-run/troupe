@@ -100,6 +100,16 @@
             "$ref": "../value.schema.json#/$defs/output"
           }
         },
+        "exits": {
+          "description": "The exits the step's agent can choose from, in the order the step declares them: two or more names. Present exactly when the step has more than one exit other than failed and timeout and the runner accepted step-tools: the runner then offers Finish, whose exit is one of these, and sends the exit chosen with its result. Absent: the step has one exit, which its run's success takes.",
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          }
+        },
         "zone": {
           "description": "The recording machine's zone, an IANA name: what Output reads a value in when it gives no zone or offset, and what today means, as in a recommendation an agent's ask call gives. Present when outputs is, and when pausing offers ask. Absent: the run has neither.",
           "$ref": "../value.schema.json#/$defs/zone"

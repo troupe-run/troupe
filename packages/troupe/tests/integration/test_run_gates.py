@@ -113,7 +113,8 @@ def test_with_the_default_approvers_troupe_keeps_clean_changes_and_raises_no_cue
     assert lineage["actor"] == troupe
     assert lineage["via"] == "cli"
     assert "stage" not in lineage
-    [approval] = lineage["approvals"]
+    [exited, approval] = lineage["approvals"]
+    assert exited["exit"] == "done"  # the run's exit comes first (step-exits D12)
     assert approval["actor"] == troupe
     assert approval["role"] == "troupe"
     [(_, started)] = [(t, e) for t, e in history(made, run.run_id) if t == "Run.Started"]
@@ -279,7 +280,8 @@ def test_approving_after_fixing_a_conflict_keeps_the_work_with_the_persons_appro
     lineage = accepted["_lineage"]
     assert lineage["actor"] == {"kind": "human", "id": "ada@example.com", "source": "env"}
     assert lineage["reason"] == "fine"
-    [approval] = lineage["approvals"]
+    [exited, approval] = lineage["approvals"]
+    assert exited["exit"] == "done"  # the run's exit comes first (step-exits D12)
     assert (approval["actor"], approval["role"]) == (lineage["actor"], "director")
     assert approval["holder"] is True
     after = summary(made, run.run_id)

@@ -573,8 +573,8 @@ def test_a_recommendation_a_today_bound_has_passed_fails_the_step_as_fail_would(
     assert ended == {"outcome": {"outcome": "failed"}, "output": None}
     assert over == {"outcome": "failed"}
     assert decision.result["troupeReason"] == (
-        "no answer by 2026-12-07 09:00+11:00; the recommendation no longer fits, so the time "
-        "limit failed the step"
+        "no answer by 2026-12-07 09:00+11:00; the recommendation no longer fits, so the step "
+        "exited timeout"
     )
 
 

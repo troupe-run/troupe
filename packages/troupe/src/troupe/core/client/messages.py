@@ -59,8 +59,10 @@ State = Literal["running", "waiting", "ended", "interrupted", "unfinished-elsewh
 PerformanceState = Literal[
     "running", "waiting", "ended", "interrupted", "unfinished-elsewhere", "split"
 ]
-PerformanceOutcome = Literal["completed", "failed", "rejected", "cancelled", "split"]
-EndOutcome = Literal["completed", "failed", "rejected", "cancelled"]
+PerformanceOutcome = Literal[
+    "completed", "failed", "timed-out", "stopped", "rejected", "cancelled", "split"
+]
+EndOutcome = Literal["completed", "failed", "timed-out", "stopped", "rejected", "cancelled"]
 OutcomeName = Literal["succeeded", "failed", "cancelled", "timed-out", "crashed", "could-not-start"]
 
 
@@ -604,6 +606,40 @@ class RunPart(Message):
     stderr: str = json_field("stderr", pattern=p.REF_PATTERN)
 
 
+@dataclass(frozen=True)
+class Route(Message):
+    """Where an exit goes: on to a step, to the landing, to a built-in end, or to the
+    performance's end with an outcome (flow-steps-map design D5; step-exits design D11). Exactly
+    one is set."""
+
+    step: str | None = json_field("step", default=None, pattern=ACTOR_NAME)
+    lands: bool | None = json_field("lands", default=None)
+    end: Literal["discard", "stop"] | None = json_field("end", default=None)
+    ends: Literal["failed", "timed-out"] | None = json_field("ends", default=None)
+
+    def _check(self, where: str) -> None:
+        routes = (self.step, self.lands, self.end, self.ends)
+        if sum(value is not None for value in routes) != 1:
+            raise fail(where, "a route is a step, the landing or an end: exactly one")
+        if self.lands is False:
+            raise fail(f"{where}.lands", "is true when present")
+
+
+Exits = dict[str, Route]
+"""Each exit a step can take, by name, and where it goes (step-exits design D11)."""
+
+
+@dataclass(frozen=True)
+class ExitTaken(Message):
+    """The exit a run's step took, and why (step-exits design D4)."""
+
+    exit: str = json_field("exit", pattern=ACTOR_NAME)
+    reason: str | None = json_field("reason", default=None, min_length=1)
+    route: Route | None = json_field("route", default=None)
+    """Where it went, as the performance's start recorded its step's routes; None when status or
+    logs couldn't read them, as for a run an older troupe recorded (spec: status-and-logs)."""
+
+
 @dataclass(frozen=True, kw_only=True)
 class RunSummary(Message):
     """A run as status, logs and perform report it. A field with nothing to say is left out; an
@@ -629,6 +665,9 @@ class RunSummary(Message):
     state: State = json_field("state")
     outcome: OutcomeName | None = json_field("outcome", default=None)
     error: p.ErrorData | None = json_field("error", default=None)
+    exit: ExitTaken | None = json_field("exit", default=None)
+    """The exit its step took, as its Run.Exited recorded it; None before its end, or for a
+    cancelled run (step-exits design D4)."""
     audit: AuditData | None = json_field("audit", default=None)
     events: int = json_field("events", minimum=0)
     started_at: str = json_field("startedAt", pattern=TIME)
@@ -777,31 +816,6 @@ class LoggedEvent(Tagged):
 
 
 # Updates.
-
-
-@dataclass(frozen=True)
-class Route(Message):
-    """Where an exit goes: on to a step, to the landing, or to the performance's end
-    (flow-steps-map design D5). Exactly one is set."""
-
-    step: str | None = json_field("step", default=None, pattern=ACTOR_NAME)
-    lands: bool | None = json_field("lands", default=None)
-    ends: Literal["failed"] | None = json_field("ends", default=None)
-
-    def _check(self, where: str) -> None:
-        if sum(value is not None for value in (self.step, self.lands, self.ends)) != 1:
-            raise fail(where, "a route is a step, the landing or an end: exactly one")
-        if self.lands is False:
-            raise fail(f"{where}.lands", "is true when present")
-
-
-@dataclass(frozen=True)
-class Exits(Message):
-    """Each exit a step can take, and where it goes (flow-steps-map design D5)."""
-
-    done: Route = json_field("done")
-    failed: Route = json_field("failed")
-    timeout: Route = json_field("timeout")
 
 
 @dataclass(frozen=True)

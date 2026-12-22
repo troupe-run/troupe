@@ -189,10 +189,11 @@ class Session:
         outputs: dict[str, Any] | None = None,
         pausing: dict[str, Any] | None = None,
         resume: dict[str, Any] | None = None,
+        exits: list[str] | None = None,
     ) -> dict[str, Any]:
         """Initialize offering ``capabilities``, then send run/start with ``options`` (and
-        ``character``, ``outputs`` with a zone, ``pausing`` (with a zone when it offers ask) and
-        ``resume``, when given).
+        ``character``, ``outputs`` with a zone, ``pausing`` (with a zone when it offers ask),
+        ``resume`` and ``exits``, when given).
         ``valid=False`` marks options the runner must refuse, which the runner's options schema
         must refuse as well."""
         self.initialize(capabilities)
@@ -221,6 +222,8 @@ class Session:
                 params["zone"] = "Australia/Sydney"  # ask reads a date in it
         if resume is not None:
             params["resume"] = resume
+        if exits is not None:
+            params["exits"] = exits
         return self.request("run/start", params)
 
     def play(
@@ -236,6 +239,7 @@ class Session:
         outputs: dict[str, Any] | None = None,
         pausing: dict[str, Any] | None = None,
         resume: dict[str, Any] | None = None,
+        exits: list[str] | None = None,
     ) -> dict[str, Any]:
         return self.start(
             {"script": script},
@@ -248,6 +252,7 @@ class Session:
             outputs=outputs,
             pausing=pausing,
             resume=resume,
+            exits=exits,
         )
 
     def notifications(self, count: int) -> list[dict[str, Any]]:

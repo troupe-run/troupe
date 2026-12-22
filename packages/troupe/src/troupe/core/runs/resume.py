@@ -39,6 +39,7 @@ from troupe.core.runs.backends import Backends
 from troupe.core.runs.carry_on import _steps_so_far, remaining
 from troupe.core.runs.changes import landing, view_of
 from troupe.core.runs.flow import FlowState, Ref
+from troupe.core.runs.flow_ends import at_end
 from troupe.core.runs.handling import (
     Effects,
     checked_record,
@@ -54,7 +55,6 @@ from troupe.core.runs.perform import (
     _BuiltOn,
     _drive,
     _Prepared,
-    land_at_end,
     prepare,
     stopped_says,
 )
@@ -180,20 +180,23 @@ async def carry_on_paused(
     # A re-entered step passes the list its run's start recorded, checked again here, before
     # anything is recorded (env-passthrough design D4).
     recorded = (paused.started or {}) if reentering else None
-    left = await remaining(prepared, state.performance, step - 1 if reentering else step, recorded)
+    left = await remaining(prepared, state.performance, paused, recorded)
     name, direction = left.name, left.direction
-    rest = left.steps[1:] if reentering else left.steps
-    base = await _base_of(prepared, state, rest)
+    # The exit the decision takes, when it knows it before it's recorded (an answer's choice, a
+    # wait's done), says which steps would run after it; the run's own exit routes them once
+    # recorded (step-exits design D2).
+    foreseen = left.routes.goes_on(left.at, str(decided.result.get("exit") or "done"))
+    rest = left.from_(foreseen)
+    base = await _base_of(prepared, state, left.from_(left.at))
     if given.rehearse:
         recordable(prepared.store, decided.emits, _commands(prepared, state, decided, given.reason))
         # A re-entered step runs again, so it's rehearsed first, with the steps after it (D10).
-        runs = left.steps if reentering else rest
+        runs = left.from_(left.at) if reentering else rest
         if decided.result.get("failed"):
-            # The question's limit fails the step: its notice says so, unrecorded, and nothing
-            # after it would run (question-timeouts D7).
+            # The question's limit fails the step: its notice says so, unrecorded, and the steps
+            # its timeout exit goes on to are rehearsed (question-timeouts D7; step-exits D9).
             _send_notice(prepared, decided.result["notice"])
-            carried = await _nothing_after(prepared, paused, state.performance)
-        elif not runs:
+        if not runs:
             carried = await _nothing_after(prepared, paused, state.performance)
         else:
             carried = m.PerformResult(
@@ -234,9 +237,12 @@ async def carry_on_paused(
         carried_on = await asyncio.to_thread(view_of, prepared.store, paused.run_id)
         if reentering:
             output = dict((again.then.arguments if again.then else {})["output"])
+            came = (paused.started or {}).get("came_from") or {}
             summary = await _drive(
                 prepared,
                 left.steps,
+                left.at,
+                step,
                 state.performance,
                 direction,
                 base,
@@ -244,29 +250,37 @@ async def carry_on_paused(
                 built_on=_built_on_by(flow.holder_before(fresh, paused.run_id)),
                 inputs=left.inputs,
                 reenter=lambda ready, told: reenter_step(prepared, ready, carried_on, output, told),
+                came_by=str(came["exit"]) if "exit" in came else None,
             )
-        elif again.result.get("failed"):
-            # Its limit failed the step and the performance: nothing more runs, and the work
-            # so far waits for accept or discard, as after any failed step (question-timeouts D7).
-            _send_notice(prepared, again.result["notice"])
-            summary = carried_on.summary("ended")
-        elif not rest:
-            # Its last step: land what waits to be kept at the end (D13).
-            await asyncio.to_thread(land_at_end, prepared, state.performance)
-            summary = carried_on.summary("ended")
         else:
-            done = await asyncio.to_thread(_steps_so_far, prepared, carried_on, step)
-            summary = await _drive(
-                prepared,
-                rest,
-                state.performance,
-                direction,
-                base,
-                earlier=done,
-                built_on=_built_on(fresh),
-                before=carried_on.summary("ended"),
-                inputs=left.inputs,
-            )
+            if again.result.get("failed"):
+                # Its limit failed the step: its notice says so, and its timeout exit routes on,
+                # or ends the performance with the work so far waiting for accept or discard
+                # (question-timeouts D7; step-exits D9).
+                _send_notice(prepared, again.result["notice"])
+            following, exit_ = left.after(carried_on)
+            if following is None:
+                # Its exit ends the performance: land what waits to be kept at the end (D13), or
+                # discard it (step-exits D7).
+                to = left.routes.route(left.at, exit_)
+                await asyncio.to_thread(at_end, prepared, state.performance, to)
+                summary = carried_on.summary("ended")
+            else:
+                done = await asyncio.to_thread(_steps_so_far, prepared, carried_on, step)
+                summary = await _drive(
+                    prepared,
+                    left.steps,
+                    following,
+                    step + 1,
+                    state.performance,
+                    direction,
+                    base,
+                    earlier=done,
+                    built_on=_built_on(fresh),
+                    before=carried_on.summary("ended"),
+                    inputs=left.inputs,
+                    came_by=exit_,
+                )
     performance = await asyncio.to_thread(
         summarise_performance, prepared.store, state.performance, theatre
     )

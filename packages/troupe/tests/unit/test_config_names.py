@@ -33,8 +33,8 @@ def _only(config: dict[str, Any]) -> Problem:
 # Requirement: Some names are reserved
 
 
-def test_the_reserved_names_are_troupe_discard_and_stop() -> None:
-    assert sorted(RESERVED_NAMES) == ["discard", "stop", "troupe"]
+def test_the_reserved_names_are_troupe_land_discard_and_stop() -> None:
+    assert sorted(RESERVED_NAMES) == ["discard", "land", "stop", "troupe"]
 
 
 def test_declaring_the_role_troupe_is_refused_naming_troupes_automatic_approver() -> None:
@@ -73,6 +73,15 @@ def test_a_flow_named_stop_is_refused_as_a_built_in_end() -> None:
     assert problem.path == ("flows", "stop")
     assert problem.rule.startswith("stop is reserved: it's a built-in end of a flow")
     assert "troupe config mv flows.stop flows.<name>" in problem.fix
+
+
+def test_a_role_named_land_is_refused_as_the_built_in_end_that_lands_the_work() -> None:
+    problem = _only({"roles": {"land": ROLE}})
+    assert problem.path == ("roles", "land")
+    assert problem.rule.startswith(
+        "land is reserved: it's a built-in end of a flow, which lands the work"
+    )
+    assert "troupe config mv roles.land roles.<name>" in problem.fix
 
 
 def test_an_actor_named_troupe_is_refused_as_troupes_automatic_approver() -> None:
@@ -239,7 +248,9 @@ def test_a_name_another_rule_refuses_isnt_also_a_shared_name(config: dict[str, A
 def test_a_role_with_a_reserved_name_isnt_declared() -> None:
     from troupe.core import roles
 
-    declared = roles.names({"roles": {"discard": ROLE, "stop": ROLE, "troupe": ROLE, "qa": ROLE}})
+    declared = roles.names(
+        {"roles": {"discard": ROLE, "land": ROLE, "stop": ROLE, "troupe": ROLE, "qa": ROLE}}
+    )
     assert declared == ("director", "qa")
 
 
@@ -282,3 +293,13 @@ def test_each_shared_name_is_one_problem_on_each_holder_but_the_first_or_the_bui
     for problem in found:
         assert problem.path not in problem.related
         assert all(related[1] == problem.path[1] for related in problem.related)
+
+
+def test_a_step_named_land_is_refused_as_the_built_in_end_that_lands_the_work() -> None:
+    flow = {"steps": {"land": {"performer": "writer"}}}
+    [problem] = [
+        p
+        for p in problems({"actors": {"writer": ACTOR}, "flows": {"review": flow}})
+        if p.path[:3] == ("flows", "review", "steps")
+    ]
+    assert "land is reserved: it's a built-in end of a flow, which lands the work" in problem.rule

@@ -127,28 +127,22 @@
           "$ref": "../tool/declaration.schema.json#/properties/name"
         },
         "next": {
-          "description": "The id of the step its done exit goes on to. Absent: its done exit lands the work.",
+          "description": "The id of the step its done exit went on to, as a troupe before named exits recorded it. Absent: exits says where each exit goes.",
           "$ref": "../client/run.schema.json#/$defs/stepId"
         },
         "exits": {
-          "description": "Each exit the step can take, and where it goes: done to its next step or the landing, failed and timeout to the performance's end, failed.",
+          "description": "Each exit the step can take, by name, and where it goes: the exits its next names, done when it has that single exit, and failed and timeout, which every step has.",
           "type": "object",
-          "additionalProperties": false,
           "required": [
-            "done",
             "failed",
             "timeout"
           ],
-          "properties": {
-            "done": {
-              "$ref": "#/$defs/route"
-            },
-            "failed": {
-              "$ref": "#/$defs/route"
-            },
-            "timeout": {
-              "$ref": "#/$defs/route"
-            }
+          "minProperties": 3,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/route"
           }
         }
       },
@@ -177,7 +171,7 @@
     },
     "route": {
       "title": "Route",
-      "description": "Where an exit goes: on to a step, to the landing, or to the performance's end with an outcome.",
+      "description": "Where an exit goes: on to a step, to the landing, to a built-in end (discard ends the performance rejected and discards its work, stop ends it stopped with its work held), or to the performance's end with an outcome, its work held.",
       "oneOf": [
         {
           "type": "object",
@@ -207,12 +201,28 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
+            "end"
+          ],
+          "properties": {
+            "end": {
+              "enum": [
+                "discard",
+                "stop"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
             "ends"
           ],
           "properties": {
             "ends": {
               "enum": [
-                "failed"
+                "failed",
+                "timed-out"
               ]
             }
           }

@@ -1,6 +1,7 @@
 """What a paused part's record keeps (spec: pauses, "An actor's outputs come only from its run's
 end"; runner-resume design D8, D14): Run.Paused's part leaves out the outputs its result carries,
-so only the run's end says what an actor set."""
+so only the run's end says what an actor set, and the exit its agent chose with Finish (step-exits
+design D3)."""
 
 from collections.abc import Mapping
 from dataclasses import replace
@@ -16,7 +17,9 @@ from troupe_plugin_sdk.effects import Effects
 RUN = "5e1c2a3b-0000-4000-8000-00000000000c"
 
 
-def _paused(outputs: Mapping[str, object] | None) -> RunOutcome:
+def _paused(
+    outputs: Mapping[str, object] | None, exit_: Mapping[str, str] | None = None
+) -> RunOutcome:
     result = p.ResultEvent.from_data(
         {
             "type": "result",
@@ -26,6 +29,7 @@ def _paused(outputs: Mapping[str, object] | None) -> RunOutcome:
             "message": "paused on wait",
             "pause": {"callId": "c7", "tool": "wait", "input": {"for": "15m"}},
             **({"outputs": dict(outputs)} if outputs is not None else {}),
+            **({"exit": dict(exit_)} if exit_ is not None else {}),
         }
     )
     return RunOutcome(
@@ -57,6 +61,14 @@ def test_a_paused_part_s_record_is_the_rest_of_its_result_unchanged() -> None:
     with_outputs = parts.part_data(_paused({"verdict": {"type": "text", "value": "pass"}}), None)
     without = parts.part_data(_paused(None), None)
     assert with_outputs == without
+
+
+def test_a_paused_part_s_record_leaves_out_the_exit_its_agent_chose() -> None:
+    """spec: step-tools, "Chosen before a pause": a choice made before a pause doesn't carry over
+    to the part after it (step-exits design D3)."""
+    chose = parts.part_data(_paused(None, {"exit": "approve", "reason": "it reads well"}), None)
+    assert "exit" not in chose["result"]
+    assert chose == parts.part_data(_paused(None), None)
 
 
 def _outside(*paths: str) -> dict[str, Any]:

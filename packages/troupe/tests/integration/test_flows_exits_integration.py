@@ -20,7 +20,10 @@ from troupe.core.runners.limits import RunLimits
 
 SHORT = RunLimits(start_timeout=10.0, cancel_grace=2.0, run_timeout=20.0)
 EXITED = validator_for(PROTOCOL_BASE + "events/run-exited.schema.json", SCRIPTED)
-ENDS = {"ends": "failed"}
+FAILS = {"ends": "failed"}
+TIMES_OUT = {"ends": "timed-out"}
+"""An unrouted failed ends the performance failed, and an unrouted timeout timed-out (step-exits
+design D7)."""
 
 
 @pytest.fixture
@@ -34,10 +37,16 @@ def _event(made: Harness, stream: str, topic: str) -> dict[str, Any]:
 
 
 def _exit(made: Harness, run: str) -> dict[str, Any]:
-    """The run's Run.Exited as recorded: its exit and reason. Its lineage is its end's (design
-    D4)."""
+    """The run's Run.Exited as recorded: its exit and reason. Its lineage names who chose it: the
+    agent, as its end's does, for an exit its run took by succeeding, and troupe for failed and
+    timeout (step-exits design D4)."""
     found = _event(made, run, "Run.Exited")
-    assert found["_lineage"]["actor"] == _event(made, run, "Run.Ended")["_lineage"]["actor"]
+    chooser = found["_lineage"]["actor"]
+    if found["exit"] in ("failed", "timeout"):
+        assert chooser["kind"] == "system"
+    else:
+        assert chooser == _event(made, run, "Run.Ended")["_lineage"]["actor"]
+        assert chooser["kind"] == "agent"
     return {key: found[key] for key in ("exit", "reason") if key in found}
 
 
@@ -71,7 +80,7 @@ def test_a_step_that_times_out_exits_timeout_and_the_next_step_doesnt_start(repo
     assert _exit(made, writer) == {"exit": "timeout"}
     assert "Run.ChangesAccepted" not in topics
     assert "Run.ChangesDiscarded" not in topics
-    assert _event(made, last.performance_id, "Performance.Ended")["outcome"] == "failed"
+    assert _event(made, last.performance_id, "Performance.Ended")["outcome"] == "timed-out"
     # write's work is held, not landed: the person's files are as they were.
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") != "written\n"
 
@@ -122,13 +131,12 @@ def test_the_start_of_a_flows_performance(repo: Repo) -> None:
     assert start["steps"] == {
         "write": {
             "performer": "writer",
-            "next": "review",
-            "exits": {"done": {"step": "review"}, "failed": ENDS, "timeout": ENDS},
+            "exits": {"done": {"step": "review"}, "failed": FAILS, "timeout": TIMES_OUT},
             "approvers": {"value": ["troupe", "director"], "source": "default"},
         },
         "review": {
             "performer": "reviewer",
-            "exits": {"done": {"lands": True}, "failed": ENDS, "timeout": ENDS},
+            "exits": {"done": {"lands": True}, "failed": FAILS, "timeout": TIMES_OUT},
             "approvers": {"value": ["director"], "source": "actor"},
         },
     }

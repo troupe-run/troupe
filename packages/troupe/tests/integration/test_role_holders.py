@@ -222,7 +222,8 @@ def test_approving_anyway_keeps_the_work_recording_the_approval_not_held(repo: R
     settle(made, gate.approve, request)
     topic, accepted = _last(made, run)
     assert topic == "Run.ChangesAccepted"
-    [approval] = accepted["_lineage"]["approvals"]
+    [exited, approval] = accepted["_lineage"]["approvals"]
+    assert exited["exit"] == "done"  # the run's exit comes first (step-exits D12)
     assert (approval["role"], approval["holder"]) == ("qa", False)
     assert approval["actor"]["person"] == {"kind": "person", "handle": "ada"}
     [summary] = settle(made, status, m.StatusRequest(run=run)).runs
@@ -234,7 +235,8 @@ def test_a_holder_approves_without_override_recorded_as_one(repo: Repo) -> None:
     _, run = _waiting(repo, ["qa"])
     sam = Harness(repo, env=SAM)
     settle(sam, gate.approve, m.ApproveRequest.from_data({"run": run[:8], "reason": "fine"}))
-    [approval] = _last(sam, run)[1]["_lineage"]["approvals"]
+    [exited, approval] = _last(sam, run)[1]["_lineage"]["approvals"]
+    assert exited["exit"] == "done"  # the run's exit comes first (step-exits D12)
     assert (approval["actor"]["id"], approval["role"], approval["holder"]) == (
         "sam@example.com",
         "qa",
@@ -262,7 +264,8 @@ def test_rejecting_anyway_records_the_role_not_held(repo: Repo) -> None:
 def test_with_no_people_a_director_cue_is_approved_as_its_holder(repo: Repo) -> None:
     made, run = _waiting(repo, ["director"], people=False)
     settle(made, gate.approve, m.ApproveRequest.from_data({"run": run[:8], "reason": "fine"}))
-    [approval] = _last(made, run)[1]["_lineage"]["approvals"]
+    [exited, approval] = _last(made, run)[1]["_lineage"]["approvals"]
+    assert exited["exit"] == "done"  # the run's exit comes first (step-exits D12)
     assert approval["holder"] is True
 
 

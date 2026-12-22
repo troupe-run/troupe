@@ -171,6 +171,59 @@ FLOW = validator_for(PROTOCOL_BASE + "config/flow.schema.json")
             },
             id="three steps, one actor twice, a direction and a timeout",
         ),
+        pytest.param(
+            {
+                "start": "review",
+                "steps": {
+                    "review": {
+                        "performer": "editor",
+                        "next": {
+                            "approve": "land",
+                            "amend": "rewrite",
+                            "reject": "discard",
+                            "hold": "stop",
+                            "failed": "rewrite",
+                            "timeout": "discard",
+                        },
+                    },
+                    "rewrite": {"performer": "writer"},
+                },
+            },
+            id="named exits, the built-in ends, and failed and timeout routed",
+        ),
+        pytest.param(
+            {"steps": {"write": {"performer": "writer", "next": "land"}}}, id="a next of land"
+        ),
+        pytest.param(
+            {
+                "start": "pause",
+                "steps": {
+                    "pause": {"tool": "wait", "next": {"done": "go", "failed": "stop"}},
+                    "go": {"performer": "writer"},
+                },
+            },
+            id="a tool step routing done and failed",
+        ),
+        pytest.param(
+            {
+                "steps": {
+                    "confirm": {
+                        "tool": "ask",
+                        "timeout": "2d",
+                        "with": {
+                            "headline": "Keep it?",
+                            "synopsis": "The writer's change.",
+                            "answer": {
+                                "type": "choice",
+                                "options": [{"label": "keep"}, {"label": "throw-away"}],
+                            },
+                        },
+                        "next": {"keep": "land", "throw-away": "discard", "timeout": "discard"},
+                    }
+                }
+            },
+            id="an ask step's choices as its exits",
+        ),
     ],
 )
 def test_the_flow_schema_accepts(value: dict[str, Any]) -> None:
@@ -196,6 +249,49 @@ def test_the_flow_schema_accepts(value: dict[str, Any]) -> None:
         pytest.param(
             {"steps": {"write": {"performer": "writer", "next": "Review"}}},
             id="a next that doesn't fit",
+        ),
+        pytest.param(
+            {"steps": {"write": {"performer": "writer", "next": ["review", "test"]}}},
+            id="a list in next",
+        ),
+        pytest.param(
+            {"steps": {"write": {"performer": "writer", "next": {}}}}, id="an empty map of exits"
+        ),
+        pytest.param(
+            {"steps": {"write": {"performer": "writer", "next": {"approve": ""}}}},
+            id="an exit routed to nothing",
+        ),
+        pytest.param(
+            {"steps": {"write": {"performer": "writer", "next": {"approve": None}}}},
+            id="an exit routed to null",
+        ),
+        pytest.param(
+            {"steps": {"write": {"performer": "writer", "next": {"Approve": "land"}}}},
+            id="an exit name that doesn't fit",
+        ),
+        pytest.param(
+            {"steps": {"pause": {"tool": "wait", "next": {"over": "land"}}}},
+            id="a wait with a named exit",
+        ),
+        pytest.param(
+            {"steps": {"merged": {"tool": "wait-for", "onTimeout": "fail"}}},
+            id="a wait-for's onTimeout",
+        ),
+        pytest.param(
+            {
+                "steps": {
+                    "confirm": {
+                        "tool": "ask",
+                        "onTimeout": "recommendation",
+                        "with": {
+                            "headline": "Keep it?",
+                            "synopsis": "The change.",
+                            "answer": {"type": "yes-no"},
+                        },
+                    }
+                }
+            },
+            id="an ask step's onTimeout",
         ),
         pytest.param({"steps": {"write": {"actor": "writer"}}}, id="a step naming an actor"),
         pytest.param(

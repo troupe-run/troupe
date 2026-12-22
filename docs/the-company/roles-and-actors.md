@@ -46,9 +46,12 @@ declaration refuses, fails the run, naming the output. Only a run that succeeds 
 them back, and a later tool step's input can name one ([Build a flow](../stagecraft/build-a-flow.md#an-actors-outputs)).
 
 Every agent also gets the **Steps** tool, which reads back every earlier step of its performance: each one's kind,
-name, outcome, and typed inputs and outputs, or one step in full by its `id` or `#n`. Steps and Output come through
-a runner that offers troupe's step tools. Every runner that comes with troupe does; `troupe perform` refuses an actor
-that declares outputs on one that doesn't, before anything is recorded (`performance.runner-lacks-step-tools`).
+name, outcome, and typed inputs and outputs, or one step in full by its `id` or `#n`. An agent at a flow's step of
+several exits also gets the **Finish** tool, with which it chooses the exit its work calls for, and says why
+([Build a flow](../stagecraft/build-a-flow.md#let-the-agent-choose-the-finish-tool)). Steps, Output and Finish come
+through a runner that offers troupe's step tools. Every runner that comes with troupe does; `troupe perform` refuses
+an actor that declares outputs, or performs a step of several exits, on one that doesn't, before anything is
+recorded (`performance.runner-lacks-step-tools`).
 
 An actor can list **tools** its agent may call mid-step to pause its own run. In this release they're `wait`,
 `wait-until`, `ask` and `wait-for`, the same tools a flow's [tool steps](flows.md#tool-steps) run:
@@ -84,7 +87,7 @@ questions:
 
 Each is optional, and each is checked when it's set: `to` is a role the theatre declares, `timeout` a duration
 or `never`, and `onTimeout` `recommendation` or `fail`. They apply only to the agent's own questions, never to a
-flow's `ask` step.
+flow's `ask` step, whose deadline takes its `timeout` exit.
 
 With no `tools`, an agent is offered none. A name troupe has no tool for, or a name listed twice, is refused when it's
 set. Pausing needs a runner that can carry a conversation on, and every runner troupe ships can: `claude-code`,

@@ -125,6 +125,11 @@ its error's code.
 - **THEN** `troupe perform` exits 1, and standard output says the step timed out, its work is held, and `troupe accept
   <performance>` or `troupe discard <performance>` settles it
 
+#### Scenario: A timed-out performance with no work
+- **WHEN** a step exits `timeout` with nothing routed, or exits to `stop`, before any step changed a file
+- **THEN** standard output says where the performance ended and names only the commands that settle it, or that
+  there's nothing to do, never `troupe accept` when there's no work to keep
+
 #### Scenario: A discarding exit
 - **WHEN** a step's run exits to `discard`
 - **THEN** `troupe perform` exits 1, and standard output says the step's exit discarded the work

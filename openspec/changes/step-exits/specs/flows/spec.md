@@ -18,14 +18,14 @@ refuses the whole flow.
   `[director]`)
 - **THEN** it shows `start: write`, and both steps, each with its performer, runner, effects, workspace and
   approvers, `write`'s exits `done → review`, `failed → ends failed` and `timeout → ends timed-out`, and `review`'s
-  `done → lands`, and nothing is recorded
+  `done → land`, and nothing is recorded
 
 #### Scenario: A rehearsal shows every exit
 - **WHEN** a person rehearses the flow `post` with `write: {performer: writer, next: review}` and `review: {performer:
   editor, next: {approve: land, amend: rewrite, reject: discard}}`, and `rewrite: {performer: writer}`
 - **THEN** it shows `start: write`, `write`'s exits `done → review`, `failed → ends failed` and `timeout → ends
   timed-out`, `review`'s `approve → land`, `amend → rewrite`, `reject → discard`, `failed → ends failed` and `timeout
-  → ends timed-out`, and `rewrite`'s `done → lands`, and nothing is recorded
+  → ends timed-out`, and `rewrite`'s `done → land`, and nothing is recorded
 
 #### Scenario: A rehearsal with one refused step
 - **WHEN** a person rehearses a flow whose second step's runtime has no credential
@@ -260,13 +260,20 @@ Finish, and its run's success SHALL take that exit.
 ### Requirement: A step's gate follows the exit it took
 Whether an actor step's gate lands the work, lets it go on, or keeps it until the flow lands SHALL follow the exit its
 run took and where that exit routes, not the step's place in the flow. The rehearsal and a cue SHALL say which: a cue
-at a step whose exit lands says approving keeps the work, and one whose exit goes on names the step it goes on to.
+at a step whose exit lands says approving keeps the work, and one whose exit goes on names the step it goes on to. A
+`failed` or `timeout` exit SHALL NOT route to `land`, as it reaches no gate.
 
 #### Scenario: The same step, two exits
 - **WHEN** `review`'s `approve` routes to `land` and `amend` to `rewrite`, an actor step, and its actor's approvers
   are `[director]`
 - **THEN** after `approve`, director's cue says approving keeps the flow's work; after `amend`, it says approving lets
   the work go on to `rewrite`
+
+#### Scenario: A failed exit routed to land
+- **WHEN** a person sets `write`'s `next` to `{done: review, failed: land}`
+- **THEN** it is refused, naming `flows.post.steps.write.next.failed` and that a failed or timed-out step lands
+  nothing, as no gate approved it, with the fix `troupe config set flows.post.steps.write.next.failed <step, discard
+  or stop>`
 
 ### Requirement: An exit is named by the name rule, and a tool step has only troupe's exits
 An exit's name SHALL follow the name rule: lowercase letters, digits and `-`, starting with a letter, at most 64. A

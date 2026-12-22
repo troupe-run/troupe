@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/client/exit-taken.schema.json",
+  "title": "Exit taken",
+  "description": "The exit a run's step took, with its reason and where it went, as status and logs report it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "exit"
+  ],
+  "properties": {
+    "exit": {
+      "$ref": "../events/run-exited.schema.json#/$defs/exit"
+    },
+    "reason": {
+      "$ref": "../events/run-exited.schema.json#/properties/reason",
+      "description": "Why the run took its exit, as its Run.Exited recorded it. Absent: no reason was given."
+    },
+    "route": {
+      "description": "Where the exit went: on to a step, to the landing, or to an end, as the performance's start recorded the step's routes. Absent when they couldn't be read, as for a run an older troupe recorded.",
+      "$ref": "../events/performance-started.schema.json#/$defs/route"
+    }
+  }
+}

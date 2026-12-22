@@ -374,3 +374,63 @@ def test_a_reference_to_an_asks_shaped_answer_is_refused_naming_the_output() -> 
         "step wait's with.for: ask's answer is JSON of a shape, not a typed value, and a "
         "reference takes a typed value"
     )
+
+
+# A reference on a flow that branches (step-exits design D6)
+
+
+def _branching(steps: dict[str, Any], start: str) -> list[str]:
+    return [
+        p.rule
+        for p in problems(
+            {"actors": {"writer": WRITER}, "flows": {"release": {"start": start, "steps": steps}}}
+        )
+    ]
+
+
+def test_a_reference_to_a_step_on_one_branch_only_is_refused_naming_both() -> None:
+    steps = {
+        "review": {"performer": "writer", "next": {"approve": "publish", "amend": "fix"}},
+        "fix": {**wait("1m"), "next": "publish"},
+        "publish": wait({"step": "fix", "output": "for"}),
+    }
+    [rule] = _branching(steps, "review")
+    assert rule == (
+        "step publish (wait)'s with.for: fix isn't on every path from start to publish, so it may "
+        "not have run, and a reference names a step every path passes"
+    )
+
+
+def test_a_reference_to_a_step_on_every_branch_is_valid() -> None:
+    steps = {
+        "write": {"performer": "writer", "next": "review"},
+        "review": {"performer": "writer", "next": {"approve": "publish", "amend": "fix"}},
+        "fix": {**wait("1m"), "next": "publish"},
+        "publish": wait({"step": "review", "output": "for"}),
+    }
+    rules_found = _branching(steps, "write")
+    assert all("isn't on every path" not in rule for rule in rules_found)
+
+
+def test_a_reference_to_a_step_left_by_failed_is_refused_naming_its_exit() -> None:
+    steps = {
+        "test": {**wait("1m"), "next": {"done": "report", "failed": "report"}},
+        "report": wait({"step": "test", "output": "for"}),
+    }
+    [rule] = _branching(steps, "test")
+    assert rule.startswith("step report (wait)'s with.for: test's failed exit reaches report")
+    assert "after which test has no outputs" in rule
+
+
+def test_a_reference_to_a_step_left_by_timeout_is_refused_naming_its_exit() -> None:
+    steps = {
+        "merged": {
+            "tool": "wait-for",
+            "timeout": "1h",
+            "next": {"done": "report", "timeout": "report"},
+            "with": {"pr": 12, "state": "merged"},
+        },
+        "report": wait({"step": "merged", "output": "for"}),
+    }
+    found = _branching(steps, "merged")
+    assert any("merged's timeout exit reaches report" in rule for rule in found)

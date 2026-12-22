@@ -59,6 +59,9 @@ class Declaration:
     zone: str | None = None
     """The recording machine's zone, an IANA name, which ``Output`` reads a value in: set exactly
     when ``outputs`` isn't empty."""
+    exits: tuple[str, ...] = ()
+    """The exits the run's step can take, which ``Finish`` chooses among (step-exits design D3).
+    Empty when run/start carried none: the run takes its step's one exit."""
 
     @classmethod
     def from_run_start(cls, params: RunStartParams) -> Declaration:
@@ -86,7 +89,14 @@ class Declaration:
                 raise ProtocolError(
                     f"run/start zone: {params.zone!r} isn't a zone this machine's zone database has"
                 ) from error
-        return cls(effects, Path(params.workspace), Path(params.scratch), outputs, params.zone)
+        return cls(
+            effects,
+            Path(params.workspace),
+            Path(params.scratch),
+            outputs,
+            params.zone,
+            tuple(params.exits or ()),
+        )
 
     def absolute(self, effect: Effect) -> tuple[str, ...]:
         """Each ``effect`` pattern rooted at the workspace, in ``posix_absolute`` form."""

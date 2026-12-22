@@ -54,7 +54,7 @@ The payload of a performance's end (topic troupe.core.runs.performance:Performan
 |---|---|---|---|
 | `lineage` | object (Lineage) | Yes | Where the event came from. It names this performance. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `outcome` | one of `"completed"`, `"failed"`, `"rejected"`, `"cancelled"` | Yes | How it ended: completed when every step ran and its work was kept or there was none, failed when a step didn't succeed or its changes couldn't be captured, rejected when its work was turned down at a gate or discarded, cancelled when a step was cancelled. |
+| `outcome` | one of `"completed"`, `"failed"`, `"timed-out"`, `"stopped"`, `"rejected"`, `"cancelled"` | Yes | How it ended: completed when its path landed and its work was kept or there was none; failed when a step exited failed with nothing routed, or its changes couldn't be captured; timed-out when a step exited timeout with nothing routed; stopped when an exit went to stop; rejected when its work was turned down at a gate or discarded, or an exit went to discard; cancelled when a step was cancelled. failed, timed-out and stopped hold its work for troupe accept or troupe discard. |
 
 ### Performance.Started
 
@@ -159,10 +159,10 @@ The payload of a run's exit (topic troupe.core.runs.aggregate:Run.Exited): the e
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
-| `lineage` | object (Lineage) | Yes | Where the event came from: the run's end's lineage. It names the performance the run is a step of. |
+| `lineage` | object (Lineage) | Yes | Where the event came from: who chose the exit, the run's agent, the person who answered its question, or troupe for failed and timeout. It names the performance the run is a step of. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
-| `exit` | one of `"done"`, `"failed"`, `"timeout"` | Yes | An exit a step took: done, failed or timeout. |
-| `reason` | string | No | Why the step took this exit, for failed: the error code of the run's end, or its outcome when it has none. Absent: done and timeout, which need none. |
+| `exit` | string | Yes | An exit a step took, by its name: one its step declares, chosen by its agent with Finish or by the answer to its question, done when the step has that single exit, or failed or timeout, which every step has. |
+| `reason` | string | No | Why the step took this exit: for an exit its agent chose, Finish's reason; for failed, the error code of the run's end, exit-not-chosen when its agent ended without choosing one of several exits, or its outcome when it has none. Absent: an exit that needs none. |
 
 ### Run.GatePassed
 
@@ -288,7 +288,7 @@ Where an event came from: who made it, through what, when, why, as part of which
 | `reason` | string | No | Why, in the actor's words. Absent: none was given. |
 | `change` | string | Yes | The correlation id: minted by the command that started this, and carried by every event that follows from it, reactions included. |
 | `cause` | object | Yes | What made the event happen: the command that recorded it directly (its id is the change id), or the event it reacts to. Never null. |
-| `approvals` | list of object (Approval) | Yes | Who approved the event, and in which role. Empty when nobody had to. |
+| `approvals` | list of object (Gate approval) or object (Exit approval) | Yes | Who approved the event, and in which role: the gate's approval for an event that lets a run's work through its gate, after the exits on the path of the work when it lands. Empty when nobody had to. |
 | `vcs` | object (Version-control state) | Yes | The state the event was made in. |
 | `stage` | object | No | Absent: the event was recorded outside a stage, such as by a person's command. |
 | `performance` | string | No | The performance the event belongs to: every event in a performance's stream or a run's stream names one, whoever recorded it. Absent: the event isn't part of any performance, such as a config change. Each event's own schema says which. |

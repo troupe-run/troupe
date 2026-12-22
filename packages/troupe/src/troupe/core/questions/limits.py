@@ -92,8 +92,10 @@ class Settings:
     timeout: int
     """Whole seconds, longer than zero."""
     timeout_source: TimeoutSource
-    on_timeout: OnTimeout
-    on_timeout_source: Source
+    on_timeout: OnTimeout | None
+    """What resume does after the deadline of an agent's mid-step question or wait; None for an
+    ask or wait-for step's, whose deadline takes its step's ``timeout`` exit (step-exits D9)."""
+    on_timeout_source: Source | None
 
 
 @dataclass(frozen=True)
@@ -126,15 +128,22 @@ class Layers:
     step: Layer = field(default_factory=Layer)
     theatre: Layer = field(default_factory=Layer)
     actor: Layer = field(default_factory=Layer)
+    exits: bool = False
+    """A step's own limit, an ask's or a wait-for's: its deadline takes the step's ``timeout``
+    exit, so no layer's ``onTimeout`` applies (step-exits design D9)."""
 
     def resolve(self) -> Settings | None:
-        return resolve(self.step, self.theatre, actor=self.actor)
+        return resolve(self.step, self.theatre, actor=self.actor, exits=self.exits)
 
 
-def resolve(step: Layer, theatre: Layer, *, actor: Layer | None = None) -> Settings | None:
+def resolve(
+    step: Layer, theatre: Layer, *, actor: Layer | None = None, exits: bool = False
+) -> Settings | None:
     """The question's limit through the layers, or None for no limit (design D2): each setting is
     the step's, else the actor's, else the theatre's, else the built-in default. A flow's ask step
-    has no actor layer and an agent's question no step layer (mid-step-ask design D6)."""
+    has no actor layer and an agent's question no step layer (mid-step-ask design D6). ``exits``:
+    the step's deadline takes its ``timeout`` exit, so it resolves no ``onTimeout`` (step-exits
+    design D9)."""
     actor = actor or Layer()
     timeout_source: TimeoutSource
     source: Source
@@ -151,6 +160,8 @@ def resolve(step: Layer, theatre: Layer, *, actor: Layer | None = None) -> Setti
         timeout, timeout_source = found, "theatre"
     else:
         return None
+    if exits:
+        return Settings(timeout, timeout_source, None, None)
     if step.on_timeout is not None:
         then, source = on_timeout(step.on_timeout), "step"
     elif actor.on_timeout is not None:
@@ -193,8 +204,11 @@ class Limit:
             "timeout": settings.timeout,
             "timeoutSource": settings.timeout_source,
             "until": values.DateTimeValue(self.until).to_data()["value"],
-            "onTimeout": settings.on_timeout,
-            "onTimeoutSource": settings.on_timeout_source,
+            **(
+                {"onTimeout": settings.on_timeout, "onTimeoutSource": settings.on_timeout_source}
+                if settings.on_timeout is not None
+                else {}
+            ),
         }
 
     @staticmethod
@@ -207,8 +221,8 @@ class Limit:
             Settings(
                 int(data["timeout"]),
                 data["timeoutSource"],
-                data["onTimeout"],
-                data["onTimeoutSource"],
+                data.get("onTimeout"),
+                data.get("onTimeoutSource"),
             ),
             until.value,
         )

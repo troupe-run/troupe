@@ -146,6 +146,7 @@ def troupes_step(
     same turn once the flow's last step ends, and a conflict then passes to the next approver."""
     from troupe.core.events.decider import run_effects
     from troupe.core.runs.handling import Effects, checked_record, read_state, record
+    from troupe.core.runs.path_approvals import landing_approvals
 
     command = troupe_command(store, person)
     with directory_lock(settle_lock(theatre, run_id)):
@@ -157,6 +158,7 @@ def troupes_step(
             performance_ended=state.outcome is not None,
             split=state.phase == "split",
             keep_at_end=keep_at_end,
+            exits=landing_approvals(state.runs),
         )
         if decided is None:
             return  # settled meanwhile, settled whole by someone else, or split: nothing to do

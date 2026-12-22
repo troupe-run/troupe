@@ -100,7 +100,7 @@ def test_rehearsing_every_cue_prints_each_step_and_changes_and_asks_nothing(
     )
     assert rehearsed.returncode == 3, rehearsed.stdout + rehearsed.stderr
     out = rehearsed.stdout
-    later = ", failed → ends failed, timeout → ends failed"
+    later = ", failed → ends failed, timeout → ends timed-out"
     expected = [
         "would perform the flow cues, 6 steps",
         "start: build",
@@ -114,17 +114,17 @@ def test_rehearsing_every_cue_prints_each_step_and_changes_and_asks_nothing(
         "step ask: would run the tool ask (answer yes-no, headline Ship it?, synopsis The build "
         "is done.)",
         "    to: director (default)",
-        "    timeout: 1h (step), then fail (default)",
+        "    timeout: 1h (step), then exits timeout",
         f"  exits: done → wait-for{later}",
         "step wait-for: would run the tool wait-for (pr 12, source github, transition merged)",
-        "    timeout: 2h (step), then fail (default)",
+        "    timeout: 2h (step), then exits timeout",
         f"    source: github at {stand_in.endpoint} (env)",
         f"    repository: {REMOTE} (origin remote)",
         "    credential: GITHUB_TOKEN (default, set), else the gh login (default, not asked in a "
         "rehearsal)",
         f"  exits: done → wait{later}",
         "step wait: would run the tool wait (for from step pause's for)",
-        f"  exits: done → lands{later}",
+        f"  exits: done → land{later}",
         "Rehearsal: nothing was started or recorded.",
     ]
     lines = out.splitlines()

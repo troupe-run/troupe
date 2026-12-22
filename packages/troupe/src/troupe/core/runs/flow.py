@@ -40,7 +40,9 @@ from troupe.core.runs.flow_refusals import (
     settled_refusal,
     uncaptured_refusal,
 )
+from troupe.core.runs.path_approvals import landing_approvals
 from troupe.core.runs.projections import RunView
+from troupe.core.runs.routes import Gate, Routes
 from troupe_plugin_sdk import values
 
 if TYPE_CHECKING:
@@ -201,6 +203,9 @@ class FlowState:
     store refuses to record on one (#553 review r9)."""
     landing: int | None = None
     """Its landing step, the last actor step; None means its last step (D13)."""
+    routes: Routes | None = None
+    """Where each step's exits go, as its start recorded them (step-exits design D2); None for an
+    older troupe's record, read by ``landing`` alone."""
     old: bool = False
     """An older troupe recorded it: it reads as history, and only discard settles it while it's
     open (flow-steps-map design D8)."""
@@ -244,6 +249,26 @@ def step_of(view: RunView) -> int:
 def step_at(view: RunView) -> dict[str, Any]:
     """The run's step as messages name it: its id and its ``seq`` (flow-steps-map design D5)."""
     return visits.step_at(view.started)
+
+
+def exit_taken(view: RunView) -> str:
+    """The exit the run's end recorded; ``""`` before its end, or for a run that took none."""
+    exited = view.exited or {}
+    return str(exited.get("exit") or "")
+
+
+def gate_of(state: FlowState, view: RunView, exit_: str | None = None) -> Gate:
+    """The gate ``view``'s run reaches by ``exit_``, else the exit it took (step-exits design D8):
+    read from the routes its performance's start recorded. An older troupe's record, which has
+    none, reads its place on the path: its last step lands, its landing step keeps, and any other
+    goes on (pause-and-resume D13)."""
+    taken = exit_ if exit_ is not None else exit_taken(view)
+    if state.routes is not None:
+        return state.routes.gate(step_name(view), taken)
+    at = step_of(view)
+    if at >= state.steps:
+        return "lands"
+    return "keeps" if at == state.landing_step else "goes-on"
 
 
 def _next_name(state: FlowState, view: RunView) -> str:
@@ -423,6 +448,7 @@ def fold(
     lines: tuple[FlowState, ...] = (),
     forked: frozenset[str] = frozenset(),
     landing: int | None = None,
+    routes: Routes | None = None,
 ) -> FlowState:
     """A performance's state, from its planned steps, its outcome, its runs in step order and what
     this clone can see; ``ends``: every end of one ended differently on more than one branch."""
@@ -442,6 +468,7 @@ def fold(
         lines=lines,
         forked=forked,
         landing=landing,
+        routes=routes,
         old=old_records.is_old(ordered),
     )
 
@@ -803,8 +830,8 @@ def _answer(state: FlowState, ref: Ref, *, approve: bool) -> Allowed | Refusal:
     if state.phase == "waiting" or taken_on:
         waits = state.latest
         if state.phase == "waiting":
-            at = step_of(waits)
-            keeps = "keeps the flow's work" if at >= state.landing_step else "lets its work go on"
+            kept = gate_of(state, waits) in ("lands", "keeps")
+            keeps = "keeps the flow's work" if kept else "lets its work go on"
             then = (
                 f"The flow waits at step {step_name(waits)}'s gate: troupe approve "
                 f"{state.short} {keeps}, troupe reject {state.short} ends it."
@@ -879,7 +906,7 @@ def _answered(
     role = str(changes["cue"]["role"])
     run = UUID(view.run_id)
     perf = UUID(state.performance)
-    last = lands or step_of(view) >= state.steps
+    last = lands or gate_of(state, view) == "lands"
     if not approve:
         return Allowed(
             emits=(
@@ -895,7 +922,7 @@ def _answered(
     if not last:
         # The landing step, with tool steps after it: kept when the flow ends, landed then as
         # troupe's turn at its gate, checked again (D13).
-        keeps = {"at_end": True} if step_of(view) == state.landing_step else {}
+        keeps = {"at_end": True} if gate_of(state, view) == "keeps" else {}
         return Allowed(
             emits=(
                 Emit(
@@ -918,6 +945,7 @@ def _answered(
                 "accept_changes",
                 {"diff": work, "files": EffectResult("apply"), "approved_as": role, "whole": False},
                 approved_as=role,
+                exits=landing_approvals(state.runs),
                 approval_holder=HOLDER,
             ),
             Emit(perf, "end", {"outcome": "completed"}),

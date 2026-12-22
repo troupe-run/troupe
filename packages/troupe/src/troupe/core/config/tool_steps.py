@@ -60,12 +60,14 @@ def step_shape_problems(base: tuple[str, ...], steps: object, typed: Typed = Non
             found.append(reserved_problem("step", (*at, sid), typed))
             continue
         if isinstance(step, Mapping):
-            found += _step_problems((*at, sid), sid, step)
+            found += _step_problems((*at, sid), sid, step, sorted(steps))
     return found
 
 
-def _step_problems(at: tuple[str, ...], sid: str, step: Mapping[str, Any]) -> list[Problem]:
-    """One step's shape problems, ``at`` its path."""
+def _step_problems(
+    at: tuple[str, ...], sid: str, step: Mapping[str, Any], ids: Sequence[str]
+) -> list[Problem]:
+    """One step's shape problems, ``at`` its path; ``ids`` the flow's steps."""
     found: list[Problem] = []
     performer = step.get(PERFORMER, step.get("actor"))
     actor = performer if isinstance(performer, str) and TOOL_NAME.match(performer) else "<actor>"
@@ -95,15 +97,7 @@ def _step_problems(at: tuple[str, ...], sid: str, step: Mapping[str, Any]) -> li
     for key, (rule, fix) in refused.items():
         if key in step:
             found.append(Problem((*at, key), f"step {sid}'s {key}: {rule}", fix))
-    if isinstance(step.get("next"), list):
-        found.append(
-            Problem(
-                (*at, "next"),
-                f"step {sid}'s next is a list: next names one step, the one its done exit goes on "
-                "to",
-                f"Set {shown((*at, 'next'))} to one step's id.",
-            )
-        )
+    found += _next_problems(at, sid, step, ids)
     if PERFORMER in step and "tool" in step:
         found.append(
             Problem(
@@ -141,6 +135,96 @@ def _step_problems(at: tuple[str, ...], sid: str, step: Mapping[str, Any]) -> li
                 )
     else:
         found += _actor_step_problems(at, sid, step)
+    return found
+
+
+_TOOL_EXITS = ("done", "failed", "timeout")
+"""The exits a tool step other than ask takes: troupe's own, never named ones."""
+
+
+def _next_problems(
+    at: tuple[str, ...], sid: str, step: Mapping[str, Any], ids: Sequence[str]
+) -> list[Problem]:
+    """A step's ``next`` that the schema's alternatives would refuse less clearly (step-exits
+    design D1): a list, an empty map, an exit routed to nothing, an exit name that isn't a name,
+    a named exit on a tool step other than ask, ``failed`` or ``timeout`` routed to ``land``
+    (#897 Q9), and an ask's or wait-for's ``onTimeout``, whose
+    deadline takes the step's ``timeout`` exit (D9)."""
+    from troupe.core.config.flow_graph import ENDS
+    from troupe.core.config.names import LAND
+
+    found: list[Problem] = []
+    routes = f"one of its flow's steps ({', '.join(ids)}) or a built-in end ({', '.join(ENDS)})"
+    given = step.get("next")
+    here = (*at, "next")
+    if isinstance(given, list):
+        found.append(
+            Problem(
+                here,
+                f"step {sid}'s next is a list: an exit names one step or end, never a list",
+                f"Set {shown(here)} to {routes}, or to a map from each exit to one.",
+            )
+        )
+    elif isinstance(given, Mapping):
+        if not given:
+            found.append(
+                Problem(
+                    here,
+                    f"step {sid}'s next is an empty map: it names no exit",
+                    f"Unset {shown(here)} to land the work after it, or name its exits.",
+                )
+            )
+        tool = step.get("tool")
+        for exit_, route in given.items():
+            where = (*here, str(exit_))
+            if not isinstance(exit_, str) or not TOOL_NAME.match(exit_):
+                found.append(
+                    Problem(
+                        here,
+                        f"step {sid} has an exit whose name isn't a name: lowercase letters, "
+                        "digits and -, starting with a letter, at most 64",
+                        f"Rename the exit under {shown(here)} to a name that fits.",
+                    )
+                )
+                continue
+            if not isinstance(route, str) or not route:
+                found.append(
+                    Problem(
+                        where,
+                        f"step {sid}'s exit {exit_} is routed to nothing: an exit names one step "
+                        "or end",
+                        f"Set {shown(where)} to {routes}, or unset it.",
+                    )
+                )
+            if exit_ in ("failed", "timeout") and route == LAND:
+                # Nothing approved a failed or timed-out step's work, so it lands nothing (#897 Q9).
+                found.append(
+                    Problem(
+                        where,
+                        f"{step_label(sid, tool)}'s exit {exit_} names land: a failed or "
+                        "timed-out step lands nothing, as no gate approved it",
+                        f"troupe config set {shown(where)} <step, discard or stop>",
+                    )
+                )
+            if isinstance(tool, str) and tool != "ask" and exit_ not in _TOOL_EXITS:
+                found.append(
+                    Problem(
+                        where,
+                        f"{step_label(sid, tool)} has the exit {exit_}: a {tool} takes only done, "
+                        "failed and timeout",
+                        f"Unset {shown(where)}, or route done, failed or timeout instead.",
+                    )
+                )
+    if step.get("tool") in ("ask", "wait-for") and "onTimeout" in step:
+        found.append(
+            Problem(
+                (*at, "onTimeout"),
+                f"{step_label(sid, step['tool'])}'s onTimeout: a step's deadline takes its "
+                "timeout exit, which next can route",
+                f"Unset {shown((*at, 'onTimeout'))}, and route the exit: troupe config set "
+                f"{shown((*here, 'timeout'))} <step or end>",
+            )
+        )
     return found
 
 
@@ -264,8 +348,6 @@ def for_the_schema(flow: Mapping[str, Any]) -> dict[str, Any]:
             return step
         if step.get("tool") == "ask":
             return {k: v for k, v in step.items() if k != "with"}
-        if step.get("tool") == "wait-for" and step.get("onTimeout") == "recommendation":
-            return {k: v for k, v in step.items() if k != "onTimeout"}
         if PERFORMER in step and "tool" not in step:
             return {k: v for k, v in step.items() if k not in (TOOLS, "timeout")}
         return step
@@ -275,7 +357,8 @@ def for_the_schema(flow: Mapping[str, Any]) -> dict[str, Any]:
 
 _LIMIT_FIELDS = ("with.timeout", "with.onTimeout")
 _LIMIT_HINT = (
-    " (a question's time limit is set on the step itself, beside tool: timeout and onTimeout)"
+    " (a question's time limit is set on the step itself, beside tool: timeout, and its deadline"
+    " takes the step's timeout exit)"
 )
 """A time limit written inside the question: the question doesn't take it, as an agent's call
 can't set it, and the refusal says where it goes (question-timeouts design D1)."""
@@ -283,22 +366,13 @@ can't set it, and the refusal says where it goes (question-timeouts design D1)."
 
 def limit_problems(at: tuple[str, ...], sid: str, step: Mapping[str, Any]) -> list[Problem]:
     """An ask or wait-for step's ``timeout`` that isn't a duration longer than zero or ``never``
-    (spec: question-limits, "A question's time limit is set only in config"), and a wait-for's
-    ``onTimeout: recommendation``, which it has none to take (wait-for design D9). ``onTimeout``'s
-    enum is otherwise the schema's. Named by the step and what's valid, never repeated."""
+    (spec: question-limits, "A question's time limit is set only in config"). Named by the step
+    and what's valid, never repeated. A step's ``onTimeout`` is refused with its shape (step-exits
+    design D9)."""
     from troupe.core.questions import limits
 
     tool = step.get("tool")
     found: list[Problem] = []
-    if tool == "wait-for" and step.get("onTimeout") == "recommendation":
-        found.append(
-            Problem(
-                (*at, "onTimeout"),
-                f"{step_label(sid, 'wait-for')}'s onTimeout is recommendation: a wait-for has no "
-                "recommendation to take; onTimeout takes only fail",
-                f"Set {shown((*at, 'onTimeout'))} to fail, or unset it.",
-            )
-        )
     if "timeout" not in step:
         return found
     try:
@@ -314,6 +388,71 @@ def limit_problems(at: tuple[str, ...], sid: str, step: Mapping[str, Any]) -> li
             )
         )
     return found
+
+
+def _listed(names: Sequence[str]) -> str:
+    """Names as a refusal lists them: ``keep``, ``keep and drop``, ``a, b and c``."""
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def choice_problems(at: tuple[str, ...], sid: str, step: Mapping[str, Any]) -> list[Problem]:
+    """An ask step whose exits aren't its answer's choices (spec: questions, "An ask step's
+    choices are its exits"; step-exits design D5). An ask step that names exits other than
+    ``done``, ``failed`` and ``timeout`` takes a choice of one option with no ``other``, whose
+    labels are exactly its exits, or a yes-no, whose exits are ``yes`` and ``no``. Its exits are
+    checked as a set: their order is how ``next`` is written, which needn't be the options'."""
+    from troupe.core.config.flow_graph import DONE, choosable
+
+    exits = choosable(step)
+    if exits == [DONE]:
+        return []
+    given = step.get("with")
+    answer = given.get("answer") if isinstance(given, Mapping) else None
+    if not isinstance(answer, Mapping):
+        return []  # the question's own checker refuses a missing or malformed answer
+    kind = answer.get("type")
+    where = (*at, "next")
+    label = step_label(sid, step.get("tool"))
+    said = f"{label}'s exits are {_listed(exits)}"
+    if kind == "yes-no":
+        options = ["yes", "no"]
+    elif kind == "choice" and not answer.get("several") and "other" not in answer:
+        listed = answer.get("options")
+        options = [
+            str(option["label"])
+            for option in (listed if isinstance(listed, list) else [])
+            if isinstance(option, Mapping) and "label" in option
+        ]
+    else:
+        has = (
+            "a choice of several"
+            if kind == "choice" and answer.get("several")
+            else "a choice that allows other"
+            if kind == "choice"
+            else f"{kind}"
+            if isinstance(kind, str) and TOOL_NAME.match(kind)
+            else "of no type it can choose by"
+        )
+        return [
+            Problem(
+                where,
+                f"{said}, but its answer is {has}: an ask step's exits need a choice of one "
+                "option or a yes-no answer, whose choice is the exit it takes",
+                f"Set {shown((*at, 'with', 'answer'))} to a choice of one option for each exit, "
+                f"or a yes-no with the exits yes and no, or set {shown(where)} to one step or end.",
+            )
+        ]
+    if set(options) == set(exits) and len(options) == len(exits):
+        return []
+    return [
+        Problem(
+            where,
+            f"{said}, but its options are {_listed(options)}: an ask step's exits are exactly its "
+            "answer's options",
+            f"Set {shown(where)}'s exits to {_listed(options)}, or the options to "
+            f"{_listed(exits)}.",
+        )
+    ]
 
 
 def step_label(sid: str, tool: object) -> str:
@@ -365,7 +504,7 @@ def tool_step_problems(
     recording = running.recording(name, given, utc_now(), lambda: zoneinfo.ZoneInfo("UTC"))
     whole = tools.checker(name)
     if whole is not None:
-        return limit_problems(at, sid, step) + [
+        asked = [
             Problem(
                 at,
                 f"{where}'s {found.field} {found.problem}: it takes {found.valid}"
@@ -375,6 +514,9 @@ def tool_step_problems(
             )
             for found in whole(given, recording, roles)
         ]
+        # The exits are judged against a question that holds: a malformed answer is refused once.
+        chosen = [] if asked else choice_problems(at, sid, step)
+        return limit_problems(at, sid, step) + chosen + asked
     takes = ", ".join(declared.inputs) or "nothing"
     found: list[Problem] = []
     for key in sorted(given):

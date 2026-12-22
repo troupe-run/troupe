@@ -194,7 +194,8 @@ def test_an_approval_names_the_person_and_a_later_move_of_the_email_doesnt_chang
     run = _gated(made, {"ada": {"emails": ["ada@example.com"], "roles": ["director"]}})
     _approve(made, run.run_id)
     lineage = _acceptance(made, run.run_id)
-    [approval] = lineage["approvals"]
+    [exited, approval] = lineage["approvals"]
+    assert exited["exit"] == "done"  # the run's exit comes first (step-exits D12)
     assert lineage["actor"]["person"] == ADA_PERSON
     assert approval["actor"] == lineage["actor"]
     # The email moves from ada to sam: history isn't re-attributed.

@@ -8,12 +8,8 @@ from troupe.cli.rehearsal_lines import tool_lines
 
 QUESTION = "https://troupe.run/protocol/question.schema.json#/$defs/"
 VALUE = "https://troupe.run/protocol/value.schema.json#/$defs/"
-LIMIT = {
-    "timeout": 7200,
-    "timeoutSource": "step",
-    "onTimeout": "fail",
-    "onTimeoutSource": "default",
-}
+LIMIT = {"timeout": 7200, "timeoutSource": "step"}
+"""A tool step's limit: its deadline takes its timeout exit (step-exits design D9)."""
 ENDPOINT = {"value": "https://api.github.com", "source": "default"}
 NOTICE = {
     "code": "wait-for.no-such-pr",
@@ -77,7 +73,7 @@ def test_an_ask_shows_its_role_and_no_limit() -> None:
 
 
 def test_an_ask_shows_its_limit_with_each_settings_source() -> None:
-    assert tool_lines(_ask(timeout=LIMIT))[2] == "  timeout: 2h (step), then fail (default)"
+    assert tool_lines(_ask(timeout=LIMIT))[2] == "  timeout: 2h (step), then exits timeout"
 
 
 def test_a_step_id_is_shown_first() -> None:
@@ -101,7 +97,7 @@ def test_a_wait_for_shows_its_source_repository_and_credential() -> None:
         },
     }
     assert tool_lines(_wait_for(source, timeout=LIMIT))[1:] == [
-        "  timeout: 2h (step), then fail (default)",
+        "  timeout: 2h (step), then exits timeout",
         "  source: github at https://api.github.com (default)",
         "  repository: troupe-run/website (step)",
         "  credential: GITHUB_TOKEN (default, set), else the gh login (theatre, not asked in a "

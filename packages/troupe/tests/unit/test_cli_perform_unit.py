@@ -147,8 +147,9 @@ ENDS = {"ends": "failed"}
 
 
 def _exits(done: dict[str, Any]) -> dict[str, Any]:
-    """A rehearsed step's exits: ``done`` going where it says, failed and timeout ending it."""
-    return {"done": done, "failed": ENDS, "timeout": ENDS}
+    """A rehearsed step's exits: ``done`` going where it says, failed ending the performance
+    failed and timeout ending it timed-out, as a start records them (step-exits design D11)."""
+    return {"done": done, "failed": ENDS, "timeout": {"ends": "timed-out"}}
 
 
 STARTING = (
@@ -373,11 +374,11 @@ def test_a_flows_rehearsal_shows_every_step_as_its_run_would_start(core: StandIn
         "start: lead",
         "step lead: would perform lead",
         *["  " + line for line in block],
-        "  exits: done → reviewer, failed → ends failed, timeout → ends failed",
+        "  exits: done → reviewer, failed → ends failed, timeout → ends timed-out",
         "step reviewer: would perform reviewer",
         *["  " + line for line in block],
         "    approvers: director (actor)",
-        "  exits: done → lands, failed → ends failed, timeout → ends failed",
+        "  exits: done → land, failed → ends failed, timeout → ends timed-out",
         "Rehearsal: nothing was started or recorded.",
     ]
 
@@ -406,9 +407,9 @@ def test_a_rehearsed_tool_step_shows_a_step_output_reference_as_what_it_names(
         "would perform the flow release, 2 steps",
         "start: first",
         "step first: would run the tool wait (for 10m)",
-        "  exits: done → wait, failed → ends failed, timeout → ends failed",
+        "  exits: done → wait, failed → ends failed, timeout → ends timed-out",
         "step wait: would run the tool wait (for from step first's for)",
-        "  exits: done → lands, failed → ends failed, timeout → ends failed",
+        "  exits: done → land, failed → ends failed, timeout → ends timed-out",
         "Rehearsal: nothing was started or recorded.",
     ]
 

@@ -116,7 +116,7 @@ def test_waiting_lines_put_your_questions_then_your_cues_then_the_others() -> No
     assert _waiting_lines(result) == [
         '→ aaaaaaaa  review  step confirm asks qa (held by you): "Ship it?"',
         "→ waiting: run cccccccc of writer for qa (held by you), since 2026-12-20T09:00:00.000Z: "
-        "troupe approve cccccccc or troupe reject cccccccc",
+        "troupe approve cccccccc keeps the work, or troupe reject cccccccc",
         '  bbbbbbbb  review  step confirm asks director (held by ada): "Ship it?"',
     ]
 
@@ -129,7 +129,8 @@ def test_waiting_lines_carry_no_mark_when_nothing_is_marked() -> None:
     assert _waiting_lines(result) == [
         'aaaaaaaa  review  step confirm asks director: "Ship it?"',
         "waiting: run cccccccc of writer for qa (nobody holds qa), since "
-        "2026-12-20T09:00:00.000Z: troupe approve cccccccc or troupe reject cccccccc",
+        "2026-12-20T09:00:00.000Z: troupe approve cccccccc keeps the work, "
+        "or troupe reject cccccccc",
     ]
 
 

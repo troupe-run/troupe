@@ -17,7 +17,12 @@ from troupe_plugin_sdk.declaration import Declaration
 from troupe_plugin_sdk.effects import Effects
 from troupe_plugin_sdk.outputs import Output
 from troupe_runner_claude_code.command import build
-from troupe_runner_claude_code.effects_server import Server, read_written_outputs, write_config
+from troupe_runner_claude_code.effects_server import (
+    Server,
+    read_written_exit,
+    read_written_outputs,
+    write_config,
+)
 from troupe_runner_claude_code.options import parse_options
 from troupe_runner_claude_code.permissions import ClaudeCodePermissions
 
@@ -120,3 +125,74 @@ def test_steps_in_a_first_step_says_there_are_none(tmp_path: Path) -> None:
         ],
         "isError": False,
     }
+
+
+# Finish (step-exits design D3)
+
+EXITS = ("done", "reject")
+
+
+def _finish_config(tmp_path: Path, exits: tuple[str, ...] = EXITS) -> dict[str, Any]:
+    workspace = tmp_path / "w"
+    workspace.mkdir(parents=True)
+    declaration = Declaration(Effects(), workspace, None, exits=exits)
+    config = tmp_path / "effects.json"
+    write_config(
+        config,
+        run_id="0f8fad5b-d9cb-469f-a165-70867728950e",
+        declaration=declaration,
+        tools=("Steps", "Finish") if exits else ("Steps",),
+        event_max_bytes=65536,
+        outputs_file=tmp_path / "outputs.json",
+        exit_file=tmp_path / "exit.json",
+    )
+    data: dict[str, Any] = json.loads(config.read_bytes())
+    return data
+
+
+def test_write_config_names_the_exits_and_the_exit_file_only_for_a_step_with_exits(
+    tmp_path: Path,
+) -> None:
+    # step-exits design D3: the server learns the step's exits, and where Finish's choice goes.
+    config = _finish_config(tmp_path / "some")
+    assert config["exits"] == ["done", "reject"]
+    assert config["exitFile"] == str(tmp_path / "some" / "exit.json")
+    config = _finish_config(tmp_path / "none", exits=())
+    assert "exits" not in config
+    assert "exitFile" not in config
+
+
+def test_the_server_lists_finish_with_the_steps_exits(tmp_path: Path) -> None:
+    # step-exits design D3: Finish's exit is one of the step's exits.
+    server = Server(_finish_config(tmp_path), stderr=io.BytesIO())
+    answer = server.answer({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    assert answer is not None
+    listed = answer["result"]["tools"]
+    assert [tool["name"] for tool in listed] == ["Steps", "Finish"]
+    assert listed[1]["inputSchema"]["properties"]["exit"]["enum"] == ["done", "reject"]
+
+
+def test_a_finish_chosen_is_written_to_the_exit_file_and_the_last_valid_one_wins(
+    tmp_path: Path,
+) -> None:
+    # step-exits design D3: each valid Finish writes exit.json; an invalid one leaves the last.
+    server = Server(_finish_config(tmp_path), stderr=io.BytesIO())
+    exit_file = tmp_path / "exit.json"
+    first: dict[str, object] = {"exit": "reject", "reason": "The tests fail."}
+    assert _call(server, "Finish", first)["isError"] is False
+    assert read_written_exit(exit_file) == first
+    second: dict[str, object] = {"exit": "done", "reason": "Fixed."}
+    assert _call(server, "Finish", second)["isError"] is False
+    assert _call(server, "Finish", {"exit": "merge", "reason": "No."})["isError"] is True
+    assert _call(server, "Finish", {"exit": "reject", "reason": " "})["isError"] is True
+    assert read_written_exit(exit_file) == second
+
+
+def test_a_refused_finish_writes_no_exit_file(tmp_path: Path) -> None:
+    # step-exits design D3: an exit the step lacks chooses nothing, so nothing is written.
+    server = Server(_finish_config(tmp_path), stderr=io.BytesIO())
+    result = _call(server, "Finish", {"exit": "merge", "reason": "Looks good."})
+    assert result["isError"] is True
+    assert "no exit 'merge'" in result["content"][0]["text"]
+    assert not (tmp_path / "exit.json").exists()
+    assert read_written_exit(tmp_path / "exit.json") is None

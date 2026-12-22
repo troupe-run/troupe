@@ -20,6 +20,7 @@ from typing import Any, TextIO
 from troupe.cli.render import (
     actor_shown,
     cue_said,
+    exit_lines,
     is_marked,
     render_audit,
     render_cue,
@@ -95,12 +96,15 @@ def _text(summary: dict[str, Any] | None) -> str:
 
 
 def _exits_said(exits: dict[str, Any]) -> str:
-    """A rehearsed step's exits: "done → review, failed → ends failed, timeout → ends failed"."""
+    """A rehearsed step's exits: "approve → land, amend → rewrite, reject → discard, failed → ends
+    failed, timeout → ends timed-out" (step-exits design D11)."""
 
     def route(to: dict[str, Any]) -> str:
         if "step" in to:
             return str(to["step"])
-        return "lands" if to.get("lands") else f"ends {to['ends']}"
+        if to.get("lands"):
+            return "land"
+        return str(to["end"]) if "end" in to else f"ends {to['ends']}"
 
     return ", ".join(f"{name} → {route(to)}" for name, to in exits.items())
 
@@ -516,6 +520,43 @@ def _performed_split(
     return ExitCode.FAILURE
 
 
+def _last_run(performance: dict[str, Any], result: dict[str, Any]) -> dict[str, Any] | None:
+    """The summary of a performance's latest run, among those status returned."""
+    runs = performance.get("runs") or []
+    if not runs:
+        return None
+    return next((run for run in result.get("runs", []) if run["runId"] == runs[-1]), None)
+
+
+def _ended_at(run: dict[str, Any], performance: dict[str, Any], stdout: TextIO) -> bool:
+    """Say where a step's exit ended the performance, when it ended it other than completed or
+    failed: stopped or timed-out, naming only what settles it, its work held when accept does, as
+    status says it (``render._ended_at_exit``), or rejected by an exit to ``discard`` (step-exits
+    design D7, D10). Whether it said so: perform then exits 1."""
+    outcome = performance.get("outcome")
+    if outcome not in ("stopped", "timed-out", "rejected"):
+        return False
+    short = str(run.get("performanceId", ""))[:8]
+    step = run.get("step", "")
+    exit_ = (run.get("exit") or {}).get("exit")
+    verbs = performance.get("settle", [])
+    settle = " or ".join(
+        f"troupe {verb} {short}" for verb in ("accept", "discard") if verb in verbs
+    )
+    if outcome == "stopped":
+        then = f": {settle}" if settle else ", with nothing to do"
+        print(f"{short} stopped at step {step} (exit {exit_}){then}", file=stdout)
+    elif outcome == "timed-out":
+        held = "its work is held, and " if "accept" in verbs else ""
+        then = f": {held}{settle} settles it" if settle else ", with nothing to do"
+        print(f"{short} timed out at step {step}{then}", file=stdout)
+    elif outcome == "rejected" and exit_ is not None:
+        print(f"{short} ended at step {step}: its exit {exit_} discarded the work", file=stdout)
+    else:
+        return False
+    return True
+
+
 def _succeeded(
     run: dict[str, Any], performance: dict[str, Any], stdout: TextIO, stderr: TextIO
 ) -> ExitCode:
@@ -577,6 +618,9 @@ def _performed(
     hint = _settle_hint(run, flow=flow, held=held)
     if hint is not None:
         print(hint, file=stderr)
+    ended = _ended_at(run, performance, stdout)
+    if run["outcome"] == "succeeded" and ended:
+        return ExitCode.FAILURE
     if run["outcome"] == "succeeded":
         return _succeeded(run, performance, stdout, stderr)
     if run["outcome"] == "cancelled":
@@ -633,7 +677,7 @@ def run_status(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
     elif arguments.run is not None:
         # A flow's performance: its line, then every step in full, in step order.
         [performance] = result["performances"]
-        blocks = [render_performance_line(performance)]
+        blocks = [render_performance_line(performance, last=_last_run(performance, result))]
         for run in sorted(result["runs"], key=lambda run: run["seq"]):
             blocks.append("\n".join(render_run(run)))
         print("\n\n".join(blocks), file=stdout)
@@ -690,7 +734,7 @@ def _status_lines(result: dict[str, Any]) -> list[str]:
         if performance["performanceId"] in listed:
             continue
         listed.add(performance["performanceId"])
-        lines.append(render_performance_line(performance))
+        lines.append(render_performance_line(performance, last=_last_run(performance, result)))
         lines += ["  " + render_run_line(runs[r]) for r in performance["runs"] if r in runs]
     return lines
 
@@ -741,6 +785,8 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
         print(render_log_entry(entry), file=stdout)
     for run in result.get("steps", [result["run"]]):
         print(f"run {run['runId']}: {run.get('outcome', run['state'])}", file=stdout)
+        for line in exit_lines(run):
+            print(line, file=stdout)
         if "actorNow" in run:
             print(f"  actor: {actor_shown(run)}", file=stdout)
         for line in render_audit(run):
@@ -918,11 +964,12 @@ def run_resume(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
         )
         return ExitCode.CANCELLED
     if result["rehearsed"] and {QUESTION_TIMED_OUT, WAIT_FOR_TIMED_OUT}.intersection(codes):
-        # Its question's or its wait-for's limit would fail the step: the notice above says so
-        # (question-timeouts D7; wait-for design D9).
+        # Its question's or its wait-for's limit would fail the step, which exits timeout: the
+        # notice above says why, and where that exit goes (question-timeouts D7; wait-for design
+        # D9; step-exits D9).
         print(
-            f"resuming run {result['run']} would fail its step and its performance; the notice "
-            "above says why.",
+            f"resuming run {result['run']} would fail its step, which exits timeout; the notice "
+            "above says why, and where that goes.",
             file=stdout,
         )
         return ExitCode.WOULD_CHANGE

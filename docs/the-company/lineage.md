@@ -36,7 +36,9 @@ theatre's history can answer: who did this, through what, when, why, as part of 
   whether its actor held the role (`holder`): `false` for an approval given with `--override`, `true` for troupe's
   own. A question's answer and a rejection at a gate record the same, beside their role, except troupe's own answer
   after a question's deadline, which records none. It says whether the actor held the role, never what kind of actor
-  it is. Every other event's is empty.
+  it is. The event that keeps a performance's work lists, before the gate's approval, the exit each step's run took
+  on its way there, in order: the step, its visit, the exit, and who chose it (the agent, with Finish or by
+  succeeding, or the person who answered an ask) and when. Every other event's is empty.
 - **`vcs`:** the version-control state it was made in: the branch and commit, and for a change made from a file,
   the file and its contents before and after, by hash.
 - **`stage`:** for an event a run recorded, the stage the actor ran on, whether troupe could enforce what it

@@ -40,7 +40,7 @@
           "ends": "failed"
         },
         "timeout": {
-          "ends": "failed"
+          "ends": "timed-out"
         }
       },
       "flow": "pair",
@@ -104,7 +104,7 @@
               "ends": "failed"
             },
             "timeout": {
-              "ends": "failed"
+              "ends": "timed-out"
             }
           },
           "next": "checker",
@@ -163,7 +163,7 @@
               "ends": "failed"
             },
             "timeout": {
-              "ends": "failed"
+              "ends": "timed-out"
             }
           },
           "passthrough": {
@@ -208,7 +208,7 @@
       "    workspace: its own worktree, made at ba5e000000000000000000000000000000000000",
       "    env: none passed through",
       "    approvers: director (actor)",
-      "  exits: done → checker, failed → ends failed, timeout → ends failed",
+      "  exits: done → checker, failed → ends failed, timeout → ends timed-out",
       "step checker: would perform checker",
       "    runner: scripted",
       "    stage: local, effects unenforced",
@@ -220,7 +220,7 @@
       "    workspace: its own worktree, made at ba5e000000000000000000000000000000000000",
       "    env: none passed through",
       "    approvers: director (actor)",
-      "  exits: done → lands, failed → ends failed, timeout → ends failed",
+      "  exits: done → land, failed → ends failed, timeout → ends timed-out",
       "Rehearsal: nothing was started or recorded."
     ]
   },

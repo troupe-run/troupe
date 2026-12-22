@@ -794,3 +794,50 @@ def test_not_offered_step_tools_it_offers_neither_and_sends_no_outputs(
     [refused] = [event for event in events if event["type"] == "tool_result"]
     assert refused["isError"] is True
     assert "outputs" not in events[-1]
+
+
+# Requirement: an agent chooses its step's exit with Finish (step-exits design D3)
+
+
+def test_offered_exits_it_offers_finish_and_sends_the_exit_chosen(
+    sessions: list[Session], workspace: Path
+) -> None:
+    # step-exits design D3: with run/start's exits, Finish is offered, its exit one of them, and
+    # the result carries the exit the model chose with it, and why.
+    finish = ("c1", "Finish", {"exit": "reject", "reason": "The tests fail."})
+    with FakeEndpoint([tool_reply([finish]), text_reply("Done.")]) as fake:
+        session = _in_process(sessions, workspace, capabilities=["transcript-kinds", "step-tools"])
+        session.start(fake.endpoint, exits=["done", "reject"])
+        events = _events(session.until_result())
+        tools = fake.requests[0].json()["tools"]
+    assert events[0]["tools"][-2:] == ["Steps", "Finish"]
+    [offered] = [tool for tool in tools if tool["name"] == "Finish"]
+    assert offered["input_schema"]["properties"]["exit"]["enum"] == ["done", "reject"]
+    result = events[-1]
+    assert (result["type"], result["status"]) == ("result", "ok")
+    assert result["exit"] == {"exit": "reject", "reason": "The tests fail."}
+    session.validate_all()
+
+
+def test_without_exits_it_offers_no_finish_and_without_a_call_sends_no_exit(
+    sessions: list[Session], workspace: Path
+) -> None:
+    # step-exits design D3: Finish only with run/start's exits; a run that never calls it sends
+    # no exit, so troupe reads it as choosing none.
+    capabilities = ["transcript-kinds", "step-tools"]
+    with FakeEndpoint([text_reply("Done.")]) as fake:
+        session = _in_process(sessions, workspace, capabilities=capabilities)
+        session.start(fake.endpoint)
+        events = _events(session.until_result())
+        offered = [tool["name"] for tool in fake.requests[0].json()["tools"]]
+    assert "Finish" not in offered
+    assert "Finish" not in events[0]["tools"]
+    assert "exit" not in events[-1]
+    with FakeEndpoint([text_reply("Done.")]) as fake:
+        session = _in_process(sessions, workspace, capabilities=capabilities)
+        session.start(fake.endpoint, exits=["done", "reject"])
+        events = _events(session.until_result())
+        offered = [tool["name"] for tool in fake.requests[0].json()["tools"]]
+    assert "Finish" in offered
+    assert (events[-1]["status"], "exit" in events[-1]) == ("ok", False)
+    session.validate_all()

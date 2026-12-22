@@ -244,7 +244,8 @@
         },
         "costUsd": {"description": "What the run cost in US dollars, as the engine or its service reported it; never worked out by the runner. Absent: nothing reported a cost.", "type": "number", "minimum": 0},
         "estimatedCostUsd": {"description": "An estimate, not a reported cost: the run's usage at the price troupe gave in run/start's runtime.price, in US dollars. Sent only when nothing reported a cost and run/start carried a price. Absent: no price, or the usage has a kind of token the price has no rate for, or a rate for a counter that wasn't reported.", "type": "number", "minimum": 0},
-        "outputs": {"description": "Each output the agent set, by name, its last value, as a recorded typed value. Only when run/start carried outputs. Absent: none was set, or run/start carried none.", "type": "object", "propertyNames": {"$ref": "../value.schema.json#/$defs/fieldName"}, "additionalProperties": {"$ref": "../value.schema.json#/$defs/value"}}
+        "outputs": {"description": "Each output the agent set, by name, its last value, as a recorded typed value. Only when run/start carried outputs. Absent: none was set, or run/start carried none.", "type": "object", "propertyNames": {"$ref": "../value.schema.json#/$defs/fieldName"}, "additionalProperties": {"$ref": "../value.schema.json#/$defs/value"}},
+        "exit": {"description": "The exit the agent chose with Finish in this part, its last valid choice, and why. Only when run/start carried exits. Absent: nothing was chosen, or run/start carried no exits.", "type": "object", "additionalProperties": false, "required": ["exit", "reason"], "properties": {"exit": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$"}, "reason": {"type": "string", "pattern": "\\S"}}}
       },
       "not": {"required": ["costUsd", "estimatedCostUsd"]}
     },

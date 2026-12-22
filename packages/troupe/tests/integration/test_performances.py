@@ -247,7 +247,12 @@ def test_work_troupe_keeps_completes_the_performance_with_the_acceptance(repo: R
     accepted = run_lines(made, run.run_id)[-1]
     assert accepted["topic"].endswith("Run.ChangesAccepted")
     assert ended["batch"]["id"] == accepted["batch"]["id"]
-    assert accepted["state"]["lineage"]["approvals"][0]["role"] == "troupe"
+    # The run's exit done by its agent, then the gate's approval (spec: lineage, "An approval at a
+    # gate"; step-exits design D12).
+    [exited, approval] = accepted["state"]["lineage"]["approvals"]
+    assert (exited["step"], exited["visit"], exited["exit"]) == ("tester", 1, "done")
+    assert exited["actor"]["kind"] == "agent"
+    assert approval["role"] == "troupe"
     assert ended["state"]["lineage"]["approvals"] == []
     assert ended["state"]["lineage"]["performance"] == run.performance_id
 
@@ -282,7 +287,12 @@ def test_approving_through_the_performance_completes_it_with_the_acceptance(repo
     accepted = run_lines(made, run.run_id)[-1]
     assert accepted["topic"].endswith("Run.ChangesAccepted")
     assert ended["batch"]["id"] == accepted["batch"]["id"]
-    assert accepted["state"]["lineage"]["approvals"][0]["role"] == "director"
+    # The run's exit done by its agent, then the gate's approval (spec: lineage, "An approval at a
+    # gate"; step-exits design D12).
+    [exited, approval] = accepted["state"]["lineage"]["approvals"]
+    assert (exited["step"], exited["visit"], exited["exit"]) == ("tester", 1, "done")
+    assert exited["actor"]["kind"] == "agent"
+    assert approval["role"] == "director"
     assert ended["state"]["lineage"]["approvals"] == []
     for line in (accepted, ended):
         assert line["state"]["lineage"]["performance"] == run.performance_id

@@ -16,6 +16,7 @@ from troupe.core.events.lineage import (
     Cause,
     CommandCause,
     EventCause,
+    ExitApproval,
     Lineage,
     Source,
     StageLineage,
@@ -309,6 +310,79 @@ def test_an_approvals_holder_that_isnt_true_or_false_is_refused_naming_it(holder
     approval = {"actor": HUMAN, "role": "qa", "holder": holder, "at": LINEAGE["at"]}
     problem = lineage_problem(lineage(approvals=[approval]))
     assert problem == "approvals[0].holder must be true or false"
+
+
+# The exit approvals a landing lists before its gate's (step-exits design D12)
+
+AGENT = {"kind": "agent", "id": "writer", "source": "troupe"}
+
+
+def _exit_approval(**fields: object) -> dict[str, Any]:
+    return {
+        "step": "write",
+        "visit": 1,
+        "exit": "done",
+        "actor": AGENT,
+        "at": LINEAGE["at"],
+    } | fields
+
+
+def _gate_approval() -> dict[str, Any]:
+    return {"actor": HUMAN, "role": "director", "holder": True, "at": LINEAGE["at"]}
+
+
+@pytest.mark.parametrize(
+    "approvals",
+    [
+        pytest.param([_gate_approval()], id="gate"),
+        pytest.param([_exit_approval(), _gate_approval()], id="exit-then-gate"),
+        pytest.param([_exit_approval(role="editor", holder=False)], id="exit-as-a-role"),
+    ],
+)
+def test_each_approval_shape_is_taken_by_the_check_and_the_schema(
+    approvals: list[dict[str, Any]],
+) -> None:
+    data = lineage(approvals=approvals)
+    assert lineage_problem(data) is None
+    assert is_valid(data, "lineage.schema.json")
+
+
+@pytest.mark.parametrize(
+    ("approval", "said"),
+    [
+        pytest.param(_exit_approval(visit=0), "approvals[0].visit", id="visit-0"),
+        pytest.param(_exit_approval(visit=True), "approvals[0].visit", id="visit-bool"),
+        pytest.param(_exit_approval(exit="Done"), "approvals[0].exit", id="exit-name"),
+        pytest.param(_exit_approval(step=""), "approvals[0].step", id="step"),
+        pytest.param(_exit_approval(role="editor"), "approvals[0]", id="role-alone"),
+        pytest.param(_exit_approval(holder=True), "approvals[0]", id="holder-alone"),
+        pytest.param(_exit_approval(role="", holder=True), "approvals[0].role", id="role-blank"),
+        pytest.param(_exit_approval(at="yesterday"), "approvals[0].at", id="at"),
+        pytest.param(_exit_approval(reason="x"), "approvals[0]", id="unknown-field"),
+        pytest.param(
+            {k: v for k, v in _exit_approval().items() if k != "actor"},
+            "approvals[0]",
+            id="no-actor",
+        ),
+    ],
+)
+def test_a_malformed_exit_approval_is_refused_by_the_check_and_the_schema(
+    approval: dict[str, Any], said: str
+) -> None:
+    data = lineage(approvals=[approval])
+    assert said in (lineage_problem(data) or "")
+    assert not is_valid(data, "lineage.schema.json")
+
+
+def test_an_exit_approval_records_its_role_and_holder_only_together() -> None:
+    plain = ExitApproval(step="write", visit=1, exit="done", actor=AGENT, at=LINEAGE["at"])
+    assert plain.to_data() == _exit_approval()
+    as_role = ExitApproval(
+        step="write", visit=1, exit="done", actor=AGENT, at=LINEAGE["at"], role="qa", holder=True
+    )
+    assert as_role.to_data() == _exit_approval(role="qa", holder=True)
+    with pytest.raises(ValueError, match="come together"):
+        ExitApproval(step="write", visit=1, exit="done", actor=AGENT, at=LINEAGE["at"], role="qa")
 
 
 def test_a_lineage_with_nothing_optional_to_say_leaves_those_fields_out() -> None:

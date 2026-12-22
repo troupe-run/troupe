@@ -84,11 +84,13 @@ def _run(
     resume: Resumption | None = None,
     scratch: Path | None = None,
     run_id: str | None = None,
+    exits: tuple[str, ...] = (),
 ) -> Ran:
     """Run the scripted runner (or ``argv``) and check every message troupe sent against the
     contract, with the scripted runner's schemas bound. ``valid_options=False`` marks options the
     runner must refuse, which its options schema must refuse too. ``outputs``: the actor
-    ``tester``'s declared outputs, sent with the zone Australia/Sydney."""
+    ``tester``'s declared outputs, sent with the zone Australia/Sydney. ``exits``: the step's,
+    which Finish chooses among."""
     store = store if store is not None else MemoryArtifactStore()
     command = RunnerCommand(
         argv or [sys.executable, "-m", "troupe_runner_scripted"], cwd=tmp_path, env=env or {}
@@ -104,6 +106,7 @@ def _run(
         credential=credential,
         outputs=outputs,
         zone="Australia/Sydney" if outputs is not None else None,
+        exits=exits,
         actor="tester",
         pausing=pausing,
         resume=resume,

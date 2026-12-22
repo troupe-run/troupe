@@ -106,6 +106,9 @@ class RunView:
     exited: dict[str, Any] | None = None
     """Its ``Run.Exited``: the exit its step took, ``{exit, reason?}``; None before its end, for a
     cancelled run, or one an older troupe recorded (flow-steps-map design D4, D8)."""
+    exited_by: dict[str, Any] | None = None
+    """Who chose its exit, as its ``Run.Exited`` lineage names them (step-exits design D4)."""
+    exited_at: str | None = None
     settled: str | None = None
     settled_at: str | None = None
     notices: list[m.RunNotice] = field(default_factory=list)
@@ -192,7 +195,7 @@ class RunView:
             self.ended = state
             self.ended_at = _at(recording)
         elif recording.topic == EXITED:
-            self.exited = state
+            self._exited(recording, state)
         elif recording.topic == GATE_PASSED:
             self.gate.append(
                 {
@@ -330,10 +333,11 @@ class RunView:
         an approval, or a rejection."""
         lineage = recording.lineage or {}
         if recording.topic in (CHANGES_ACCEPTED, CHANGES_APPROVED):
-            approvals = lineage.get("approvals") or []
-            if not approvals:
+            # The gate's approval comes after a landing's path of exits (step-exits design D12).
+            gates = [entry for entry in lineage.get("approvals") or [] if "exit" not in entry]
+            if not gates:
                 return
-            role, held, step = approvals[0]["role"], approvals[0]["holder"], "approved"
+            role, held, step = gates[-1]["role"], gates[-1]["holder"], "approved"
             if recording.topic == CHANGES_APPROVED:
                 self.went_on_as = (str(role), str(lineage.get("change")))
         elif recording.topic == CHANGES_REJECTED:
@@ -505,6 +509,7 @@ class RunView:
             "state": state,
             "outcome": outcome.get("outcome"),
             "error": outcome.get("error"),
+            "exit": self.exit_taken(),
             "audit": outcome.get("audit"),
             "events": self.events,
             "startedAt": self.started_at,
@@ -524,6 +529,19 @@ class RunView:
             "observations": list(self.observations) or None,
         }
         return m.RunSummary.from_data(_present(summary))
+
+    def _exited(self, recording: Recording, state: dict[str, Any]) -> None:
+        """Its ``Run.Exited``: the exit, and who chose it and when, from its lineage (step-exits
+        design D4)."""
+        self.exited = state
+        self.exited_by = (recording.lineage or {}).get("actor")
+        self.exited_at = _at(recording)
+
+    def exit_taken(self) -> dict[str, Any] | None:
+        """The exit its step took and why, ``{exit, reason?}``, as a summary shows it."""
+        if self.exited is None:
+            return None
+        return {key: self.exited[key] for key in ("exit", "reason") if self.exited.get(key)}
 
     def _parts(self, outcome: dict[str, Any]) -> list[dict[str, Any]] | None:
         """Each runner process's transcript and stderr, for an actor's run that paused: the parts
@@ -552,6 +570,7 @@ class RunView:
             "output": (self.ended or {}).get("output"),
             # A tool's run that couldn't start: a reference its tool input refused (D6).
             "error": outcome.get("error"),
+            "exit": self.exit_taken(),
         }
 
     def open_cue(self, who: Reader) -> m.OpenCue | None:

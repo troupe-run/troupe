@@ -31,26 +31,26 @@ import asyncio
 import contextlib
 import functools
 import shutil
-from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
-from troupe.core import artifacts, defaults, gates, runtimes, tools
+from troupe.core import artifacts, defaults, runtimes, tools
 from troupe.core.artifacts import ArtifactStore
 from troupe.core.client import messages as m
 from troupe.core.client.dispatch import Send
 from troupe.core.client.session import Session
 from troupe.core.config.kinds import check_actor
 from troupe.core.config.merge import Merged
-from troupe.core.config_paths import shown
+from troupe.core.config.names import DISCARD
 from troupe.core.errors import TroupeError
 from troupe.core.events import Command, EventStore
 from troupe.core.events.lineage import Actor
 from troupe.core.files import directory_lock, replace_file
 from troupe.core.identity import Identity
-from troupe.core.interim import installed_runner, runner_command, runner_environment
+from troupe.core.interim import runner_command, runner_environment
 from troupe.core.notices import Notice
 from troupe.core.policy import read_policy
 from troupe.core.questions.record import Asker
@@ -59,7 +59,17 @@ from troupe.core.runners.limit_layers import Flag, ResolvedLimits, as_resolved
 from troupe.core.runners.outcome import Outcome, RunOutcome
 from troupe.core.runners.pausing import Resumption
 from troupe.core.runners.scratch import refuse_scratch_in_theatre
-from troupe.core.runs import flow, flow_stopped, flow_turns, gate, parts, plan, run_limits, visits
+from troupe.core.runs import (
+    exits,
+    flow_stopped,
+    flow_turns,
+    gate,
+    parts,
+    plan,
+    run_limits,
+    step_tool_checks,
+    visits,
+)
 from troupe.core.runs.backends import PERFORM_PID_FILE, performance_lease_dir, pid_file
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
@@ -73,6 +83,7 @@ from troupe.core.runs.briefs import (
 )
 from troupe.core.runs.changes import landing, not_removed
 from troupe.core.runs.checks import audit_for, declared_effects, expected_data, expected_files_for
+from troupe.core.runs.flow_ends import at_end, discard_at_end
 from troupe.core.runs.handling import record
 from troupe.core.runs.inputs import data as inputs_data
 from troupe.core.runs.inputs import machine_recording
@@ -102,7 +113,7 @@ from troupe.core.runs.recording import _Recorder as _Recorder
 from troupe.core.runs.recording import actor_run_started, performance_began, recording_failed
 from troupe.core.runs.rehearsals import rehearsed
 from troupe.core.runs.starting import Start, check_start
-from troupe.core.runs.tool_runs import pending_landing, run_tool_step, tool_starting
+from troupe.core.runs.tool_runs import run_tool_step, tool_starting
 from troupe.core.runtimes import RunRuntime
 from troupe.core.sources.observe import Checked
 from troupe.core.stages import load_stage
@@ -232,7 +243,7 @@ async def perform(
     synced = await asyncio.to_thread(
         functools.partial(sync_files, session, store, quiet, rehearse=True)
     )
-    performing, planned = plan_steps(
+    performing, rehearsing = plan_steps(
         synced.merged, request.actor, session.clock(), zone_of(session)
     )
 
@@ -240,27 +251,39 @@ async def perform(
         return machine_recording(session)
 
     given = performance_inputs(synced.merged, request.actor, request.inputs, recording)
+    planned = list(rehearsing.steps.values())
     refuse_inputs_out_of_bounds(request.actor, planned, given, recording)
-    steps = [_readied(prepared, step, synced.merged) for step in planned]
+    steps = {sid: _readied(prepared, step, synced.merged) for sid, step in rehearsing.steps.items()}
     direction = request.direction or ""
-    base = await _base(prepared, steps)
+    base = await _base(prepared, list(steps.values()))
     if request.rehearse:
-        rehearsal = rehearsed(prepared, performing, steps, direction, base, given)
-        begun = _performance_start(str(uuid4()), performing, planned, direction, given, flag)
-        await asyncio.to_thread(_rehearse_start, prepared, steps[0], begun)
+        rehearsal = rehearsed(prepared, performing, list(steps.values()), direction, base, given)
+        begun = _performance_start(str(uuid4()), performing, rehearsing, direction, given, flag)
+        first = _placed(steps[rehearsing.start], 1)
+        await asyncio.to_thread(_rehearse_start, prepared, first, begun)
         return m.PerformResult(rehearsal=rehearsal)
     # Now for real, just before the run: hand edits recorded, files written. The run uses the
     # config this leaves, and records its version.
     synced = await asyncio.to_thread(functools.partial(sync_files, session, store, send))
-    performed, planned = plan_steps(synced.merged, request.actor, session.clock(), zone_of(session))
+    performed, planning = plan_steps(
+        synced.merged, request.actor, session.clock(), zone_of(session)
+    )
     given = performance_inputs(synced.merged, request.actor, request.inputs, recording)
-    refuse_inputs_out_of_bounds(request.actor, planned, given, recording)
-    steps = [_readied(prepared, step, synced.merged) for step in planned]
+    refuse_inputs_out_of_bounds(request.actor, list(planning.steps.values()), given, recording)
+    steps = {sid: _readied(prepared, step, synced.merged) for sid, step in planning.steps.items()}
     performance_id = str(uuid4())
-    start = _performance_start(performance_id, performed, planned, direction, given, flag)
+    start = _performance_start(performance_id, performed, planning, direction, given, flag)
     with stopped_says(prepared, performance_id), performance_lease(session.theatre, performance_id):
         summary = await _drive(
-            prepared, steps, performance_id, direction, base, start=start, inputs=given
+            prepared,
+            steps,
+            planning.start,
+            1,
+            performance_id,
+            direction,
+            base,
+            start=start,
+            inputs=given,
         )
     performance = await asyncio.to_thread(
         summarise_performance, store, performance_id, session.theatre
@@ -274,7 +297,7 @@ async def perform(
 def _performance_start(
     performance_id: str,
     performed: plan.Performed,
-    planned: Sequence[_StepPlan | _ToolStepPlan],
+    planned: plan.Plan,
     direction: str,
     given: dict[str, values.Value],
     flag: Flag | None,
@@ -282,9 +305,9 @@ def _performance_start(
     return PerformanceStart(
         performance_id,
         performed,
-        {step.step_id: step.recorded() for step in planned},
+        {sid: step.recorded() for sid, step in planned.steps.items()},
         direction,
-        start=planned[0].step_id,
+        start=planned.start,
         inputs=given,
         timeout=flag.seconds if flag else None,
     )
@@ -380,7 +403,9 @@ class _BuiltOn:
 
 async def _drive(
     prepared: _Prepared,
-    steps: list[Ready],
+    steps: Mapping[str, Ready],
+    at: str,
+    seq: int,
     performance_id: str,
     direction: str,
     base: tuple[str, str] | None,
@@ -391,16 +416,24 @@ async def _drive(
     before: m.RunSummary | None = None,
     inputs: Mapping[str, values.Value] | None = None,
     reenter: Callable[[_Ready, str], Awaitable[RunView]] | None = None,
+    came_by: str | None = None,
 ) -> m.RunSummary:
-    """Run ``steps`` in order, each built on the one before, until the last step's gate, a gate
-    that waits, or a step that doesn't succeed; the last run's summary. ``earlier`` are the steps
-    that ran before ``steps[0]``, and ``before`` the last of them, when approve carries a waiting
-    flow on: a cancel before the next step starts returns it (actor-sequences design D2, D7).
-    ``reenter`` carries ``steps[0]``'s paused run on, rather than starting it (D10)."""
+    """Run the step ``at``, as the performance's ``seq``th run, then the step each run's exit
+    routes to, each built on the one before, until an exit that ends the performance, a gate that
+    waits, or a step that doesn't go on; the last run's summary (step-exits design D2). ``steps``
+    are the steps planned, by id. ``earlier`` are the steps that ran before ``at``, and ``before``
+    the last of them, when approve carries a waiting flow on: a cancel before the next step starts
+    returns it (actor-sequences design D2, D7), and ``came_by`` its exit. ``reenter`` carries
+    ``at``'s paused run on, rather than starting it (D10)."""
     store, artifacts = prepared.store, prepared.backends.artifact_store(prepared.session)
     done: list[Earlier] = list(earlier or [])
     summary: m.RunSummary | None = before
-    for ready in steps:
+    following: str | None = at
+    taken = came_by
+    entering = True
+    while following is not None:
+        ready = _placed(steps[following], seq)
+        reentering, entering = entering and reenter is not None, False
         if summary is not None and prepared.session.cancel.requested:
             # Cancelled between two steps: the engine ends the performance cancelled, and the next
             # step doesn't start. The work so far waits, to be settled whole through the
@@ -416,24 +449,24 @@ async def _drive(
                 start=start if first else None,
                 given=inputs or {},
                 earlier=done,
-                came_from=_came_from(summary),
+                came_from=_came_from(summary, taken),
             )
             if view.paused:
                 # Paused on its cue: perform stops here, and resume carries it on (D7).
                 return view.summary("waiting")
             summary = view.summary("ended")
-            if ready.position.last and summary.outcome == "succeeded":
-                # A tool's step that didn't succeed failed the performance: nothing lands (D5).
-                await asyncio.to_thread(land_at_end, prepared, performance_id)
+            exit_ = _exit_taken(view)
+            await asyncio.to_thread(at_end, prepared, performance_id, ready.position.route(exit_))
             move = flow_turns.decide_advance(
                 flow_turns.Advance(
                     performance=performance_id,
                     outcome=summary.outcome,
                     state=None,
-                    last=ready.position.last,
+                    last=ready.position.ends(exit_),
                     cancelled=False,
                     ended=False,
                     tool=True,
+                    exit=exit_,
                 )
             )
             if (move.result or {}).get("move") != "start":
@@ -443,12 +476,19 @@ async def _drive(
                     _earlier, store, artifacts, ready.position.index, ready.tool, view
                 )
             )
+            following, seq, taken = ready.position.goes_on(exit_), seq + 1, exit_
             continue  # the work so far, and what it's built on, pass through unchanged (D5)
-        told = direction_for(direction, ready.step.own_direction, done, inputs_data(inputs or {}))
+        told = direction_for(
+            direction,
+            ready.step.own_direction,
+            done,
+            inputs_data(inputs or {}),
+            ready.step.exits,
+        )
         try:
             view = await (
                 reenter(ready, told)
-                if reenter is not None and ready is steps[0]
+                if reenter is not None and reentering
                 else _run_step(
                     prepared,
                     ready,
@@ -458,7 +498,7 @@ async def _drive(
                     start=start if ready.step.position.first else None,
                     built_on=built_on,
                     history=history_files(done, inputs_data(inputs or {})),
-                    came_from=_came_from(summary),
+                    came_from=_came_from(summary, taken),
                 )
             )
         except _NotStarted as stopped:
@@ -472,14 +512,18 @@ async def _drive(
             return view.summary("waiting")
         summary = view.summary("ended")
         changes = summary.changes.to_data() if summary.changes is not None else {}
+        exit_ = _exit_taken(view)
+        if ready.step.position.route(exit_) == DISCARD:
+            await asyncio.to_thread(discard_at_end, prepared, performance_id)
         move = flow_turns.decide_advance(
             flow_turns.Advance(
                 performance=performance_id,
                 outcome=summary.outcome,
                 state=changes.get("state"),
-                last=ready.step.position.last,
+                last=ready.step.position.ends(exit_),
                 cancelled=False,
                 ended=False,
+                exit=exit_,
             )
         )
         if (move.result or {}).get("move") != "start":
@@ -497,15 +541,31 @@ async def _drive(
             )
         )
         built_on = _BuiltOn(view.run_id, _so_far(changes, built_on))
+        following, seq, taken = position.goes_on(exit_), seq + 1, exit_
     if summary is None:
         raise RuntimeError("a performance has at least one step")
     return summary
 
 
-def _came_from(before: m.RunSummary | None) -> dict[str, str] | None:
-    """The run before the next step and its exit: a drive starts a next step only after its step
-    before exited ``done`` (flow-steps-map design D5; named exits are S3's)."""
-    return {"run": before.run_id, "exit": "done"} if before is not None else None
+def _came_from(before: m.RunSummary | None, exit_: str | None) -> dict[str, str] | None:
+    """The run before the next step and the exit that routed here (flow-steps-map design D5;
+    step-exits design D2)."""
+    if before is None or exit_ is None:
+        return None
+    return {"run": before.run_id, "exit": exit_}
+
+
+def _exit_taken(view: RunView) -> str:
+    """The exit a run's end recorded; ``""`` for a run that took none (a cancelled one)."""
+    exited = view.exited or {}
+    return str(exited.get("exit") or "")
+
+
+def _placed(ready: Ready, seq: int) -> Ready:
+    """``ready`` reached as the performance's ``seq``th run."""
+    if isinstance(ready, _ToolStepPlan):
+        return cast("_ToolStepPlan", plan.placed(ready, seq))
+    return replace(ready, step=cast("_StepPlan", plan.placed(ready.step, seq)))
 
 
 class _NotStarted(Exception):  # noqa: N818 - control flow, never shown
@@ -626,7 +686,9 @@ def _ready(
         if what.runtime is not None
         else None
     )
-    zone = _outputs_zone(prepared.session, what) if what.outputs else None
+    if step.exits:
+        step_tool_checks.check_finishes(what, step)
+    zone = step_tool_checks.outputs_zone(prepared.session, what) if what.outputs else None
     if zone is None and ASK in what.tools:
         # An ask's recommendation is read in it (mid-step-ask design D4).
         zone = str(machine_zone(prepared.session).key)
@@ -644,21 +706,6 @@ def _ready(
         recorded = ResolvedLimits.read(started["limits"], what.actor)
         limits = run_limits.carried(recorded, prepared.run_env)
     return _Ready(step, list(argv), context_full, runtime, zone, passing, limits)
-
-
-def _outputs_zone(session: Session, what: _What) -> str:
-    """For an actor that declares outputs: refused unless its runner offers the step tools, and
-    the machine's zone, which run/start sends (agent-step-tools design D4, D9)."""
-    if not installed_runner(what.runner).step_tools:
-        raise TroupeError(
-            "performance.runner-lacks-step-tools",
-            problem=f"The actor {what.actor} declares outputs, which its agent sets with the "
-            f"Output tool, but its runner, {what.runner}, doesn't offer the step tools.",
-            fix=f"Run {what.actor} on a runner that offers them (troupe config set "
-            f"{shown(('actors', what.actor, 'runner'))}=<runner>), or remove its outputs.",
-            details={"actor": what.actor, "runner": what.runner},
-        )
-    return str(machine_zone(session).key)
 
 
 def _declared_outputs(what: _What) -> dict[str, dict[str, object]] | None:
@@ -682,6 +729,7 @@ def _run_request(run_id: str, direction: str, workspace: Path, ready: _Ready) ->
         on_context_full=ready.context_full.value,
         outputs=_declared_outputs(what),
         zone=ready.zone,
+        exits=ready.step.exits,
         actor=what.actor,
         pausing=tuple(
             # ask offers the roles config declared as at the performance's start (design D3).
@@ -903,8 +951,10 @@ async def _carry_out(
             ) from error
         if recorder.failure is not None:
             raise recording_failed(run_id, recorder.failure, outcome, ended=None)
+        exited = exits.exit_of(data, choosable=ready.step.position.choosable)
         await _troupes_turn(
             ready.step,
+            exited.exit if exited is not None else "",
             str(data.get("outcome")),
             changes,
             artifacts,
@@ -996,36 +1046,6 @@ async def _run_parts(
     return ran
 
 
-def land_at_end(prepared: _Prepared, performance_id: str) -> None:
-    """The flow's last step, a tool's, has ended: land the work approved to be kept at the end,
-    as troupe's turn at the landing step's gate, checking again that it applies; a conflict
-    passes to the next approver with a cue on that run (pause-and-resume D13)."""
-    store, session = prepared.store, prepared.session
-    holder = pending_landing(store, performance_id)
-    if holder is None:
-        return
-    changes = holder.changes() or {}
-    work = landing(changes, built=flow.built_on_earlier(holder))
-    if work is None:
-        return
-    patch = prepared.backends.artifact_store(session).read(work)
-    approvers = tuple(((holder.started or {}).get("approvers") or {}).get("value") or ())
-    person = store.command(via="cli", actor=prepared.person, performance=performance_id)
-
-    def announce(notice: Notice) -> None:
-        prepared.send(m.NoticeUpdate(notice=m.NoticeData.of(notice)))
-
-    gate.troupes_step(
-        store,
-        session.theatre,
-        patch,
-        holder.run_id,
-        approvers or gates.DEFAULT_APPROVERS,
-        person,
-        announce,
-    )
-
-
 def _write_history(worktree: Worktree, history: dict[str, bytes]) -> None:
     """The history files written where the step reads them: under ``.troupe/``, so never in its
     diff."""
@@ -1088,6 +1108,7 @@ def _build(
 
 async def _troupes_turn(
     step: _StepPlan,
+    exit_: str,
     outcome: str,
     changes: dict[str, Any] | None,
     artifacts: ArtifactStore,
@@ -1107,8 +1128,9 @@ async def _troupes_turn(
     if (
         approvers is None
         or changes is None
-        # Before a flow's landing step, the gate was settled with the step's end, or not reached.
-        or not step.position.lands
+        # An exit that goes on settled the gate with the step's end; one that ends, or a troupe's
+        # exit, reaches none (step-exits D8).
+        or not step.position.lands(exit_)
         or not gate.reaches_gate(outcome, changes, built=built)
         or gate.first_is_cued(approvers.value)
     ):
@@ -1128,7 +1150,7 @@ async def _troupes_turn(
             person,
             announce,
             # Tool steps follow: kept when the flow ends, checked now (D13).
-            **({"keep_at_end": True} if not step.position.last else {}),
+            **({"keep_at_end": True} if step.position.gate(exit_) == "keeps" else {}),
         )
     )
 

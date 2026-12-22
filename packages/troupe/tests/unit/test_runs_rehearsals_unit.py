@@ -23,6 +23,7 @@ from troupe.core.runs.plan import (
     _ToolStepPlan,
     _What,
 )
+from troupe.core.runs.routes import Routes
 from troupe.core.runtimes import Resolved, RunRuntime, Sourced
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk import values
@@ -32,8 +33,9 @@ CONFIG = ("c0ffee",)
 STAGE = {"name": "local", "effects": "enforced"}
 INPUTS = {"pr": values.TextValue("12")}
 EFFECTS = p.EffectsDeclaration(write=["out.txt"], delete=[], move=[])
-ENDS = {"ends": "failed"}
-LANDS = {"done": {"lands": True}, "failed": ENDS, "timeout": ENDS}
+FAILS = {"ends": "failed"}
+TIMES_OUT = {"ends": "timed-out"}
+LANDS = {"done": {"lands": True}, "failed": FAILS, "timeout": TIMES_OUT}
 """A last step's exits: done lands its work, failed and timeout end it (flow-steps-map D3, D5)."""
 
 
@@ -194,8 +196,16 @@ def test_an_actor_performance_whose_step_is_a_tools_is_refused() -> None:
 
 
 def test_a_flows_rehearsal_is_its_first_step_with_the_flow_and_every_step() -> None:
-    first = _ready("dev", position=StepPosition(1, 2, step="build", next="check"))
-    second = _ready("reviewer", workspace="theatre", position=StepPosition(2, 2, step="check"))
+    routes = Routes(
+        "build",
+        {
+            "build": {"done": "check", "failed": None, "timeout": None},
+            "check": {"done": "land", "failed": None, "timeout": None},
+        },
+        frozenset({"build", "check"}),
+    )
+    first = _ready("dev", position=StepPosition(1, 2, "build", routes))
+    second = _ready("reviewer", workspace="theatre", position=StepPosition(2, 2, "check", routes))
     flow = rehearsals.rehearsed(
         PREPARED, Performed("flow", "release"), [first, second], "Ship.", BASE, {}
     )
@@ -210,7 +220,8 @@ def test_a_flows_rehearsal_is_its_first_step_with_the_flow_and_every_step() -> N
         ("check", None),
     ]
     assert [step["exits"]["done"] for step in steps] == [{"step": "check"}, {"lands": True}]
-    assert all(step["exits"]["failed"] == step["exits"]["timeout"] == ENDS for step in steps)
+    assert all(step["exits"]["failed"] == FAILS for step in steps)
+    assert all(step["exits"]["timeout"] == TIMES_OUT for step in steps)
     assert data == steps[0]
     assert steps[1]["workspace"] == {"kind": "theatre"}
     assert steps[1]["direction"] == _summary("Ship.")
