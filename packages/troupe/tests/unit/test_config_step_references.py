@@ -403,13 +403,12 @@ def test_a_reference_to_a_step_on_one_branch_only_is_refused_naming_both() -> No
 
 def test_a_reference_to_a_step_on_every_branch_is_valid() -> None:
     steps = {
-        "write": {"performer": "writer", "next": "review"},
+        "settle": {**wait("1m"), "next": "review"},
         "review": {"performer": "writer", "next": {"approve": "publish", "amend": "fix"}},
         "fix": {**wait("1m"), "next": "publish"},
-        "publish": wait({"step": "review", "output": "for"}),
+        "publish": wait({"step": "settle", "output": "for"}),
     }
-    rules_found = _branching(steps, "write")
-    assert all("isn't on every path" not in rule for rule in rules_found)
+    assert _branching(steps, "settle") == []
 
 
 def test_a_reference_to_a_step_left_by_failed_is_refused_naming_its_exit() -> None:

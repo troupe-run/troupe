@@ -11,6 +11,7 @@ a process, open a socket or use a git theatre are in integration/."""
 import copy
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -870,3 +871,43 @@ def test_an_approve_whose_carried_on_performance_failed_exits_1(core: StandIn) -
         f"performance {PERFORMANCE}: run {RUN_ID} succeeded, but its changes couldn't be "
         "captured: performance failed"
     )
+
+
+# A step's exit that ends the performance: perform names only what settles it, as status does
+# (step-exits design D7, D10; #909 review).
+
+_P = "3f2a9c1e-0000-4000-8000-000000000000"
+
+
+@pytest.mark.parametrize(
+    ("outcome", "settle", "said"),
+    [
+        (
+            "timed-out",
+            ["accept", "discard"],
+            "3f2a9c1e timed out at step wait: its work is held, and troupe accept 3f2a9c1e or "
+            "troupe discard 3f2a9c1e settles it",
+        ),
+        (
+            "timed-out",
+            ["discard"],
+            "3f2a9c1e timed out at step wait: troupe discard 3f2a9c1e settles it",
+        ),
+        ("timed-out", [], "3f2a9c1e timed out at step wait, with nothing to do"),
+        (
+            "stopped",
+            ["accept", "discard"],
+            "3f2a9c1e stopped at step wait (exit hold): troupe accept 3f2a9c1e or troupe discard "
+            "3f2a9c1e",
+        ),
+        ("stopped", [], "3f2a9c1e stopped at step wait (exit hold), with nothing to do"),
+    ],
+)
+def test_an_exit_that_ends_the_performance_names_only_what_settles_it(
+    outcome: str, settle: list[str], said: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+
+    run = {"performanceId": _P, "step": "wait", "exit": {"exit": "hold"}}
+    performance = {"outcome": outcome, "settle": settle}
+    assert commands._ended_at(run, performance, sys.stdout)
+    assert capsys.readouterr().out == said + "\n"

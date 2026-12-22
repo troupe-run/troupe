@@ -430,10 +430,11 @@ actor or flow.
   recorded
 
 ### Requirement: Some names are reserved
-`troupe`, `discard` and `stop` SHALL be reserved: `troupe` is troupe's own automatic approver, and `discard` and
-`stop` are the built-in ends a flow's step can go to. No actor, role or flow SHALL take one. Setting one SHALL be
-refused with `config.invalid`, recording nothing, naming the path and saying what the name is reserved for; a
-reserved name from inside a value SHALL be named by the group it's in. Every name check SHALL use the one set.
+`troupe`, `land`, `discard` and `stop` SHALL be reserved: `troupe` is troupe's own automatic approver, and `land`,
+`discard` and `stop` are the built-in ends a flow's step can go to. No actor, role, flow or step SHALL take one.
+Setting one SHALL be refused with `config.invalid`, recording nothing, naming the path and saying what the name is
+reserved for; a reserved name from inside a value SHALL be named by the group it's in. Every name check SHALL use the
+one set.
 
 #### Scenario: Declaring the role troupe
 - **WHEN** a person runs `troupe config set roles.troupe.description="Automatic checks"`
@@ -451,6 +452,11 @@ reserved name from inside a value SHALL be named by the group it's in. Every nam
 #### Scenario: A flow named stop
 - **WHEN** a person sets the flow `stop`
 - **THEN** it is refused, naming `flows.stop` and saying `stop` is a built-in end of a flow, and nothing is recorded
+
+#### Scenario: A role named land
+- **WHEN** a person sets the role `land`
+- **THEN** it is refused, naming `roles.land` and saying `land` is a built-in end of a flow, which lands the work, and
+  nothing is recorded
 
 #### Scenario: An actor named troupe
 - **WHEN** a person sets the actor `troupe`
