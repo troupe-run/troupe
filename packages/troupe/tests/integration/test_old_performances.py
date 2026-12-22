@@ -156,14 +156,14 @@ def test_discarding_an_open_old_performance_ends_it_in_this_troupes_shape(repo: 
 PATCH = "diff --git a/NOTES.md b/NOTES.md\nnew file mode 100644\n"
 
 
-def _gated(made: Harness, *, ended: bool, gate: str) -> tuple[str, str]:
-    """A one-step performance of ``lead`` as troupe recorded it before remove-gates: its start
-    with the step's approvers, its run's start with them too, its end with changes, and then
+def _gated(made: Harness, *, ended: bool, gate: str, approvers: bool = True) -> tuple[str, str]:
+    """A one-step performance of ``lead`` as troupe recorded it before remove-gates: its run's
+    start with the step's approvers (unless not ``approvers``), its end with changes, and then
     ``gate``: ``waiting`` (a cue for director, open), ``approved`` (director kept the work, and
-    the performance ended completed), or ``none`` (no gate event, so the start's approvers are
-    all that tells it from today's shape)."""
+    the performance ended completed), ``passed`` (troupe's gate passed it), ``rejected``
+    (director threw the work away), or ``none`` (no gate event, so the run's start's approvers
+    are all that tells it from today's shape)."""
     performance, run_id = str(uuid4()), str(uuid4())
-    approvers = {"value": ["director"], "source": "actor"}
     begun = Performance(
         performance_id=performance,
         performed={"kind": "actor", "name": "lead"},
@@ -194,15 +194,19 @@ def _gated(made: Harness, *, ended: bool, gate: str) -> tuple[str, str]:
         limits=DEFAULT_LIMITS,
         step="lead",
         seq=1,
-        approvers=approvers,
+        approvers={"value": ["director"], "source": "actor"} if approvers else None,
     )
     diff = made.backends().artifact_store(made.session()).put(PATCH.encode())
     captured = {"diff": diff, "added": 1, "modified": 0, "deleted": 0, "leftOut": 0}
     run.end(outcome("succeeded"), None, captured)
-    if gate != "none":
+    if gate == "passed":
+        run._gate_passed(approver="troupe", to="end", reason="no approvers", files=[])
+    elif gate != "none":
         run._cue_raised(role="director", brief={"actor": "lead", "outcome": "succeeded"})
     if gate == "approved":
         run._changes_approved(role="director")
+    if gate == "rejected":
+        run._changes_rejected(role="director", holder=True)
     events = [*begun.collect_events(), *run.collect_events()]
     if ended:
         begun.end("completed")
@@ -254,6 +258,19 @@ def test_an_open_performance_whose_start_records_approvers_is_old(repo: Repo) ->
     performance, run_id = _gated(made, ended=False, gate="none")
     # Its steps are named by id, with seq, and it holds no gate event: only its run's start's
     # approvers make it old.
+    [listed] = [p for p in made.status().performances or [] if p.performance_id == performance]
+    assert listed.recorded_before is True
+    with pytest.raises(TroupeError) as caught:
+        _call(made, changes.accept, m.AcceptRequest.from_data({"run": run_id}))
+    assert caught.value.code == "performance.recorded-before"
+
+
+@pytest.mark.parametrize("gate", ["waiting", "approved", "passed", "rejected"])
+def test_a_run_holding_a_gate_event_and_no_approvers_is_old(repo: Repo, gate: str) -> None:
+    # The gate event alone marks it: its run's start records no approvers, and its steps are
+    # named by id, with seq.
+    made = Harness(repo)
+    performance, run_id = _gated(made, ended=False, gate=gate, approvers=False)
     [listed] = [p for p in made.status().performances or [] if p.performance_id == performance]
     assert listed.recorded_before is True
     with pytest.raises(TroupeError) as caught:
