@@ -167,7 +167,13 @@ def test_a_conflict_at_the_landing_is_one_event_then_a_settle_naming_director() 
     run = writer()
     run.conflict_landing(["src/a.txt"], "director")
     run.accept_changes(DIFF, ["src/a.txt"], role="director", holder=True)
-    assert names(run) == ["Run.LandingConflicted", "Run.ChangesAccepted"]
+    conflicted, accepted = run.collect_events()
+    assert [type(e).__qualname__ for e in (conflicted, accepted)] == [
+        "Run.LandingConflicted",
+        "Run.ChangesAccepted",
+    ]
+    assert (conflicted.files, conflicted.role) == (["src/a.txt"], "director")  # type: ignore[attr-defined]
+    assert (accepted.role, accepted.holder) == ("director", True)  # type: ignore[attr-defined]
 
 
 def test_a_landing_settles_the_run_for_good() -> None:

@@ -173,16 +173,16 @@ def test_a_recorded_recommendation_is_a_typed_value_not_as_given() -> None:
     assert not _valid(RECORDED, {**RECORDED_SHIP, "recommendation": given})
 
 
-GATE_ROLE = "https://troupe.run/protocol/client/run.schema.json#/$defs/role"
+RUN_ROLE = "https://troupe.run/protocol/client/run.schema.json#/$defs/role"
 
 
 @pytest.mark.parametrize("role", ["troupe", "director", "qa", "release-2"])
-def test_a_gates_role_is_troupe_or_any_role_named_by_the_name_rule(role: str) -> None:
-    # The same name rule as a question's role, and troupe besides: whether it's declared is
-    # config's check (questions-to-roles: one role name, shared with gates).
-    assert _valid(GATE_ROLE, role)
+def test_a_landing_role_is_troupe_or_any_role_named_by_the_name_rule(role: str) -> None:
+    # The run schema's role, for a landing conflict's role and troupe's own landing entry: the same
+    # name rule as a question's role, and troupe besides; whether it's declared is config's check.
+    assert _valid(RUN_ROLE, role)
 
 
 @pytest.mark.parametrize("role", ["Reviewer", "2nd", "", "a" * 65, "q_a"])
-def test_a_gates_role_that_isnt_named_by_the_rule_is_refused(role: str) -> None:
-    assert not _valid(GATE_ROLE, role)
+def test_a_landing_role_that_isnt_named_by_the_rule_is_refused(role: str) -> None:
+    assert not _valid(RUN_ROLE, role)

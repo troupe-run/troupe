@@ -190,8 +190,8 @@ def test_resuming_a_trailing_wait_lands_the_last_actor_steps_work(repo: Repo) ->
 
 
 def test_resuming_a_leading_wait_runs_the_actor_and_lands_its_work(repo: Repo) -> None:
-    # The actor after a leading wait is built on nothing: its own diff is the work, and its gate
-    # lands it (#676 review).
+    # The actor after a leading wait is built on nothing: its own diff is the work, and the landing
+    # check at the flow's end lands it (#676 review).
     made = _Clocked(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     flow(made, "later", [{"tool": "wait", "with": {"for": "10m"}}, {"actor": "writer"}])

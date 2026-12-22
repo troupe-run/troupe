@@ -196,16 +196,6 @@ def test_an_actor_naming_a_role_another_line_renamed_conflicts_with_the_rename(
         assert _made(conflict) == [("actors", "tester"), ("roles", "quality")]
 
 
-def test_a_rule_spanning_the_renamed_entitys_own_values_isnt_the_renames_conflict() -> None:
-    # An actor's approvers are refused whatever its other values (remove-gates design D1): the
-    # rename changes nothing the refusal reads, so the other line broke it alone.
-    records = base_records()
-    in_theatre = step(records, 2, records[0].id, [(("actors", "tester", "workspace"), "theatre")])
-    step(records, 3, in_theatre, rename("tester", "author"))
-    step(records, 4, in_theatre, [(("actors", "tester", "approvers"), ["director"])])
-    assert in_every_order(records).conflicts == ()
-
-
 def test_a_name_a_rename_passed_through_isnt_the_renames_once_another_entity_has_it() -> None:
     # One line renames tester to author and on to writer; another makes a new author, and two
     # lines off it break a rule between them. The first line's author is gone: it isn't in it.
