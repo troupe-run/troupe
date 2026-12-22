@@ -511,6 +511,22 @@ REFUSED: list[tuple[str, type[p.Message], dict[str, Any], str]] = [
         },
         "at least 0",
     ),
+    *(
+        (
+            f"exit name {why}",
+            p.ResultEvent,
+            {
+                "runId": RUN,
+                "seq": 1,
+                "type": "result",
+                "status": "ok",
+                "message": "",
+                "exit": {"exit": name, "reason": "the tests pass"},
+            },
+            "exit",
+        )
+        for why, name in [("with trailing junk", "keep!!"), ("too long", "k" * 65)]
+    ),
     (
         "error result without a reason",
         p.ResultEvent,

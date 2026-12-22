@@ -158,3 +158,20 @@ def test_after_the_deadline_a_timeout_routed_to_discard_throws_the_work_away(
     assert performance["outcome"] == "rejected"
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "one\n"
     assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") != "reviewed\n"
+
+
+def test_a_rehearsed_resume_of_a_timeout_routed_on_says_the_step_exits_and_where_it_goes(
+    repo: Repo,
+) -> None:
+    """A timeout routed to a step carries the performance on, so the rehearsal doesn't say it
+    would fail (#909 review)."""
+    short = _review(repo, "1s", timeout="reviewer")
+    _overdue(repo)
+    rehearsed = _troupe(repo, "resume", short, "--rehearse")
+    assert rehearsed.returncode == 3, rehearsed.stderr  # it would change something
+    assert "would fail its step, which exits timeout; the notice above says why" in (
+        rehearsed.stdout
+    ), rehearsed.stdout
+    assert "and its performance" not in rehearsed.stdout
+    assert "the step exits timeout, which goes on to step reviewer" in rehearsed.stderr
+    assert _open_question(repo)["performance"].startswith(short)
