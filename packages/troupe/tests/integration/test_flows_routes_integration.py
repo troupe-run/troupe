@@ -100,6 +100,36 @@ def test_a_failed_exit_routed_to_stop_ends_the_performance_stopped_holding_its_w
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") != "written\n"
 
 
+def test_a_tool_steps_done_exit_routed_to_stop_ends_the_performance_with_kept_work_held(
+    repo: Repo,
+) -> None:
+    """writer's gate keeps its work for the flow's end, as no actor step follows it; the tool
+    step's done exit goes to stop, which still ends the performance, holding that work (#909
+    review)."""
+    made = Harness(repo)
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
+    _flow(
+        made,
+        "post",
+        {
+            "start": "write",
+            "steps": {
+                "write": {"performer": "writer", "next": "settle"},
+                "settle": {
+                    "tool": "wait-until",
+                    "with": {"until": "2020-01-01T09:00Z"},
+                    "next": "stop",
+                },
+            },
+        },
+    )
+    last = run_flow(made, "post")
+    assert len(runs_of(made, last.performance_id)) == 2
+    assert (last.step, last.outcome) == ("settle", "succeeded")
+    assert _ended(made, last.performance_id) == "stopped"
+    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") != "written\n"
+
+
 def test_a_failed_exit_routed_to_discard_discards_the_work_and_ends_rejected(repo: Repo) -> None:
     from troupe.core.workspaces import worktree_path
 
