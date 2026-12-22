@@ -143,7 +143,8 @@ runs](../the-company/performances-and-runs.md#a-runs-limits) lists every run lim
 `=`. Each value is parsed by its input's type when the perform starts (`troupe perform release --input pr=12`), and a
 choice that takes several takes `--input` once for each label. A missing input, one the flow doesn't declare, one
 given twice and a value its type refuses are refused with `performance.input-refused` before anything is recorded,
-naming the input and its type, never the value. An actor takes no inputs. A datetime without an offset, a time and a
+naming the input and its type, never the value. An `--input` with no `=` is refused with `usage.invalid-value`,
+naming it by its position (`--input 2`), since it may be a value typed after a space. An actor takes no inputs. A datetime without an offset, a time and a
 `today` bound are read in this machine's zone: `TZ` when it's set, which must then name an IANA zone, otherwise the
 zone your system is set to, and `environment.zone-unknown` when troupe can't name it. [Build a flow](../stagecraft/build-a-flow.md#inputs-and-references) shows inputs in
 use.

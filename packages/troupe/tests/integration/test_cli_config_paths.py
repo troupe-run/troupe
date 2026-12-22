@@ -164,9 +164,9 @@ def test_a_runner_set_in_brackets_types_that_actors_options_in_the_same_command(
 
 def test_text_with_no_equals_outside_brackets_sets_nothing(repo: Repo, seen: Seen) -> None:
     code, _, _ = cli("config", "set", "actors[a=b]")
-    assert code == 1
-    assert seen.error.code == "config.invalid"
-    assert seen.error.details == {"path": [], "rule": "a value is written <path>=<value>"}
+    assert code == 2
+    assert seen.error.code == "usage.invalid-value"
+    assert seen.error.details == {"command": "config set", "argument": "path=value 1"}
     assert seen.requests == []
 
 
@@ -215,16 +215,17 @@ def test_an_error_from_the_core_names_a_bracketed_key_in_brackets(repo: Repo, se
         ("config", "set", "a[b]c=1"),
         ("config", "unset", "a.[b]"),
         ("config", "get", "a]b"),
+        ("config", "unset", "a]b"),
         ("config", "get", "--resolved", "runtimes[openai"),
         ("config", "set", "a[b"),
     ],
 )
-def test_a_malformed_path_is_refused_before_anything_is_recorded(
+def test_a_malformed_path_is_a_usage_error_refused_before_anything_is_recorded(
     repo: Repo, seen: Seen, argv: tuple[str, ...]
 ) -> None:
     before = _changes(repo)
     code, out, err = cli(*argv)
-    assert code == 1
+    assert code == 2
     assert seen.error.code == "config.path-malformed"
     assert seen.error.details["rule"] in err
     assert out == ""

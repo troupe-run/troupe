@@ -5,6 +5,7 @@ cli, config; config-model design D10).
 Its tests that start a process, open a socket or use a git theatre are in
 integration/test_cli_config.py."""
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -153,7 +154,7 @@ def test_config_set_with_no_equals_is_refused_by_position_without_repeating_it(
     core: StandIn,
 ) -> None:
     ran = core.run("config", "set", "actors.lead.model=m", "actors.lead.secret hunter2")
-    assert ran.code == ExitCode.FAILURE
+    assert ran.code == ExitCode.USAGE
     assert ran.err == [
         "troupe: path=value 2 doesn't set anything: a value is written <path>=<value>.",
         "  fix: Write it as <path>=<value>, with no space around the =, or use troupe config "
@@ -396,7 +397,9 @@ def test_a_file_whose_contents_are_kept_names_where_and_whether_its_marked_resol
     assert config_cli._file_line({**file, "resolve": False}).endswith(f"kept as {HASH}")
 
 
-def test_the_path_value_refusal_names_its_rule_and_no_path() -> None:
+def test_the_path_value_refusal_is_a_usage_error_naming_its_position_and_no_value() -> None:
     with pytest.raises(TroupeError) as caught:
-        config_cli._assignments(["actors.lead.model"])
-    assert caught.value.details == {"path": [], "rule": "a value is written <path>=<value>"}
+        config_cli._assignments(["actors.lead.model=m", "actors.lead.secret hunter2"])
+    assert caught.value.code == "usage.invalid-value"
+    assert caught.value.details == {"command": "config set", "argument": "path=value 2"}
+    assert "hunter2" not in json.dumps(caught.value.to_data())

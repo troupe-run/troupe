@@ -66,11 +66,15 @@ def _tester() -> None:
     assert code == 0, err
 
 
-def _refused(errors: list[TroupeError], code: str, *argv: str) -> tuple[str, dict[str, Any]]:
-    """Run ``argv``, which must be refused with ``code``, and check none of the canary is in what
-    it wrote or in the client message. Returns standard error and the client message."""
+def _refused(
+    errors: list[TroupeError], code: str, *argv: str, exit_code: int | None = None
+) -> tuple[str, dict[str, Any]]:
+    """Run ``argv``, which must be refused with ``code`` (and exit ``exit_code``, when given), and
+    check none of the canary is in what it wrote or in the client message. Returns standard error
+    and the client message."""
     status, out, err = cli(*argv)
     assert status != 0
+    assert exit_code is None or status == exit_code
     [error] = errors
     message = error.to_data()
     check_error(message)
@@ -246,21 +250,34 @@ def test_an_uncovered_expect_path_holding_a_password_is_never_repeated(
 def test_a_value_typed_after_a_space_instead_of_an_equals_is_never_repeated(
     repo: Repo, errors: list[TroupeError]
 ) -> None:
-    # The value runs into a second argument with no =, read as a path (review of #384).
+    # The value runs into a second argument with no =, read as a path (review of #384). It's a
+    # malformed argument, so a usage error, with no value in its details (#815).
     err, message = _refused(
-        errors, "config.invalid", "config", "set", "runtimes.box.endpoint", WITH_PASSWORD
+        errors,
+        "usage.invalid-value",
+        "config",
+        "set",
+        "runtimes.box.endpoint",
+        WITH_PASSWORD,
+        exit_code=2,
     )
     assert "path=value 1 doesn't set anything" in err
-    assert message["details"]["path"] == []
+    assert message["details"] == {"command": "config set", "argument": "path=value 1"}
 
 
 def test_the_position_names_which_argument_has_no_equals(
     repo: Repo, errors: list[TroupeError]
 ) -> None:
-    err, _ = _refused(
-        errors, "config.invalid", "config", "set", "actors.tester.runner=scripted", WITH_PASSWORD
+    err, message = _refused(
+        errors,
+        "usage.invalid-value",
+        "config",
+        "set",
+        "actors.tester.runner=scripted",
+        WITH_PASSWORD,
     )
     assert "path=value 2 doesn't set anything" in err
+    assert message["details"] == {"command": "config set", "argument": "path=value 2"}
 
 
 def test_a_price_under_a_model_name_holding_a_password_is_never_repeated(
