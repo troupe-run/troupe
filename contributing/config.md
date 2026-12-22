@@ -287,7 +287,7 @@ A role is a job in the theatre's process that questions and approvals are addres
 `roles.<name>` with a required `description` (spec: roles; roles-config design D1 to D3). Its file is
 `.troupe/roles/<name>.yaml`, and its schema, `config/role.schema.json`, holds only the description: nothing in a role
 says who may hold it, a person or an agent (#839). `troupe.core.config.role_checks` refuses a missing or blank
-description at `roles.<name>.description`, and `troupe`, which is troupe's own automatic approver.
+description at `roles.<name>.description`, and `troupe`, which is troupe itself, as its landing check is recorded.
 
 `troupe.core.roles` is how the rest of troupe reads them. `declared(config)` gives every declared role, in name
 order, as `Role(name, description, built_in)`: the built-in `director`, with config's description where
@@ -308,12 +308,9 @@ performance's start, `plan.Asking.roles` keeps the declared roles, and `tools.pa
 them to the agent as `to`'s enum, with each role's description in the tool's (D3); the host re-checks a paused call
 against the roles it offered (`PausingTool.roles()`, D4).
 
-An actor's and a flow step's `approvers` name `troupe` or a declared role (spec: actors; gates-to-roles design D1,
-D2). `troupe.core.gates.approvers_problems` holds the rules, given `names(config)`; `troupe.core.config.approver_checks`
-turns each into a problem at its path, with each undeclared role's `roles.<name>` in `related`, so a merge where one
-line removes a role and the other names it is a conflict. No rule asks who holds a role. A role's rename carries every
-approvers list naming it too, in the same pass as its `to`s: a flow's steps get one entry (`changes._role_references`).
-A rename on one line and a new reference to the old name on another are a conflict, since a rename counts as touching
+An actor's `approvers` are refused before its schema runs (`kinds.approvers_problem`, remove-gates design D1): an
+approval is a flow's step, and the fix names `troupe config unset`. A flow step's `approvers` are refused by
+`tool_steps`. No rule asks who holds a role. A rename on one line and a new reference to the old name on another are a conflict, since a rename counts as touching
 both names (rename-reference-conflict design).
 
 ## People

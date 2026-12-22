@@ -43,7 +43,7 @@ STOP = "stop"
 """The built-in end that ends a performance stopped at once, its work held."""
 
 RESERVED_NAMES: Mapping[str, str] = {
-    TROUPE: "troupe's own automatic approver",
+    TROUPE: "troupe itself, as its landing check is recorded",
     LAND: "a built-in end of a flow, which lands the work",
     DISCARD: "a built-in end of a flow, which discards the work",
     STOP: "a built-in end of a flow, which stops it with its work held",

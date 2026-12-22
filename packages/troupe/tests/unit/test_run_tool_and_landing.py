@@ -1,7 +1,7 @@
-"""A tool's run, its pause and its resume, and a run approved to keep at the flow's end (spec:
-tools, "A run's start names an actor or a tool"; pauses, "A paused run records its pause and its
-resume"; flows, "A run approved to keep at the end is settled at the landing"; pause-and-resume
-design D4, D6, D13). The aggregate is the backstop behind the decider."""
+"""A tool's run, its pause and its resume, and the landing run after tool steps (spec: tools, "A
+run's start names an actor or a tool"; pauses, "A paused run records its pause and its resume";
+landing-check; pause-and-resume design D4, D6, D13; remove-gates design D2, D3). The aggregate is
+the backstop behind the decider."""
 
 from collections.abc import Callable
 from uuid import uuid4
@@ -22,7 +22,6 @@ OUTPUT = {
     "resumed": "2026-12-05T14:35:10+11:00",
     "early": "no",
 }
-BRIEF = {"actor": "writer", "outcome": "succeeded", "diff": DIFF, "files": ["src/a.txt"]}
 
 
 def wait_run() -> Run:
@@ -156,96 +155,39 @@ def test_an_actors_run_can_pause_neither_nor_end_as_a_tool() -> None:
     assert refused(lambda: run.end_tool(outcome("succeeded"), OUTPUT)) == "run.out-of-sequence"
 
 
-def test_an_approval_to_keep_at_the_end_is_recorded_with_at_end() -> None:
+def test_a_landing_after_tool_steps_is_one_acceptance_with_no_approval_before_it() -> None:
+    # No atEnd approval and no second check (remove-gates design D2): the landing run's work is
+    # accepted once, at the flow's end.
     run = writer()
-    run.approve_changes("troupe", at_end=True)
-    (approved,) = run.collect_events()
-    assert approved.atEnd is True  # type: ignore[attr-defined]
+    run.accept_changes(DIFF, ["src/a.txt"])
+    assert names(run) == ["Run.ChangesAccepted"]
 
 
-def test_an_approval_to_go_on_records_no_at_end() -> None:
+def test_a_conflict_at_the_landing_is_one_event_then_a_settle_naming_director() -> None:
     run = writer()
-    run.approve_changes("troupe")
-    (approved,) = run.collect_events()
-    assert approved.atEnd is None  # type: ignore[attr-defined]
-
-
-def test_a_run_approved_to_keep_at_the_end_lands_at_the_end() -> None:
-    run = writer()
-    run.approve_changes("troupe", at_end=True)
-    run.accept_changes(DIFF, ["src/a.txt"], approved_as="troupe")
-    assert names(run) == ["Run.ChangesApproved", "Run.ChangesAccepted"]
-
-
-def test_a_conflict_at_the_landing_passes_and_cues_after_the_approval() -> None:
-    run = writer()
-    run.approve_changes("director", at_end=True)
-    run.pass_gate("troupe", "director", ["src/a.txt"])
-    run.raise_cue("director", BRIEF)
-    run.accept_changes(DIFF, ["src/a.txt"], approved_as="director")
-    assert names(run) == [
-        "Run.ChangesApproved",
-        "Run.GatePassed",
-        "Run.CueRaised",
-        "Run.ChangesAccepted",
-    ]
-
-
-def test_a_pass_at_the_writers_end_then_another_at_the_landing() -> None:
-    run = writer()
-    run.pass_gate("troupe", "director", ["src/a.txt"])
-    run.raise_cue("director", BRIEF)
-    run.approve_changes("director", at_end=True)
-    run.pass_gate("troupe", "director", ["src/b.txt"])
-    run.raise_cue("director", BRIEF)
-    run.reject_changes("director", holder=True)
-    assert names(run)[-1] == "Run.ChangesRejected"
-
-
-def test_a_run_approved_to_keep_at_the_end_can_be_discarded_whole() -> None:
-    run = writer()
-    run.approve_changes("troupe", at_end=True)
-    run.discard_changes(whole=True)
-    assert names(run) == ["Run.ChangesApproved", "Run.ChangesDiscarded"]
-
-
-def test_a_pass_after_an_approval_to_go_on_is_refused() -> None:
-    run = writer()
-    run.approve_changes("troupe")
-    run.collect_events()
-    assert refused(lambda: run.pass_gate("troupe", "director", ["a"])) == "run.out-of-sequence"
-
-
-def test_a_second_approval_after_one_to_keep_at_the_end_is_refused() -> None:
-    run = writer()
-    run.approve_changes("troupe", at_end=True)
-    run.collect_events()
-    assert refused(lambda: run.approve_changes("troupe")) == "run.out-of-sequence"
+    run.conflict_landing(["src/a.txt"], "director")
+    run.accept_changes(DIFF, ["src/a.txt"], role="director", holder=True)
+    assert names(run) == ["Run.LandingConflicted", "Run.ChangesAccepted"]
 
 
 def test_a_landing_settles_the_run_for_good() -> None:
     run = writer()
-    run.approve_changes("troupe", at_end=True)
-    run.accept_changes(DIFF, ["src/a.txt"], approved_as="troupe")
+    run.accept_changes(DIFF, ["src/a.txt"])
     run.collect_events()
-    assert refused(lambda: run.discard_changes(whole=True)) == "run.changes-settled"
+    assert refused(lambda: run.discard_changes()) == "run.changes-settled"
 
 
 @pytest.mark.parametrize(
     "act",
     [
-        lambda run: run.raise_cue("director", BRIEF),
-        lambda run: run.pass_gate("troupe", "director", ["src/a.txt"]),
-        lambda run: run.approve_changes("troupe"),
-        lambda run: run.approve_changes("troupe", at_end=True),
-        lambda run: run.reject_changes("director", holder=True),
+        lambda run: run.conflict_landing(["src/a.txt"], "director"),
         lambda run: run.accept_changes("sha256:" + "0" * 64, ["src/a.txt"]),
         lambda run: run.discard_changes(),
     ],
 )
-def test_an_ended_tool_run_reaches_no_gate_and_settles_nothing(act: Callable[[Run], None]) -> None:
+def test_an_ended_tool_run_has_no_landing_and_settles_nothing(act: Callable[[Run], None]) -> None:
     # A tool step changes no files (spec: flows, "A tool step passes the work before it on"):
-    # the aggregate refuses a gate or a settling event on its run (#676 review).
+    # the aggregate refuses a landing conflict or a settling event on its run (#676 review).
     run = wait_run()
     run.end_tool(outcome("succeeded"), OUTPUT)
     run.collect_events()

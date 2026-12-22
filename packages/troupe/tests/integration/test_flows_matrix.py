@@ -23,23 +23,26 @@ import pytest
 from flowtesting import FAIL, actor, flow, run_flow, runs_of, settle, three_steps
 from gitrepo import Repo
 from recorded_limits import DEFAULT_LIMITS
-from run_workspaces_shared import write
+from run_workspaces_shared import Recording, write
 from runtesting import INIT, OK, Harness, committed
 from troupe.cli import commands as cli
 from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
 from troupe.core.events.decider import Allowed, Refusal
-from troupe.core.runs import carry_on, changes, flow_turns, gate, handling, queries
+from troupe.core.runs import changes, flow_turns, handling, queries
 from troupe.core.runs import flow as decider
 from troupe.core.runs.backends import lease_dir
 from troupe.core.runs.queries import claim_performance
 
-COMMANDS = ("approve", "reject", "accept", "discard", "diff")
+COMMANDS = ("accept", "discard", "diff")
 SUGGESTED = re.compile(r"troupe (approve|reject|accept|discard|diff) ([0-9a-f]{8})(?! there)")
 """A command a message names for this clone; one it names for "there" (the clone that ran it)
-isn't."""
+isn't. approve and reject are gone (remove-gates design D4): a message naming one is wrong."""
 WAIT = ("performance.running", "performance.lock-held")
 """Refusals whose fix says to wait and try again: what they name is refused alike meanwhile."""
+UNTIL_IT_APPLIES = "run.changes-conflict"
+"""A landing conflict's accept, refused by git while the work still conflicts: its fix says
+accept "once it applies" (spec: landing-check)."""
 
 
 @dataclass
@@ -67,8 +70,6 @@ def judge(made: Harness, command: str, ref_text: str) -> Allowed | Refusal:
         if refused is not None:
             return refused
     commands: dict[str, decider.Command] = {
-        "approve": decider.Approve(ref),
-        "reject": decider.Reject(ref),
         "accept": decider.Accept(ref),
         "discard": decider.Discard(ref),
         "diff": decider.Diff(ref),
@@ -77,8 +78,6 @@ def judge(made: Harness, command: str, ref_text: str) -> Allowed | Refusal:
 
 
 HANDLERS: dict[str, tuple[Any, Any]] = {
-    "approve": (carry_on.approve, m.ApproveRequest),
-    "reject": (gate.reject, m.RejectRequest),
     "accept": (changes.accept, m.AcceptRequest),
     "discard": (changes.discard, m.DiscardRequest),
     "diff": (changes.diff, m.DiffRequest),
@@ -171,13 +170,19 @@ def _gone_on(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Built:
     return Built(made, _performance_of(made), "gone-on")
 
 
-def _waiting(repo: Repo, *steps: dict[str, Any]) -> Built:
-    """``steps`` performed, the writer's waiting at its gate for director: a step's gate tries
-    its actor's approvers (flow-steps-map: a step has no approvers of its own)."""
-    made = Harness(repo)
+def _conflicted(repo: Repo, *steps: dict[str, Any]) -> Built:
+    """``steps`` performed, the person editing src/a.txt while the last runs: the landing
+    conflicts, waiting for director (remove-gates design D3)."""
+    made = Recording(repo)
     _flow(made, *steps)
-    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK, approvers=["director"])
-    made.repo.commit_all("config")
+    count = {"n": 0}
+
+    def edit() -> None:
+        count["n"] += 1
+        if count["n"] == len(steps):
+            (repo.path / "src" / "a.txt").write_bytes(b"mine\n")
+
+    made.on_running = edit
     return Built(made, run_flow(made, "f").performance_id, "waiting")
 
 
@@ -244,12 +249,12 @@ def _driven(built: Built) -> Built:
     return built
 
 
-def _settled_rejected(repo: Repo) -> Built:
-    built = _waiting(repo, {"actor": "writer"}, {"actor": "reviewer"})
+def _settled_discarded(repo: Repo) -> Built:
+    built = _conflicted(repo, *TWO)
     settle(
         Harness(repo),
-        gate.reject,
-        m.RejectRequest.from_data({"run": built.performance, "reason": "no"}),
+        changes.discard,
+        m.DiscardRequest.from_data({"run": built.performance, "reason": "no"}),
     )
     built.phase = "settled"
     return built
@@ -294,47 +299,7 @@ def _split(built: Built, *ends: Branch) -> Built:
     return built
 
 
-def _left_pending(monkeypatch: pytest.MonkeyPatch) -> Branch:
-    """approve carries the flow to its last step, whose work troupe never keeps (its record of
-    the keep fails): pending after the last step, on this branch."""
-
-    def branch(made: Harness, perf: str) -> None:
-        real = handling.record
-
-        def fails(store: Any, emits: Any, results: Any, commands: Any, **kw: Any) -> None:  # noqa: ANN401
-            if any(e.method == "accept_changes" and e.lineage == "troupe" for e in emits):
-                _vcs_fails()
-            real(store, emits, results, commands, **kw)
-
-        monkeypatch.setattr(handling, "record", fails)
-        with pytest.raises(TroupeError):
-            run(made, "approve", perf[:8], rehearse=False)
-        monkeypatch.undo()
-        made.repo.git("checkout", "--", ".")
-
-    return branch
-
-
-def _gone_on_then(command: str, monkeypatch: pytest.MonkeyPatch) -> Branch:
-    """approve lets step 1's work go on, its perform dies before step 2 starts, then
-    ``command`` settles what's left, on this branch."""
-
-    def branch(made: Harness, perf: str) -> None:
-        async def dies(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
-            raise _Killed()
-
-        # approve records the approval, then carries the flow on: dying there leaves step 1
-        # gone on, step 2 not started.
-        monkeypatch.setattr(carry_on, "_drive", dies)
-        with pytest.raises(_Killed):
-            run(made, "approve", perf[:8], rehearse=False)
-        monkeypatch.undo()
-        run(made, command, perf[:8], rehearse=False)
-
-    return branch
-
-
-FIRST_WAITS = ({"actor": "writer"}, {"actor": "reviewer"})
+TWO = ({"actor": "writer"}, {"actor": "reviewer"})
 
 Builder = Callable[[Repo, pytest.MonkeyPatch], Built]
 # Every state, built at the store layer, is in unit/test_flows_matrix_unit.py (#587's test
@@ -344,7 +309,7 @@ Builder = Callable[[Repo, pytest.MonkeyPatch], Built]
 # change nothing (the fingerprint), one follow-up run for real, and perform's own error exits.
 STATES: dict[str, Builder] = {
     "gone on, stopped here between steps": _gone_on,
-    "waiting at a middle step": lambda r, _: _waiting(r, *FIRST_WAITS, {"actor": "tester"}),
+    "a landing that conflicts": lambda r, _: _conflicted(r, *TWO, {"actor": "tester"}),
     "failed, holding work": lambda r, _: _ended(
         r, "ended-unsettled", {"actor": "writer"}, {"actor": "breaker"}, {"actor": "tester"}
     ),
@@ -356,15 +321,15 @@ STATES: dict[str, Builder] = {
         wrap=("add_worktree", _nth(2, _vcs_fails)),
     ),
     "pending after the last step": _pending_last,
-    "settled, rejected": lambda r, _: _settled_rejected(r),
+    "settled, a conflict discarded": lambda r, _: _settled_discarded(r),
     "driven here": lambda r, _: _driven(
         _ended(r, "ended-unsettled", {"actor": "writer"}, {"actor": "breaker"})
     ),
-    "outside its home": lambda r, _: _not_home(_waiting(r, *FIRST_WAITS)),
-    "split, pending after the last step and gone on then accepted": lambda r, m: _split(
-        _waiting(r, *FIRST_WAITS),
-        _left_pending(m),
-        _gone_on_then("accept", m),
+    "outside its home": lambda r, _: _not_home(_conflicted(r, *TWO)),
+    "split, failed holding work, accepted and discarded": lambda r, _: _split(
+        _ended(r, "ended-unsettled", {"actor": "writer"}, {"actor": "breaker"}),
+        "accept",
+        "discard",
     ),
     "one step, in the theatre": lambda r, _: _one_step(
         r, "settled", INIT, write("src/c.txt", "here\n"), OK, workspace="theatre"
@@ -409,11 +374,16 @@ def repo(tmp_path: Path) -> Repo:
     return committed(tmp_path)
 
 
-def _follow(made: Harness, whys: list[str], waits: bool, following: str, short: str) -> str | None:
-    """None when following succeeds, or waits as the first refusal said (``waits``); else what
-    went wrong, naming every message in ``whys`` that suggested it."""
-    then = judge(made, following, short)
+def _follow(
+    made: Harness, whys: list[str], waits: bool, following: str, short: str, ran: set[str]
+) -> str | None:
+    """None when following succeeds, or waits as the first refusal said (``waits``), or is an
+    accept of a landing that still conflicts; else what went wrong, naming every message in
+    ``whys`` that suggested it. Adds to ``ran`` each follow-up whose rehearsal went through."""
     label = f"{' and '.join(whys)} suggest{'s' if len(whys) == 1 else ''} {following} {short}"
+    if following not in COMMANDS:
+        return f"{label}, a command that's gone"
+    then = judge(made, following, short)
     if isinstance(then, Refusal):
         if waits and then.code in WAIT:
             return None
@@ -421,8 +391,10 @@ def _follow(made: Harness, whys: list[str], waits: bool, following: str, short: 
     try:
         run(made, following, short, rehearse=True)
     except TroupeError as error:
-        if error.code not in WAIT:
-            return f"{label}, allowed, but its rehearsal is refused {error.code}: {error.problem}"
+        if error.code in WAIT or (following == "accept" and error.code == UNTIL_IT_APPLIES):
+            return None
+        return f"{label}, allowed, but its rehearsal is refused {error.code}: {error.problem}"
+    ran.add(following)
     return None
 
 
@@ -465,19 +437,22 @@ def test_every_suggestion_a_message_makes_would_succeed(
         groups: dict[tuple[str, str, bool], list[str]] = {}
         for why, code, following, short in followed:
             groups.setdefault((following, short, code in WAIT), []).append(why)
+        ran: set[str] = set()
         for (following, short, waits), whys in groups.items():
-            wrong = _follow(made, whys, waits, following, short)
+            wrong = _follow(made, whys, waits, following, short, ran)
             if wrong is not None:
                 unpredicted.append(wrong)
-            elif not isinstance(judge(made, following, short), Refusal):
+            elif following in ran and not isinstance(judge(made, following, short), Refusal):
                 allowed.append(following)
     finally:
         if hold is not None:
             hold.__exit__(None, None, None)
     for cue in made.status().cues if built.hold is None else []:
         # Every cue status lists can be answered (#553 review r4, R4-3).
-        if isinstance(judge(made, "approve", cue.run[:8]), Refusal):
-            unpredicted.append(f"status lists a cue for {cue.run[:8]} nobody can answer")
+        if isinstance(judge(made, "accept", cue.performance[:8]), Refusal) and isinstance(
+            judge(made, "discard", cue.performance[:8]), Refusal
+        ):
+            unpredicted.append(f"status lists a cue for {cue.run[:8]} nobody can settle")
     assert not unpredicted, "\n".join(unpredicted)
     # What the summary says settles it is what the decider allows (#553 review r2, R2-4).
     store = made.backends().event_store(made.session())
@@ -520,7 +495,7 @@ def test_a_cancelled_flows_closing_line_names_what_its_summary_says() -> None:
 def test_discarding_a_flow_gone_on_removes_the_worktree_it_names(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # R5-2: its holder's changes, settled as approved, carry no worktree, so the result said
+    # R5-2: its holder's changes, gone on, carry no worktree, so the result said
     # "removed None". Naming it is checked at the store layer; this is git removing it.
     built = STATES["gone on, stopped here between steps"](repo, monkeypatch)
     holder = runs_of(built.made, built.performance)[0]
@@ -533,7 +508,7 @@ def test_a_merge_landing_while_performed_keeps_nothing_and_names_only_discard(
     repo: Repo,
 ) -> None:
     # R6-2 and the live-perform guard (#553 review r5, r6): a merged branch brings in another
-    # run of step 1 while the step's work is captured; troupe's turn keeps nothing, perform
+    # run of step 1 while the step's work is captured; troupe's landing check keeps nothing, perform
     # exits 1, and every command it names would go through. The other branch parted just after
     # the performance started and recorded its run there, so the chain forks (owner,
     # 2026-11-30, "B: exact chain").
@@ -583,7 +558,6 @@ def test_a_merge_landing_while_performed_keeps_nothing_and_names_only_discard(
             limits=DEFAULT_LIMITS,
             step="solo",
             seq=1,
-            approvers={"value": ["troupe", "director"], "source": "default"},
         )
         store.command(via="cli", performance=perf).record(list(run_.collect_events()))
         for segment in (elsewhere.path / ".troupe" / "events").glob("*.jsonl"):

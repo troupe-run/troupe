@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/events/performance-ended.schema.json",
   "title": "Performance.Ended",
-  "description": "The payload of a performance's end (topic troupe.core.runs.performance:Performance.Ended): nothing more will happen in it. Recorded in the same batch as the event that settled it: its run's end, troupe's acceptance at the gate, or a person's answer. At most one. Absent: the performance's work waits at a gate, or its perform stopped without an end.",
+  "description": "The payload of a performance's end (topic troupe.core.runs.performance:Performance.Ended): nothing more will happen in it. Recorded in the same batch as the event that settled it: its run's end, troupe's acceptance at the landing, or a person's answer, accept or discard. At most one. Absent: the performance waits (at a question, a pause or a landing conflict), or its perform stopped without an end.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -28,7 +28,7 @@
       "$ref": "../event-record.schema.json#/$defs/libraryTimestamp"
     },
     "outcome": {
-      "description": "How it ended: completed when its path landed and its work was kept or there was none; failed when a step exited failed with nothing routed, or its changes couldn't be captured; timed-out when a step exited timeout with nothing routed; stopped when an exit went to stop; rejected when its work was turned down at a gate or discarded, or an exit went to discard; cancelled when a step was cancelled. failed, timed-out and stopped hold its work for troupe accept or troupe discard.",
+      "description": "How it ended: completed when its path landed and its work was kept or there was none; failed when a step exited failed with nothing routed, or its changes couldn't be captured; timed-out when a step exited timeout with nothing routed; stopped when an exit went to stop; rejected when its work was discarded, by an exit routed to discard or by troupe discard; cancelled when a step was cancelled. failed, timed-out and stopped hold its work for troupe accept or troupe discard.",
       "enum": [
         "completed",
         "failed",

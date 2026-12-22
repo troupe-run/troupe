@@ -1,10 +1,10 @@
-"""What a performance runs: its steps, each an actor as config defines it, with the approvers its
-gate tries and what it's told (spec: performances, flows; actor-sequences design D2).
+"""What a performance runs: its steps, each an actor as config defines it, and what it's told
+(spec: performances, flows; actor-sequences design D2).
 
 A perform resolves its name to a plan before anything is recorded: an actor is a plan of one step,
 and a flow a plan of its steps. Every check that can refuse runs over every step, so one refusal
 refuses the whole performance. The driver in troupe.core.runs.perform then runs the steps from a
-given index, which is how approve carries a waiting flow on.
+given index, which is how resume carries a waiting flow on.
 """
 
 import dataclasses
@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
 
-from troupe.core import defaults, gates, interim
+from troupe.core import defaults, interim
 from troupe.core.client import messages as m
 from troupe.core.config import references
 from troupe.core.config.merge import Merged
@@ -31,7 +31,7 @@ from troupe.core.runners import limit_layers
 from troupe.core.runs import inputs
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
-from troupe.core.runs.routes import DONE, FAILED, TIMEOUT, Gate, Route, Routes
+from troupe.core.runs.routes import DONE, FAILED, TIMEOUT, Reach, Route, Routes
 from troupe.core.workspaces import (
     Kind,
 )
@@ -41,26 +41,6 @@ from troupe_plugin_sdk.outputs import Output, read_outputs
 
 if TYPE_CHECKING:  # the registry is loaded where a tool step is planned
     from troupe.core.tools import Recorded
-
-ApproversSource = gates.ApproversSource
-
-
-@dataclass(frozen=True)
-class StepApprovers:
-    """A step's approvers, in order, and where they came from: its actor, or troupe's default
-    (spec: gates). A flow's step sets none of its own (flow-steps-map)."""
-
-    value: tuple[str, ...]
-    source: ApproversSource
-
-    def to_data(self) -> dict[str, object]:
-        return {"value": list(self.value), "source": self.source}
-
-
-def step_approvers(actor: tuple[str, ...] | None) -> StepApprovers:
-    """The approvers a step's gate tries: its actor's, else the default."""
-    resolved = gates.resolve(actor)
-    return StepApprovers(resolved.value, resolved.source)
 
 
 @dataclass(frozen=True)
@@ -111,18 +91,18 @@ class StepPosition:
         """The step ``exit_`` goes on to; None when it ends the performance."""
         return self.all_routes().goes_on(self.step, exit_)
 
-    def gate(self, exit_: str) -> Gate:
-        """The gate the step's run reaches leaving by ``exit_`` (D8)."""
-        return self.all_routes().gate(self.step, exit_)
+    def reach(self, exit_: str) -> Reach:
+        """Where the step's run takes its work leaving by ``exit_`` (D8)."""
+        return self.all_routes().reach(self.step, exit_)
 
     def ends(self, exit_: str) -> bool:
         """Whether leaving by ``exit_`` ends the performance: nothing runs after it."""
         return self.goes_on(exit_) is None
 
     def lands(self, exit_: str) -> bool:
-        """Whether the step's gate, leaving by ``exit_``, keeps the flow's work: at once when the
-        exit lands, else when the flow lands (D8: ``lands`` or ``keeps``)."""
-        return self.gate(exit_) in ("lands", "keeps")
+        """Whether leaving the step by ``exit_`` lands the flow's work: at once when the exit lands,
+        else when the flow lands (D8: ``lands`` or ``keeps``)."""
+        return self.reach(exit_) in ("lands", "keeps")
 
     @property
     def choosable(self) -> list[str]:
@@ -142,8 +122,8 @@ class PerformanceStart:
     performance_id: str
     performed: Performed
     steps: dict[str, dict[str, Any]] = field(default_factory=dict)
-    """Each step as Performance.Started records it, by id: its performer or tool, its ``next``,
-    where its exits go, and its approvers with their source when it works in a worktree."""
+    """Each step as Performance.Started records it, by id: its performer or tool, and where its
+    exits go."""
     direction: str = ""
     """The performance's own direction, as given: a step's adds its own and the steps' before."""
     direction_ref: str | None = None
@@ -209,8 +189,6 @@ class _What:
     model: str | None = None
     on_context_full: str | None = None
     """The actor's own onContextFull; None when it doesn't set one."""
-    approvers: tuple[str, ...] | None = None
-    """The actor's own approvers; None when it doesn't set any."""
     outputs: Mapping[str, Output] = field(default_factory=dict)
     """The actor's declared outputs, which its agent sets with Output (spec: step-tools)."""
     tools: tuple[str, ...] = ()
@@ -229,12 +207,6 @@ class _What:
     """Its runs' config layers of run limits, nearest first, as config was at the performance's
     start: its flow step's, when it's a flow's step, its own and the theatre's (run-limits design
     D3). Perform resolves them with the environment and its flag."""
-
-    def resolved_approvers(self) -> gates.Approvers | None:
-        """The approvers its runs' gate tries: None for a run in the theatre, which has none."""
-        if self.workspace != "worktree":
-            return None
-        return gates.resolve(self.approvers)
 
 
 @dataclass(frozen=True)
@@ -311,7 +283,6 @@ def _from_config(
         runtime=actor.get("runtime"),
         model=actor.get("model"),
         on_context_full=actor.get("onContextFull"),
-        approvers=tuple(actor["approvers"]) if "approvers" in actor else None,
         # Checked when config was set or read, so reading them again can't be refused.
         outputs=read_outputs(actor.get("outputs") or {}, field=shown(("actors", name, "outputs"))),
         tools=tuple(actor.get("tools") or ()),
@@ -331,7 +302,7 @@ def _from_config(
 @dataclass(frozen=True)
 class _StepPlan:
     """One step of a performance: its actor as config defines it, where it is in the
-    performance, the approvers its gate tries, and what it's told (actor-sequences design D2)."""
+    performance, and what it's told (actor-sequences design D2)."""
 
     what: _What
     position: StepPosition
@@ -350,26 +321,15 @@ class _StepPlan:
         choosable = self.position.all_routes().choosable(self.step_id)
         return tuple(choosable) if len(choosable) > 1 else ()
 
-    @property
-    def approvers(self) -> StepApprovers | None:
-        """The approvers its gate tries, its actor's or the default: None for a run in the
-        theatre, which has none."""
-        if self.what.workspace != "worktree":
-            return None
-        return step_approvers(self.what.approvers)
-
     def recorded(self) -> dict[str, Any]:
         """The step as Performance.Started records it, by its id (flow-steps-map design D5)."""
-        data: dict[str, Any] = {"performer": self.what.actor, **_routed(self.position)}
-        if self.approvers is not None:
-            data["approvers"] = self.approvers.to_data()
-        return data
+        return {"performer": self.what.actor, **_routed(self.position)}
 
 
 @dataclass(frozen=True)
 class _ToolStepPlan:
     """A tool step: its tool, its inputs as typed values, and where it is in the performance
-    (pause-and-resume D4, D7). It has no actor, runner, workspace or gate. An input its flow
+    (pause-and-resume D4, D7). It has no actor, runner or workspace. An input its flow
     fills by reference is in ``references``, resolved only when the step starts
     (step-references D6)."""
 
@@ -408,16 +368,6 @@ def _routed(position: StepPosition) -> dict[str, Any]:
 
 Step = _StepPlan | _ToolStepPlan
 """One step of a performance: an actor's or a tool's."""
-
-
-def _approvers_data(step: _StepPlan) -> dict[str, object] | None:
-    resolved = step.approvers
-    return resolved.to_data() if resolved is not None else None
-
-
-def _rehearsed_approvers(step: _StepPlan) -> m.ApproversData | None:
-    data = _approvers_data(step)
-    return m.ApproversData.from_data(data) if data is not None else None
 
 
 def _unknown(merged: Merged, name: str, known: list[str], performed: bool) -> TroupeError:

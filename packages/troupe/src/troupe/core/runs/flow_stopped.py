@@ -18,15 +18,10 @@ def cause(state: FlowState) -> str:
     if state.phase == "nothing-kept":
         return "Its flow ended completed with nothing to keep"
     if state.phase == "pending-last":
-        holder = state.holder
-        if holder is not None and holder.at_end:
-            return (
-                f"Run {holder.run_id[:8]}'s work was approved to be kept at the flow's end, which "
-                "it reached, but troupe never landed it (its perform stopped)"
-            )
+        holder = state.holder or latest
         return (
-            f"Run {latest.run_id[:8]}'s changes are pending: troupe never got to keep them "
-            "(its perform stopped)"
+            f"Run {holder.run_id[:8]}'s work reached the flow's end, but troupe never checked it "
+            "lands (its perform stopped)"
         )
     if latest.ended is None:
         return f"The flow stopped at step {step} (its perform stopped in it)"

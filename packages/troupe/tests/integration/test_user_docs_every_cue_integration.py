@@ -31,6 +31,8 @@ pytestmark = pytest.mark.docs  # reads docs/ (scripts/check-paths.toml)
 REPO = "octo-org/my-app"
 TOKEN = "ghp_" + "d" * 36
 PERFORM = "troupe perform release --input pr=12"
+BUILT = 'troupe resume <performance> --now --reason "The build passed"'
+"""The resume that lands the flow: the reader's own CHANGES.md is saved just before it."""
 MERGE = "Merge the pull request, then resume again:"
 """The page's words where the reader merges the pull request on GitHub: the stand-in answers that
 it merged from the command after them on."""
@@ -59,8 +61,9 @@ LINES: list[tuple[str, int]] = [
     ("troupe resume <performance>", WAITING),
     ('troupe resume <performance> --now --reason "The build passed"', WAITING),
     ("troupe status", 0),
+    ("git clean -f CHANGES.md", 0),
     ("troupe diff <performance>", 0),
-    ("troupe approve <performance>", 0),
+    ("troupe accept <performance>", 0),
     ("troupe logs <performance>", 0),
     ("git add CHANGES.md REVIEW.md", 0),
     ("git commit -m 'Faster start-up'", 0),
@@ -203,6 +206,10 @@ def test_the_every_cue_page_runs_as_written_and_every_line_it_shows_was_printed_
         if line == "troupe discard <performance>":
             discarded = _run_starting(printed[-1], "write")
             assert (worktrees / discarded).is_dir()
+        if line == BUILT:
+            # The page has the reader save their own CHANGES.md while reviewer waits, so the
+            # landing conflicts (remove-gates design D3).
+            (Path.cwd() / "CHANGES.md").write_bytes(_titled("CHANGES.md"))
         performance = performances[-1] if performances else ""
         code, out = _run(line.replace("<performance>", performance[:8]), monkeypatch)
         if line == PERFORM:
@@ -224,8 +231,9 @@ def test_the_every_cue_page_runs_as_written_and_every_line_it_shows_was_printed_
     assert not (worktrees / discarded).exists()
     # The resume that cut reviewer's own wait short carried on the run that paused.
     reviewer = _run_starting(printed[merged_from], "review")
-    after = printed[lines.index('troupe resume <performance> --now --reason "The build passed"')]
+    after = printed[lines.index(BUILT)]
     assert f"run {reviewer} succeeded" in after
+    assert "the landing conflicts in CHANGES.md" in after
 
     theatre = reader / "troupe-cues"
     assert (theatre / "CHANGES.md").read_bytes().replace(b"\r\n", b"\n") == b"Faster start-up.\n"
@@ -243,7 +251,9 @@ def test_the_every_cue_page_runs_as_written_and_every_line_it_shows_was_printed_
     called = re.search(r"(\S+) paused on wait \S+ until (\S+)\n", logs)
     assert called is not None, logs
     assert _waits(called[1], called[2], timedelta(minutes=15)), called.groups()
-    assert "gate: approved by ada@example.com as director" in logs
+    # The landing's conflict, and ada's accept in director's place once it applied.
+    assert "landing: conflicts in CHANGES.md" in logs
+    assert "accepted by ada@example.com" in logs
     # Every request reached the stand-in with the token, and none reached GitHub.
     assert stand_in.requests
     assert all(r.headers["Authorization"] == f"bearer {TOKEN}" for r in stand_in.requests)

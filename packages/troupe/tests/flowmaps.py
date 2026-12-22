@@ -46,8 +46,8 @@ TIMES_OUT = {"ends": "timed-out"}
 
 def recorded(steps: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """``start`` and ``steps`` as ``Performance.Started`` records them for ``steps`` run in this
-    order, each ``{actor | performer: name}`` or ``{tool: name}`` with anything else it records
-    (its approvers): by id, each with where its exits go (flow-steps-map D5; step-exits design
+    order, each ``{actor | performer: name}`` or ``{tool: name}`` with anything else it records:
+    by id, each with where its exits go (flow-steps-map D5; step-exits design
     D11, which no longer records ``next``, and ends an unrouted timeout ``timed-out``)."""
     ids = ids_of(steps)
     mapped: dict[str, Any] = {}

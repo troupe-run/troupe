@@ -1,8 +1,8 @@
 """Renames carried into flows whose steps are a map, end to end through the client protocol and
-git: an actor's rename sets each step's performer, and a role's rename sets the actors' approvers
-and each ask step's with.to, never a step's approvers (spec: config-renames, "An actor's rename
-carries the flows that name it", "A role's rename carries the approvers that name it";
-flow-steps-map design D10)."""
+git: an actor's rename sets each step's performer, and a role's rename sets each ask step's with.to
+and nothing on an actor step (spec: config-renames, "An actor's rename carries the flows that name
+it", "A role's rename carries every to that names it"; flow-steps-map design D10; remove-gates
+design D1)."""
 
 import asyncio
 import json
@@ -110,71 +110,37 @@ def test_renaming_an_actor_two_steps_perform_sets_each_steps_performer_in_one_ch
     }
 
 
-# Requirement: A role's rename carries the approvers that name it
+# Requirement: A role's rename carries every to that names it
 
 
-def test_renaming_a_role_sets_the_performers_approvers_and_nothing_on_the_flow(
-    repo: Repo,
-) -> None:
-    # spec: config-renames, "A flow step's approvers"
+def test_renaming_a_role_sets_nothing_on_a_flows_actor_steps_or_their_actors(repo: Repo) -> None:
     _declare_qa(repo)
-    _set(
-        repo,
-        (["actors", "writer"], TESTER),
-        (["actors", "reviewer"], {**TESTER, "approvers": ["qa"]}),
-    )
+    _set(repo, (["actors", "writer"], TESTER), (["actors", "reviewer"], TESTER))
     _set(repo, (["flows", "review"], as_map([{"actor": "writer"}, {"actor": "reviewer"}])))
-    flow_before = _config(repo)["flows"]["review"]
+    config_before = _config(repo)
     before = len(_events(repo))
     result = _mv(repo, ["roles", "qa"], ["roles", "quality"])
     assert len(_events(repo)) == before + 1
-    assert [entry["path"] for entry in result["entries"]] == [
-        ["actors", "reviewer", "approvers"],
-        ["roles", "quality"],
-    ]
-    [approvers] = [e for e in _last_change(repo) if e["path"][0] == "actors"]
-    assert approvers["after"] == ["quality"]
-    config = _config(repo)
-    assert config["actors"]["reviewer"]["approvers"] == ["quality"]
-    assert config["flows"]["review"] == flow_before
-    assert all("approvers" not in step for step in config["flows"]["review"]["steps"].values())
-
-
-def test_renaming_a_role_sets_nothing_on_an_actor_that_names_another_role(repo: Repo) -> None:
-    # spec: config-renames, "An actor that names another role"
-    _declare_qa(repo)
-    _set(repo, (["actors", "writer"], {**TESTER, "approvers": ["troupe", "director"]}))
-    writer_file = repo.path / ".troupe" / "actors" / "writer.yaml"
-    file_before = writer_file.read_bytes()
-    result = _mv(repo, ["roles", "qa"], ["roles", "quality"])
     assert [entry["path"] for entry in result["entries"]] == [["roles", "quality"]]
-    assert not any(e["path"][:2] == ["actors", "writer"] for e in _last_change(repo))
-    assert _config(repo)["actors"]["writer"]["approvers"] == ["troupe", "director"]
-    assert writer_file.read_bytes() == file_before
+    config = _config(repo)
+    assert config["actors"] == config_before["actors"]
+    assert config["flows"] == config_before["flows"]
 
 
-def test_renaming_a_role_a_flow_asks_and_its_performer_waits_for_sets_both(repo: Repo) -> None:
-    # spec: config-renames, "A flow that asks and approves the same role"
+def test_renaming_a_role_a_flow_asks_sets_its_ask_step_alone(repo: Repo) -> None:
     _declare_qa(repo)
-    _set(repo, (["actors", "shipper"], {**TESTER, "approvers": ["qa"]}))
+    _set(repo, (["actors", "shipper"], TESTER))
     _set(repo, (["flows", "release"], as_map([SIGN_OFF, {"actor": "shipper", "id": "ship"}])))
     before = len(_events(repo))
     result = _mv(repo, ["roles", "qa"], ["roles", "quality"])
     assert len(_events(repo)) == before + 1
     assert [entry["path"] for entry in result["entries"]] == [
-        ["actors", "shipper", "approvers"],
         ["flows", "release", "steps", "sign-off", "with", "to"],
         ["roles", "quality"],
     ]
-    carried = {tuple(e["path"]): e.get("after") for e in _last_change(repo) if "after" in e}
-    assert carried == {
-        ("actors", "shipper", "approvers"): ["quality"],
-        ("flows", "release", "steps", "sign-off", "with", "to"): "quality",
-    }
     config = _config(repo)
-    assert config["actors"]["shipper"]["approvers"] == ["quality"]
     steps = config["flows"]["release"]["steps"]
     assert steps["sign-off"]["with"]["to"] == "quality"
-    assert "approvers" not in steps["ship"]
+    assert config["actors"]["shipper"] == TESTER
     flow_file = repo.path / ".troupe" / "flows" / "release.yaml"
     assert "to: quality" in flow_file.read_text(encoding="utf-8")

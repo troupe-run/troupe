@@ -238,15 +238,15 @@ def test_an_actors_run_that_is_waiting_is_refused() -> None:
         m.RunSummary.from_data(data)
 
 
-def test_changes_approved_to_keep_at_the_end_read_approved_with_at_end() -> None:
-    changes = {"state": "approved", "settledAt": "2026-12-05T03:22:00.000Z", "atEnd": True}
+def test_changes_that_went_on_read_went_on_with_when_and_no_worktree() -> None:
+    # A step whose next started on its work (remove-gates design D9).
+    changes = {"state": "went-on", "settledAt": "2026-12-05T03:22:00.000Z"}
     assert is_valid(changes, "run.schema.json#/$defs/changes")
     assert m.ChangesData.from_data(changes).to_data() == changes
-    pending = {**changes, "state": "pending", "worktree": "w", "diff": "sha256:" + "d" * 64}
-    del pending["settledAt"]
-    assert not is_valid(pending, "run.schema.json#/$defs/changes")
+    kept = {**changes, "worktree": "w"}
+    assert not is_valid(kept, "run.schema.json#/$defs/changes")
     with pytest.raises(ProtocolError):
-        m.ChangesData.from_data(pending)
+        m.ChangesData.from_data(kept)
 
 
 # perform's updates, status's performance cue, and resume's messages (pause-and-resume D10).
@@ -345,16 +345,15 @@ def test_resume_now_without_a_reason_is_refused() -> None:
         m.ResumeRequest.from_data(data)
 
 
-def test_a_split_performances_paused_and_landing_branches_are_said_open() -> None:
+def test_a_split_performances_paused_and_conflicted_branches_are_said_open() -> None:
     # Neither has an outcome: each is still open, never "settled" (#676 review).
     from troupe.core.client.messages import lines_said
 
     said = lines_said(
-        [("paused", "wait", None), ("landing", "review", None), ("settled", "write", "rejected")]
+        [("paused", "wait", None), ("waiting", "review", None), ("settled", "write", "rejected")]
     )
     assert said == (
-        "step wait paused on one; its work waiting to land after step review on one; "
-        "rejected on one"
+        "step wait paused on one; step review's landing conflicting on one; rejected on one"
     )
 
 

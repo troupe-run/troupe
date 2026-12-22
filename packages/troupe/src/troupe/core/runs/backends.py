@@ -33,9 +33,9 @@ def pid_file() -> bytes:
 
 
 def performance_lease_dir(theatre: Path, performance_id: str) -> Path:
-    """Where a performance's lease is held for as long as a perform, or an approve carrying a
-    flow on, drives it: across every step and the gaps between them (actor-sequences design
-    D2; #553 deep review F2)."""
+    """Where a performance's lease is held for as long as a perform, or a resume or answer
+    carrying a flow on, drives it: across every step and the gaps between them (actor-sequences
+    design D2; #553 deep review F2)."""
     return local_dir(theatre) / "performances" / performance_id
 
 

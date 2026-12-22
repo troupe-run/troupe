@@ -2,11 +2,12 @@
 the 0.8.0 rule).
 
 A performance is old when one of its runs' ``Run.Started`` names its step by number, with no
-``seq``. An ended one reads as history: status and logs show it, marked as recorded by an older
-troupe, with nothing to do. While one is open, every command that would carry it on or settle it
-is refused, but ``troupe discard``, which needs only its runs and worktrees. Nothing new is written
-in the old shape. This module stays until 1.0; a later 0.8.0 slice that changes what's recorded
-adds its own test for "old" here.
+``seq`` (before flow-steps-map), or records approvers, or the run holds a gate's event (before
+remove-gates). An ended one reads as history: status and logs show it, marked as recorded by an
+older troupe, with nothing to do. While one is open, every command that would carry it on or
+settle it is refused, but ``troupe discard``, which needs only its runs and worktrees. Nothing new
+is written in the old shape. This module stays until 1.0; a later 0.8.0 slice that changes what's
+recorded adds its own test for "old" here.
 """
 
 from __future__ import annotations
@@ -28,8 +29,17 @@ MARK = "recorded by an older troupe"
 
 
 def is_old(runs: Iterable[RunView]) -> bool:
-    """Whether an older troupe recorded any of a performance's runs."""
-    return any(view.started is not None and visits.recorded_by_older(view.started) for view in runs)
+    """Whether an older troupe recorded any of a performance's runs: its start names its step by
+    number (before flow-steps-map), or records approvers, or it holds a gate's event (before
+    remove-gates, design D10)."""
+    return any(_older(view) for view in runs)
+
+
+def _older(view: RunView) -> bool:
+    if view.gated_before:
+        return True
+    started = view.started
+    return started is not None and (visits.recorded_by_older(started) or "approvers" in started)
 
 
 def fix(performance: str) -> str:

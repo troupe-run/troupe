@@ -1,7 +1,8 @@
 """A performance an older troupe recorded reads as history, and only discard settles it (spec:
 performances, "A performance recorded by an older troupe reads as history, and only discard
-settles it"; flow-steps-map design D8). Its records are written as troupe before 0.8.0 wrote
-them: a list of steps with no start, and a run's step a number with no seq."""
+settles it"; flow-steps-map design D8, remove-gates design D10). Its records are written as troupe
+before 0.8.0 wrote them: a list of steps with no start, and a run's step a number with no seq; or
+as troupe wrote them before remove-gates: steps by id, with approvers and gate events."""
 
 import asyncio
 from pathlib import Path
@@ -16,7 +17,7 @@ from recorded_limits import DEFAULT_LIMITS
 from runtesting import STAGE, Harness, committed, outcome
 from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
-from troupe.core.runs import carry_on, changes
+from troupe.core.runs import changes
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import PERFORM_PID_FILE, lease_dir
 from troupe.core.runs.performance import Performance
@@ -106,13 +107,13 @@ def test_an_ended_old_performance_is_listed_as_recorded_and_marked(repo: Repo) -
     assert logs.run.run_id == run_id
 
 
-def test_an_open_old_performance_is_refused_to_approve_and_named_for_discard(repo: Repo) -> None:
+def test_an_open_old_performance_is_refused_to_accept_and_named_for_discard(repo: Repo) -> None:
     made = Harness(repo)
     performance, run_id = _old(made, ended=False)
     recorded = _recorded(made, performance, run_id)
-    request = m.ApproveRequest.from_data({"run": performance})
+    request = m.AcceptRequest.from_data({"run": performance})
     with pytest.raises(TroupeError) as caught:
-        _call(made, carry_on.approve, request)
+        _call(made, changes.accept, request)
     assert caught.value.code == "performance.recorded-before"
     assert _recorded(made, performance, run_id) == recorded
     assert caught.value.fix.startswith(f"troupe discard {performance[:8]}")
@@ -148,3 +149,148 @@ def test_discarding_an_open_old_performance_ends_it_in_this_troupes_shape(repo: 
     assert not listed.settle
     # It reads as history still: the start it holds is in the older shape.
     assert listed.recorded_before is True
+
+
+# Records from before remove-gates: today's step names and seq, with approvers and gate events.
+
+PATCH = "diff --git a/NOTES.md b/NOTES.md\nnew file mode 100644\n"
+
+
+def _gated(made: Harness, *, ended: bool, gate: str) -> tuple[str, str]:
+    """A one-step performance of ``lead`` as troupe recorded it before remove-gates: its start
+    with the step's approvers, its run's start with them too, its end with changes, and then
+    ``gate``: ``waiting`` (a cue for director, open) or ``approved`` (director kept the work,
+    and the performance ended completed)."""
+    performance, run_id = str(uuid4()), str(uuid4())
+    approvers = {"value": ["director"], "source": "actor"}
+    begun = Performance(
+        performance_id=performance,
+        performed={"kind": "actor", "name": "lead"},
+        start="lead",
+        steps={"lead": {"performer": "lead", "exits": {"done": {"lands": True}}}},
+        direction=DIRECTION,
+        config=[CONFIG],
+        inputs={},
+    )
+    path = worktree_path(made.repo.path, run_id)
+    path.mkdir(parents=True)
+    workspace = {
+        "kind": "worktree",
+        "path": path.relative_to(made.repo.path).as_posix(),
+        "base": "0" * 40,
+        "dirty": False,
+    }
+    run = Run(
+        run_id=run_id,
+        actor="lead",
+        runner_requested="scripted",
+        stage=STAGE,
+        effect_check={"kind": "none"},
+        direction=DIRECTION,
+        config=[CONFIG],
+        workspace=workspace,
+        on_context_full={"value": "fail", "source": "default"},
+        limits=DEFAULT_LIMITS,
+        step="lead",
+        seq=1,
+        approvers=approvers,
+    )
+    diff = made.backends().artifact_store(made.session()).put(PATCH.encode())
+    captured = {"diff": diff, "added": 1, "modified": 0, "deleted": 0, "leftOut": 0}
+    run.end(outcome("succeeded"), None, captured)
+    run._cue_raised(role="director", brief={"actor": "lead", "outcome": "succeeded"})
+    if gate == "approved":
+        run._changes_approved(role="director")
+    events = [*begun.collect_events(), *run.collect_events()]
+    if ended:
+        begun.end("completed")
+        events += begun.collect_events()
+    store = made.backends().event_store(made.session())
+    with unchecked():
+        store.command(via="cli", performance=performance).record(events)
+    lease = lease_dir(made.repo.path, run_id)
+    lease.mkdir(parents=True)
+    (lease / PERFORM_PID_FILE).write_bytes(b"1\nended\n")
+    return performance, run_id
+
+
+def test_an_ended_performance_that_passed_a_gate_logs_its_cue_and_approval(repo: Repo) -> None:
+    made = Harness(repo)
+    performance, _ = _gated(made, ended=True, gate="approved")
+    [listed] = [p for p in made.status().performances or [] if p.performance_id == performance]
+    assert listed.recorded_before is True
+    assert listed.outcome == "completed"
+    assert not listed.settle
+    logged = [
+        entry.notice.problem
+        for entry in made.logs(run=performance).log
+        if isinstance(entry, m.LoggedNotice) and entry.notice.code == "performance.older-record"
+    ]
+    assert len(logged) == 2
+    assert logged[0] == "Recorded by an older troupe: its gate waited for director."
+    assert logged[1].startswith("Recorded by an older troupe: approved by ")
+    assert logged[1].endswith(" as director.")
+
+
+def test_an_open_performance_waiting_at_an_old_gate_is_refused_to_accept(repo: Repo) -> None:
+    made = Harness(repo)
+    performance, run_id = _gated(made, ended=False, gate="waiting")
+    recorded = _recorded(made, performance, run_id)
+    request = m.AcceptRequest.from_data({"run": performance})
+    with pytest.raises(TroupeError) as caught:
+        _call(made, changes.accept, request)
+    assert caught.value.code == "performance.recorded-before"
+    assert caught.value.fix.startswith(f"troupe discard {performance[:8]}")
+    assert _recorded(made, performance, run_id) == recorded
+    [listed] = [p for p in made.status().performances or [] if p.performance_id == performance]
+    assert listed.recorded_before is True
+    assert listed.settle == ["discard"]
+
+
+def test_an_open_performance_whose_start_records_approvers_is_old(repo: Repo) -> None:
+    made = Harness(repo)
+    performance, run_id = _old(made, ended=False, worktree=True)
+    # Its run's start records approvers and names its step by number: either makes it old.
+    [listed] = [p for p in made.status().performances or [] if p.performance_id == performance]
+    assert listed.recorded_before is True
+    with pytest.raises(TroupeError) as caught:
+        _call(made, changes.accept, m.AcceptRequest.from_data({"run": run_id}))
+    assert caught.value.code == "performance.recorded-before"
+
+
+def test_discarding_a_performance_waiting_at_an_old_gate_ends_it_in_this_troupes_shape(
+    repo: Repo,
+) -> None:
+    made = Harness(repo)
+    performance, run_id = _gated(made, ended=False, gate="waiting")
+    store = made.backends().event_store(made.session())
+    before = {event.id for stream in (performance, run_id) for event in store.history(UUID(stream))}
+    _call(made, changes.discard, m.DiscardRequest.from_data({"run": performance}))
+    assert not worktree_path(repo.path, run_id).exists()
+    store = made.backends().event_store(made.session())
+    written = [
+        event.topic.rsplit(":", 1)[-1]
+        for stream in (performance, run_id)
+        for event in store.history(UUID(stream))
+        if event.id not in before
+    ]
+    assert sorted(written) == ["Performance.Ended", "Run.ChangesDiscarded"]
+    [listed] = [p for p in made.status().performances or [] if p.performance_id == performance]
+    assert listed.outcome == "rejected"
+    assert not listed.settle
+    assert listed.recorded_before is True
+
+
+def test_no_module_but_the_old_record_readers_names_a_gate_topic() -> None:
+    """The gates' topics are decoded only by the aggregate's replay and the runs projection's
+    old reader, and never recorded (remove-gates design D10)."""
+    src = Path(__file__).parents[2] / "src" / "troupe"
+    names = ("GatePassed", "CueRaised", "ChangesApproved", "ChangesRejected")
+    readers = {"core/runs/aggregate.py", "core/runs/projections.py", "core/runs/queries.py"}
+    naming = sorted(
+        path.relative_to(src).as_posix()
+        for path in src.rglob("*.py")
+        if any(name in path.read_text(encoding="utf-8") for name in names)
+        or "OLD_TOPICS" in path.read_text(encoding="utf-8")
+    )
+    assert set(naming) <= readers, naming

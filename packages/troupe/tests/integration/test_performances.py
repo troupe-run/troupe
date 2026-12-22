@@ -20,7 +20,7 @@ from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore
 from troupe.core.events.port import BatchPlan
 from troupe.core.runners.limits import RunLimits
-from troupe.core.runs import gate
+from troupe.core.runs import landing
 from troupe.core.runs.changes import accept, discard
 from troupe.core.runs.perform import perform
 from troupe.core.runs.performance import ENDED, STARTED
@@ -48,13 +48,9 @@ def call(made: Harness, handler: Any, request_: Any) -> Any:  # noqa: ANN401
     return asyncio.run(handler(request_, made.session(), made.send, backends=made.backends()))
 
 
-def gated(
-    made: Harness, *steps: dict[str, Any], approvers: list[str] | None = None
-) -> m.RunSummary:
-    fields: dict[str, Any] = {"effects": EVERYWHERE}
-    if approvers is not None:
-        fields["approvers"] = approvers
-    return made.perform(configured(made, INIT, *steps, **fields)).run
+def gated(made: Harness, *steps: dict[str, Any]) -> m.RunSummary:
+    """A worktree run that may write anything: its work meets troupe's landing check."""
+    return made.perform(configured(made, INIT, *steps, effects=EVERYWHERE)).run
 
 
 @pytest.fixture
@@ -96,15 +92,12 @@ def test_every_event_of_a_performance_and_its_run_names_the_performance(tmp_path
     assert {line["state"]["lineage"]["performance"] for line in lines} == {run.performance_id}
 
 
-def test_a_worktree_steps_approvers_are_in_the_performances_start(repo: Repo) -> None:
+def test_a_worktree_steps_start_records_its_performer_alone(repo: Repo) -> None:
+    # No approvers: gates are gone (remove-gates design D1).
     made = Harness(repo)
     run = gated(made, write("src/a.txt", "two\n"), OK)
     [(_, started), *_] = performance_events(made, run.performance_id)
-    approvers = {"value": ["troupe", "director"], "source": "default"}
-    assert (
-        started["state"]["steps"]
-        == recorded([{"actor": "tester", "approvers": approvers}])["steps"]
-    )
+    assert started["state"]["steps"] == recorded([{"actor": "tester"}])["steps"]
 
 
 def _requiring_a_missing_event(store: EventStore) -> EventStore:
@@ -247,8 +240,8 @@ def test_work_troupe_keeps_completes_the_performance_with_the_acceptance(repo: R
     accepted = run_lines(made, run.run_id)[-1]
     assert accepted["topic"].endswith("Run.ChangesAccepted")
     assert ended["batch"]["id"] == accepted["batch"]["id"]
-    # The run's exit done by its agent, then the gate's approval (spec: lineage, "An approval at a
-    # gate"; step-exits design D12).
+    # The run's exit done by its agent, then troupe's landing entry (spec: lineage, "The landing
+    # lists every exit on its path"; remove-gates design D6).
     [exited, approval] = accepted["state"]["lineage"]["approvals"]
     assert (exited["step"], exited["visit"], exited["exit"]) == ("tester", 1, "done")
     assert exited["actor"]["kind"] == "agent"
@@ -257,28 +250,30 @@ def test_work_troupe_keeps_completes_the_performance_with_the_acceptance(repo: R
     assert ended["state"]["lineage"]["performance"] == run.performance_id
 
 
-def test_work_waiting_for_a_person_leaves_the_performance_without_an_end(repo: Repo) -> None:
-    made = Harness(repo)
-    run = gated(made, write("src/a.txt", "two\n"), OK, approvers=["director"])
-    assert [topic for topic, _ in performance_events(made, run.performance_id)] == [STARTED]
-
-
-def test_work_troupe_passes_to_a_person_leaves_the_performance_without_an_end(repo: Repo) -> None:
+def test_a_landing_that_conflicts_leaves_the_performance_without_an_end(repo: Repo) -> None:
     made = Recording(repo)
     made.on_running = lambda: (repo.path / "src" / "a.txt").write_bytes(b"mine\n")
     run = gated(made, write("src/a.txt", "two\n"), OK)
-    assert (run.changes.state if run.changes else None) == "waiting"
+    assert (run.changes.state if run.changes else None) == "conflicted"
     assert [topic for topic, _ in performance_events(made, run.performance_id)] == [STARTED]
 
 
-# Requirement: Answering a gate ends a waiting performance
+# Requirement: Settling a landing conflict ends the performance
 
 
-def test_approving_through_the_performance_completes_it_with_the_acceptance(repo: Repo) -> None:
-    made = Harness(repo)
-    run = gated(made, write("src/a.txt", "two\n"), OK, approvers=["director"])
-    request_ = m.ApproveRequest.from_data({"run": run.performance_id, "reason": "fine"})
-    result = call(made, gate.approve, request_)
+def _conflicted(repo: Repo) -> tuple[Harness, m.RunSummary]:
+    made = Recording(repo)
+    made.on_running = lambda: (repo.path / "src" / "a.txt").write_bytes(b"mine\n")
+    return made, gated(made, write("src/a.txt", "two\n"), OK)
+
+
+def test_accepting_a_conflict_through_the_performance_completes_it_with_the_acceptance(
+    repo: Repo,
+) -> None:
+    made, run = _conflicted(repo)
+    (repo.path / "src" / "a.txt").write_bytes(b"one\n")  # as committed, so it applies
+    request_ = m.AcceptRequest.from_data({"run": run.performance_id, "reason": "fine"})
+    result = call(made, accept, request_)
     assert isinstance(result, m.AcceptResult)
     assert result.run == run.run_id
     [_, (topic, ended)] = performance_events(made, run.performance_id)
@@ -287,27 +282,27 @@ def test_approving_through_the_performance_completes_it_with_the_acceptance(repo
     accepted = run_lines(made, run.run_id)[-1]
     assert accepted["topic"].endswith("Run.ChangesAccepted")
     assert ended["batch"]["id"] == accepted["batch"]["id"]
-    # The run's exit done by its agent, then the gate's approval (spec: lineage, "An approval at a
-    # gate"; step-exits design D12).
-    [exited, approval] = accepted["state"]["lineage"]["approvals"]
+    # The run's exit done by its agent, then troupe's landing entry (spec: lineage, "Approvals come
+    # only from exits and the landing check"; step-exits design D12; remove-gates design D6).
+    [exited, landed] = accepted["state"]["lineage"]["approvals"]
     assert (exited["step"], exited["visit"], exited["exit"]) == ("tester", 1, "done")
     assert exited["actor"]["kind"] == "agent"
-    assert approval["role"] == "director"
+    conflicted = {"outcome": "conflict", "files": ["src/a.txt"]}
+    assert (landed["role"], landed["landing"]) == ("troupe", conflicted)
     assert ended["state"]["lineage"]["approvals"] == []
     for line in (accepted, ended):
         assert line["state"]["lineage"]["performance"] == run.performance_id
         assert line["state"]["lineage"]["actor"]["id"] == "ada@example.com"
 
 
-def test_rejecting_ends_the_performance_rejected_with_the_rejection(repo: Repo) -> None:
-    made = Harness(repo)
-    run = gated(made, write("src/a.txt", "two\n"), OK, approvers=["director"])
-    call(made, gate.reject, m.RejectRequest.from_data({"run": run.run_id, "reason": "no"}))
+def test_discarding_a_conflict_ends_the_performance_rejected_with_the_discard(repo: Repo) -> None:
+    made, run = _conflicted(repo)
+    call(made, discard, m.DiscardRequest.from_data({"run": run.performance_id, "reason": "no"}))
     [_, (topic, ended)] = performance_events(made, run.performance_id)
     assert topic == ENDED
     assert ended["state"]["outcome"] == "rejected"
     rejected = run_lines(made, run.run_id)[-1]
-    assert rejected["topic"].endswith("Run.ChangesRejected")
+    assert rejected["topic"].endswith("Run.ChangesDiscarded")
     assert ended["batch"]["id"] == rejected["batch"]["id"]
     assert rejected["state"]["lineage"]["performance"] == run.performance_id
 
@@ -348,9 +343,9 @@ def test_status_with_a_limit_of_two_lists_the_two_most_recent_performances(
 
 
 def _left_open(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> tuple[Harness, m.RunSummary]:
-    """A run whose perform stopped after its end and before troupe's turn at its gate: its
-    changes are pending, and its performance has no end."""
-    monkeypatch.setattr(gate, "troupes_step", lambda *_, **__: None)
+    """A run whose perform stopped after its end and before troupe's landing check: its changes
+    are pending, and its performance has no end."""
+    monkeypatch.setattr(landing, "land", lambda *_, **__: None)
     made = Harness(repo)
     run = gated(made, write("src/a.txt", "two\n"), OK)
     assert (run.changes.state if run.changes else None) == "pending"

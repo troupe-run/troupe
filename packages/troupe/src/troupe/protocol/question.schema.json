@@ -213,7 +213,7 @@
     },
     "role": {
       "title": "Role",
-      "description": "The role a question is for, by its name: one the theatre declares in config, such as director or qa, whether or not anyone holds it. A name is lowercase letters, digits and -, starting with a letter, at most 64. Never troupe, troupe's own automatic approver, which config can't declare.",
+      "description": "The role a question is for, by its name: one the theatre declares in config, such as director or qa, whether or not anyone holds it. A name is lowercase letters, digits and -, starting with a letter, at most 64. Never troupe, which is reserved for troupe itself and config can't declare.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,63}$",
       "not": {

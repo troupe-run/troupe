@@ -31,7 +31,7 @@ question names can't be removed until nothing names it, and renaming a role carr
 ## Asking between steps
 
 A flow's `ask` step asks a question and waits for its answer ([build a flow](../stagecraft/build-a-flow.md#ask-a-question)
-says how one is written). `troupe perform` stops there with exit 4, as it does at a gate, and says who it waits for:
+says how one is written). `troupe perform` stops there with exit 4, as it does at any wait, and says who it waits for:
 
 ```text
 troupe: step confirm (ask): waiting for an answer from director.

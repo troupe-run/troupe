@@ -1,10 +1,10 @@
-"""Roles: the jobs in a theatre's process that questions and approvals are addressed to (spec:
+"""Roles: the jobs in a theatre's process that questions and steps are addressed to (spec:
 roles; roles-config design D1, D4).
 
 A role is declared in config as ``roles.<name>``, with a description of what it's for in this
 theatre. ``director`` is built in and always declared, with a description config can override.
-``troupe`` is troupe's own automatic approver and is never declared. A role says nothing about who
-may hold it, a person or an agent.
+``troupe`` is troupe itself, as its landing check is recorded, and is never declared. A role says
+nothing about who may hold it, a person or an agent.
 
 This module is how the rest of troupe reads the declared roles: ``declared`` and ``names`` take a
 config tree, as ``troupe.core.config.kinds.problems`` receives it, and never raise on a malformed
@@ -20,16 +20,18 @@ __all__ = ["BUILT_IN", "DIRECTOR", "ROLES", "TROUPE", "Role", "declared", "names
 ROLES = "roles"
 """The config kind roles are declared in, by its key at the top of config."""
 DIRECTOR = "director"
-"""The built-in role: the default for questions and approvers, and, with no people configured, the
-one role whoever is acting holds (``troupe.core.people.holds``)."""
+"""The built-in role: the default for questions, what a landing conflict is recorded for, and,
+with no people configured, the one role whoever is acting holds (``troupe.core.people.holds``)."""
 TROUPE = "troupe"
-"""troupe's own automatic approver: reserved (``troupe.core.config.names.RESERVED_NAMES``), never
-a role config declares."""
+"""troupe itself, as its landing check is recorded: reserved
+(``troupe.core.config.names.RESERVED_NAMES``), never a role config declares."""
 DESCRIPTION = "description"
 """A role's one field: what it's for in this theatre."""
 
 BUILT_IN: Mapping[str, str] = {
-    DIRECTOR: "Answers the questions and approves the work that no other role is asked about.",
+    DIRECTOR: (
+        "Answers the questions no other role is asked about, and settles a landing that conflicts."
+    ),
 }
 """Each built-in role's description, used when config doesn't override it."""
 

@@ -23,12 +23,12 @@ from run_workspaces_shared import write
 from runtesting import INIT, OK, Harness, committed
 from sourcetesting import FakeSource, failed
 from storetesting import git_service
-from troupe.core import gates
 from troupe.core.client import messages as m
 from troupe.core.client.session import Session
 from troupe.core.config.projection import flush
 from troupe.core.config.stream import read as read_config
 from troupe.core.errors import TroupeError
+from troupe.core.runs import acting
 from troupe.core.runs.resume import resume
 
 NOW = datetime(2026, 12, 11, 9, 0, tzinfo=UTC)
@@ -154,11 +154,11 @@ def test_a_merge_already_seen_carries_the_agent_on_at_once_with_what_troupe_saw(
     }
     [observed] = _all(made, ran.run_id, "Run.Observed")
     assert observed["outcome"] == "reached"
-    github = gates.source_actor("github").id
+    github = acting.source_actor("github").id
     assert observed["_lineage"]["actor"] == {"kind": "system", "id": github}
     [resumed] = _all(made, ran.run_id, "Run.Resumed")
     assert resumed["early"] is False
-    assert resumed["_lineage"]["actor"] == gates.troupe_actor().to_data()
+    assert resumed["_lineage"]["actor"] == acting.troupe_actor().to_data()
     assert len(made.github.asked) == 1
 
 
@@ -306,7 +306,7 @@ def test_a_pr_that_isnt_there_is_an_error_result_and_the_agent_goes_on(repo: Rep
     noticed = _one_notice(made, ran.run_id)
     assert noticed["notice"]["code"] == "wait-for.no-such-pr"
     [resumed] = _all(made, ran.run_id, "Run.Resumed")
-    assert resumed["_lineage"]["actor"] == gates.troupe_actor().to_data()
+    assert resumed["_lineage"]["actor"] == acting.troupe_actor().to_data()
     assert "PR #99" in resumed["_lineage"]["reason"]
 
 
@@ -379,7 +379,7 @@ def test_logs_show_each_observation_in_order_among_the_runs_events(repo: Repo) -
         "run-resumed",
     ], entries
     lines = [render_log_entry(entry) for entry in result.to_data()["log"]]
-    github = gates.source_actor("github").id
+    github = acting.source_actor("github").id
     said = [line[line.index(github) :] for line in lines if github in line]
     assert said == [
         f"{github} saw PR #12 in troupe-run/troupe open, not merged yet",

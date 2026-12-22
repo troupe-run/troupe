@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from troupe.cli.render import actor_said, render_gate, render_logged_pause, render_pause
+from troupe.cli.render import actor_said, render_landing, render_logged_pause, render_pause
 
 AT = "2026-12-19T09:00:00.000Z"
 ADA = {
@@ -37,20 +37,21 @@ def test_an_actor_is_shown_by_its_id_and_its_recorded_person(
     assert actor_said(actor) == said
 
 
-def _approved(actor: dict[str, Any]) -> list[str]:
-    run = {
-        "approvers": {"value": ["director"], "source": "actor"},
-        "gate": [
-            {"step": "approved", "role": "director", "holder": True, "actor": actor, "at": AT}
-        ],
+def _settled(actor: dict[str, Any]) -> list[str]:
+    landing = {
+        "outcome": "conflict",
+        "files": ["src/a.txt"],
+        "at": AT,
+        "settled": {"by": "accepted", "actor": actor, "role": "director", "holder": True, "at": AT},
     }
-    return render_gate(run)
+    return render_landing({"landing": landing})
 
 
-def test_a_gate_step_names_the_person() -> None:
-    assert f"  gate: approved by bob@example.com (no person) as director at {AT}" in _approved(BOB)
-    assert f"  gate: approved by ada@example.com as director at {AT}" in _approved(PLAIN)
-    assert f"  gate: approved by core@build-01 as director at {AT}" in _approved(TROUPE)
+def test_a_landing_conflicts_settling_names_the_person() -> None:
+    said = f"for director, holding it at {AT}"
+    assert f"  landing: accepted by bob@example.com (no person) {said}" in _settled(BOB)
+    assert f"  landing: accepted by ada@example.com {said}" in _settled(PLAIN)
+    assert f"  landing: accepted by core@build-01 {said}" in _settled(TROUPE)
 
 
 def test_a_questions_answer_names_the_person() -> None:

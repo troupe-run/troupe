@@ -50,8 +50,6 @@ WRITER: dict[str, Any] = {
     "effects": {"write": ["out/**"]},
     "expect": ["out/hello.txt"],
     "workspace": "worktree",
-    # It waits at its gate for a person, so its diff is still there to read.
-    "approvers": ["director"],
 }
 
 
@@ -69,7 +67,7 @@ def test_an_actor_on_the_openai_style_runner_writes_its_file_in_a_worktree(repo:
         code, out, err = cli(
             "perform", "writer", "--direction", "Write out/hello.txt saying hello."
         )
-        assert code == ExitCode.WAITING, err
+        assert code == ExitCode.OK, err
         assert {r.headers["authorization"] for r in fake.requests} == {f"Bearer {KEY}"}
     run_id = succeeded_run(out)
     assert "succeeded" in out + err
@@ -77,12 +75,9 @@ def test_an_actor_on_the_openai_style_runner_writes_its_file_in_a_worktree(repo:
     assert code == ExitCode.OK, err
     for shown in ("init", "tool_call", "Write", "tool_result", "Wrote it."):
         assert shown in logs
-    code, diff, err = cli("diff", run_id[:8])
-    assert code == ExitCode.OK, err
-    assert "out/hello.txt" in diff
-    assert "+hello" in diff
-    assert not (repo.path / "out" / "hello.txt").exists()
-    assert KEY not in logs + diff + out + err
+    # The landing check applied its work to the theatre.
+    assert (repo.path / "out" / "hello.txt").read_text(encoding="utf-8") == "hello\n"
+    assert KEY not in logs + out + err
 
 
 def test_an_openai_style_actor_that_names_no_runtime_is_refused_naming_the_runtime(

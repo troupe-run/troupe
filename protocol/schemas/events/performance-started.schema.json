@@ -102,7 +102,7 @@
       }
     },
     "timeout": {
-      "description": "The run timeout troupe perform --timeout gave, in seconds: every actor step the performance runs takes it, including steps run when approve or resume carries the flow on. Absent: perform wasn't given one.",
+      "description": "The run timeout troupe perform --timeout gave, in seconds: every actor step the performance runs takes it, including steps run when answer or resume carries the flow on. Absent: perform wasn't given one.",
       "type": "number",
       "exclusiveMinimum": 0
     }
@@ -117,10 +117,6 @@
         "performer": {
           "description": "The step's performer, an actor by its name then. Absent: the step runs a tool.",
           "$ref": "../client/run.schema.json#/$defs/actorName"
-        },
-        "approvers": {
-          "description": "The step's approvers and where they came from, as its run records them. Absent: the step's actor works in the theatre, so its run has no gate.",
-          "$ref": "../client/run.schema.json#/$defs/approvers"
         },
         "tool": {
           "description": "The tool the step runs. Absent: the step runs an actor.",
@@ -160,8 +156,7 @@
             "tool"
           ],
           "properties": {
-            "performer": false,
-            "approvers": false
+            "performer": false
           }
         }
       ],

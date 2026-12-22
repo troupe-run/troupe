@@ -45,15 +45,15 @@ def test_no_runner_named_means_claude_code() -> None:
     assert auditions.audition(None).runner == "claude-code"
 
 
-# Requirement: Every audition's actor waits for a person (spec: auditions; manual-gates decision 8;
-# flow-steps-map design D7)
+# No audition's actor has approvers (spec: actors, "An actor has no approvers")
 
 
 @pytest.mark.parametrize("runner", sorted(interim.RUNNERS))
-def test_every_auditions_actor_waits_at_a_gate_for_director(runner: str) -> None:
+def test_no_auditions_actor_has_approvers(runner: str) -> None:
+    # spec: actors, "An actor has no approvers" (remove-gates design D1)
     actors = auditions.audition(runner).actors
     assert list(actors) == ["lead", "reviewer"]
-    assert [actor["approvers"] for actor in actors.values()] == [["director"], ["director"]]
+    assert all("approvers" not in actor for actor in actors.values())
 
 
 # Requirement: The audition defines a review flow (spec: auditions; audition-flow design D1, D4;

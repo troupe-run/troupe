@@ -7,7 +7,7 @@ Moved from troupe.core.runs.perform, which re-exports it, when perform became a 
 import asyncio
 import contextlib
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,11 +19,10 @@ from troupe.core.masking import Masker
 from troupe.core.notices import Notice
 from troupe.core.runners.limit_layers import ResolvedLimits, as_resolved
 from troupe.core.runners.outcome import RunOutcome
-from troupe.core.runs import exits, flow_turns, gate, routes
+from troupe.core.runs import acting, exits, flow_turns, routes
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
-from troupe.core.runs.changes import landing
 from troupe.core.runs.forks import load_run
 from troupe.core.runs.handling import record
 from troupe.core.runs.passthrough import Passthrough
@@ -32,7 +31,6 @@ from troupe.core.runs.plan import (
     PerformanceStart,
     Performed,
     StepPosition,
-    _approvers_data,
     _StepPlan,
     _What,
 )
@@ -102,9 +100,9 @@ def _own(
     changes: dict[str, Any] | None, outcome: str | None, position: StepPosition, exit_: str
 ) -> dict[str, Any] | None:
     """A run's changes as its end records them. A flow's step before the last that succeeded
-    changing nothing records no diff so far either: it changed nothing, reaches no gate, and the
-    next step is built on the work before it (spec: flows, "Before the last step, approving lets the
-    work go on"). A step that stopped the flow keeps it, so the flow can be settled whole."""
+    changing nothing records no diff so far either: it changed nothing, and the next step is built
+    on the work before it (spec: flows). A step that stopped the flow keeps it, so the flow can
+    be settled whole."""
     if (
         changes is None
         or position.lands(exit_)
@@ -114,33 +112,6 @@ def _own(
     ):
         return changes
     return {key: value for key, value in changes.items() if key != "sofar"}
-
-
-def _cue_patch(
-    approvers: Sequence[str] | None,
-    changes: dict[str, Any] | None,
-    outcome: str | None,
-    position: StepPosition,
-    *,
-    exit_: str | None = None,
-    built: bool,
-    read: Callable[[str], bytes] | None,
-) -> bytes | None:
-    """The diff a landing step's cue counts, read with ``read``: at the landing step a cue names
-    what keeping the work lands, the performance's diff so far. None unless the gate's first
-    approver is cued (a role other than troupe) and the run reaches the gate there by ``exit_``,
-    the exit it took (``done`` for a success, ``failed`` for any other end, when not given)."""
-    if exit_ is None:
-        exit_ = "done" if outcome == "succeeded" else "failed"
-    cued_first = (
-        approvers is not None
-        and changes is not None
-        and gate.first_is_cued(approvers)
-        and position.gate(exit_) != "none"
-        and gate.reaches_gate(outcome, changes, last=position.lands(exit_), built=built)
-    )
-    work = landing(changes, built=built) if position.lands(exit_) and changes else None
-    return read(work) if cued_first and work is not None and read else None
 
 
 def performance_began(
@@ -191,7 +162,6 @@ def actor_run_started(
         "seq": step.position.index,
         "came_from": came_from,
         "runtime": runtime.to_data() if runtime is not None else None,
-        "approvers": _approvers_data(step),
     }
 
 
@@ -225,11 +195,8 @@ class _Recorder:
         limits: ResolvedLimits | None = None,
         step: _StepPlan | None = None,
         start: PerformanceStart | None = None,
-        read: Callable[[str], bytes] | None = None,
         came_from: dict[str, str] | None = None,
     ) -> None:
-        self.read = read
-        """Reads an artifact: a last step's cue counts the diff so far it shows."""
         self.came_from = came_from
         """The run before this one and the exit that routed here; None for the first."""
         self.performance_id = performance_id
@@ -503,7 +470,7 @@ class _Recorder:
             # The pull request isn't there: troupe says why, and carries the agent on with the
             # error as the call's result (wait-for design D7).
             run.resume(early=False)
-            gate.troupe_command(self.store, self.person, notice.problem).record(
+            acting.troupe_command(self.store, self.person, notice.problem).record(
                 run.collect_events()
             )
         elif notice is not None:
@@ -513,11 +480,11 @@ class _Recorder:
             # Due at once: troupe carries it on, so the log shows the call paused and why it went
             # on (runner-resume design D8).
             run.resume(early=False)
-            gate.troupe_command(self.store, self.person).record(run.collect_events())
+            acting.troupe_command(self.store, self.person).record(run.collect_events())
 
     def _observe(self, run: Run, observed: Observation) -> None:
         run.observe(observed.to_data())
-        gate.source_command(self.store, self.person, observed.source).record(run.collect_events())
+        acting.source_command(self.store, self.person, observed.source).record(run.collect_events())
 
     async def pause(
         self,
@@ -547,8 +514,8 @@ class _Recorder:
 
     def _end(self, outcome: dict[str, Any], changes: dict[str, Any] | None) -> None:
         """Record the run's end, and what the flow engine decides goes with it in the same batch
-        (``flow_turns.decide_step_end``): troupe letting the work go on, a role's cue, or the
-        performance's end."""
+        (``flow_turns.decide_step_end``): the performance's end, when nothing more happens in
+        it."""
         if self.stale:
             loaded = load_run(self.store, self.run_id)
             if not isinstance(loaded, Run):
@@ -560,18 +527,8 @@ class _Recorder:
         exited = exits.exit_of(outcome, choosable=position.choosable)
         exit_ = exited.exit if exited is not None else ""
         changes = _own(changes, outcome.get("outcome"), position, exit_)
-        approvers = self.step.approvers
         # Built on earlier work: a flow's first actor step isn't, even after a tool step (D5).
         built = bool(self.workspace.get("builtOn"))
-        patch = _cue_patch(
-            approvers.value if approvers is not None else None,
-            changes,
-            outcome.get("outcome"),
-            position,
-            exit_=exit_,
-            built=built,
-            read=self.read,
-        )
         decided = flow_turns.decide_step_end(
             flow_turns.StepEnded(
                 performance=self.performance_id,
@@ -583,12 +540,10 @@ class _Recorder:
                 first=position.first,
                 built=built,
                 last=position.lands(exit_),
-                approvers=tuple(approvers.value) if approvers is not None else None,
-                cue_patch=patch,
                 ends_flow=position.ends(exit_),
                 exit=exit_,
                 choosable=tuple(position.choosable),
-                gate=position.gate(exit_) if exited is not None else "none",
+                reach=position.reach(exit_) if exited is not None else "none",
                 ending=routes.ending(exit_, position.route(exit_)),
             )
         )
@@ -599,7 +554,7 @@ class _Recorder:
             {
                 "agent": self.agent,
                 "command": self.person,
-                "troupe": gate.troupe_command(self.store, self.person),
+                "troupe": acting.troupe_command(self.store, self.person),
             },
         )
 

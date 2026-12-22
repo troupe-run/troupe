@@ -35,8 +35,10 @@ from troupe.core.runs.aggregate import (
     ENDED,
     EXITED,
     GATE_PASSED,
+    LANDING_CONFLICTED,
     NOTICED,
     OBSERVED,
+    OLD_TOPICS,
     PAUSED,
     REPORTED,
     RESUMED,
@@ -113,18 +115,19 @@ class RunView:
     settled_at: str | None = None
     notices: list[m.RunNotice] = field(default_factory=list)
     log: list[m.LogEntry] = field(default_factory=list)
-    gate: list[dict[str, Any]] = field(default_factory=list)
-    """The gate's steps, in recorded order, as gateStep data (manual-gates design D6)."""
-    cue: dict[str, Any] | None = None
-    """The cue raised at the gate: its role and when."""
+    conflict: dict[str, Any] | None = None
+    """Its landing conflict, the open cue: its files, role and when (remove-gates design D3)."""
+    landing: dict[str, Any] | None = None
+    """What troupe's landing check did with its work, as the summary's landing data: clean, or
+    conflict with its files, and how a person settled a conflict (remove-gates design D2, D5)."""
     kept_files: list[str] | None = None
     """The files an acceptance changed."""
-    went_on_as: tuple[str, str] | None = None
-    """For a flow's step let go on (Run.ChangesApproved): the approval's role and the change id
-    in its lineage, which tells the clone that approved it from any other (#553 deep review pass
-    6, P6-1)."""
-    at_end: bool = False
-    """Its changes were approved to be kept at the flow's end (pause-and-resume D13)."""
+    gated_before: bool = False
+    """It holds a gate's event, which a troupe before remove-gates recorded: an older record, read
+    only as history and discarded (remove-gates design D10)."""
+    went_on_at: str | None = None
+    """When the step its exit routed to started on its work: a later run's ``came_from`` names
+    it (remove-gates design D7). Set by ``fold_runs``, which sees the performance's runs."""
     pauses: list[dict[str, Any]] = field(default_factory=list)
     """Each pause, in recorded order, as the summary's pause data: its cue, when, and its resume or
     answer once carried on (pause-and-resume D6, D10). A tool's run has at most one; an actor's
@@ -196,47 +199,65 @@ class RunView:
             self.ended_at = _at(recording)
         elif recording.topic == EXITED:
             self._exited(recording, state)
-        elif recording.topic == GATE_PASSED:
-            self.gate.append(
-                {
-                    "step": "passed",
-                    "approver": state["approver"],
-                    "to": state["to"],
-                    "files": state["files"],
-                    "at": _at(recording),
-                }
-            )
         elif recording.topic in (PAUSED, RESUMED, ANSWERED):
             self._pause_event(recording, state)
             if keep_log:
                 self._log_pause(recording.topic)
         elif recording.topic == OBSERVED:
             self._observed(recording, state, keep_log=keep_log)
-        elif recording.topic == CUE_RAISED:
-            if self.settled == "approved" and self.at_end:
-                # The landing's cue, after an approval to keep at the end: the changes wait
-                # again (pause-and-resume D13).
-                self.settled = None
-                self.settled_at = None
-            self.cue = {"role": state["role"], "raisedAt": _at(recording)}
-            self.gate.append({"step": "cue", "role": state["role"], "at": _at(recording)})
-        elif recording.topic in (
-            CHANGES_ACCEPTED,
-            CHANGES_DISCARDED,
-            CHANGES_REJECTED,
-            CHANGES_APPROVED,
-        ):
-            self.settled = {
-                CHANGES_ACCEPTED: "accepted",
-                CHANGES_DISCARDED: "discarded",
-                CHANGES_REJECTED: "rejected",
-                CHANGES_APPROVED: "approved",
-            }[recording.topic]
+        elif recording.topic == LANDING_CONFLICTED:
+            at = _at(recording)
+            self.conflict = {"files": state["files"], "role": state["role"], "at": at}
+            self.landing = {"outcome": "conflict", "files": state["files"], "at": at}
+        elif recording.topic in (CHANGES_ACCEPTED, CHANGES_DISCARDED):
+            self.settled = "accepted" if recording.topic == CHANGES_ACCEPTED else "discarded"
             self.settled_at = _at(recording)
             self.kept_files = state.get("files")
-            if recording.topic == CHANGES_APPROVED:
-                self.at_end = bool(state.get("atEnd"))
-            self._answered(recording, state)
+            self._landed(recording, state)
+        elif recording.topic in OLD_TOPICS:
+            self._old(recording, state, keep_log=keep_log)
+
+    def _landed(self, recording: Recording, state: dict[str, Any]) -> None:
+        """What a settle says of the landing: troupe's clean landing (its acceptance carries
+        troupe's landing entry), or how a person settled a conflict (remove-gates design D5)."""
+        lineage = recording.lineage or {}
+        if "role" in state:
+            settled = {
+                "by": self.settled,
+                "actor": lineage.get("actor"),
+                "role": state["role"],
+                "holder": state["holder"],
+                "reason": lineage.get("reason"),
+                "at": _at(recording),
+            }
+            if self.landing is not None:
+                self.landing["settled"] = _present(settled)
+            return
+        for approval in lineage.get("approvals") or []:
+            if (approval.get("landing") or {}).get("outcome") == "clean":
+                self.landing = {"outcome": "clean", "at": _at(recording)}
+
+    def _old(self, recording: Recording, state: dict[str, Any], *, keep_log: bool) -> None:
+        """A gate's event an older troupe recorded, read as history (remove-gates design D10): an
+        approval between steps is the work going on, a rejection a discard, and an approval to
+        keep at the end or a cue leave the changes as they were. Logs show each as recorded."""
+        self.gated_before = True
+        if recording.topic == CHANGES_APPROVED and not state.get("atEnd"):
+            self.went_on_at = _at(recording)
+        elif recording.topic == CHANGES_REJECTED:
+            self.settled = "discarded"
+            self.settled_at = _at(recording)
+        if keep_log and self.performance is not None:
+            at = _at(recording)
+            notice = m.NoticeData.from_data(
+                {
+                    "code": "performance.older-record",
+                    "problem": f"Recorded by an older troupe: {_gate_said(recording, state)}.",
+                    "fix": "Nothing to do: this is history.",
+                    "details": {"performance": self.performance},
+                }
+            )
+            self.log.append(m.LoggedNotice(run_id=self.run_id, at=at, notice=notice))
 
     def _pause_event(self, recording: Recording, state: dict[str, Any]) -> None:
         """A tool's run's pause, and its resume or answer (pause-and-resume D10; questions
@@ -327,35 +348,6 @@ class RunView:
                     {"kind": "run-answered", "runId": self.run_id, **pause["answered"]}
                 )
             )
-
-    def _answered(self, recording: Recording, state: dict[str, Any]) -> None:
-        """The gate's answer, when the settling event is one: an acceptance whose lineage carries
-        an approval, or a rejection."""
-        lineage = recording.lineage or {}
-        if recording.topic in (CHANGES_ACCEPTED, CHANGES_APPROVED):
-            # The gate's approval comes after a landing's path of exits (step-exits design D12).
-            gates = [entry for entry in lineage.get("approvals") or [] if "exit" not in entry]
-            if not gates:
-                return
-            role, held, step = gates[-1]["role"], gates[-1]["holder"], "approved"
-            if recording.topic == CHANGES_APPROVED:
-                self.went_on_as = (str(role), str(lineage.get("change")))
-        elif recording.topic == CHANGES_REJECTED:
-            role, held, step = state["role"], state["holder"], "rejected"
-        else:
-            return
-        self.gate.append(
-            _present(
-                {
-                    "step": step,
-                    "role": role,
-                    "holder": held,
-                    "actor": lineage.get("actor"),
-                    "reason": lineage.get("reason"),
-                    "at": _at(recording),
-                }
-            )
-        )
 
     @property
     def workspace(self) -> dict[str, Any]:
@@ -449,27 +441,32 @@ class RunView:
         }
         if self.ends:
             # Its own history forked: no branch's settle is the run's (#572). The captured work is
-            # the same on every branch, which ended the run once, before its gate.
+            # the same on every branch, which ended the run once, before it was settled.
             data["state"] = "forked"
             data["ends"] = list(self.ends)
             return data
         if self.settled is not None:
             data["state"] = self.settled
             data["settledAt"] = self.settled_at
-            if self.settled == "approved" and self.at_end:
-                data["atEnd"] = True
             if self.kept_files:
                 data["files"] = self.kept_files
             return data
+        if self.conflict is not None:
+            data["state"] = "conflicted"
+            data["conflict"] = dict(self.conflict)
+            data["worktree"] = workspace["path"]
+            return data
+        built = bool(workspace.get("builtOn"))
+        if self.went_on_at is not None and ("sofar" if built else "diff") in captured:
+            # Its exit routed to a step, which started on its work (remove-gates design D7).
+            data["state"] = "went-on"
+            data["settledAt"] = self.went_on_at
+            return data
         data["worktree"] = workspace["path"]
-        if self.cue is not None:
-            data["state"] = "waiting"
-            data["cue"] = self.cue
-        elif self.captured is None or "error" in captured:
+        if self.captured is None or "error" in captured:
             data["state"] = "uncaptured"
         else:
             # A flow's later step's work is the diff so far; any other run's, its own diff.
-            built = bool(workspace.get("builtOn"))
             has_work = ("sofar" if built else "diff") in captured
             data["state"] = "pending" if has_work else "none"
             if not has_work:
@@ -523,8 +520,7 @@ class RunView:
             "changes": self.changes(),
             "usage": self.usage,
             "cost": self.cost,
-            "approvers": started.get("approvers"),
-            "gate": list(self.gate) or None,
+            "landing": self.landing,
             "pause": self.pause_shown(),
             "observations": list(self.observations) or None,
         }
@@ -573,19 +569,25 @@ class RunView:
             "exit": self.exit_taken(),
         }
 
-    def open_cue(self, who: Reader) -> m.OpenCue | None:
-        """The run's open cue, as status lists it, with its role's holders as ``who`` reads them
-        (status-holders design D3); None when nothing waits at its gate."""
-        if self.cue is None or self.settled is not None or self.started is None or self.ends:
+    def open_cue(self, who: Reader, performed: m.Performed) -> m.OpenCue | None:
+        """The run's open landing conflict, as status lists it, with its role's holders as
+        ``who`` reads them (status-holders design D3; remove-gates design D3); None when its
+        landing doesn't wait. ``performed``: what its performance performed."""
+        conflict = self.conflict
+        if conflict is None or self.settled is not None or self.started is None or self.ends:
             return None
-        holding = who.holding(str(self.cue["role"]))
+        if self.performance is None:
+            return None
+        holding = who.holding(str(conflict["role"]))
         return m.OpenCue(
+            performance=self.performance,
             run=self.run_id,
-            actor=self.started["actor"],
-            role=self.cue["role"],
+            performed=performed,
+            role=conflict["role"],
+            files=list(conflict["files"]),
             holders=holding.holders,
             yours=holding.yours,
-            raised_at=self.cue["raisedAt"],
+            raised_at=conflict["at"],
         )
 
 
@@ -641,9 +643,29 @@ def run_id_of(recording: Recording) -> str:
 
 
 def fold_runs(recordings: Iterable[Recording], *, keep_log: bool = False) -> dict[str, RunView]:
-    """Every run in ``recordings``, in the order each was first seen."""
+    """Every run in ``recordings``, in the order each was first seen. A run a later run's
+    ``came_from`` names, among them, went on: its work was taken on by the step its exit routed
+    to (remove-gates design D7)."""
     runs: dict[str, RunView] = {}
     for recording in recordings:
         run_id = run_id_of(recording)
         runs.setdefault(run_id, RunView(run_id)).apply(recording, keep_log=keep_log)
+    for view in runs.values():
+        came_from = (view.started or {}).get("came_from") or {}
+        before = runs.get(str(came_from.get("run")))
+        if before is not None and view.started_at is not None and before.went_on_at is None:
+            before.went_on_at = view.started_at
     return runs
+
+
+def _gate_said(recording: Recording, state: dict[str, Any]) -> str:
+    """What a gate's event an older troupe recorded said, in a line (remove-gates design D10)."""
+    actor = ((recording.lineage or {}).get("actor") or {}).get("id") or "unknown"
+    if recording.topic == GATE_PASSED:
+        files = ", ".join(state.get("files") or [])
+        return f"{state.get('approver')} passed the gate to {state.get('to')}: {files} conflict"
+    if recording.topic == CUE_RAISED:
+        return f"its gate waited for {state.get('role')}"
+    if recording.topic == CHANGES_APPROVED:
+        return f"approved by {actor} as {state.get('role')}"
+    return f"rejected by {actor} as {state.get('role')}"

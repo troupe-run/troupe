@@ -20,7 +20,7 @@ import dataclasses
 import re
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
@@ -35,7 +35,7 @@ from troupe.core.files import replace_file
 from troupe.core.notices import Notice
 from troupe.core.runs import exit_routes, old_records, visits
 from troupe.core.runs import performance as performance_events
-from troupe.core.runs.aggregate import TOPICS
+from troupe.core.runs.aggregate import OLD_TOPICS, TOPICS
 from troupe.core.runs.backends import (
     PERFORM_PID_FILE,
     Backends,
@@ -68,8 +68,9 @@ def lease_state(theatre: Path, run_id: str) -> m.State:
 def performance_running(performance: str) -> TroupeError:
     return TroupeError(
         "performance.running",
-        problem=f"Performance {performance} is in use: a perform, or an approve carrying it on, "
-        "is driving it, in a step or between two, or another accept or discard is settling it.",
+        problem=f"Performance {performance} is in use: a perform, or a resume or answer carrying "
+        "it on, is driving it, in a step or between two, or another accept or discard is settling "
+        "it.",
         fix=f"Follow it with troupe logs {performance[:8]} --follow, or wait for it to stop and "
         f"check troupe status {performance[:8]}. To stop it now, press Ctrl-C where it's being "
         "performed.",
@@ -154,8 +155,8 @@ def leased_pid(lease: Path) -> Iterator[None]:
 
 
 def performance_driven(theatre: Path, performance_id: str) -> bool:
-    """Whether a perform, or an approve carrying a flow on, is driving the performance in this
-    clone now: its lease is held by a process that hasn't ended (#553 deep review F2)."""
+    """Whether a perform, or a resume or answer carrying a flow on, is driving the performance in
+    this clone now: its lease is held by a process that hasn't ended (#553 deep review F2)."""
     return _held(performance_lease_dir(theatre, performance_id)) == "running"
 
 
@@ -243,7 +244,10 @@ def state_notice(run_id: str, state: m.State) -> Notice | None:
     return None
 
 
-def _recordings(store: EventStore, topics: tuple[str, ...] = TOPICS) -> Iterator[RecordedEvent]:
+def _recordings(
+    store: EventStore, topics: tuple[str, ...] = (*TOPICS, *OLD_TOPICS)
+) -> Iterator[RecordedEvent]:
+    # A run's gate events, from before remove-gates, are read as its history (design D10).
     low = 1
     while True:
         page = store.recorder.notifications(low, _PAGE, None, topics)
@@ -344,10 +348,6 @@ class PerformanceView:
     steps: int
     outcome: str | None = None
     ends: tuple[PerformanceEnd, ...] = ()
-    landing: int | None = None
-    """Its landing step: the last actor step, whose gate lands the work; None means the last step,
-    as in a flow of actors alone (pause-and-resume D13). Read only for an older troupe's record:
-    ``routes`` says where each exit goes."""
     routes: Routes | None = None
     """Where each of its steps' exits goes, as its start recorded them (step-exits design D2);
     None for one an older troupe recorded as a list."""
@@ -395,7 +395,6 @@ def read_performances(store: EventStore) -> dict[str, PerformanceView]:
                 key,
                 dict(state["performed"]),
                 len(state["steps"]),
-                landing=performance_events.landing_of(state.get("start"), state["steps"]),
                 routes=recorded_routes(state.get("start"), state["steps"]),
             )
         elif key in found:
@@ -429,11 +428,10 @@ def read_lines(
     alone: its outcome and its runs, from only the events on that line (#553 review r8)."""
     out: list[tuple[str | None, list[RunView]]] = []
     for line in store.chain_lines(performance):
-        mine: list[RunView] = []
-        for view in runs:
-            records = [r for r in store.history(UUID(view.run_id)) if r.id in line]
-            if records:
-                mine.extend(fold_runs(records).values())
+        # The line's runs folded together, so a later step's start on it says the work before it
+        # went on there (remove-gates design D7).
+        records = [r for view in runs for r in store.history(UUID(view.run_id)) if r.id in line]
+        mine = list(fold_runs(records).values())
         outcome: str | None = None
         for record in store.history(UUID(performance)):
             if record.id in line and record.topic == performance_events.ENDED:
@@ -459,7 +457,6 @@ def read_performance(store: EventStore, performance: str) -> PerformanceView | N
             len(loaded.steps),
             loaded.outcome,
             split=split,
-            landing=performance_events.landing_of(loaded.start, loaded.steps),
             routes=recorded_routes(loaded.start, loaded.steps),
         )
     started = next(
@@ -476,54 +473,9 @@ def read_performance(store: EventStore, performance: str) -> PerformanceView | N
         dict(state["performed"]),
         len(state["steps"]),
         split=split,
-        landing=performance_events.landing_of(state.get("start"), state["steps"]),
         routes=recorded_routes(state.get("start"), state["steps"]),
     )
     return with_ends(store, view)
-
-
-WENT_ON_FILE = "went-on"
-"""In a performance's lease: ``<run id> <change id>`` of the approval by which a person, through
-approve in this clone, last let a step's work go on. Written before that approval is recorded,
-and matched against the change the record carries, so neither a crash nor another clone's
-approval can make it lie. The lease is local and never committed (#553 deep review pass 6,
-P6-1)."""
-
-
-def record_went_on(theatre: Path, performance_id: str, run_id: str, change: str) -> None:
-    """Note that approve in this clone is letting ``run_id``'s work go on, by the approval whose
-    lineage carries ``change``."""
-    lease = performance_lease_dir(theatre, performance_id)
-    lease.mkdir(parents=True, exist_ok=True)
-    replace_file(lease / WENT_ON_FILE, f"{run_id} {change}".encode("ascii"))
-
-
-def _went_on_here(performance_id: str, latest: RunView, theatre: Path) -> bool:
-    """Whether this clone let ``latest``'s work go on. An approval recorded with the step's end
-    (troupe's, or none for a step that changed nothing) came from the clone that ran the step:
-    the one with the step's run lease, where perform wrote its pid before the start was
-    recorded. A person's approval came from this clone iff went-on names it, run and change."""
-    approved = latest.went_on_as
-    if approved is None or approved[0] == "troupe":
-        return (lease_dir(theatre, latest.run_id) / PERFORM_PID_FILE).exists()
-    try:
-        noted = (performance_lease_dir(theatre, performance_id) / WENT_ON_FILE).read_bytes()
-    except OSError:
-        return False
-    return noted == f"{latest.run_id} {approved[1]}".encode("ascii")
-
-
-def going_on_elsewhere(view: PerformanceView, latest: RunView, theatre: Path) -> bool:
-    """Whether an open performance, whose latest step ended letting its work go on, is being
-    driven in another clone: another clone let that step's work go on, so its next step may be
-    going there (#553 deep review pass 4 P4-5, pass 5 P5-3, pass 6 P6-1)."""
-    if view.outcome is not None or latest.ended is None:
-        return False
-    state = (latest.changes() or {}).get("state")
-    step = visits.seq_of(latest.started)
-    if not (state == "approved" or (state == "none" and step < view.steps)):
-        return False
-    return not _went_on_here(view.performance_id, latest, theatre)
 
 
 def _open_state(
@@ -538,8 +490,8 @@ def _open_state(
     if run in ("running", "unfinished-elsewhere"):
         return run, step, None
     if not home_here(runs, theatre):
-        # Open, and answered only in its home, which isn't here: whether waiting at its gate or
-        # stopped, it's unfinished there (#553 review r3, R3-2).
+        # Open, and settled only in its home, which isn't here: whether its landing conflicts or
+        # it stopped, it's unfinished there (#553 review r3, R3-2).
         return "unfinished-elsewhere", step, None
     if run == "waiting":
         # Paused on a tool step's cue (pause-and-resume D10).
@@ -575,27 +527,28 @@ def _open_state(
         else:
             cue = {**at, "tool": latest.name, **recorded}
         return "waiting", step, cue
-    if (latest.changes() or {}).get("state") == "waiting":
-        return "waiting", step, None
-    landing = _waiting_at_landing(runs)
-    if landing is not None:
-        # The flow's last step, a tool's, ended, and the landing step's work waits at its cue
-        # there (D13): status names that step.
-        return "waiting", landing, None
-    if going_on_elsewhere(view, latest, theatre):
-        return "unfinished-elsewhere", step, None
+    conflicted = _conflicted(runs)
+    if conflicted is not None:
+        # Its landing conflicts: status names the landing run, the last actor step's, which holds
+        # the work, even when tool steps came after it, and what it waits for: the conflict's
+        # role and files (remove-gates design D3).
+        conflict = conflicted.conflict or {}
+        cue = {
+            **visits.step_at(conflicted.started),
+            "kind": "landing",
+            "role": conflict["role"],
+            "files": list(conflict["files"]),
+        }
+        return "waiting", conflicted, cue
     return "interrupted", step, None
 
 
-def _waiting_at_landing(runs: list[RunView]) -> RunView | None:
-    """The landing step's run waiting at its cue after the flow's last step, a tool's, ended
-    (pause-and-resume D13); None otherwise."""
-    latest = runs[-1]
-    if latest.tool is None or latest.ended is None:
-        return None
-    for view in reversed(runs[:-1]):
+def _conflicted(runs: list[RunView]) -> RunView | None:
+    """The landing run whose landing conflicts, the last actor step's (remove-gates design D3);
+    None otherwise."""
+    for view in reversed(runs):
         if view.tool is None:
-            return view if (view.changes() or {}).get("state") == "waiting" else None
+            return view if (view.changes() or {}).get("state") == "conflicted" else None
     return None
 
 
@@ -740,6 +693,7 @@ def _status(request: m.StatusRequest, session: Session, backends: Backends) -> m
     from troupe.core.runs.holding import listed, reader
 
     who = reader(store)  # each waiting item says whether it's theirs (status-holders D2)
+    recorded = read_performances(store)
     if request.run is not None:
         # A run alone, or a performance with every step, newest first (actor-sequences D9).
         kind, named = resolve_ref(request.run, runs)
@@ -750,24 +704,21 @@ def _status(request: m.StatusRequest, session: Session, backends: Backends) -> m
 
         limit = request.limit or defaults.STATUS_RUNS_LIMIT
         chosen = [] if request.mine else _newest_performances(runs, limit)
-        # Every open cue, whatever the limit (spec: gates, "Status lists every open cue").
+        # Every open landing conflict, whatever the limit (spec: landing-check).
         found = (
             cue
             for view in runs.values()
-            if (cue := view.open_cue(who)) is not None
+            if view.performance in recorded
+            and (cue := view.open_cue(who, _performed(recorded[view.performance]))) is not None
             and _answerable_here(view, runs, session.theatre, store)
         )
-        routes_of = exit_routes.routes_of(store)
-        cues = [
-            exit_routes.going_on(cue, runs[cue.run], routes_of)
-            for cue in listed(sorted(found, key=lambda c: c.raised_at, reverse=True), request.mine)
-        ]
+        cues = listed(sorted(found, key=lambda c: c.raised_at, reverse=True), request.mine)
         # Every open question, whatever the limit (spec: questions).
         asked = open_questions(store, runs, session.theatre, session.clock(), who)
         questions = listed(asked, request.mine)
     names = _names(store)
     summaries = _routed(store, [_summary(view, session.theatre, notices, names) for view in chosen])
-    performances = _performances_of(store, chosen, runs, session.theatre)
+    performances = _performances_of(store, recorded, chosen, runs, session.theatre)
     notices.extend(split_notice(summary) for summary in performances if summary.state == "split")
     by_id = {summary.performance_id: summary for summary in performances}
     notices.extend(
@@ -791,10 +742,10 @@ def _answerable_here(
     theatre: Path,
     store: EventStore,
 ) -> bool:
-    """Whether a cue of ``view`` could be answered here, asked of approve's own checks and the
-    decider: only in its performance's home, while it's open, one line, and not holding progress
-    from elsewhere (#553 review r3, R3-2; review r4; owner, 2026-11-30), and only when the store
-    would take approve's record (review r13)."""
+    """Whether a landing conflict of ``view`` could be settled here, asked of accept's own checks
+    and the decider: only in its performance's home, while it's open, one line, and not holding
+    progress from elsewhere (#553 review r3, R3-2; review r4; owner, 2026-11-30), and only when
+    the store would take accept's record (review r13)."""
     from troupe.core.events.decider import Allowed
     from troupe.core.runs import flow
     from troupe.core.runs.handling import checks_for, read_state, store_allows
@@ -808,11 +759,16 @@ def _answerable_here(
         # Its performance can't be read here (its start not pulled, or forked): its cue can't be
         # answered here, and status still lists everything else (GitHub's review of 2c2d2bf1).
         return False
-    ref = flow.Ref("run", view.performance, view.run_id)
-    if any(check(state, local, held=False) for check in checks_for(ref, "approve")):
+    # A flow's landing is settled whole, through its performance (spec: flows).
+    ref = flow.Ref("performance", view.performance)
+    if any(check(state, local, held=False) for check in checks_for(ref, "accept")):
         return False
-    decided = flow.decide(state, flow.Approve(ref))
+    decided = flow.decide(state, flow.Accept(ref))
     return isinstance(decided, Allowed) and store_allows(store, decided, view.performance)
+
+
+def _performed(view: PerformanceView) -> m.Performed:
+    return m.Performed.from_data(dict(view.performed))
 
 
 def _newest_performances(runs: dict[str, RunView], limit: int) -> list[RunView]:
@@ -828,8 +784,8 @@ def landing_summary(
     store: EventStore, performance_id: str, theatre: Path, last: m.RunSummary | None
 ) -> m.RunSummary | None:
     """The landing step's run, when ``last``, a tool's, ended the flow after it: its work kept, or
-    waiting at its gate after the landing's check found a conflict (pause-and-resume D13); None
-    when ``last`` is an actor's, the flow goes on, or nothing landed."""
+    its landing conflicting (remove-gates design D2, D3); None when ``last`` is an actor's, the
+    flow goes on, or nothing landed."""
     if last is None or last.tool is None or last.state != "ended":
         return None
     runs = read_runs(store)
@@ -838,7 +794,7 @@ def landing_summary(
         if view.tool is not None:
             continue
         # The last actor step is the landing step.
-        if (view.changes() or {}).get("state") in ("accepted", "waiting"):
+        if (view.changes() or {}).get("state") in ("accepted", "conflicted"):
             return _summary(view, theatre, [], _names(store))
         return None
     return None
@@ -855,10 +811,14 @@ def summarise_performance(
 
 
 def _performances_of(
-    store: EventStore, chosen: list[RunView], runs: dict[str, RunView], theatre: Path
+    store: EventStore,
+    recorded: dict[str, PerformanceView],
+    chosen: list[RunView],
+    runs: dict[str, RunView],
+    theatre: Path,
 ) -> list[m.PerformanceSummary]:
-    """The performances ``chosen`` are steps of, newest first, each with every run it has."""
-    recorded = read_performances(store)
+    """The performances ``chosen`` are steps of, newest first, each with every run it has, from
+    ``recorded``, the performances as ``read_performances`` read them."""
     order = list(dict.fromkeys(view.performance for view in chosen if view.performance))
     return [
         performance_summary(
@@ -880,10 +840,16 @@ async def status(
     return await asyncio.to_thread(_status, request, session, backends or Backends())
 
 
-def _log(store: EventStore, run_id: str) -> RunView:
+def _log(store: EventStore, run_id: str, runs: Mapping[str, RunView] | None = None) -> RunView:
+    """The run ``run_id``, with its log, read as status reads it. Its own stream can't say its
+    work went on: the later step's start, in that step's stream, does (remove-gates design D7),
+    so an ended run's ``went_on_at`` comes from every run, ``runs`` when already read."""
     records = store.history(UUID(run_id))
     [view] = fold_runs(records, keep_log=True).values()
     view.ends = run_ends(records, store.theatre)
+    if view.ended is not None:
+        seen = (read_runs(store) if runs is None else runs).get(run_id)
+        view.went_on_at = seen.went_on_at if seen is not None else None
     return view
 
 
@@ -1023,15 +989,17 @@ async def _follow_run(
 
 def _goes_on(store: EventStore, performance: str, view: RunView) -> bool:
     """Whether a performance whose latest run is ``view`` may yet start another step: it has no
-    end, and that run ended with work going on to the next step, or is a tool's that succeeded,
-    which passes the work before it on (pause-and-resume D3)."""
+    end, and that run's work is going on (pending until the next step's start names it: no step
+    waits between steps, remove-gates design D7) or went on, or it is a tool's that succeeded,
+    which passes the work before it on (pause-and-resume D3). A last step's pending work, its
+    landing not yet checked, reads the same: the follower stops once nothing drives it."""
     if read_performances(store)[performance].outcome is not None:
         return False
     from troupe.core.runs.flow import WENT_ON, outcome_of_run
 
     if view.tool is not None:
         return outcome_of_run(view) == "succeeded"
-    return (view.changes() or {}).get("state") in WENT_ON
+    return (view.changes() or {}).get("state") in (*WENT_ON, "pending")
 
 
 async def _performance_logs(
@@ -1041,7 +1009,7 @@ async def _performance_logs(
 
     def steps() -> list[RunView]:
         found = read_runs(store)
-        return [_log(store, run_id) for run_id in performance_runs(performance, found)]
+        return [_log(store, run_id, found) for run_id in performance_runs(performance, found)]
 
     if not request.follow:
         views = await asyncio.to_thread(steps)

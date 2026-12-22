@@ -162,7 +162,7 @@ def resolve(
 
 
 def carried(recorded: Mapping[str, Any], checks: Checks, environ: Mapping[str, str]) -> Passthrough:
-    """The list a run carried on by approve or resume passes: the names its start recorded, checked
+    """The list a run carried on by resume or answer passes: the names its start recorded, checked
     again against today's policy, with values from the carrying command's environment (design
     D4)."""
     env = recorded.get("env")

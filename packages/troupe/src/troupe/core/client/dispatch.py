@@ -63,8 +63,6 @@ FAMILIES: Mapping[str, Callable[[], Mapping[str, Method]]] = {
     "diff": _runs,
     "accept": _runs,
     "discard": _runs,
-    "approve": _runs,
-    "reject": _runs,
     "resume": _runs,
     "answer": _runs,
     "question": _runs,

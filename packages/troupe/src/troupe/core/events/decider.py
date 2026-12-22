@@ -79,9 +79,8 @@ cue's answer is decided before who answers it is checked (role-holders design D3
 @dataclass(frozen=True)
 class Emit:
     """One event to record, named as the aggregate method that records it, with its arguments.
-    ``approved_as`` puts one approval, in that role, in this event's lineage only, and
-    ``approval_holder`` says whether its actor held that role: given, or resolved at record time
-    as an argument is. An approval without it is a caller's bug."""
+    ``approved_as`` puts troupe's landing entry, ``approval_landing``, in this event's lineage
+    only. An approval without it is a caller's bug."""
 
     stream: UUID
     method: str
@@ -96,7 +95,9 @@ class Emit:
     """The exits on the path of the work this event lands, listed in its lineage before its
     ``approved_as`` approval (``path_approvals.landing_approvals``; step-exits design D12). Empty
     for every other event."""
-    approval_holder: bool | EffectResult | None = None
+    approval_landing: Mapping[str, Any] | None = None
+    """troupe's landing entry, ``{outcome, files?}``, for an approval ``approved_as`` troupe: it
+    has no holder (remove-gates design D6). None for every other approval."""
     source: Source | None = None
     """The file this event was read from, recorded in its lineage: a hand edit's."""
     new: Callable[..., Any] | None = None
@@ -118,7 +119,8 @@ class Effect:
 @dataclass(frozen=True)
 class Continue:
     """What a command goes on to do after its record, still holding its claim, whose result is
-    the command's: approve carrying a flow on. A failure inside it is its own, not a notice."""
+    the command's: a resume or an answer carrying a flow on. A failure inside it is its own, not a
+    notice."""
 
     kind: str
     arguments: Mapping[str, Any] = field(default_factory=dict)

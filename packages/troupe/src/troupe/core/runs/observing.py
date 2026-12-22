@@ -15,7 +15,7 @@ from uuid import UUID
 from troupe.core.client.session import Session
 from troupe.core.config.stream import config_at
 from troupe.core.events.service import EventStore
-from troupe.core.runs import gate
+from troupe.core.runs import acting
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.flow import FlowState
 from troupe.core.runs.performance import Performance
@@ -71,5 +71,5 @@ def _record(store: EventStore, performance_id: str, run_id: str, observed: Obser
         raise TypeError(f"run {run_id}'s stream doesn't hold a run")
     loaded.observe(observed.to_data())
     person = store.command(via="cli", performance=performance_id)
-    seen = gate.source_command(store, person, observed.source)
+    seen = acting.source_command(store, person, observed.source)
     seen.in_performance(performance_id).record(loaded.collect_events())

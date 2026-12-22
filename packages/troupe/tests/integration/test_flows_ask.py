@@ -142,7 +142,7 @@ def test_a_stale_last_ask_after_an_actor_lands_nothing_and_leaves_the_work_unset
 ) -> None:
     # The writer's work is approved to land at the end, after the ask; the ask fails, so the
     # performance fails and the work waits for accept or discard instead (#687 review). perform
-    # doesn't try to land it, and troupe's turn at the gate refuses an ended performance too.
+    # doesn't try to land it, and troupe's landing check refuses an ended performance too.
     stale = {
         "tool": "ask",
         "with": {

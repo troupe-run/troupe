@@ -27,18 +27,17 @@ theatre's history can answer: who did this, through what, when, why, as part of 
   change id, including events recorded in reaction to it, so you can gather everything one command caused.
 - **`cause`:** what made it happen: the command itself, or the event it reacted to.
 - **`performance`:** the [performance](performances-and-runs.md) the event is part of. Every event of a run, and of
-  its performance, names it, whoever recorded it, including an approval or an accept given later. An event that isn't
+  its performance, names it, whoever recorded it, including an answer or an accept given later. An event that isn't
   part of a performance, such as a config change, has none.
-- **`approvals`:** who approved it, and in which role. Only the event that lets a run's work through a
-  [gate](gates-and-decisions.md) has one: keeping the work, or, between a [flow](flows.md)'s steps, letting it go on to
-  the next step (`Run.ChangesApproved`). It's troupe's own, in role `troupe`, when the changes applied cleanly or a
-  flow's step was let through, or a person's, in the role whose cue they answered, when they approved it. Each says
-  whether its actor held the role (`holder`): `false` for an approval given with `--override`, `true` for troupe's
-  own. A question's answer and a rejection at a gate record the same, beside their role, except troupe's own answer
-  after a question's deadline, which records none. It says whether the actor held the role, never what kind of actor
-  it is. The event that keeps a performance's work lists, before the gate's approval, the exit each step's run took
-  on its way there, in order: the step, its visit, the exit, and who chose it (the agent, with Finish or by
-  succeeding, or the person who answered an ask) and when. Every other event's is empty.
+- **`approvals`:** who approved it, and in which role. Approvals come only from exits and the landing check: only
+  the event that lands a [flow](flows.md)'s work has them. They list every exit taken on its path, in order: the step,
+  its visit, the exit, and who chose it (the agent, with Finish or by succeeding, the person who answered an ask, or
+  troupe for `failed` and `timeout`) and when. Then troupe's own landing outcome, `clean`, or `conflict` with the
+  files when a person settled it, with no `holder`
+  ([Approvals and decisions](approvals-and-decisions.md#the-decision-is-recorded)). A question's answer records its
+  role and whether its actor held the role (`holder`: `false` for an answer given with `--override`) beside it,
+  except troupe's own answer after a question's deadline, which records none. `holder` says whether the actor held
+  the role, never what kind of actor it is. Every other event's approvals are empty.
 - **`vcs`:** the version-control state it was made in: the branch and commit, and for a change made from a file,
   the file and its contents before and after, by hash.
 - **`stage`:** for an event a run recorded, the stage the actor ran on, whether troupe could enforce what it

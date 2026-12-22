@@ -47,6 +47,14 @@ Details schema: [`error/artifact.schema.json`](https://github.com/troupe-run/tro
 | `artifact.unknown-store` | 1 (`FAILURE`) | No artifact store with the configured name is installed. | `store` (string); `installed` (list of string) |
 | `artifact.write-failed` | 1 (`FAILURE`) | troupe couldn't store an artifact in the artifact store. | None |
 
+### cli
+
+Details schema: [`error/cli.schema.json`](https://github.com/troupe-run/troupe/blob/main/protocol/schemas/error/cli.schema.json).
+
+| Code | Exit code | Meaning | Details |
+|---|---|---|---|
+| `cli.removed` | 2 (`USAGE`) | A command troupe had before 0.8.0 was given: it's gone, and the refusal names what replaced it. | `command` (one of `"approve"`, `"reject"`) |
+
 ### client
 
 Details schema: [`error/client.schema.json`](https://github.com/troupe-run/troupe/blob/main/protocol/schemas/error/client.schema.json).
@@ -139,16 +147,6 @@ Details schema: [`error/events.schema.json`](https://github.com/troupe-run/troup
 | `events.unknown-store` | 1 (`FAILURE`) | The event store troupe was asked to open isn't installed. | `store` (string); `installed` (list of string) |
 | `events.version-conflict` | 1 (`FAILURE`) | Another change was recorded on the same stream first, so this one, based on older state, wasn't recorded. | `reason` (string) |
 
-### gate
-
-Details schema: [`error/gate.schema.json`](https://github.com/troupe-run/troupe/blob/main/protocol/schemas/error/gate.schema.json).
-
-| Code | Exit code | Meaning | Details |
-|---|---|---|---|
-| `gate.no-cue` | 1 (`FAILURE`) | A run or performance named to approve or reject has no open cue at a gate to answer. | `run` (string); `state` (one of `"pending"`, `"waiting"`, `"approved"`, `"accepted"`, `"discarded"`, `"rejected"`, `"none"`, `"uncaptured"`) |
-| `gate.not-a-holder` | 1 (`FAILURE`) | Someone other than a person, such as an agent, tried to answer a cue for a role: for now, only a person can answer for one. | `role` (string); `kind` (one of `"agent"`) |
-| `gate.not-held` | 1 (`FAILURE`) | A person approved or rejected a cue for a role they don't hold without --override: roles say whom to ask, and anyone may answer in their place, but they must say so. | `role` (string); `holders` (list of string) |
-
 ### identity
 
 Details schema: [`error/identity.schema.json`](https://github.com/troupe-run/troupe/blob/main/protocol/schemas/error/identity.schema.json).
@@ -194,7 +192,7 @@ Details schema: [`error/performance.schema.json`](https://github.com/troupe-run/
 | `performance.out-of-sequence` | 1 (`FAILURE`) | A performance's recorded history is out of order or incomplete, such as runs recorded without its start, so nothing more was recorded. | `performance` (string) |
 | `performance.recorded-before` | 1 (`FAILURE`) | A performance was recorded by troupe before 0.8.0, which can't carry it on or settle it: only troupe discard ends it. | `performance` (string) |
 | `performance.runner-lacks-step-tools` | 1 (`FAILURE`) | An actor declares outputs, or performs a step of several exits, but its runner doesn't offer the step tools its agent sets them or chooses an exit with. | `actor` (string); `runner` (string); `step` (string, optional) |
-| `performance.running` | 1 (`FAILURE`) | A performance is in use: a perform or approve is driving it, or another accept or discard is settling it. | `performance` (string) |
+| `performance.running` | 1 (`FAILURE`) | A performance is in use: a perform, resume or answer is driving it, or another accept or discard is settling it. | `performance` (string) |
 | `performance.settled-whole` | 1 (`FAILURE`) | A run is one step of a multi-step flow, whose work is settled only as a whole, through its performance. | `performance` (string); `run` (string); `runs` (list of string) |
 | `performance.split` | 1 (`FAILURE`) | A performance's history was carried on in branches that were merged, and troupe picks none of what they left. | `performance` (string); `outcome` (one of `"completed"`, `"failed"`, `"timed-out"`, `"stopped"`, `"rejected"`, `"cancelled"`, optional); `ends` (list of object (A performance's end, one of several), optional); `open` (list of object (A run a split performance's branches left open)) |
 | `performance.still-waiting` | 1 (`FAILURE`) | A performance paused on a wait-for is still waiting: its source says the pull request hasn't made the transition yet. | `performance` (string); `run` (string); `source` (string); `pr` (integer); `repo` (string); `transition` (one of `"opened"`, `"ready"`, `"blocked"`, `"merged"`, `"closed"`); `status` (one of `"draft"`, `"open"`, `"merged"`, `"closed"`); `observedAt` (string) |
@@ -244,7 +242,7 @@ Details schema: [`error/run.schema.json`](https://github.com/troupe-run/troupe/b
 | `run.authentication` | 1 (`FAILURE`) | A run's engine couldn't authenticate, so the run was stopped rather than left retrying. | None |
 | `run.cannot-carry-on` | 1 (`FAILURE`) | A run paused mid-step can't be carried on, because its conversation, worktree or recorded limits are gone. | `run` (string); `missing` (list of one of `"conversation"`, `"worktree"`, `"baseline"`, `"ownBaseline"`, `"limits"`) |
 | `run.changes-conflict` | 1 (`FAILURE`) | A run's diff doesn't apply cleanly to the theatre's working tree, so nothing was changed. | `run` (string); `diff` (string); `files` (list of string); `worktree` (string, optional) |
-| `run.changes-settled` | 1 (`FAILURE`) | A run's changes were already accepted, discarded, rejected or approved to go on, so they can't be settled again. | `run` (string); `settled` (one of `"approved"`, `"accepted"`, `"discarded"`, `"rejected"`); `at` (string, optional) |
+| `run.changes-settled` | 1 (`FAILURE`) | A run's changes were already accepted, discarded or taken on by the flow's next step, so they can't be settled again. | `run` (string); `settled` (one of `"went-on"`, `"accepted"`, `"discarded"`); `at` (string, optional) |
 | `run.changes-uncaptured` | 1 (`FAILURE`) | A worktree run's changes weren't captured, because it was interrupted or capturing failed, so they can't be accepted. | `run` (string); `worktree` (string, optional); `error` (object (Error fields), optional) |
 | `run.effect-missing` | 1 (`FAILURE`) | A run's runner reported success, but a file the run was expected to produce is missing or unchanged. | None |
 | `run.error-result` | 1 (`FAILURE`) | A run's runner reported an error result, such as a refused credential, no quota or repeated rate limiting, so the run failed. | `reason` (one of `"authentication"`, `"quota"`, `"rate-limit"`, `"network"`, `"server"`, `"configuration"`, `"context-length"`, `"output-limit"`, `"refused"`, `"turn-limit"`, `"budget"`, `"cancelled"`, `"engine"`, `"runner"`, `"other"`); `notRetried` (one of `"side-effect"`, optional); `message` (string) |
@@ -263,7 +261,6 @@ Details schema: [`error/run.schema.json`](https://github.com/troupe-run/troupe/b
 | `run.timeout` | 1 (`FAILURE`) | A run was still going when it reached its time limit, so it was stopped. | `limitSeconds` (number); `source` (one of `"flag"`, `"step"`, `"actor"`, `"theatre"`, `"env"`, `"policy"`, `"default"`, `"caller"`); `setBy` (string, optional) |
 | `run.transcript-too-large` | 1 (`FAILURE`) | A run's transcript passed its size limit, so the run was stopped and the transcript kept up to that point. | `limitBytes` (integer); `source` (one of `"flag"`, `"step"`, `"actor"`, `"theatre"`, `"env"`, `"policy"`, `"default"`, `"caller"`); `setBy` (string, optional) |
 | `run.unclean-exit` | 1 (`FAILURE`) | A run's runner reported success or a pause but then exited with an error or had to be killed, so the run's state is uncertain. | `exitCode` (integer, optional); `ending` (one of `"exited"`, `"killed"`, `"never-started"`) |
-| `run.waiting-at-gate` | 1 (`FAILURE`) | A run's changes wait at a gate for a role's answer, so they're approved or rejected there, not accepted or discarded. | `run` (string); `role` (string); `command` (string) |
 
 ### runner
 

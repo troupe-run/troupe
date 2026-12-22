@@ -6,10 +6,12 @@ prerelease: true
 ---
 
 A performance is one run of your process. Your first one runs a small [flow](../the-company/flows.md): two actors,
-one after the other. `lead` does the work you ask for, and `reviewer` reviews it. troupe waits for you at a
-[gate](../the-company/gates-and-decisions.md) after each: once before `reviewer` builds on `lead`'s work, and again
-before anything reaches your files. You see where it is while it runs, look at what it did, keep it or throw it away, and read back
-who did what. Performing one actor on its own comes after that.
+one after the other, then an [approval](../the-company/approvals-and-decisions.md). `lead` does the work you ask for,
+and `reviewer` reviews it, on top of `lead`'s work. Then the flow waits for you once, at its step `approve`, before
+anything reaches your files: you look at what they did, and keep it or throw it away. Keep it, and troupe's [landing
+check](../the-company/approvals-and-decisions.md#the-landing-check) puts the whole flow's work into your files,
+unstaged, so you look at it as you would any change of your own. You see where it is while it runs, and read back who
+did what. Performing one actor on its own, and letting the flow land without asking, come after that.
 
 This page runs [Claude Code](https://code.claude.com) on your own code, in a git repository you already have, with a
 character you write and a direction you type. You need Claude Code installed and logged in. Without an account, [try
@@ -23,13 +25,16 @@ In the directory you want troupe to work in, at the top of your code or anywhere
 troupe init --audition
 ```
 
-This makes the [theatre](first-theatre.md) and defines two working example actors, `lead` and `reviewer`, and a
-flow, `review`, that runs them in turn. An actor is config: its runner, the runner's options, and what a run of it is
-for. Both actors' runner is `claude-code`, and their options let Claude Code read your files and write them, with a
-budget of USD 1 a run. A flow is config too: its steps, by id, the one it starts at, and where each goes next.
-`review` starts at its step `lead`, performed by the actor `lead`, which goes on to `reviewer`. troupe writes them to
-`.troupe/actors/lead.yaml`, `.troupe/actors/reviewer.yaml` and `.troupe/flows/review.yaml`, so you can read them, and
-review them as a diff. `troupe init` then prints what to run next, which is what the rest of this page does.
+This makes the [theatre](first-theatre.md) and defines two working example actors, `lead` and `reviewer`, and a flow,
+`review`, that runs them in turn and then asks you. An actor is config: its runner, the runner's options, and what a run
+of it is for. Both actors' runner is `claude-code`, and their options let Claude Code read your files and write them,
+with a budget of USD 1 a run. A flow is config too: its steps, by id, the one it starts at, and where each step's exits
+go. `review` starts at its step `lead`, performed by the actor `lead`, which goes on to `reviewer`, which goes on to
+`approve`. `approve` runs troupe's `ask` tool: it asks the [role](../the-company/roles-and-actors.md#roles) `director`,
+built into every theatre, "Keep the flow's work?", and the answer is its exit. Here, you answer it. `keep` goes to
+`land`, and `throw-away` to `discard`. troupe writes them to `.troupe/actors/lead.yaml`, `.troupe/actors/reviewer.yaml`
+and `.troupe/flows/review.yaml`, so you can read them, and review them as a diff. `troupe init` then prints what to run
+next, which is what the rest of this page does.
 
 `troupe init` refuses where there's a theatre already. If you have one, [define your own
 actor](#define-your-own-actor) in it instead, and [build a flow](../stagecraft/build-a-flow.md) from your actors.
@@ -102,13 +107,11 @@ with its run's id. Each step's run works in its own git worktree, under
 a worktree, not beside your files. That's a worktree's whole point: you see what the actors did before any of it is
 yours.
 
-A flow's step waits at its actor's gate, and both actors' approvers are `director`, the role you hold. So when
-`lead`'s run succeeds, `troupe perform` says the run succeeded and its work waits at its gate for `director`, writes
-`performance <id>: run <id> succeeded` on standard output, and exits 4 rather than 0. `reviewer` hasn't started yet:
-it starts when you let `lead`'s work go on. A later troupe lets a flow's step pass its work on to the next by itself;
-until then, every step's work waits for its actor's approvers. Exit 4 isn't a failure: it means the run succeeded
-and its work is waiting for you. A shell or a script reads any exit but 0 as an error, so check for 4 when you script
-`troupe perform`. The [exit codes](../prompt-book/cli.md#exit-codes) list every code.
+When `reviewer` is done, the flow goes on to `approve`, which asks `director` whether to keep the work. troupe writes
+the question on standard output, with how to answer it, and exits 4. Exit 4 isn't a failure: both steps succeeded,
+and the flow waits for your answer at `approve`. Your files still haven't changed while it waits. A shell or a script
+reads any exit but 0 as an error, so check for 4 when you script `troupe perform`. The [exit
+codes](../prompt-book/cli.md#exit-codes) list every code.
 
 ## Changes the run won't see
 
@@ -130,35 +133,32 @@ troupe status
 troupe logs <performance> --follow
 ```
 
-`troupe status` lists your performances, newest first, each with its runs: `review  waiting at step lead` while
-`lead`'s work waits for you, and something waiting for you first of all. `troupe logs <performance> --follow`
-shows each step's events as troupe records them, and its outcome and gate, and stops when the performance stops
-running: run it from another terminal while `troupe perform` is going, or afterwards. Name a performance or a run by
-its id, or the first 8 characters of it.
-
-## Let it go on
-
-```sh
-troupe approve <performance>
-```
-
-`troupe approve <performance>` passes `lead`'s gate, and the flow goes on: `reviewer` runs in its own worktree, on top
-of `lead`'s work, and when it succeeds its work waits at its gate for you, as `lead`'s did. `troupe approve` says so,
-and exits 4. `troupe status` now shows `review  waiting at step reviewer`.
+`troupe status` lists your performances, newest first, each with its runs, and anything waiting for you first of all:
+here, the performance waiting at `approve` for an answer from `director`. `troupe logs <performance> --follow` shows
+each step's events as troupe records them, and its outcome, and stops when the performance stops running: run it from
+another terminal while `troupe perform` is going, or afterwards. Name a performance or a run by its id, or the first 8
+characters of it.
 
 ## Keep it, or not
 
 ```sh
 troupe diff <performance>
-troupe approve <performance>
+troupe answer <performance> keep --reason "it reads right"
 ```
 
-`troupe diff <performance>` shows the whole flow's work, both steps', as one diff. `troupe approve <performance>`
-keeps it: it applies the diff to your files, unstaged, so `NOTES.md` is now beside your files and `git diff` shows it
-like any change of your own, and it records your approval. `troupe reject <performance>` throws it away instead, and
-the worktrees with it. A worktree catches an actor's mistakes, not its intent: it can still write outside the
-worktree, and [throwing it away doesn't undo](../the-company/performances-and-runs.md#workspaces) what it does to git
-itself.
+`troupe diff <performance>` shows the flow's work so far, both steps' changes as one diff, before any of it is yours.
+`troupe answer` answers `approve`'s question with `keep`, and a reason, which troupe records with who answered. `keep`
+goes to `land`: troupe's landing check applies the whole work to your files, all or nothing, unstaged, writes
+`performance <id>: run <id> succeeded`, and exits 0. `NOTES.md` is beside your files now: `git status` lists it, and
+`git diff` shows any file the flow changed, like a change of your own. To keep it, commit it.
+
+To throw the work away instead, answer `throw-away`: its worktrees are removed, your files are unchanged, and the
+performance ends `rejected`. If you've changed the same lines since the run started, `keep` applies nothing: the
+landing conflicts, `troupe status` names the files, and the flow waits for `director` again. Settle it with `troupe
+accept <performance>` once it applies, or `troupe discard <performance>`.
+
+A worktree catches an actor's mistakes, not its intent: it can still write outside the worktree, and [throwing it away
+doesn't undo](../the-company/performances-and-runs.md#workspaces) what it does to git itself.
 
 ## Read the lineage
 
@@ -167,11 +167,12 @@ troupe status <performance>
 troupe logs <performance>
 ```
 
-`troupe status <performance>` shows the performance, `review  completed` once you've approved it, and each step's
-run: who started it, its runner and stage, whether its changes were declared, the approvers it had and where they
-came from (`actor`, as each actor sets them), and each answer at its gate: both show your approval, in the role
-`director`. `troupe logs <performance>` shows the same story as
-events, in order, step by step.
+`troupe status <performance>` shows the performance, `review  completed`, and each of its three steps' runs: who
+started it, its runner and stage, whether its changes were declared, the exit it took, and what became of its changes.
+`lead`'s went on to `reviewer`, and `reviewer`'s landed, with troupe's landing check recorded as `clean`. `approve`
+took the exit `keep`, answered by you as `director`. `troupe logs <performance>` shows the same story as events, in
+order, step by step. The landing records its approvals: each exit on the flow's path and who chose it, your `keep` at
+`approve` among them, then troupe's landing check, `clean`.
 
 Everything you've seen is recorded in `.troupe/events/`, with who started each run, on which stage, why it was
 allowed to run there, and which version of config it used. A run that fails says why in `troupe logs`, such as the
@@ -181,30 +182,31 @@ waits and stops, and [Read the lineage](../stagecraft/read-the-lineage.md) how t
 
 ## Perform one actor
 
-A flow's steps are actors, and you can perform any of them alone:
+A flow's steps are actors, and you can perform any of them alone. One actor alone has no `approve` step, so its work
+lands at once, by the landing check, as soon as the run succeeds:
 
 ```sh
 troupe perform lead --direction "Write TODO.md: three things to look at next"
 ```
 
-It's one run, of `lead` alone. `lead`'s own approvers are `director` too, so its work waits at its gate as
-`reviewer`'s did, and `troupe perform` exits 4. Answer it with `troupe approve <run>` or `troupe reject <run>`, and
-see it with `troupe diff <run>`, naming the run.
+It's one run, of `lead` alone: `TODO.md` is beside your files, unstaged, with no question asked. To undo it, remove
+what the run added and restore what it changed: `git clean -f TODO.md` for a new file, `git restore <file>` for one it
+changed, or `git stash --include-untracked` to set all of it aside.
 
-## Keep clean work without asking
+## Let it land without asking
 
-Waiting for you suits a first run. An actor that doesn't say who approves its work has its work kept as soon as the
-run ends, when the changes apply cleanly to your files: troupe approves them itself, and the record says so. When
-they don't apply, because you've changed the same lines since, the run waits for you, as above. To let `lead`'s
-runs through, remove its approvers:
+When you trust the flow, take its `approve` step out, and its work lands when `reviewer` ends:
 
 ```sh
-troupe config unset actors.lead.approvers
+troupe config unset flows.review.steps.approve flows.review.steps.reviewer.next
+git add .troupe
+git commit -m 'Let review land without asking'
+troupe perform review --direction "Write CHANGES.md: what changed lately, in a few lines"
 ```
 
-Set them back to `["director"]` for an actor whose every run you want to see first. A flow's step uses its actor's
-approvers, so the `review` flow now lets `lead`'s clean work go on to `reviewer` by itself, and still waits for you at
-`reviewer`'s gate.
+With no `next`, `reviewer` is the flow's last step, and its exit `done` goes to `land`. The performance ends
+`completed` with its work beside your files, and asks nothing. A landing that conflicts with your changes still waits,
+for `director`, as above.
 
 ## Try it offline, with no account
 
@@ -219,17 +221,16 @@ troupe init --audition --runner scripted
 git add .troupe
 git commit -m 'Add a troupe theatre'
 troupe perform review
-troupe approve <performance>
 troupe diff <performance>
-troupe approve <performance>
+troupe answer <performance> keep --reason "it reads right"
 ```
 
 Allow the local stage first, as above, if this shell doesn't have it. The scripted actors ignore the direction:
 `lead` writes `AUDITION.md` in its worktree, and `reviewer` adds a line to it in its own, and troupe checks each did:
-each actor's `expect` names the file, and a run that didn't create or change it fails. The flow waits at `lead`'s
-gate, and once you approve it, at `reviewer`'s; `troupe diff` then shows `AUDITION.md` as both steps left it, and
-`troupe approve` keeps it. `troupe
-status`, `logs` and `perform lead` work as they do above.
+each actor's `expect` names the file, and a run that didn't create or change it fails. The flow then waits at
+`approve`, and `troupe perform` exits 4. `troupe diff` shows `AUDITION.md`, and once you answer `keep`, the flow lands,
+and `AUDITION.md` is beside your files as both steps left it. `troupe status`, `logs` and `perform lead` work as they
+do above.
 
 ## Try it with a model on your own machine
 
@@ -248,13 +249,12 @@ troupe init --audition --runner ollama
 git add .troupe
 git commit -m 'Add a troupe theatre'
 troupe perform review --direction "Write NOTES.md: what this code is for, in a few lines"
-troupe approve <performance>
 troupe diff <performance>
-troupe approve <performance>
+troupe answer <performance> keep --reason "it reads right"
 ```
 
-Allow the local stage first, as above, if this shell doesn't have it. The flow runs both actors on the model and
-waits at each step's gate, as above. The model is about 3.4 GB to download. Each
+Allow the local stage first, as above, if this shell doesn't have it. The flow runs both actors on the model,
+waits at `approve`, and lands once you answer `keep`, as above. The model is about 3.4 GB to download. Each
 actor names it (`model`), and the [runtime](../stagecraft/runtimes.md) its runs talk to: `ollama`, troupe's built-in
 one for the Ollama on your machine (`http://127.0.0.1:11434`). Point it at an Ollama elsewhere with
 `troupe config set runtimes.ollama.endpoint=<url>` for the theatre, or `TROUPE_RUNTIME_OLLAMA_ENDPOINT` for you alone.
@@ -282,21 +282,18 @@ troupe init --audition --runner openai
 git add .troupe
 git commit -m 'Add a troupe theatre'
 troupe perform review --direction "Write NOTES.md: what this code is for, in a few lines"
-troupe approve <performance>
 troupe diff <performance>
-troupe approve <performance>
+troupe answer <performance> keep --reason "it reads right"
 ```
 
-Allow the local stage first, as above, if this shell doesn't have it. The flow waits at each step's gate, as
-above. Both actors run on the built-in `openai` runtime with a small, cheap model, and a small budget: a run stops
-after 10 requests, or once it has used 100,000 tokens, and the flow is two runs. Each response is counted whole, so a
-run can end a little over. A run that stops says which option to raise (`maxTurns`,
-`maxTotalTokens`). When you define your own actor on it, start with
-lower limits still, such as `maxTurns` 5 and `maxTotalTokens` 20,000, and raise them once it behaves.
-[Point actors at a service](../stagecraft/runtimes.md) says how to use another model, another key, or another service
-that serves the Responses API. The
-[OpenAI runner's README](https://github.com/troupe-run/troupe/blob/main/plugins/runner-openai/README.md) lists every
-option.
+Allow the local stage first, as above, if this shell doesn't have it. The flow waits at `approve`, and lands once you
+answer `keep`, as above. Both actors run on the built-in `openai` runtime with a small, cheap model, and a small budget:
+a run stops after 10 requests, or once it has used 100,000 tokens, and the flow is two runs. Each response is counted
+whole, so a run can end a little over. A run that stops says which option to raise (`maxTurns`, `maxTotalTokens`). When
+you define your own actor on it, start with lower limits still, such as `maxTurns` 5 and `maxTotalTokens` 20,000, and
+raise them once it behaves. [Point actors at a service](../stagecraft/runtimes.md) says how to use another model,
+another key, or another service that serves the Responses API. The [OpenAI runner's
+README](https://github.com/troupe-run/troupe/blob/main/plugins/runner-openai/README.md) lists every option.
 
 ## Try it on Claude's API
 
@@ -313,19 +310,17 @@ troupe init --audition --runner anthropic
 git add .troupe
 git commit -m 'Add a troupe theatre'
 troupe perform review --direction "Write NOTES.md: what this code is for, in a few lines"
-troupe approve <performance>
 troupe diff <performance>
-troupe approve <performance>
+troupe answer <performance> keep --reason "it reads right"
 ```
 
-Allow the local stage first, as above, if this shell doesn't have it. The flow waits at each step's gate, as
-above. Both actors run on the built-in `anthropic` runtime, Claude's API, with Claude's cheapest model,
-`claude-haiku-5-5`, and a small budget: a run stops after 10 requests, or once it has used 100,000 tokens, and the
-flow is two runs. A run that stops says which option to raise (`maxTurns`,
-`maxTotalTokens`). The same runner reaches a local engine that serves the Messages API, such as LM Studio, through a
-runtime you define: [Point actors at a service](../stagecraft/runtimes.md) says how. The
-[Anthropic runner's README](https://github.com/troupe-run/troupe/blob/main/plugins/runner-anthropic/README.md) lists
-every option.
+Allow the local stage first, as above, if this shell doesn't have it. The flow waits at `approve`, and lands once you
+answer `keep`, as above. Both actors run on the built-in `anthropic` runtime, Claude's API, with Claude's cheapest
+model, `claude-haiku-5-5`, and a small budget: a run stops after 10 requests, or once it has used 100,000 tokens, and
+the flow is two runs. A run that stops says which option to raise (`maxTurns`, `maxTotalTokens`). The same runner
+reaches a local engine that serves the Messages API, such as LM Studio, through a runtime you define: [Point actors at a
+service](../stagecraft/runtimes.md) says how. The [Anthropic runner's
+README](https://github.com/troupe-run/troupe/blob/main/plugins/runner-anthropic/README.md) lists every option.
 
 ## Try it in-process with mistral.rs
 
@@ -347,17 +342,16 @@ troupe init --audition --runner mistralrs
 git add .troupe
 git commit -m 'Add a troupe theatre'
 troupe perform review --direction "Write NOTES.md: what this code is for, in a few lines"
-troupe approve <performance>
 troupe diff <performance>
-troupe approve <performance>
+troupe answer <performance> keep --reason "it reads right"
 ```
 
-Allow the local stage first, as above, if this shell doesn't have it. The flow waits at each step's gate, as above.
-Both actors run on the built-in `mistralrs` runtime, which has no endpoint: the model runs in the runner's own process,
-on this machine. `troupe init --audition` warms the engine up before the first run, which on a Mac compiles mistral.rs's
-GPU code once, in 15 to 20 seconds, and says if this Python can't run the model. A run stops after 10 requests
-(`maxTurns`). A small model is less reliable at using tools than Claude Code: troupe's effects and audit still decide
-what a run may change. The [mistralrs runner's
+Allow the local stage first, as above, if this shell doesn't have it. The flow waits at `approve`, and lands once you
+answer `keep`, as above. Both actors run on the built-in `mistralrs` runtime, which has no endpoint: the model runs in
+the runner's own process, on this machine. `troupe init --audition` warms the engine up before the first run, which on a
+Mac compiles mistral.rs's GPU code once, in 15 to 20 seconds, and says if this Python can't run the model. A run stops
+after 10 requests (`maxTurns`). A small model is less reliable at using tools than Claude Code: troupe's effects and
+audit still decide what a run may change. The [mistralrs runner's
 README](https://github.com/troupe-run/troupe/blob/main/plugins/runner-mistralrs/README.md) lists every option.
 
 ## Define your own actor

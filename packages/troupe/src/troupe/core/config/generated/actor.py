@@ -102,10 +102,6 @@ class Effects(StrictModel):
     """
 
 
-class Approver(RootModel[str]):
-    root: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$")]
-
-
 class Questions(StrictModel):
     """
     How a question this actor's agent asks mid-step, with ask, is asked: these win over the theatre's questions settings, and a call's own to wins over this to. A flow's ask step doesn't read them. Absent: the theatre's settings, else troupe's built-in defaults.
@@ -260,11 +256,7 @@ class Actor(StrictModel):
     """
     workspace: Annotated[Literal["worktree", "theatre"] | None, Field(title="Workspace")] = None
     """
-    Where a run works. worktree, the default when absent: the run's own git worktree at HEAD, under .troupe/local/worktrees/, whose changes reach the theatre only when they're kept at its gate (see approvers) or accepted. theatre: the theatre itself, so what the run writes lands among your files at once.
-    """
-    approvers: Annotated[list[Approver] | None, Field(title="Approvers")] = None
-    """
-    Who may let a worktree run's work through, in order: troupe keeps the changes by itself when they apply cleanly and passes otherwise; any other role is a role the theatre declares, such as director or qa, held or not, which gets a cue answered with troupe approve or troupe reject. Absent means troupe, then director. The list ends with a role other than troupe, troupe can come only first, and each role is named once. For now it names only one role other than troupe, since a cued role can't yet pass the gate on. Not for an actor whose workspace is theatre.
+    Where a run works. worktree, the default when absent: the run's own git worktree at HEAD, under .troupe/local/worktrees/, whose changes reach the theatre only when its flow lands them, through troupe's landing check, or when they're accepted. theatre: the theatre itself, so what the run writes lands among your files at once.
     """
     onContextFull: Annotated[
         Literal["fail", "compact"] | None, Field(title="When the context fills")

@@ -4,7 +4,8 @@ already-due mid-step wait records and carries on with. wait's and wait-until's p
 errors are held by test_mid_step_wait_unchanged.py. ``fixtures/mid-step-unchanged.json`` was
 captured on main at 13625393 by ``captured()`` below; never regenerate it to follow a change. Only
 ask's to and its description changed since, by hand, when questions went to any declared role
-(questions-to-roles design D3): ask lists the roles, here director alone."""
+(questions-to-roles design D3): ask lists the roles, here director alone; and the role's
+description when gates went (remove-gates design D1): troupe is no longer an approver."""
 
 import json
 import tempfile

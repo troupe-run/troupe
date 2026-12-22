@@ -23,7 +23,6 @@ from runtesting import STAGE
 from troupe.cli import commands
 from troupe.cli.render import render_event
 from troupe.core.client.messages import (
-    ApproveResult,
     LoggedEvent,
     NoticeUpdate,
     PerformanceStarted,
@@ -76,7 +75,6 @@ RUN: dict[str, Any] = {
     "transcriptFormat": "native",
     "stderr": EMPTY,
     "changes": PENDING,
-    "approvers": {"value": ["troupe", "director"], "source": "default"},
 }
 EVENTS: list[dict[str, Any]] = [
     {
@@ -159,12 +157,12 @@ STARTING = (
 )
 IN_WORKTREE = (
     f"troupe: run {SHORT} works in its own worktree, {WORKTREE}; your files change only when "
-    "its work is kept at its gate."
+    "the flow's work lands."
 )
 
 
 def _in_theatre(**fields: Any) -> PerformResult:  # noqa: ANN401
-    return _run(workspace={"kind": "theatre"}, changes=None, approvers=None, **fields)
+    return _run(workspace={"kind": "theatre"}, changes=None, **fields)
 
 
 def _run(**fields: Any) -> PerformResult:  # noqa: ANN401
@@ -363,7 +361,6 @@ def test_a_flows_rehearsal_shows_every_step_as_its_run_would_start(core: StandIn
         "step": "reviewer",
         "exits": _exits({"lands": True}),
         "actor": "reviewer",
-        "approvers": {"value": ["director"], "source": "actor"},
     }
     rehearsal = {**first, "flow": "review", "start": "lead", "steps": [first, second]}
     core.reply("perform", PerformResult.from_data({"rehearsal": rehearsal}))
@@ -378,7 +375,6 @@ def test_a_flows_rehearsal_shows_every_step_as_its_run_would_start(core: StandIn
         "  exits: done → reviewer, failed → ends failed, timeout → ends timed-out",
         "step reviewer: would perform reviewer",
         *["  " + line for line in block],
-        "    approvers: director (actor)",
         "  exits: done → land, failed → ends failed, timeout → ends timed-out",
         "Rehearsal: nothing was started or recorded.",
     ]
@@ -512,83 +508,73 @@ def test_the_run_starts_in_a_session_for_the_theatre_found_from_here(
     assert not call.session.cancel.requested
 
 
-# Requirement: Perform says where a worktree run works (spec: cli; manual-gates)
-# Requirement: Perform's exit code follows the performance's outcome (spec: performances)
+# Requirement: Perform says where a worktree run works and what became of its work (spec: cli)
+# Requirement: Perform says a landing conflict waits, and why it exits 4 (spec: cli)
+# Requirement: Perform's exit code follows how the performance ended (spec: performances)
 
 AT = "2026-11-26T06:56:25.000Z"
 TROUPE = {"kind": "system", "id": "core@build-01"}
+CONFLICTED = {
+    **PENDING,
+    "state": "conflicted",
+    "conflict": {"files": ["src/a.txt"], "role": "director", "at": AT},
+}
+P8 = PERFORMANCE[:8]
 
 
-def test_a_run_kept_at_its_gate_names_the_files_and_who_approved_and_exits_0(
-    core: StandIn,
-) -> None:
+def test_a_run_whose_work_landed_names_the_files_and_exits_0(core: StandIn) -> None:
     kept = {
         **{k: v for k, v in PENDING.items() if k != "worktree"},
         "state": "accepted",
         "settledAt": AT,
         "files": ["AUDITION.md"],
     }
-    gate = [{"step": "approved", "role": "troupe", "holder": True, "actor": TROUPE, "at": AT}]
-    core.reply("perform", _run(changes=kept, gate=gate), _started())
+    landing = {"outcome": "clean", "at": AT}
+    core.reply("perform", _run(changes=kept, landing=landing), _started())
     ran = core.run("perform", "lead")
     assert ran.code == ExitCode.OK
     assert ran.out == [f"performance {PERFORMANCE}: run {RUN_ID} succeeded"]
-    assert ran.err[-1] == (
-        f"troupe: run {SHORT}'s changes were kept, approved by troupe, unstaged: AUDITION.md."
-    )
+    assert ran.err[-1] == f"troupe: run {SHORT}'s changes landed, unstaged: AUDITION.md."
 
 
-def test_a_run_waiting_after_a_conflict_says_it_succeeded_names_the_role_files_answers_exit_4(
+def test_a_landing_that_conflicts_names_the_files_both_settles_and_exits_4(
     core: StandIn,
 ) -> None:
-    waiting = {**PENDING, "state": "waiting", "cue": {"role": "director", "raisedAt": AT}}
-    gate = [
-        {
-            "step": "passed",
-            "approver": "troupe",
-            "to": "director",
-            "files": ["src/a.txt"],
-            "at": AT,
-        },
-        {"step": "cue", "role": "director", "at": AT},
-    ]
-    core.reply("perform", _run(changes=waiting, gate=gate), _started())
+    landing = {"outcome": "conflict", "files": ["src/a.txt"], "at": AT}
+    core.reply("perform", _run(changes=CONFLICTED, landing=landing), _started())
     ran = core.run("perform", "lead")
     assert ran.code == ExitCode.WAITING
     assert int(ran.code) == 4
     assert ran.out == [f"performance {PERFORMANCE}: run {RUN_ID} succeeded"]
-    assert ran.err[-1] == (
-        f"troupe: run {SHORT} succeeded, and its work waits at its gate for director because "
-        "src/a.txt conflicts with your files: exit 4 means waiting for director, not failure. "
-        f"Its changes are in its worktree, {WORKTREE}. See them with `troupe diff {SHORT}`, then "
-        f"`troupe approve {SHORT}` or `troupe reject {SHORT}`."
-    )
+    assert ran.err[-2:] == [
+        f"performance {PERFORMANCE}: the landing conflicts in src/a.txt: troupe accept {P8} "
+        f"once it applies, or troupe discard {P8}",
+        f"troupe: exit 4 means waiting, not failure. The work is in its worktree, {WORKTREE}: "
+        f"see it with `troupe diff {P8}`.",
+    ]
 
 
-def test_a_run_waiting_for_a_person_says_it_succeeded_and_exit_4_is_waiting_not_failure(
+def test_a_landing_conflict_names_directors_holders_when_people_are_configured(
     core: StandIn,
 ) -> None:
-    waiting = {**PENDING, "state": "waiting", "cue": {"role": "director", "raisedAt": AT}}
-    gate = [{"step": "cue", "role": "director", "at": AT}]
-    core.reply("perform", _run(changes=waiting, gate=gate), _started())
+    # spec: status-and-logs, "Perform names the holders of the role it waits for"
+    landing = {"outcome": "conflict", "files": ["src/a.txt"], "at": AT}
+    result = _run(changes=CONFLICTED, landing=landing).to_data()
+    result["waits"] = {"role": "director", "holders": ["sam"], "yours": False}
+    result["you"] = "ada"
+    core.reply("perform", PerformResult.from_data(result), _started())
     ran = core.run("perform", "lead")
     assert ran.code == ExitCode.WAITING
-    assert ran.err[-1] == (
-        f"troupe: run {SHORT} succeeded, and its work waits at its gate for director: exit 4 "
-        f"means waiting for director, not failure. Its changes are in its worktree, {WORKTREE}. "
-        f"See them with `troupe diff {SHORT}`, then `troupe approve {SHORT}` or "
-        f"`troupe reject {SHORT}`."
+    assert ran.err[-2].startswith(
+        f"performance {PERFORMANCE}: the landing conflicts in src/a.txt, for director (held by "
+        "sam): "
     )
 
 
-def test_a_rehearsal_shows_the_approvers_it_would_use(core: StandIn) -> None:
-    rehearsal = {
-        **REHEARSAL,
-        "approvers": {"value": ["troupe", "director"], "source": "default"},
-    }
-    core.reply("perform", PerformResult.from_data({"rehearsal": rehearsal}))
+def test_a_rehearsal_names_no_approvers(core: StandIn) -> None:
+    core.reply("perform", PerformResult.from_data({"rehearsal": REHEARSAL}))
     ran = core.run("perform", "lead", "--rehearse")
-    assert "  approvers: troupe, director (default)" in ran.out
+    assert not any("approvers" in line for line in ran.out)
 
 
 @pytest.mark.parametrize(
@@ -693,67 +679,21 @@ def test_a_flows_performance_names_its_steps_and_each_step_by_its_id(
     ]
 
 
-# Requirement: Approving a waiting flow carries it on (spec: flows)
-
-WAITED = "0f8fad5b-d9cb-469f-a165-70867728950e"
+# Requirement: troupe approve and troupe reject say what replaced them (spec: cli)
 
 
-def _carried(carried: PerformResult, *, rehearsed: bool = False) -> ApproveResult:
-    return ApproveResult(
-        run=WAITED, files=["src/a.txt"], rehearsed=rehearsed, notices=[], carried_on=carried
-    )
-
-
-def test_approving_a_waiting_step_shows_the_rest_of_the_flow_as_perform_does(
-    core: StandIn,
+@pytest.mark.parametrize("command", ["approve", "reject"])
+@pytest.mark.parametrize(
+    "extra", [[], ["p2"], ["p2", "--reason", "fine", "--rehearse", "--override"]]
+)
+def test_a_removed_command_is_refused_with_what_replaced_it_sending_nothing(
+    core: StandIn, command: str, extra: list[str]
 ) -> None:
-    step = Started.from_data(
-        {
-            "kind": "started",
-            "runId": RUN_ID,
-            "performanceId": PERFORMANCE,
-            "step": "review",
-            "seq": 2,
-            "steps": 2,
-            "actor": "reviewer",
-        }
-    )
-    core.reply("approve", _carried(_in_theatre()), step)
-    ran = core.run("approve", WAITED[:8], "--reason", "looks right")
-    assert core.requests == [("approve", {"run": WAITED[:8], "reason": "looks right"})]
-    assert ran.code == ExitCode.OK
-    assert ran.out == [
-        f"run {WAITED} approved: its work goes on to the next step, with:",
-        "  src/a.txt",
-        f"performance {PERFORMANCE}: run {RUN_ID} succeeded",
-    ]
-    assert ran.err == [
-        f"troupe: step review: run {RUN_ID} starting; follow it from another terminal "
-        f"with `troupe logs {SHORT} --follow`",
-    ]
-
-
-def test_a_flow_that_waits_again_after_approve_exits_4(core: StandIn) -> None:
-    waiting = {**PENDING, "state": "waiting", "cue": {"role": "director", "raisedAt": AT}}
-    gate = [{"step": "cue", "role": "director", "at": AT}]
-    core.reply("approve", _carried(_run(changes=waiting, gate=gate)))
-    ran = core.run("approve", WAITED[:8])
-    assert ran.code == ExitCode.WAITING
-
-
-def test_a_rehearsed_approve_of_a_waiting_step_shows_the_remaining_steps(core: StandIn) -> None:
-    second = {**REHEARSAL, "step": "review", "exits": _exits({"lands": True})}
-    rehearsal = {**second, "flow": "review", "start": "review", "steps": [second]}
-    core.reply(
-        "approve", _carried(PerformResult.from_data({"rehearsal": rehearsal}), rehearsed=True)
-    )
-    ran = core.run("approve", WAITED[:8], "--rehearse")
-    assert ran.code == ExitCode.WOULD_CHANGE
-    assert ran.out[:3] == [
-        f"approving run {WAITED} would let its work go on, changing:",
-        "  src/a.txt",
-        "would perform the flow review, 1 step",
-    ]
+    ran = core.run(command, *extra)
+    assert ran.code == ExitCode.USAGE
+    assert int(ran.code) == 2
+    assert core.requests == []
+    assert any(f"troupe {command} went in 0.8.0" in line for line in ran.err)
 
 
 def test_a_flow_that_stops_says_to_settle_it_through_its_performance(core: StandIn) -> None:
@@ -829,47 +769,6 @@ def test_a_flow_cancelled_between_steps_exits_130_and_says_how_to_settle_it(core
     assert ran.err[-1] == (
         f"troupe: performance {PERFORMANCE} was cancelled after step lead; its work so far waits "
         f"for `troupe accept {PERFORMANCE[:8]}` or `troupe discard {PERFORMANCE[:8]}`."
-    )
-
-
-def test_ctrl_c_before_approve_records_anything_exits_130_saying_the_step_still_waits(
-    core: StandIn,
-) -> None:
-    waiting = {**PENDING, "state": "waiting", "cue": {"role": "director", "raisedAt": AT}}
-    still = _run(runId=WAITED, changes=waiting).to_data()["run"]
-    core.reply("approve", _carried(PerformResult.from_data({"run": still})), presses=1)
-    ran = core.run("approve", WAITED[:8])
-    assert ran.code == ExitCode.CANCELLED
-    assert ran.out == []
-    assert ran.err[-1] == (
-        f"troupe: approve was cancelled before it was recorded: run {WAITED} still waits at its "
-        "gate."
-    )
-
-
-def test_ctrl_c_during_a_plain_approve_claims_to_cancel_nothing(core: StandIn) -> None:
-    result = ApproveResult(run=WAITED, files=["src/a.txt"], rehearsed=False, notices=[])
-    core.reply("approve", result, presses=1)
-    ran = core.run("approve", WAITED[:8])
-    assert ran.code == ExitCode.OK
-    assert not any("Cancelling the run" in line for line in ran.err)
-
-
-def test_an_approve_whose_carried_on_performance_failed_exits_1(core: StandIn) -> None:
-    # GitHub's review of 17e99adb: approve exits as perform does.
-    uncaptured = {
-        "state": "uncaptured",
-        "worktree": WORKTREE,
-        "error": {"code": "vcs.failed", "problem": "git diff failed.", "fix": "f"},
-    }
-    run = _run(changes=uncaptured, performanceId=PERFORMANCE).to_data()["run"]
-    carried = PerformResult.from_data({"run": run, "performance": _failed_performance(2)})
-    core.reply("approve", _carried(carried))
-    ran = core.run("approve", WAITED[:8])
-    assert ran.code == ExitCode.FAILURE
-    assert ran.out[-1] == (
-        f"performance {PERFORMANCE}: run {RUN_ID} succeeded, but its changes couldn't be "
-        "captured: performance failed"
     )
 
 

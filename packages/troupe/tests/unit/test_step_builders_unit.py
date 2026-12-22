@@ -1,25 +1,21 @@
 """The pure builders a perform calls between and around its steps, each by itself (#587's test
-layers): what a step is told and the history files it can read (briefs), whether a run's end
-reaches a gate and what its cue shows (gate), and the notices and records of a worktree's state
-(workspaces). integration/test_flows_perform.py and test_run_workspaces.py check that perform
-passes, writes and records what these make; these check what they make, case by case."""
+layers): what a step is told and the history files it can read (briefs), whether a landing
+step's end leaves work for the landing check (flow_turns), and the notices and records of a
+worktree's state (workspaces). integration/test_flows_perform.py and test_run_workspaces.py
+check that perform passes, writes and records what these make; these check what they make,
+case by case."""
 
 import pytest
 
 from troupe.core import defaults
 from troupe.core.client import messages as m
-from troupe.core.runs import gate
+from troupe.core.runs import flow_turns
 from troupe.core.runs.briefs import Earlier, direction_for, finishing, history_files, log_text
 from troupe.core.vcs import Captured, SharedChange, SharedChanges
 from troupe.core.workspaces import HISTORY, _counts, _uncommitted, shared_changed, shared_data
 
 DIFF = b"diff --git a/src/a.txt b/src/a.txt\nnew file mode 100644\n--- /dev/null\n+++ b/src/a.txt\n"
 """One added file, as git writes its header block."""
-TWO = (
-    DIFF
-    + b"diff --git a/src/b.txt b/src/b.txt\nindex 1..2 100644\n--- a/src/b.txt\n+++ b/src/b.txt\n"
-)
-"""One added, one modified."""
 
 
 def _earlier(index: int, actor: str, files: tuple[str, ...], **fields: object) -> Earlier:
@@ -144,46 +140,34 @@ def test_a_later_step_reads_an_earlier_step_s_pause_and_resume_in_its_log() -> N
     assert lines[1].endswith("early: False")
 
 
-# gate: whether a run's end reaches one, and what its cue shows
+# flow_turns: whether a landing step's end leaves work for the landing check
 
 
 @pytest.mark.parametrize(
-    ("outcome", "changes", "last", "built", "reaches"),
+    ("outcome", "changes", "built", "lands"),
     [
-        ("failed", {"diff": "d"}, True, False, False),
-        ("succeeded", None, True, False, False),
-        ("succeeded", {"error": {"code": "vcs.failed"}}, True, False, False),
-        ("succeeded", {"diff": "d"}, False, True, True),
-        ("succeeded", {"sofar": "s"}, False, True, False),
-        ("succeeded", {"diff": "d"}, True, False, True),
-        ("succeeded", {}, True, False, False),
-        ("succeeded", {"sofar": "s"}, True, True, True),
-        ("succeeded", {"diff": "d"}, True, True, False),
+        ("failed", {"diff": "d"}, False, False),
+        ("succeeded", None, False, False),
+        ("succeeded", {"error": {"code": "vcs.failed"}}, False, False),
+        ("succeeded", {"diff": "d"}, False, True),
+        ("succeeded", {}, False, False),
+        ("succeeded", {"sofar": "s"}, True, True),
+        ("succeeded", {"diff": "d"}, True, False),
     ],
     ids=[
         "failed",
         "uncaptured, none recorded",
         "uncaptured, an error",
-        "a middle step with its own diff",
-        "a middle step with only work before it",
         "a run with a diff",
         "a run with none",
         "a last step with work so far",
         "a last step that undid the work so far",
     ],
 )
-def test_a_runs_end_reaches_a_gate_when_it_has_work_to_let_through(
-    outcome: str, changes: dict[str, object] | None, last: bool, built: bool, reaches: bool
+def test_a_landing_step_s_end_leaves_work_to_land_when_it_has_some(
+    outcome: str, changes: dict[str, object] | None, *, built: bool, lands: bool
 ) -> None:
-    assert gate.reaches_gate(outcome, changes, last=last, built=built) is reaches
-
-
-def test_a_cue_shows_the_work_approving_keeps_with_that_work_s_counts() -> None:
-    own = {"diff": "sha256:own", "added": 0, "modified": 1, "deleted": 0}
-    assert gate.cue_changes(own, None, None) == own
-    assert gate.cue_changes(own, "sha256:own", TWO) == own
-    shown = gate.cue_changes(own, "sha256:sofar", TWO)
-    assert shown == {"diff": "sha256:sofar", "added": 1, "modified": 1, "deleted": 0}
+    assert flow_turns.lands(outcome, changes, built=built) is lands
 
 
 # workspaces: what perform says and records of a worktree's state

@@ -1,9 +1,9 @@
-"""Where each exit of a performance's steps goes, and the gate it reaches (step-exits design D2,
-D8, D11).
+"""Where each exit of a performance's steps goes, and where it takes the work (step-exits design
+D2, D8, D11; remove-gates design D2).
 
 One reading for both sides: the plan builds ``Routes`` from the flow in config, and the flow
-decider from the steps ``Performance.Started`` recorded, so a step's end and a later approve or
-answer judge its gate the same way.
+decider from the steps ``Performance.Started`` recorded, so a step's end and a later resume or
+answer judge where its work goes the same way.
 
 A route is where an exit goes: a step's id, one of the built-in ends ``land``, ``discard`` and
 ``stop``, or None for an unrouted ``failed`` or ``timeout``, which ends the performance ``failed``
@@ -24,11 +24,12 @@ TROUPES = (FAILED, TIMEOUT)
 ENDS = (LAND, DISCARD, STOP)
 
 Route = str | None
-Gate = Literal["none", "lands", "keeps", "goes-on"]
-"""What a step's exit does with its work (D8): ``none``, no gate (``discard``, ``stop``, ``failed``
-and ``timeout``, routed or not); ``lands``, its gate lands the work (``land``); ``keeps``, its gate
-keeps the work for the flow's end, as no actor step follows; ``goes-on``, its gate lets the work
-go on to a later actor step."""
+Reach = Literal["none", "lands", "keeps", "goes-on"]
+"""Where a step's exit takes its work (D8; remove-gates design D2): ``none``, nowhere it lands
+(``discard``, ``stop``, ``failed`` and ``timeout``, routed or not); ``lands``, troupe's landing
+check lands it at once (``land``); ``keeps``, it's the flow's work, landed when a later tool
+step's exit goes to ``land`` with no actor step between; ``goes-on``, an actor step builds on it
+on every route on to ``land``."""
 
 _ENDED = {FAILED: "failed", TIMEOUT: "timed-out"}
 """The outcome an unrouted troupe's exit ends the performance with."""
@@ -105,8 +106,27 @@ class Routes:
         """Whether an actor step is reached from ``step``, itself included, by any exit."""
         return bool(self.reached_from(step) & self.actors)
 
-    def gate(self, step: str, exit_: str) -> Gate:
-        """The gate ``step``'s run reaches leaving by ``exit_`` (D8)."""
+    def lands_past_tools(self, step: str) -> bool:
+        """Whether some route from ``step`` reaches ``land`` through tool steps alone, ``step``
+        included: no actor step on it builds on the work before it."""
+        seen: set[str] = set()
+        pending = [step]
+        while pending:
+            at = pending.pop()
+            if at in seen or at not in self.exits or at in self.actors:
+                continue
+            seen.add(at)
+            for to in self.exits[at].values():
+                if to == LAND:
+                    return True
+                if to is not None:
+                    pending.append(to)
+        return False
+
+    def reach(self, step: str, exit_: str) -> Reach:
+        """Where ``step``'s run takes its work leaving by ``exit_`` (D8): ``goes-on`` only when
+        every route on to ``land`` passes an actor step, which builds on it; when one lands
+        through tool steps alone, it keeps the work for that landing (#899's report)."""
         if exit_ in TROUPES:
             return "none"
         to = self.route(step, exit_)
@@ -114,7 +134,9 @@ class Routes:
             return "lands"
         if to is None or to in (DISCARD, STOP) or to not in self.exits:
             return "none"
-        return "goes-on" if self.reaches_actor(to) else "keeps"
+        if self.reaches_actor(to) and not self.lands_past_tools(to):
+            return "goes-on"
+        return "keeps"
 
     def recorded(self, step: str) -> dict[str, Any]:
         """``step``'s exits as ``Performance.Started`` records them (D11)."""

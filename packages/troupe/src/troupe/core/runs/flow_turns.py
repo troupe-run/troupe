@@ -1,24 +1,25 @@
-"""troupe's own turns in a flow: the engine's moves at a step's end, at troupe's turn at a gate,
-and between steps, decided like any command (spec: flows; actor-sequences design D12;
-pause-and-resume D5, D13). Split from ``flow``, whose state and helpers it uses, to keep each
-small enough to review in one read."""
+"""troupe's own turns in a flow: the engine's moves at a step's end, at the flow's landing, and
+between steps, decided like any command (spec: flows, landing-check; actor-sequences design D12;
+pause-and-resume D5; remove-gates design D2, D3). Split from ``flow``, whose state and helpers it
+uses, to keep each small enough to review in one read."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from troupe.core import gates
 from troupe.core.events.decider import Allowed, Effect, EffectResult, Emit
 from troupe.core.events.lineage import ExitApproval
+from troupe.core.roles import DIRECTOR, TROUPE
 from troupe.core.runs.flow import (
     WENT_ON,
+    FlowState,
     built_on_earlier,
+    holder_before,
     landing,
-    outcome_of_run,
 )
 from troupe.core.runs.projections import RunView
-from troupe.core.runs.routes import DISCARDED, TROUPES, Gate
+from troupe.core.runs.routes import DISCARDED, TROUPES, Reach
 
 # troupe's own turns: the flow engine's moves, decided like any command
 
@@ -26,9 +27,7 @@ from troupe.core.runs.routes import DISCARDED, TROUPES, Gate
 @dataclass(frozen=True)
 class StepEnded:
     """A step's run ended: what perform's recorder asks the engine to record with its end.
-    ``changes`` is the end's own changes as recorded (a middle step's work so far trimmed);
-    ``cue_patch`` is the work so far at a last step whose first approver is cued, a role other
-    than troupe, read for the brief's counts."""
+    ``changes`` is the end's own changes as recorded (a middle step's work so far trimmed)."""
 
     performance: str
     run: str
@@ -38,9 +37,7 @@ class StepEnded:
     changes: Mapping[str, Any] | None
     first: bool
     last: bool
-    """The landing step: its gate lands the flow's work (pause-and-resume D13)."""
-    approvers: tuple[str, ...] | None
-    cue_patch: bytes | None = None
+    """The landing step: the flow's last actor step, whose work the landing check lands."""
     built: bool | None = None
     """Its worktree was built on earlier steps' work; None means the same as not ``first``. A
     flow's first actor step isn't, even after a tool step (pause-and-resume D5)."""
@@ -53,39 +50,38 @@ class StepEnded:
     None when its routes aren't known: a run that didn't succeed then goes on to no step."""
     choosable: tuple[str, ...] = ("done",)
     """The exits its step's run could choose, for the run's end to judge the exit by."""
-    gate: Gate | None = None
-    """The gate its exit reaches (step-exits D8); None means ``lands`` when ``last``, else
+    reach: Reach | None = None
+    """Where its exit takes its work (step-exits D8); None means ``lands`` when ``last``, else
     ``goes-on``, as a step without named exits."""
     ending: str | None = None
     """The performance's outcome when its exit ends it at an end (``routes.ending``); None for the
     outcome of how the run ended (``performance.outcome_of``)."""
 
 
-def decide_step_end(step: StepEnded) -> Allowed:
-    """What a step's end records, in one batch, as the engine decides it (spec: gates, flows):
+def lands(outcome: str | None, changes: Mapping[str, Any] | None, *, built: bool) -> bool:
+    """Whether a landing step's end leaves work for the landing check: it succeeded, its changes
+    were captured, and there's work so far to land (remove-gates design D2)."""
+    if outcome != "succeeded" or changes is None or "error" in changes:
+        return False
+    return landing(dict(changes), built=built) is not None
 
-    - no gate reached: the end alone, and the performance's end when nothing more will happen
-      in it (the last step, or a step that didn't succeed, or succeeded uncaptured);
-    - troupe first before the last step: troupe lets the work go on in the end's batch;
-    - troupe first at the last step: the end alone, then troupe's turn (``decide_troupes_turn``);
-    - another role first: its cue, with the end.
-    """
-    from troupe.core.runs import gate
+
+def decide_step_end(step: StepEnded) -> Allowed:
+    """What a step's end records, in one batch, as the engine decides it (spec: flows,
+    landing-check; remove-gates design D2, D7): the end, with its exit (the aggregate records it
+    with the end), and the performance's end when nothing more will happen in it: an exit to an
+    end with no work to land, or a step that didn't succeed, or succeeded uncaptured. An exit to
+    ``land`` with work to land records the end alone: troupe's landing check follows
+    (``decide_landing``). No step waits between steps: the next starts on the work so far."""
 
     changes = dict(step.changes) if step.changes is not None else None
     result = step.outcome.get("outcome")
     built = not step.first if step.built is None else step.built
     ended = _ended(step, changes)
-    reached = step.gate if step.gate is not None else "lands" if step.last else "goes-on"
-    gated = (
-        reached != "none"
-        and step.approvers is not None
-        and changes is not None
-        and gate.reaches_gate(result, changes, last=step.last, built=built)
-    )
-    if not gated:
-        return _ungated(step, ended, changes)
-    return _at_gate(step, ended, changes, built)
+    reached = step.reach if step.reach is not None else "lands" if step.last else "goes-on"
+    if reached in ("lands", "keeps") and lands(result, changes, built=built):
+        return Allowed(emits=(ended,))
+    return _unlanded(step, ended, changes)
 
 
 def _ended(step: StepEnded, changes: dict[str, Any] | None) -> Emit:
@@ -105,8 +101,8 @@ def _ended(step: StepEnded, changes: dict[str, Any] | None) -> Emit:
     )
 
 
-def _ungated(step: StepEnded, ended: Emit, changes: dict[str, Any] | None) -> Allowed:
-    """A step's end that reaches no gate: the end alone when the flow goes on, else with the
+def _unlanded(step: StepEnded, ended: Emit, changes: dict[str, Any] | None) -> Allowed:
+    """A step's end that leaves nothing to land: the end alone when the flow goes on, else with the
     performance's end, or, for an exit to discard, alone, the discard decider row ending it."""
     from troupe.core.runs.performance import outcome_of
 
@@ -128,98 +124,70 @@ def _ungated(step: StepEnded, ended: Emit, changes: dict[str, Any] | None) -> Al
     return Allowed(emits=(ended, over))
 
 
-def _at_gate(step: StepEnded, ended: Emit, changes: dict[str, Any] | None, built: bool) -> Allowed:
-    """A step's end that reaches its gate: troupe lets the work go on, or leaves the last step's
-    for its turn, unless another role is first, whose cue is raised with the end."""
-    from troupe.core.runs import gate
-
-    run = UUID(step.run)
-    approvers = step.approvers or ()
-    if changes is None or not gate.first_is_cued(approvers):
-        if step.last:
-            return Allowed(emits=(ended,))
-        approve = Emit(
-            run,
-            "approve_changes",
-            {"role": gates.TROUPE},
-            lineage="troupe",
-            approved_as=gates.TROUPE,
-            approval_holder=True,
-        )
-        return Allowed(emits=(ended, approve))
-    work = landing(changes, built=built) if step.last else None
-    shown = gate.cue_changes(changes, work, step.cue_patch)
-    cue = Emit(
-        run,
-        "raise_cue",
-        {"role": approvers[0], "brief": gate.brief(step.actor, "succeeded", shown)},
-        lineage="troupe",
-    )
-    return Allowed(emits=(ended, cue))
+def landing_waits(view: RunView | None) -> bool:
+    """Whether ``view`` holds work the landing check hasn't settled: its changes pending, or gone
+    on to the steps after it, with work so far to land (remove-gates design D2)."""
+    if view is None or view.ended is None:
+        return False
+    changes = view.changes() or {}
+    if changes.get("state") not in ("pending", "went-on"):
+        return False
+    return landing(changes, built=built_on_earlier(view)) is not None
 
 
-def decide_troupes_turn(
+def landing_holder(state: FlowState, at: str) -> RunView | None:
+    """The run whose work the landing check lands when ``at``, a tool step's run, ends the flow
+    by an exit routed to ``land``: the run holding the work before it (``flow.holder_before``,
+    walking back past every run that took on nothing), when that work waits to be settled; None
+    when there's nothing to land (remove-gates design D2). The one reader, for the end as it's
+    decided and for the landing that follows it, so the two can't pick different runs (#899's
+    report against remove-gates)."""
+    holder = holder_before(state, at)
+    return holder if landing_waits(holder) else None
+
+
+def decide_landing(
     view: RunView,
     *,
     performance_ended: bool,
     split: bool = False,
-    keep_at_end: bool = False,
     exits: tuple[ExitApproval, ...] = (),
 ) -> Allowed | None:
-    """troupe's turn at a last step's gate, after its end: keep the work, applying it, ending
-    the performance completed; nothing when the work was settled meanwhile, the performance
-    ended (#553 deep review F2), or it reads split, as when a merge lands while it's performed:
-    keeping this line's work would pick a winner (#553 review r5). A conflict passes the gate
-    (``decide_troupes_pass``).
+    """troupe's landing check at the flow's end (spec: landing-check; remove-gates design D2):
+    the work so far, held by ``view``, the path's latest worktree run, is applied whole, the
+    apply being the effect before troupe's acceptance, with troupe's own ``clean`` entry in its
+    approvals (D6), and the performance ends ``completed``. With no work to land, the performance
+    ends ``completed`` with nothing settled. A conflict is found by the apply, which changes no
+    file, and recorded by ``decide_conflict``.
 
-    ``keep_at_end``: the landing step has tool steps after it, so troupe checks the work applies
-    and approves it to be kept at the end, changing no file. A run approved so is landed the same
-    way once the flow's last step ends (pause-and-resume D13).
+    Nothing when the work was settled meanwhile (or already conflicts), the performance ended
+    (#553 deep review F2), or it reads split, as when a merge lands while it's performed: landing
+    this line's work would pick a winner (#553 review r5).
 
-    ``exits``: the path's exits, which the landing lists before troupe's approval
+    ``exits``: the path's exits, which the landing lists before troupe's own entry
     (``path_approvals.landing_approvals``; step-exits design D12)."""
+    if performance_ended or split or view.performance is None:
+        return None
     changes = view.changes() or {}
-    state = changes.get("state")
-    landing_now = state == "approved" and changes.get("atEnd") is True
-    if not (state == "pending" or landing_now) or performance_ended or split:
+    if changes.get("state") not in ("pending", "went-on", "none"):
         return None
-    if keep_at_end and landing_now:
-        return None  # approved to be kept at the end already: it lands when the flow ends
-    if view.performance is None:
-        return None
+    performance = UUID(view.performance)
     work = landing(changes, built=built_on_earlier(view))
-    if keep_at_end and state == "pending":
-        return Allowed(
-            emits=(
-                Emit(
-                    UUID(view.run_id),
-                    "approve_changes",
-                    {"role": gates.TROUPE, "at_end": True},
-                    lineage="troupe",
-                    approved_as=gates.TROUPE,
-                    approval_holder=True,
-                ),
-            ),
-            effects=(Effect("check", {"run": view.run_id, "diff": work}, "before", name="check"),),
-            result={"run": view.run_id},
-        )
+    over = Emit(performance, "end", {"outcome": "completed"}, lineage="troupe")
+    if work is None:
+        return Allowed(emits=(over,), result={"run": view.run_id})
     return Allowed(
         emits=(
             Emit(
                 UUID(view.run_id),
                 "accept_changes",
-                {
-                    "diff": work,
-                    "files": EffectResult("apply"),
-                    "approved_as": gates.TROUPE,
-                    "whole": False,
-                },
+                {"diff": work, "files": EffectResult("apply")},
                 lineage="troupe",
-                approved_as=gates.TROUPE,
+                approved_as=TROUPE,
                 exits=exits,
-                approval_holder=True,
+                approval_landing={"outcome": "clean"},
             ),
-            Emit(UUID(view.performance), "end", {"outcome": "completed"}, lineage="troupe"),
+            over,
         ),
         effects=(
             Effect("apply", {"run": view.run_id, "diff": work}, "before", name="apply"),
@@ -230,38 +198,25 @@ def decide_troupes_turn(
     )
 
 
-def decide_troupes_pass(view: RunView, files: list[str], to: str, patch: bytes | None) -> Allowed:
-    """troupe couldn't keep the work (``files`` conflict with the person's): the gate passes to
-    ``to``, whose cue's brief names the work keeping it lands (#553 deep review F1)."""
-    from troupe.core.runs import gate
-
-    changes = view.changes() or {}
-    started = view.started or {}
-    outcome = outcome_of_run(view) or "succeeded"
-    after = {"approver": gates.TROUPE, "reason": "conflict", "files": files}
-    shown = gate.cue_changes(changes, landing(changes, built=built_on_earlier(view)), patch)
-    run = UUID(view.run_id)
+def decide_conflict(view: RunView, files: list[str]) -> Allowed:
+    """The landing's apply conflicted in ``files``: troupe records the conflict, the open cue for
+    director, and the performance waits; no file changed (remove-gates design D3)."""
     return Allowed(
         emits=(
             Emit(
-                run,
-                "pass_gate",
-                {"approver": gates.TROUPE, "to": to, "files": files},
+                UUID(view.run_id),
+                "conflict_landing",
+                {"files": list(files), "role": DIRECTOR},
                 lineage="troupe",
             ),
-            Emit(
-                run,
-                "raise_cue",
-                {"role": to, "brief": gate.brief(started["actor"], outcome, shown, after)},
-                lineage="troupe",
-            ),
-        )
+        ),
+        result={"run": view.run_id},
     )
 
 
 @dataclass(frozen=True)
 class Advance:
-    """perform, or approve carrying a flow on, asking for the flow's next move after a step:
+    """perform, or resume carrying a flow on, asking for the flow's next move after a step:
     how that step ended, whether it was the last, whether Ctrl-C was pressed, and whether the
     performance has ended."""
 
@@ -275,16 +230,16 @@ class Advance:
     """The step was a tool's, which changes nothing and passes the work on (D5)."""
     exit: str = "done"
     """The exit the step's run took: a ``failed`` or ``timeout`` routed on to a step goes on as a
-    success does, its work going on without a gate (step-exits D8)."""
+    success does, its work going on (step-exits D8)."""
 
 
 def decide_advance(move: Advance) -> Allowed:
     """The flow's next move (``result["move"]``): ``start`` the next step on the work so far;
-    ``stop`` at a gate that waits, an end, or a step that didn't go on; or, on Ctrl-C between two
-    steps, ``stop`` having ended the performance ``cancelled``: the next step never starts, and
-    the work so far waits to be settled whole (#553 deep review, Ctrl-C between steps)."""
+    ``stop`` at an end, or a step that didn't go on; or, on Ctrl-C between two steps, ``stop``
+    having ended the performance ``cancelled``: the next step never starts, and the work so far
+    waits to be settled whole (#553 deep review, Ctrl-C between steps)."""
     goes_on = move.exit in TROUPES or (
-        move.outcome == "succeeded" and (move.state in WENT_ON or move.tool)
+        move.outcome == "succeeded" and (move.state in ("pending", *WENT_ON) or move.tool)
     )
     if move.last or not goes_on:
         return Allowed(result={"move": "stop"})

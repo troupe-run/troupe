@@ -36,9 +36,9 @@ from troupe.core.config.kinds import (
     node_of,
 )
 from troupe.core.config.projection import (
-    FIELD_ORDER,
     FLOW_FIELD_ORDER,
     PERSON_FIELD_ORDER,
+    RENDERED_ACTOR_ORDER,
     ROLE_FIELD_ORDER,
     RUNTIME_FIELD_ORDER,
     SOURCE_FIELD_ORDER,
@@ -72,7 +72,7 @@ def write_back(path: str, data: bytes, values: Mapping[str, Any]) -> bytes:
     if current == dict(values):
         return data
     top = {
-        ACTORS: FIELD_ORDER,
+        ACTORS: RENDERED_ACTOR_ORDER,
         RUNTIMES: RUNTIME_FIELD_ORDER,
         FLOWS: FLOW_FIELD_ORDER,
         SOURCES: SOURCE_FIELD_ORDER,

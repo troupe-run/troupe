@@ -36,9 +36,10 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
 
 
 def _performed() -> str:
-    # The audition's actor waits at its gate for director (manual-gates decision 8).
+    # One actor is a one-step flow: its work lands at once, by the landing check (remove-gates
+    # design D2).
     code, out, err = cli("perform", "lead", "--direction", "Write the file.")
-    assert code == ExitCode.WAITING, err
+    assert code == ExitCode.OK, err
     return succeeded_run(out)
 
 

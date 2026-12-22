@@ -18,7 +18,6 @@ from typing import Any
 from troupe.core import interim
 from troupe.core.config.kinds import ACTORS, FLOWS
 from troupe.core.errors import TroupeError
-from troupe.core.gates import DIRECTOR
 
 ACTOR = "lead"
 """The example actor's name, whatever its runner (design D6): the flow's first step."""
@@ -27,7 +26,17 @@ REVIEWER = "reviewer"
 """The second example actor's name, whatever its runner: the flow's last step (audition-flow D2)."""
 
 FLOW = "review"
-"""The example flow's name: ACTOR, then REVIEWER."""
+"""The example flow's name: ACTOR, then REVIEWER, then APPROVE."""
+
+APPROVE = "approve"
+"""The example flow's last step: an ask, to director, whether to keep the flow's work
+(remove-gates design D8)."""
+
+KEEP = "keep"
+"""The approve step's answer that lands the flow's work."""
+
+THROW_AWAY = "throw-away"
+"""The approve step's answer that discards the flow's work."""
 
 DEFAULT_RUNNER = "claude-code"
 """The runner an audition uses when none is named (#232: Claude Code by default)."""
@@ -49,7 +58,7 @@ allowed, though Claude Code still runs commands it classes as read-only (init-an
 
 CLAUDE_CODE_EFFECTS = {"write": ["**"]}
 """What the Claude Code example may change: any file in its worktree, which reaches the theatre only
-through troupe approve at its gate, after troupe diff shows it. It can't delete or move a file, so
+when the flow lands, after troupe diff shows it. It can't delete or move a file, so
 a direction that does fails the run's audit (declared-effects design D10)."""
 
 CHARACTER = (
@@ -248,6 +257,29 @@ def _scripted_reviewer(_lead: Mapping[str, Any]) -> dict[str, Any]:
     return _script(SCRIPTED_REVIEWED_CONTENT, f"reviewed {FILE}")
 
 
+def _approve() -> dict[str, Any]:
+    """The approve step: it asks director whether to keep the work, and its answer is its exit,
+    keep to land and throw-away to discard. It routes no timeout, so with no theatre-wide question
+    limit it waits until answered (remove-gates design D8)."""
+    return {
+        "tool": "ask",
+        "with": {
+            "to": "director",
+            "headline": "Keep the flow's work?",
+            "synopsis": "lead and reviewer changed your files in their worktrees.",
+            "detail": [{"ref": "diff"}],
+            "answer": {
+                "type": "choice",
+                "options": [
+                    {"label": KEEP, "consequence": "applied to your files, unstaged"},
+                    {"label": THROW_AWAY, "consequence": "worktrees removed, your files unchanged"},
+                ],
+            },
+        },
+        "next": {KEEP: "land", THROW_AWAY: "discard"},
+    }
+
+
 def _reviewer(lead: Mapping[str, Any]) -> dict[str, Any]:
     """A runner's reviewer: its lead's values, with the reviewer's character where lead has one,
     since only a runner that reads a character has one (audition-flow design D2)."""
@@ -255,11 +287,6 @@ def _reviewer(lead: Mapping[str, Any]) -> dict[str, Any]:
         return dict(lead)
     return {**lead, "character": REVIEWER_CHARACTER}
 
-
-AUDITION_APPROVERS = (DIRECTOR,)
-"""Both actors wait for the person (decision 8; spec: auditions, "Every audition's actor waits for
-a person"). A step names no approvers, so until the flow's exits carry approvals (S5) performing
-the flow waits for the person after lead as well as after reviewer (flow-steps-map design D7)."""
 
 AUDITIONS: Mapping[str, Callable[[], dict[str, Any]]] = {
     "anthropic": _anthropic,
@@ -295,10 +322,9 @@ def audition(runner: str | None) -> Audition:
     reviewer = OWN_REVIEWERS.get(name, _reviewer)(lead)
     steps = {
         ACTOR: {"performer": ACTOR, "next": REVIEWER},
-        REVIEWER: {"performer": REVIEWER, "direction": REVIEWER_DIRECTION},
+        REVIEWER: {"performer": REVIEWER, "direction": REVIEWER_DIRECTION, "next": APPROVE},
+        APPROVE: _approve(),
     }
-    actors = {
-        ACTOR: {**lead, "approvers": list(AUDITION_APPROVERS)},
-        REVIEWER: {**reviewer, "approvers": list(AUDITION_APPROVERS)},
-    }
+    # The flow asks once, at its approve step, after both actors (remove-gates design D1, D8).
+    actors = {ACTOR: dict(lead), REVIEWER: dict(reviewer)}
     return Audition(name, actors, steps, DIRECTION)

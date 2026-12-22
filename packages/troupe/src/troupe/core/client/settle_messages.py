@@ -1,5 +1,5 @@
-"""The client protocol's messages that settle a run: diff, accept, approve, resume, reject and
-discard (spec: worktree-stage, gates, pauses; worktree-stage design D6). Split from ``messages``,
+"""The client protocol's messages that settle a run: diff, accept, resume, answer and discard
+(spec: worktree-stage, pauses; worktree-stage design D6). Split from ``messages``,
 which re-exports every name here, so a caller still reads them as ``messages.X``; a module of its
 own only to keep each small enough to review in one read."""
 
@@ -45,16 +45,6 @@ class AcceptRequest(Message):
     run: str = json_field("run", pattern=RUN_REF)
     reason: str | None = json_field("reason", default=None, min_length=1)
     rehearse: bool | None = json_field("rehearse", default=None)
-
-
-@dataclass(frozen=True)
-class ApproveRequest(Message):
-    """Answer a run's open cue by keeping its changes (spec: gates)."""
-
-    run: str = json_field("run", pattern=RUN_REF)
-    reason: str | None = json_field("reason", default=None, min_length=1)
-    rehearse: bool | None = json_field("rehearse", default=None)
-    override: bool | None = json_field("override", default=None)
 
 
 @dataclass(frozen=True)
@@ -105,30 +95,11 @@ class AnswerResult(Message):
 
 
 @dataclass(frozen=True)
-class RejectRequest(Message):
-    """Answer a run's open cue by removing its worktree (spec: gates)."""
-
-    run: str = json_field("run", pattern=RUN_REF)
-    reason: str | None = json_field("reason", default=None, min_length=1)
-    rehearse: bool | None = json_field("rehearse", default=None)
-    override: bool | None = json_field("override", default=None)
-
-
-@dataclass(frozen=True)
 class AcceptResult(Message):
     run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
     files: list[str] = json_field("files", min_items=1)
     rehearsed: bool = json_field("rehearsed")
     notices: list[NoticeData] = json_field("notices")
-
-
-@dataclass(frozen=True)
-class ApproveResult(AcceptResult):
-    """What approving did: kept the work, or let a flow's step go on and carried the flow on
-    (actor-sequences design D7)."""
-
-    carried_on: PerformResult | None = json_field("carriedOn", default=None)
-    """The rest of the flow, as perform returns it; None when approving kept the work."""
 
 
 @dataclass(frozen=True)

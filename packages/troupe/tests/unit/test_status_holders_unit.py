@@ -90,9 +90,11 @@ def _question(performance: str, to: str, holders: list[str], *, yours: bool) -> 
 
 def _cue(run: str, role: str, holders: list[str], *, yours: bool) -> dict[str, Any]:
     return {
+        "performanceId": run,
         "run": run,
-        "actor": "writer",
+        "performed": {"kind": "flow", "name": "build"},
         "role": role,
+        "files": ["NOTES.md"],
         "holders": holders,
         "yours": yours,
         "raisedAt": "2026-12-20T09:00:00.000Z",
@@ -110,13 +112,13 @@ def test_waiting_lines_put_your_questions_then_your_cues_then_the_others() -> No
             _question(A, "qa", ["sam"], yours=True),
             _question(B, "director", ["ada"], yours=False),
         ],
-        "cues": [_cue(C, "qa", ["sam"], yours=True)],
+        "cues": [_cue(C, "director", ["sam"], yours=True)],
         "you": "sam",
     }
     assert _waiting_lines(result) == [
         '→ aaaaaaaa  review  step confirm asks qa (held by you): "Ship it?"',
-        "→ waiting: run cccccccc of writer for qa (held by you), since 2026-12-20T09:00:00.000Z: "
-        "troupe approve cccccccc keeps the work, or troupe reject cccccccc",
+        "→ cccccccc  build  waiting for director (held by you): the landing conflicts in NOTES.md: "
+        "troupe accept cccccccc once it applies, or troupe discard cccccccc",
         '  bbbbbbbb  review  step confirm asks director (held by ada): "Ship it?"',
     ]
 
@@ -124,13 +126,12 @@ def test_waiting_lines_put_your_questions_then_your_cues_then_the_others() -> No
 def test_waiting_lines_carry_no_mark_when_nothing_is_marked() -> None:
     result = {
         "questions": [_question(A, "director", [], yours=True)],
-        "cues": [_cue(C, "qa", [], yours=False)],
+        "cues": [_cue(C, "director", [], yours=False)],
     }
     assert _waiting_lines(result) == [
         'aaaaaaaa  review  step confirm asks director: "Ship it?"',
-        "waiting: run cccccccc of writer for qa (nobody holds qa), since "
-        "2026-12-20T09:00:00.000Z: troupe approve cccccccc keeps the work, "
-        "or troupe reject cccccccc",
+        "cccccccc  build  waiting for director (nobody holds director): the landing conflicts in "
+        "NOTES.md: troupe accept cccccccc once it applies, or troupe discard cccccccc",
     ]
 
 
@@ -267,11 +268,9 @@ def test_reader_reads_unreadable_config_as_empty_and_an_unresolved_identity_as_n
     assert reader(store) == Reader({}, "ada@example.com")
 
 
-def test_an_approve_that_kept_the_work_and_a_rehearsal_are_returned_as_they_are(
-    tmp_path: Path,
-) -> None:
+def test_an_accept_and_a_status_are_returned_as_they_are(tmp_path: Path) -> None:
     session = Session(theatre=tmp_path, env={})
-    kept = m.ApproveResult.from_data(
+    kept = m.AcceptResult.from_data(
         {"run": A, "files": ["a.txt"], "rehearsed": False, "notices": []}
     )
     assert asyncio.run(carried_with_waits(kept, session)) is kept
@@ -365,8 +364,12 @@ def test_a_stop_names_you_first_when_the_result_says_its_yours() -> None:
 
 LANDING = "dddddddd-0000-7000-8000-000000000000"
 PERFORMANCE = "eeeeeeee-0000-7000-8000-000000000000"
-QA_WAITS = {"role": "qa", "holders": ["sam"], "yours": False}
-GATED = {"state": "waiting", "worktree": "/w", "cue": {"role": "qa"}}
+DIRECTOR_WAITS = {"role": "director", "holders": ["sam"], "yours": False}
+CONFLICTED = {
+    "state": "conflicted",
+    "worktree": "/w",
+    "conflict": {"files": ["NOTES.md"], "role": "director", "at": "2026-12-20T09:00:00.000Z"},
+}
 
 
 def _ended(run: str, **extra: Any) -> dict[str, Any]:  # noqa: ANN401
@@ -387,37 +390,25 @@ def _said(result: dict[str, Any], *, flow: bool = False) -> tuple[ExitCode, str]
     return code, stderr.getvalue()
 
 
-def test_a_flow_ended_by_a_tool_with_its_landing_at_qas_gate_names_qas_holders() -> None:
+def test_a_flow_ended_by_a_tool_whose_landing_conflicts_names_directors_holders() -> None:
     result = {
-        "run": _ended(A, step="wait", seq=2, tool={"name": "wait", "inputs": {}}),
-        "performance": {"state": "waiting", "step": "wait", "seq": 2, "steps": 2},
-        "landing": _ended(LANDING, changes=GATED),
-        "waits": QA_WAITS,
+        "run": _ended(A, step="approve", seq=2, tool={"name": "ask", "inputs": {}}),
+        "performance": {"state": "waiting", "step": "approve", "seq": 2, "steps": 2},
+        "landing": _ended(LANDING, changes=CONFLICTED),
+        "waits": DIRECTOR_WAITS,
     }
     code, said = _said(result)
     assert code == ExitCode.WAITING
-    assert "its work waits at its gate for qa (held by sam):" in said
-    assert "`troupe approve eeeeeeee`" in said  # settled through the performance
+    assert "the landing conflicts in NOTES.md, for director (held by sam):" in said
+    assert "troupe accept eeeeeeee once it applies" in said  # settled through the performance
 
 
-def test_a_flows_kept_landing_names_its_gates_holders_and_settles_through_the_performance() -> None:
-    result = {
-        "run": _ended(A, step="reviewer", seq=2),
-        "performance": {"state": "ended", "step": "reviewer", "seq": 2, "steps": 2},
-        "landing": _ended(LANDING, changes=GATED),
-        "waits": QA_WAITS,
-    }
-    _, said = _said(result)
-    assert "run dddddddd succeeded, and its work waits at its gate for qa (held by sam):" in said
-    assert "`troupe approve eeeeeeee`" in said
-
-
-def test_a_run_waiting_at_its_own_gate_names_its_holders() -> None:
-    result = {"run": _ended(A, changes=GATED), "waits": QA_WAITS}
+def test_a_run_whose_own_landing_conflicts_names_its_holders_and_its_performance() -> None:
+    result = {"run": _ended(A, changes=CONFLICTED), "waits": DIRECTOR_WAITS}
     code, said = _said(result)
     assert code == ExitCode.WAITING
-    assert "its work waits at its gate for qa (held by sam):" in said
-    assert "`troupe approve aaaaaaaa`" in said
+    assert "the landing conflicts in NOTES.md, for director (held by sam):" in said
+    assert "troupe discard eeeeeeee" in said
 
 
 def test_a_one_step_runs_hint_settles_it_by_the_run() -> None:
@@ -432,11 +423,11 @@ def test_status_mine_puts_each_of_yours_on_its_own_line(core: StandIn) -> None:
             {
                 **_empty().to_data(),
                 "questions": [_question(A, "qa", ["sam"], yours=True)],
-                "cues": [_cue(C, "qa", ["sam"], yours=True)],
+                "cues": [_cue(C, "director", ["sam"], yours=True)],
                 "you": "sam",
             }
         ),
     )
     [question, cue] = core.run("status", "--mine").out
     assert question == '→ aaaaaaaa  review  step confirm asks qa (held by you): "Ship it?"'
-    assert cue.startswith("→ waiting: run cccccccc of writer for qa (held by you), since ")
+    assert cue.startswith("→ cccccccc  build  waiting for director (held by you): the landing ")

@@ -515,8 +515,8 @@ CODES: dict[str, ErrorCode] = {
     ),
     "performance.running": ErrorCode(
         ExitCode.FAILURE,
-        "A performance is in use: a perform or approve is driving it, or another accept or discard "
-        "is settling it.",
+        "A performance is in use: a perform, resume or answer is driving it, or another accept or "
+        "discard is settling it.",
     ),
     "performance.lock-held": ErrorCode(
         ExitCode.FAILURE,
@@ -656,33 +656,20 @@ CODES: dict[str, ErrorCode] = {
     ),
     "run.changes-settled": ErrorCode(
         ExitCode.FAILURE,
-        "A run's changes were already accepted, discarded, rejected or approved to go on, so they "
-        "can't be settled again.",
+        "A run's changes were already accepted, discarded or taken on by the flow's next step, so "
+        "they can't be settled again.",
     ),
     "run.not-a-worktree": ErrorCode(
         ExitCode.FAILURE,
         "A run has no work of its own to show, accept or discard: it worked in the theatre, or is "
         "a tool's run that changes no files.",
     ),
-    # A run's gate (manual-gates design D7). contributing/runs.md lists them.
-    "run.waiting-at-gate": ErrorCode(
-        ExitCode.FAILURE,
-        "A run's changes wait at a gate for a role's answer, so they're approved or rejected "
-        "there, not accepted or discarded.",
-    ),
-    "gate.no-cue": ErrorCode(
-        ExitCode.FAILURE,
-        "A run or performance named to approve or reject has no open cue at a gate to answer.",
-    ),
-    "gate.not-a-holder": ErrorCode(
-        ExitCode.FAILURE,
-        "Someone other than a person, such as an agent, tried to answer a cue for a role: for now, "
-        "only a person can answer for one.",
-    ),
-    "gate.not-held": ErrorCode(
-        ExitCode.FAILURE,
-        "A person approved or rejected a cue for a role they don't hold without --override: roles "
-        "say whom to ask, and anyone may answer in their place, but they must say so.",
+    # A command that went in 0.8.0, refused until 1.0 so its old users learn what replaced it
+    # (remove-gates design D4).
+    "cli.removed": ErrorCode(
+        ExitCode.USAGE,
+        "A command troupe had before 0.8.0 was given: it's gone, and the refusal names what "
+        "replaced it.",
     ),
     # A request that isn't understood is a usage error from any surface (design D15).
     "client.invalid-request": ErrorCode(

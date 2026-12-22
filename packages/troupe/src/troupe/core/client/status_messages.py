@@ -14,12 +14,12 @@ from troupe.core.client.messages import (
     STATUS_LIMIT_MAX,
     TIME,
     EndOutcome,
-    GateRole,
     LastCheckData,
     NoticeData,
     PerformanceOutcome,
     PerformanceState,
     Performed,
+    RoleName,
     Route,
     RunSummary,
     Tagged,
@@ -45,21 +45,22 @@ class StatusRequest(Message):
             raise fail(f"{where}.limit", f"must be at most {STATUS_LIMIT_MAX}")
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class OpenCue(Message):
-    """A run whose changes wait at its gate, as status lists it."""
+    """A performance whose landing conflicts, as status lists it: the open cue (remove-gates
+    design D3)."""
 
+    performance: str = json_field("performanceId", pattern=p.RUN_ID_PATTERN)
     run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
-    actor: str = json_field("actor", pattern=ACTOR_NAME)
-    role: GateRole = json_field("role", pattern=ROLE)
+    """The landing run, which holds the work."""
+    performed: Performed = json_field("performed")
+    role: RoleName = json_field("role", pattern=ROLE)
+    files: list[str] = json_field("files", min_items=1)
     holders: list[str] = json_field("holders", unique=True)
     """The handles of the role's holders, in handle order (status-holders design D3)."""
     yours: bool = json_field("yours")
     """Whether whoever asked holds the role."""
     raised_at: str = json_field("raisedAt", pattern=TIME)
-    goes_on: str | None = json_field("goesOn", default=None, pattern=ACTOR_NAME)
-    """The step approving lets the work go on to, when the exit its run took goes on; None when
-    approving keeps the work (spec: flows, "A step's gate follows the exit it took")."""
 
     def _check(self, where: str) -> None:
         check_holders(self.holders, f"{where}.holders")
@@ -124,7 +125,7 @@ class OpenRun(Message):
     step: str = json_field("step", pattern=ACTOR_NAME)
     seq: int = json_field("seq", minimum=1)
     state: Literal[
-        "waiting",
+        "conflicted",
         "pending",
         "none",
         "uncaptured",
@@ -144,7 +145,6 @@ BranchPhase = Literal[
     "settled",
     "paused",
     "asking",
-    "landing",
 ]
 
 
@@ -194,6 +194,18 @@ class PerformanceEvent(Tagged):
 
 
 @dataclass(frozen=True)
+class PerformanceLanding(Tagged):
+    """What a performance whose landing conflicts waits for: troupe accept, once it applies, or
+    troupe discard, by anyone (remove-gates design D3, D5)."""
+
+    TYPE: ClassVar[str | None] = "landing"
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    seq: int = json_field("seq", minimum=1)
+    role: str = json_field("role", pattern=ROLE)
+    files: list[str] = json_field("files", min_items=1)
+
+
+@dataclass(frozen=True)
 class BranchLine(Message):
     """One branch of a split performance, as that branch alone reads it (#553 review r8)."""
 
@@ -227,10 +239,11 @@ class PerformanceSummary(Message):
     """The runs a split performance's branches left open; None unless its state is split."""
     lines: list[BranchLine] | None = json_field("lines", default=None)
     """Each branch of a split performance, as it alone reads; None unless its state is split."""
-    cue: PerformanceCue | PerformanceQuestion | PerformanceEvent | None = json_field(
-        "cue", default=None
+    cue: PerformanceCue | PerformanceQuestion | PerformanceEvent | PerformanceLanding | None = (
+        json_field("cue", default=None)
     )
-    """What it waits for when paused on a tool's cue; None otherwise."""
+    """What it waits for when paused on a tool's cue, or at its landing's conflict; None
+    otherwise."""
     recorded_before: bool | None = json_field("recordedBefore", default=None)
     """An older troupe recorded it: history, which only discard settles while it's open
     (flow-steps-map design D8); None when this troupe did. Never false (the schema's const)."""

@@ -61,12 +61,11 @@
       "properties": {
         "state": {
           "enum": [
-            "waiting",
             "pending",
-            "approved",
+            "went-on",
+            "conflicted",
             "accepted",
             "discarded",
-            "rejected",
             "none",
             "uncaptured"
           ]
@@ -114,7 +113,7 @@
         },
         "state": {
           "enum": [
-            "waiting",
+            "conflicted",
             "pending",
             "none",
             "uncaptured",
@@ -440,18 +439,6 @@
           "description": "What the run cost, from its recorded result. Absent: no result is recorded yet, or the result carried no cost.",
           "$ref": "#/$defs/cost"
         },
-        "approvers": {
-          "description": "The approvers the run's gate tries, in order, as its start recorded them. Present exactly when the workspace is a worktree.",
-          "$ref": "#/$defs/approvers"
-        },
-        "gate": {
-          "description": "What happened at the run's gate, in the order it was recorded: a pass, a cue, and the answer that kept or rejected its changes. Absent: nothing has happened at its gate.",
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "$ref": "#/$defs/gateStep"
-          }
-        },
         "pause": {
           "description": "The run's latest pause: what it waits for, when it paused, and its resume once carried on, with the call an actor's run paused on. Absent: the run never paused.",
           "$ref": "#/$defs/pause"
@@ -467,6 +454,91 @@
         "output": {
           "description": "An ended tool's run's output, each declared output as a typed value. Absent: the run is an actor's, hasn't ended, or was cancelled.",
           "$ref": "../events/run-ended.schema.json#/properties/output"
+        },
+        "landing": {
+          "description": "What troupe's landing check did with this run's work, when it's its flow's landing run: clean (applied), or conflict, with the files, and once a person settled the conflict, who and how. Absent: the run isn't a landing run, or its flow hasn't reached its landing.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "outcome",
+            "at"
+          ],
+          "properties": {
+            "outcome": {
+              "enum": [
+                "clean",
+                "conflict"
+              ]
+            },
+            "files": {
+              "description": "The files that didn't apply. Present exactly when outcome is conflict.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/theatrePath"
+              }
+            },
+            "at": {
+              "description": "When troupe recorded the outcome.",
+              "$ref": "#/$defs/timestamp"
+            },
+            "settled": {
+              "description": "How a person settled the conflict. Absent: it's still open, or the landing was clean.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "by",
+                "actor",
+                "role",
+                "holder",
+                "at"
+              ],
+              "properties": {
+                "by": {
+                  "enum": [
+                    "accepted",
+                    "discarded"
+                  ]
+                },
+                "actor": {
+                  "$ref": "../lineage.schema.json#/$defs/actor"
+                },
+                "role": {
+                  "$ref": "#/$defs/role"
+                },
+                "holder": {
+                  "description": "Whether they held the role by config when they settled it. Anyone may settle a landing conflict.",
+                  "type": "boolean"
+                },
+                "reason": {
+                  "description": "Why, in their words. Absent: none was given.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "at": {
+                  "$ref": "#/$defs/timestamp"
+                }
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "conflict"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "files"
+            ]
+          },
+          "else": {
+            "properties": {
+              "files": false,
+              "settled": false
+            }
+          }
         }
       },
       "dependentRequired": {
@@ -536,15 +608,13 @@
           },
           "then": {
             "required": [
-              "changes",
-              "approvers"
+              "changes"
             ]
           },
           "else": {
             "properties": {
               "changes": false,
-              "approvers": false,
-              "gate": false
+              "landing": false
             }
           }
         },
@@ -625,138 +695,13 @@
     },
     "role": {
       "title": "Role",
-      "description": "A role, by its name: troupe, troupe's own automatic approver, or one the theatre declares in config, such as director or qa, whether or not anyone holds it. A name is lowercase letters, digits and -, starting with a letter, at most 64.",
+      "description": "A role, by its name: one the theatre declares in config, such as director or qa, whether or not anyone holds it, or troupe, for troupe's own landing check. A name is lowercase letters, digits and -, starting with a letter, at most 64.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,63}$"
     },
-    "approvers": {
-      "title": "Approvers",
-      "description": "A worktree run's approvers, in the order its gate tries them, and where they came from: actor when the actor's approvers set them, default when they're troupe's built-in troupe, director.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "value",
-        "source"
-      ],
-      "properties": {
-        "value": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "$ref": "#/$defs/role"
-          }
-        },
-        "source": {
-          "enum": [
-            "actor",
-            "default"
-          ]
-        }
-      }
-    },
-    "gateStep": {
-      "title": "A gate step",
-      "description": "One thing that happened at a run's gate.",
-      "oneOf": [
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "step",
-            "approver",
-            "to",
-            "files",
-            "at"
-          ],
-          "properties": {
-            "step": {
-              "description": "An approver couldn't act and passed the gate on.",
-              "const": "passed"
-            },
-            "approver": {
-              "$ref": "#/$defs/role"
-            },
-            "to": {
-              "$ref": "#/$defs/role"
-            },
-            "files": {
-              "description": "The files that don't apply to the working tree.",
-              "type": "array",
-              "minItems": 1,
-              "items": {
-                "$ref": "#/$defs/theatrePath"
-              }
-            },
-            "at": {
-              "$ref": "#/$defs/timestamp"
-            }
-          }
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "step",
-            "role",
-            "at"
-          ],
-          "properties": {
-            "step": {
-              "description": "A cue was raised for a role other than troupe.",
-              "const": "cue"
-            },
-            "role": {
-              "$ref": "#/$defs/role"
-            },
-            "at": {
-              "$ref": "#/$defs/timestamp"
-            }
-          }
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "step",
-            "role",
-            "holder",
-            "actor",
-            "at"
-          ],
-          "properties": {
-            "step": {
-              "description": "approved: the role let the changes through, keeping them or, between a flow's steps, letting them go on. rejected: the role removed them.",
-              "enum": [
-                "approved",
-                "rejected"
-              ]
-            },
-            "role": {
-              "$ref": "#/$defs/role"
-            },
-            "holder": {
-              "description": "Whether the actor held the role when they answered: false for an override. troupe's own approval: true.",
-              "type": "boolean"
-            },
-            "actor": {
-              "description": "Who answered: troupe itself (system), or a person.",
-              "$ref": "../lineage.schema.json#/$defs/actor"
-            },
-            "reason": {
-              "description": "Why, in the answerer's words. Absent: none was given.",
-              "type": "string",
-              "minLength": 1
-            },
-            "at": {
-              "$ref": "#/$defs/timestamp"
-            }
-          }
-        }
-      ]
-    },
     "changes": {
       "title": "A run's changes",
-      "description": "A worktree run's changes. state: waiting (a cue for them is open at the run's gate), pending (captured, with no gate and not yet accepted or discarded), approved (a flow's step let through its gate, its work gone on to the next step, or, with atEnd, to be kept when the flow ends), accepted, discarded, rejected (at the gate), none (the run changed nothing), uncaptured (the run was interrupted, or capturing failed) or forked (branches that each settled it differently were merged: see ends; troupe picks none of them). The worktree is kept until the changes are accepted, discarded or rejected.",
+      "description": "A worktree run's changes. state: pending (captured, and not yet accepted or discarded), went-on (a flow's step whose exit routed to a step that started on its work), conflicted (its flow's landing didn't apply cleanly: see conflict; accept or discard settles it), accepted, discarded, none (the run changed nothing), uncaptured (the run was interrupted, or capturing failed) or forked (branches that each settled it differently were merged: see ends; troupe picks none of them). The worktree is kept until the changes are accepted or discarded.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -765,12 +710,11 @@
       "properties": {
         "state": {
           "enum": [
-            "waiting",
             "pending",
-            "approved",
+            "went-on",
+            "conflicted",
             "accepted",
             "discarded",
-            "rejected",
             "none",
             "uncaptured",
             "forked"
@@ -784,29 +728,12 @@
             "$ref": "#/$defs/runEnd"
           }
         },
-        "cue": {
-          "description": "The open cue the changes wait for. Present exactly when state is waiting.",
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "role",
-            "raisedAt"
-          ],
-          "properties": {
-            "role": {
-              "$ref": "#/$defs/role"
-            },
-            "raisedAt": {
-              "$ref": "#/$defs/timestamp"
-            }
-          }
-        },
         "diff": {
           "description": "The diff's artifact reference. Present exactly when the run's end recorded one.",
           "$ref": "#/$defs/hash"
         },
         "sofar": {
-          "description": "The performance's diff so far, through this step, as its run's end recorded it: what a flow's last gate lands. Absent: the run is its performance's only or first step; nothing has changed so far; or the run is a step before the last that succeeded changing nothing (its state is none).",
+          "description": "The performance's diff so far, through this step, as its run's end recorded it: what a flow's landing applies. Absent: the run is its performance's only or first step; nothing has changed so far; or the run is a step before the last that succeeded changing nothing (its state is none).",
           "$ref": "#/$defs/hash"
         },
         "added": {
@@ -847,16 +774,40 @@
           }
         },
         "settledAt": {
-          "description": "When they were accepted, discarded or rejected. Present exactly when state is one of those.",
+          "description": "When they were accepted or discarded, or went on. Present exactly when state is one of those.",
           "$ref": "#/$defs/timestamp"
         },
         "worktree": {
-          "description": "The worktree, relative to the theatre, while it is kept. Absent once the changes are accepted, discarded or rejected.",
+          "description": "The worktree, relative to the theatre, while it is kept. Absent once the changes are accepted or discarded.",
           "$ref": "#/$defs/theatrePath"
         },
-        "atEnd": {
-          "description": "The changes were approved to be kept when the flow ends, since tool steps follow their step; they land then. Absent: they weren't, or aren't approved.",
-          "const": true
+        "conflict": {
+          "description": "The landing conflict the changes wait on, the open cue. Present exactly when state is conflicted.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "files",
+            "role",
+            "at"
+          ],
+          "properties": {
+            "files": {
+              "description": "The files whose part of the diff doesn't apply to the working tree.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/theatrePath"
+              }
+            },
+            "role": {
+              "description": "The role the cue is for: director.",
+              "$ref": "#/$defs/role"
+            },
+            "at": {
+              "description": "When the conflict was recorded.",
+              "$ref": "#/$defs/timestamp"
+            }
+          }
         }
       },
       "allOf": [
@@ -890,14 +841,14 @@
           "if": {
             "properties": {
               "state": {
-                "const": "waiting"
+                "const": "conflicted"
               }
             }
           },
           "then": {
             "required": [
               "worktree",
-              "cue"
+              "conflict"
             ],
             "anyOf": [
               {
@@ -914,7 +865,7 @@
           },
           "else": {
             "properties": {
-              "cue": false
+              "conflict": false
             }
           }
         },
@@ -944,10 +895,9 @@
             "properties": {
               "state": {
                 "enum": [
-                  "approved",
+                  "went-on",
                   "accepted",
-                  "discarded",
-                  "rejected"
+                  "discarded"
                 ]
               }
             }
@@ -963,20 +913,6 @@
           "else": {
             "properties": {
               "settledAt": false
-            }
-          }
-        },
-        {
-          "if": {
-            "required": [
-              "atEnd"
-            ]
-          },
-          "then": {
-            "properties": {
-              "state": {
-                "const": "approved"
-              }
             }
           }
         },

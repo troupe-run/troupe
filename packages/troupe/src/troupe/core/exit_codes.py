@@ -22,12 +22,12 @@ class ExitCode(IntEnum):
     a change, write a file, or start a run. A rehearsal with nothing to do exits 0, and one that
     would be refused exits with the refusal's own code, so CI can tell the three apart."""
     WAITING = 4
-    """The performance waits: `troupe perform`'s run succeeded and its work waits at its gate for a
-    role's answer (see it with `troupe diff`, then `troupe approve` or `troupe reject` it), or a
-    flow paused at a tool step: a `wait` (carry it on with `troupe resume`) or an `ask` (answer
-    it with `troupe answer`), or an agent paused its run mid-step with a pausing tool (carry it on
-    with `troupe resume`). Its changes aren't in your files yet, so a script that goes on only
-    once the work is kept can tell."""
+    """The performance waits: its landing conflicts with your files, so its work waits for
+    director (see it with `troupe diff`, then `troupe accept` it once it applies, or `troupe
+    discard` it), or a flow paused at a tool step: a `wait` (carry it on with `troupe resume`) or
+    an `ask` (answer it with `troupe answer`), or an agent paused its run mid-step with a pausing
+    tool (carry it on with `troupe resume`). Its changes aren't in your files yet, so a script
+    that goes on only once the work is kept can tell."""
     CANCELLED = 130
     """You cancelled the command with Ctrl-C, and it stopped cleanly: `troupe perform` records the
     run as `cancelled`. 130 is the shell's code for an interrupt (128 + SIGINT), and troupe uses it

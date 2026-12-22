@@ -162,32 +162,29 @@ def test_a_stopped_performance_names_its_step_exit_and_what_settles_it(repo: Rep
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "written\n"
 
 
-@pytest.mark.parametrize(
-    ("chose", "approving"),
-    [("approve", "keeps the work"), ("amend", "lets the work go on to rewrite")],
-)
-def test_the_same_step_s_cue_says_what_approving_does_for_the_exit_it_took(
-    repo: Repo, chose: str, approving: str
+@pytest.mark.parametrize(("chose", "rewrote"), [("approve", False), ("amend", True)])
+def test_the_same_step_s_exit_lands_the_work_or_takes_it_on_to_the_step_it_routes_to(
+    repo: Repo, chose: str, *, rewrote: bool
 ) -> None:
-    # spec: flows, "The same step, two exits"
+    # spec: flows, "A step's work goes on by its exit", "A branch not taken"
     made = Harness(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     edits = write("src/b.txt", "edited\n")
-    actor(made, "editor", INIT, edits, _finish(chose, "why"), OK, approvers=["director"])
-    _perform(repo, POST_TWO_WAYS)
-    assert _performed["code"] == ExitCode.WAITING
-    code, out, err = cli("status")
-    assert code == ExitCode.OK, err
-    [cue] = [line for line in out.splitlines() if line.startswith("waiting: run ")]
-    assert f" {approving}, or troupe reject " in cue
+    actor(made, "editor", INIT, edits, _finish(chose, "why"), OK)
+    short = _perform(repo, POST_TWO_WAYS)
+    assert _performed["code"] == ExitCode.OK, _performed["err"]
+    assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") == "edited\n"
+    shown = "\n".join(_status(short))
+    assert ("rewrite" in shown) is rewrote
+    assert "troupe approve" not in shown
 
 
-def test_an_exit_that_discards_reaches_no_gate(repo: Repo) -> None:
-    # spec: flows, "An exit that discards reaches no gate"
+def test_an_exit_that_discards_lands_nothing(repo: Repo) -> None:
+    # spec: flows, "Discarding at an exit"
     made = Harness(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     edits = write("src/b.txt", "edited\n")
-    actor(made, "editor", INIT, edits, _finish("reject", "no"), OK, approvers=["director"])
+    actor(made, "editor", INIT, edits, _finish("reject", "no"), OK)
     short = _perform(
         repo,
         {
@@ -200,6 +197,7 @@ def test_an_exit_that_discards_reaches_no_gate(repo: Repo) -> None:
     assert json.loads(out)["cues"] == []
     [line] = [line for line in _status(short) if line.startswith(short)]
     assert line.endswith("rejected at step review's exit reject, with nothing to do")
+    assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") != "edited\n"
 
 
 POST_TWO_WAYS = {

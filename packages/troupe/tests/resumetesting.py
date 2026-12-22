@@ -335,6 +335,9 @@ class Theatre:
         )
         if not limits:
             del recorded["started"]["limits"]
+        # Captured before remove-gates, when a worktree run's start recorded its approvers: today's
+        # has none (design D1).
+        recorded["started"].pop("approvers", None)
         run = Run(**recorded["started"])
         run.made_worktree(recorded["worktreeMade"]["clones"])
         for reported in recorded["reported"]:

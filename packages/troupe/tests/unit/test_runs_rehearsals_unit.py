@@ -1,6 +1,6 @@
 """What a rehearsal shows, in-process: an actor's one run, or a flow's first step with every step
 beside it; each actor step's character and direction summarised by hash and length, its stage,
-workspace, runtime and approvers; a tool step's inputs with an input reference resolved and a
+workspace and runtime; a tool step's inputs with an input reference resolved and a
 step-output reference shown as what it names (spec: flows, "Rehearsing a flow"; spec: tools,
 "Rehearsing a flow shows its tool steps"; step-references design D7). The CLI's end-to-end
 tests run the same code in a subprocess, which mutmut can't see (#716)."""
@@ -67,7 +67,6 @@ def _ready(
     workspace: str = "worktree",
     character: str | None = "Be careful.",
     own_direction: str | None = None,
-    approvers: tuple[str, ...] | None = None,
     runtime: RunRuntime | None = None,
     position: StepPosition | None = None,
 ) -> _Ready:
@@ -81,7 +80,6 @@ def _ready(
         config=CONFIG,
         workspace=workspace,  # type: ignore[arg-type]
         effects=EFFECTS,
-        approvers=approvers,
     )
     placed = position or StepPosition(1, 1, step=actor)
     step = _StepPlan(what, placed, own_direction=own_direction)
@@ -133,7 +131,6 @@ def test_an_actors_rehearsal_shows_its_one_run_as_it_would_start() -> None:
             "runner": [],
             "unmasked": [],
         },
-        "approvers": {"value": ["troupe", "director"], "source": "default"},
     }
 
 
@@ -144,10 +141,9 @@ def test_an_actors_rehearsal_is_told_the_direction_alone_and_has_no_flow_or_step
     assert "steps" not in rehearsal
 
 
-def test_a_run_in_the_theatre_has_no_base_and_no_approvers() -> None:
+def test_a_run_in_the_theatre_has_no_base() -> None:
     rehearsal = _actor(_ready(workspace="theatre"))
     assert rehearsal["workspace"] == {"kind": "theatre"}
-    assert "approvers" not in rehearsal
 
 
 def test_a_worktree_run_given_no_base_shows_no_base() -> None:
@@ -174,20 +170,6 @@ def test_a_summary_counts_characters_and_hashes_the_utf8_text() -> None:
         "hash": "sha256:" + hashlib.sha256("Né".encode()).hexdigest(),
         "length": 2,
     }
-
-
-@pytest.mark.parametrize(
-    ("actors", "shown"),
-    [
-        (("troupe",), {"value": ["troupe"], "source": "actor"}),
-        (None, {"value": ["troupe", "director"], "source": "default"}),
-    ],
-)
-def test_the_approvers_shown_are_the_actors_else_the_default(
-    actors: tuple[str, ...] | None, shown: dict[str, object]
-) -> None:
-    # A step sets no approvers of its own (flow-steps-map design D5, D10).
-    assert _actor(_ready(approvers=actors))["approvers"] == shown
 
 
 def test_an_actor_performance_whose_step_is_a_tools_is_refused() -> None:

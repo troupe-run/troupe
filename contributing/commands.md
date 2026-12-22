@@ -70,9 +70,10 @@ The primitive is `troupe.core.events.decider`. It knows nothing of runs or perfo
 ## The flow engine
 
 `troupe.core.runs.flow` is the performance decider, and the flow engine. A flow's state is written over the places
-it's at (one, for a sequence) and each place's phase: in a step, waiting at a gate, gone on, stopped, pending after
-the last step, or settled. troupe's own turns go through the same decider: what a step's end records with it
-(`decide_step_end`), keep or pass at the last gate (`decide_troupes_turn`, `decide_troupes_pass`), and the next move
+it's at (one, for a sequence) and each place's phase: in a step, gone on, stopped, waiting at a conflicted landing,
+pending after the last step, or settled. troupe's own turns go through the same decider: what a step's end records
+with it (`decide_step_end`), the landing check at the flow's end (`decide_landing`, and `decide_conflict` when the work
+doesn't apply), and the next move
 (`decide_advance`). A later kind of flow (fork/join #145, loops #146, swarms #147) adds places, phases and rows to it,
 not checks beside it.
 

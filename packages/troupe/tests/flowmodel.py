@@ -1,6 +1,6 @@
 """A model of a performance's history at the store layer, with no git and no process (#553
-reviews r6 and r7; #587's test layers): it drives the real deciders (a step's end, troupe's turn,
-the advance between steps, and a person's approve, reject, accept, discard and diff), records
+reviews r6 and r7; #587's test layers): it drives the real deciders (a step's end, troupe's landing
+check, the advance between steps, and a person's accept, discard and diff), records
 each decision through ``handling.record`` into a real event store on a plain directory, and reads
 it back as status does.
 
@@ -30,11 +30,10 @@ from runtesting import outcome as ran
 from storetesting import files_service
 from troupe.core.events import EventStore
 from troupe.core.events.decider import HOLDER, Allowed, Emit
-from troupe.core.runs import flow, flow_stopped, flow_turns, gate, handling, queries
+from troupe.core.runs import acting, flow, flow_stopped, flow_turns, handling, queries
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import PERFORM_PID_FILE, lease_dir
 from troupe.core.runs.performance import Performance
-from troupe.core.runs.queries import record_went_on
 from troupe.core.workspaces import worktree_path
 
 WORKTREE = ".troupe/local/worktrees/"
@@ -49,11 +48,13 @@ CAPTURE_FAILED = {
     "details": {"command": "git diff", "exitStatus": 128},
 }
 OUTCOMES = ("succeeded",) * 5 + ("failed", "cancelled", "could-not-start", "crash")
-"""How a step ends, weighted toward going on, so a flow reaches its later steps and gates."""
+"""How a step ends, weighted toward going on, so a flow reaches its later steps and its landing."""
 KINDS = ("work", "work", "nothing", "nothing", "undo", "error")
 RARELY = st.sampled_from((False,) * 5 + (True,))
 """Something that stops a flow (Ctrl-C, perform dying), drawn rarely so most flows go on."""
-COMMANDS = ("approve", "reject", "accept", "discard", "diff")
+COMMANDS = ("accept", "discard", "diff")
+LANDINGS = ("clean", "conflict", "crash")
+"""How troupe's landing check goes: the work applies, it conflicts, or perform dies first."""
 
 
 @dataclass
@@ -63,9 +64,6 @@ class Line:
     path: Path
     performance: str
     steps: int
-    person: tuple[bool, ...]
-    """For each step, whether a role other than troupe is its gate's first approver (else
-    troupe)."""
     work: bool = False
     """Whether the work so far holds changes, for the next step's capture."""
     stops: Any = RARELY
@@ -73,9 +71,8 @@ class Line:
     the merged test's branches, so they reach a flow stopped on one branch (#553 review r8)."""
     stores: list[EventStore] = field(default_factory=list)
     leases: bool = False
-    """Whether this clone writes what perform and approve write here: each run's pid in its lease
-    before its start, and went-on when a person lets a step's work go on (read by
-    ``handling.read_state``'s home, fault and run states)."""
+    """Whether this clone writes what perform writes here: each run's pid in its lease before its
+    start (read by ``handling.read_state``'s home, fault and run states)."""
     checked: bool = True
     """Whether each record is checked to leave one line's shape (the single-line property)."""
 
@@ -125,19 +122,19 @@ class Line:
 def record(line: Line, emits: tuple[Emit, ...], results: dict[str, Any] | None = None) -> None:
     store = line.store()
     command = store.command(via="cli").in_performance(line.performance)
-    roles = {"command": command, "agent": command, "troupe": gate.troupe_command(store, command)}
-    # A person's answer at a gate: the handler gives whether they hold its role (role-holders
-    # design D5); this model's people always do.
+    roles = {"command": command, "agent": command, "troupe": acting.troupe_command(store, command)}
+    # A person settling a landing conflict: the handler gives whether they hold its role
+    # (remove-gates design D5); this model's people always do.
     handling.record(store, emits, {HOLDER.name: True, **(results or {})}, roles)
     if line.leases:
-        # What settling a run does to its worktree: troupe's keep, accept, discard and reject
-        # remove it; letting its work go on keeps it for the next step to build on.
+        # What settling a run does to its worktree: troupe's landing, accept and discard remove
+        # it; going on keeps it for the next step to build on.
         for emit in emits:
             if emit.method in SETTLED:
                 shutil.rmtree(worktree_path(line.path, str(emit.stream)), ignore_errors=True)
 
 
-SETTLED = ("accept_changes", "discard_changes", "reject_changes")
+SETTLED = ("accept_changes", "discard_changes")
 
 
 ONE_LINE_OPEN: dict[str, frozenset[str]] = {
@@ -205,6 +202,8 @@ def captured(kind: str, *, built: bool, work_before: bool) -> dict[str, Any] | N
 
 
 def start(line: Line, step: int, built_on: str | None) -> str:
+    """A step's run started, built on ``built_on``'s work, which its exit ``done`` routed here
+    (its ``came_from``)."""
     run_id = str(uuid4())
     workspace: dict[str, Any] = {
         "kind": "worktree",
@@ -214,7 +213,6 @@ def start(line: Line, step: int, built_on: str | None) -> str:
     }
     if built_on is not None:
         workspace["builtOn"] = built_on
-    approvers = ["director", "troupe"] if line.person[step - 1] else ["troupe", "director"]
     run = Run(
         run_id=run_id,
         actor=f"actor{step}",
@@ -228,7 +226,7 @@ def start(line: Line, step: int, built_on: str | None) -> str:
         limits=DEFAULT_LIMITS,
         step=f"actor{step}",
         seq=step,
-        approvers={"value": approvers, "source": "actor"},
+        came_from={"run": built_on, "exit": "done"} if built_on is not None else None,
     )
     if line.leases:
         # perform makes the step's worktree, built on the step before, whose own it then removes.
@@ -244,7 +242,7 @@ def start(line: Line, step: int, built_on: str | None) -> str:
 
 
 def perform_from(line: Line, data: st.DataObject, step: int, built_on: str | None) -> None:
-    """perform, or approve carrying on, from ``step``: each step ends, maybe meets troupe's turn,
+    """perform from ``step``: each step ends, the last one with work meets troupe's landing check,
     then the advance; a crash anywhere stops it, leaving what's recorded."""
     while True:
         run_id = start(line, step, built_on)
@@ -262,7 +260,6 @@ def perform_from(line: Line, data: st.DataObject, step: int, built_on: str | Non
         )
         if changes is not None and not last and outcome == "succeeded":
             changes = own(changes)
-        approvers = ("director", "troupe") if line.person[step - 1] else ("troupe", "director")
         ended = flow_turns.decide_step_end(
             flow_turns.StepEnded(
                 performance=line.performance,
@@ -273,22 +270,16 @@ def perform_from(line: Line, data: st.DataObject, step: int, built_on: str | Non
                 changes=changes,
                 first=step == 1,
                 last=last,
-                approvers=approvers,
-                cue_patch=b"" if last else None,
             )
         )
         record(line, ended.emits)
         one_line(line)
         if changes is not None and "error" not in changes:
             line.work = kind == "work" or (kind == "nothing" and line.work)
-        if (
-            last
-            and not line.person[step - 1]
-            and changes is not None
-            and gate.reaches_gate(outcome, changes, last=True, built=step > 1)
-        ):
-            # troupe's turn follows only a last step that reached its gate (gate.troupes_step).
-            troupes_turn(line, data, run_id)
+        if last and flow_turns.lands(outcome, changes, built=step > 1):
+            # troupe's landing check follows only a last step with work to land (perform's
+            # _troupes_turn, landing.land).
+            landing_check(line, data, run_id)
         state = line.fold()
         view = state.run(run_id)
         advance = flow_turns.decide_advance(
@@ -317,25 +308,25 @@ def own(changes: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in changes.items() if key != "sofar"}
 
 
-def troupes_turn(line: Line, data: st.DataObject, run_id: str) -> None:
-    turn = data.draw(st.sampled_from(["keep", "conflict", "crash"]), label="troupe's turn")
-    if turn == "crash":
+def landing_check(line: Line, data: st.DataObject, run_id: str) -> None:
+    landed = data.draw(st.sampled_from(LANDINGS), label="the landing check")
+    if landed == "crash":
         return
     state = line.fold()
     view = state.run(run_id)
-    if turn == "keep":
-        decided = flow_turns.decide_troupes_turn(
-            view, performance_ended=state.outcome is not None, split=state.phase == "split"
-        )
-        if decided is not None:
-            record(line, decided.emits, {"apply": ["a.txt"]})
-    elif (view.changes() or {}).get("state") == "pending":
-        passed = flow_turns.decide_troupes_pass(view, ["a.txt"], "director", b"")
-        record(line, passed.emits)
+    decided = flow_turns.decide_landing(
+        view, performance_ended=state.outcome is not None, split=state.phase == "split"
+    )
+    if decided is None:
+        return
+    if landed == "clean" or not decided.effects:
+        record(line, decided.emits, {"apply": ["a.txt"]})
+    else:
+        record(line, flow_turns.decide_conflict(view, ["a.txt"]).emits)
     one_line(line)
 
 
-SETTLES = re.compile(r"troupe (accept|discard|approve|reject) ([0-9a-f-]+)")
+SETTLES = re.compile(r"troupe (accept|discard) ([0-9a-f-]+)")
 
 
 def settles_once(fix: str) -> None:
@@ -360,8 +351,6 @@ def command(line: Line, data: st.DataObject) -> None:
         )
         ref = flow.Ref("run", line.performance, view.run_id)
     commands: dict[str, flow.Command] = {
-        "approve": flow.Approve(ref),
-        "reject": flow.Reject(ref),
         "accept": flow.Accept(ref),
         "discard": flow.Discard(ref),
         "diff": flow.Diff(ref),
@@ -379,18 +368,6 @@ def command(line: Line, data: st.DataObject) -> None:
         return  # the effect fails before the record: nothing is recorded
     record(line, decided.emits, {"apply": ["a.txt"]})
     one_line(line)
-    if decided.then is not None and line.leases:
-        # approve, in this clone, notes the approval by which it let the step's work go on.
-        gone_on = line.fold().run(str(decided.then.arguments["run"]))
-        assert gone_on.went_on_as is not None
-        record_went_on(line.path, line.performance, gone_on.run_id, gone_on.went_on_as[1])
-    if decided.then is not None:
-        # approve recorded its approval; perform may die before the next step starts (#553
-        # review r7, R7-2).
-        if data.draw(line.stops, label="dies before carrying on"):
-            return
-        carried = state.run(str(decided.then.arguments["run"]))
-        perform_from(line, data, flow.step_of(carried) + 1, carried.run_id)
 
 
 MAP_ORDER = "the map's key order"
@@ -399,10 +376,9 @@ MAP_ORDER = "the map's key order"
 
 def begin(data: st.DataObject, path: Path, *, leases: bool = False) -> Line:
     """A performance started in ``path`` and performed from its first step, as ``data`` draws:
-    how many steps, whether a role other than troupe is first at each, then how each goes."""
+    how many steps, then how each goes."""
     steps = data.draw(st.integers(1, 3), label="steps")
-    person = tuple(data.draw(st.booleans(), label=f"step {n} a role first") for n in range(steps))
-    line = Line(path, str(uuid4()), steps, person, leases=leases)
+    line = Line(path, str(uuid4()), steps, leases=leases)
     begun = recorded([{"actor": f"actor{n + 1}"} for n in range(steps)])
     # The map's key order is config's, not the path's: the path is walked from start.
     order = data.draw(st.permutations(list(begun["steps"])), label=MAP_ORDER) or begun["steps"]

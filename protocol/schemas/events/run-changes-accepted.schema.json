@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/events/run-changes-accepted.schema.json",
   "title": "Run.ChangesAccepted",
-  "description": "The payload of a run's acceptance (topic troupe.core.runs.aggregate:Run.ChangesAccepted): the person applied its captured diff to the theatre's working tree, unstaged. Recorded after the diff applied. Final: nothing else settles the run's changes after it.",
+  "description": "The payload of a run's acceptance (topic troupe.core.runs.aggregate:Run.ChangesAccepted): the person, or troupe's landing check, applied its captured diff to the theatre's working tree, unstaged. Recorded after the diff applied. Final: nothing else settles the run's changes after it. When it settles a landing conflict, it names the conflict's role and whether the person held it.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -40,6 +40,22 @@
         "type": "string",
         "minLength": 1
       }
+    },
+    "role": {
+      "description": "The role the landing conflict's cue was for, when this settles one: director. Present exactly when this event settles a landing conflict, with holder.",
+      "$ref": "../client/run.schema.json#/$defs/role"
+    },
+    "holder": {
+      "description": "Whether the person who settled the landing conflict held its role, by config when they settled it. Anyone may settle one; it says whether they held the role, never what kind of actor they are. Present exactly with role.",
+      "type": "boolean"
     }
+  },
+  "dependentRequired": {
+    "role": [
+      "holder"
+    ],
+    "holder": [
+      "role"
+    ]
   }
 }

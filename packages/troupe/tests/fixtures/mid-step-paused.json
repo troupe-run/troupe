@@ -129,13 +129,6 @@
   ],
   "started": {
     "actor": "writer",
-    "approvers": {
-      "source": "default",
-      "value": [
-        "troupe",
-        "director"
-      ]
-    },
     "came_from": {
       "exit": "done",
       "run": "<came-from>"

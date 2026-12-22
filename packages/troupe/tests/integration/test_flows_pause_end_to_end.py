@@ -114,9 +114,9 @@ def test_perform_and_resume_rehearse_a_flow_with_tool_steps_on_the_command_line(
 
 
 def test_perform_and_resume_say_what_landed_after_a_tool_step_or_why_it_waits(repo: Repo) -> None:
-    # The landing step's work kept at the flow's end is named with its files and approver; a
-    # conflict there names who it waits for, the files and the worktree (spec: cli, "Perform
-    # says where a worktree run works"; #676 review).
+    # The landing step's work kept at the flow's end is named with its files; a conflict there
+    # names the files, how to settle it and the worktree (spec: cli, "Perform says where a
+    # worktree run works"; #676 review; remove-gates D3).
     made = Harness(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     flow(made, "quick", [{"actor": "writer"}, {"tool": "wait", "with": {"for": "0s"}}])
@@ -124,7 +124,7 @@ def test_perform_and_resume_say_what_landed_after_a_tool_step_or_why_it_waits(re
 
     quick = _troupe(repo, "perform", "quick")
     assert quick.returncode == 0, quick.stderr
-    assert "changes were kept, approved by troupe, unstaged: src/a.txt." in quick.stderr
+    assert "changes landed, unstaged: src/a.txt." in quick.stderr
 
     repo.git("checkout", "--", "src")
     repo.git("clean", "-fdq", "--", "src")
@@ -134,7 +134,7 @@ def test_perform_and_resume_say_what_landed_after_a_tool_step_or_why_it_waits(re
     (repo.path / "src" / "a.txt").write_text("mine meanwhile\n", encoding="utf-8")
     resumed = _troupe(repo, "resume", short, "--now", "--reason", "go")
     assert resumed.returncode == 4, resumed.stderr
-    assert "waits at its gate for director because src/a.txt conflicts" in resumed.stderr
+    assert "the landing conflicts in src/a.txt: troupe accept " in resumed.stderr
     assert "its worktree, .troupe/local/worktrees/" in resumed.stderr
 
 

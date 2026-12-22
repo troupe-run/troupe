@@ -18,9 +18,9 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
 - **`troupe init`** makes a theatre in the directory you're in, which must be in a git repository and have no theatre in
   it or above it. It writes `.troupe/.gitignore` and `.troupe/.gitattributes`, and without `--audition` records nothing.
   `--audition` also defines working example actors, `lead` and `reviewer`, and a flow, `review`, that runs `lead` then
-  `reviewer`, recorded as one config change, and prints what to run next: commit, allow the local stage, and `troupe
-  perform review` with an example direction. `lead`'s work waits at its gate for you, and once you approve it,
-  `reviewer`'s does too.
+  `reviewer` and then asks `director` whether to keep the work, recorded as one config change, and prints what to run
+  next: commit, allow the local stage, and `troupe perform review` with an example direction. The flow stops once, at
+  its `approve` step, and `troupe answer <performance> keep --reason TEXT` lands the work.
   The actors run Claude Code, each with a USD 1 budget and a character in `.troupe/actors/<name>.md`, which you change
   by editing the file. `--runner` gives them another runner: `anthropic`, `claude-code`, `mistralrs`, `ollama`, `openai`
   or `scripted`, which runs offline with no account. A runner that comes as an
@@ -36,24 +36,23 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   performance's id and then the run's; on success,
   standard output gets `performance <id>: run <id> succeeded`, and when a run fails, standard error gets why, with
   its id. Wherever a command takes a run, its performance's id works too. It exits by its performance's outcome: 0
-  when the run succeeded and nothing waits, 4 when its work waits at a gate, the flow paused at a tool step, or an
-  agent paused its run mid-step with a pausing tool, 130
+  when the run succeeded and nothing waits, 4 when the flow paused at a tool step, an agent
+  paused its run mid-step with a pausing tool, or its landing conflicts with your files, 130
   cancelled with Ctrl-C, and 1
   otherwise, including a performance that failed though its last run succeeded, which standard output explains.
   Where it stops for a role, it names who holds it: `step confirm (ask): waiting for an answer from qa (held by
-  sam)`, or
-  that the run's work waits at its gate for `qa (held by sam)`, or `(nobody holds qa)`; with no people configured, a
-  stop for `director` reads as before. `answer`, `resume` and `approve` say the same where they stop, and the JSON
+  sam)`, or `(nobody holds qa)`; with no people configured, a stop for `director` reads as before. `answer` and
+  `resume` say the same where they stop, and the JSON
   result's `waits` gives the role, its `holders` and whether it's `yours`.
 - **`troupe status`** lists every open question first, as
   `01JD6…  review  step confirm asks qa (held by sam): "<headline>"`,
-  whether a flow's ask step or an agent mid-step asked it (its JSON names the agent's actor), and every open cue,
-  each naming who holds its role, or `(nobody holds qa)`. The ones for roles you hold come first, marked `→`
+  whether a flow's ask step or an agent mid-step asked it (its JSON names the agent's actor), and every landing that conflicts,
+  as `01JD6…  review  waiting for director: the landing conflicts in NOTES.md`, each naming who holds its role, or `(nobody holds qa)`. The ones for roles you hold come first, marked `→`
   ([Configure people and roles](../stagecraft/configure-roles.md#see-whats-yours)); `--mine` lists only those, and no
-  runs. Its JSON gives each question and cue `holders` and `yours`, and `you`, your person's handle. Then come the most
+  runs. Its JSON gives each question and landing `holders` and `yours`, and `you`, your person's handle. Then come the most
   recent performances, newest first, each line starting with the performance's
   id and then its run's first 8 characters, with its cost when it has one; a flow's line says where it is
-  by its step's id (`waiting at step review`, or, paused at a tool step, `step morning (wait-until): waiting until
+  by its step's id (`failed at step test`, or, paused at a tool step, `step morning (wait-until): waiting until
   2026-12-07 09:00` and then `due since 2026-12-07 09:00`, the date left off when it's today, or, its agent paused
   mid-step, `step test: tester called wait: waiting until 14:32`, or, for an actor performed alone, `writer called
   ask: waiting for an answer from director`, or, waiting for a pull request, `step merge (wait-for): waiting for PR
@@ -82,15 +81,13 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
 - **`troupe diff`** shows what a run in its own worktree changed, as git's binary diff, byte for byte, so you can
   pipe it to `git apply`. Given a flow's performance, it shows the flow's work so far, every step's changes as one
   diff.
-- **`troupe approve`** and **`troupe reject`** answer a run that waits at its gate. Approve keeps its changes:
-  it applies them to your files, unstaged, all or nothing, and records your approval. Reject removes its worktree.
-  Accept and discard are refused for such a run, and name these instead. Approving a flow's step before its last
-  lets the work go on and runs the rest of the flow, as `perform` would, exiting as it does. Answering for a role you
-  don't hold is refused with `gate.not-held` unless you pass `--override` ([Answer for a role you don't
-  hold](../stagecraft/configure-roles.md#answer-for-a-role-you-dont-hold)).
-- **`troupe accept`** applies the changes of a worktree run that reached no gate (one that didn't succeed) to your
-  files, unstaged, all or nothing, then removes its worktree. If they don't apply cleanly it changes nothing and
-  names the files.
+- **`troupe approve`** and **`troupe reject`** went in 0.8.0. Each is refused with `cli.removed`, exit 2, sending
+  nothing: an approval is a flow's step now, so `troupe answer` answers its question, and `troupe accept` or `troupe
+  discard` settles held work ([Approvals and decisions](../the-company/approvals-and-decisions.md)).
+- **`troupe accept`** applies the changes of held work to your files, unstaged, all or nothing, then removes its
+  worktree: a run that didn't succeed, a flow that stopped part-way, or a landing that conflicted, once it applies.
+  If they don't apply cleanly it changes nothing and names the files. Anyone may settle a landing conflict, with no
+  `--override`, recorded in the role `director` with whether they hold it.
 - **`troupe discard`** removes a worktree run's worktree. It removes files, not git state: branches, tags, stashes,
   config, hooks or pushes the run made stay.
 - **`troupe resume`** carries on a performance that waits on a tool step's cue, or on its agent's mid-step pause,
@@ -136,14 +133,13 @@ runs](../the-company/performances-and-runs.md) describes runs, their states and 
 **`perform` names an actor, and config says the rest:** its runner (`anthropic`, `claude-code`, `mistralrs`,
 `ollama`, `openai` or `scripted`), the runner's options, the runtime and model it uses, if its runner takes one, its
 effects, its effect check (`expect`: the files a run must create or change, relative to the theatre's root, where
-`[]` means no check), its character, its workspace, what it does when its context is full (`onContextFull`), and its
-approvers.
+`[]` means no check), its character, its workspace, and what it does when its context is full (`onContextFull`).
 `--direction` says what this run is asked to do. [Point actors at a service](../stagecraft/runtimes.md) says how a
 runtime is chosen and set.
 
 **`--timeout <duration>` gives every actor run of this performance more, or less, time** (`troupe perform coder
 --timeout 3h`), whatever the step's, the actor's or the theatre's `runs.timeout` or `TROUPE_SETTING_RUN_TIMEOUT` says.
-A flow carried on by `troupe approve` or `troupe resume` keeps it. It's a duration such as `90s`, `10m`, `1h30m` or
+A flow carried on by `troupe answer` or `troupe resume` keeps it. It's a duration such as `90s`, `10m`, `1h30m` or
 `2d`; anything else is refused with `performance.timeout-refused` before anything is recorded. [Performances and
 runs](../the-company/performances-and-runs.md#a-runs-limits) lists every run limit and how to change it.
 
@@ -158,10 +154,10 @@ then name an IANA zone, otherwise the zone your system is set to, and `environme
 name it. [Build a flow](../stagecraft/build-a-flow.md#inputs-and-references) shows inputs in use.
 
 **A run works in its own git worktree** by default, made from your latest commit: your files change only when its
-work is kept at its gate, by troupe when it applies cleanly, or by `troupe approve` when it waits for you. `perform`
-exits 4 when the run succeeded and its work waits. An actor with `workspace: theatre` works in your files directly
+work lands, through troupe's landing check, when it applies cleanly, or by `troupe accept` once a conflict is fixed.
+`perform` exits 4 when the landing conflicts. An actor with `workspace: theatre` works in your files directly
 instead. See [Workspaces](../the-company/performances-and-runs.md#workspaces) and
-[Gates](../the-company/gates-and-decisions.md).
+[Approvals and decisions](../the-company/approvals-and-decisions.md).
 
 **A config value on the command line is typed by its schema.** A string field takes the text as given, a number or
 boolean is parsed strictly (`true`, never `yes`), and a list or a group is JSON. `<path>=@<file>` reads a value
@@ -202,7 +198,7 @@ troupe perform tester --direction "write the hello file"
 troupe logs 1a2b3c4d --follow        # from another terminal, while it runs
 troupe status 1a2b3c4d
 troupe diff 1a2b3c4d | less
-troupe approve 1a2b3c4d --reason "looks right"   # when it waits at its gate
+troupe accept 1a2b3c4d --reason "looks right"    # when its landing conflicted, once it applies
 ```
 
 **Ctrl-C** during `perform` cancels the run, records it as `cancelled`, and exits 130. Pressing it again only says
@@ -312,36 +308,6 @@ troupe discard <run> [--reason <reason>] [--rehearse]
 | `<run>` | Yes | A run's id, or its performance's, or at least the first 8 characters of either |
 | `--reason <reason>` | No | Why, recorded in the lineage |
 | `--rehearse` | No | Name the worktree that would be removed, removing nothing |
-
-### `troupe approve`
-
-Answer a run's open cue by approving its changes: apply them to your files, unstaged, all or nothing, and record your approval.
-
-```text
-troupe approve <run> [--reason <reason>] [--rehearse] [--override]
-```
-
-| Argument | Required | What it is |
-|---|---|---|
-| `<run>` | Yes | A run's id, or its performance's, or at least the first 8 characters of either |
-| `--reason <reason>` | No | Why, recorded in the lineage |
-| `--rehearse` | No | Check the cue is open, you may answer it and the changes apply cleanly, and name the files, changing nothing |
-| `--override` | No | Answer for the role though you don't hold it: anyone may, and it's recorded as an override |
-
-### `troupe reject`
-
-Answer a run's open cue by rejecting its changes: remove its worktree, keeping nothing it wrote, and record why. It removes files, not git state.
-
-```text
-troupe reject <run> [--reason <reason>] [--rehearse] [--override]
-```
-
-| Argument | Required | What it is |
-|---|---|---|
-| `<run>` | Yes | A run's id, or its performance's, or at least the first 8 characters of either |
-| `--reason <reason>` | No | Why, recorded in the lineage |
-| `--rehearse` | No | Name the worktree that would be removed, removing nothing |
-| `--override` | No | Answer for the role though you don't hold it: anyone may, and it's recorded as an override |
 
 ### `troupe resume`
 
@@ -555,6 +521,6 @@ went wrong and how to fix it.
 | 1 | `FAILURE` | The command could not complete, or the performance it ran or carried on ended without landing its work: `failed`, `timed-out`, `stopped`, or `rejected` at an exit that goes to `discard`. The error, or the performance's last line, says why and what to do. |
 | 2 | `USAGE` | The command line was not understood: an unknown command or flag, or a malformed value. |
 | 3 | `WOULD_CHANGE` | A rehearsal (`--rehearse`) found that the command would succeed and change something: record a change, write a file, or start a run. A rehearsal with nothing to do exits 0, and one that would be refused exits with the refusal's own code, so CI can tell the three apart. |
-| 4 | `WAITING` | The performance waits: `troupe perform`'s run succeeded and its work waits at its gate for a role's answer (see it with `troupe diff`, then `troupe approve` or `troupe reject` it), or a flow paused at a tool step: a `wait` (carry it on with `troupe resume`) or an `ask` (answer it with `troupe answer`), or an agent paused its run mid-step with a pausing tool (carry it on with `troupe resume`). Its changes aren't in your files yet, so a script that goes on only once the work is kept can tell. |
+| 4 | `WAITING` | The performance waits: its landing conflicts with your files, so its work waits for director (see it with `troupe diff`, then `troupe accept` it once it applies, or `troupe discard` it), or a flow paused at a tool step: a `wait` (carry it on with `troupe resume`) or an `ask` (answer it with `troupe answer`), or an agent paused its run mid-step with a pausing tool (carry it on with `troupe resume`). Its changes aren't in your files yet, so a script that goes on only once the work is kept can tell. |
 | 130 | `CANCELLED` | You cancelled the command with Ctrl-C, and it stopped cleanly: `troupe perform` records the run as `cancelled`. 130 is the shell's code for an interrupt (128 + SIGINT), and troupe uses it on every platform. |
 <!-- end generated: exit-codes -->

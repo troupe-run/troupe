@@ -16,7 +16,7 @@ what's decided about it.
   the commands that need no theatre and manage the house itself skip it: `--version`, `--help`, and starting,
   stopping and checking the house.
 - **It supervises runs** beyond the terminal that started them, so closing your terminal doesn't end a run.
-- **It works when nobody's at a terminal,** so [gates](gates-and-decisions.md), cues and notifications can reach
+- **It works when nobody's at a terminal,** so [approvals](approvals-and-decisions.md), cues and notifications can reach
   whoever owns a decision.
 - **Your history stays the truth.** The house holds nothing it can't rebuild from your theatre's events, and it
   notices changes it didn't make, such as a git `pull`, `merge` or `checkout`.

@@ -16,14 +16,7 @@ def new_performance(performance_id: str | None = None) -> Performance:
     return Performance(
         performance_id=performance_id or str(uuid4()),
         performed={"kind": "actor", "name": "tester"},
-        **recorded(
-            [
-                {
-                    "actor": "tester",
-                    "approvers": {"value": ["troupe", "director"], "source": "default"},
-                }
-            ]
-        ),
+        **recorded([{"actor": "tester"}]),
         direction="sha256:" + "a" * 64,
         config=["sha256:" + "b" * 64],
         inputs={},

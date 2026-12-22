@@ -1,5 +1,16 @@
 ## MODIFIED Requirements
 
+### Requirement: The landing lists every exit on its path
+The event that lands a performance's work SHALL list, before troupe's landing entry, one entry for each step's run on
+its path, in the order they ran, naming the step, its visit (from 1), the exit it took, who took it (the agent, the
+person who answered, or troupe) and when, and the role and `holder` when the step was taken as a role.
+
+#### Scenario: The landing of a flow with named exits
+- **WHEN** the flow `post` runs `write` (exit `done`), then `review` (its agent chooses `approve`, routed to `land`),
+  and the work applies cleanly
+- **THEN** the acceptance's approvals are `write` visit 1 `done` by writer's agent, `review` visit 1 `approve` by
+  editor's agent, then troupe's landing entry in role `troupe`, `clean`
+
 ### Requirement: The actor is never null
 Lineage SHALL name an actor whose kind is `human`, `agent`, `system` or `unknown`. A `human` or `agent` actor SHALL
 have an ID and the identity source that resolved it. A `system` actor, troupe acting by itself, SHALL have an ID
@@ -96,12 +107,14 @@ status and logs SHALL show the recorded person, not the one config would map the
 - **THEN** that change's lineage actor has no `person`, and the next command they run names the person `ada`
 
 ### Requirement: An approval says whether its actor held the role
-An exit's entry in `approvals` without `holder`, or with one that isn't a boolean, SHALL be refused with
+An exit's entry in `approvals` that names a role without `holder`, a `holder` without a role, or a `holder` that
+isn't a boolean, SHALL be refused with
 `events.lineage-invalid`, naming the approval, and nothing SHALL be written. troupe's landing entry SHALL have no
 `holder`, and one with a `holder` SHALL be refused the same way.
 
 #### Scenario: An approval without holder
-- **WHEN** an event is recorded whose lineage's exit entry has no `holder`, or one that isn't a boolean
+- **WHEN** an event is recorded whose lineage's exit entry names a role but has no `holder`, or one that isn't a
+  boolean
 - **THEN** recording fails with `events.lineage-invalid`, naming the approval, and nothing is written
 
 #### Scenario: troupe's entry with a holder
@@ -113,8 +126,8 @@ An exit's entry in `approvals` without `holder`, or with one that isn't a boolea
 ### Requirement: Approvals come only from exits and the landing check
 An event's `approvals` SHALL be empty unless the event lands a flow's work: the landing run's acceptance (spec:
 landing-check). Its approvals SHALL list every exit chosen on the performance's path, in order, each naming who chose
-it, and then troupe's landing outcome as troupe's own entry. An exit's entry SHALL name its actor, a non-empty role
-when the step's performer is a role, `holder`, and an RFC 3339 time in UTC.
+it, and then troupe's landing outcome as troupe's own entry. An exit's entry SHALL name its actor and an RFC 3339 time in UTC,
+and, when a person answered the step as a role, that role and `holder`.
 
 #### Scenario: A config change
 - **WHEN** a person runs `troupe config set`

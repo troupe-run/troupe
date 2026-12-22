@@ -388,15 +388,14 @@ def test_a_worktree_made_with_a_field_its_topic_does_not_define_fails_naming_the
         limits=DEFAULT_LIMITS,
         step="tester",
         seq=1,
-        approvers={"value": ["troupe", "director"], "source": "default"},
     )
     run.made_worktree(["teleport"])
     with pytest.raises(ProtocolGuardError, match=r"Run\.WorktreeMade.*'teleport'"):
         store.command(via="cli", performance=PERFORMANCE).record(run.collect_events())
 
 
-# A tool's run, its pause and resume, and an approval to keep at the end (pause-and-resume D4,
-# D6, D13): recorded through the store, every line validates by its topic.
+# A tool's run, its pause and resume, and a landing conflict and its settle (pause-and-resume D4,
+# D6, D13; remove-gates D3, D5): recorded through the store, every line validates by its topic.
 
 DURATION = {"type": "duration", "value": 600}
 WAIT_OUTPUT = {
@@ -555,7 +554,6 @@ def _tester() -> Run:
         limits=DEFAULT_LIMITS,
         step="tester",
         seq=1,
-        approvers={"value": ["troupe", "director"], "source": "default"},
     )
 
 
@@ -581,7 +579,7 @@ def test_an_actor_runs_pause_with_a_result_that_isnt_paused_is_refused(tmp_path:
         _recorded(tmp_path, run)
 
 
-def test_an_approval_to_keep_at_the_end_validates(tmp_path: Path) -> None:
+def test_a_landing_conflict_and_its_settle_validate(tmp_path: Path) -> None:
     run = Run(
         run_id="0f8fad5b-d9cb-469f-a165-70867728950e",
         actor="tester",
@@ -595,17 +593,22 @@ def test_an_approval_to_keep_at_the_end_validates(tmp_path: Path) -> None:
         limits=DEFAULT_LIMITS,
         step="tester",
         seq=1,
-        approvers={"value": ["troupe", "director"], "source": "default"},
     )
     run.end(
         {"outcome": "cancelled", "ending": "never-started", "limits": DEFAULT_LIMITS},
         None,
         {"added": 1, "modified": 0, "deleted": 0, "leftOut": 0, "diff": HASH},
     )
-    run.approve_changes("troupe", at_end=True)
+    run.conflict_landing(["src/a.txt"], "director")
+    run.accept_changes(HASH, ["src/a.txt"], role="director", holder=True)
     lines = _recorded(tmp_path, run)
-    approved = [line for line in lines if str(line.get("topic")).endswith("ChangesApproved")]
-    assert approved[0]["state"]["atEnd"] is True
+    [conflicted] = [line for line in lines if str(line.get("topic")).endswith("LandingConflicted")]
+    assert (conflicted["state"]["files"], conflicted["state"]["role"]) == (
+        ["src/a.txt"],
+        "director",
+    )
+    [accepted] = [line for line in lines if str(line.get("topic")).endswith("ChangesAccepted")]
+    assert (accepted["state"]["role"], accepted["state"]["holder"]) == ("director", True)
     assert _problems(lines) == []
 
 

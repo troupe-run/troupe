@@ -1,11 +1,10 @@
 """The flow decider's refusals that need only a run and its changes, not the flow's state: a
-run's changes already settled or let go on, no open cue, no recorded end, nothing changed, or
-changes not captured (spec: flows, commands). Split from ``flow`` to keep each module small."""
+run's changes already settled, no recorded end, nothing changed, or changes not captured (spec:
+flows, commands). Split from ``flow`` to keep each module small."""
 
 from collections.abc import Mapping
 from typing import Any
 
-from troupe.core import gates
 from troupe.core.events.decider import Refusal
 from troupe.core.runs.projections import RunView
 
@@ -14,39 +13,13 @@ def settled_refusal(view: RunView, changes: Mapping[str, Any], fix: str | None =
     details: dict[str, Any] = {"run": view.run_id, "settled": changes["state"]}
     if "settledAt" in changes:
         details["at"] = changes["settledAt"]
+    said = "went on to a later step" if changes["state"] == "went-on" else changes["state"]
     return Refusal(
         "run.changes-settled",
-        f"Run {view.run_id}'s changes were already {changes['state']}, at "
+        f"Run {view.run_id}'s changes were already {said}, at "
         f"{changes.get('settledAt', 'an earlier time')}.",
         fix or "Nothing more can be done with them: settling a run's changes is final.",
         details,
-    )
-
-
-def let_go_on_refusal(view: RunView, changes: Mapping[str, Any], fix: str) -> Refusal:
-    went = (
-        "was approved to be kept at the flow's end"
-        if changes.get("atEnd") is True
-        else "was let go on to its flow's next step"
-    )
-    return Refusal(
-        "run.changes-settled",
-        f"Run {view.run_id}'s work {went}, at {changes['settledAt']}.",
-        fix,
-        {"run": view.run_id, "settled": changes["state"], "at": changes["settledAt"]},
-    )
-
-
-def no_cue_refusal(run_id: str, state: str, fix: str | None = None) -> Refusal:
-    return (
-        Refusal.of(gates.no_cue(run_id, state))
-        if fix is None
-        else Refusal(
-            "gate.no-cue",
-            f"Run {run_id} has no open cue to answer: its changes are {state}.",
-            fix,
-            {"run": run_id, "state": state},
-        )
     )
 
 

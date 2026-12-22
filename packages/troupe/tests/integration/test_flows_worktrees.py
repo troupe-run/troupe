@@ -10,13 +10,13 @@ from typing import Any
 
 import pytest
 
-from flowtesting import actor, events, flow, run_flow, runs_of, settle, three_steps
+from flowtesting import FAIL, actor, events, flow, run_flow, runs_of, settle, three_steps
 from gitrepo import Repo
 from run_workspaces_shared import write
 from runtesting import INIT, OK, Harness, committed
 from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
-from troupe.core.runs import changes, gate
+from troupe.core.runs import changes
 from troupe.core.workspaces import worktree_path
 
 
@@ -99,7 +99,7 @@ def test_a_discard_that_cant_remove_a_later_worktree_records_nothing(repo: Repo)
     with pytest.raises(TroupeError):
         settle(made, changes.discard, m.DiscardRequest.from_data({"run": performance}))
     # Nothing recorded, so a retry can settle it.
-    assert [t for t, _ in events(made, first)][-1] == "Run.ChangesApproved"
+    assert [t for t, _ in events(made, first)][-2:] == ["Run.Ended", "Run.Exited"]
     assert [t for t, _ in events(made, middle)][-2:] == ["Run.Ended", "Run.Exited"]
     armed.clear()
     settle(made, changes.discard, m.DiscardRequest.from_data({"run": performance}))
@@ -164,30 +164,28 @@ def test_a_step_whose_worktree_cant_be_removed_lets_the_flow_go_on_and_land(repo
     assert [n["code"] for n in notices] == ["workspace.not-removed"]
     assert first in notices[0]["problem"]
     assert "went on" in notices[0]["problem"]
-    # The last gate's settle removed every worktree the flow made.
+    # The landing removed every worktree the flow made.
     for run_id in (first, second, third):
         assert not worktree_path(repo.path, run_id).exists()
 
 
-def test_rejecting_a_flow_removes_a_worktree_an_earlier_step_left(repo: Repo) -> None:
+def test_discarding_a_stopped_flow_removes_a_worktree_an_earlier_step_left(repo: Repo) -> None:
     made, _ = _first_removal_fails(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
-    actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK, approvers=["director"])
-    flow(made, "f", [{"actor": "writer"}, {"actor": "reviewer"}])
-    waiting = run_flow(made, "f")
-    first, second = runs_of(made, waiting.performance_id)
+    actor(made, "breaker", INIT, write("src/b.txt", "half done\n"), FAIL)
+    flow(made, "f", [{"actor": "writer"}, {"actor": "breaker"}])
+    stopped = run_flow(made, "f")
+    first, second = runs_of(made, stopped.performance_id)
     assert worktree_path(repo.path, first).exists()  # its removal failed
-    request = m.RejectRequest.from_data({"run": waiting.performance_id, "reason": "no"})
-    settle(made, gate.reject, request)
+    request = m.DiscardRequest.from_data({"run": stopped.performance_id, "reason": "no"})
+    settle(made, changes.discard, request)
     for run_id in (first, second):
         assert not worktree_path(repo.path, run_id).exists()
 
 
-def _noop_then_writer(made: Harness, approvers: list[str] | None = None) -> m.RunSummary:
+def _noop_then_writer(made: Harness, *, fails: bool = False) -> m.RunSummary:
     actor(made, "noop", INIT, OK)
-    # The step's gate uses its actor's approvers (flow-steps-map: step approvers are gone).
-    fields: dict[str, Any] = {} if approvers is None else {"approvers": approvers}
-    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK, **fields)
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), FAIL if fails else OK)
     flow(made, "f", [{"actor": "noop"}, {"actor": "writer"}])
     return run_flow(made, "f")
 
@@ -204,13 +202,13 @@ def test_a_step_that_changed_nothing_leaves_no_worktree_once_the_flow_lands(repo
         assert not worktree_path(repo.path, run_id).exists()
 
 
-def test_rejecting_removes_a_worktree_a_step_that_changed_nothing_left(repo: Repo) -> None:
+def test_discarding_removes_a_worktree_a_step_that_changed_nothing_left(repo: Repo) -> None:
     made, _ = _first_removal_fails(repo)
-    waiting = _noop_then_writer(made, ["director"])
-    first, second = runs_of(made, waiting.performance_id)
+    stopped = _noop_then_writer(made, fails=True)
+    first, second = runs_of(made, stopped.performance_id)
     assert worktree_path(repo.path, first).exists()  # its removal failed
-    request = m.RejectRequest.from_data({"run": waiting.performance_id, "reason": "no"})
-    settle(made, gate.reject, request)
+    request = m.DiscardRequest.from_data({"run": stopped.performance_id, "reason": "no"})
+    settle(made, changes.discard, request)
     for run_id in (first, second):
         assert not worktree_path(repo.path, run_id).exists()
 
@@ -264,7 +262,7 @@ def test_a_worktree_still_stuck_when_the_flow_ends_is_named_not_raised(repo: Rep
 def test_a_flows_work_troupe_applied_but_couldnt_record_is_accepted_without_applying_it_twice(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # troupe's keep at the last gate applied the files, then failed to record: the flow is
+    # troupe's landing check applied the files, then failed to record: the flow is
     # pending after its last step with its work already in the files. accept records it kept,
     # leaving the files as they are, rather than refusing it as a conflict (#553 decider, R5
     # [51]).

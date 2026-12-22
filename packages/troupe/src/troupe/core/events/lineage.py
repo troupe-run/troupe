@@ -39,9 +39,10 @@ SYSTEM_ID = re.compile(r"^[a-z][a-z0-9-]*@[^\s@]+$")
 
 @dataclass(frozen=True)
 class System:
-    """troupe acting by itself, such as approving a run's changes at a gate (spec: lineage, "The
-    actor is never null"; manual-gates design D2). Its id names the component and the host it runs
-    on (``core@build-01``, #15). No identity source resolved it, so it has no source."""
+    """troupe acting by itself, such as keeping a flow's work at its landing check (spec:
+    lineage, "The actor is never null"; manual-gates design D2). Its id names the component and
+    the host it runs on (``core@build-01``, #15). No identity source resolved it, so it has no
+    source."""
 
     id: str
 
@@ -162,14 +163,23 @@ class StageLineage:
 
 @dataclass(frozen=True)
 class Approval:
-    """One approval at a gate: who approved, in which role, whether they held it, and when.
-    ``holder`` is false for an approval given with ``--override``, and true for troupe's own (spec:
-    lineage, "An approval says whether its actor held the role"; role-holders design D5)."""
+    """troupe's landing entry on the event that lands a flow's work: troupe, in its own role, the
+    landing check's outcome (``{outcome, files?}``), and when. It has no holder: it's troupe's
+    own, held by nobody (spec: lineage, "Approvals come only from exits and the landing check";
+    remove-gates design D6). Each exit on the path is an ``ExitApproval``."""
 
     actor: Actor
     role: str
-    holder: bool
     at: str
+    landing: Mapping[str, Any]
+
+    def to_data(self) -> dict[str, Any]:
+        return {
+            "actor": actor_data(self.actor),
+            "role": self.role,
+            "landing": dict(self.landing),
+            "at": self.at,
+        }
 
 
 @dataclass(frozen=True)
@@ -205,18 +215,6 @@ class ExitApproval:
         return data
 
 
-def approval_data(approval: Approval | ExitApproval) -> dict[str, Any]:
-    """An approval as the lineage records it: a gate's, or an exit's on a landing's path."""
-    if isinstance(approval, ExitApproval):
-        return approval.to_data()
-    return {
-        "actor": actor_data(approval.actor),
-        "role": approval.role,
-        "holder": approval.holder,
-        "at": approval.at,
-    }
-
-
 @dataclass(frozen=True)
 class Lineage:
     actor: Actor
@@ -227,8 +225,8 @@ class Lineage:
     cause: Cause
     vcs: VcsState
     approvals: tuple[Approval | ExitApproval, ...] = field(default=())
-    """A gate's approval; for the event that lands a performance's work, its path's exits before
-    it (step-exits design D12)."""
+    """Empty, but for the event that lands a performance's work: its path's exits, then troupe's
+    landing entry (step-exits design D12; remove-gates design D6)."""
     stage: StageLineage | None = None
     """None for an event recorded outside a stage."""
     performance: str | None = None
@@ -242,7 +240,7 @@ class Lineage:
             "at": self.at,
             "change": self.change,
             "cause": self.cause.to_data(),
-            "approvals": [approval_data(a) for a in self.approvals],
+            "approvals": [approval.to_data() for approval in self.approvals],
             "vcs": self.vcs.to_data(),
         }
         if self.reason is not None:
@@ -399,12 +397,15 @@ def _approvals_problem(approvals: object) -> str | None:
             if problem:
                 return problem
             continue
-        if not isinstance(approval, Mapping) or set(approval) != {"actor", "role", "holder", "at"}:
-            return f"{where} must be {{actor, role, holder, at}} or an exit's"
+        if not isinstance(approval, Mapping) or set(approval) != {"actor", "role", "landing", "at"}:
+            return (
+                f"{where} must be an exit's {{step, visit, exit, actor, at}}, or troupe's landing "
+                "entry {actor, role, landing, at}"
+            )
         problem = (
             _actor_problem(f"{where}.actor", approval["actor"])
             or (None if _nonempty(approval["role"]) else f"{where}.role must be non-empty")
-            or _holder_problem(f"{where}.holder", approval["holder"])
+            or _landing_problem(where, approval)
             or _match(f"{where}.at", approval["at"], TIME, "an RFC 3339 UTC time")
         )
         if problem:
@@ -439,6 +440,25 @@ def _exit_approval_problem(where: str, approval: Mapping[str, Any]) -> str | Non
         )
         or (_holder_problem(f"{where}.holder", approval["holder"]) if "holder" in keys else None)
     )
+
+
+def _landing_problem(where: str, approval: Mapping[str, Any]) -> str | None:
+    """troupe's landing entry: role troupe, and ``{outcome: clean}`` or ``{outcome: conflict,
+    files}`` with at least one file (remove-gates design D6)."""
+    if approval["role"] != "troupe":
+        return f"{where}.role must be troupe for a landing entry"
+    landing = approval["landing"]
+    if not isinstance(landing, Mapping) or landing.get("outcome") not in ("clean", "conflict"):
+        return f"{where}.landing.outcome must be clean or conflict"
+    conflict = landing["outcome"] == "conflict"
+    files = landing.get("files")
+    if set(landing) != ({"outcome", "files"} if conflict else {"outcome"}):
+        return f"{where}.landing must name its files exactly when its outcome is conflict"
+    if conflict and not (
+        isinstance(files, list) and files and all(_nonempty(file) for file in files)
+    ):
+        return f"{where}.landing.files must be a list of one or more paths"
+    return None
 
 
 def _holder_problem(where: str, holder: object) -> str | None:

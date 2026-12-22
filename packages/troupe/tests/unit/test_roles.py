@@ -7,7 +7,6 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from troupe.core import gates, roles
 from troupe.core.roles import BUILT_IN, DIRECTOR, TROUPE, Role, declared, names
 
 QA = {"description": "Checks behaviour before release"}
@@ -35,7 +34,8 @@ def test_configs_description_overrides_directors_and_it_stays_built_in() -> None
 
 def test_directors_built_in_description_says_what_it_does_without_naming_who_holds_it() -> None:
     assert BUILT_IN == {
-        DIRECTOR: "Answers the questions and approves the work that no other role is asked about."
+        DIRECTOR: "Answers the questions no other role is asked about, and settles a landing that "
+        "conflicts."
     }
 
 
@@ -60,7 +60,3 @@ def test_a_role_that_breaks_a_rule_is_left_out_without_raising(config: dict[str,
 @given(st.recursive(st.none() | st.text() | st.integers(), lambda c: st.dictionaries(st.text(), c)))
 def test_any_tree_under_roles_reads_without_raising_and_declares_director(tree: object) -> None:
     assert DIRECTOR in declared({"roles": tree})
-
-
-def test_gates_names_the_same_roles_as_roles_does() -> None:
-    assert (gates.TROUPE, gates.DIRECTOR) == (roles.TROUPE, roles.DIRECTOR)

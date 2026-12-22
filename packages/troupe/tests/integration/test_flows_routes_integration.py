@@ -103,7 +103,7 @@ def test_a_failed_exit_routed_to_stop_ends_the_performance_stopped_holding_its_w
 def test_a_tool_steps_done_exit_routed_to_stop_ends_the_performance_with_kept_work_held(
     repo: Repo,
 ) -> None:
-    """writer's gate keeps its work for the flow's end, as no actor step follows it; the tool
+    """writer's work goes on to the tool step, as no actor step follows it; the tool
     step's done exit goes to stop, which still ends the performance, holding that work (#909
     review)."""
     made = Harness(repo)
@@ -128,6 +128,44 @@ def test_a_tool_steps_done_exit_routed_to_stop_ends_the_performance_with_kept_wo
     assert (last.step, last.outcome) == ("settle", "succeeded")
     assert _ended(made, last.performance_id) == "stopped"
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") != "written\n"
+
+
+def test_a_tool_steps_exit_routed_to_land_lands_the_work_through_the_landing_check(
+    repo: Repo,
+) -> None:
+    # spec: flows, "A step's work goes on by its exit"; lineage, "The landing lists every exit on
+    # its path": the tool step's done exit lands writer's work, with no step after it to run.
+    made = Harness(repo)
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
+    actor(made, "fixer", INIT, OK)
+    _flow(
+        made,
+        "post",
+        {
+            "start": "write",
+            "steps": {
+                "write": {"performer": "writer", "next": "settle"},
+                "settle": {
+                    "tool": "wait-until",
+                    "with": {"until": "2020-01-01T09:00Z"},
+                    "next": {"done": "land", "failed": "fix"},
+                },
+                "fix": {"performer": "fixer"},
+            },
+        },
+    )
+    last = run_flow(made, "post")
+    writer, _ = runs_of(made, last.performance_id)
+    assert _ended(made, last.performance_id) == "completed"
+    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "written\n"
+    [accepted] = [data for topic, data in events(made, writer) if topic == "Run.ChangesAccepted"]
+    *path, landed = accepted["_lineage"]["approvals"]
+    assert [(entry["step"], entry["exit"]) for entry in path] == [
+        ("write", "done"),
+        ("settle", "done"),
+    ]
+    assert path[1]["actor"]["kind"] == "system"
+    assert (landed["role"], landed["landing"]) == ("troupe", {"outcome": "clean"})
 
 
 def test_a_failed_exit_routed_to_discard_discards_the_work_and_ends_rejected(repo: Repo) -> None:
@@ -268,7 +306,7 @@ def test_an_exit_chosen_starts_the_step_it_routes_to_naming_where_it_came_from(
     assert _ended(made, last.performance_id) == "completed"
 
 
-def test_a_branch_not_taken_doesnt_run_and_the_exit_s_gate_lands_the_work(repo: Repo) -> None:
+def test_a_branch_not_taken_doesnt_run_and_the_exit_lands_the_work(repo: Repo) -> None:
     # spec: flows, "A branch not taken"
     made = Harness(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
@@ -298,9 +336,12 @@ def test_the_landing_lists_every_exit_on_its_path_before_troupe_s_approval(repo:
     assert [entry["actor"]["id"] for entry in approvals[:-1]] == ["writer", "editor"]
     assert all(entry["actor"]["kind"] == "agent" for entry in approvals[:-1])
     assert approvals[-1]["role"] == "troupe"
-    assert "exit" not in approvals[-1]
-    # Run.ChangesApproved between steps lists no exits.
-    for run in (writer, editor):
-        for topic, data in events(made, run):
-            if topic == "Run.ChangesApproved":
-                assert all("exit" not in entry for entry in data["_lineage"]["approvals"])
+    assert (approvals[-1]["landing"], "exit" in approvals[-1]) == ({"outcome": "clean"}, False)
+    # The acceptance is the only event with approvals (spec: lineage, "Between steps").
+    with_approvals = [
+        topic
+        for run in (writer, editor, last.performance_id)
+        for topic, data in events(made, run)
+        if data.get("_lineage", {}).get("approvals")
+    ]
+    assert with_approvals == ["Run.ChangesAccepted"]

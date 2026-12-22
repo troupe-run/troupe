@@ -204,7 +204,6 @@ def problems(
                 touched=name in touched,
                 typed=typed,
                 installed=installed,
-                roles=declared,
             )
     flows = config.get(FLOWS)
     if isinstance(flows, Mapping):
@@ -331,7 +330,6 @@ def actor_problems(
     touched: bool = True,
     typed: Typed = None,
     installed: Collection[str] | None = None,
-    roles: Collection[str] | None = None,
 ) -> list[Problem]:
     """Every way the actor ``name`` breaks a rule. ``shapes`` are the runtimes it can name, as
     ``runtime_shapes`` gives them: troupe's built-in ones when it's None. On a runner troupe knows
@@ -339,8 +337,7 @@ def actor_problems(
     something under it, or it's about to be performed) that's refused with runner.not-installed;
     otherwise they're left for when it's next changed or performed where its runner is installed
     (runner-extras D7). Its runtime's fit is checked either way: it needs only the runner table.
-    ``installed``: the runners installed here, as the caller read them; None asks ``interim``.
-    ``roles``: the roles config declares, which approvers can name; None: an empty config's."""
+    ``installed``: the runners installed here, as the caller read them; None asks ``interim``."""
     base = (ACTORS, name)
     from troupe.core.config.names import RESERVED_NAMES, reserved_problem
 
@@ -383,9 +380,9 @@ def actor_problems(
         # A list is checked by the tools' own rules, which name each tool; the schema would say
         # only that an item fails (runner-resume design D3).
         found += tools_problems((*base, TOOLS), fields.pop(TOOLS))
-    from troupe.core.config.kind_checks import actor_limit_problems
+    from troupe.core.config.kind_checks import actor_limit_problems, approvers_problems
 
-    found += actor_limit_problems(base, fields)
+    found += approvers_problems(name, fields) + actor_limit_problems(base, fields)
     schema_problems = _schema_problems(base, fields, schemas.validator(ACTOR_SCHEMA), typed=typed)
     if isinstance(outputs, Mapping):
         from troupe.core.config.actor_outputs import output_problems
@@ -394,10 +391,6 @@ def actor_problems(
     found += schema_problems
     if not schema_problems:
         found += _expect_problems(base, actor)
-        from troupe.core.config.approver_checks import actor_approvers_problems
-
-        declared = role_names({}) if roles is None else roles
-        found += actor_approvers_problems(name, actor, declared)
     here = interim.installed if installed is None else installed.__contains__
     moved, runner_found = _runner_problems(
         base, actor, sorted(known), touched=touched, typed=typed, here=here
@@ -1022,9 +1015,7 @@ def check_actor(name: str, config: Mapping[str, Any]) -> None:
     a role or flow included (spec: config, "Actors, roles and flows share one set of names")."""
     from troupe.core.config.names import shared_problems
 
-    found = actor_problems(
-        name, config[ACTORS][name], runtime_shapes(config), roles=role_names(config)
-    )
+    found = actor_problems(name, config[ACTORS][name], runtime_shapes(config))
     here = (ACTORS, name)
     found += [
         problem

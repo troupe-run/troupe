@@ -28,6 +28,7 @@ from troupe.core.config.kinds import (
     _schema_problems,
 )
 from troupe.core.config_paths import shown
+from troupe.core.refused_keys import APPROVERS
 
 
 def flow_problems(
@@ -287,3 +288,22 @@ def source_problems(name: str, source: object, typed: Typed = None) -> list[Prob
         base, fields, schemas.validator(SOURCE_SCHEMA), against="source", typed=typed
     )
     return sorted(found, key=lambda problem: problem.path)
+
+
+def approvers_problems(name: str, fields: dict[str, Any]) -> list[Problem]:
+    """An actor ``name`` that sets ``approvers``, taken out of ``fields`` so the schema, which
+    would only say the key isn't allowed, never sees it (spec: actors, "An actor has no
+    approvers"; remove-gates design D1). Config recorded with them is refused the same way, on any
+    change and at perform."""
+    if APPROVERS not in fields:
+        return []
+    del fields[APPROVERS]
+    at = (ACTORS, name, APPROVERS)
+    return [
+        Problem(
+            at,
+            "an actor has no approvers: an approval is a flow's step",
+            f"troupe config unset {shown(at)}, and write a flow whose step approves, as the "
+            "audition's review flow does (troupe init --audition).",
+        )
+    ]

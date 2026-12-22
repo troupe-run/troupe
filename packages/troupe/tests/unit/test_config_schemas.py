@@ -80,6 +80,10 @@ def test_the_actor_schema_accepts(value: dict[str, Any]) -> None:
         pytest.param(_changed(ACTOR_FILE, expect=["../elsewhere.txt"]), id="a path leaving it"),
         pytest.param(_changed(ACTOR_FILE, runner="Scripted"), id="a runner name that doesn't fit"),
         pytest.param(
+            _changed(ACTOR_FILE, approvers=["director"]),
+            id="approvers, which an actor no longer has: an approval is a flow's step",
+        ),
+        pytest.param(
             _changed(ACTOR_FILE, options={"script": SCRIPT["script"], "speed": 2}),
             id="an option the runner doesn't define",
         ),

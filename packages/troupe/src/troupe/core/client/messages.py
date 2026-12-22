@@ -203,94 +203,64 @@ class SharedData(Message):
 
 
 EndState = Literal[
-    "waiting", "pending", "approved", "accepted", "discarded", "rejected", "none", "uncaptured"
+    "pending", "went-on", "conflicted", "accepted", "discarded", "none", "uncaptured"
 ]
 """A changes state one branch alone reads: every state but ``forked``."""
 ChangesState = Literal[
-    "waiting",
     "pending",
-    "approved",
+    "went-on",
+    "conflicted",
     "accepted",
     "discarded",
-    "rejected",
     "none",
     "uncaptured",
     "forked",
 ]
 ROLE: re.Pattern[str] = ACTOR_NAME
-"""A role's name, as a question's or a gate's role is written: the entity-name rule
+"""A role's name, as a question's or a landing conflict's role is written: the entity-name rule
 (question.schema.json#/$defs/role, client/run.schema.json#/$defs/role). Whether it's declared
 is config's check."""
-GateRole = str
-"""A gate's role, by its name: troupe, or a declared role (``ROLE``)."""
+RoleName = str
+"""A role a performance waits for, by its name: a declared role (``ROLE``)."""
 
 
 @dataclass(frozen=True)
-class CueData(Message):
-    """The open cue a run's changes wait for (spec: gates, "Reaching director raises a cue")."""
+class LandingConflictData(Message):
+    """The landing conflict a run's changes wait on, the open cue (remove-gates design D3)."""
 
-    role: GateRole = json_field("role", pattern=ROLE)
-    raised_at: str = json_field("raisedAt", pattern=TIME)
-
-
-class GateStep(Message):
-    """One thing that happened at a run's gate, told apart by ``step``."""
-
-    TYPE_FIELD: ClassVar[str] = "step"
-
-
-@dataclass(frozen=True)
-class PassedStep(GateStep):
-    TYPE: ClassVar[str | None] = "passed"
-    approver: GateRole = json_field("approver", pattern=ROLE)
-    to: GateRole = json_field("to", pattern=ROLE)
     files: list[str] = json_field("files", min_items=1)
-    at: str = json_field("at", pattern=TIME)
-
-
-@dataclass(frozen=True)
-class CueStep(GateStep):
-    TYPE: ClassVar[str | None] = "cue"
-    role: GateRole = json_field("role", pattern=ROLE)
+    role: RoleName = json_field("role", pattern=ROLE)
     at: str = json_field("at", pattern=TIME)
 
 
 @dataclass(frozen=True, kw_only=True)
-class ApprovedStep(GateStep):
-    TYPE: ClassVar[str | None] = "approved"
-    role: GateRole = json_field("role", pattern=ROLE)
-    holder: bool = json_field("holder")
+class LandingSettledData(Message):
+    """How a person settled a landing conflict: who, how, in role director, whether they held it
+    by config, and when (remove-gates design D5)."""
+
+    by: Literal["accepted", "discarded"] = json_field("by")
     actor: ActorData = json_field("actor")
+    role: RoleName = json_field("role", pattern=ROLE)
+    holder: bool = json_field("holder")
     reason: str | None = json_field("reason", default=None, min_length=1)
     at: str = json_field("at", pattern=TIME)
 
 
 @dataclass(frozen=True, kw_only=True)
-class RejectedStep(GateStep):
-    TYPE: ClassVar[str | None] = "rejected"
-    role: GateRole = json_field("role", pattern=ROLE)
-    holder: bool = json_field("holder")
-    actor: ActorData = json_field("actor")
-    reason: str | None = json_field("reason", default=None, min_length=1)
+class LandingData(Message):
+    """What troupe's landing check did with a landing run's work (remove-gates design D2, D3)."""
+
+    outcome: Literal["clean", "conflict"] = json_field("outcome")
+    files: list[str] | None = json_field("files", default=None, min_items=1)
     at: str = json_field("at", pattern=TIME)
-
-
-GateStepData = PassedStep | CueStep | ApprovedStep | RejectedStep
-
-
-@dataclass(frozen=True)
-class ApproversData(Message):
-    """A worktree run's approvers, in order, and where they came from (spec: gates, "A worktree
-    run's start records its approvers and where they came from")."""
-
-    value: list[GateRole] = json_field("value", min_items=1)
-    source: Literal["actor", "default"] = json_field("source")
+    settled: LandingSettledData | None = json_field("settled", default=None)
 
     def _check(self, where: str) -> None:
-        # A list's items are decoded without its field's pattern, so each role is checked here.
-        for index, role in enumerate(self.value):
-            if not ROLE.match(role):
-                raise fail(f"{where}.value[{index}]", f"{role!r} doesn't match {ROLE.pattern}")
+        conflict = self.outcome == "conflict"
+        if conflict != (self.files is not None):
+            raise fail(where, "files are present exactly when the landing conflicted")
+        if self.settled is not None and not conflict:
+            raise fail(where, "only a conflicted landing is settled by a person")
 
 
 @dataclass(frozen=True)
@@ -321,11 +291,10 @@ class ChangesData(Message):
     error: p.ErrorData | None = json_field("error", default=None)
     settled_at: str | None = json_field("settledAt", default=None, pattern=TIME)
     worktree: str | None = json_field("worktree", default=None, pattern=THEATRE_PATH)
-    cue: CueData | None = json_field("cue", default=None)
+    conflict: LandingConflictData | None = json_field("conflict", default=None)
+    """The landing conflict they wait on; None unless conflicted (remove-gates design D3)."""
     files: list[str] | None = json_field("files", default=None, min_items=1)
     """The files keeping them changed; None unless accepted."""
-    at_end: bool | None = json_field("atEnd", default=None)
-    """Approved to be kept when the flow ends (pause-and-resume D13); None otherwise."""
     ends: list[RunEnd] | None = json_field("ends", default=None, min_items=2)
     """Every end of a run whose own history forked; None unless forked (#572)."""
 
@@ -334,25 +303,23 @@ class ChangesData(Message):
             raise fail(where, "ends are present exactly when the changes are forked")
         if self.state == "forked" and self.worktree is not None:
             raise fail(where, "forked changes have no worktree")
-        if self.state in ("pending", "waiting") and (
+        if self.state in ("pending", "conflicted") and (
             (self.diff is None and self.sofar is None) or self.worktree is None
         ):
             raise fail(where, f"{self.state} changes have a diff or a diff so far, and a worktree")
-        if (self.state == "waiting") != (self.cue is not None):
-            raise fail(where, "cue is present exactly when state is waiting")
+        if (self.state == "conflicted") != (self.conflict is not None):
+            raise fail(where, "conflict is present exactly when state is conflicted")
         if self.state in ("none", "uncaptured") and (
             self.diff is not None or self.sofar is not None or not self.worktree
         ):
             raise fail(where, f"{self.state} changes have a worktree and no diff or diff so far")
         if self.files is not None and self.state != "accepted":
             raise fail(where, "files are present only when the changes were accepted")
-        settled = self.state in ("approved", "accepted", "discarded", "rejected")
+        settled = self.state in ("went-on", "accepted", "discarded")
         if settled != (self.settled_at is not None):
             raise fail(where, "settledAt is present exactly when the changes are settled")
         if settled and self.worktree is not None:
             raise fail(where, "settled changes have no worktree")
-        if self.at_end is not None and (self.at_end is not True or self.state != "approved"):
-            raise fail(where, "atEnd is true, and only on approved changes")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -685,8 +652,8 @@ class RunSummary(Message):
     changes: ChangesData | None = json_field("changes", default=None)
     usage: p.Usage | None = json_field("usage", default=None)
     cost: CostData | None = json_field("cost", default=None)
-    approvers: ApproversData | None = json_field("approvers", default=None)
-    gate: list[GateStepData] | None = json_field("gate", default=None, min_items=1)
+    landing: LandingData | None = json_field("landing", default=None)
+    """What troupe's landing check did, for its flow's landing run (remove-gates design D2)."""
     actor_now: str | None = json_field("actorNow", default=None, pattern=ACTOR_NAME)
     """The actor's name now, when it was renamed since the run (config-mv design D4)."""
     pause: PauseData | None = json_field("pause", default=None)
@@ -779,10 +746,8 @@ class RunSummary(Message):
         worktree = isinstance(self.workspace, WorktreeWorkspace)
         if worktree != (self.changes is not None):
             raise fail(where, "changes are present exactly when the workspace is a worktree")
-        if worktree != (self.approvers is not None):
-            raise fail(where, "approvers are present exactly when the workspace is a worktree")
-        if not worktree and self.gate is not None:
-            raise fail(where, "a run in the theatre has no gate")
+        if not worktree and self.landing is not None:
+            raise fail(where, "a run in the theatre has no landing")
 
 
 HostEvent = (
@@ -929,8 +894,6 @@ class Rehearsal(Message):
     runtime: ResolvedRuntime | None = json_field("runtime", default=None)
     passthrough: RehearsedPassthrough | None = json_field("passthrough", default=None)
     """The variables an actor's run would pass through; None for a tool's step."""
-    approvers: ApproversData | None = json_field("approvers", default=None)
-    """None for a run in the theatre, which has no gate."""
     flow: str | None = json_field("flow", default=None, pattern=ACTOR_NAME)
     """The flow that would be performed; None for an actor."""
     start: str | None = json_field("start", default=None, pattern=ACTOR_NAME)
@@ -955,7 +918,7 @@ class Rehearsal(Message):
                 "an actor's rehearsal has its actor, runner, stage, effects, "
                 "effectCheck, config and workspace",
             )
-        extra = (self.character, self.direction, self.runtime, self.approvers)
+        extra = (self.character, self.direction, self.runtime)
         if self.tool is not None and any(value is not None for value in (*actors, *extra)):
             raise fail(where, "a tool's rehearsal has only its tool")
         if self.references is not None:
@@ -990,10 +953,10 @@ def check_holders(holders: list[str], where: str) -> None:
 
 @dataclass(frozen=True)
 class Waits(Message):
-    """The role a performance stopped for, at a question or at a gate, with its holders and
-    whether whoever asked holds it (status-holders design D3, D6)."""
+    """The role a performance stopped for, at a question or at a landing conflict, with its
+    holders and whether whoever asked holds it (status-holders design D3, D6)."""
 
-    role: GateRole = json_field("role", pattern=ROLE)
+    role: RoleName = json_field("role", pattern=ROLE)
     holders: list[str] = json_field("holders", unique=True)
     yours: bool = json_field("yours")
 
@@ -1009,8 +972,8 @@ class PerformResult(Message):
     performance: PerformanceSummary | None = json_field("performance", default=None)
     """The run's performance, as status summarises it; None for a rehearsal."""
     landing: RunSummary | None = json_field("landing", default=None)
-    """The flow's landing step's run, when a tool step ended the flow after it: kept now, or
-    waiting at its gate (pause-and-resume D13); None otherwise."""
+    """The flow's landing step's run, when a tool step ended the flow after it: landed now, or
+    its landing conflicting (pause-and-resume D13); None otherwise."""
     rehearsal: Rehearsal | None = json_field("rehearsal", default=None)
     waits: Waits | None = json_field("waits", default=None)
     """The role it stopped for; None when it stopped for no role."""

@@ -1,7 +1,7 @@
 """The flow decider with tool steps: a paused performance and its commands, and the landing at the
 flow's end (spec: pauses, "Resume is decided by the flow's decider", "Discarding a paused
-performance…"; flows, "Waiting at the landing"; pause-and-resume design D8, D13). decide is pure,
-so these need no theatre and no git."""
+performance…"; landing-check; pause-and-resume design D8, D13; remove-gates design D2, D3).
+decide is pure, so these need no theatre and no git."""
 
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -25,12 +25,10 @@ from troupe.core.events.decider import HOLDER, Continue
 from troupe.core.runs import flow, flow_stopped
 from troupe.core.runs.flow import (
     Accept,
-    Approve,
     Diff,
     Discard,
     FlowState,
     Local,
-    Reject,
     Resume,
 )
 from troupe.core.runs.projections import RunView
@@ -56,7 +54,7 @@ def wait_run(step: int, *, paused: bool = True, ended: str | None = None) -> Run
 
 def paused_flow() -> tuple[FlowState, RunView, RunView]:
     """writer let go on, then a wait paused, with reviewer to come."""
-    writer = actor_run(1, settled="approved")
+    writer = actor_run(1, went_on=True)
     wait = wait_run(2)
     return state([writer, wait]), writer, wait
 
@@ -78,23 +76,23 @@ def test_a_flow_of_a_wait_alone_paused_has_no_holder() -> None:
 
 
 def test_an_ended_tool_step_is_walked_past_and_never_held() -> None:
-    writer = actor_run(1, settled="approved")
+    writer = actor_run(1, went_on=True)
     folded = state([writer, wait_run(2, ended="succeeded")])
     assert (folded.phase, folded.holder, folded.later) == ("gone-on", writer, ())
 
 
-def test_the_landing_steps_cue_after_the_last_tool_folds_to_landing() -> None:
-    writer = actor_run(1, at_end=True, cue="director")  # the cue reopens it
+def test_a_landing_conflict_after_the_last_tool_folds_to_waiting() -> None:
+    writer = actor_run(1, conflict=True)
     folded = state([writer, wait_run(2, ended="succeeded")], steps=2)
-    assert folded.phase == "landing"
+    assert folded.phase == "waiting"
     assert folded.holder == writer
 
 
 def test_a_landing_never_recorded_folds_to_pending_last() -> None:
-    writer = actor_run(1, settled="approved", at_end=True)
+    writer = actor_run(1, went_on=True)
     folded = state([writer, wait_run(2, ended="succeeded")], steps=2)
     assert folded.phase == "pending-last"
-    assert "approved to be kept at the flow's end" in flow_stopped.stopped_fix(folded)
+    assert "troupe never checked it lands" in flow_stopped.stopped_fix(folded)
 
 
 # Resume (D8)
@@ -145,7 +143,7 @@ def test_resuming_a_last_wait_with_nothing_to_land_ends_the_performance() -> Non
 
 
 def test_resuming_a_last_wait_with_a_landing_pending_leaves_the_end_to_the_landing() -> None:
-    writer = actor_run(1, settled="approved", at_end=True)
+    writer = actor_run(1, went_on=True)
     folded = state([writer, wait_run(2)], steps=2)
     decision = allowed(flow.decide(folded, Resume(perf(), DUE)))
     assert [method for _, method, _ in emitted(decision)] == ["resume", "end_tool"]
@@ -155,11 +153,11 @@ def test_resuming_a_last_wait_with_a_landing_pending_leaves_the_end_to_the_landi
 @pytest.mark.parametrize(
     ("runs", "outcome", "says"),
     [
-        ([actor_run(1, cue="director")], None, f"troupe approve {SHORT}"),
+        ([actor_run(1, conflict=True)], None, f"troupe accept {SHORT} once it applies"),
         ([actor_run(1, settled="accepted")], "completed", "Nothing more"),
-        ([actor_run(1, settled="approved")], None, f"troupe accept {SHORT}"),
+        ([actor_run(1, went_on=True)], None, f"troupe accept {SHORT}"),
     ],
-    ids=["at a gate", "settled", "stopped"],
+    ids=["its landing conflicting", "settled", "stopped"],
 )
 def test_resume_naming_a_performance_that_isnt_paused_is_refused_with_its_states_fix(
     runs: list[RunView], outcome: str | None, says: str
@@ -170,17 +168,6 @@ def test_resume_naming_a_performance_that_isnt_paused_is_refused_with_its_states
 
 
 # The other commands while paused (D8)
-
-
-@pytest.mark.parametrize("command", [Approve, Reject])
-def test_approve_and_reject_while_paused_are_refused_naming_resume_and_discard(
-    command: type[Approve] | type[Reject],
-) -> None:
-    folded, _, _ = paused_flow()
-    refusal = refused(flow.decide(folded, command(perf())))
-    assert refusal.code == "gate.no-cue"
-    assert f"troupe resume {SHORT}" in refusal.fix
-    assert f"troupe discard {SHORT}" in refusal.fix
 
 
 def test_accept_while_paused_is_refused_waiting() -> None:
@@ -202,7 +189,7 @@ def test_discard_while_paused_discards_the_work_cancels_the_wait_and_rejects() -
     folded, writer, wait = paused_flow()
     decision = allowed(flow.decide(folded, Discard(perf())))
     assert emitted(decision) == [
-        (writer.run_id, "discard_changes", {"whole": True, "unanswered": False}),
+        (writer.run_id, "discard_changes", {}),
         (wait.run_id, "end_tool", {"outcome": {"outcome": "cancelled"}, "output": None}),
         (PERF, "end", {"outcome": "rejected"}),
     ]
@@ -231,56 +218,40 @@ def test_diff_naming_the_wait_says_a_tool_changes_no_files() -> None:
     assert "step wait2's tool, wait" in refusal.problem
 
 
-# The landing (D13)
+# A landing conflict after the last tool step (remove-gates design D3, D5)
 
 
 def landing_flow() -> tuple[FlowState, RunView, RunView]:
-    writer = actor_run(1, at_end=True, cue="director")  # the cue reopens it
+    writer = actor_run(1, conflict=True)
     wait = wait_run(2, ended="succeeded")
     return state([writer, wait], steps=2), writer, wait
 
 
-def test_approve_at_the_landing_keeps_the_work_and_completes() -> None:
+def test_accept_at_a_conflicted_landing_keeps_the_work_and_completes() -> None:
     folded, writer, _ = landing_flow()
-    decision = allowed(flow.decide(folded, Approve(perf())))
+    decision = allowed(flow.decide(folded, Accept(perf())))
     [(stream, method, kwargs), end] = emitted(decision)
     assert (stream, method) == (writer.run_id, "accept_changes")
-    assert kwargs["approved_as"] == "director"
+    assert (kwargs["role"], kwargs["holder"]) == ("director", HOLDER)
     assert kwargs["diff"] == f"sha256:{1:064x}"
     assert end == (PERF, "end", {"outcome": "completed"})
 
 
-def test_reject_at_the_landing_rejects_and_ends_rejected() -> None:
+def test_discard_at_a_conflicted_landing_ends_rejected() -> None:
     folded, writer, _ = landing_flow()
-    decision = allowed(flow.decide(folded, Reject(perf())))
+    decision = allowed(flow.decide(folded, Discard(perf())))
     assert emitted(decision) == [
-        (writer.run_id, "reject_changes", {"role": "director", "holder": HOLDER}),
+        (writer.run_id, "discard_changes", {"role": "director", "holder": HOLDER}),
         (PERF, "end", {"outcome": "rejected"}),
     ]
 
 
-def test_approve_naming_the_tool_run_at_the_landing_points_at_the_gate() -> None:
-    folded, _, wait = landing_flow()
-    refusal = refused(flow.decide(folded, Approve(named(wait))))
-    assert refusal.code == "gate.no-cue"
-    assert f"troupe approve {SHORT}" in refusal.fix
-
-
-@pytest.mark.parametrize("command", [Accept, Discard])
-def test_accept_and_discard_at_the_landing_are_refused_waiting_at_its_gate(
-    command: type[Accept] | type[Discard],
-) -> None:
-    folded, writer, _ = landing_flow()
-    refusal = refused(flow.decide(folded, command(perf())))
-    assert refusal.code == "run.waiting-at-gate"
-    assert refusal.details["run"] == writer.run_id
-
-
-def test_resume_at_the_landing_is_not_paused_naming_its_gate() -> None:
+def test_resume_at_a_conflicted_landing_is_not_paused_naming_accept_and_discard() -> None:
     folded, _, _ = landing_flow()
     refusal = refused(flow.decide(folded, Resume(perf(), DUE)))
     assert refusal.code == "performance.not-paused"
-    assert f"troupe approve {SHORT}" in refusal.fix
+    assert f"troupe accept {SHORT} once it applies, or troupe discard {SHORT}" in refusal.fix
+    assert "the landing conflicts in NOTES.md" in refusal.problem
 
 
 def test_streams_are_uuids() -> None:
@@ -315,27 +286,10 @@ def test_diff_of_a_flow_paused_before_any_work_says_there_is_none_so_far() -> No
     assert "before any step changed files: there's no work so far to show" in said.problem
 
 
-def test_approve_after_a_keep_at_the_end_approval_says_so_not_let_go_on() -> None:
-    writer = actor_run(1, settled="approved", at_end=True)
-    folded = state([writer, wait_run(2, ended="succeeded")], steps=2)
-    said = refused(flow.decide(folded, Approve(named(writer))))
-    assert "was approved to be kept at the flow's end" in said.problem
-    assert "let go on" not in said.problem
-
-
-def test_troupes_turn_keeping_at_the_end_twice_records_nothing() -> None:
-    # Approved to be kept at the end already: a second keep-at-end turn mustn't land it before
-    # the tool steps after it run (#676 review).
-    from troupe.core.runs.flow_turns import decide_troupes_turn
-
-    writer = actor_run(1, settled="approved", at_end=True)
-    assert decide_troupes_turn(writer, performance_ended=False, keep_at_end=True) is None
-
-
 def test_a_split_discard_ends_a_still_paused_wait_cancelled() -> None:
     # Branches each carried a paused flow on: discarding the split performance discards the
     # work left and ends the paused wait cancelled, so it doesn't read waiting for ever.
-    writer = actor_run(1, settled="approved")
+    writer = actor_run(1, went_on=True)
     wait = wait_run(2)
     line = state([writer, wait], steps=3)
     split = flow.fold(PERF, 3, None, [writer, wait], Local(), split=True, lines=(line,))

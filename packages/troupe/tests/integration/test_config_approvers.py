@@ -1,19 +1,33 @@
-"""An actor's approvers, set on the command line and by hand (spec: actors, "An actor's approvers
-name troupe and declared roles", "An approver's name has a role's shape", "An approvers list ends in
-a role other than troupe", "An approvers list names one role other than troupe", "An actor that
-works in place has no approvers"; manual-gates design D5; gates-to-roles design D1, D2)."""
+"""An actor's approvers are refused, end to end through the client protocol, the CLI and git: set
+on the command line, written by hand, recorded before the rule and then changed or performed
+(spec: actors, "An actor has no approvers"; remove-gates design D1)."""
 
+import asyncio
 import io
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from flowtesting import actor
 from gitrepo import Repo
-from runtesting import ADA, theatre
+from perform_shared import nothing_written
+from runtesting import ADA, INIT, OK, Harness, committed, theatre
+from storetesting import snapshot
 from troupe.cli import main
+from troupe.core.client import messages as m
+from troupe.core.config import kinds
+from troupe.core.errors import TroupeError
+from troupe.core.runs.perform import perform
 
 STEPS = '[{"exit": 0}]'
+FIX = (
+    "troupe config unset actors.tester.approvers, and write a flow whose step approves, as the "
+    "audition's review flow does (troupe init --audition)."
+)
 
 
 def cli(*argv: str) -> tuple[int, str, str]:
@@ -44,138 +58,93 @@ def _actor_file(repo: Repo) -> Path:
     return repo.path / ".troupe" / "actors" / "tester.yaml"
 
 
+def _events(repo: Repo) -> bytes:
+    return b"".join(
+        path.read_bytes()
+        for path in sorted((repo.path / ".troupe" / "events").rglob("*"))
+        if path.is_file()
+    )
+
+
 def _get(path: str) -> object:
     code, out, _ = cli("config", "get", path, "--json")
     assert code == 0
     return json.loads(out).get("value")
 
 
-def _declare_qa() -> None:
-    code, _, err = cli("config", "set", "roles.qa.description=Checks behaviour before release")
-    assert code == 0, err
+@contextmanager
+def _before_the_rule() -> Iterator[None]:
+    """Record config as troupe did before an actor's approvers were refused: no actor checks."""
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(kinds, "actor_problems", lambda *_args, **_kwargs: [])
+        yield
 
 
-def test_an_actor_whose_runs_wait_for_a_role_is_recorded_and_written(repo: Repo) -> None:
-    code, _, err = cli("config", "set", 'actors.tester.approvers=["director"]')
-    assert code == 0, err
-    assert _get("actors.tester.approvers") == ["director"]
-    assert "approvers:" in _actor_file(repo).read_text(encoding="utf-8")
+def _refused(code: int, err: str) -> None:
+    assert code == 1
+    assert "config.invalid" in err or "actors.tester.approvers" in err
+    assert "actors.tester.approvers: an actor has no approvers: an approval is a flow's step" in err
+    assert FIX in " ".join(err.split())
 
 
-@pytest.mark.parametrize(
-    ("value", "said"),
-    [
-        ('["troupe"]', "the last approver must be a role other than troupe, such as director"),
-        ('["director", "troupe"]', "troupe can come only first"),
-        ('["director", "director"]', "director is named more than once"),
-        ("[]", "unset approvers to get the default"),
-    ],
-    ids=["troupe alone", "troupe after another role", "a role twice", "empty"],
-)
-def test_an_approvers_list_that_breaks_a_rule_is_refused_naming_the_path(
-    repo: Repo, value: str, said: str
+# Requirement: An actor has no approvers
+
+
+@pytest.mark.parametrize("value", ['["director"]', '["troupe", "director"]', "[]"])
+def test_setting_an_actors_approvers_is_refused_naming_the_path_and_the_flow_fix(
+    repo: Repo, value: str
 ) -> None:
-    before = _actor_file(repo).read_bytes()
+    before = (_actor_file(repo).read_bytes(), _events(repo))
     code, _, err = cli("config", "set", f"actors.tester.approvers={value}")
-    assert code == 1
-    assert "actors.tester.approvers" in err
-    assert said in err
-    assert _actor_file(repo).read_bytes() == before
+    _refused(code, err)
+    assert (_actor_file(repo).read_bytes(), _events(repo)) == before
     assert _get("actors.tester.approvers") is None
 
 
-def test_a_declared_role_is_recorded_after_troupe(repo: Repo) -> None:
-    _declare_qa()
-    code, _, err = cli("config", "set", 'actors.tester.approvers=["troupe","qa"]')
+def test_approvers_recorded_before_the_rule_are_refused_on_the_next_change(repo: Repo) -> None:
+    with _before_the_rule():
+        assert cli("config", "set", 'actors.tester.approvers=["director"]')[0] == 0
+    assert "approvers:" in _actor_file(repo).read_text(encoding="utf-8")
+    before = _events(repo)
+    code, _, err = cli("config", "set", "actors.tester.character=Careful.")
+    _refused(code, err)
+    assert _events(repo) == before
+
+
+def test_unsetting_approvers_recorded_before_the_rule_is_recorded(repo: Repo) -> None:
+    with _before_the_rule():
+        assert cli("config", "set", 'actors.tester.approvers=["director"]')[0] == 0
+    code, _, err = cli("config", "unset", "actors.tester.approvers")
     assert code == 0, err
-    assert _get("actors.tester.approvers") == ["troupe", "qa"]
-
-
-def test_a_declared_role_nobody_holds_is_recorded_alone(repo: Repo) -> None:
-    # Nobody holds qa: roles are advisory, so nothing is refused for it.
-    _declare_qa()
-    code, _, err = cli("config", "set", 'actors.tester.approvers=["qa"]')
-    assert code == 0, err
-    assert _get("actors.tester.approvers") == ["qa"]
-
-
-def test_a_role_that_isnt_declared_is_refused_naming_it_and_the_declared_roles(repo: Repo) -> None:
-    _declare_qa()
-    before = _actor_file(repo).read_bytes()
-    code, _, err = cli("config", "set", 'actors.tester.approvers=["reviewer"]')
-    assert code == 1
-    assert "actors.tester.approvers" in err
-    assert "reviewer isn't a declared role: the roles are director and qa" in err
-    assert _actor_file(repo).read_bytes() == before
     assert _get("actors.tester.approvers") is None
+    assert "approvers" not in _actor_file(repo).read_text(encoding="utf-8")
 
 
-def test_removing_a_role_an_actor_names_is_refused_naming_the_actors_approvers(repo: Repo) -> None:
-    _declare_qa()
-    assert cli("config", "set", 'actors.tester.approvers=["troupe","qa"]')[0] == 0
-    code, _, err = cli("config", "unset", "roles.qa")
-    assert code == 1
-    assert "actors.tester.approvers" in err
-    assert "qa isn't a declared role" in err
-    assert _get("roles.qa.description") == "Checks behaviour before release"
-
-
-def test_a_name_without_a_roles_shape_is_refused_without_repeating_it(repo: Repo) -> None:
-    code, _, err = cli("config", "set", 'actors.tester.approvers=["Q A"]')
-    assert code == 1
-    assert "actors.tester.approvers" in err
-    assert "Q A" not in err
-
-
-def test_two_roles_after_troupe_are_refused_keeping_the_first(repo: Repo) -> None:
-    _declare_qa()
-    code, _, err = cli("config", "set", 'actors.tester.approvers=["troupe","qa","director"]')
-    assert code == 1
-    assert "actors.tester.approvers" in err
-    assert (
-        "only one role after troupe can be reached until approvals can time out: use [troupe, qa]"
-        in err
-    )
-    assert "#" not in err
-    assert _get("actors.tester.approvers") is None
-
-
-def test_two_roles_without_troupe_are_refused_keeping_the_first(repo: Repo) -> None:
-    _declare_qa()
-    code, _, err = cli("config", "set", 'actors.tester.approvers=["qa","director"]')
-    assert code == 1
-    assert "only one role can be reached until approvals can time out: use [qa]" in err
-
-
-def test_renaming_a_role_carries_the_approvers_that_name_it(repo: Repo) -> None:
-    # spec: config-renames, "A role's rename carries the approvers that name it"
-    _declare_qa()
-    assert cli("config", "set", 'actors.tester.approvers=["troupe","qa"]')[0] == 0
-    code, _, err = cli("config", "mv", "roles.qa", "roles.quality")
-    assert code == 0, err
-    assert _get("actors.tester.approvers") == ["troupe", "quality"]
-    assert "quality" in _actor_file(repo).read_text(encoding="utf-8")
-
-
-def test_approvers_on_an_actor_that_works_in_the_theatre_are_refused_naming_both_paths(
-    repo: Repo,
-) -> None:
-    assert cli("config", "set", "actors.tester.workspace=theatre")[0] == 0
-    code, _, err = cli("config", "set", 'actors.tester.approvers=["director"]')
-    assert code == 1
-    assert "actors.tester.approvers" in err
-    assert "actors.tester.workspace" in err
-    assert _get("actors.tester.approvers") is None
-
-
-def test_a_hand_edit_to_troupe_alone_is_refused_by_the_sweep_and_records_nothing(
+def test_approvers_written_by_hand_are_refused_by_the_sweep_and_record_nothing(
     repo: Repo,
 ) -> None:
     path = _actor_file(repo)
-    path.write_text(path.read_text(encoding="utf-8") + "approvers: [troupe]\n", encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8") + "approvers: [director]\n", encoding="utf-8")
+    before = _events(repo)
     code, _, err = cli("config", "get", "actors.tester", "--json")
     assert code == 1
     assert "actors/tester.yaml" in err
-    assert "the last approver must be a role other than troupe" in err
-    path.write_text(path.read_text(encoding="utf-8").replace("approvers: [troupe]\n", ""))
-    assert _get("actors.tester.approvers") is None
+    assert "an actor has no approvers" in err
+    assert _events(repo) == before
+
+
+def test_performing_an_actor_recorded_with_approvers_is_refused_recording_nothing(
+    tmp_path: Path,
+) -> None:
+    made = Harness(committed(tmp_path))
+    with _before_the_rule():
+        actor(made, "writer", INIT, OK, approvers=["director"])
+    before = snapshot(made.repo.path / ".troupe")
+    parsed = m.PerformRequest.from_data({"actor": "writer"})
+    with pytest.raises(TroupeError) as caught:
+        asyncio.run(perform(parsed, made.session(), made.send, backends=made.backends()))
+    assert nothing_written(made, before)
+    error: Any = caught.value
+    assert error.code == "config.invalid"
+    assert error.details["path"] == ["actors", "writer", "approvers"]
+    assert "troupe config unset actors.writer.approvers" in error.fix

@@ -38,12 +38,13 @@ at most 64. A role holds only its description. Nothing in it says whether a pers
 ## director and troupe
 
 - **`director` is built in.** It's always declared, whether or not config says anything about it, and it's still
-  where questions and approvals go when nothing names another role. Its built-in description is "Answers the
-  questions and approves the work that no other role is asked about." Set `roles.director.description` to describe
+  where questions go when nothing names another role, and what a conflicting landing waits for. Its built-in
+  description is "Answers the questions no other role is asked about, and settles a landing that conflicts." Set `roles.director.description` to describe
   it for your theatre, and unset it (`troupe config unset roles.director`) to go back to the built-in one. Its file,
   `.troupe/roles/director.yaml`, is there only while you override it.
-- **`troupe`, `discard` and `stop` are reserved.** `troupe` is troupe's own automatic approver, which keeps work
-  that applies cleanly ([Gates and decisions](../the-company/gates-and-decisions.md)), and `discard` and `stop` are
+- **`troupe`, `discard` and `stop` are reserved.** `troupe` is troupe acting by itself, as at a flow's landing
+  check, which lands work that applies cleanly ([Approvals and decisions](../the-company/approvals-and-decisions.md)),
+  and `discard` and `stop` are
   the built-in ends of a flow. No role, actor or flow can take one of them.
 - **A role's name isn't an actor's or a flow's.** Actors, roles and flows share one set of names, so a name means one
   of them. Declaring a role with an actor's or a flow's name is refused, naming both, and `director` counts as a
@@ -135,14 +136,14 @@ $ troupe status
   01JD9c4d  review  step confirm asks director (held by ada): "Keep the v1 flag?"
 ```
 
-- **Nothing is hidden.** Roles are advisory, so every open question and cue is listed, whoever holds it.
+- **Nothing is hidden.** Roles are advisory, so every open question and landing conflict is listed, whoever holds
+  it.
   `troupe status --mine` lists only yours, or says `Nothing waits for you.`
 - **A role nobody holds** says so: `asks qa (nobody holds qa)`.
-- **With no people configured,** whoever runs troupe holds `director` and no other role, so questions and cues for
-  `director` are yours, and read as they did before people existed.
-- **`troupe question`** names the holders beside the role it's for, and **`troupe perform`**, `answer`, `resume` and
-  `approve` name them where they stop: `waiting for an answer from qa (held by sam)`, or `its work waits at its gate
-  for qa (held by sam)`.
+- **With no people configured,** whoever runs troupe holds `director` and no other role, so questions and landing conflicts
+  for `director` are yours, and read as they did before people existed.
+- **`troupe question`** names the holders beside the role it's for, and **`troupe perform`**, `answer` and `resume`
+  name them where they stop: `waiting for an answer from qa (held by sam)`.
 - **`--json`** gives each question and cue `holders` (handles, in order) and `yours`, and the result `you`, the handle
   of the person you are, when you are one.
 
@@ -165,12 +166,13 @@ With `--override`, the answer is recorded:
 $ troupe answer 01JD6a2b yes --reason "tested it on staging" --override
 ```
 
-`troupe approve` and `troupe reject` at a [gate](../the-company/gates-and-decisions.md) work the same way. A role
-nobody holds is refused the same way, saying `nobody holds qa`, and an identity no person lists holds no role, so it
+A role nobody holds is refused the same way, saying `nobody holds qa`, and an identity no person lists holds no role, so it
 always needs `--override` once people are listed. `--rehearse` makes the same check. An agent can't answer for a
-role, with or without `--override`.
+role, with or without `--override`. A landing that conflicts is different: it waits for `director`, but anyone may
+settle it with `troupe accept` or `troupe discard`, with no `--override`, and troupe records whether they hold
+`director`.
 
-Each answer, approval and rejection records the role and whether the person who gave it held it (`holder`), beside
+Each answer, and each settling of a landing conflict, records the role and whether the person who gave it held it (`holder`), beside
 the person their identity matched ([Lineage](../the-company/lineage.md#what-lineage-says)). Status and logs say an
 override plainly:
 
@@ -182,9 +184,9 @@ answered yes by ada@example.com (person ada), for qa, as an override, at 2026-12
 
 Until the rest of roles lands in this release:
 
-- An actor's approvers can name any declared role, such as `approvers: [troupe, qa]`, but only one role after
-  `troupe` for now, since a cued role can't pass a gate on yet
-  ([Gates and decisions](../the-company/gates-and-decisions.md#who-approves)).
+- A person doing a flow's step for a role they hold, and picking its exit
+  ([#901](https://github.com/troupe-run/troupe/issues/901)), and an agent holding a role
+  ([#902](https://github.com/troupe-run/troupe/issues/902)).
 
 ## Who you are, today
 

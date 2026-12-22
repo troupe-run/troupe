@@ -1,12 +1,12 @@
 ---
 title: Walk a flow through every cue
-description: One flow that waits, asks, watches a pull request and stops at its gate, performed from start to finish.
+description: One flow that waits, asks, watches a pull request and conflicts as it lands, performed from start to finish.
 status: written
 prerelease: true
 ---
 
 A performance that waits stops at a [cue](../prompt-book/glossary.md): a time a wait is due, a question for a role,
-a pull request it waits on, or a gate. This page builds one flow that stops at each of them and carries it through to
+a pull request it waits on, or a landing that conflicts with your files. This page builds one flow that stops at each of them and carries it through to
 the end, showing what troupe prints at each stop. [Build a flow](build-a-flow.md) says what each step can do.
 
 The actors run on the scripted runner, which plays a script instead of running an agent. It comes with troupe, so
@@ -47,8 +47,7 @@ expect: []
 ```
 
 `reviewer` reads `writer`'s step with the `Steps` tool, then waits mid-step for its build with `wait`, which its
-`tools` lets it call. Then it writes `REVIEW.md`. Its `approvers` are `director` alone, so its work waits at its gate
-for you.
+`tools` lets it call. Then it writes `REVIEW.md`.
 
 ```yaml title="reviewer.yaml"
 runner: scripted
@@ -61,7 +60,6 @@ options:
       - writeFile: {path: REVIEW.md, content: "Looks right.\n"}
       - event: {type: result, status: ok, message: wrote REVIEW.md}
 tools: [wait]
-approvers: [director]
 effects:
   write: [REVIEW.md]
 expect: [REVIEW.md]
@@ -255,50 +253,62 @@ its run pauses, and the flow with it, with exit 4. That resume printed, among it
 
 ```text
 troupe: step review: run 7c41d2e0-8a9b-4c3d-b2e1-f0a9b8c7d6e5 starting; follow it from another terminal with `troupe logs 7c41d2e0 --follow`
-     2 2026-12-14T10:40:00.000Z tool_result: ok write (#1): performer writer, succeeded, exit done, changes approved
+     2 2026-12-14T10:40:00.000Z tool_result: ok write (#1): performer writer, succeeded, exit done, changes went-on
 troupe: step review: reviewer called wait: waiting until 10:55.
 ```
 
-Cut its wait short, as for the wait step:
+While it waits, save a `CHANGES.md` of your own in the theatre, beside your other files:
+
+```markdown title="CHANGES.md"
+Slower start-up.
+```
+
+Then cut its wait short, as for the wait step:
 
 ```sh
 troupe resume <performance> --now --reason "The build passed"
 ```
 
-The same run carries on where it stopped, and writes `REVIEW.md`:
+The same run carries on where it stopped, and writes `REVIEW.md`. Then the flow lands, and your `CHANGES.md` is in
+the way:
 
 ```text
 performance 3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b: run 7c41d2e0-8a9b-4c3d-b2e1-f0a9b8c7d6e5 succeeded
+performance 3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b: the landing conflicts in CHANGES.md: troupe accept 3f2a9c1e once it applies, or troupe discard 3f2a9c1e
 ```
 
-## A gate
+## A landing that conflicts
 
-`reviewer`'s approvers are `director` alone, so its work waits at its gate, and the resume exits 4.
-`troupe status` shows it:
+`review` has no `next`, so once `reviewer` is done the flow lands: troupe's
+[landing check](../the-company/approvals-and-decisions.md#the-landing-check) applies the whole flow's work to your
+files, all or nothing. But you saved your own `CHANGES.md` while the flow waited, and the flow's work adds one too.
+So nothing is applied, the flow waits for `director`, and the resume exits 4. `troupe status` names the file:
 
 ```sh
 troupe status
 ```
 
 ```text
-3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b  release  waiting at step review
+3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b  release  waiting for director: the landing conflicts in CHANGES.md
 ```
 
-See the flow's work, and keep it. `troupe approve` names the run whose work waited at the gate, `reviewer`'s:
+Anyone may settle it: `troupe accept` once the work applies, or `troupe discard` to throw it away. Remove your own
+`CHANGES.md`, see the flow's work, and keep it. `troupe accept` names the run that held the flow's work, `reviewer`'s:
 
 ```sh
+git clean -f CHANGES.md
 troupe diff <performance>
-troupe approve <performance>
+troupe accept <performance>
 ```
 
 ```text
-run 7c41d2e0-8a9b-4c3d-b2e1-f0a9b8c7d6e5 approved, its changes kept, unstaged:
+run 7c41d2e0-8a9b-4c3d-b2e1-f0a9b8c7d6e5 accepted, unstaged:
   CHANGES.md
   REVIEW.md
 ```
 
 The lineage keeps every stop. `troupe logs` shows the wait cut short and why, the question and its answer, each time
-GitHub was asked about the pull request and what it said, and who passed the gate:
+GitHub was asked about the pull request and what it said, the landing's conflict, and who settled it:
 
 ```sh
 troupe logs <performance>

@@ -147,13 +147,12 @@ def test_the_steps_are_commit_then_the_policy_variable_then_perform(repo: Repo) 
     notes = " ".join(lines[lines.index(numbered[2]) + 1 :])
     for named in (
         "lead, then reviewer",
-        "lead's work waits for you, and reviewer's work waits for you",
-        "troupe approve lets the flow go on from a step's gate, and at the last keeps",
+        "When it ends, troupe keeps the flow's work in your files if it applies cleanly",
     ):
         assert named in notes
-    for command in ("troupe diff", "troupe approve", "troupe reject"):
+    for command in ("troupe diff", "troupe accept", "troupe discard"):
         assert command in notes
-    assert "troupe accept" not in notes
+    assert "troupe approve" not in notes
     assert "   # troupe perform lead runs lead alone." in lines
 
 
@@ -418,7 +417,7 @@ def _git(repo: Repo, *args: str) -> None:
     )
 
 
-def test_the_printed_steps_of_a_scripted_audition_perform_the_flow_to_reviewers_gate_offline(
+def test_the_printed_steps_of_a_scripted_audition_perform_the_flow_to_its_landing_offline(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     code, out, _ = cli("init", "--audition", "--runner", "scripted")
@@ -441,21 +440,14 @@ def test_the_printed_steps_of_a_scripted_audition_perform_the_flow_to_reviewers_
     argv = shlex.split(perform)
     assert argv[:3] == ["troupe", "perform", "review"]
     code, out, err = cli(*argv[1:])
-    # lead runs and waits at its gate for director; approving it, reviewer runs and waits at its
-    # own (spec: init, "Init prints the next steps for its audition"; flow-steps-map design D7).
-    assert code == ExitCode.WAITING, err
-    assert "step lead: run" in err
-    assert "step reviewer" not in err
-    assert "waits at its gate for director" in err
-    performance = out.split()[1].removesuffix(":")
-    assert out.strip().endswith("succeeded")
-    code, _, err = cli("approve", performance[:8])
-    assert code == ExitCode.WAITING, err
-    assert "step reviewer: run" in err
-    assert "waits at its gate for director" in err
-    assert not (repo.path / auditions.FILE).exists()
-    code, _, err = cli("approve", performance[:8])
+    # lead runs, reviewer runs on its work with no wait between them, and the flow lands by the
+    # landing check (spec: init, "Init prints the next steps for its audition"; remove-gates
+    # design D2). Task 7.3 adds the approve step that waits for director.
     assert code == ExitCode.OK, err
+    assert "step lead: run" in err
+    assert "step reviewer: run" in err
+    assert "gate" not in err
+    performance = out.split()[1].removesuffix(":")
     landed = (repo.path / auditions.FILE).read_bytes()
     assert landed == auditions.SCRIPTED_REVIEWED_CONTENT.encode()
     code, out, _ = cli("status", performance[:8])
@@ -468,7 +460,7 @@ def test_the_printed_steps_of_a_scripted_audition_perform_the_flow_to_reviewers_
         f"  performance: {performance} (step lead)",
         f"  performance: {performance} (step reviewer)",
     ]
-    assert "  changes: approved (1 added, 0 modified, 0 deleted) at " in blocks[0]
+    assert "  changes: went on (1 added, 0 modified, 0 deleted)" in blocks[0]
     assert "  changes: accepted (0 added, 1 modified, 0 deleted) at " in blocks[1]
 
 
@@ -484,15 +476,15 @@ def test_the_flow_can_be_rehearsed_once_a_scripted_auditions_theatre_is_committe
     before = _tree(repo.path)
     code, out, err = cli("perform", "review", "--rehearse")
     assert code == ExitCode.WOULD_CHANGE, err
-    # Each step's block names its actor, then its approvers and where they came from. A step sets
-    # none, so both come from the actor: two exact director (actor) lines, one in each block.
+    # Each step's block names its actor and its exits, and no step has approvers: lead goes on
+    # to reviewer, and reviewer lands (remove-gates design D1, D2).
     lines = out.splitlines()
-    assert lines.count("    approvers: director (actor)") == 2
+    assert not any("approvers" in line for line in lines)
     lead = next(n for n, line in enumerate(lines) if "lead" in line and "would" in line)
     reviewer = next(n for n, line in enumerate(lines) if "reviewer" in line and "would" in line)
     assert lead < reviewer
-    assert "    approvers: director (actor)" in lines[lead:reviewer]
-    assert "    approvers: director (actor)" in lines[reviewer:]
+    assert any(line.strip().startswith("exits: done → reviewer") for line in lines[lead:reviewer])
+    assert any(line.strip().startswith("exits: done → land,") for line in lines[reviewer:])
     assert _tree(repo.path) == before
 
 

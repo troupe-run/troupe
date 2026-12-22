@@ -25,10 +25,10 @@ from graphql_stand_in import StandIn, data, event, pull_request, serving
 from run_workspaces_shared import write
 from runtesting import ADA, ALLOW, INIT, OK, Harness, committed
 from sourcetesting import FakeSource
-from troupe.core import gates
 from troupe.core.client import messages as m
 from troupe.core.client.session import Session
 from troupe.core.errors import TroupeError
+from troupe.core.runs import acting
 from troupe.core.runs.resume import resume
 
 NOW = datetime(2026, 12, 5, 10, 0, tzinfo=UTC)
@@ -112,7 +112,7 @@ def test_the_example_in_process(repo: Repo) -> None:
     assert SAID in direction_of(made, reviewer)
     observed = [state for topic, state in events(made, waited) if topic == "Run.Observed"]
     assert [o["outcome"] for o in observed] == ["not-yet", "not-yet", "reached"]
-    github = gates.source_actor("github").id
+    github = acting.source_actor("github").id
     assert {o["_lineage"]["actor"]["id"] for o in observed} == {github}
     assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") == "reviewed\n"
 
@@ -178,7 +178,7 @@ def test_the_example_through_the_command_line(repo: Repo, stand_in: StandIn) -> 
     assert SAID in direction_of(made, reviewer["runId"])
     logs = _troupe(repo, stand_in, "logs", short)
     assert logs.returncode == 0, logs.stderr
-    github = gates.source_actor("github").id
+    github = acting.source_actor("github").id
     seen = [line for line in logs.stdout.splitlines() if f"{github} saw PR #12" in line]
     assert len(seen) == 3, logs.stdout
     assert seen[-1].endswith(

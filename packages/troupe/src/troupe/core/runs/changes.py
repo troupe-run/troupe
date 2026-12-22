@@ -108,8 +108,8 @@ def conflict(view: RunView, changes: dict[str, Any], failing: list[str]) -> Trou
 
 
 def _worktree_of(view: RunView, changes: dict[str, Any]) -> str:
-    """The run's worktree: its changes name it while they're open; a run approved to be kept at
-    the flow's end keeps it too, though its changes read approved (pause-and-resume D13)."""
+    """The run's worktree: its changes name it while they're open; else the one its start
+    recorded."""
     return str(changes.get("worktree") or view.workspace["path"])
 
 
@@ -149,10 +149,10 @@ def sweep_worktrees(
     work on (#553 reviews r4, r15; owner, 2026-11-30)."""
     runs = read_runs(store)
     mine = performance_runs(performance, runs)
-    # A run whose work went on (approved, or changing nothing) is done with only once a later step
-    # took it on: one whose work never landed (its branch stopped there) is work left (#553
-    # reviews r8, R8-1; r15, S1). No line's held run is reached: every sweep skips its command's
-    # own settle set, and a split discard's is every line's left.
+    # A run whose work went on (a later step started on it, or it changed nothing) is done with
+    # only once a later step took it on: one whose work never landed (its branch stopped there)
+    # is work left (#553 reviews r8, R8-1; r15, S1). No line's held run is reached: every sweep
+    # skips its command's own settle set, and a split discard's is every line's left.
     taken_on = {
         str((runs[run_id].started or {}).get("workspace", {}).get("builtOn")) for run_id in mine
     }

@@ -82,8 +82,8 @@ settle event, the run's changes are `conflicted` (D9) and the performance waits:
 `performance p2: the landing conflicts in NOTES.md: troupe accept p2 once it applies, or troupe discard p2`; `troupe
 status` lists it among what's waiting, first, as `review  waiting for director: the landing conflicts in NOTES.md`,
 with the same fix; `troupe logs` shows the line after the run's events. The aggregate allows it once, after the end,
-before any settle. `Run.GatePassed` and `Run.CueRaised` go (D4). In the client protocol, the status result lists
-open landing conflicts in its own `landings` list beside the questions; perform's, resume's and answer's results name
+before any settle. `Run.GatePassed` and `Run.CueRaised` go (D4). In the client protocol, the status result's `cues`
+lists the open landing conflicts (today it lists open gate cues), beside the questions; perform's, resume's and answer's results name
 the cue they stop at with kind `landing`; a run's summary shows `conflicted`, the files, the role and when, and once
 settled who settled it and `holder`.
 

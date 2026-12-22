@@ -1,5 +1,5 @@
 """The question schema (spec: questions, "A question's shape is a published schema", "The format
-expresses a gate with nothing gate-specific"; questions design D1, D2)."""
+expresses keeping or discarding work as a plain choice"; questions design D1, D2)."""
 
 from typing import Any
 
@@ -112,24 +112,30 @@ def test_a_field_the_question_doesnt_take_is_refused() -> None:
     assert not _valid(ASKED, {**SHIP, "deadline": "2d"})
 
 
-def test_the_gate_test_case_validates_with_no_field_that_names_a_gate() -> None:
-    gate = {
-        "headline": "Keep writer's changes?",
-        "detail": [
-            {"path": "src/app.py"},
-            {"ref": "diff"},
-            {"text": "troupe passed: a conflict in src/app.py"},
-        ],
+def test_the_keep_or_discard_test_case_validates_as_a_plain_choice_of_exits() -> None:
+    keep = {
+        "headline": "Keep the flow's work?",
+        "detail": [{"ref": "diff"}, {"path": "NOTES.md"}],
         "answer": {
             "type": "choice",
             "options": [
-                {"label": "Keep", "consequence": "applied to your working tree"},
-                {"label": "Discard", "consequence": "worktree removed"},
+                {"label": "keep", "consequence": "applied to your files, unstaged"},
+                {"label": "throw-away", "consequence": "worktrees removed, your files unchanged"},
             ],
         },
     }
-    assert _valid(ASKED, gate)
-    assert "gate" not in str(sorted(_keys(gate)))
+    assert _valid(ASKED, keep)
+    assert _keys(keep) <= {
+        "headline",
+        "detail",
+        "ref",
+        "path",
+        "answer",
+        "type",
+        "options",
+        "label",
+        "consequence",
+    }
 
 
 def _keys(node: object) -> set[str]:

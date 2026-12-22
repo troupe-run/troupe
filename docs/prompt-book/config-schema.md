@@ -38,8 +38,7 @@ One actor's config file, .troupe/actors/<name>.yaml. The file's name is the acto
 | `expect` | list of string | Yes | Files, relative to the theatre's root, that a run must create or change: each must exist after the run, and differ from before it, and each must match a write or move pattern in effects. A file named twice is checked once. An empty list means no file has to change; the run's changes are still audited against its effects. It has to be written. |
 | `effects` | object ([Declared effects](#declared-effects)) | No | What this actor's runs may change: write, delete and move, each a list of patterns relative to the theatre's root. Absent declares nothing, so the actor is read-only. Every path in expect must match a write or move pattern. After each run, troupe audits every change in the workspace against it. Not enforcement: only a stage that enforces effects contains a run. |
 | `outputs` | object ([Outputs](#outputs)) | No | What this actor's runs hand on to later steps, by name: each a type declaration, required unless it says required: false, with an optional description. The agent sets each with troupe's Output tool, checked against its type, and the run fails if a required one isn't set. A later step's with can name one ({step: <id>, output: <name>}). Needs a runner that offers the step tools. Absent: the actor declares none. |
-| `workspace` | one of `"worktree"`, `"theatre"` | No | Where a run works. worktree, the default when absent: the run's own git worktree at HEAD, under .troupe/local/worktrees/, whose changes reach the theatre only when they're kept at its gate (see approvers) or accepted. theatre: the theatre itself, so what the run writes lands among your files at once. |
-| `approvers` | list of string | No | Who may let a worktree run's work through, in order: troupe keeps the changes by itself when they apply cleanly and passes otherwise; any other role is a role the theatre declares, such as director or qa, held or not, which gets a cue answered with troupe approve or troupe reject. Absent means troupe, then director. The list ends with a role other than troupe, troupe can come only first, and each role is named once. For now it names only one role other than troupe, since a cued role can't yet pass the gate on. Not for an actor whose workspace is theatre. |
+| `workspace` | one of `"worktree"`, `"theatre"` | No | Where a run works. worktree, the default when absent: the run's own git worktree at HEAD, under .troupe/local/worktrees/, whose changes reach the theatre only when its flow lands them, through troupe's landing check, or when they're accepted. theatre: the theatre itself, so what the run writes lands among your files at once. |
 | `onContextFull` | one of `"fail"`, `"compact"` | No | What this actor's runs do when their engine's context fills. fail, the default when absent: the run ends with reason context-length, and nothing it was told is lost. compact: the run compacts its conversation and carries on, which changes what the model sees; each compaction is recorded with the run's events. Policy can turn compaction on for every actor that doesn't say fail (TROUPE_POLICY_COMPACTION=all), or forbid it (none). |
 | `env` | list of string or object ([Passed variable](#passed-variable)) | No | The environment variables this actor's runs pass from troupe perform's environment to the runner, and so to the tools it runs, by name: for example VIRTUAL_ENV or GITHUB_TOKEN. Names only, never values: each run takes the value from the environment of whoever performs it. A name that isn't set there, or is empty, isn't passed, and the run's start records it as unset. Each passed value is masked as [credential] in everything troupe keeps from the run, as the runtime's key is, unless the item is {name, mask: false}, for a value that isn't secret, such as CI=1. This actor's list wins whole over the theatre's env and TROUPE_SETTING_RUNNER_ENV; [] passes none. Absent: the theatre's env, else TROUPE_SETTING_RUNNER_ENV, else none. Policy can forbid names (TROUPE_POLICY_RUNNER_ENV_ALLOWED, TROUPE_POLICY_RUNNER_ENV_FORBIDDEN) and mask: false (TROUPE_POLICY_ALLOW_UNMASKED_RUNNER_ENV). |
 | `tools` | list of string | No | The tools this actor's runs are offered to call mid-step, each a tool's name, listed once: calling one pauses the run until the tool's time, or until someone answers an ask's question, and troupe resume or troupe answer carries the same run on with the tool's result. In this release wait, wait-until, ask and wait-for can be listed. Absent: none. Only for a runner that can resume a run; perform refuses the actor otherwise. A flow's tool steps don't need it. |
@@ -151,7 +150,7 @@ Under each name you give: string.
 
 #### Ask step
 
-A step that asks a role a question and waits for its answer, which the next step is told. It changes no files, reaches no gate, and passes the work before it on unchanged.
+A step that asks a role a question and waits for its answer, which the next step is told. It changes no files, and passes the work before it on unchanged.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
@@ -216,7 +215,7 @@ The answer recommended, as it would be given, and why. It must itself be a valid
 
 #### Wait-for step
 
-A step that waits for a pull request to reach a transition outside troupe, checked when the step starts and once on each troupe resume, whose output the next step is told. It changes no files, reaches no gate, and passes the work before it on unchanged. Its declaration (protocol/schemas/tool/) says what it takes in with.
+A step that waits for a pull request to reach a transition outside troupe, checked when the step starts and once on each troupe resume, whose output the next step is told. It changes no files, and passes the work before it on unchanged. Its declaration (protocol/schemas/tool/) says what it takes in with.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
@@ -260,7 +259,7 @@ The whole value of one output of an earlier step, a tool's or one its actor decl
 
 #### Tool step
 
-A step troupe runs itself, other than ask and wait-for, with no runner or worktree: it changes no files, reaches no gate, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.
+A step troupe runs itself, other than ask and wait-for, with no runner or worktree: it changes no files, and passes the work before it on unchanged. Its tool's declaration (protocol/schemas/tool/) says what it takes in with.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
@@ -286,7 +285,7 @@ One person's config file, .troupe/people/<handle>.yaml: someone who works in thi
 
 ### Role
 
-One role's config file, .troupe/roles/<name>.yaml: a job in this theatre's process, such as qa, which questions and approvals can be addressed to. The file's name is the role's name: lowercase letters, digits and -, starting with a letter, at most 64. Actors, roles and flows share one set of names, and troupe (troupe's own automatic approver), discard and stop are reserved. director is built in and always declared; its file holds only an override of its built-in description. A role says what it's for and nothing about who may hold it. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+One role's config file, .troupe/roles/<name>.yaml: a job in this theatre's process, such as qa, which questions, and the steps a flow gives a role, can be addressed to. The file's name is the role's name: lowercase letters, digits and -, starting with a letter, at most 64. Actors, roles and flows share one set of names, and troupe (troupe itself, as its landing check's role), discard and stop are reserved. director is built in and always declared; its file holds only an override of its built-in description. A role says what it's for and nothing about who may hold it. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|

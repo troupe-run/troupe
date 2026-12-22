@@ -11,14 +11,14 @@ from pathlib import Path
 
 import pytest
 
-from flowstates import F, S, T, built, line
+from flowstates import F, S, built, line
 from settletesting import PATCH
 from troupe.core.runs import queries
 from troupe.core.runs.projections import RunView
 
-WAITS_AT_ONE = (3, T, F, F, S, "work", F)
-FAILED_AT_TWO = (3, F, F, F, S, "work", F, F, "failed", "work", F)
-COMPLETED = (3, F, F, F, S, "work", F, F, S, "work", F, F, S, "work", "keep", F)
+CONFLICTS = (3, S, "work", F, F, S, "work", F, F, S, "work", "conflict", F)
+FAILED_AT_TWO = (3, S, "work", F, F, "failed", "work", F)
+COMPLETED = (3, S, "work", F, F, S, "work", F, F, S, "work", "clean", F)
 
 
 # Requirement: A run is listed and summarised with its performance
@@ -27,7 +27,7 @@ COMPLETED = (3, F, F, F, S, "work", F, F, S, "work", F, F, S, "work", "keep", F)
 @pytest.mark.parametrize(
     ("draws", "expected", "runs"),
     [
-        (WAITS_AT_ONE, ("waiting", None, "actor1", 1), 1),
+        (CONFLICTS, ("waiting", None, "actor3", 3), 3),
         (FAILED_AT_TWO, ("ended", "failed", "actor2", 2), 2),
         (COMPLETED, ("ended", "completed", "actor3", 3), 3),
     ],
@@ -75,7 +75,7 @@ def test_status_limit_counts_performances_listing_every_run_of_each(
     tmp_path: Path, limit: int
 ) -> None:
     # A flow is one performance, never cut part-way (#553, GitHub's review of 5f0472dc).
-    single = line(tmp_path, 1, F, S, "work", "keep", F).performance
+    single = line(tmp_path, 1, S, "work", "clean", F).performance
     state = built(tmp_path, None, *COMPLETED)
     listed = state.status(limit=limit)
     expected = [state.performance] if limit == 1 else [state.performance, single]
@@ -104,9 +104,9 @@ def test_the_limit_check_fails_when_status_counts_runs(
 def test_diffing_a_stranded_flow_shows_the_work_accept_would_keep(tmp_path: Path) -> None:
     # The second step's worktree couldn't be built on the writer's work, so it never ran: accept
     # would keep the writer's work, and diff shows that (#553 deep review F3).
-    state = built(tmp_path, None, 2, F, F, S, "work", F, F, "could-not-start", "nothing", F)
+    state = built(tmp_path, None, 2, S, "work", F, F, "could-not-start", "nothing", F)
     first, _ = state.runs()
     shown = state.run("diff", state.performance, rehearse=False)
     assert shown.run == first
     assert shown.patch == PATCH.decode("utf-8")
-    assert shown.changes.state == "approved"
+    assert shown.changes.state == "went-on"

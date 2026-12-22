@@ -6,7 +6,7 @@ status say settle it. Each must be allowed, unless the first refusal said to wai
 
 A command is judged as its handler judges it, before anything changes: the checks only this clone
 makes, then the decider. The states are flowstates.py's: real decisions recorded through the
-model, this clone's leases and went-on written as perform and approve write them. What only real
+model, this clone's leases written as perform writes them. What only real
 performs show (each handler's rehearsal of an allowed follow-up, that judging changes nothing in
 git, one follow-up for real, perform's own error exits) is in integration/test_flows_matrix.py,
 on a few states built end to end."""
@@ -37,155 +37,104 @@ from troupe.core.errors import TroupeError
 from troupe.core.events.decider import Allowed, Refusal
 from troupe.core.runs import flow
 
-SUGGESTED = re.compile(r"troupe (approve|reject|accept|discard|diff) ([0-9a-f]{8})(?! there)")
+SUGGESTED = re.compile(r"troupe (accept|discard|diff) ([0-9a-f]{8})(?! there)")
 """A command a message names for this clone; one it names for "there" (the clone that ran it)
 isn't."""
 WAIT = ("performance.running", "performance.lock-held")
 """Refusals whose fix says to wait and try again: what they name is refused alike meanwhile."""
 
-REJECT = ("reject", "performance")
 DISCARD = ("discard", "performance")
 ACCEPT = ("accept", "performance", F)
 """accept naming the performance, its apply not failing."""
-APPROVE = ("approve", "performance", F)
-"""approve naming the performance, perform not dying before it carries the flow on."""
-APPROVE_DIES = ("approve", "performance", T)
-"""approve naming the performance, perform dying before it carries the flow on."""
 
-FIRST_WAITS = [2, T, F, S, "work", F]
-"""Two steps, a role first at step 1, which works and waits at its gate."""
-BOTH_WAIT = [2, T, T, S, "work", F]
-THREE_FIRST_TWO_WAIT = [3, T, T, F, S, "work", F]
-FAILS_HOLDING_WORK = [2, F, F, S, "work", F, F, "failed", "work", F]
-WAITS_AT_LAST = [2, F, T, S, "work", F, F, S, "work", F]
-PENDING_LAST = [2, F, F, S, "work", F, F, S, "work", "crash", F]
-"""troupe's keep at the last step never recorded (its record failed): pending after it."""
+CONFLICTS = [2, S, "work", F, F, S, "work", "conflict", F]
+"""Two steps, each working; troupe's landing check finds a conflict: waiting."""
+FAILS_HOLDING_WORK = [2, S, "work", F, F, "failed", "work", F]
+PENDING_LAST = [2, S, "work", F, F, S, "work", "crash", F]
+"""troupe's landing check never recorded (perform died first): pending after the last step."""
 
 Builder = Callable[[Path], Built]
 STATES: dict[str, Builder] = {
-    "gone on, stopped here between steps": lambda p: built(
-        p, "gone-on", 3, F, F, F, S, "work", F, T
-    ),
+    "gone on, stopped here between steps": lambda p: built(p, "gone-on", 3, S, "work", F, T),
     "stopped in step 2 before its worktree": lambda p: built(
-        p, "in-step", 3, F, F, F, S, "work", F, F, "crash"
+        p, "in-step", 3, S, "work", F, F, "crash"
     ),
-    "stopped in its first step": lambda p: built(p, "in-step", 3, F, F, F, "crash"),
-    "waiting at a middle step": lambda p: built(p, "waiting", 3, T, F, F, S, "work", F),
-    "waiting at the last step": lambda p: built(p, "waiting", *WAITS_AT_LAST),
+    "stopped in its first step": lambda p: built(p, "in-step", 3, "crash"),
+    "a landing that conflicts": lambda p: built(p, "waiting", *CONFLICTS),
     "failed, holding work": lambda p: built(
-        p, "ended-unsettled", 3, F, F, F, S, "work", F, F, "failed", "work", F
+        p, "ended-unsettled", 3, S, "work", F, F, "failed", "work", F
     ),
     "an undo then a step that couldn't start": lambda p: built(
         p,
         "ended-unsettled",
-        *(3, F, F, F, S, "work", F, F, S, "undo", F, F, "could-not-start", "nothing", F),
+        *(3, S, "work", F, F, S, "undo", F, F, "could-not-start", "nothing", F),
     ),
     "a step that couldn't start, holding work": lambda p: built(
-        p, "ended-unsettled", 2, F, F, S, "work", F, F, "could-not-start", "nothing", F
+        p, "ended-unsettled", 2, S, "work", F, F, "could-not-start", "nothing", F
     ),
     "failed, holding nothing changed": lambda p: built(
-        p, "ended-unsettled", 2, F, F, S, "nothing", F, F, "failed", "work", F
+        p, "ended-unsettled", 2, S, "nothing", F, F, "failed", "work", F
     ),
-    "uncaptured": lambda p: built(p, "ended-unsettled", 2, F, F, S, "work", F, F, S, "error", F),
+    "uncaptured": lambda p: built(p, "ended-unsettled", 2, S, "work", F, F, S, "error", F),
     "completed with nothing kept": lambda p: built(
-        p, "nothing-kept", 2, F, F, S, "work", F, F, S, "undo", F
+        p, "nothing-kept", 2, S, "work", F, F, S, "undo", F
     ),
     "pending after the last step": lambda p: built(p, "pending-last", *PENDING_LAST),
     "pending after the last step, outside its home": lambda p: not_home(
         built(p, "pending-last", *PENDING_LAST)
     ),
-    "settled, completed": lambda p: built(
-        p, "settled", 2, F, F, S, "work", F, F, S, "work", "keep", F
-    ),
-    "settled, rejected": lambda p: built(p, "settled", *FIRST_WAITS, commands=(REJECT,)),
+    "settled, completed": lambda p: built(p, "settled", 2, S, "work", F, F, S, "work", "clean", F),
+    "settled, a conflict accepted": lambda p: built(p, "settled", *CONFLICTS, commands=(ACCEPT,)),
+    "settled, a conflict discarded": lambda p: built(p, "settled", *CONFLICTS, commands=(DISCARD,)),
     "driven here": lambda p: driven(built(p, "ended-unsettled", *FAILS_HOLDING_WORK)),
-    "progress recorded elsewhere": lambda p: fault(built(p, None, *WAITS_AT_LAST)),
-    "outside its home": lambda p: not_home(built(p, None, *FIRST_WAITS)),
+    "progress recorded elsewhere": lambda p: fault(built(p, None, *CONFLICTS)),
+    "outside its home": lambda p: not_home(built(p, None, *CONFLICTS)),
     "failed, outside its home": lambda p: not_home(built(p, None, *FAILS_HOLDING_WORK)),
     "progress elsewhere, its step unfinished there": lambda p: unfinished_elsewhere(
-        built(p, None, 3, F, F, F, S, "work", F, F, "crash")
+        built(p, None, 3, S, "work", F, F, "crash")
     ),
-    # A step that changed nothing, walked past unsettled, below a reject or a discard: one line,
-    # never split (#553 review r6, R6-1).
-    "a step changed nothing, then a gate rejected": lambda p: built(
-        p, "settled", 2, F, T, S, "nothing", F, F, S, "work", F, commands=(REJECT,)
+    # A step that changed nothing, walked past unsettled, below a discard: one line, never
+    # split (#553 review r6, R6-1).
+    "a step changed nothing, then its conflict discarded": lambda p: built(
+        p, "settled", 2, S, "nothing", F, F, S, "work", "conflict", F, commands=(DISCARD,)
     ),
-    "a middle step changed nothing, then the last gate rejected": lambda p: built(
+    "a middle step changed nothing, then the conflict discarded": lambda p: built(
         p,
         "settled",
-        *(3, F, F, T, S, "work", F, F, S, "nothing", F, F, S, "work", F),
-        commands=(REJECT,),
+        *(3, S, "work", F, F, S, "nothing", F, F, S, "work", "conflict", F),
+        commands=(DISCARD,),
     ),
     "a step changed nothing, then pending work discarded": lambda p: built(
         p,
         "settled",
-        *(2, F, F, S, "nothing", F, F, S, "work", "crash", F),
+        *(2, S, "nothing", F, F, S, "work", "crash", F),
         commands=(DISCARD,),
     ),
-    "split, rejected and completed": lambda p: split(
-        p, "split", FIRST_WAITS, [*REJECT], [*APPROVE, S, "work", "keep", F]
+    "split, a conflict accepted and discarded": lambda p: split(
+        p, "split", CONFLICTS, [*ACCEPT], [*DISCARD]
     ),
-    "split, rejected and a later gate waiting": lambda p: split(
-        p, "split", BOTH_WAIT, [*REJECT], [*APPROVE, S, "work", F]
+    "split, failed holding work, accepted and discarded": lambda p: split(
+        p, "split", FAILS_HOLDING_WORK, [*ACCEPT], [*DISCARD]
     ),
-    "split, failed with its work pending and rejected": lambda p: split(
-        p, "split", FIRST_WAITS, [*APPROVE, "failed", "work", F], [*REJECT]
-    ),
-    "split, two steps failed with their work pending": lambda p: split(
-        p,
-        "split",
-        FIRST_WAITS,
-        [*APPROVE, "failed", "work", F],
-        [*APPROVE, "failed", "work", F],
-    ),
-    "split three ways, two pending and rejected": lambda p: split(
-        p,
-        "split",
-        FIRST_WAITS,
-        [*APPROVE, "failed", "work", F],
-        [*APPROVE, "failed", "work", F],
-        [*REJECT],
-    ),
-    "split and open, two later gates waiting": lambda p: split(
-        p,
-        "split",
-        THREE_FIRST_TWO_WAIT,
-        [*APPROVE, S, "work", F],
-        [*APPROVE, S, "work", F],
-    ),
-    "split, pending after the last step and rejected": lambda p: split(
-        p, "split", FIRST_WAITS, [*APPROVE, S, "work", "crash", F], [*REJECT]
-    ),
-    "split, pending after the last step and gone on then discarded": lambda p: split(
-        p,
-        "split",
-        FIRST_WAITS,
-        [*APPROVE, S, "work", "crash", F],
-        [*APPROVE_DIES, *DISCARD],
-    ),
-    "split, pending after the last step and gone on then accepted": lambda p: split(
-        p,
-        "split",
-        FIRST_WAITS,
-        [*APPROVE, S, "work", "crash", F],
-        [*APPROVE_DIES, *ACCEPT],
-    ),
-    "split, its step 2 unfinished elsewhere and rejected": lambda p: split(
-        p, "split", FIRST_WAITS, [*APPROVE, "crash"], [*REJECT], elsewhere=0
+    "split, gone on, accepted and discarded": lambda p: split(
+        p, "split", [3, S, "work", F, T], [*ACCEPT], [*DISCARD]
     ),
     "split, one step accepted and discarded": lambda p: split(
-        p, "split", [1, F, S, "work", "crash", F], [*ACCEPT], [*DISCARD]
+        p, "split", [1, S, "work", "crash", F], [*ACCEPT], [*DISCARD]
     ),
-    "one step, waiting": lambda p: built(p, "waiting", 1, T, S, "work", F),
-    "one step, failed": lambda p: built(p, "ended-unsettled", 1, F, "failed", "work", F),
-    "one step, pending": lambda p: built(p, "pending-last", 1, F, S, "work", "crash", F),
-    "one step, interrupted": lambda p: built(p, "in-step", 1, F, "crash"),
-    "one step, nothing changed": lambda p: built(p, "nothing-kept", 1, F, S, "nothing", F),
-    "one step, outside its home": lambda p: not_home(built(p, "waiting", 1, T, S, "work", F)),
+    "one step, conflicting": lambda p: built(p, "waiting", 1, S, "work", "conflict", F),
+    "one step, failed": lambda p: built(p, "ended-unsettled", 1, "failed", "work", F),
+    "one step, pending": lambda p: built(p, "pending-last", 1, S, "work", "crash", F),
+    "one step, interrupted": lambda p: built(p, "in-step", 1, "crash"),
+    "one step, nothing changed": lambda p: built(p, "nothing-kept", 1, S, "nothing", F),
+    "one step, outside its home": lambda p: not_home(
+        built(p, "waiting", 1, S, "work", "conflict", F)
+    ),
 }
 """Every state integration/test_flows_matrix.py builds with real performs, but one: "one step, in
 the theatre", a run that worked in the theatre, which the model doesn't draw (its changes are
-never captured); the end-to-end matrix keeps it."""
+never captured); the end-to-end matrix keeps it. No step waits between steps, so a split comes
+only from settling one state differently on two branches (remove-gates design D7)."""
 
 
 def suggestions(text: str) -> list[tuple[str, str]]:
@@ -224,11 +173,11 @@ def unpredicted(state: Built) -> list[str]:
 
 
 def unanswerable_cues(state: Built) -> list[str]:
-    """Every cue status lists can be answered (#553 review r4, R4-3)."""
+    """Every landing conflict status lists can be settled (#553 review r4, R4-3)."""
     return [
-        f"status lists a cue for {cue.run[:8]} nobody can answer"
+        f"status lists a cue for {cue.performance[:8]} nobody can settle"
         for cue in state.status().cues
-        if isinstance(judge(state, "approve", cue.run[:8]), Refusal)
+        if isinstance(judge(state, "accept", cue.performance[:8]), Refusal)
     ]
 
 
@@ -262,7 +211,7 @@ def check(state: Built) -> None:
     if not state.home and summary.outcome is None:
         # Open outside its home: unfinished there, its cue not offered here (#553 review r3, R3-2).
         assert summary.state == "unfinished-elsewhere", summary.state
-        assert not [c for c in state.status().cues if c.run in summary.runs]
+        assert not [c for c in state.status().cues if c.performance == state.performance]
     disagrees = settle_disagrees(state)
     assert disagrees is None, disagrees
 
@@ -321,25 +270,17 @@ def test_the_matrix_fails_when_status_lists_a_cue_nobody_here_can_answer(
 # integration/test_flows_matrix.py, #587's test layers)
 
 
-def test_pending_work_beside_a_reject_on_another_branch_is_split_and_discarded(
+def test_a_conflict_accepted_on_one_branch_and_discarded_on_another_reads_split(
     tmp_path: Path,
 ) -> None:
-    # R5-1: it read settled, and accept and discard broke the schema with settled "pending".
-    state = STATES["split, pending after the last step and rejected"](tmp_path)
+    # R5-1, as it stands with no gates: a split performance's settles are refused but for
+    # discard, and it stays split, as its chain forked (owner, 2026-11-30, "B: exact chain").
+    state = STATES["split, a conflict accepted and discarded"](tmp_path)
     summary = state.summary()
-    assert (summary.state, summary.outcome) == ("split", "rejected")
-    assert [(part.step, part.seq, part.state) for part in summary.open or []] == [
-        ("actor2", 2, "pending")
-    ]
-    for verb in ("accept", "approve"):
-        with pytest.raises(TroupeError) as refused:
-            state.run(verb, state.performance[:8], rehearse=False)
-        assert refused.value.code == "performance.split"
-    state.run("discard", state.performance[:8], rehearse=False)
-    # Every run settled, nothing open; still split, as its chain forked (owner, 2026-11-30,
-    # "B: exact chain"): a history that wasn't one line never becomes one.
-    after = state.summary()
-    assert (after.state, after.outcome, after.open) == ("split", "rejected", [])
+    assert summary.state == "split"
+    with pytest.raises(TroupeError) as refused:
+        state.run("accept", state.performance[:8], rehearse=False)
+    assert refused.value.code == "performance.split"
 
 
 def test_a_rehearsed_discard_changes_nothing_this_clone_reads(tmp_path: Path) -> None:
@@ -355,8 +296,8 @@ def test_a_rehearsed_discard_changes_nothing_this_clone_reads(tmp_path: Path) ->
 
 
 def test_discarding_a_flow_gone_on_names_the_worktree_it_removes(tmp_path: Path) -> None:
-    # R5-2: its holder's changes, settled as approved, carry no worktree, so the result said
-    # "removed None"; it names what it removes. That git really removes it is
+    # R5-2: its holder's changes once carried no worktree, so the result said "removed None";
+    # it names what it removes. That git really removes it is
     # integration/test_flows_matrix.py's, on the same state.
     state = STATES["gone on, stopped here between steps"](tmp_path)
     holder = state.runs()[0]
@@ -366,35 +307,12 @@ def test_discarding_a_flow_gone_on_names_the_worktree_it_removes(tmp_path: Path)
     assert ("remove_worktree", tmp_path / discarded.worktree) in state.git.calls
 
 
-def test_a_split_performances_run_unfinished_elsewhere_is_named_and_discarded(
-    tmp_path: Path,
-) -> None:
-    # R5-3: discard refused it, while the refusal and the notice named discard or nothing.
-    state = STATES["split, its step 2 unfinished elsewhere and rejected"](tmp_path)
-    summary = state.summary()
-    assert [part.state for part in summary.open or []] == ["unfinished-elsewhere"]
-    assert summary.settle == ["discard"]
-    state.run("discard", state.performance[:8], rehearse=False)
-    after = state.summary()
-    assert (after.state, after.outcome, after.open) == ("split", "rejected", [])
-
-
-def test_an_open_split_performance_outside_its_home_names_discard_there(tmp_path: Path) -> None:
-    # R5-4: it said to answer it in the clone that ran it, where only discard works.
-    state = not_home(STATES["split and open, two later gates waiting"](tmp_path))
-    with pytest.raises(TroupeError) as refused:
-        state.run("approve", state.performance[:8], rehearse=False)
-    assert refused.value.code == "performance.elsewhere"
-    assert f"troupe discard {state.performance[:8]} there" in refused.value.fix
-    assert "Answer it" not in refused.value.fix
-
-
 JUDGED = (
-    "failed, holding work",
-    "waiting at a middle step",
-    "settled, rejected",
+    "uncaptured",
+    "completed with nothing kept",
+    "settled, a conflict discarded",
     "outside its home",
-    "split, pending after the last step and rejected",
+    "split, a conflict accepted and discarded",
 )
 
 

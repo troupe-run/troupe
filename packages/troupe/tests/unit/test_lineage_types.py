@@ -23,6 +23,7 @@ from troupe.core.events.lineage import (
     System,
     Unknown,
     VcsState,
+    actor_data,
     lineage_problem,
     timestamp,
 )
@@ -106,7 +107,11 @@ def test_lineage_with_an_approval_and_a_reason_validates() -> None:
         change=change,
         cause=built.cause,
         vcs=built.vcs,
-        approvals=(Approval(actor=ACTORS[0], role="owner", holder=False, at=built.at),),
+        approvals=(
+            ExitApproval(
+                step="review", visit=1, exit="done", actor=actor_data(ACTORS[0]), at=built.at
+            ),
+        ),
     ).to_data()
     assert is_valid(data, "lineage.schema.json")
     assert lineage_problem(data) is None
@@ -306,13 +311,25 @@ def test_a_null_where_a_field_should_be_left_out_is_refused_naming_the_field(
 
 
 @pytest.mark.parametrize("holder", [None, "no", 1])
-def test_an_approvals_holder_that_isnt_true_or_false_is_refused_naming_it(holder: object) -> None:
-    approval = {"actor": HUMAN, "role": "qa", "holder": holder, "at": LINEAGE["at"]}
+def test_an_exit_approvals_holder_that_isnt_true_or_false_is_refused_naming_it(
+    holder: object,
+) -> None:
+    approval = _exit_approval(role="qa", holder=holder)
     problem = lineage_problem(lineage(approvals=[approval]))
     assert problem == "approvals[0].holder must be true or false"
 
 
-# The exit approvals a landing lists before its gate's (step-exits design D12)
+@pytest.mark.parametrize("holder", [True, False])
+def test_a_gates_approval_is_refused_by_the_check_and_the_schema(*, holder: bool) -> None:
+    # Approvals come only from exits and the landing check (remove-gates design D6).
+    data = lineage(
+        approvals=[{"actor": HUMAN, "role": "qa", "holder": holder, "at": LINEAGE["at"]}]
+    )
+    assert (lineage_problem(data) or "").startswith("approvals[0] must be an exit's")
+    assert not is_valid(data, "lineage.schema.json")
+
+
+# The exit approvals a landing lists before troupe's landing entry (step-exits design D12)
 
 AGENT = {"kind": "agent", "id": "writer", "source": "troupe"}
 
@@ -327,15 +344,20 @@ def _exit_approval(**fields: object) -> dict[str, Any]:
     } | fields
 
 
-def _gate_approval() -> dict[str, Any]:
-    return {"actor": HUMAN, "role": "director", "holder": True, "at": LINEAGE["at"]}
+def _landing_entry() -> dict[str, Any]:
+    return {
+        "actor": {"kind": "system", "id": "core@build-01"},
+        "role": "troupe",
+        "landing": {"outcome": "clean"},
+        "at": LINEAGE["at"],
+    }
 
 
 @pytest.mark.parametrize(
     "approvals",
     [
-        pytest.param([_gate_approval()], id="gate"),
-        pytest.param([_exit_approval(), _gate_approval()], id="exit-then-gate"),
+        pytest.param([_landing_entry()], id="landing"),
+        pytest.param([_exit_approval(), _landing_entry()], id="exit-then-landing"),
         pytest.param([_exit_approval(role="editor", holder=False)], id="exit-as-a-role"),
     ],
 )
@@ -513,7 +535,9 @@ def test_lineage_with_troupes_own_approval_validates() -> None:
         change=change,
         cause=built.cause,
         vcs=built.vcs,
-        approvals=(Approval(actor=troupe, role="troupe", holder=True, at=built.at),),
+        approvals=(
+            Approval(actor=troupe, role="troupe", at=built.at, landing={"outcome": "clean"}),
+        ),
     ).to_data()
     assert data["actor"] == {"kind": "system", "id": "core@build-01"}
     assert is_valid(data, "lineage.schema.json")

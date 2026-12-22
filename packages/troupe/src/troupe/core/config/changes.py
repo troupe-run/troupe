@@ -123,7 +123,7 @@ def rename(tree: Mapping[str, Any], path: Sequence[str], source: Sequence[str]) 
     runtime, an entry setting ``runtime`` to the new name on each actor that names the old one, in
     name order; for an actor, an entry setting the performer of each flow step it performs (spec:
     config-renames, "An actor's rename carries the flows that name it"); for a role, an entry for
-    each ``to`` and each actor's approvers list that names it (``_role_references``), and an entry
+    each ``to`` that names it (``_role_references``), and an entry
     setting the roles of each person who holds it ("A role's rename carries the people who hold
     it"). None when there's no group at ``source``; the caller
     refuses that first."""
@@ -199,20 +199,12 @@ def _carried_holders(tree: Mapping[str, Any], old: str, new: str) -> list[Entry]
     return entries
 
 
-def _renamed_in(approvers: object, old: str, new: str) -> object:
-    """``approvers`` with ``old`` replaced by ``new`` in place, when it's a list naming it; else
-    as it is."""
-    if isinstance(approvers, list) and old in approvers:
-        return [new if name == old else name for name in approvers]
-    return approvers
-
-
 def _role_references(tree: Mapping[str, Any], old: str, new: str) -> list[Entry]:
     """The entries a role's rename carries (spec: config-renames, "A role's rename carries every
-    to that names it", "A role's rename carries the approvers that name it"; questions-to-roles
-    design D5, gates-to-roles design D6): the theatre's and each actor's ``questions.to`` naming
-    ``old``, each actor's ``approvers`` naming it, and each flow ``ask`` step's ``with.to`` naming
-    it, each its own entry, in path order (flow-steps-map design D10)."""
+    to that names it"; questions-to-roles design D5): the theatre's and each actor's
+    ``questions.to`` naming ``old``, and each flow ``ask`` step's ``with.to`` naming it, each its
+    own entry, in path order (flow-steps-map design D10). No actor has approvers to carry
+    (remove-gates design D1)."""
     from troupe.core.config.kinds import ACTORS, THEATRE
 
     entries: list[Entry] = []
@@ -226,12 +218,6 @@ def _role_references(tree: Mapping[str, Any], old: str, new: str) -> list[Entry]
             entry = _entry(at, old, new)
             if entry is not None:
                 entries.append(entry)
-    for name in sorted(actors):
-        actor = actors[name]
-        approvers = actor.get("approvers") if isinstance(actor, Mapping) else None
-        entry = _entry((ACTORS, name, "approvers"), approvers, _renamed_in(approvers, old, new))
-        if entry is not None:
-            entries.append(entry)
     for at, step in _flow_steps(tree):
         given = step.get("with")
         if step.get("tool") == "ask" and isinstance(given, Mapping) and given.get("to") == old:

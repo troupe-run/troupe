@@ -6,7 +6,7 @@ design D10, D11).
 ``Run.Resumed``. This re-enters its step: the run's lease is taken again, its recorder carries on
 recording on the run's stream, its worktree is rebuilt from the trees the pause recorded, and the
 runner starts again from the conversation with the tool's output as the call's result. From there
-the run goes on as any step's run does: it may pause again, or end and reach its gate.
+the run goes on as any step's run does: it may pause again, or end and reach the flow's landing.
 ``cannot_carry_on`` is what resume checks first, before it records anything.
 """
 
@@ -167,7 +167,7 @@ async def reenter_step(
     direction: str,
 ) -> RunView:
     """Carry ``view``, an actor's run paused mid-step whose resume is recorded, on as the same
-    run: its next part, given the tool's ``output``, then its end and gate as any step's (D10).
+    run: its next part, given the tool's ``output``, then its end and exit as any step's (D10).
     The run as recorded: waiting again, when it paused on a cue that isn't due."""
     session, store, backends = prepared.session, prepared.store, prepared.backends
     theatre, what, run_id = session.theatre, ready.step.what, view.run_id
@@ -201,7 +201,6 @@ async def reenter_step(
             passthrough=passing,
             limits=ready.limits,
             step=ready.step,
-            read=artifacts.read,
         )
         await recorder.reopen()
         try:

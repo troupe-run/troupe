@@ -1,8 +1,8 @@
 """Status, perform and answer saying who holds a waiting role, through core in this process: open
 questions on a theatre with no version control, as test_resume_answer_unit.py performs them, and
-open cues recorded as test_gate_answers_unit.py records them (spec: status-and-logs, "Status
-names the holders of each waiting item's role", "Status lists what's yours first, and marks it",
-"Status --mine lists only what's yours"; status-holders design D2 to D4, D6).
+open landing conflicts recorded as test_run_settling_unit.py records them (spec: status-and-logs,
+"Status names the holders of each waiting item's role", "Status lists what's yours first, and
+marks it", "Status --mine lists only what's yours"; status-holders design D2 to D4, D6).
 
 The same through the CLI against a git theatre is in integration/test_status_holders.py."""
 
@@ -115,7 +115,8 @@ def test_an_answer_carrying_on_to_another_question_gives_that_its_holders(
     assert (decorated.run, decorated.rehearsed) == (answered.run, answered.rehearsed)
 
 
-# Open cues, recorded as gates record them, read as Ada with people configured
+# Open landing conflicts, recorded as the landing check records them, read as Ada with people
+# configured: each for its role, so whose it is can differ (remove-gates design D3)
 
 
 ADA_HOLDS_DIRECTOR = Reader({"people": PEOPLE}, "ada@example.com")
@@ -129,9 +130,9 @@ def gates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> settletesting.Thea
 
 def _waiting(gates: settletesting.Theatre, role: str) -> str:
     run = gates.run()
-    run.raise_cue(role, settletesting.BRIEF)
+    run.conflict_landing(["NOTES.md"], role)
     gates.record(run)
-    time.sleep(0.01)  # each cue raised at its own millisecond, so newest first is one order
+    time.sleep(0.01)  # each conflict recorded at its own millisecond, so newest first is one order
     return run.run_id
 
 

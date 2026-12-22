@@ -47,11 +47,6 @@ def new_run(run_id: str | None = None, workspace: dict[str, Any] | None = None) 
         limits=DEFAULT_LIMITS,
         step="tester",
         seq=1,
-        approvers=(
-            {"value": ["troupe", "director"], "source": "default"}
-            if (workspace or {}).get("kind") == "worktree"
-            else None
-        ),
     )
 
 
@@ -244,3 +239,78 @@ def test_a_worktree_runs_start_replays_with_its_workspace(tmp_path: Path) -> Non
     loaded = store.load(UUID(run.run_id))
     assert isinstance(loaded, Run)
     assert loaded.workspace == WORKTREE
+
+
+# A landing conflict (spec: landing-check; remove-gates design D3, D5)
+
+DIFF = "sha256:" + "d" * 64
+
+
+def ended_worktree_run() -> Run:
+    run = new_run(workspace=WORKTREE)
+    run.end(outcome("succeeded"), None)
+    run.collect_events()
+    return run
+
+
+def _refused(call: Callable[[], None]) -> TroupeError:
+    with pytest.raises(TroupeError) as caught:
+        call()
+    return caught.value
+
+
+def test_a_landing_conflict_before_the_end_is_out_of_sequence() -> None:
+    run = new_run(workspace=WORKTREE)
+    error = _refused(lambda: run.conflict_landing(["NOTES.md"], "director"))
+    assert error.code == "run.out-of-sequence"
+
+
+def test_a_second_landing_conflict_is_out_of_sequence() -> None:
+    run = ended_worktree_run()
+    run.conflict_landing(["NOTES.md"], "director")
+    error = _refused(lambda: run.conflict_landing(["NOTES.md"], "director"))
+    assert error.code == "run.out-of-sequence"
+
+
+@pytest.mark.parametrize("settle", ["accept", "discard"])
+def test_a_landing_conflict_after_a_settle_is_out_of_sequence(settle: str) -> None:
+    run = ended_worktree_run()
+    if settle == "accept":
+        run.accept_changes(DIFF, ["NOTES.md"])
+    else:
+        run.discard_changes()
+    error = _refused(lambda: run.conflict_landing(["NOTES.md"], "director"))
+    assert error.code == "run.out-of-sequence"
+
+
+@pytest.mark.parametrize("settle", ["accept", "discard"])
+def test_settling_a_conflict_names_its_role_and_holder(settle: str) -> None:
+    run = ended_worktree_run()
+    run.conflict_landing(["NOTES.md"], "director")
+    run.collect_events()
+    if settle == "accept":
+        error = _refused(lambda: run.accept_changes(DIFF, ["NOTES.md"]))
+        assert error.code == "run.out-of-sequence"
+        run.accept_changes(DIFF, ["NOTES.md"], role="director", holder=False)
+    else:
+        error = _refused(lambda: run.discard_changes())
+        assert error.code == "run.out-of-sequence"
+        run.discard_changes(role="director", holder=True)
+    [settled] = run.collect_events()
+    assert settled.role == "director"  # type: ignore[attr-defined]
+
+
+def test_a_settle_naming_a_role_with_no_conflict_is_out_of_sequence() -> None:
+    run = ended_worktree_run()
+    error = _refused(lambda: run.accept_changes(DIFF, ["NOTES.md"], role="director", holder=True))
+    assert error.code == "run.out-of-sequence"
+    assert run.collect_events() == []
+
+
+def test_a_conflict_records_its_files_and_role() -> None:
+    run = ended_worktree_run()
+    run.conflict_landing(["NOTES.md"], "director")
+    [conflicted] = run.collect_events()
+    assert type(conflicted).__qualname__ == "Run.LandingConflicted"
+    assert conflicted.files == ["NOTES.md"]  # type: ignore[attr-defined]
+    assert conflicted.role == "director"  # type: ignore[attr-defined]

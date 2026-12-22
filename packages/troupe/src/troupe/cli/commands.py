@@ -1,6 +1,6 @@
-"""perform, status, logs, diff, accept, discard, approve and reject on the command line (spec: cli,
-status-and-logs, gates; perform-status-logs design D14; config-model design D14; worktree-stage
-design D6).
+"""perform, status, logs, diff, accept, discard, resume and answer on the command line (spec: cli,
+status-and-logs, landing-check; perform-status-logs design D14; config-model design D14;
+worktree-stage design D6).
 
 Each command builds its request as data and calls the core through the client protocol's
 dispatcher, in process, then renders the updates and the result. Nothing here decides anything
@@ -26,7 +26,7 @@ from troupe.cli.render import (
     render_cue,
     render_error,
     render_event,
-    render_gate,
+    render_landing,
     render_log_entry,
     render_notice,
     render_observations,
@@ -155,9 +155,6 @@ def _rehearsal_lines(rehearsal: dict[str, Any]) -> list[str]:
         lines += runtime_lines(rehearsal["runtime"], indent="  ")
     if "passthrough" in rehearsal:
         lines.append(f"  env: {_passthrough(rehearsal['passthrough'])}")
-    if "approvers" in rehearsal:
-        approvers = rehearsal["approvers"]
-        lines.append(f"  approvers: {', '.join(approvers['value'])} ({approvers['source']})")
     return lines
 
 
@@ -188,11 +185,6 @@ def _planned(workspace: dict[str, Any]) -> str:
     return f"its own worktree, made at {workspace['base']}"
 
 
-def _gate_passed(run: dict[str, Any]) -> dict[str, Any] | None:
-    passed = [step for step in run.get("gate", []) if step["step"] == "passed"]
-    return passed[-1] if passed else None
-
-
 def _as_is(role: str) -> str:
     return role
 
@@ -221,32 +213,27 @@ def _settle_hint(
         return None
     short = run["runId"][:8]
     if changes["state"] == "accepted":
-        approved = [step for step in run.get("gate", []) if step["step"] == "approved"]
-        by = f", approved by {approved[-1]['role']}" if approved else ""
         files = ", ".join(changes.get("files", []))
-        return f"troupe: run {short}'s changes were kept{by}, unstaged: {files}."
-    if "worktree" not in changes:
-        return None
+        return f"troupe: run {short}'s changes landed, unstaged: {files}."
+    if "worktree" not in changes or changes["state"] == "went-on":
+        return None  # settled, or gone on to the next step, which says what became of it
     where = changes["worktree"]
     # A flow's later step is settled whole, and its work so far shown whole, through its
     # performance (actor-sequences D8; #553 deep review, nit).
     settle = run["performanceId"][:8] if flow or run.get("seq", 1) > 1 else short
-    if changes["state"] == "waiting":
-        role = changes["cue"]["role"]
-        passed = _gate_passed(run)
-        because = (
-            f" because {', '.join(passed['files'])} conflicts with your files"
-            if passed is not None
-            else ""
-        )
-        # Only a run that succeeded reaches a gate (gate.reaches_gate), so a waiting one did
-        # (changelog-size-and-waiting-exit design D2).
+    if changes["state"] == "conflicted":
+        # troupe's landing check couldn't apply the work: anyone settles it (remove-gates D3, D5).
+        conflict = changes["conflict"]
+        role = conflict["role"]
+        settle = run["performanceId"][:8]  # the landing settles the performance whole
+        named = held(role)
+        held_by = f", for {named}" if named != role else ""
         return (
-            f"troupe: run {short} succeeded, and its work waits at its gate for {held(role)}"
-            f"{because}: "
-            f"exit 4 means waiting for {role}, not failure. Its changes are in its worktree, "
-            f"{where}. See them with `troupe diff {settle}`, then `troupe approve {settle}` or "
-            f"`troupe reject {settle}`."
+            f"performance {run['performanceId']}: the landing conflicts in "
+            f"{', '.join(conflict['files'])}{held_by}: troupe accept {settle} once it applies, or "
+            f"troupe discard {settle}\n"
+            f"troupe: exit 4 means waiting, not failure. The work is in its worktree, {where}: "
+            f"see it with `troupe diff {settle}`."
         )
     if changes["state"] == "pending":
         return (
@@ -289,8 +276,8 @@ def _tool_waits(
     held: Callable[[str], str] = _as_is,
 ) -> ExitCode | None:
     """A flow left waiting by a tool's step, or an actor's step whose agent called a pausing tool
-    mid-step: paused on its cue, or ended as the flow's last step with the landing's work waiting
-    at its gate. Exit 4 for either (pause-and-resume D11; runner-resume D12); None when it isn't
+    mid-step: paused on its cue, or ended as the flow's last step with its landing conflicting.
+    Exit 4 for either (pause-and-resume D11; runner-resume D12); None when it isn't
     waiting."""
     short = run["performanceId"][:8]
     at = _paused_name(run, int(performance.get("steps", 1)))
@@ -340,24 +327,17 @@ def _tool_waits(
         )
         return ExitCode.WAITING
     if run.get("outcome") == "succeeded" and performance.get("state") == "waiting":
-        step = performance["step"]
-        print(
-            f"performance {run['performanceId']}: {at} succeeded; the flow's work waits at step "
-            f"{step}'s gate",
-            file=stdout,
-        )
-        # The landing run says who the gate waits for, which files conflict, and where the work
-        # is (spec: cli, "Perform says where a worktree run works").
+        # A tool step ended the flow and the landing conflicts: the landing run says which files
+        # and how to settle it (remove-gates design D3).
+        print(f"performance {run['performanceId']}: {at} succeeded", file=stdout)
         said = _settle_hint(landing, flow=True, held=held) if landing is not None else None
+        cue = performance.get("cue") or {}
+        files = f" in {', '.join(cue['files'])}" if cue.get("kind") == "landing" else ""
         print(
-            "troupe: troupe checked the work again at the flow's end. "
-            + (
-                said.removeprefix("troupe: ")
-                if said is not None
-                else f"It conflicts with your files: exit 4 means waiting, not failure. See it "
-                f"with `troupe diff {short}`, then `troupe approve {short}` or "
-                f"`troupe reject {short}`."
-            ),
+            said
+            if said is not None
+            else f"performance {run['performanceId']}: the landing conflicts{files}: troupe "
+            f"accept {short} once it applies, or troupe discard {short}",
             file=stderr,
         )
         return ExitCode.WAITING
@@ -420,7 +400,8 @@ def _perform_updates(stderr: TextIO, steps: dict[str, int]) -> Update:
         elif update["kind"] == "started":
             run_id = update["runId"]
             # A flow's step is named by its id (spec: flows, "Perform names each step as it
-            # starts"), approve's carrying a flow on too; a single run's line names no step.
+            # starts"), resume's and answer's carrying a flow on too; a single run's line names
+            # no step.
             steps["total"] = update["steps"]
             step = f"step {update['step']}: " if update["steps"] > 1 else ""
             print(
@@ -432,7 +413,7 @@ def _perform_updates(stderr: TextIO, steps: dict[str, int]) -> Update:
             if "worktree" in update:
                 print(
                     f"troupe: run {run_id[:8]} works in its own worktree, {update['worktree']}; "
-                    "your files change only when its work is kept at its gate.",
+                    "your files change only when the flow's work lands.",
                     file=stderr,
                     flush=True,
                 )
@@ -503,7 +484,7 @@ def _split_line(performance: dict[str, Any], run: dict[str, Any]) -> str:
 def _performed_split(
     performance: dict[str, Any], run: dict[str, Any], stdout: TextIO, stderr: TextIO
 ) -> ExitCode:
-    """A perform or approve whose performance reads split once it's done: the run's own result
+    """A perform or a resume whose performance reads split once it's done: the run's own result
     first (Ctrl-C stays 130, a failed run shows its error), then what its branches left."""
     if run["outcome"] == "cancelled":
         print(f"troupe: run {run['runId']} was cancelled.", file=stderr)
@@ -585,7 +566,7 @@ def _succeeded(
         )
         return ExitCode.FAILURE
     print(f"performance {run['performanceId']}: run {run['runId']} succeeded", file=stdout)
-    waiting = (run.get("changes") or {}).get("state") == "waiting"
+    waiting = (run.get("changes") or {}).get("state") == "conflicted"
     return ExitCode.WAITING if waiting else ExitCode.OK
 
 
@@ -793,7 +774,7 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
             print(line, file=stdout)
         for line in render_parts(run):
             print(line, file=stdout)
-        for line in render_gate(run):
+        for line in render_landing(run):
             print(line, file=stdout)
         for line in [] if "tool" not in run else [*render_pause(run), *render_observations(run)]:
             # A tool's run: its pause and resume, after its start (pause-and-resume D11), and what
@@ -840,15 +821,6 @@ def _settle_params(arguments: argparse.Namespace) -> dict[str, Any]:
     return params
 
 
-def _answer_params(arguments: argparse.Namespace) -> dict[str, Any]:
-    """approve's and reject's request: a settle's, with ``override`` when it's given
-    (role-holders design D7)."""
-    params = _settle_params(arguments)
-    if arguments.override:
-        params["override"] = True
-    return params
-
-
 def _on_notice(stderr: TextIO) -> Update:
     def show(update: dict[str, Any]) -> None:
         print(render_notice(update["notice"]), file=stderr, flush=True)
@@ -864,59 +836,6 @@ def run_accept(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
         print(f"accepting run {result['run']} would change:\n{files}", file=stdout)
         return ExitCode.WOULD_CHANGE
     print(f"run {result['run']} accepted, unstaged:\n{files}", file=stdout)
-    return ExitCode.OK
-
-
-def run_approve(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
-    params = _answer_params(arguments)
-    # Approving a flow's step before its last carries the flow on in the foreground, sending
-    # perform's updates (spec: flows, "Approving a waiting flow carries it on").
-    steps = {"total": 1}
-    started: list[dict[str, Any]] = []
-    shown = _perform_updates(stderr, steps)
-
-    def on_update(update: dict[str, Any]) -> None:
-        if update["kind"] == "started":
-            started.append(update)
-        shown(update)
-
-    cancelling = _on_cancel(stderr)
-
-    def on_cancel(presses: int) -> None:
-        # Only a flow carried on has a run to cancel: until a step starts, a Ctrl-C only stops
-        # the carrying on, and a plain approve finishes (#553 deep review pass 2, P2-5).
-        if started:
-            cancelling(presses)
-
-    result = _call("approve", params, _session(), on_update, on_cancel)
-    files = "\n".join(f"  {name}" for name in result["files"])
-    carried = (result.get("carriedOn") or {}).get("run") or {}
-    if (
-        carried.get("runId") == result["run"]
-        and (carried.get("changes") or {}).get("state") == "waiting"
-    ):
-        print(
-            f"troupe: approve was cancelled before it was recorded: run {result['run']} still "
-            "waits at its gate.",
-            file=stderr,
-        )
-        return ExitCode.CANCELLED
-    if "carriedOn" in result:
-        if result["rehearsed"]:
-            print(
-                f"approving run {result['run']} would let its work go on, changing:\n{files}",
-                file=stdout,
-            )
-        else:
-            print(
-                f"run {result['run']} approved: its work goes on to the next step, with:\n{files}",
-                file=stdout,
-            )
-        return _performed(result["carriedOn"], stdout, stderr, flow=True)
-    if result["rehearsed"]:
-        print(f"approving run {result['run']} would change:\n{files}", file=stdout)
-        return ExitCode.WOULD_CHANGE
-    print(f"run {result['run']} approved, its changes kept, unstaged:\n{files}", file=stdout)
     return ExitCode.OK
 
 
@@ -979,21 +898,6 @@ def run_resume(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
             print("  it was the flow's last step: nothing more runs.", file=stdout)
             return ExitCode.WOULD_CHANGE
     return _performed(carried, stdout, stderr, flow=True)
-
-
-def run_reject(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
-    params = _answer_params(arguments)
-    result = _call("reject", params, _session(), _on_notice(stderr), _ignore_cancel)
-    if result["rehearsed"]:
-        print(f"rejecting run {result['run']} would remove {result['worktree']}", file=stdout)
-        return ExitCode.WOULD_CHANGE
-    print(f"run {result['run']} rejected: removed {result['worktree']}", file=stdout)
-    print(
-        "troupe: rejecting removes files, not git state: any branches, tags, stashes, config or "
-        "hooks the run made are still there (troupe status shows what it saw change).",
-        file=stderr,
-    )
-    return ExitCode.OK
 
 
 def run_discard(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:

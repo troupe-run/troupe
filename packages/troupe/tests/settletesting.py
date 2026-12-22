@@ -3,7 +3,7 @@ this process: runs recorded into a text store on a plain directory, diffs in an 
 store, and a stand-in for the git work (checking and applying a diff, removing a worktree) that
 records what it's asked (spec: run-workspaces; worktree-stage design D6, D7; #587's test layers).
 
-Used by unit/test_run_settling_unit.py and unit/test_gate_answers_unit.py."""
+Used by unit/test_run_settling_unit.py."""
 
 import asyncio
 from collections.abc import Callable
@@ -33,14 +33,6 @@ from troupe_vcs_files import FilesAdapter
 BASE = "c0ffee" + "0" * 34
 PATCH = b"--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n"
 WORKTREE = ".troupe/local/worktrees/"
-BRIEF = {
-    "actor": "tester",
-    "outcome": "succeeded",
-    "diff": "sha256:" + "d" * 64,
-    "added": 1,
-    "modified": 0,
-    "deleted": 0,
-}
 
 
 class Git(FilesAdapter):
@@ -119,12 +111,13 @@ class Theatre:
         patch: bytes = PATCH,
         here: bool = True,
         orphaned: bool = False,
-        cue: bool = False,
+        conflict: bool = False,
     ) -> Run:
         """A run as perform records it. ``here``: performed in this clone, which wrote its pid
         into the run's lease before the start, as perform does; otherwise pulled from another.
         ``orphaned``: its performance's start, recorded in its own segment, is then gone (an
-        event file not pulled). ``cue``: it waits at its gate, director first."""
+        event file not pulled). ``conflict``: its landing conflicts in NOTES.md, waiting for
+        director (remove-gates design D3)."""
         workspace: dict[str, Any] = {"kind": kind}
         run_id = str(uuid4())
         if here:
@@ -147,11 +140,6 @@ class Theatre:
             limits=DEFAULT_LIMITS,
             step="tester",
             seq=1,
-            approvers=(
-                {"value": ["troupe", "director"], "source": "default"}
-                if kind == "worktree"
-                else None
-            ),
         )
         if ended:
             if captured is None and kind == "worktree":
@@ -163,8 +151,8 @@ class Theatre:
                     "leftOut": 0,
                 }
             made.end(outcome("succeeded"), None, captured)
-            if cue:
-                made.raise_cue("director", BRIEF)
+            if conflict:
+                made.conflict_landing(["NOTES.md"], "director")
         if orphaned:
             events = self.path / ".troupe" / "events"
             before = set(events.glob("*")) if events.is_dir() else set()
