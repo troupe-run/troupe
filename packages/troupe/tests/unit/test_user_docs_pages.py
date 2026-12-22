@@ -241,12 +241,11 @@ def test_the_runtimes_page_gives_the_shortest_key_as_the_code_does() -> None:
     ).read_text(encoding="utf-8")
 
 
-# Requirement: The first run answers its gate and says how to drop the wait (spec: user-docs)
+# Requirement: The first run says its work landed and how to undo it (spec: user-docs)
 
 
 def test_the_first_runs_keep_section_says_the_work_landed_and_how_to_undo_it_with_git() -> None:
-    # The interim first run lands with no wait (remove-gates design D2); task 7.4 brings the
-    # approve step's answer here once S3 is merged.
+    # The first run lands by the landing check with no wait (remove-gates design D2).
     text = section(PAGE, "Keep it, or not")
     assert sh_lines(text) == []
     for said in ("`git status`", "`git diff`", "`git clean -f NOTES.md`", "`git restore <file>`"):

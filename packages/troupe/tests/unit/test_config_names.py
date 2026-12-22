@@ -84,7 +84,7 @@ def test_a_role_named_land_is_refused_as_the_built_in_end_that_lands_the_work() 
     assert "troupe config mv roles.land roles.<name>" in problem.fix
 
 
-def test_an_actor_named_troupe_is_refused_as_troupes_automatic_approver() -> None:
+def test_an_actor_named_troupe_is_refused_as_troupes_landing_check() -> None:
     problem = _only({"actors": {"troupe": ACTOR}})
     assert problem.path == ("actors", "troupe")
     assert "troupe itself, as its landing check is recorded" in problem.rule

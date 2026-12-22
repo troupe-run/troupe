@@ -571,12 +571,6 @@ def test_a_landing_conflict_names_directors_holders_when_people_are_configured(
     )
 
 
-def test_a_rehearsal_names_no_approvers(core: StandIn) -> None:
-    core.reply("perform", PerformResult.from_data({"rehearsal": REHEARSAL}))
-    ran = core.run("perform", "lead", "--rehearse")
-    assert not any("approvers" in line for line in ran.out)
-
-
 @pytest.mark.parametrize(
     ("passing", "shown"),
     [
