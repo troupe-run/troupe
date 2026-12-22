@@ -4,8 +4,9 @@
 
 ### Requirement: A missing or malformed input is refused before anything is recorded
 A perform SHALL be refused, recording nothing, when a declared input isn't given, an input the flow doesn't declare
-is given, an input that isn't a choice of several is given twice, a value has no `=`, or a value its type refuses is given. The refusal SHALL name
-the input and its type, and SHALL NOT repeat a refused value. A rehearsal SHALL check inputs the same way.
+is given, an input that isn't a choice of several is given twice, a value has no `=`, or a value its type refuses is
+given. The refusal SHALL name the input and its type, but one with no `=` SHALL be named by its position, and it SHALL
+NOT repeat a refused value. A rehearsal SHALL check inputs the same way.
 
 #### Scenario: A missing input
 - **WHEN** a person runs `troupe perform release` and `release` declares `pr`, a number

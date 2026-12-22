@@ -135,7 +135,8 @@ and `\` escaped, and any other key plain. Reading a shown path SHALL give back t
 - **THEN** the keys read are the keys shown
 
 ### Requirement: A malformed config path is refused
-A config path that can't be read SHALL be refused with `config.path-malformed`, before anything is recorded. The
+A config path that can't be read SHALL be refused with `config.path-malformed`, exiting 2 as a usage error, before
+anything is recorded. The
 error SHALL name the text up to where reading failed, or up to the `[` of a bracket it failed inside, the character
 position where reading failed, and the rule broken. It SHALL NOT show the text after that, which in `config set` can
 hold the value. Nothing about it SHALL be guessed or skipped.
@@ -178,6 +179,10 @@ hold the value. Nothing about it SHALL be guessed or skipped.
 - **WHEN** a malformed path is refused
 - **THEN** the error validates against the protocol's error schema, its details holding the text up to where reading
   failed, the position and the rule
+
+#### Scenario: A malformed path is a usage error
+- **WHEN** a person runs `troupe config unset 'a]b'`
+- **THEN** it is refused with `config.path-malformed`, and troupe exits 2
 
 #### Scenario: A value inside a bracket left open
 - **WHEN** a person runs `troupe config set 'a[b=https://user:<canary>@example.com\x'`
@@ -228,8 +233,9 @@ runtime config doesn't define.
 
 #### Scenario: A value typed after a space instead of an =
 - **WHEN** a person runs `troupe config set runtimes.box.endpoint https://user:<canary>@example.com/v1`
-- **THEN** it is refused with `config.invalid`, saying which `path=value` has no `=` by its position, and neither the
-  standard error nor the client message holds the canary
+- **THEN** it is refused with `usage.invalid-value`, exiting 2, saying which `path=value` has no `=` by its position,
+  with its details naming `config set` and the argument by its position and holding no value, and neither the standard
+  error nor the client message holds the canary
 
 #### Scenario: A key inside a JSON group
 - **WHEN** a person runs `troupe config set --json 'runtimes.box={"https://user:<canary>@example.com": 1}'`

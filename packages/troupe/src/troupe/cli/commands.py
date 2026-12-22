@@ -352,13 +352,13 @@ def run_perform(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
     if arguments.rehearse:
         params["rehearse"] = True
     if arguments.inputs:
-        params["inputs"] = _inputs(arguments.actor, arguments.inputs)
+        params["inputs"] = _inputs(arguments.inputs)
     steps = {"total": 1}
     result = _call("perform", params, session, _perform_updates(stderr, steps), _on_cancel(stderr))
     return _performed(result, stdout, stderr, flow=steps["total"] > 1)
 
 
-def _inputs(performed: str, raw: list[str]) -> dict[str, object]:
+def _inputs(raw: list[str]) -> dict[str, object]:
     """Each ``--input <name>=<value>``, split at the first ``=``, as given: a name given more than
     once carries each of its values in order, for troupe to parse by the flow's declarations
     (step-references design D4). One with no ``=`` is named by its position, never repeated: it
