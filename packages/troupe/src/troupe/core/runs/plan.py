@@ -446,10 +446,17 @@ def plan_steps(
 ) -> tuple[Performed, list[Step]]:
     """What performing ``name`` runs: a flow's steps, in order, when config has a flow of that
     name; otherwise the actor ``name``, as one step (spec: flows, "Performing a flow runs its
-    steps in order"). Flows and actors share one namespace, so it's never both. A tool step's
+    steps in order"). Actors, roles and flows share one set of names, so it's never both: a name
+    config holds twice, or a reserved one, is refused before either is picked. A tool step's
     inputs are typed at ``now``, in the machine's ``zone`` when the tool reads one (asked only
     then, wait-until design D8). Carrying a flow on plans only the steps after ``after``: the
     ones before it have run, and their inputs are recorded, so they're never typed again."""
+    if not after:
+        # Config recorded before the shared and reserved names can break them: perform mustn't
+        # pick a flow over an actor of the same name, or run a reserved one (shared-names D3).
+        from troupe.core.config.names import check_performed
+
+        check_performed(merged.config, name)
     flows = merged.config.get("flows", {})
     flow = flows.get(name) if isinstance(flows, dict) else None
     if not isinstance(flow, dict):

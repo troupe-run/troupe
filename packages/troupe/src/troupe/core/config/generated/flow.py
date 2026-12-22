@@ -195,7 +195,7 @@ class FlowStep(RootModel[FlowActorStep | FlowAskStep | FlowWaitForStep | FlowToo
 
 class Flow(StrictModel):
     """
-    One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait or a question. It may declare typed inputs, given when it's performed, which a tool step's with can name. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+    One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait or a question. It may declare typed inputs, given when it's performed, which a tool step's with can name. The file's name is the flow's name. Actors, roles and flows share one set of names, the built-in director included, and troupe, discard and stop are reserved. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
     """
 
     model_config = ConfigDict(

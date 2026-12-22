@@ -43,8 +43,9 @@ one, each as an ordinary entry.
 ### Requirement: Only a whole actor, runtime, flow, role or person can be renamed
 `config mv` SHALL be refused, recording nothing, with `config.move-not-entity`, when either path isn't
 `actors.<name>`, `runtimes.<name>`, `flows.<name>`, `roles.<name>` or `people.<handle>`, or the two paths are of
-different kinds. The new name SHALL be checked like any name of its kind, and a flow's new name SHALL NOT be an
-actor's, or an actor's a flow's.
+different kinds. The new name SHALL be checked like any name of its kind: it SHALL NOT be reserved, or be the name
+of an actor, role or flow, the built-in `director` included (spec: config, "Actors, roles and flows share one set of
+names", "Some names are reserved").
 
 #### Scenario: A value path
 - **WHEN** a person runs `troupe config mv actors.tester.runner actors.tester.model`
@@ -84,6 +85,18 @@ actor's, or an actor's a flow's.
 #### Scenario: A person's emails set on a branch that didn't rename them
 - **WHEN** one branch renames `people.ada` to `people.ada-l`, another sets `people.ada.emails`, and they are merged
 - **THEN** config holds those emails at `people.ada-l.emails`, has no `people.ada`, and has no conflict
+
+#### Scenario: Renaming an actor to a role's name
+- **WHEN** config declares the role `qa`, and a person runs `troupe config mv actors.tester actors.qa`
+- **THEN** it is refused, naming the role `qa` and the actor `qa`, and nothing is recorded
+
+#### Scenario: Renaming a flow to a reserved name
+- **WHEN** a person runs `troupe config mv flows.review flows.discard`
+- **THEN** it is refused, naming `flows.discard` as reserved, and nothing is recorded
+
+#### Scenario: Renaming an actor to director
+- **WHEN** a person runs `troupe config mv actors.lead actors.director`
+- **THEN** it is refused, naming the built-in role `director`, and nothing is recorded
 
 ### Requirement: A rename needs its source and refuses an existing target
 `config mv` SHALL be refused, recording nothing, with `config.move-source-missing` when config has nothing at the old

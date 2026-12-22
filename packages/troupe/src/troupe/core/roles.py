@@ -23,7 +23,8 @@ DIRECTOR = "director"
 """The built-in role: the default for questions and approvers, and, with no people configured, the
 one role whoever is acting holds (``troupe.core.people.holds``)."""
 TROUPE = "troupe"
-"""troupe's own automatic approver: reserved, never a role config declares."""
+"""troupe's own automatic approver: reserved (``troupe.core.config.names.RESERVED_NAMES``), never
+a role config declares."""
 DESCRIPTION = "description"
 """A role's one field: what it's for in this theatre."""
 
@@ -57,9 +58,10 @@ def _description(role: object) -> str | None:
 def declared(config: Mapping[str, Any]) -> dict[str, Role]:
     """The roles ``config`` declares, in name order: the built-in roles, with config's description
     where it overrides one, and every role config declares with a description. A role config holds
-    that breaks a rule (``troupe``, a name that isn't one, not a group, no description) is left out:
-    config's checks report it."""
+    that breaks a rule (a reserved name, a name that isn't one, not a group, no description) is left
+    out: config's checks report it."""
     from troupe.core.config.kinds import ACTOR_NAME  # kinds imports this module, so not at the top
+    from troupe.core.config.names import RESERVED_NAMES
 
     node = config.get(ROLES)
     given: Mapping[str, Any] = node if isinstance(node, Mapping) else {}
@@ -67,7 +69,7 @@ def declared(config: Mapping[str, Any]) -> dict[str, Role]:
     for name, built_in in BUILT_IN.items():
         found[name] = Role(name, _description(given.get(name)) or built_in, built_in=True)
     for name, role in given.items():
-        if not isinstance(name, str) or name in BUILT_IN or name == TROUPE:
+        if not isinstance(name, str) or name in BUILT_IN or name in RESERVED_NAMES:
             continue
         if not ACTOR_NAME.match(name):
             continue

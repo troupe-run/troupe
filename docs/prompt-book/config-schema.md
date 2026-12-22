@@ -28,7 +28,7 @@ JSON Schema. This page lists them.
 <!-- generated: config (from protocol/schemas/config/; regenerate with `uv run scripts/docs_reference.py`) -->
 ### Actor
 
-One actor's config file, .troupe/actors/<name>.yaml. The file's name is the actor's name. Its character, when it has one, is the whole of .troupe/actors/<name>.md. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+One actor's config file, .troupe/actors/<name>.yaml. The file's name is the actor's name: lowercase letters, digits and -, starting with a letter, at most 64. Actors, roles and flows share one set of names, the built-in director included, and troupe, discard and stop are reserved. Its character, when it has one, is the whole of .troupe/actors/<name>.md. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
@@ -109,7 +109,7 @@ The limits an actor's run is held to. Each field resolves on its own, nearest fi
 
 ### Flow
 
-One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait or a question. It may declare typed inputs, given when it's performed, which a tool step's with can name. The file's name is the flow's name, which no actor may share. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait or a question. It may declare typed inputs, given when it's performed, which a tool step's with can name. The file's name is the flow's name. Actors, roles and flows share one set of names, the built-in director included, and troupe, discard and stop are reserved. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
@@ -265,7 +265,7 @@ One person's config file, .troupe/people/<handle>.yaml: someone who works in thi
 
 ### Role
 
-One role's config file, .troupe/roles/<name>.yaml: a job in this theatre's process, such as qa, which questions and approvals can be addressed to. The file's name is the role's name: lowercase letters, digits and -, starting with a letter, at most 64. troupe is troupe's own automatic approver and can't be declared. director is built in and always declared; its file holds only an override of its built-in description. A role says what it's for and nothing about who may hold it. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+One role's config file, .troupe/roles/<name>.yaml: a job in this theatre's process, such as qa, which questions and approvals can be addressed to. The file's name is the role's name: lowercase letters, digits and -, starting with a letter, at most 64. Actors, roles and flows share one set of names, and troupe (troupe's own automatic approver), discard and stop are reserved. director is built in and always declared; its file holds only an override of its built-in description. A role says what it's for and nothing about who may hold it. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|

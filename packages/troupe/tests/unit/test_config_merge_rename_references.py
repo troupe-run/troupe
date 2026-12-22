@@ -65,7 +65,7 @@ def test_a_reference_to_the_old_name_conflicts_after_the_line_renames_it_again()
 
 
 def test_a_flow_named_as_another_line_renames_an_actor_to_conflicts_with_the_rename() -> None:
-    # Flows and actors share one namespace: the rename touched its new name too.
+    # Actors, roles and flows share one set of names: the rename touched its new name too.
     flow: list[tuple[Any, object]] = [(("flows", "author"), {"steps": [{"actor": "reviewer"}]})]
     for merged in _both_ways([flow], [rename("tester", "author")]):
         [conflict] = merged.conflicts

@@ -42,8 +42,13 @@ at most 64. A role holds only its description. Nothing in it says whether a pers
   questions and approves the work that no other role is asked about." Set `roles.director.description` to describe
   it for your theatre, and unset it (`troupe config unset roles.director`) to go back to the built-in one. Its file,
   `.troupe/roles/director.yaml`, is there only while you override it.
-- **`troupe` is reserved.** It's troupe's own automatic approver, which keeps work that applies cleanly
-  ([Gates and decisions](../the-company/gates-and-decisions.md)), so config can't declare a role with its name.
+- **`troupe`, `discard` and `stop` are reserved.** `troupe` is troupe's own automatic approver, which keeps work
+  that applies cleanly ([Gates and decisions](../the-company/gates-and-decisions.md)), and `discard` and `stop` are
+  the built-in ends of a flow. No role, actor or flow can take one of them.
+- **A role's name isn't an actor's or a flow's.** Actors, roles and flows share one set of names, so a name means one
+  of them. Declaring a role with an actor's or a flow's name is refused, naming both, and `director` counts as a
+  role whether or not you override it. If config already holds both, rename one with `troupe config mv`, such as
+  `troupe config mv roles.qa roles.quality`.
 
 ## Rename a role
 
