@@ -10,6 +10,7 @@ test_run_changes_unit.py."""
 import base64
 import json
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -24,7 +25,7 @@ from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
 from troupe.core.events.decider import Emit
 from troupe.core.identity import Identity
-from troupe.core.runs import changes, handling
+from troupe.core.runs import changes, flow, flow_refusals, handling
 from troupe.core.runs.backends import lease_dir
 from troupe.core.runs.queries import status
 from troupe.core.workspaces import worktree_path
@@ -356,6 +357,33 @@ def test_accepting_twice_is_refused_naming_the_first(theatre: Theatre) -> None:
     assert at.topic.endswith("Run.ChangesAccepted")
 
 
+def test_accepting_after_a_discard_is_refused_naming_the_discard(theatre: Theatre) -> None:
+    _accept_after_discard_refused(theatre)
+
+
+def test_the_settled_check_fails_when_the_decider_names_the_wrong_refusal(
+    theatre: Theatre, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A planted wrong decision (#587 design D1): a settled run refused as changing nothing.
+    def wrong(view: Any, changes: Any, fix: str | None = None) -> Any:  # noqa: ANN401
+        return flow_refusals.no_changes_refusal(view, changes)
+
+    monkeypatch.setattr(flow, "settled_refusal", wrong)
+    with pytest.raises((AssertionError, pytest.fail.Exception)):
+        _accept_after_discard_refused(theatre)
+
+
+def _accept_after_discard_refused(theatre: Theatre) -> None:
+    run = theatre.run()
+    theatre.call(changes.discard, m.DiscardRequest(_ref(run)))
+    theatre.git.calls.clear()
+    error = _refusal(theatre, changes.accept, m.AcceptRequest(_ref(run)))
+    assert error.code == "run.changes-settled"
+    assert error.details["settled"] == "discarded"
+    assert "at" in error.details
+    assert theatre.git.calls == []
+
+
 # Settling a landing conflict (spec: landing-check; remove-gates design D5, D6)
 
 
@@ -474,6 +502,38 @@ def test_a_rehearsed_discard_changes_nothing(theatre: Theatre) -> None:
     assert result.worktree == _worktree(run)
     assert theatre.git.calls == []
     assert theatre.topics(run) == ["Run.Started", "Run.Ended", "Run.Exited"]
+
+
+def test_an_interrupted_run_can_be_discarded_ending_the_performance_its_perform_left_open(
+    theatre: Theatre,
+) -> None:
+    run = theatre.run(ended=False)
+    lease_dir(theatre.path, run.run_id).mkdir(parents=True, exist_ok=True)
+    result = theatre.call(changes.discard, m.DiscardRequest(_ref(run)))
+    assert result.worktree == _worktree(run)
+    assert theatre.topics(run) == ["Run.Started", "Run.ChangesDiscarded"]
+    # Nothing more will happen in its performance: the discard ends it (spec: performances,
+    # "Settling a run ends a performance its perform left open").
+    [*_, ended] = theatre.store.history(UUID(theatre.performances[run.run_id]))
+    assert ended.topic.endswith("Performance.Ended")
+    assert json.loads(ended.state)["outcome"] == "rejected"
+
+
+def test_discard_of_a_run_unfinished_elsewhere_is_refused(theatre: Theatre) -> None:
+    # Pulled from the clone that's running it: only its home settles it (#553, owner decision
+    # 7, strict).
+    run = theatre.run(ended=False, here=False)
+    error = _refusal(theatre, changes.discard, m.DiscardRequest(_ref(run)))
+    assert error.code == "performance.elsewhere"
+    assert theatre.git.calls == []
+
+
+def test_discarding_after_accepting_is_refused(theatre: Theatre) -> None:
+    run = theatre.run()
+    theatre.call(changes.accept, m.AcceptRequest(_ref(run)))
+    error = _refusal(theatre, changes.discard, m.DiscardRequest(_ref(run)))
+    assert error.code == "run.changes-settled"
+    assert error.details["settled"] == "accepted"
 
 
 # Recording a settling
