@@ -52,9 +52,9 @@ CONFLICTS = [2, S, "work", F, F, S, "work", "conflict", F]
 """Two steps, each working; troupe's landing check finds a conflict: waiting."""
 FAILS_HOLDING_WORK = [2, S, "work", F, F, "failed", "work", F]
 PENDING_LAST = [2, S, "work", F, F, S, "work", "crash", F]
+"""troupe's landing check never recorded (perform died first): pending after the last step."""
 GONE_ON = [3, S, "work", F, T]
 """Step 1 worked, and its perform stopped between steps: where another clone's goes on."""
-"""troupe's landing check never recorded (perform died first): pending after the last step."""
 
 Builder = Callable[[Path], Built]
 STATES: dict[str, Builder] = {

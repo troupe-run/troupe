@@ -143,13 +143,14 @@ def test_an_answer_is_recorded_with_the_asks_end_and_the_rest_of_the_flow_runs(
 def test_the_next_step_is_told_the_answer_and_reads_the_question_and_output(
     repo: Repo,
 ) -> None:
-    # reviewer's landing conflicts and waits for director, so its worktree, and the history in
-    # it, stays.
+    # The theatre's own edit to src/b.txt makes reviewer's landing conflict, so its worktree,
+    # with the performance history this test reads from it, stays; a clean landing removes it.
     made = _review(repo, [ASK, {"actor": "reviewer"}])
     last = run_flow(made, "review")
     (repo.path / "src" / "b.txt").write_text("mine\n", encoding="utf-8")
     _answer(made, last.performance_id, value="yes")
     ask, reviewer = runs_of(made, last.performance_id)
+    assert events(made, reviewer)[-1][0] == "Run.LandingConflicted"
     told = direction_of(made, reviewer)
     assert (
         "The step before this one:\n"

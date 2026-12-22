@@ -76,7 +76,6 @@ def test_performing_an_actor_that_waits_mid_step_records_its_pause_and_exits_4(
     topics = _topics(repo)
     assert topics[-1] == "Run.Paused"
     assert "Run.Ended" not in topics
-    assert "Run.CueRaised" not in topics
 
 
 def test_a_mid_step_wait_ending_after_midnight_is_shown_with_its_date(

@@ -34,15 +34,6 @@ def ends(state: Built) -> int:
     return sum(event.topic.endswith("Performance.Ended") for event in history)
 
 
-def removed(state: Built) -> list[str]:
-    assert state.git is not None
-    return [path.name for call, path in state.git.calls if call == "remove_worktree"]
-
-
-def run_states(state: Built) -> dict[str, str | None]:
-    return {view.run_id: (view.changes() or {}).get("state") for view in state.read()[0].runs}
-
-
 @pytest.mark.parametrize("verb", COMMANDS)
 def test_a_performance_outside_its_home_is_refused_whatever_is_asked(
     tmp_path: Path, verb: str

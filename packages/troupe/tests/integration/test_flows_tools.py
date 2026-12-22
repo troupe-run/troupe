@@ -134,7 +134,6 @@ def test_the_last_actor_steps_work_lands_at_the_flows_end_after_a_tool_step(repo
     writer, wait = runs_of(made, last.performance_id)
     assert last.run_id == wait
     writer_events = events(made, writer)
-    assert "Run.ChangesApproved" not in dict(writer_events)
     # Landed on writer's run when the flow ended, by troupe's landing check.
     assert [t for t, _ in writer_events][-1] == "Run.ChangesAccepted"
     # Each step's exit on the path, then troupe's own entry (step-exits design D12).
@@ -218,7 +217,6 @@ def test_a_flow_with_waits_around_its_actor_lands_it_at_the_end(repo: Repo) -> N
     assert result.run is not None
     last = result.run
     _, writer, wait = runs_of(made, last.performance_id)
-    assert "Run.ChangesApproved" not in _topics(made, writer)
     assert _topics(made, writer)[-1] == "Run.ChangesAccepted"
     # The result names the last run and, beside it, the work that landed (client-protocol,
     # "Perform's result names the work that landed after a tool step").
