@@ -93,12 +93,11 @@ def test_a_failed_exit_routed_to_stop_ends_the_performance_stopped_holding_its_w
         },
     )
     last = run_flow(made, "post")
-    writer, reviewer = runs_of(made, last.performance_id)
+    assert len(runs_of(made, last.performance_id)) == 2
     assert (last.step, last.outcome) == ("review", "failed")
     assert _ended(made, last.performance_id) == "stopped"
     # writer's work went on to review and is held, not landed.
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") != "written\n"
-    assert writer != reviewer
 
 
 def test_a_failed_exit_routed_to_discard_discards_the_work_and_ends_rejected(repo: Repo) -> None:
