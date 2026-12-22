@@ -375,11 +375,18 @@ def repo(tmp_path: Path) -> Repo:
 
 
 def _follow(
-    made: Harness, whys: list[str], waits: bool, following: str, short: str, ran: set[str]
+    made: Harness,
+    whys: list[str],
+    waits: bool,
+    conflicted: bool,
+    following: str,
+    short: str,
+    ran: set[str],
 ) -> str | None:
-    """None when following succeeds, or waits as the first refusal said (``waits``), or is an
-    accept of a landing that still conflicts; else what went wrong, naming every message in
-    ``whys`` that suggested it. Adds to ``ran`` each follow-up whose rehearsal went through."""
+    """None when following succeeds, or waits as the first refusal said (``waits``), or, in a
+    state whose landing conflicts (``conflicted``), is an accept refused because it still does;
+    else what went wrong, naming every message in ``whys`` that suggested it. Adds to ``ran``
+    each follow-up whose rehearsal went through."""
     label = f"{' and '.join(whys)} suggest{'s' if len(whys) == 1 else ''} {following} {short}"
     if following not in COMMANDS:
         return f"{label}, a command that's gone"
@@ -391,7 +398,8 @@ def _follow(
     try:
         run(made, following, short, rehearse=True)
     except TroupeError as error:
-        if error.code in WAIT or (following == "accept" and error.code == UNTIL_IT_APPLIES):
+        still = conflicted and following == "accept" and error.code == UNTIL_IT_APPLIES
+        if error.code in WAIT or still:
             return None
         return f"{label}, allowed, but its rehearsal is refused {error.code}: {error.problem}"
     ran.add(following)
@@ -408,6 +416,7 @@ def test_every_suggestion_a_message_makes_would_succeed(
     state, _ = handling.read_state(store, repo.path, perf)
     if built.phase is not None:
         assert state.phase == built.phase, f"{name} reached {state.phase}"
+    conflicted = state.phase == "waiting"
     runs = [view.run_id for view in state.runs]
     refs = {"the performance": perf, "its first run": runs[0], "its latest run": runs[-1]}
     before = _fingerprint(repo)
@@ -439,7 +448,7 @@ def test_every_suggestion_a_message_makes_would_succeed(
             groups.setdefault((following, short, code in WAIT), []).append(why)
         ran: set[str] = set()
         for (following, short, waits), whys in groups.items():
-            wrong = _follow(made, whys, waits, following, short, ran)
+            wrong = _follow(made, whys, waits, conflicted, following, short, ran)
             if wrong is not None:
                 unpredicted.append(wrong)
             elif following in ran and not isinstance(judge(made, following, short), Refusal):
