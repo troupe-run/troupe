@@ -100,7 +100,7 @@ def test_a_flow_named_stop_is_refused_naming_the_built_in_end(repo: Repo) -> Non
     assert "a built-in end of a flow" in error.problem
 
 
-def test_an_actor_named_troupe_is_refused_naming_troupes_automatic_approver(repo: Repo) -> None:
+def test_an_actor_named_troupe_is_refused_naming_troupes_landing_check(repo: Repo) -> None:
     error = _set_refused(repo, ["actors", "troupe"], ACTOR)
     assert error.details["path"] == ["actors", "troupe"]
     assert "troupe itself, as its landing check is recorded" in error.problem

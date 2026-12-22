@@ -64,7 +64,7 @@ def test_no_auditions_actor_has_approvers(runner: str) -> None:
 def test_every_auditions_flow_starts_at_lead_and_goes_on_to_reviewer(
     runner: str,
 ) -> None:
-    # A step sets no approvers, so each step waits for its actor's: director, after lead as well.
+    # No actor has approvers: lead's work goes on to reviewer with no wait (remove-gates D2).
     chosen = auditions.audition(runner)
     assert chosen.start == "lead"
     assert chosen.steps == {

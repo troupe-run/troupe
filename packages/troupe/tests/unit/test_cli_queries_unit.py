@@ -560,12 +560,6 @@ def test_a_conflicted_run_is_shown_as_waiting_in_the_list() -> None:
     assert f"run {RUN_ID[:8]}  succeeded, waiting" in line
 
 
-def test_status_of_a_run_names_no_approvers(core: StandIn) -> None:
-    core.reply("status", _status(_run()))
-    ran = core.run("status", SHORT)
-    assert not any("approvers" in line for line in ran.out)
-
-
 def test_status_of_a_conflicted_run_names_its_files_and_the_landing(core: StandIn) -> None:
     landing = {"outcome": "conflict", "files": ["NOTES.md"], "at": AT}
     core.reply("status", _status(_run(changes=CONFLICTED, landing=landing)))
