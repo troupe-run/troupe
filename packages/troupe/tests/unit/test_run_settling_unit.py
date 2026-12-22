@@ -14,6 +14,7 @@ from uuid import UUID
 
 import pytest
 
+from runtesting import outcome
 from settletesting import BASE, PATCH, Theatre
 from settletesting import ref as _ref
 from settletesting import refusal as _refusal
@@ -294,6 +295,54 @@ def test_accept_of_a_run_with_no_end_is_refused(theatre: Theatre) -> None:
     assert error.details == {"run": run.run_id, "state": "interrupted"}
 
 
+def test_accept_of_a_run_that_changed_nothing_is_refused(theatre: Theatre) -> None:
+    run = theatre.run({"added": 0, "modified": 0, "deleted": 0, "leftOut": 0})
+    error = _refusal(theatre, changes.accept, m.AcceptRequest(_ref(run)))
+    assert error.code == "run.no-changes"
+    assert error.problem == (
+        f"Run {run.run_id} changed nothing in its worktree, so there is nothing to accept."
+    )
+    assert error.fix == f"Discard it to remove its worktree: troupe discard {_ref(run)}"
+    assert error.details == {"run": run.run_id, "worktree": _worktree(run)}
+
+
+def test_accept_of_uncaptured_changes_with_no_error_names_none(theatre: Theatre) -> None:
+    run = theatre.run(ended=False)
+    run.end(outcome("succeeded"), None, None)
+    theatre.record(run)
+    error = _refusal(theatre, changes.accept, m.AcceptRequest(_ref(run)))
+    assert error.code == "run.changes-uncaptured"
+    assert error.details == {"run": run.run_id, "worktree": _worktree(run)}
+
+
+def test_accept_of_uncaptured_changes_names_the_worktree_and_the_captures_error(
+    theatre: Theatre,
+) -> None:
+    error_data = {
+        "code": "vcs.failed",
+        "problem": "p",
+        "fix": "f",
+        "details": {"command": "git diff", "exitStatus": 128},
+    }
+    run = theatre.run({"error": error_data})
+    error = _refusal(theatre, changes.accept, m.AcceptRequest(_ref(run)))
+    assert error.code == "run.changes-uncaptured"
+    assert error.details == {"run": run.run_id, "worktree": _worktree(run), "error": error_data}
+    assert theatre.git.calls == []
+
+
+def test_accepting_a_run_in_another_clone_whose_diff_isnt_here_is_refused(
+    theatre: Theatre,
+) -> None:
+    missing = "sha256:" + "9" * 64
+    counts = {"added": 1, "modified": 0, "deleted": 0, "leftOut": 0}
+    run = theatre.run({"diff": missing, **counts})
+    error = _refusal(theatre, changes.accept, m.AcceptRequest(_ref(run)))
+    assert error.code == "artifact.missing"
+    assert "apply" not in [call for call, _ in theatre.git.calls]
+    assert theatre.topics(run) == ["Run.Started", "Run.Ended", "Run.Exited"]
+
+
 def test_accepting_twice_is_refused_naming_the_first(theatre: Theatre) -> None:
     run = theatre.run()
     theatre.call(changes.accept, m.AcceptRequest(_ref(run)))
@@ -323,7 +372,9 @@ def test_accepting_a_conflict_names_director_and_whether_they_hold_it(
     assert accepted.topic.endswith("Run.ChangesAccepted")
     payload = json.loads(accepted.state)
     assert (payload["role"], payload["holder"]) == ("director", holds)
-    [entry] = accepted.lineage["approvals"]
+    # The path's exit first, as at a clean landing (step-exits design D12).
+    [exited, entry] = accepted.lineage["approvals"]
+    assert exited["exit"] == "done"
     assert entry["role"] == "troupe"
     assert entry["landing"] == {"outcome": "conflict", "files": ["NOTES.md"]}
     assert "holder" not in entry
@@ -401,6 +452,28 @@ def test_discard_of_a_theatre_run_is_refused(theatre: Theatre) -> None:
     run = theatre.run(kind="theatre")
     error = _refusal(theatre, changes.discard, m.DiscardRequest(_ref(run)))
     assert error.code == "run.not-a-worktree"
+
+
+def test_discard_removes_the_worktree_and_records_it(theatre: Theatre) -> None:
+    run = theatre.run()
+    result = theatre.call(changes.discard, m.DiscardRequest(_ref(run), reason="not needed"))
+    assert result == m.DiscardResult(
+        run=run.run_id, worktree=_worktree(run), rehearsed=False, notices=[]
+    )
+    assert theatre.git.calls == [("remove_worktree", worktree_path(theatre.path, run.run_id))]
+    assert theatre.topics(run)[-1] == "Run.ChangesDiscarded"
+    assert theatre.last(run).lineage["reason"] == "not needed"
+    # The settle lock is kept apart from the lease (#553 review r5, R5-2).
+    assert sorted(p.name for p in lease_dir(theatre.path, run.run_id).iterdir()) == ["perform.pid"]
+
+
+def test_a_rehearsed_discard_changes_nothing(theatre: Theatre) -> None:
+    run = theatre.run()
+    result = theatre.call(changes.discard, m.DiscardRequest(_ref(run), rehearse=True))
+    assert result.rehearsed is True
+    assert result.worktree == _worktree(run)
+    assert theatre.git.calls == []
+    assert theatre.topics(run) == ["Run.Started", "Run.Ended", "Run.Exited"]
 
 
 # Recording a settling

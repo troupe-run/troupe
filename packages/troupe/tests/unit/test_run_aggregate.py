@@ -298,6 +298,7 @@ def test_settling_a_conflict_names_its_role_and_holder(settle: str) -> None:
         run.discard_changes(role="director", holder=True)
     [settled] = run.collect_events()
     assert settled.role == "director"  # type: ignore[attr-defined]
+    assert settled.holder is (settle == "discard")  # type: ignore[attr-defined]
 
 
 def test_a_settle_naming_a_role_with_no_conflict_is_out_of_sequence() -> None:
