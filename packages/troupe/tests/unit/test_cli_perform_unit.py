@@ -660,7 +660,7 @@ def test_a_performance_is_named_before_its_run_on_standard_error(core: StandIn) 
     assert ran.out == [f"performance {PERFORMANCE}: run {RUN_ID} succeeded"]
 
 
-def test_a_flows_performance_names_its_steps_and_each_step_its_place_and_actor(
+def test_a_flows_performance_names_its_steps_and_each_step_by_its_id(
     core: StandIn,
 ) -> None:
     started = PerformanceStarted.from_data(
@@ -676,7 +676,7 @@ def test_a_flows_performance_names_its_steps_and_each_step_its_place_and_actor(
             "kind": "started",
             "runId": RUN_ID,
             "performanceId": PERFORMANCE,
-            "step": "review",
+            "step": "check",
             "seq": 2,
             "steps": 3,
             "actor": "reviewer",
@@ -686,7 +686,7 @@ def test_a_flows_performance_names_its_steps_and_each_step_its_place_and_actor(
     ran = core.run("perform", "review")
     assert ran.err == [
         f"troupe: performance {PERFORMANCE} (review, 3 steps) starting",
-        f"troupe: step review: run {RUN_ID} starting; follow it from another terminal "
+        f"troupe: step check: run {RUN_ID} starting; follow it from another terminal "
         f"with `troupe logs {SHORT} --follow`",
     ]
 
