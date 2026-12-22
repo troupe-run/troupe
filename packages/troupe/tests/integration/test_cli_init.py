@@ -484,8 +484,8 @@ def test_the_flow_can_be_rehearsed_once_a_scripted_auditions_theatre_is_committe
     before = _tree(repo.path)
     code, out, err = cli("perform", "review", "--rehearse")
     assert code == ExitCode.WOULD_CHANGE, err
-    # Each step's block names its actor, then its approvers and where they came from: the step.
-    # An exact line each, so the reviewer step's approvers falling back to its actor's fails here.
+    # Each step's block names its actor, then its approvers and where they came from. A step sets
+    # none, so both come from the actor: two exact director (actor) lines, one in each block.
     lines = out.splitlines()
     assert lines.count("    approvers: director (actor)") == 2
     lead = next(n for n, line in enumerate(lines) if "lead" in line and "would" in line)
