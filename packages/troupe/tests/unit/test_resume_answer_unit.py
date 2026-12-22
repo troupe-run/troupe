@@ -104,6 +104,24 @@ def test_an_answer_at_a_plain_next_exits_done_whatever_it_is(theatre: Theatre) -
     assert theatre.event(asked.run_id, "Run.Exited")["exit"] == "done"
 
 
+def test_resume_never_asks_who_answers_or_reads_config_for_it(
+    theatre: Theatre, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Only an answer needs who gives it before it's decided (role-holders design D2): resume's
+    # refusals keep their order, and it reads nothing it doesn't use. A deadline's resume, now
+    # that a question's deadline exits timeout rather than taking a recommendation (#909 review).
+    from troupe.core.runs import resume as resuming
+
+    def answerer(_: object) -> None:
+        raise AssertionError("resume looked up who answers")
+
+    asked = _asking(theatre, wait(5), limited=True)
+    monkeypatch.setattr(resuming, "_answerer", answerer)
+    theatre.now = LATE
+    theatre.resume(asked.performance_id)
+    assert theatre.event(asked.run_id, "Run.Exited")["exit"] == "timeout"
+
+
 # Requirement: After the deadline, resume can fail the step
 
 

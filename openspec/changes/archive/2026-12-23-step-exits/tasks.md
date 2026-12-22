@@ -71,7 +71,7 @@
   Verify: the `flows` scenarios "A branch not taken", "A failure routed", "An exit chosen", and `performances` "A run
   after a named exit" as integration tests; every existing flow suite passes; the hypothesis flow model with
   branching flows checks that recorded runs follow the routes.
-- [ ] 4.3 The ends (D7): `land`; `discard` in the run's end batch, sharing the discard decider row; `stop` with its
+- [x] 4.3 The ends (D7): `land`; `discard` in the run's end batch, sharing the discard decider row; `stop` with its
   work held (`stopped`, task 6.2); unrouted `failed` and `timeout` (`timed-out`); perform's exit code and lines.
   Verify: every scenario of "A flow ends at one of three built-in ends", "A step that stops", the `performances`
   outcome and exit-code scenarios, as integration tests; worktrees removed and files unchanged after a discard on

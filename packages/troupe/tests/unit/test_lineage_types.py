@@ -374,6 +374,15 @@ def test_a_malformed_exit_approval_is_refused_by_the_check_and_the_schema(
     assert not is_valid(data, "lineage.schema.json")
 
 
+@pytest.mark.parametrize("field", ["step", "exit"])
+def test_an_exit_approval_naming_a_step_or_exit_with_a_trailing_newline_is_refused(
+    field: str,
+) -> None:
+    """The check anchors the name at its very end, as ``HANDLE`` does (#909 review)."""
+    data = lineage(approvals=[_exit_approval(**{field: "done\n"})])
+    assert f"approvals[0].{field}" in (lineage_problem(data) or "")
+
+
 def test_an_exit_approval_records_its_role_and_holder_only_together() -> None:
     plain = ExitApproval(step="write", visit=1, exit="done", actor=AGENT, at=LINEAGE["at"])
     assert plain.to_data() == _exit_approval()
