@@ -49,14 +49,6 @@ in more than one step.
 - **WHEN** a person sets a flow whose steps are writer, reviewer, writer
 - **THEN** config holds the flow
 
-### Requirement: Flows and actors share one namespace
-A flow SHALL NOT have the name of an actor. Setting either with the other's name SHALL be refused, naming both, and a
-merge that leaves both SHALL be a conflict.
-
-#### Scenario: A flow named like an actor
-- **WHEN** config has the actor `review` and a person sets the flow `review`
-- **THEN** it is refused, naming the actor `review`, and nothing is recorded
-
 ### Requirement: Performing a flow runs its steps in order
 `troupe perform <name>` SHALL perform the flow when `<name>` is a flow, recording one performance whose steps are the
 flow's steps, and running each step, an actor's or a tool's, as a run, one after another, until the last step's gate,

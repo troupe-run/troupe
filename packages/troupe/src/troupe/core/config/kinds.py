@@ -214,8 +214,10 @@ def problems(
         for name, flow in sorted(flows.items()):
             found += flow_problems(name, flow, named, typed, _theatre_of(config), roles=declared)
     from troupe.core.config import question_roles
+    from troupe.core.config.names import shared_problems
 
     found += question_roles.problems(config)
+    found += shared_problems(config)
     return sorted(found, key=lambda problem: problem.path)
 
 
@@ -340,6 +342,10 @@ def actor_problems(
     ``installed``: the runners installed here, as the caller read them; None asks ``interim``.
     ``roles``: the roles config declares, which approvers can name; None: an empty config's."""
     base = (ACTORS, name)
+    from troupe.core.config.names import RESERVED_NAMES, reserved_problem
+
+    if name in RESERVED_NAMES:
+        return [reserved_problem("actor", base, typed)]
     if not ACTOR_NAME.match(name) and _in_value(base, typed):
         return [_bad_name("actor", base)]
     if not ACTOR_NAME.match(name):
@@ -1012,10 +1018,20 @@ def check(
 def check_actor(name: str, config: Mapping[str, Any]) -> None:
     """Refuse the actor ``name`` in ``config`` with ``config.invalid`` when it breaks any rule,
     naming the first: what perform checks, so an actor recorded before a rule was tightened can't
-    run (spec: effects, "Every expected file is covered by the declaration")."""
-    _refuse(
-        actor_problems(name, config[ACTORS][name], runtime_shapes(config), roles=role_names(config))
+    run (spec: effects, "Every expected file is covered by the declaration"), its name shared with
+    a role or flow included (spec: config, "Actors, roles and flows share one set of names")."""
+    from troupe.core.config.names import shared_problems
+
+    found = actor_problems(
+        name, config[ACTORS][name], runtime_shapes(config), roles=role_names(config)
     )
+    here = (ACTORS, name)
+    found += [
+        problem
+        for problem in shared_problems(config)
+        if problem.path == here or here in problem.related
+    ]
+    _refuse(found)
 
 
 def _refuse(found: list[Problem]) -> None:

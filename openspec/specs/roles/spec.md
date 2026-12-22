@@ -69,18 +69,6 @@ declared.
 - **WHEN** config overrides director's description, and a person runs `troupe config unset roles.director`
 - **THEN** `director` is still declared, with its built-in description, and there's no `.troupe/roles/director.yaml`
 
-### Requirement: troupe is reserved
-A role named `troupe` SHALL be refused, recording nothing, naming `roles.troupe` and saying `troupe` is troupe's own
-automatic approver, never a role config declares.
-
-#### Scenario: Declaring troupe
-- **WHEN** a person runs `troupe config set roles.troupe.description="Automatic checks"`
-- **THEN** it is refused, naming `roles.troupe` and troupe's automatic approver, and nothing is recorded
-
-#### Scenario: troupe from inside a value
-- **WHEN** a person sets `roles` from a file holding a role named `troupe`
-- **THEN** it is refused, naming `roles` and saying it holds the reserved `troupe`, and nothing is recorded
-
 ### Requirement: The declared roles are director and every role config declares
 The roles a theatre declares SHALL be `director` and every role in config's `roles`, each with its name and the
 description it has: config's when config sets one, else the built-in's. They SHALL be the one set every rule that

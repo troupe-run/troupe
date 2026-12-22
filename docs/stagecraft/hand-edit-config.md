@@ -51,7 +51,8 @@ new name. The built-in `director` role can't be renamed, and no role can be rena
   only what the rename changes (a runtime's actors, an actor's flows, or a role's people).
 - **Move an actor's `.yaml` and `.md` together.** An actor needs its `.yaml`, so a `.md` left behind is refused.
 - **A flow is renamed the same way:** move `flows/review.yaml` to `flows/check.yaml`, or run
-  `troupe config mv flows.review flows.check`. A flow can't take an actor's name, nor an actor a flow's.
+  `troupe config mv flows.review flows.check`. Actors, roles and flows share one set of names, so a new name
+  another of them holds is refused.
 - **Renaming an actor** points every flow step that names it at the new name, in the same change.
 - **Renaming a runtime** points every actor that names it at the new name, in the same change. A runtime with a
   built-in's name, such as `ollama`, holds overrides of troupe's own and is never renamed.

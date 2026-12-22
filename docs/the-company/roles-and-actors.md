@@ -108,8 +108,9 @@ names them: the actor's `env`, by name (`env: [VIRTUAL_ENV, GITHUB_TOKEN]`), els
 ## Roles
 
 A theatre declares its roles in config, each with a description of what it's for in this theatre, such as
-`roles.qa.description="Checks behaviour before release"`. `director` is built in and always declared, and `troupe`,
-troupe's own automatic approver, can't be declared.
+`roles.qa.description="Checks behaviour before release"`. `director` is built in and always declared. Roles share
+one set of names with actors and flows, so a role can't take an actor's or a flow's name, and `troupe` (troupe's own
+automatic approver), `discard` and `stop` are reserved.
 
 Config also lists the **people** in the theatre, each by a handle, with the emails that are them and the roles they
 hold, such as `.troupe/people/sam.yaml` holding `emails: [sam@example.com]` and `roles: [qa]`. Only an email

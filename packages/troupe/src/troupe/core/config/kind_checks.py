@@ -40,10 +40,16 @@ def flow_problems(
     roles: Sequence[str],
 ) -> list[Problem]:
     """Every way the flow ``name`` breaks a rule (spec: flows, "A flow's steps must be
-    performable", "Flows and actors share one namespace"). Each rule that spans an actor or a role
-    names it in ``related``, so a merge that breaks one on either side is a conflict. ``roles``: the
-    roles config declares, which an ``ask`` step's ``to`` and a step's approvers may name."""
+    performable"). A flow named like an actor or a role is ``names.shared_problems``'s (spec:
+    config, "Actors, roles and flows share one set of names"). Each rule that spans an actor or a
+    role names it in ``related``, so a merge that breaks one on either side is a conflict.
+    ``roles``: the roles config declares, which an ``ask`` step's ``to`` and a step's approvers may
+    name."""
     base = (FLOWS, name)
+    from troupe.core.config.names import RESERVED_NAMES, reserved_problem
+
+    if name in RESERVED_NAMES:
+        return [reserved_problem("flow", base, typed)]
     if not ACTOR_NAME.match(name) and _in_value(base, typed):
         return [_bad_name("flow", base)]
     if not ACTOR_NAME.match(name):
@@ -58,16 +64,6 @@ def flow_problems(
     if not isinstance(flow, Mapping):
         return [Problem(base, "a flow is a group of values, not a value", "Unset it.")]
     found: list[Problem] = []
-    if name in actors:
-        found.append(
-            Problem(
-                base,
-                f"an actor is named {name!r} too: flows and actors share one namespace, so "
-                "troupe perform can tell which to run",
-                f"Rename one of them: troupe config mv {shown(base)} {shown((FLOWS, '<name>'))}",
-                related=((ACTORS, name),),
-            )
-        )
     for key in WRITTEN_BY_TROUPE:
         if key in flow:
             found.append(

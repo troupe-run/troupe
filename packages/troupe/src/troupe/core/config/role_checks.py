@@ -1,9 +1,9 @@
 """The rules a role must keep, checked with the rest of config by ``kinds.problems`` (spec: roles;
 roles-config design D2, D3).
 
-A role is a group holding only its description, which must be text that isn't blank. ``troupe`` is
-troupe's own automatic approver, so config can't declare it; ``director`` is built in, and config
-holding it overrides its description.
+A role is a group holding only its description, which must be text that isn't blank. A reserved
+name (``names.RESERVED_NAMES``: ``troupe``, troupe's own automatic approver, among them) can't be
+declared; ``director`` is built in, and config holding it overrides its description.
 """
 
 from collections.abc import Mapping
@@ -20,8 +20,9 @@ from troupe.core.config.kinds import (
     _in_value,
     _schema_problems,
 )
+from troupe.core.config.names import RESERVED_NAMES, reserved_problem
 from troupe.core.config_paths import shown
-from troupe.core.roles import DESCRIPTION, TROUPE
+from troupe.core.roles import DESCRIPTION
 
 NEEDS_DESCRIPTION = "a role needs a description of what it's for in this theatre"
 
@@ -30,24 +31,8 @@ def role_problems(name: str, role: object, typed: Typed = None) -> list[Problem]
     """Every way the role ``name`` breaks a rule (spec: roles). A name from inside a value is
     named by the group it's in, never itself."""
     base = (ROLES, name)
-    if name == TROUPE:
-        if _in_value(base, typed):
-            return [
-                Problem(
-                    base[:1],
-                    f"it holds a role named {TROUPE}, which is reserved: {TROUPE} is troupe's own "
-                    "automatic approver, never a role config declares",
-                    f"Set {shown(base[:1])} without it, and give the role another name.",
-                )
-            ]
-        return [
-            Problem(
-                base,
-                f"{TROUPE} is reserved: it's troupe's own automatic approver, never a role config "
-                "declares",
-                f"Unset {shown(base)}, and give the role another name.",
-            )
-        ]
+    if name in RESERVED_NAMES:
+        return [reserved_problem("role", base, typed)]
     if not ACTOR_NAME.match(name):
         if _in_value(base, typed):
             return [_bad_name("role", base)]

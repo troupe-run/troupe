@@ -19,7 +19,7 @@ from troupe.core.config.kinds import Problem, file_kind, problems
 from troupe.core.config.moves import files_of, pair_moves, refuse_move
 from troupe.core.config.projection import ROLE_FIELD_ORDER, file_hash, flush, render
 from troupe.core.config.reading import FileValues
-from troupe.core.config.role_checks import NEEDS_DESCRIPTION, role_problems
+from troupe.core.config.role_checks import NEEDS_DESCRIPTION
 from troupe.core.errors import TroupeError
 
 ROLE_FILE = validator_for(PROTOCOL_BASE + "config/role.schema.json")
@@ -145,29 +145,6 @@ def test_director_overridden_with_a_description_is_valid() -> None:
 
 def test_director_overridden_blank_is_refused() -> None:
     assert _paths({"director": {"description": " "}}) == [("roles", "director", "description")]
-
-
-# Requirement: troupe is reserved
-
-
-def test_declaring_troupe_is_refused_naming_it_as_troupes_automatic_approver() -> None:
-    [problem] = _problems({"troupe": {"description": "Automatic checks"}})
-    assert problem.path == ("roles", "troupe")
-    assert problem.rule == (
-        "troupe is reserved: it's troupe's own automatic approver, never a role config declares"
-    )
-    assert problem.fix == "Unset roles.troupe, and give the role another name."
-
-
-def test_troupe_from_inside_a_value_is_named_by_roles() -> None:
-    [problem] = role_problems("troupe", QA, typed=[("roles",)])
-    assert problem.path == ("roles",)
-    assert problem.rule.startswith("it holds a role named troupe, which is reserved")
-    assert problem.fix == "Set roles without it, and give the role another name."
-
-
-def test_troupe_is_refused_whatever_it_holds() -> None:
-    assert _paths({"troupe": "x"}) == [("roles", "troupe")]
 
 
 # Requirement: Each role in config is projected to its own file

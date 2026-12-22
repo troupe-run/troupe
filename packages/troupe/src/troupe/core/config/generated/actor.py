@@ -209,7 +209,7 @@ class ActorRunLimits(StrictModel):
 
 class Actor(StrictModel):
     """
-    One actor's config file, .troupe/actors/<name>.yaml. The file's name is the actor's name. Its character, when it has one, is the whole of .troupe/actors/<name>.md. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+    One actor's config file, .troupe/actors/<name>.yaml. The file's name is the actor's name: lowercase letters, digits and -, starting with a letter, at most 64. Actors, roles and flows share one set of names, the built-in director included, and troupe, discard and stop are reserved. Its character, when it has one, is the whole of .troupe/actors/<name>.md. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
     """
 
     model_config = ConfigDict(

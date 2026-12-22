@@ -107,18 +107,6 @@ def test_an_empty_step_list_is_refused() -> None:
     assert [p.path[:2] for p in found] == [("flows", "review")]
 
 
-# Requirement: Flows and actors share one namespace
-
-
-def test_a_flow_named_like_an_actor_is_refused_naming_both() -> None:
-    whole = config({"actor": "writer"})
-    whole["flows"] = {"writer": whole["flows"]["review"]}
-    [found] = problems(whole)
-    assert found.path == ("flows", "writer")
-    assert found.related == (("actors", "writer"),)
-    assert "an actor is named 'writer' too" in found.rule
-
-
 # Requirement: Each flow is projected to its own file
 
 

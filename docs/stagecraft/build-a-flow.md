@@ -542,8 +542,9 @@ and what's wrong:
   labels include all of its own. Bounds are checked on the value, when the step runs.
 - **Each step's actor works in its own worktree.** A flow's steps build on each other away from your files, so an
   actor that works in the theatre (`workspace: theatre`) can't be a step.
-- **A flow's name isn't an actor's.** Flows and actors share one set of names, so `troupe perform <name>` knows
-  which to run.
+- **A flow's name isn't an actor's or a role's.** Actors, roles and flows share one set of names, the built-in
+  `director` included, so `troupe perform <name>` knows which to run. `troupe`, `discard` and `stop` are reserved,
+  so no flow can take them either.
 
 The same actor can appear in more than one step: writer, reviewer, writer is a valid flow.
 

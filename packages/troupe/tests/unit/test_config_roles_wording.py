@@ -51,8 +51,7 @@ def test_renaming_director_says_its_an_override_and_how_to_declare_another_role(
 def test_troupe_from_inside_a_value_is_refused_as_troupes_automatic_approver() -> None:
     [problem] = role_problems("troupe", QA, typed=[("roles",)])
     assert problem.rule == (
-        "it holds a role named troupe, which is reserved: troupe is troupe's own automatic "
-        "approver, never a role config declares"
+        "it holds a role named troupe, which is reserved: troupe is troupe's own automatic approver"
     )
 
 

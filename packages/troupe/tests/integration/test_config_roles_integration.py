@@ -137,20 +137,6 @@ def test_overriding_and_unsetting_directors_description(repo: Repo) -> None:
     assert not _file(repo, "roles/director.yaml").exists()
 
 
-# Requirement: troupe is reserved
-
-
-def test_declaring_troupe_is_refused_and_records_nothing(repo: Repo) -> None:
-    error = _set_refused(repo, ["roles", "troupe", "description"], "Automatic checks")
-    assert error.details["path"] == ["roles", "troupe"]
-    assert "troupe's own automatic approver" in error.problem
-
-
-def test_troupe_from_inside_a_value_is_refused_naming_roles(repo: Repo) -> None:
-    error = _set_refused(repo, ["roles"], {"troupe": QA})
-    assert error.details["path"] == ["roles"]
-
-
 # Requirement: Role files are a known kind
 
 
