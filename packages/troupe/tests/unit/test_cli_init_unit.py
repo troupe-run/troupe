@@ -308,7 +308,7 @@ def test_actors_with_no_character_file_get_no_line_about_one(core: StandIn) -> N
     assert ran.out[-3:] == [PERFORM_LINE, *FLOW_NOTES]
 
 
-def test_a_result_naming_no_flow_says_the_run_waits_at_its_own_gate(core: StandIn) -> None:
+def test_a_result_naming_no_flow_says_the_run_lands_by_the_landing_check(core: StandIn) -> None:
     core.reply("init", _audition("scripted", [], character=False, flow=False))
     ran = core.run("init", "--audition", "--runner", "scripted")
     assert "Defined the actors lead and reviewer, with the scripted runner." in ran.out

@@ -20,8 +20,6 @@ from troupe.core.client import messages as m
 from troupe.core.runs import changes, handling
 from troupe.core.runs.queries import read_runs
 
-EVERYWHERE = {"write": ["**"]}
-
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Repo:

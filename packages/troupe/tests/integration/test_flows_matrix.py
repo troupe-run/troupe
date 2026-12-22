@@ -347,7 +347,7 @@ def _settle_line(built: Built) -> str:
 
 def _fingerprint(repo: Repo) -> tuple[str, frozenset[tuple[str, bytes]], frozenset[str]]:
     """What a command could change: the working tree's state in git, every recorded event, this
-    clone's .troupe/local (leases, went-on, but not settle locks or worktrees' contents; #553
+    clone's .troupe/local (leases, but not settle locks or worktrees' contents; #553
     review r5, R5-2), and the worktrees there are."""
     troupe = repo.path / ".troupe"
     local = troupe / "local"

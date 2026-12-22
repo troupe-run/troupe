@@ -123,29 +123,29 @@ ADA_HOLDS_DIRECTOR = Reader({"people": PEOPLE}, "ada@example.com")
 
 
 @pytest.fixture
-def gates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> settletesting.Theatre:
+def conflicts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> settletesting.Theatre:
     monkeypatch.setattr(holding, "reader", lambda _: ADA_HOLDS_DIRECTOR)
     return settletesting.Theatre(tmp_path)
 
 
-def _waiting(gates: settletesting.Theatre, role: str) -> str:
-    run = gates.run()
+def _waiting(conflicts: settletesting.Theatre, role: str) -> str:
+    run = conflicts.run()
     run.conflict_landing(["NOTES.md"], role)
-    gates.record(run)
+    conflicts.record(run)
     time.sleep(0.01)  # each conflict recorded at its own millisecond, so newest first is one order
     return run.run_id
 
 
 def test_status_lists_your_cues_first_then_the_others_each_newest_first(
-    gates: settletesting.Theatre,
+    conflicts: settletesting.Theatre,
 ) -> None:
-    older, director, newer = (_waiting(gates, role) for role in ("qa", "director", "qa"))
-    result = gates.call(status, m.StatusRequest())
+    older, director, newer = (_waiting(conflicts, role) for role in ("qa", "director", "qa"))
+    result = conflicts.call(status, m.StatusRequest())
     assert [(c.run, c.role, c.holders, c.yours) for c in result.cues] == [
         (director, "director", ["ada"], True),
         (newer, "qa", ["sam"], False),
         (older, "qa", ["sam"], False),
     ]
     assert result.you == "ada"
-    mine = gates.call(status, m.StatusRequest(mine=True))
+    mine = conflicts.call(status, m.StatusRequest(mine=True))
     assert [c.run for c in mine.cues] == [director]

@@ -513,7 +513,6 @@ def test_the_run_starts_in_a_session_for_the_theatre_found_from_here(
 # Requirement: Perform's exit code follows how the performance ended (spec: performances)
 
 AT = "2026-11-26T06:56:25.000Z"
-TROUPE = {"kind": "system", "id": "core@build-01"}
 CONFLICTED = {
     **PENDING,
     "state": "conflicted",

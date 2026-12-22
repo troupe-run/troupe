@@ -159,8 +159,9 @@ PATCH = "diff --git a/NOTES.md b/NOTES.md\nnew file mode 100644\n"
 def _gated(made: Harness, *, ended: bool, gate: str) -> tuple[str, str]:
     """A one-step performance of ``lead`` as troupe recorded it before remove-gates: its start
     with the step's approvers, its run's start with them too, its end with changes, and then
-    ``gate``: ``waiting`` (a cue for director, open) or ``approved`` (director kept the work,
-    and the performance ended completed)."""
+    ``gate``: ``waiting`` (a cue for director, open), ``approved`` (director kept the work, and
+    the performance ended completed), or ``none`` (no gate event, so the start's approvers are
+    all that tells it from today's shape)."""
     performance, run_id = str(uuid4()), str(uuid4())
     approvers = {"value": ["director"], "source": "actor"}
     begun = Performance(
@@ -198,7 +199,8 @@ def _gated(made: Harness, *, ended: bool, gate: str) -> tuple[str, str]:
     diff = made.backends().artifact_store(made.session()).put(PATCH.encode())
     captured = {"diff": diff, "added": 1, "modified": 0, "deleted": 0, "leftOut": 0}
     run.end(outcome("succeeded"), None, captured)
-    run._cue_raised(role="director", brief={"actor": "lead", "outcome": "succeeded"})
+    if gate != "none":
+        run._cue_raised(role="director", brief={"actor": "lead", "outcome": "succeeded"})
     if gate == "approved":
         run._changes_approved(role="director")
     events = [*begun.collect_events(), *run.collect_events()]
@@ -249,8 +251,9 @@ def test_an_open_performance_waiting_at_an_old_gate_is_refused_to_accept(repo: R
 
 def test_an_open_performance_whose_start_records_approvers_is_old(repo: Repo) -> None:
     made = Harness(repo)
-    performance, run_id = _old(made, ended=False, worktree=True)
-    # Its run's start records approvers and names its step by number: either makes it old.
+    performance, run_id = _gated(made, ended=False, gate="none")
+    # Its steps are named by id, with seq, and it holds no gate event: only its run's start's
+    # approvers make it old.
     [listed] = [p for p in made.status().performances or [] if p.performance_id == performance]
     assert listed.recorded_before is True
     with pytest.raises(TroupeError) as caught:

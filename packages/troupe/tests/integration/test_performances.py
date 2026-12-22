@@ -48,7 +48,7 @@ def call(made: Harness, handler: Any, request_: Any) -> Any:  # noqa: ANN401
     return asyncio.run(handler(request_, made.session(), made.send, backends=made.backends()))
 
 
-def gated(made: Harness, *steps: dict[str, Any]) -> m.RunSummary:
+def performed_in_worktree(made: Harness, *steps: dict[str, Any]) -> m.RunSummary:
     """A worktree run that may write anything: its work meets troupe's landing check."""
     return made.perform(configured(made, INIT, *steps, effects=EVERYWHERE)).run
 
@@ -95,7 +95,7 @@ def test_every_event_of_a_performance_and_its_run_names_the_performance(tmp_path
 def test_a_worktree_steps_start_records_its_performer_alone(repo: Repo) -> None:
     # No approvers: gates are gone (remove-gates design D1).
     made = Harness(repo)
-    run = gated(made, write("src/a.txt", "two\n"), OK)
+    run = performed_in_worktree(made, write("src/a.txt", "two\n"), OK)
     [(_, started), *_] = performance_events(made, run.performance_id)
     assert started["state"]["steps"] == recorded([{"actor": "tester"}])["steps"]
 
@@ -233,7 +233,7 @@ def test_a_run_that_couldnt_start_fails_its_performance_with_its_end(tmp_path: P
 
 def test_work_troupe_keeps_completes_the_performance_with_the_acceptance(repo: Repo) -> None:
     made = Harness(repo)
-    run = gated(made, write("src/a.txt", "two\n"), OK)
+    run = performed_in_worktree(made, write("src/a.txt", "two\n"), OK)
     [*_, (topic, ended)] = performance_events(made, run.performance_id)
     assert topic == ENDED
     assert ended["state"]["outcome"] == "completed"
@@ -253,7 +253,7 @@ def test_work_troupe_keeps_completes_the_performance_with_the_acceptance(repo: R
 def test_a_landing_that_conflicts_leaves_the_performance_without_an_end(repo: Repo) -> None:
     made = Recording(repo)
     made.on_running = lambda: (repo.path / "src" / "a.txt").write_bytes(b"mine\n")
-    run = gated(made, write("src/a.txt", "two\n"), OK)
+    run = performed_in_worktree(made, write("src/a.txt", "two\n"), OK)
     assert (run.changes.state if run.changes else None) == "conflicted"
     assert [topic for topic, _ in performance_events(made, run.performance_id)] == [STARTED]
 
@@ -264,7 +264,7 @@ def test_a_landing_that_conflicts_leaves_the_performance_without_an_end(repo: Re
 def _conflicted(repo: Repo) -> tuple[Harness, m.RunSummary]:
     made = Recording(repo)
     made.on_running = lambda: (repo.path / "src" / "a.txt").write_bytes(b"mine\n")
-    return made, gated(made, write("src/a.txt", "two\n"), OK)
+    return made, performed_in_worktree(made, write("src/a.txt", "two\n"), OK)
 
 
 def test_accepting_a_conflict_through_the_performance_completes_it_with_the_acceptance(
@@ -312,7 +312,7 @@ def test_settling_a_failed_runs_changes_names_its_performance_and_records_nothin
     repo: Repo, settle: str
 ) -> None:
     made = Harness(repo)
-    run = gated(made, write("src/a.txt", "two\n"), FAIL)
+    run = performed_in_worktree(made, write("src/a.txt", "two\n"), FAIL)
     before = performance_events(made, run.performance_id)
     assert before[-1][1]["state"]["outcome"] == "failed"
     if settle == "accept":
@@ -347,7 +347,7 @@ def _left_open(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> tuple[Harness, m.
     are pending, and its performance has no end."""
     monkeypatch.setattr(landing, "land", lambda *_, **__: None)
     made = Harness(repo)
-    run = gated(made, write("src/a.txt", "two\n"), OK)
+    run = performed_in_worktree(made, write("src/a.txt", "two\n"), OK)
     assert (run.changes.state if run.changes else None) == "pending"
     assert [topic for topic, _ in performance_events(made, run.performance_id)] == [STARTED]
     return made, run

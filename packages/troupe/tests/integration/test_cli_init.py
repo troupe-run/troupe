@@ -442,7 +442,7 @@ def test_the_printed_steps_of_a_scripted_audition_perform_the_flow_to_its_landin
     code, out, err = cli(*argv[1:])
     # lead runs, reviewer runs on its work with no wait between them, and the flow lands by the
     # landing check (spec: init, "Init prints the next steps for its audition"; remove-gates
-    # design D2). Task 7.3 adds the approve step that waits for director.
+    # design D2).
     assert code == ExitCode.OK, err
     assert "step lead: run" in err
     assert "step reviewer: run" in err
@@ -519,7 +519,7 @@ def test_the_printed_steps_of_an_ollama_audition_give_a_successful_run_with_a_st
             variable, value = allow.removeprefix("export ").split("=")
             monkeypatch.setenv(variable, value)
         code, out, err = cli(*shlex.split(perform)[1:])
-        # Neither step changed anything, so no gate is reached and the flow completes.
+        # Neither step changed anything, so the landing has nothing to apply and the flow completes.
         assert code == ExitCode.OK, err
         assert out.strip().endswith("succeeded")
         assert [chat["model"] for chat in server.chats()] == [OLLAMA_MODEL, OLLAMA_MODEL]

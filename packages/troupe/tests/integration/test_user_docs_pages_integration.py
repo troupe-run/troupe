@@ -217,8 +217,7 @@ def performance_of(out: str) -> str:
 
 def lands(code: int, out: str, err: str) -> str:
     """The flow ran lead, then reviewer on its work with no wait between them, and landed by the
-    landing check (remove-gates design D2): its performance id. Task 7.3 adds the approve step that
-    waits for director."""
+    landing check (remove-gates design D2): its performance id."""
     assert code == ExitCode.OK, err
     assert "step lead: run" in err
     assert "step reviewer: run" in err
@@ -541,7 +540,7 @@ def test_the_mistralrs_walkthrough_runs_as_written_with_the_engine_stand_in(
     assert ("Prepared the mistralrs runner's engine in" in warmed) == (sys.platform == "darwin")
     assert "couldn't prepare its engine" not in warmed
     # Each step's runner plays the engine's script from its start: both write NOTES.md, so
-    # reviewer's run changes nothing of its own, and the flow waits with lead's work.
+    # reviewer's run changes nothing of its own, and the flow lands lead's work.
     script = tmp_path / "engine.json"
     arguments = json.dumps({"file_path": "NOTES.md", "content": NOTES})
     call = {"id": "w", "type": "function", "function": {"name": "Write", "arguments": arguments}}
