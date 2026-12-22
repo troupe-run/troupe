@@ -21,6 +21,9 @@ workflow and OS, and what follows from it:
         next. Always exits 0: the aggregate's own decision is unchanged, so nothing here can turn
         a red check green.
 
+An aggregate's own script imports `result_problem` to say why the result it judges fails, so every
+aggregate knows the same results, `abandoned` among them, in the same words.
+
 Standard library and gh only, reading GitHub with the job's GITHUB_TOKEN.
 """
 
@@ -46,6 +49,14 @@ NOT_ACQUIRED = "was not acquired by Runner"
 # (design D4).
 NO_RUNNER = "no runner (GitHub capacity)"
 CAPACITY = f"{NO_RUNNER}, not a test failure"
+
+# What GitHub gives a job as the result of a job it needs (`needs.<job>.result`). Its docs list the
+# first four. It also gives `abandoned` to the jobs after a matrix when it couldn't get a runner for
+# one of the matrix's legs, while that leg's own job is `cancelled`, as in any no-runner run (troupe
+# runs 49677478414, 50931727440, 50935861235; #581). Every check that judges such a result uses
+# these and `result_problem`, and any other value is refused (know-abandoned-legs design D1).
+RESULTS = ("success", "failure", "cancelled", "skipped", "abandoned")
+ABANDONED = "GitHub's result when one of them never got a runner"
 
 # Attempts in all, so at most two automatic re-runs (owner, 2026-12-02).
 MAX_ATTEMPTS = 3
@@ -370,6 +381,26 @@ def next_step(repository: str, run_id: int, attempt: int, event: str, head_branc
     if attempt >= MAX_ATTEMPTS:
         return f"attempts used up: re-run by hand with {rerun_command(repository, run_id)}"
     return f"re-run automatically as attempt {attempt + 1} of {MAX_ATTEMPTS} if nothing else failed"
+
+
+def result_problem(whose: str, result: str) -> str:
+    """Why a result that isn't a pass fails the check judging it, as a clause starting with `whose`,
+    the jobs' possessive ("the legs'"). A check decides `success` and `skipped` itself, so either
+    is refused here like any value GitHub isn't known to report (know-abandoned-legs design D1)."""
+    capacity = (
+        f'the jobs named above as "{NO_RUNNER}" never got a runner and aren\'t test failures, and '
+        "that line says what happens next (spec: runner-capacity); any other's own check names "
+        "what went wrong"
+    )
+    if result == "cancelled":
+        return f"{whose} result is cancelled: {capacity}"
+    if result == "abandoned":
+        return f"{whose} result is abandoned, {ABANDONED}: {capacity}"
+    if result == "failure":
+        return f"{whose} result is failure: each one's own check names what went wrong"
+    if not result:
+        return f"{whose} result is empty: the check was given none"
+    return f"{whose} result `{result}` isn't one GitHub is known to report ({', '.join(RESULTS)})"
 
 
 def legs(gh_: Gh, repository: str, run_id: int, attempt: int, event: str, head_branch: str) -> int:
