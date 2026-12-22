@@ -37,6 +37,9 @@ it and the known results.
   result is unknown
 
 #### Scenario: A legs result GitHub isn't known to report
-- **WHEN** the legs' result is `timed_out`, or empty, or any value outside success, failure, cancelled, skipped and
-  abandoned
-- **THEN** `check` fails, naming the value
+- **WHEN** the legs' result is `timed_out`, or any value outside success, failure, cancelled, skipped and abandoned
+- **THEN** `check` fails, naming the value and the known results
+
+#### Scenario: An empty legs result
+- **WHEN** the legs' result is empty
+- **THEN** `check` fails, saying it was given none

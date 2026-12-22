@@ -157,8 +157,9 @@ merge group, since the queue lands only a commit whose required checks reported 
 ### Requirement: One required check reports for every leg
 CI SHALL report one check named `check` on every pull request that's ready for review, every merge group and every
 push to `main`. It SHALL pass when every leg passed, or when every leg was skipped because the changed paths needed no
-check or the merge queue had passed the commit. It SHALL fail when any leg failed or was cancelled, and when the legs
-were skipped for any other reason.
+check or the merge queue had passed the commit. It SHALL fail when any leg failed, was cancelled or was abandoned, and
+when the legs were skipped for any other reason. A legs result GitHub isn't known to report SHALL fail `check`, naming
+it and the known results.
 
 #### Scenario: Every leg passes
 - **WHEN** every leg runs and passes
@@ -183,6 +184,19 @@ were skipped for any other reason.
 #### Scenario: A push to main the merge queue passed
 - **WHEN** every leg is skipped on a push to `main` because the merge queue passed that commit
 - **THEN** `check` passes
+
+#### Scenario: A leg never got a runner
+- **WHEN** GitHub gives the legs' result as `abandoned` or `cancelled`
+- **THEN** `check` fails, saying the legs named above as having no runner aren't test failures, and not that the
+  result is unknown
+
+#### Scenario: A legs result GitHub isn't known to report
+- **WHEN** the legs' result is `timed_out`, or any value outside success, failure, cancelled, skipped and abandoned
+- **THEN** `check` fails, naming the value and the known results
+
+#### Scenario: An empty legs result
+- **WHEN** the legs' result is empty
+- **THEN** `check` fails, saying it was given none
 
 ### Requirement: One CI leg measures coverage and audits the lock file
 CI's Linux leg with Python 3.15 SHALL run the coverage gate on a full check and the dependency-audit gate, by setting
