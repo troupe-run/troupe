@@ -12,7 +12,7 @@ limits it ran under.
 
 ### Requirement: Each run limit resolves through the layers on its own
 Each settable run limit SHALL take the value of the first layer that sets it: perform's `--timeout` (run timeout
-only), the flow step's `runs`, the actor's `runs`, the theatre's `runs`, the environment, else troupe's built-in
+only), the flow step's `runs` (and, for the run timeout, the step's `timeout`), the actor's `runs`, the theatre's `runs`, the environment, else troupe's built-in
 default. Each limit SHALL resolve independently of the others. Only an absent value SHALL fall through.
 
 #### Scenario: The actor's timeout beats the theatre's
@@ -25,7 +25,7 @@ default. Each limit SHALL resolve independently of the others. Only an absent va
 - **THEN** the run's timeout is 7200 seconds, with source `theatre`
 
 #### Scenario: The flag beats every layer
-- **WHEN** a flow step sets `runs.timeout` to `2h` and the person runs `troupe perform <flow> --timeout 4h`
+- **WHEN** a flow step sets `timeout` to `2h` and the person runs `troupe perform <flow> --timeout 4h`
 - **THEN** that step's run's timeout is 14400 seconds, with source `flag`
 
 #### Scenario: Limits resolve one by one

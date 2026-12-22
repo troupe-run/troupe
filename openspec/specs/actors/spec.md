@@ -310,7 +310,8 @@ after `troupe` can be reached until approvals can time out, and giving the list 
 
 #### Scenario: A flow step's approvers
 - **WHEN** config declares `qa`, and a flow's step sets `approvers: [troupe, qa, director]`
-- **THEN** it is refused by the same rule, naming the step
+- **THEN** it is refused, naming the step and saying a step's gate tries its actor's approvers (spec: flows), not by
+  this rule
 
 ### Requirement: An approver's name has a role's shape
 Each name in `approvers` SHALL have a role's shape (spec: roles, "A role is declared in config with a description").

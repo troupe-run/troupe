@@ -10,23 +10,6 @@ when a flow is set or swept, and how they're resolved when their step starts.
 
 ## Requirements
 
-### Requirement: A step may have an id
-A flow's step, an actor's or a tool's, MAY have an `id`. An id SHALL follow the actor name rule, and no two steps of a
-flow SHALL have the same id. A step breaking either SHALL be refused when the flow is set or swept, naming the flow
-and the steps, never repeating a value that isn't a name.
-
-#### Scenario: A step with an id
-- **WHEN** a person sets a flow whose second step is `{id: merged, tool: wait, with: {for: 10m}}`
-- **THEN** config holds the flow, its second step with the id `merged`
-
-#### Scenario: Two steps with one id
-- **WHEN** a person sets a flow whose steps 1 and 3 both have `id: check`
-- **THEN** it is refused, naming steps 1 and 3 and that a step's id is unique in its flow, and nothing is recorded
-
-#### Scenario: An id that isn't a name
-- **WHEN** a person sets a flow whose step has `id: "Open PR"`
-- **THEN** it is refused, naming the step and the name rule
-
 ### Requirement: A flow may declare typed inputs
 A flow MAY have `inputs`, a map from an input's name to a type declaration from `value-types`. An input's name SHALL
 follow the actor name rule. Every declared input SHALL be required when the flow is performed. A malformed
@@ -119,24 +102,24 @@ read as a template. Any other object SHALL be refused, naming the step, the fiel
 
 ### Requirement: A reference must name something that will be there
 When a flow is set or swept, each reference SHALL be refused, naming the flow, the step, the field and the rule,
-when: an `{input}` names an input the flow doesn't declare; a `{step}` names no step's id; it names its own step or
-a later one; or that step's tool or actor doesn't declare the output named.
+when: an `{input}` names an input the flow doesn't declare; a `{step}` names no step of the flow; it names its own step
+or one that isn't before it on the path from `start`; or that step's tool or actor doesn't declare the output named.
 
 #### Scenario: An input the flow doesn't declare
 - **WHEN** a flow's tool step has `with: {for: {input: delay}}` and the flow declares no `delay`
 - **THEN** it is refused, naming the step, `with.for` and that the flow has no input `delay`
 
 #### Scenario: A later step
-- **WHEN** step 2's `with` names `{step: later, output: due}` and `later` is step 3's id
-- **THEN** it is refused, naming step 2 and that a reference names an earlier step
+- **WHEN** the step `pause`'s `with` names `{step: later, output: due}`, and `pause`'s `next` leads to `later`
+- **THEN** it is refused, naming `pause` and that a reference names a step before it
 
 #### Scenario: An actor step
-- **WHEN** step 2's `with` names `{step: write, output: url}`, `write` is an actor step's id, and its actor, writer,
-  declares only `pr`
+- **WHEN** the step `pause`'s `with` names `{step: write, output: url}`, `write` is an actor step before it, and its
+  performer, writer, declares only `pr`
 - **THEN** it is refused, naming writer's outputs: pr
 
 #### Scenario: An output the tool doesn't declare
-- **WHEN** step 2's `with` names `{step: pause, output: when}` and step 1, `pause`, is a `wait`
+- **WHEN** the step `again`'s `with` names `{step: pause, output: when}`, and `pause`, before it, is a `wait`
 - **THEN** it is refused, naming `wait`'s outputs: for, due, resumed and early
 
 ### Requirement: A reference's type must fit the input it fills
@@ -207,3 +190,16 @@ end the referring step's run `could-not-start`, naming the reference.
 - **WHEN** writer declares `summary`, optional, didn't set it, and a later tool step's input takes
   `{step: write, output: summary}`
 - **THEN** that step's run ends `could-not-start`, naming the reference and that writer didn't set `summary`
+
+### Requirement: A step's id is its key in the flow's steps
+A step's id SHALL be its key in its flow's `steps`, following the actor name rule; keys being unique, no two steps
+share one. A key that isn't a name SHALL be refused when the flow is set or swept, naming the flow and the rule, never
+repeating the value. A step SHALL NOT also have an `id` field.
+
+#### Scenario: A step's id
+- **WHEN** a person sets a flow whose steps are `write` and `merged`, `merged` a wait
+- **THEN** config holds the flow, and a reference names the wait as `{step: merged, output: <name>}`
+
+#### Scenario: A key that isn't a name
+- **WHEN** a person sets a flow whose step's key is `"Open PR"`
+- **THEN** it is refused, naming the flow's steps and the name rule, without repeating `Open PR`

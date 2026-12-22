@@ -87,19 +87,19 @@ fails SHALL record no observation.
   is refused
 
 ### Requirement: Status and logs show the last check without asking the source
-`troupe status` SHALL show a performance waiting for a transition as `step <k>/<n> wait-for: waiting for PR #<n> to
-<transition phrase> (<status>, checked <time>)`, or `(not checked yet)` when no check has answered, and `step <k>/<n>
+`troupe status` SHALL show a performance waiting for a transition as `step <step> (wait-for): waiting for PR #<n> to
+<transition phrase> (<status>, checked <time>)`, or `(not checked yet)` when no check has answered, and `step <step>:
 <actor> called wait-for: …` for a mid-step wait, from the record alone. `troupe logs` SHALL show each observation in
 order among the run's events. Neither SHALL start a source.
 
 #### Scenario: Status after a check
 - **WHEN** a person runs `troupe status` at 11:00 after resume found PR 12 open at 10:42
-- **THEN** the line says `step 2/3 wait-for: waiting for PR #12 to merge (open, checked 10:42)`, and no source is
+- **THEN** the line says `step merged (wait-for): waiting for PR #12 to merge (open, checked 10:42)`, and no source is
   started
 
 #### Scenario: Status as JSON
 - **WHEN** a person runs `troupe status --json` for the same performance
-- **THEN** its cue names step 2, `wait-for`, the kind `event`, the source, PR 12 and its repository, `merged`, and
+- **THEN** its cue names the step `merged`, `wait-for`, the kind `event`, the source, PR 12 and its repository, `merged`, and
   the last state, open, with when it was seen
 
 #### Scenario: Logs of an agent's wait-for
@@ -121,9 +121,9 @@ and, for `blocked`, `reasons`. The next step's brief SHALL say it in a sentence 
 transition, who and when.
 
 #### Scenario: The step after a merge
-- **WHEN** wait-for saw PR 12 merged by ada at 10:31 UTC on 5 December 2026, and step 3, reviewer, starts
+- **WHEN** wait-for saw PR 12 merged by ada at 10:31 UTC on 5 December 2026, and the step `review`, after it, starts
 - **THEN** reviewer's direction says "PR #12 merged by ada at 10:31 UTC on 2026-12-05", and
-  `.troupe/performance/2-wait-for/output.json` holds the typed output
+  `.troupe/performance/2-merged/output.json` holds the typed output
 
 #### Scenario: Blocked
 - **WHEN** wait-for for `blocked` sees PR 12 conflicting and failing a required check at 10:42
@@ -138,7 +138,7 @@ sees it.
 
 #### Scenario: An agent waits for its own pull request
 - **WHEN** writer, offered `wait-for`, calls it for PR 12 to merge and PR 12 is open
-- **THEN** writer's run pauses, `perform` exits 4, and status shows `step 1/2 writer called wait-for: waiting for PR
+- **THEN** writer's run pauses, `perform` exits 4, and status shows `step write: writer called wait-for: waiting for PR
   #12 to merge (open, checked <time>)`
 
 #### Scenario: An unknown source mid-step
@@ -255,3 +255,15 @@ NOT be refused for it.
 - **WHEN** the source's endpoint variable is set to a value troupe refuses, and a person rehearses the flow
 - **THEN** the rehearsal shows the step would pause unchecked with `wait-for.not-checked`, naming the variable's
   problem, and nothing is recorded
+
+### Requirement: A wait-for whose limit fails its step exits timeout
+When `troupe resume` fails a wait-for step at or after its deadline, the step's run SHALL record exit `timeout`, in
+the batch of its `failed` end. A wait-for that sees its transition SHALL exit `done`.
+
+#### Scenario: Still open after the deadline
+- **WHEN** a person resumes the wait-for step `merged` after its deadline and PR 12 is still open
+- **THEN** `merged`'s run ends `failed` and records exit `timeout`, and the performance fails
+
+#### Scenario: Merged before the deadline
+- **WHEN** a person resumes the wait-for step `merged` and PR 12 was merged
+- **THEN** `merged`'s run ends with its output and records exit `done`, and the next step starts

@@ -242,7 +242,7 @@ role SHALL say nobody holds it.
 
 #### Scenario: Another person's question
 - **WHEN** ada holds `director`, a flow asks `director` "Keep the v1 flag?", and sam runs `troupe status`
-- **THEN** it lists `01JD9  review  step 1/2 asks director (held by ada): "Keep the v1 flag?"`
+- **THEN** it lists `01JD9  review  step confirm asks director (held by ada): "Keep the v1 flag?"`
 
 #### Scenario: A question you hold with someone else
 - **WHEN** ada and sam hold `qa`, a flow asks `qa` "Ship 2.1?", and sam runs `troupe status`
@@ -267,10 +267,10 @@ cue's line with two spaces. Nothing SHALL be left out because it isn't the reade
 nothing SHALL be marked.
 
 #### Scenario: The issue's example
-- **WHEN** sam holds `qa` and ada holds `director`, flow release asks `qa` "Ship 2.1?" at step 2 of 3, flow review
-  asks `director` "Keep the v1 flag?" at step 1 of 2, and sam runs `troupe status`
-- **THEN** it lists `→ 01JD6  release  step 2/3 asks qa (held by you): "Ship 2.1?"`, then
-  `  01JD9  review  step 1/2 asks director (held by ada): "Keep the v1 flag?"`
+- **WHEN** sam holds `qa` and ada holds `director`, flow release asks `qa` "Ship 2.1?" at its step `sign-off`, flow review
+  asks `director` "Keep the v1 flag?" at its step `confirm`, and sam runs `troupe status`
+- **THEN** it lists `→ 01JD6  release  step sign-off asks qa (held by you): "Ship 2.1?"`, then
+  `  01JD9  review  step confirm asks director (held by ada): "Keep the v1 flag?"`
 
 #### Scenario: Nothing yours
 - **WHEN** people are configured, the reader maps to no person, and a flow asks `director`
@@ -352,8 +352,8 @@ role's holders as status does: `waiting for an answer from qa (held by sam)`, an
 status's does. With no people configured, a stop for `director` SHALL be worded as before.
 
 #### Scenario: Stopping at a question
-- **WHEN** sam holds `qa`, and ada runs `troupe perform release`, whose step 2 asks `qa`
-- **THEN** standard output says `step 2/3 ask: waiting for an answer from qa (held by sam)`, and it exits 4
+- **WHEN** sam holds `qa`, and ada runs `troupe perform release`, whose step `sign-off` asks `qa`
+- **THEN** standard output says `step sign-off (ask): waiting for an answer from qa (held by sam)`, and it exits 4
 
 #### Scenario: Stopping at a gate
 - **WHEN** sam holds `qa`, and ada performs a worktree actor whose approvers are `[qa]`, and its run changes a
