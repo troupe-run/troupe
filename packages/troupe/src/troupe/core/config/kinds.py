@@ -7,12 +7,12 @@ runtime is ``runtimes.<name>``, written to ``runtimes/<name>.yaml``: a service a
 which an actor names (spec: runtimes). A flow is ``flows.<name>``, written to ``flows/<name>.yaml``:
 actors in order, performed one after another (spec: flows). A source is ``sources.<name>``, written
 to ``sources/<name>.yaml``: overrides of a signal source troupe knows (spec: sources). A role is
-``roles.<name>``, written to ``roles/<name>.yaml``: a job questions and approvals are addressed to,
-with its description (spec: roles). A person is ``people.<handle>``, written to
-``people/<handle>.yaml``: their emails and the roles they hold (spec: people). Rules that span the
-kinds, such as an actor naming a runtime that exists, or a flow's step naming an actor, are checked
-with the rest, so unsetting a runtime an actor uses is refused, and a merge that does it is a
-conflict. Its fields, other than the character, are what the actor file's schema
+``roles.<name>``, written to ``roles/<name>.yaml``: a job questions, and the steps a flow gives a
+role, are addressed to, with its description (spec: roles). A person is ``people.<handle>``,
+written to ``people/<handle>.yaml``: their emails and the roles they hold (spec: people). Rules
+that span the kinds, such as an actor naming a runtime that exists, or a flow's step naming an
+actor, are checked with the rest, so unsetting a runtime an actor uses is refused, and a merge
+that does it is a conflict. Its fields, other than the character, are what the actor file's schema
 (``protocol/schemas/config/actor.schema.json``) describes, and its options are what its runner's
 published options schema describes. Config is checked whole, before a change is recorded and when
 branches' changes are merged, so a change that would make config invalid is refused, naming the
