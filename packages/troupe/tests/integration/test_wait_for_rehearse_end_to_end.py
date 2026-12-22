@@ -74,8 +74,9 @@ def test_a_rehearsed_resume_past_the_deadline_says_it_would_fail_the_step(
     short = performed.stdout.split()[1].rstrip(":")[:8]
     time.sleep(2.1)
     rehearsed = _troupe(repo, stand_in, "resume", short, "--rehearse")
-    assert "would fail its step and its performance; the notice above says why." in (
-        rehearsed.stdout
-    ), rehearsed.stdout + rehearsed.stderr
+    said = "would fail its step, which exits timeout; the notice above says why, and where"
+    assert said in rehearsed.stdout, rehearsed.stdout + rehearsed.stderr
+    assert "the step exits timeout, and the performance ends timed-out" in rehearsed.stderr
+    assert "and its performance" not in rehearsed.stdout
     assert "would carry its performance on" not in rehearsed.stdout
     assert "waiting" in _troupe(repo, stand_in, "status", short).stdout

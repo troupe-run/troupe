@@ -6,7 +6,7 @@ Split from perform, which drives every step."""
 import asyncio
 import dataclasses
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID, uuid4
 
 from troupe.core import tools
@@ -16,13 +16,13 @@ from troupe.core.config.tool_steps import step_label
 from troupe.core.errors import TroupeError
 from troupe.core.events import Command, EventStore
 from troupe.core.files import directory_lock, replace_file
-from troupe.core.runs import gate, tool_failed
+from troupe.core.runs import gate, routes, tool_failed
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import PERFORM_PID_FILE, lease_dir, pid_file
 from troupe.core.runs.briefs import Earlier
 from troupe.core.runs.inputs import machine_recording
-from troupe.core.runs.performance import Performance, outcome_of
-from troupe.core.runs.plan import PerformanceStart, _ToolStepPlan
+from troupe.core.runs.performance import Outcome, Performance, outcome_of
+from troupe.core.runs.plan import PerformanceStart, StepPosition, _ToolStepPlan
 from troupe.core.runs.projections import RunView, fold_runs
 from troupe.core.runs.recording import performance_began
 from troupe.core.runs.starting import Start, record_start
@@ -111,7 +111,7 @@ async def run_tool_step(
         )
         done = running.start(step.tool, step.inputs, context)
         await asyncio.to_thread(
-            _tool_outcome, store, person, run_id, performance_id, done, step.position.last, observed
+            _tool_outcome, store, person, run_id, performance_id, done, step.position, observed
         )
         if isinstance(done, running.Failed):
             send(m.NoticeUpdate(notice=m.NoticeData.of(done.notice)))
@@ -180,7 +180,7 @@ def _tool_outcome(
     run_id: str,
     performance_id: str,
     done: running.Done | running.Pause | running.Failed,
-    last: bool,
+    position: StepPosition,
     observed: Checked | None = None,
 ) -> None:
     """Record what the tool did: its pause, its failure (questions D5), or its end, as the flow
@@ -206,7 +206,14 @@ def _tool_outcome(
     loaded.end_tool({"outcome": "succeeded"}, running.output_data(done.output))
     events = list(loaded.collect_events())
     command = troupe.in_performance(performance_id)
-    over = flow_over(store, performance_id) if last else None
+    # Its done exit ends the performance at an end, or goes on to the step it routes to (D2).
+    ending = routes.ending("done", position.route("done"))
+    # discard's end is troupe's discard once this end is recorded (step-exits D7).
+    over = (
+        flow_over(store, performance_id, ending)
+        if position.ends("done") and ending != routes.DISCARDED
+        else None
+    )
     command.record([*events, *(over or [])])
 
 
@@ -278,15 +285,19 @@ def _shown_reference(refusal: references.Refusal) -> str:
     return refusal.reference.shown()
 
 
-def flow_over(store: EventStore, performance_id: str) -> list[Any] | None:
-    """The performance's end, recorded with its last step's end when no landing waits: a
-    landing waits when its landing step's work was approved to be kept at the end (D13)."""
-    if pending_landing(store, performance_id) is not None:
+def flow_over(
+    store: EventStore, performance_id: str, outcome: str = "completed"
+) -> list[Any] | None:
+    """The performance's end, recorded with its last step's end. ``outcome``: the end its exit
+    routes to (step-exits design D7), ``completed`` for ``land``, which waits instead when a
+    landing does: its landing step's work was approved to be kept at the end (D13). Any other end
+    is recorded even then, as resume's ``ends_with`` does: ``stop`` holds that work."""
+    if outcome == "completed" and pending_landing(store, performance_id) is not None:
         return None
     loaded = store.load(UUID(performance_id))
     if not isinstance(loaded, Performance) or loaded.outcome is not None:
         return None
-    loaded.end("completed")
+    loaded.end(cast("Outcome", outcome))
     return list(loaded.collect_events())
 
 

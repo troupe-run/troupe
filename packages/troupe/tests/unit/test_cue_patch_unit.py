@@ -9,11 +9,23 @@ import pytest
 
 from troupe.core.runs.plan import StepPosition
 from troupe.core.runs.recording import _cue_patch
+from troupe.core.runs.routes import Routes
 
 DIFF = "sha256:" + "d" * 64
 SOFAR = "sha256:" + "s" * 64
 CHANGES: dict[str, Any] = {"state": "captured", "diff": DIFF, "added": 1}
 LANDS = StepPosition(1, 1)
+GOES_ON = StepPosition(
+    1,
+    2,
+    "write",
+    Routes(
+        "write",
+        {"write": {"done": "review"}, "review": {"done": "land"}},
+        frozenset({"write", "review"}),
+    ),
+)
+"""A step whose done exit goes on to an actor step: its gate lets the work go on, landing none."""
 
 
 class Reader:
@@ -49,7 +61,7 @@ def test_a_built_landing_step_reads_the_diff_so_far() -> None:
         (None, CHANGES, "succeeded", LANDS),
         (["qa"], None, "succeeded", LANDS),
         (["qa"], CHANGES, "failed", LANDS),
-        (["qa"], CHANGES, "succeeded", StepPosition(1, 2)),
+        (["qa"], CHANGES, "succeeded", GOES_ON),
         (["qa"], {"state": "captured"}, "succeeded", LANDS),
     ],
     ids=["troupe-first", "no-gate", "no-changes", "failed", "not-landing", "nothing-to-land"],

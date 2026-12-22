@@ -562,16 +562,17 @@ CODES: dict[str, ErrorCode] = {
         "A step's input refers to an earlier step's output that wasn't set or doesn't fit, so the "
         "step couldn't start.",
     ),
-    # An actor's outputs (agent-step-tools D8, D9). contributing/runs.md lists them.
+    # An actor's outputs and a step's exits (agent-step-tools D8, D9; step-exits D3).
+    # contributing/runs.md lists them.
     "performance.runner-lacks-step-tools": ErrorCode(
         ExitCode.FAILURE,
-        "An actor declares outputs, but its runner doesn't offer the step tools its agent sets "
-        "them with.",
+        "An actor declares outputs, or performs a step of several exits, but its runner doesn't "
+        "offer the step tools its agent sets them or chooses an exit with.",
     ),
     "run.step-tools-unsupported": ErrorCode(
         ExitCode.FAILURE,
-        "An actor declares outputs, but its runner didn't take the step-tools capability when the "
-        "run started, so the run couldn't start.",
+        "An actor declares outputs, or performs a step of several exits, but its runner didn't "
+        "take the step-tools capability when the run started, so the run couldn't start.",
     ),
     "run.output-missing": ErrorCode(
         ExitCode.FAILURE,

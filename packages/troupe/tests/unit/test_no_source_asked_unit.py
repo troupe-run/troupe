@@ -38,7 +38,10 @@ def test_a_wait_resumed_and_shown_asks_no_source(theatre: Theatre) -> None:
 
 
 def test_a_question_answered_or_timed_out_and_shown_asks_no_source(theatre: Theatre) -> None:
-    theatre.flow("asks", [ask(), ask("recommendation"), ask("fail")])
+    # The second's deadline takes its timeout exit on to the third, whose own ends the
+    # performance (step-exits design D9).
+    routed = {"done": "ask-3", "timeout": "ask-3"}
+    theatre.flow("asks", [ask(), ask(limited=True, next=routed), ask(limited=True)])
     performance = theatre.perform("asks").performance_id
     _shown(theatre, performance)
     theatre.answer(performance, value="yes", reason="fine")

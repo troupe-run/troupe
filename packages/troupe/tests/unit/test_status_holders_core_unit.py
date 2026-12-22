@@ -36,7 +36,7 @@ def theatre(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Theatre:
 
 
 def _ask(to: str, *, limited: bool = False) -> dict[str, Any]:
-    limit = {"timeout": "1h", "onTimeout": "recommendation"} if limited else {}
+    limit = {"timeout": "1h"} if limited else {}  # its deadline takes its timeout exit (D9)
     return {"tool": "ask", **limit, "with": {**QUESTION, "to": to}}
 
 
@@ -70,6 +70,10 @@ def test_status_names_each_questions_holders_yours_first_and_who_you_are(
     ]
     assert result.questions[0].until is not None
     assert result.questions[0].overdue is False
+    # An ask step's limit says where its timeout exit goes, here nowhere: it ends timed-out.
+    assert result.questions[0].on_timeout is None
+    assert result.questions[0].timeout_route is not None
+    assert result.questions[0].timeout_route.to_data() == {"ends": "timed-out"}
     assert len(result.runs) == 2
 
 

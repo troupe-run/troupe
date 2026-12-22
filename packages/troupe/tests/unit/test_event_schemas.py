@@ -20,6 +20,9 @@ from event_schemas import (
 )
 from protocol_schemas import PROTOCOL_BASE, validator_for
 
+AGENT = {"kind": "agent", "id": "editor", "source": "troupe"}
+"""An agent's identity, as the exit it chose names it."""
+
 EVENT: dict[str, Any] = {
     "format": 2,
     "id": HASH,
@@ -83,6 +86,32 @@ EVENT: dict[str, Any] = {
                 approvals=[{"actor": LINEAGE["actor"], "role": "qa", "holder": False, "at": AT}]
             ),
             id="an approval given as an override",
+        ),
+        pytest.param(
+            lineage(
+                approvals=[
+                    {"step": "write", "visit": 1, "exit": "done", "actor": AGENT, "at": AT},
+                    {"step": "review", "visit": 1, "exit": "approve", "actor": AGENT, "at": AT},
+                    {"actor": LINEAGE["actor"], "role": "director", "holder": True, "at": AT},
+                ]
+            ),
+            id="the exits on a landing's path, then the gate's approval",
+        ),
+        pytest.param(
+            lineage(
+                approvals=[
+                    {
+                        "step": "review",
+                        "visit": 2,
+                        "exit": "amend",
+                        "actor": LINEAGE["actor"],
+                        "role": "editor",
+                        "holder": True,
+                        "at": AT,
+                    }
+                ]
+            ),
+            id="an exit taken as a role",
         ),
         pytest.param(
             lineage(
@@ -195,6 +224,46 @@ def test_lineage_the_schema_accepts(value: dict[str, Any]) -> None:
                 }
             ),
             id="a hash that isn't sha256",
+        ),
+        pytest.param(
+            lineage(
+                approvals=[
+                    {"step": "review", "visit": 0, "exit": "approve", "actor": AGENT, "at": AT}
+                ]
+            ),
+            id="an exit approval's visit of 0",
+        ),
+        pytest.param(
+            lineage(
+                approvals=[
+                    {
+                        "step": "review",
+                        "visit": 1,
+                        "exit": "approve",
+                        "actor": AGENT,
+                        "role": "editor",
+                        "at": AT,
+                    }
+                ]
+            ),
+            id="an exit approval's role without holder",
+        ),
+        pytest.param(
+            lineage(
+                approvals=[
+                    {
+                        "step": "review",
+                        "visit": 1,
+                        "exit": "approve",
+                        "actor": AGENT,
+                        "holder": True,
+                        "role": "editor",
+                        "at": AT,
+                        "reason": "why",
+                    }
+                ]
+            ),
+            id="an exit approval with an unknown field",
         ),
         pytest.param(lineage(stage=None), id="null stage"),
         pytest.param(lineage(stage={**ENFORCED, "allowedBy": None}), id="null allowedBy"),
@@ -474,3 +543,88 @@ def test_a_rejection_says_whether_its_actor_held_the_role(
     payload: dict[str, Any], *, valid: bool
 ) -> None:
     assert is_valid(payload, "events/run-changes-rejected.schema.json") is valid
+
+
+# Requirement: A performance's start records where each exit routes (spec: performances)
+
+STARTED_STEP = "events/performance-started.schema.json#/$defs/step"
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        pytest.param(
+            {
+                "performer": "editor",
+                "exits": {
+                    "approve": {"lands": True},
+                    "amend": {"step": "rewrite"},
+                    "reject": {"end": "discard"},
+                    "hold": {"end": "stop"},
+                    "failed": {"step": "rewrite"},
+                    "timeout": {"ends": "timed-out"},
+                },
+            },
+            id="named exits to a step, the landing and each end",
+        ),
+        pytest.param(
+            {
+                "tool": "wait",
+                "next": "go",
+                "exits": {
+                    "done": {"step": "go"},
+                    "failed": {"ends": "failed"},
+                    "timeout": {"ends": "failed"},
+                },
+            },
+            id="a step as a troupe before named exits recorded it",
+        ),
+    ],
+)
+def test_a_performances_start_records_any_exit_with_its_route(step: dict[str, Any]) -> None:
+    assert is_valid(step, STARTED_STEP)
+
+
+@pytest.mark.parametrize(
+    "exits",
+    [
+        pytest.param({"approve": {"lands": True}, "failed": {"ends": "failed"}}, id="no timeout"),
+        pytest.param(
+            {
+                "done": {"end": "land"},
+                "failed": {"ends": "failed"},
+                "timeout": {"ends": "timed-out"},
+            },
+            id="land as an end, which is a landing",
+        ),
+        pytest.param(
+            {
+                "done": {"ends": "rejected"},
+                "failed": {"ends": "failed"},
+                "timeout": {"ends": "timed-out"},
+            },
+            id="an end outcome no exit takes",
+        ),
+        pytest.param(
+            {
+                "Done": {"lands": True},
+                "failed": {"ends": "failed"},
+                "timeout": {"ends": "timed-out"},
+            },
+            id="an exit name that doesn't fit",
+        ),
+    ],
+)
+def test_a_performances_start_refuses_a_malformed_exit(exits: dict[str, Any]) -> None:
+    assert not is_valid({"performer": "editor", "exits": exits}, STARTED_STEP)
+
+
+@pytest.mark.parametrize("outcome", ["timed-out", "stopped"])
+def test_a_performances_end_takes_the_new_outcomes(outcome: str) -> None:
+    assert is_valid(outcome, "events/performance-ended.schema.json#/properties/outcome")
+
+
+def test_an_exit_is_any_name() -> None:
+    exit_ = "events/run-exited.schema.json#/$defs/exit"
+    assert is_valid("amend", exit_)
+    assert not is_valid("Amend", exit_)

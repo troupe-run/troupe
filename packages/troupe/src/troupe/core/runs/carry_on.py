@@ -63,6 +63,7 @@ from troupe.core.runs.queries import (
     summarise_performance,
 )
 from troupe.core.runs.rehearsals import rehearsed
+from troupe.core.runs.routes import Routes
 from troupe.core.zones import zone_of
 from troupe_plugin_sdk import values
 
@@ -117,43 +118,63 @@ def _performance(store: EventStore, performance_id: str) -> Performance:
 
 @dataclass(frozen=True)
 class Remaining:
-    """What carrying a flow on runs: the flow's name, its remaining steps, the performance's
-    direction, and the inputs its start recorded (step-references D5)."""
+    """What carrying a flow on runs: the flow's name, the step it carries on at and every step that
+    one reaches, by id, where each exit goes, the performance's direction, and the inputs its
+    start recorded (step-references D5; step-exits design D2)."""
 
     name: str
-    steps: list[Ready]
+    steps: dict[str, Ready]
+    at: str
+    routes: Routes
     direction: str
     inputs: dict[str, values.Value]
+
+    def after(self, view: RunView) -> tuple[str | None, str]:
+        """The step ``view``'s run's exit goes on to, None when it ends the performance, and the
+        exit."""
+        exited = view.exited or {}
+        exit_ = str(exited.get("exit") or "")
+        return self.routes.goes_on(self.at, exit_), exit_
+
+    def from_(self, step: str | None) -> list[Ready]:
+        """``step`` and every step it reaches, in the order they can run; none for None."""
+        if step is None:
+            return []
+        reached = self.routes.reached_from(step)
+        return [ready for sid, ready in self.steps.items() if sid in reached]
 
 
 async def remaining(
     prepared: _Prepared,
     performance_id: str,
-    after: int,
+    view: RunView,
     started: Mapping[str, Any] | None = None,
 ) -> Remaining:
-    """What carrying a flow on after step ``after`` runs, shared by approve and resume
-    (pause-and-resume D9): the flow's name, its remaining steps, each readied with config as at
-    the performance's start, so an edit made while the flow waited doesn't change what it runs,
-    and perform's --timeout when it had one, and the performance's direction. ``started`` is the
-    start of the run its first step carries on mid-step, whose recorded pass-through list that step
-    passes (env-passthrough design D4)."""
+    """What carrying a flow on at ``view``'s run runs, shared by approve and resume
+    (pause-and-resume D9): the flow's name, its run's step and every step that reaches, each
+    readied with config as at the performance's start, so an edit made while the flow waited
+    doesn't change what it runs, and perform's --timeout when it had one, and the performance's
+    direction. ``started`` is the start of the run its step carries on mid-step, whose recorded
+    pass-through list that step passes (env-passthrough design D4)."""
     store = prepared.store
     performance = _performance(store, performance_id)
     merged = await asyncio.to_thread(config_at, store, performance.config)
     name = str(performance.performed["name"])
     session = prepared.session
-    _, planned = plan_steps(merged, name, session.clock(), zone_of(session), after=after)
+    at = visits.step_id_of(view.started)
+    if at is None:  # an older troupe's open performance is refused before it's carried on
+        raise TypeError(f"run {view.run_id}'s start names no step id")
+    _, planned = plan_steps(merged, name, session.clock(), zone_of(session), at=at)
     if performance.timeout is not None:
         # perform's --timeout holds for every step it carries on (run-limits design D4).
         prepared = dataclasses.replace(prepared, flag=Flag(performance.timeout))
-    rest = [
-        _readied(prepared, planned_step, merged, started if i == 0 else None)
-        for i, planned_step in enumerate(planned)
-    ]
+    rest = {
+        sid: _readied(prepared, planned_step, merged, started if sid == at else None)
+        for sid, planned_step in planned.steps.items()
+    }
     artifacts = prepared.backends.artifact_store(prepared.session)
     direction = (await asyncio.to_thread(artifacts.read, performance.direction)).decode("utf-8")
-    return Remaining(name, rest, direction, inputs.read(performance.inputs))
+    return Remaining(name, rest, at, planned.routes, direction, inputs.read(performance.inputs))
 
 
 async def _carry_on(
@@ -176,8 +197,11 @@ async def _carry_on(
     prepared = await prepare(session, send, backends)
     store = prepared.store
     artifacts = backends.artifact_store(session)
-    left = await remaining(prepared, state.performance, step)
-    name, rest, direction = left.name, left.steps, left.direction
+    left = await remaining(prepared, state.performance, view)
+    following, exit_ = left.after(view)
+    if following is None:  # approve carries on only an exit that goes on (step-exits D8)
+        raise TypeError(f"run {view.run_id}'s exit {exit_} goes on to no step")
+    name, rest, direction = left.name, left.from_(following), left.direction
     workspace = view.workspace
     base = (str(workspace["base"]), str(workspace.get("prefix", "")))
     changes = view.changes() or {}
@@ -221,7 +245,9 @@ async def _carry_on(
         work = landing(changes, built=flow.built_on_earlier(view))
         summary = await _drive(
             prepared,
-            rest,
+            left.steps,
+            following,
+            step + 1,
             state.performance,
             direction,
             base,
@@ -229,6 +255,7 @@ async def _carry_on(
             built_on=_BuiltOn(view.run_id, work),
             before=approved.summary("ended"),
             inputs=left.inputs,
+            came_by=exit_,
         )
     performance_summary = await asyncio.to_thread(
         summarise_performance, store, state.performance, theatre

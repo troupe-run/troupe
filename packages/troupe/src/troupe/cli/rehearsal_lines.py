@@ -31,10 +31,8 @@ def tool_lines(rehearsal: dict[str, Any]) -> list[str]:
 def _limit(limit: dict[str, Any] | None) -> str:
     if limit is None:
         return "none"
-    return (
-        f"{duration_text(limit['timeout'])} ({limit['timeoutSource']}), "
-        f"then {limit['onTimeout']} ({limit['onTimeoutSource']})"
-    )
+    # A tool step's deadline takes its timeout exit, which its exits show (step-exits D9).
+    return f"{duration_text(limit['timeout'])} ({limit['timeoutSource']}), then exits timeout"
 
 
 def _source_lines(source: dict[str, Any]) -> list[str]:

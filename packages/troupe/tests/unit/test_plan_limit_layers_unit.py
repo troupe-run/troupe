@@ -27,8 +27,8 @@ def theatre(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Theatre:
 def _run_timeout(theatre: Theatre, performed: str, index: int = 0) -> ResolvedLimit:
     """The run timeout ``performed``'s actor step ``index`` resolves to, with no flag."""
     merged = read_config(theatre.store())
-    _, planned = plan_steps(merged, performed, theatre.now, lambda: SYDNEY)
-    actors = [step for step in planned if isinstance(step, _StepPlan)]
+    _, plan = plan_steps(merged, performed, theatre.now, lambda: SYDNEY)
+    actors = [step for step in plan.steps.values() if isinstance(step, _StepPlan)]
     prepared = asyncio.run(prepare(theatre.session(), theatre.sent.append, theatre.backends))
     ready = _ready(prepared, actors[index], merged)
     assert ready.limits.actor == "writer"

@@ -193,15 +193,29 @@ def test_resume_hands_the_driver_the_rest_the_steps_so_far_and_the_wait_ended(
     paused = _waiting(theatre, wait(5), wait(1))
     calls: list[dict[str, Any]] = []
 
-    async def drive(prepared: Any, steps: Any, performance: str, *rest: Any, **kw: Any) -> Any:  # noqa: ANN401
-        calls.append({"steps": steps, "performance": performance, "rest": rest, **kw})
+    async def drive(
+        prepared: Any,  # noqa: ANN401
+        steps: Any,  # noqa: ANN401
+        at: str,
+        seq: int,
+        performance: str,
+        *rest: Any,  # noqa: ANN401
+        **kw: Any,  # noqa: ANN401
+    ) -> Any:  # noqa: ANN401
+        calls.append(
+            {"steps": steps, "at": at, "seq": seq, "performance": performance, "rest": rest, **kw}
+        )
         return kw["before"]
 
     monkeypatch.setattr(resuming, "_drive", drive)
     theatre.now = DUE
     result = theatre.resume(paused.performance_id)
     [call] = calls
-    assert [ready.position.index for ready in call["steps"]] == [2, 3]
+    # The steps the paused one reaches, driven from the step its exit goes on to, as the
+    # performance's second run (step-exits design D2). The paused tool step carries on from what
+    # its start recorded, so it isn't planned again (wait-until design D8).
+    assert (call["at"], call["seq"]) == ("wait-2", 2)
+    assert list(call["steps"]) == ["wait-2", "wait-3"]
     assert call["performance"] == paused.performance_id
     direction, base = call["rest"]
     assert (direction, base) == ("", None)  # nothing given; no actor step, so no worktree
@@ -370,8 +384,8 @@ def test_resume_before_an_actor_step_hands_the_driver_heads_base_and_the_directi
     paused = theatre.perform("writes", "Write the release notes.")
     calls: list[tuple[Any, ...]] = []
 
-    async def drive(prepared: Any, steps: Any, performance: str, *rest: Any, **kw: Any) -> Any:  # noqa: ANN401
-        calls.append(rest)
+    async def drive(prepared: Any, steps: Any, at: str, seq: int, *rest: Any, **kw: Any) -> Any:  # noqa: ANN401
+        calls.append(rest[1:])  # after the performance: its direction and base
         return kw["before"]
 
     monkeypatch.setattr(resuming, "_drive", drive)

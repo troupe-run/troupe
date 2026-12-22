@@ -216,6 +216,7 @@ class Mapper:
         summary_max_bytes: int = SUMMARY_MAX_BYTES,
         outputs: Callable[[], dict[str, object] | None] | None = None,
         pausing: Pausing | None = None,
+        exit_: Callable[[], dict[str, str] | None] | None = None,
     ) -> None:
         self._runner_version = runner_version
         self._pausing = pausing
@@ -223,6 +224,8 @@ class Mapper:
         """Whether the resumed call's tool_result is still to go, after init."""
         self._outputs = outputs
         """Reads the outputs the run's Output calls set, for its result (spec: step-tools)."""
+        self._exit = exit_
+        """Reads the exit the run's Finish calls chose, for its result (step-exits design D3)."""
         self._replaced = 0
         self._event_max_bytes = event_max_bytes
         self._summary_max_bytes = summary_max_bytes
@@ -582,6 +585,9 @@ class Mapper:
         outputs = None if self._outputs is None else self._outputs()
         if outputs:
             event["outputs"] = outputs
+        chosen = None if self._exit is None else self._exit()
+        if chosen and event.get("status") != "paused":
+            event["exit"] = chosen
 
     def _result(self, record: dict[str, Any]) -> list[dict[str, Any]]:
         is_error, subtype = record.get("is_error"), record.get("subtype")

@@ -24,7 +24,7 @@ from typing import Any, Literal, Protocol
 from uuid import UUID
 
 from troupe.core.errors import TroupeError
-from troupe.core.events.lineage import Source
+from troupe.core.events.lineage import ExitApproval, Source
 
 Phase = Literal["before", "at-record", "after"]
 """When an effect runs: ``before`` anything is recorded (a failure refuses the command and records
@@ -87,7 +87,15 @@ class Emit:
     method: str
     arguments: Mapping[str, Any] = field(default_factory=dict)
     lineage: LineageRole = "command"
+    exited_as: LineageRole | None = None
+    """Whose lineage a ``Run.Exited`` this event's end records is recorded with, when it isn't the
+    end's own: troupe's, for an exit troupe gave (``failed`` or ``timeout``), as who chose an exit
+    is who its lineage names (step-exits design D4). None: the end's."""
     approved_as: str | None = None
+    exits: tuple[ExitApproval, ...] = ()
+    """The exits on the path of the work this event lands, listed in its lineage before its
+    ``approved_as`` approval (``path_approvals.landing_approvals``; step-exits design D12). Empty
+    for every other event."""
     approval_holder: bool | EffectResult | None = None
     source: Source | None = None
     """The file this event was read from, recorded in its lineage: a hand edit's."""

@@ -13,40 +13,6 @@ from troupe.core.config.generated.actor import ActorRunLimits
 from troupe.core.config.generated.shared import Tool
 
 
-class FlowActorStep(StrictModel):
-    """
-    A step an actor performs, in its own worktree, built on the work before it.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    performer: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Performer")]
-    """
-    The actor this step runs, by its name in config.
-    """
-    direction: Annotated[str | None, Field(min_length=1, title="Direction")] = None
-    """
-    What this step is asked to do, added after the performance's own direction. Absent: the step is told the performance's direction and the step before's brief only.
-    """
-    next: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Next")] = None
-    """
-    The id of the step that runs after this one when it exits done. Absent: this step ends the flow, and the work lands.
-    """
-    timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
-    """
-    How long this step's run may go on before it's cancelled and exits timeout: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. It wins over its actor's and the theatre's runs.timeout, and troupe perform --timeout wins over it. Absent: the actor's, else the theatre's, else the environment's, else troupe's built-in default.
-    """
-    tools: Annotated[list[Tool] | None, Field(title="Tools")] = None
-    """
-    The tools this step's run is offered to call mid-step, by the same rules as an actor's tools. Present: exactly these, whatever the actor lists, so [] offers none. Absent: the actor's tools.
-    """
-    runs: Annotated[ActorRunLimits | None, Field(title="Runs")] = None
-    """
-    The other limits this step's run is held to: these win over its actor's runs and the theatre's. Its run timeout is the step's timeout, so runs.timeout isn't set here. Absent: the actor's, else the theatre's, else the environment's, else troupe's built-in defaults.
-    """
-
-
 class FlowInputReference(StrictModel):
     """
     The whole value of one of the flow's inputs, as the performance's start recorded it.
@@ -79,33 +45,52 @@ class FlowStepReference(StrictModel):
     """
 
 
-class FlowAskStep(StrictModel):
+class FlowRoute(RootModel[str]):
+    root: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Route")]
     """
-    A step that asks a role a question and waits for its answer, which the next step is told. It changes no files, reaches no gate, and passes the work before it on unchanged.
+    Where an exit goes: the id of a step of the same flow, or a built-in end: land lands the work, discard ends the performance rejected and discards its work, and stop ends it stopped with its work held.
+    """
+
+
+class FlowExits(
+    RootModel[
+        dict[
+            Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,63}$")],
+            FlowRoute,
+        ]
+    ]
+):
+    root: Annotated[
+        dict[
+            Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,63}$")],
+            FlowRoute,
+        ],
+        Field(min_length=1, title="Exits"),
+    ]
+    """
+    A step's exits, by name, each routed to a step's id or a built-in end.
+    """
+
+
+class FlowToolExits(StrictModel):
+    """
+    A tool step's exits, done, failed and timeout, each routed to a step's id or a built-in end.
     """
 
     model_config = ConfigDict(
         extra="forbid",
     )
-    tool: Annotated[Literal["ask"], Field(title="Tool")]
+    done: FlowRoute | None = None
     """
-    ask.
+    Where the step goes when it does what it asks. Absent: the step's done exit lands the work.
     """
-    next: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Next")] = None
+    failed: FlowRoute | None = None
     """
-    The id of the step that runs after this one when it exits done. Absent: this step ends the flow, and the work lands.
+    Where the step goes when it fails. Absent: the performance ends failed.
     """
-    timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
+    timeout: FlowRoute | None = None
     """
-    How long the question waits for an answer before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit whatever the theatre sets. An agent's call can't set it. Absent: the theatre's questions.timeout, else no limit.
-    """
-    onTimeout: Annotated[Literal["recommendation", "fail"] | None, Field(title="On timeout")] = None
-    """
-    What troupe resume does once the question's deadline has passed unanswered. recommendation: troupe takes the question's recommendation as the answer, which the question must then have; fail: the step fails, and the performance with it. Absent: the theatre's questions.onTimeout, else fail.
-    """
-    with_: Annotated[dict[str, Any] | None, Field(alias="with", title="With")] = None
-    """
-    The question: its headline and answer type, a synopsis, detail or both, and optionally a recommendation and the role it's for. Checked whole when the flow is set. Absent: refused, as a question needs at least its headline and answer.
+    Where the step goes when its deadline passes. Absent: the performance ends timed-out.
     """
 
 
@@ -116,40 +101,51 @@ class FlowWithValue(RootModel[str | float | FlowInputReference | FlowStepReferen
     """
 
 
-class FlowWaitForStep(StrictModel):
+class FlowNext(RootModel[FlowRoute | FlowExits]):
+    root: Annotated[FlowRoute | FlowExits, Field(title="Next")]
     """
-    A step that waits for a pull request to reach a transition outside troupe, checked when the step starts and once on each troupe resume, whose output the next step is told. It changes no files, reaches no gate, and passes the work before it on unchanged. Its declaration (protocol/schemas/tool/) says what it takes in with.
+    Where this step goes when it ends: one step's id or a built-in end (land, discard or stop), which is its single exit done, or a map from each of its exits to a step's id or a built-in end. failed and timeout always exist and may be keys of the map, to route them; unrouted, they end the performance failed or timed-out with its work held. An exit names exactly one step or end. Absent, or a map that routes only failed and timeout: the step's single exit done lands the work.
+    """
+
+
+class FlowToolNext(RootModel[FlowRoute | FlowToolExits]):
+    root: Annotated[FlowRoute | FlowToolExits, Field(title="Next")]
+    """
+    Where this step goes when it ends: one step's id or a built-in end (land, discard or stop), which is its single exit done, or a map routing its exits, which are only done, failed and timeout. Unrouted, failed and timeout end the performance failed or timed-out with its work held. Absent: its done lands the work.
+    """
+
+
+class FlowActorStep(StrictModel):
+    """
+    A step an actor performs, in its own worktree, built on the work before it.
     """
 
     model_config = ConfigDict(
         extra="forbid",
     )
-    tool: Annotated[Literal["wait-for"], Field(title="Tool")]
+    performer: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Performer")]
     """
-    wait-for.
+    The actor this step runs, by its name in config.
     """
-    next: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Next")] = None
+    direction: Annotated[str | None, Field(min_length=1, title="Direction")] = None
     """
-    The id of the step that runs after this one when it exits done. Absent: this step ends the flow, and the work lands.
+    What this step is asked to do, added after the performance's own direction. Absent: the step is told the performance's direction and the step before's brief only.
+    """
+    next: FlowNext | None = None
+    """
+    Where the step goes when it ends: one step's id or a built-in end, for its done exit, or a map of its exits. Absent: the step ends the flow, its done exit landing the work, and its failed or timeout exit ending the performance failed or timed-out.
     """
     timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
     """
-    How long the step waits for the transition before troupe resume fails it: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit. Absent: no limit.
+    How long this step's run may go on before it's cancelled and exits timeout: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. It wins over its actor's and the theatre's runs.timeout, and troupe perform --timeout wins over it. Absent: the actor's, else the theatre's, else the environment's, else troupe's built-in default.
     """
-    onTimeout: Annotated[Literal["fail"] | None, Field(title="On timeout")] = None
+    tools: Annotated[list[Tool] | None, Field(title="Tools")] = None
     """
-    What troupe resume does once the step's deadline has passed without the transition: fail, the step fails, and the performance with it. A wait-for has no recommendation to take. Absent: fail.
+    The tools this step's run is offered to call mid-step, by the same rules as an actor's tools. Present: exactly these, whatever the actor lists, so [] offers none. Absent: the actor's tools.
     """
-    with_: Annotated[
-        dict[
-            Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,63}$")],
-            FlowWithValue,
-        ]
-        | None,
-        Field(alias="with", title="With"),
-    ] = None
+    runs: Annotated[ActorRunLimits | None, Field(title="Runs")] = None
     """
-    The tool's inputs, by name, each as written (a string such as 10m, or a number) or a reference that takes a whole value: {input: <name>} for one of the flow's inputs, or {step: <id>, output: <name>} for an earlier tool step's output. Checked against the tool's declaration when the flow is set. Absent: the tool is given no inputs.
+    The other limits this step's run is held to: these win over its actor's runs and the theatre's. Its run timeout is the step's timeout, so runs.timeout isn't set here. Absent: the actor's, else the theatre's, else the environment's, else troupe's built-in defaults.
     """
 
 
@@ -166,9 +162,68 @@ class FlowToolStep(StrictModel):
     """
     The tool this step runs: wait or wait-until (ask and wait-for have their own steps).
     """
-    next: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Next")] = None
+    next: FlowToolNext | None = None
     """
-    The id of the step that runs after this one when it exits done. Absent: this step ends the flow, and the work lands.
+    Where the step goes when it ends: one step's id or a built-in end, for its done exit, or a map of its exits. Absent: the step ends the flow, its done exit landing the work, and its failed or timeout exit ending the performance failed or timed-out.
+    """
+    with_: Annotated[
+        dict[
+            Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,63}$")],
+            FlowWithValue,
+        ]
+        | None,
+        Field(alias="with", title="With"),
+    ] = None
+    """
+    The tool's inputs, by name, each as written (a string such as 10m, or a number) or a reference that takes a whole value: {input: <name>} for one of the flow's inputs, or {step: <id>, output: <name>} for an earlier tool step's output. Checked against the tool's declaration when the flow is set. Absent: the tool is given no inputs.
+    """
+
+
+class FlowAskStep(StrictModel):
+    """
+    A step that asks a role a question and waits for its answer, which the next step is told. It changes no files, reaches no gate, and passes the work before it on unchanged.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    tool: Annotated[Literal["ask"], Field(title="Tool")]
+    """
+    ask.
+    """
+    next: FlowNext | None = None
+    """
+    Where this step goes once answered. A map naming exits other than failed and timeout makes the question's choices its exits: its answer is then a choice of one option, with no other, whose labels are exactly those exits, or yes-no, whose exits are yes and no.
+    """
+    timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
+    """
+    How long the question waits for an answer before troupe resume takes the step's timeout exit: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit whatever the theatre sets. An agent's call can't set it. Absent: the theatre's questions.timeout, else no limit.
+    """
+    with_: Annotated[dict[str, Any] | None, Field(alias="with", title="With")] = None
+    """
+    The question: its headline and answer type, a synopsis, detail or both, and optionally a recommendation and the role it's for. Checked whole when the flow is set. Absent: refused, as a question needs at least its headline and answer.
+    """
+
+
+class FlowWaitForStep(StrictModel):
+    """
+    A step that waits for a pull request to reach a transition outside troupe, checked when the step starts and once on each troupe resume, whose output the next step is told. It changes no files, reaches no gate, and passes the work before it on unchanged. Its declaration (protocol/schemas/tool/) says what it takes in with.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    tool: Annotated[Literal["wait-for"], Field(title="Tool")]
+    """
+    wait-for.
+    """
+    next: FlowToolNext | None = None
+    """
+    Where the step goes when it ends: one step's id or a built-in end, for its done exit, or a map of its exits. Absent: the step ends the flow, its done exit landing the work, and its failed or timeout exit ending the performance failed or timed-out.
+    """
+    timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
+    """
+    How long the step waits for the transition before troupe resume takes its timeout exit: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit. Absent: no limit.
     """
     with_: Annotated[
         dict[
@@ -231,5 +286,5 @@ class Flow(StrictModel):
         Field(min_length=1, title="Steps"),
     ]
     """
-    The flow's steps, by id: each an actor's step, which names its performer, or a tool's. Every step is reached from start by following next, and no step reaches itself. The same actor or tool may appear in more than one step.
+    The flow's steps, by id: each an actor's step, which names its performer, or a tool's. Every step is reached from start by following its exits, and no step reaches itself. The same actor or tool may appear in more than one step.
     """

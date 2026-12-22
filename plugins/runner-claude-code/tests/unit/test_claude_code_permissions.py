@@ -200,3 +200,38 @@ def test_without_the_capability_no_step_tool_is_offered_even_with_outputs() -> N
     outputs = {"pr": Output(values.Number())}
     declaration = Declaration(Effects(), WORKSPACE, SCRATCH, outputs, "UTC")
     assert ClaudeCodePermissions(parse_options({})).translate(declaration).mcp_tools == ()
+
+
+# Finish (step-exits design D3)
+
+
+@pytest.mark.parametrize(
+    ("outputs", "tools"),
+    [
+        ({}, ("Steps", "Finish")),
+        ({"pr": Output(values.Number())}, ("Steps", "Output", "Finish")),
+    ],
+)
+def test_with_the_capability_and_exits_the_server_offers_finish_too(
+    outputs: dict[str, Output], tools: tuple[str, ...]
+) -> None:
+    # step-exits design D3: Finish is allowed, after the other step tools, when run/start names
+    # the step's exits.
+    zone = "UTC" if outputs else None
+    declaration = Declaration(Effects(), WORKSPACE, SCRATCH, outputs, zone, ("done", "reject"))
+    rules = ClaudeCodePermissions(parse_options({})).translate(declaration, step_tools=True)
+    assert rules.mcp_tools == tools
+    assert [rule for rule in rules.allow if rule.startswith("mcp__")] == [
+        f"mcp__troupe__{tool}" for tool in tools
+    ]
+
+
+def test_finish_is_allowed_only_with_exits_and_the_capability() -> None:
+    # step-exits design D3: no exits, no Finish; and none without the step-tools capability.
+    plain = Declaration(Effects(), WORKSPACE, SCRATCH)
+    permissions = ClaudeCodePermissions(parse_options({}))
+    assert "Finish" not in permissions.translate(plain, step_tools=True).mcp_tools
+    exits = Declaration(Effects(), WORKSPACE, SCRATCH, exits=("done", "reject"))
+    rules = permissions.translate(exits)
+    assert rules.mcp_tools == ()
+    assert "mcp__troupe__Finish" not in rules.allow

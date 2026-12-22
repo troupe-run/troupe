@@ -49,8 +49,8 @@ def test_the_actor_step_carried_on_after_a_first_tool_step_runs_under_perform_s_
     theatre.now += timedelta(minutes=5)
     handed: list[_Ready] = []
 
-    async def drive(prepared: Any, steps: list[Any], *_: Any, **__: Any) -> None:  # noqa: ANN401
-        handed.extend(step for step in steps if isinstance(step, _Ready))
+    async def drive(prepared: Any, steps: dict[str, Any], *_: Any, **__: Any) -> None:  # noqa: ANN401
+        handed.extend(step for step in steps.values() if isinstance(step, _Ready))
         raise _StoppedError
 
     monkeypatch.setattr(resuming, "_drive", drive)

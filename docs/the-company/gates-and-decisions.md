@@ -58,13 +58,21 @@ A flow's step has no approvers of its own: its gate tries its actor's approvers,
 `troupe status <run>` says which (`actor` or `default`). A step that sets `approvers` is refused, with the command
 that sets them on its actor.
 
-- **Before the last step,** approving means the work goes on to the next step, not to your files: troupe approves
-  at once, so a flow runs unattended, unless its actor's approvers put another role first, such as `director`. Then
-  the flow waits, and `troupe approve <performance>` lets the work go on and runs the rest of the flow in your
-  terminal, with config as it was when the flow started. `troupe reject <performance>` ends the flow and removes its worktree.
-- **A step that changes nothing** reaches no gate, and the next step starts.
-- **The last step's gate** keeps the whole flow's work at once, as a single run's gate keeps its own. It's reached
-  whenever the flow has changes, even if the last step made none itself.
+A step's gate follows the exit its run took, not the step's place in the flow:
+
+- **An exit that goes on to another step:** approving means the work goes on to that step, not to your files: troupe
+  approves at once, so a flow runs unattended, unless its actor's approvers put another role first, such as
+  `director`. Then the flow waits, its cue saying approving lets the work go on to that step, and
+  `troupe approve <performance>` lets it go on and runs the rest of the flow in your terminal, with config as it was
+  when the flow started. `troupe reject <performance>` ends the flow and removes its worktree.
+- **An exit that lands:** the step's gate keeps the whole flow's work at once, as a single run's gate keeps its own,
+  and its cue says approving keeps the work. It's reached whenever the flow has changes, even if the step made none
+  itself.
+- **A step that changes nothing** reaches no gate, and the next step starts. Nor does a step that failed or timed
+  out, or one whose exit goes to `discard` or `stop`.
+
+So the same step can do both: a review whose `approve` lands the work and whose `amend` goes on to a rewrite keeps
+the work after `approve`, and lets it go on after `amend`.
 
 Each approval between steps is recorded as `Run.ChangesApproved`, with the approval in its lineage.
 

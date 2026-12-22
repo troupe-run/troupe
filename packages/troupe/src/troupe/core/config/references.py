@@ -213,19 +213,17 @@ def reference_problems(
     inputs_of = tool_inputs or _tool_fields("inputs")
     outputs_of = tool_outputs or _tool_fields("outputs")
     actors_of: ActorOutputs = actor_outputs or (lambda _: {})
-    from troupe.core.config import flow_graph
 
     at = (*base, "steps")
     steps: Mapping[str, Mapping[str, Any]] = flow["steps"]
-    order = flow_graph.path(flow)
     found: list[Problem] = []
     declared = declared_inputs(flow)
     for sid, step in steps.items():
         if "tool" not in step or step["tool"] == "ask":
             continue
         takes = inputs_of(str(step["tool"])) or {}
-        # The edges a reference's "earlier" rests on: a merge that reorders them meets it.
-        before = tuple((*at, each, "next") for each in order[: _place(order, sid)])
+        # The edges a reference's "earlier" rests on: a merge that reroutes any of them meets it.
+        before = tuple((*at, each, "next") for each in sorted(steps) if each != sid)
         for key, value in (step.get("with") or {}).items():
             ref = reference(value)
             if ref is None:
@@ -236,7 +234,7 @@ def reference_problems(
                 ref,
                 _At(where, here, sid, before),
                 steps,
-                order,
+                flow,
                 declared,
                 (outputs_of, actors_of),
                 base,
@@ -268,11 +266,6 @@ class _At:
     before: tuple[tuple[str, ...], ...]
 
 
-def _place(order: list[str], sid: str) -> int:
-    """``sid``'s place on the path, or past its end for a step the path doesn't reach."""
-    return order.index(sid) if sid in order else len(order)
-
-
 def _actor_output(
     ref: Reference, steps: Mapping[str, Mapping[str, Any]]
 ) -> tuple[tuple[str, ...], ...]:
@@ -290,14 +283,15 @@ def _source(
     ref: Reference,
     at: _At,
     steps: Mapping[str, Mapping[str, Any]],
-    order: list[str],
+    flow: Mapping[str, Any],
     declared: Mapping[str, values.Declaration],
     readers: tuple[Outputs, ActorOutputs],
     base: tuple[str, ...],
     found: list[Problem],
 ) -> Types | None:
     """The types ``ref`` gives a value of, or None after adding why it gives none: a step it
-    names must be before its own on the path from start (flow-steps-map design D11)."""
+    names must be on every path from start to its own, and reach it only by exits after which it has
+    its outputs (step-exits design D6)."""
     where = at.where
     if isinstance(ref, InputRef):
         if ref.input not in declared:
@@ -322,13 +316,40 @@ def _source(
             )
         )
         return None
-    if _place(order, ref.step) >= _place(order, at.step):
+    from troupe.core.config import flow_graph
+
+    if ref.step == at.step or flow_graph.dominates(flow, at.step, ref.step):
         found.append(
             Problem(
                 at.path,
                 f"{where}: {ref.step} isn't before {at.step} on the path from start, and a "
                 "reference names a step before it",
                 f"Name a step before {at.step}.",
+                related=at.before,
+            )
+        )
+        return None
+    if not flow_graph.dominates(flow, ref.step, at.step):
+        found.append(
+            Problem(
+                at.path,
+                f"{where}: {ref.step} isn't on every path from start to {at.step}, so it may not "
+                "have run, and a reference names a step every path passes",
+                f"Name a step every path from start to {at.step} passes.",
+                related=at.before,
+            )
+        )
+        return None
+    left_by = [
+        e for e in flow_graph.TROUPES if flow_graph.reaches_by(flow, ref.step, at.step, (e,))
+    ]
+    if left_by:
+        found.append(
+            Problem(
+                at.path,
+                f"{where}: {ref.step}'s {' and '.join(left_by)} exit reaches {at.step}, after "
+                f"which {ref.step} has no outputs",
+                f"Route {ref.step}'s {' and '.join(left_by)} elsewhere, or name another step.",
                 related=at.before,
             )
         )

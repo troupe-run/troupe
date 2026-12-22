@@ -19,6 +19,8 @@ Via = Literal["cli", "file", "runner", "server"]
 HASH = re.compile(r"^sha256:[0-9a-f]{64}$")
 ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 TIME = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$")
+_EXIT_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
+"""A step's id or an exit's name, as an exit approval records them (step-exits design D12)."""
 PERFORMANCE_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 """A performance's id: a UUID in canonical lowercase form (spec: performances)."""
 
@@ -171,6 +173,51 @@ class Approval:
 
 
 @dataclass(frozen=True)
+class ExitApproval:
+    """One exit on the path of the work a landing lands: the step, its visit, the exit it took,
+    who chose it (the step's agent, the person who answered its question, or troupe for failed and
+    timeout) and when, as its ``Run.Exited`` lineage recorded them; and the role and whether its
+    actor held it, when the step was taken as a role (spec: lineage, "The landing lists every exit
+    on its path"; step-exits design D12). ``actor`` is the recorded actor, as written."""
+
+    step: str
+    visit: int
+    exit: str
+    actor: Mapping[str, Any]
+    at: str
+    role: str | None = None
+    holder: bool | None = None
+
+    def __post_init__(self) -> None:
+        if (self.role is None) != (self.holder is None):
+            raise ValueError("an exit approval's role and holder come together")
+
+    def to_data(self) -> dict[str, Any]:
+        data: dict[str, Any] = {
+            "step": self.step,
+            "visit": self.visit,
+            "exit": self.exit,
+            "actor": dict(self.actor),
+            "at": self.at,
+        }
+        if self.role is not None:
+            data |= {"role": self.role, "holder": self.holder}
+        return data
+
+
+def approval_data(approval: Approval | ExitApproval) -> dict[str, Any]:
+    """An approval as the lineage records it: a gate's, or an exit's on a landing's path."""
+    if isinstance(approval, ExitApproval):
+        return approval.to_data()
+    return {
+        "actor": actor_data(approval.actor),
+        "role": approval.role,
+        "holder": approval.holder,
+        "at": approval.at,
+    }
+
+
+@dataclass(frozen=True)
 class Lineage:
     actor: Actor
     via: Via
@@ -179,7 +226,9 @@ class Lineage:
     change: str
     cause: Cause
     vcs: VcsState
-    approvals: tuple[Approval, ...] = field(default=())
+    approvals: tuple[Approval | ExitApproval, ...] = field(default=())
+    """A gate's approval; for the event that lands a performance's work, its path's exits before
+    it (step-exits design D12)."""
     stage: StageLineage | None = None
     """None for an event recorded outside a stage."""
     performance: str | None = None
@@ -193,10 +242,7 @@ class Lineage:
             "at": self.at,
             "change": self.change,
             "cause": self.cause.to_data(),
-            "approvals": [
-                {"actor": actor_data(a.actor), "role": a.role, "holder": a.holder, "at": a.at}
-                for a in self.approvals
-            ],
+            "approvals": [approval_data(a) for a in self.approvals],
             "vcs": self.vcs.to_data(),
         }
         if self.reason is not None:
@@ -348,8 +394,13 @@ def _approvals_problem(approvals: object) -> str | None:
         return "approvals must be a list"
     for index, approval in enumerate(approvals):
         where = f"approvals[{index}]"
+        if isinstance(approval, Mapping) and "exit" in approval:
+            problem = _exit_approval_problem(where, approval)
+            if problem:
+                return problem
+            continue
         if not isinstance(approval, Mapping) or set(approval) != {"actor", "role", "holder", "at"}:
-            return f"{where} must be {{actor, role, holder, at}}"
+            return f"{where} must be {{actor, role, holder, at}} or an exit's"
         problem = (
             _actor_problem(f"{where}.actor", approval["actor"])
             or (None if _nonempty(approval["role"]) else f"{where}.role must be non-empty")
@@ -359,6 +410,35 @@ def _approvals_problem(approvals: object) -> str | None:
         if problem:
             return problem
     return None
+
+
+def _exit_approval_problem(where: str, approval: Mapping[str, Any]) -> str | None:
+    """An exit on a landing's path: {step, visit, exit, actor, at}, with role and holder together
+    when the step was taken as a role (step-exits design D12)."""
+    keys = set(approval)
+    required = {"step", "visit", "exit", "actor", "at"}
+    if not required <= keys or not keys <= required | {"role", "holder"}:
+        return f"{where} must be {{step, visit, exit, actor, at}}, with role and holder or neither"
+    if ("role" in keys) != ("holder" in keys):
+        return f"{where}.role and {where}.holder come together"
+    visit = approval["visit"]
+    return (
+        _match(f"{where}.step", approval["step"], _EXIT_NAME, "a step's id")
+        or (
+            None
+            if isinstance(visit, int) and not isinstance(visit, bool) and visit >= 1
+            else f"{where}.visit must be a whole number from 1"
+        )
+        or _match(f"{where}.exit", approval["exit"], _EXIT_NAME, "an exit's name")
+        or _actor_problem(f"{where}.actor", approval["actor"])
+        or _match(f"{where}.at", approval["at"], TIME, "an RFC 3339 UTC time")
+        or (
+            None
+            if "role" not in keys or _nonempty(approval["role"])
+            else f"{where}.role must be non-empty"
+        )
+        or (_holder_problem(f"{where}.holder", approval["holder"]) if "holder" in keys else None)
+    )
 
 
 def _holder_problem(where: str, holder: object) -> str | None:

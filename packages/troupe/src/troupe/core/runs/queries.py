@@ -33,7 +33,7 @@ from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore, RecordedEvent
 from troupe.core.files import replace_file
 from troupe.core.notices import Notice
-from troupe.core.runs import old_records, visits
+from troupe.core.runs import exit_routes, old_records, visits
 from troupe.core.runs import performance as performance_events
 from troupe.core.runs.aggregate import TOPICS
 from troupe.core.runs.backends import (
@@ -45,6 +45,8 @@ from troupe.core.runs.backends import (
 )
 from troupe.core.runs.forks import forked_notice, load_performance, run_ends, with_forks
 from troupe.core.runs.projections import RunView, fold_runs
+from troupe.core.runs.routes import Routes, recorded_routes
+from troupe.core.runs.split_notices import split_notice
 from troupe.platform import locks, processes
 from troupe.platform.errors import (
     LockAlreadyHeldError,
@@ -344,7 +346,11 @@ class PerformanceView:
     ends: tuple[PerformanceEnd, ...] = ()
     landing: int | None = None
     """Its landing step: the last actor step, whose gate lands the work; None means the last step,
-    as in a flow of actors alone (pause-and-resume D13)."""
+    as in a flow of actors alone (pause-and-resume D13). Read only for an older troupe's record:
+    ``routes`` says where each exit goes."""
+    routes: Routes | None = None
+    """Where each of its steps' exits goes, as its start recorded them (step-exits design D2);
+    None for one an older troupe recorded as a list."""
     split: bool = False
     """Its history isn't one line: its events' chain forked in the store (owner, 2026-11-30,
     "B: exact chain"; #553)."""
@@ -390,6 +396,7 @@ def read_performances(store: EventStore) -> dict[str, PerformanceView]:
                 dict(state["performed"]),
                 len(state["steps"]),
                 landing=performance_events.landing_of(state.get("start"), state["steps"]),
+                routes=recorded_routes(state.get("start"), state["steps"]),
             )
         elif key in found:
             found[key] = dataclasses.replace(found[key], outcome=str(state["outcome"]))
@@ -453,6 +460,7 @@ def read_performance(store: EventStore, performance: str) -> PerformanceView | N
             loaded.outcome,
             split=split,
             landing=performance_events.landing_of(loaded.start, loaded.steps),
+            routes=recorded_routes(loaded.start, loaded.steps),
         )
     started = next(
         (r for r in store.history(UUID(performance)) if r.topic == performance_events.STARTED),
@@ -469,6 +477,7 @@ def read_performance(store: EventStore, performance: str) -> PerformanceView | N
         len(state["steps"]),
         split=split,
         landing=performance_events.landing_of(state.get("start"), state["steps"]),
+        routes=recorded_routes(state.get("start"), state["steps"]),
     )
     return with_ends(store, view)
 
@@ -692,6 +701,10 @@ def _summary(
     return _with_name_now(summary, view, names)
 
 
+def _routed(store: EventStore, summaries: list[m.RunSummary]) -> list[m.RunSummary]:
+    return exit_routes.routed(summaries, exit_routes.routes_of(store))
+
+
 def _names(store: EventStore) -> Names | None:
     """What each actor name at a config version is called now (config-mv design D4). None when
     config's stream can't be read: status and logs read runs, so they still show them, without
@@ -744,12 +757,16 @@ def _status(request: m.StatusRequest, session: Session, backends: Backends) -> m
             if (cue := view.open_cue(who)) is not None
             and _answerable_here(view, runs, session.theatre, store)
         )
-        cues = listed(sorted(found, key=lambda c: c.raised_at, reverse=True), request.mine)
+        routes_of = exit_routes.routes_of(store)
+        cues = [
+            exit_routes.going_on(cue, runs[cue.run], routes_of)
+            for cue in listed(sorted(found, key=lambda c: c.raised_at, reverse=True), request.mine)
+        ]
         # Every open question, whatever the limit (spec: questions).
         asked = open_questions(store, runs, session.theatre, session.clock(), who)
         questions = listed(asked, request.mine)
     names = _names(store)
-    summaries = [_summary(view, session.theatre, notices, names) for view in chosen]
+    summaries = _routed(store, [_summary(view, session.theatre, notices, names) for view in chosen])
     performances = _performances_of(store, chosen, runs, session.theatre)
     notices.extend(split_notice(summary) for summary in performances if summary.state == "split")
     by_id = {summary.performance_id: summary for summary in performances}
@@ -765,39 +782,6 @@ def _status(request: m.StatusRequest, session: Session, backends: Backends) -> m
         cues=cues,
         notices=[m.NoticeData.of(n) for n in [*store.notices(), *notices]],
         you=who.you,
-    )
-
-
-def split_notice(summary: m.PerformanceSummary) -> Notice:
-    """Status's notice of a performance split across branches (owner, 2026-11-30)."""
-
-    said = (
-        m.lines_said([(line.phase, line.step, line.outcome) for line in summary.lines])
-        if summary.lines
-        else m.split_said(
-            summary.outcome if summary.outcome != m.SPLIT else None,
-            [end.outcome for end in summary.ends or []],
-            [(part.seq, part.step, part.state) for part in summary.open or []],
-        )
-    )
-    details: dict[str, Any] = {
-        "performance": summary.performance_id,
-        "open": [part.to_data() for part in summary.open or []],
-    }
-    if summary.ends:
-        details["ends"] = [end.to_data() for end in summary.ends]
-    elif summary.outcome is not None:
-        details["outcome"] = summary.outcome
-    return Notice(
-        "performance.split",
-        f"Performance {summary.performance_id} is split across branches whose histories were "
-        f"merged: {said}. troupe picks none of them.",
-        m.split_fix(
-            summary.performance_id[:8],
-            any(part.state == "running" for part in summary.open or []),
-            summary.settle or [],
-        ),
-        details=details,
     )
 
 
@@ -969,7 +953,9 @@ async def _run_logs(
         view = await asyncio.to_thread(_log, store, run_id)
         notices: list[Notice] = old_records.logs_notices(store, [view])
         names = await asyncio.to_thread(_names, store)
-        summary = _summary(view, session.theatre, notices, names)
+        [summary] = await asyncio.to_thread(
+            _routed, store, [_summary(view, session.theatre, notices, names)]
+        )
         return m.LogsResult(
             run=summary,
             log=view.log,
@@ -988,7 +974,9 @@ async def _run_logs(
         await asyncio.to_thread(store.recorder.unlisten, listener)
     notices = old_records.logs_notices(store, [view])
     names = await asyncio.to_thread(_names, store)
-    summary = _summary(view, session.theatre, notices, names)
+    [summary] = await asyncio.to_thread(
+        _routed, store, [_summary(view, session.theatre, notices, names)]
+    )
     return m.LogsResult(
         run=summary,
         log=view.log,
@@ -1113,7 +1101,9 @@ async def _performance_logs(
             await asyncio.to_thread(store.recorder.unlisten, listener)
     notices: list[Notice] = old_records.logs_notices(store, views)
     names = await asyncio.to_thread(_names, store)
-    summaries = [_summary(view, theatre, notices, names) for view in views]
+    summaries = await asyncio.to_thread(
+        _routed, store, [_summary(view, theatre, notices, names) for view in views]
+    )
     return m.LogsResult(
         run=summaries[-1],
         log=[entry for view in views for entry in view.log],

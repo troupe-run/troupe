@@ -9,7 +9,7 @@ import pytest
 from flowmaps import recorded
 from storetesting import files_service, snapshot
 from troupe.core.errors import TroupeError
-from troupe.core.runs.performance import ENDED, STARTED, Performance, outcome_of
+from troupe.core.runs.performance import ENDED, STARTED, Performance, outcome_of, path_of
 
 
 def new_performance(performance_id: str | None = None) -> Performance:
@@ -81,3 +81,20 @@ def test_a_run_that_succeeded_but_whose_changes_werent_captured_fails_its_perfor
     error = {"code": "vcs.failed", "problem": "p", "fix": "f"}
     assert outcome_of("succeeded", {"error": error}) == "failed"
     assert outcome_of("succeeded", {"diff": "sha256:" + "a" * 64}) == "completed"
+
+
+def test_a_performances_path_follows_its_recorded_exits_done_first() -> None:
+    """A start records each step's exits and no next (step-exits design D11), so the path walks
+    the exits from the start, each step's done exit before its others, and skips the ends."""
+    steps = {
+        "write": {"actor": "w", "exits": {"failed": {"step": "fix"}, "done": {"step": "review"}}},
+        "review": {"actor": "r", "exits": {"done": {"lands": True}, "rework": {"step": "write"}}},
+        "fix": {"actor": "f", "exits": {"done": {"end": "discard"}}},
+        "unreached": {"actor": "u", "exits": {"done": {"lands": True}}},
+    }
+    assert [at for at, _ in path_of("write", steps)] == ["write", "review", "fix"]
+
+
+def test_a_flow_steps_map_path_still_follows_next() -> None:
+    steps = {"b": {"actor": "b"}, "a": {"actor": "a", "next": "b"}}
+    assert [at for at, _ in path_of("a", steps)] == ["a", "b"]

@@ -692,12 +692,22 @@
                 "actor": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "The actor, which declares outputs."
+                  "description": "The actor, which declares outputs or performs a step of several exits."
                 },
                 "runner": {
                   "type": "string",
                   "minLength": 1,
                   "description": "The runner, as its handshake named it."
+                },
+                "exits": {
+                  "type": "array",
+                  "minItems": 2,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "The exits the step's agent would have chosen among with Finish; absent when the actor's outputs are what need the step tools."
                 }
               }
             }

@@ -139,7 +139,8 @@ def test_another_person_on_the_same_clone_may_approve(theatre: Theatre) -> None:
     theatre.call(gate.approve, m.ApproveRequest(ref(run)), BOB)
     accepted = theatre.last(run)
     assert accepted.topic.endswith("Run.ChangesAccepted")
-    [approval] = accepted.lineage["approvals"]
+    [exited, approval] = accepted.lineage["approvals"]
+    assert exited["exit"] == "done"  # the run's exit comes first (step-exits D12)
     assert approval["actor"]["id"] == "bob@example.com"
     assert approval["role"] == "director"
 
@@ -183,7 +184,8 @@ def test_a_person_approves_a_declared_roles_cue_in_that_role(theatre: Theatre) -
     theatre.call(gate.approve, request, BOB)
     accepted = theatre.last(run)
     assert accepted.topic.endswith("Run.ChangesAccepted")
-    [approval] = accepted.lineage["approvals"]
+    [exited, approval] = accepted.lineage["approvals"]
+    assert exited["exit"] == "done"  # the run's exit comes first (step-exits D12)
     assert (approval["actor"]["id"], approval["role"]) == ("bob@example.com", "qa")
     assert approval["holder"] is False
     [summary] = theatre.call(status, m.StatusRequest(run=run.run_id)).runs
@@ -255,7 +257,8 @@ def test_approving_anyway_records_an_approval_by_someone_who_doesnt_hold_the_rol
     _sam_holds_qa(theatre)
     run = _waiting(theatre, "qa")
     theatre.call(gate.approve, m.ApproveRequest(ref(run), reason="fine", override=True))
-    [approval] = theatre.last(run).lineage["approvals"]
+    [exited, approval] = theatre.last(run).lineage["approvals"]
+    assert exited["exit"] == "done"  # the run's exit comes first (step-exits D12)
     assert (approval["role"], approval["holder"]) == ("qa", False)
     assert approval["actor"]["person"] == {"kind": "person", "handle": "ada"}
 
@@ -268,7 +271,8 @@ def test_a_holder_approves_as_one_with_or_without_override(
     run = _waiting(theatre, "qa")
     request = m.ApproveRequest(ref(run), reason="fine", override=override or None)
     theatre.call(gate.approve, request, SAM)
-    [approval] = theatre.last(run).lineage["approvals"]
+    [exited, approval] = theatre.last(run).lineage["approvals"]
+    assert exited["exit"] == "done"  # the run's exit comes first (step-exits D12)
     assert (approval["actor"]["id"], approval["holder"]) == ("sam@example.com", True)
 
 

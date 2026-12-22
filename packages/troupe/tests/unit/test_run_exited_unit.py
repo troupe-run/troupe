@@ -136,7 +136,7 @@ def test_a_second_exit_is_refused() -> None:
     run.end(outcome("succeeded"), None)
     run.collect_events()
     with pytest.raises(TroupeError) as refused:
-        run._exit(outcome("succeeded"), deadline_failed=False)
+        run._exit(outcome("succeeded"), deadline_failed=False, choosable=None, chosen=None)
     assert refused.value.code == "run.out-of-sequence"
     assert "its exit is already recorded" in refused.value.problem
     assert _batch(run) == []
@@ -147,7 +147,7 @@ def test_an_exit_before_the_end_is_refused() -> None:
     # Design D4: "The aggregate refuses an exit before the end".
     run = _actor_run()
     with pytest.raises(TroupeError) as refused:
-        run._exit(outcome("succeeded"), deadline_failed=False)
+        run._exit(outcome("succeeded"), deadline_failed=False, choosable=None, chosen=None)
     assert refused.value.code == "run.out-of-sequence"
     assert _batch(run) == []
     assert run.exited is None
@@ -241,3 +241,88 @@ def test_every_ends_batch_holds_the_exit_exit_of_gives(
         assert exited == [{"exit": expected.exit, "reason": expected.reason}]
         assert [name for name, _ in batch] == ["Run.Ended", "Run.Exited"]
         assert run.exited == expected.exit
+
+
+# exit_of at a step of named exits: design D4's table (step-exits)
+
+THREE = ["approve", "amend", "reject"]
+
+
+def _ok(chose: dict[str, str] | None = None) -> dict[str, Any]:
+    """A succeeded end whose agent chose ``chose`` with Finish, in its result."""
+    return {"outcome": "succeeded", **({"result": {"exit": chose}} if chose is not None else {})}
+
+
+def test_a_success_at_a_step_of_one_named_exit_takes_it_with_finish_s_reason() -> None:
+    assert exit_of(_ok(), choosable=["publish"]) == Exited("publish")
+    assert exit_of(_ok({"exit": "publish", "reason": "ready"}), choosable=["publish"]) == Exited(
+        "publish", "ready"
+    )
+
+
+def test_a_success_at_a_step_of_several_takes_the_exit_chosen_with_its_reason() -> None:
+    chose = {"exit": "amend", "reason": "the intro is unclear"}
+    assert exit_of(_ok(chose), choosable=THREE) == Exited("amend", "the intro is unclear")
+
+
+def test_a_success_at_a_step_of_several_that_chose_none_exits_failed_not_chosen() -> None:
+    assert exit_of(_ok(), choosable=THREE) == Exited("failed", "exit-not-chosen")
+    assert exit_of(_ok(), choosable=["done", "reject"]) == Exited("failed", "exit-not-chosen")
+
+
+def test_an_answer_s_choice_is_taken_over_the_result_s() -> None:
+    chose = _ok({"exit": "approve", "reason": "agent"})
+    answered = {"exit": "reject", "reason": "person"}
+    assert exit_of(chose, choosable=THREE, chosen=answered) == Exited("reject", "person")
+
+
+def test_a_failed_end_at_a_step_of_several_exits_failed_whatever_was_chosen() -> None:
+    chose = {"outcome": "failed", "result": {"exit": {"exit": "approve", "reason": "x"}}}
+    assert exit_of(chose, choosable=THREE) == Exited("failed", "failed")
+
+
+def test_the_aggregate_refuses_an_exit_chosen_that_its_step_doesnt_record() -> None:
+    run = _actor_run()
+    chose = outcome("succeeded") | {"result": {"exit": {"exit": "publish", "reason": "x"}}}
+    with pytest.raises(TroupeError) as refused:
+        run.end(chose, None, choosable=THREE)
+    assert refused.value.code == "run.out-of-sequence"
+    assert "isn't one its step can choose" in refused.value.problem
+
+
+def test_the_aggregate_records_the_exit_chosen_with_its_reason() -> None:
+    run = _actor_run()
+    ended = outcome("succeeded") | {"result": {"exit": {"exit": "reject", "reason": "it breaks"}}}
+    run.end(ended, None, choosable=THREE)
+    exited = [fields for name, fields in _batch(run) if name == "Run.Exited"]
+    assert exited == [{"exit": "reject", "reason": "it breaks"}]
+
+
+# Property: exit_of gives a recorded exit or none, and a choosable one only when it was chosen
+
+NAMES = ["done", "approve", "amend", "reject", "publish"]
+
+
+@settings(max_examples=200, deadline=None)
+@given(
+    kind=st.sampled_from(OUTCOMES),
+    choosable=st.lists(st.sampled_from(NAMES), min_size=1, max_size=4, unique=True),
+    chose=st.none() | st.sampled_from([*NAMES, "failed", "timeout"]),
+    deadline=st.booleans(),
+)
+def test_exit_of_gives_a_recorded_exit_or_none_and_never_one_unchosen_of_several(
+    kind: str, choosable: list[str], chose: str | None, deadline: bool
+) -> None:
+    ended: dict[str, Any] = {"outcome": kind}
+    if chose is not None:
+        ended["result"] = {"exit": {"exit": chose, "reason": "why"}}
+    exited = exit_of(ended, choosable=choosable, deadline_failed=deadline)
+    if kind == "cancelled":
+        assert exited is None
+        return
+    assert exited is not None
+    assert exited.exit in [*choosable, "failed", "timeout"]
+    if len(choosable) > 1 and exited.exit in choosable:
+        assert (kind, exited.exit) == ("succeeded", chose)
+    if kind != "succeeded":
+        assert exited.exit in ("failed", "timeout")

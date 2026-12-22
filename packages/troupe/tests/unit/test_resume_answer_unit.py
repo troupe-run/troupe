@@ -1,8 +1,10 @@
 """A question answered, and its time limit taken by resume, through ``carry_on_paused`` in this
 process, on a theatre with no version control (spec: question-limits, "After the deadline, resume
-can take the recommendation", "After the deadline, resume can fail the step", "Resume after a
-deadline can be rehearsed"; question-timeouts design D6, D7;
-#694, unit-tests-runs-resume design D2).
+can fail the step", "Resume after a deadline can be rehearsed", "A question's deadline that fails
+its step exits timeout"; questions, an ask step's choices as its exits; question-timeouts design
+D6, D7; step-exits design D5, D9; #694, unit-tests-runs-resume design D2). An ask step's deadline
+takes its timeout exit; taking the recommendation after it is an agent's mid-step question's, in
+integration/test_flows_mid_step_ask.py.
 
 The same against a git theatre, with actor steps either side of the question, is in
 integration/test_flows_question_timeouts.py and test_flows_answer.py."""
@@ -21,7 +23,7 @@ PERSON = {"kind": "human", "id": "ada@example.com", "source": "env"}
 LATE = NOW + timedelta(hours=2)
 FAILED = (
     'No answer by 2026-12-11 21:00+11:00, the deadline of the question step ask asked ("Ship the '
-    "writer's change to reviewers?\"): its time limit fails the step, and the performance with it."
+    "writer's change to reviewers?\"): the step exits timeout, and the performance ends timed-out."
 )
 
 
@@ -30,8 +32,13 @@ def theatre(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Theatre:
     return files_theatre(tmp_path, monkeypatch)
 
 
-def _asking(theatre: Theatre, on_timeout: str | None, *after: dict[str, Any]) -> m.RunSummary:
-    theatre.flow("asks", [ask(on_timeout), *after])
+def _asking(
+    theatre: Theatre,
+    *after: dict[str, Any],
+    limited: bool = False,
+    **step: Any,  # noqa: ANN401
+) -> m.RunSummary:
+    theatre.flow("asks", [ask(limited=limited, **step), *after])
     return theatre.perform("asks")
 
 
@@ -39,7 +46,7 @@ def _asking(theatre: Theatre, on_timeout: str | None, *after: dict[str, Any]) ->
 
 
 def test_an_answer_is_recorded_as_the_person_with_their_reason(theatre: Theatre) -> None:
-    asked = _asking(theatre, None)
+    asked = _asking(theatre)
     result = theatre.answer(asked.performance_id, value="no", reason="not yet")
     assert (result.run, result.rehearsed) == (asked.run_id, False)
     answered = theatre.event(asked.run_id, "Run.Answered")
@@ -56,14 +63,14 @@ def test_an_answer_is_recorded_as_the_person_with_their_reason(theatre: Theatre)
 
 
 def test_an_answer_drives_the_steps_after_the_question(theatre: Theatre) -> None:
-    asked = _asking(theatre, None, wait(5))
+    asked = _asking(theatre, wait(5))
     carried = theatre.answer(asked.performance_id, value="yes", reason="ship it").carried_on
     assert carried.run is not None
     assert (carried.run.step, carried.run.seq, carried.run.state) == ("wait", 2, "waiting")
 
 
 def test_a_rehearsed_answer_records_nothing(theatre: Theatre) -> None:
-    asked = _asking(theatre, None, wait(5))
+    asked = _asking(theatre, wait(5))
     result = theatre.answer(asked.performance_id, value="yes", reason="ship it", rehearse=True)
     assert result.rehearsed is True
     assert result.carried_on.rehearsal is not None
@@ -71,55 +78,37 @@ def test_a_rehearsed_answer_records_nothing(theatre: Theatre) -> None:
     assert theatre.topics(asked.run_id) == ["Run.Started", "Run.Paused"]
 
 
-# Requirement: After the deadline, resume can take the recommendation
+# Requirement (questions): an ask step's choices are its exits
 
 
-def test_resume_after_the_deadline_takes_the_recommendation_as_troupe(theatre: Theatre) -> None:
-    asked = _asking(theatre, "recommendation", wait(5))
-    theatre.now = LATE
-    result = theatre.resume(asked.performance_id, reason="it's late")
-    answered = theatre.event(asked.run_id, "Run.Answered")
-    assert answered["answer"] == {"type": "yes-no", "value": "yes"}
-    assert answered["recommended"] is True
-    assert answered["_lineage"]["actor"]["kind"] == "system"
-    assert answered["_lineage"]["reason"] == (
-        "no answer by 2026-12-11 21:00+11:00; took the recommendation"
-    )
-    # The run's end, though, is the person's, with their reason, in the same change.
-    ended = theatre.event(asked.run_id, "Run.Ended")
-    assert ended["_lineage"]["actor"] == PERSON
-    assert ended["_lineage"]["reason"] == "it's late"
-    assert ended["_lineage"]["change"] == answered["_lineage"]["change"]
-    assert result.carried_on.run is not None
-    assert (
-        result.carried_on.run.step,
-        result.carried_on.run.seq,
-        result.carried_on.run.state,
-    ) == ("wait", 2, "waiting")
+def test_an_answer_takes_the_exit_it_chooses_with_its_reason(theatre: Theatre) -> None:
+    asked = _asking(theatre, wait(5), next={"yes": "wait", "no": "discard"})
+    carried = theatre.answer(asked.performance_id, value="no", reason="not yet").carried_on
+    exited = theatre.event(asked.run_id, "Run.Exited")
+    assert (exited["exit"], exited["reason"]) == ("no", "not yet")
+    assert carried.performance is not None
+    assert (carried.performance.state, carried.performance.outcome) == ("ended", "rejected")
 
 
-def test_resume_never_asks_who_answers_or_reads_config_for_it(
-    theatre: Theatre, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Only an answer needs who gives it before it's decided (role-holders design D2): resume's
-    # refusals keep their order, and it reads nothing it doesn't use.
-    from troupe.core.runs import resume as resuming
+def test_an_answer_goes_on_by_the_exit_it_chooses(theatre: Theatre) -> None:
+    asked = _asking(theatre, wait(5), next={"yes": "wait", "no": "discard"})
+    carried = theatre.answer(asked.performance_id, value="yes", reason="ship it").carried_on
+    assert theatre.event(asked.run_id, "Run.Exited")["exit"] == "yes"
+    assert carried.run is not None
+    assert (carried.run.step, carried.run.seq, carried.run.state) == ("wait", 2, "waiting")
 
-    def answerer(_: object) -> None:
-        raise AssertionError("resume looked up who answers")
 
-    asked = _asking(theatre, "recommendation", wait(5))
-    monkeypatch.setattr(resuming, "_answerer", answerer)
-    theatre.now = LATE
-    theatre.resume(asked.performance_id, reason="it's late")
-    assert "Run.Answered" in theatre.topics(asked.run_id)
+def test_an_answer_at_a_plain_next_exits_done_whatever_it_is(theatre: Theatre) -> None:
+    asked = _asking(theatre, wait(5))
+    theatre.answer(asked.performance_id, value="no", reason="not yet")
+    assert theatre.event(asked.run_id, "Run.Exited")["exit"] == "done"
 
 
 # Requirement: After the deadline, resume can fail the step
 
 
 def test_resume_after_the_deadline_fails_the_step_and_the_performance(theatre: Theatre) -> None:
-    asked = _asking(theatre, "fail", wait(5))
+    asked = _asking(theatre, wait(5), limited=True)
     theatre.now = LATE
     result = theatre.resume(asked.performance_id)
     assert theatre.notices() == ["question.timed-out"]
@@ -127,7 +116,7 @@ def test_resume_after_the_deadline_fails_the_step_and_the_performance(theatre: T
     assert update.notice.problem == FAILED
     assert theatre.topics(asked.run_id)[-3:] == ["Run.Noticed", "Run.Ended", "Run.Exited"]
     assert theatre.event(asked.run_id, "Run.Ended")["outcome"] == {"outcome": "failed"}
-    # A deadline that fails the step exits it timeout (flow-steps-map D3).
+    # A deadline that fails the step exits it timeout (step-exits D9), unrouted here.
     assert theatre.event(asked.run_id, "Run.Exited")["exit"] == "timeout"
     carried = result.carried_on
     assert carried.run is not None
@@ -137,14 +126,37 @@ def test_resume_after_the_deadline_fails_the_step_and_the_performance(theatre: T
         "failed",
     )
     assert carried.performance is not None
-    assert (carried.performance.state, carried.performance.outcome) == ("ended", "failed")
+    assert (carried.performance.state, carried.performance.outcome) == ("ended", "timed-out")
     assert carried.performance.runs == [asked.run_id]
+
+
+def test_a_timeout_routed_on_starts_the_step_it_names(theatre: Theatre) -> None:
+    asked = _asking(theatre, wait(5), limited=True, next={"done": "wait", "timeout": "wait"})
+    theatre.now = LATE
+    carried = theatre.resume(asked.performance_id).carried_on
+    [update] = [u for u in theatre.sent if isinstance(u, m.NoticeUpdate)]
+    assert update.notice.problem.endswith(": the step exits timeout, which goes on to step wait.")
+    assert theatre.event(asked.run_id, "Run.Exited")["exit"] == "timeout"
+    assert carried.run is not None
+    assert (carried.run.step, carried.run.seq, carried.run.state) == ("wait", 2, "waiting")
+
+
+def test_a_timeout_routed_to_discard_ends_the_performance_rejected(theatre: Theatre) -> None:
+    asked = _asking(theatre, wait(5), limited=True, next={"done": "wait", "timeout": "discard"})
+    theatre.now = LATE
+    carried = theatre.resume(asked.performance_id).carried_on
+    assert theatre.event(asked.run_id, "Run.Exited")["exit"] == "timeout"
+    assert carried.performance is not None
+    assert (carried.performance.state, carried.performance.outcome) == ("ended", "rejected")
+
+
+# Requirement: Resume after a deadline can be rehearsed
 
 
 def test_a_rehearsed_resume_that_would_fail_the_step_says_so_and_records_nothing(
     theatre: Theatre,
 ) -> None:
-    asked = _asking(theatre, "fail", wait(5))
+    asked = _asking(theatre, wait(5), limited=True)
     theatre.now = LATE
     result = theatre.resume(asked.performance_id, rehearse=True)
     assert result.rehearsed is True
@@ -158,20 +170,20 @@ def test_a_rehearsed_resume_that_would_fail_the_step_says_so_and_records_nothing
     assert theatre.topics(asked.run_id) == ["Run.Started", "Run.Paused"]
 
 
-def test_a_rehearsed_resume_that_would_take_the_recommendation_records_nothing(
-    theatre: Theatre,
-) -> None:
-    asked = _asking(theatre, "recommendation", wait(5))
+def test_a_rehearsed_timeout_routed_on_shows_the_steps_it_reaches(theatre: Theatre) -> None:
+    asked = _asking(theatre, wait(5), limited=True, next={"done": "wait", "timeout": "wait"})
     theatre.now = LATE
     result = theatre.resume(asked.performance_id, rehearse=True)
-    assert result.rehearsed is True
-    assert theatre.notices() == []
-    assert result.carried_on.rehearsal is not None
+    assert theatre.notices() == ["question.timed-out"]
+    rehearsal = result.carried_on.rehearsal
+    assert rehearsal is not None
+    assert rehearsal.steps is not None
+    assert [step.step_id for step in rehearsal.steps] == ["wait"]
     assert theatre.topics(asked.run_id) == ["Run.Started", "Run.Paused"]
 
 
 def test_resume_before_the_questions_deadline_is_refused_as_still_asking(theatre: Theatre) -> None:
-    asked = _asking(theatre, "fail")
+    asked = _asking(theatre, limited=True)
     error = theatre.refused(resume, m.ResumeRequest(run=asked.performance_id))
     assert error.code == "performance.asking"
     assert theatre.topics(asked.run_id) == ["Run.Started", "Run.Paused"]

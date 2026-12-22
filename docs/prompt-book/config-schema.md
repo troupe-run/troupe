@@ -116,7 +116,7 @@ One flow's config file, .troupe/flows/<name>.yaml: a map of steps by id, perform
 | `$schema` | string | No | Where this file's schema is, so editors can check it. troupe writes it. |
 | `inputs` | object ([Inputs](#inputs)) | No | The flow's typed inputs, by name, each a type declaration (value.schema.json). Every input is required: troupe perform <flow> --input <name>=<value> gives each one, parsed by its type, and the performance's start records them. Absent: the flow takes no inputs. |
 | `start` | string | No | The id of the step the flow starts at. Required when the flow has more than one step. Absent: the flow has one step, and starts at it. |
-| `steps` | object ([Steps](#steps)) | Yes | The flow's steps, by id: each an actor's step, which names its performer, or a tool's. Every step is reached from start by following next, and no step reaches itself. The same actor or tool may appear in more than one step. |
+| `steps` | object ([Steps](#steps)) | Yes | The flow's steps, by id: each an actor's step, which names its performer, or a tool's. Every step is reached from start by following its exits, and no step reaches itself. The same actor or tool may appear in more than one step. |
 
 #### Inputs
 
@@ -126,7 +126,7 @@ Under each name you give: [type declaration](value-types.md#the-types).
 
 #### Steps
 
-The flow's steps, by id: each an actor's step, which names its performer, or a tool's. Every step is reached from start by following next, and no step reaches itself. The same actor or tool may appear in more than one step.
+The flow's steps, by id: each an actor's step, which names its performer, or a tool's. Every step is reached from start by following its exits, and no step reaches itself. The same actor or tool may appear in more than one step.
 
 Under each name you give: object ([Actor step](#actor-step)) or object ([Ask step](#ask-step)) or object ([Wait-for step](#wait-for-step)) or object ([Tool step](#tool-step)).
 
@@ -138,10 +138,16 @@ A step an actor performs, in its own worktree, built on the work before it.
 |---|---|---|---|
 | `performer` | string | Yes | The actor this step runs, by its name in config. |
 | `direction` | string | No | What this step is asked to do, added after the performance's own direction. Absent: the step is told the performance's direction and the step before's brief only. |
-| `next` | string | No | The id of the step that runs after this one when it exits done. Absent: this step ends the flow, and the work lands. |
+| `next` | string or object ([Exits](#exits)) | No | Where the step goes when it ends: one step's id or a built-in end, for its done exit, or a map of its exits. Absent: the step ends the flow, its done exit landing the work, and its failed or timeout exit ending the performance failed or timed-out. |
 | `timeout` | string | No | How long this step's run may go on before it's cancelled and exits timeout: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. It wins over its actor's and the theatre's runs.timeout, and troupe perform --timeout wins over it. Absent: the actor's, else the theatre's, else the environment's, else troupe's built-in default. |
 | `tools` | list of string | No | The tools this step's run is offered to call mid-step, by the same rules as an actor's tools. Present: exactly these, whatever the actor lists, so [] offers none. Absent: the actor's tools. |
 | `runs` | object ([Run limits](#run-limits)) | No | The other limits this step's run is held to: these win over its actor's runs and the theatre's. Its run timeout is the step's timeout, so runs.timeout isn't set here. Absent: the actor's, else the theatre's, else the environment's, else troupe's built-in defaults. |
+
+#### Exits
+
+A step's exits, by name, each routed to a step's id or a built-in end.
+
+Under each name you give: string.
 
 #### Ask step
 
@@ -150,9 +156,8 @@ A step that asks a role a question and waits for its answer, which the next step
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
 | `tool` | `"ask"` | Yes | ask. |
-| `next` | string | No | The id of the step that runs after this one when it exits done. Absent: this step ends the flow, and the work lands. |
-| `timeout` | string | No | How long the question waits for an answer before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit whatever the theatre sets. An agent's call can't set it. Absent: the theatre's questions.timeout, else no limit. |
-| `onTimeout` | one of `"recommendation"`, `"fail"` | No | What troupe resume does once the question's deadline has passed unanswered. recommendation: troupe takes the question's recommendation as the answer, which the question must then have; fail: the step fails, and the performance with it. Absent: the theatre's questions.onTimeout, else fail. |
+| `next` | string or object ([Exits](#exits)) | No | Where this step goes once answered. A map naming exits other than failed and timeout makes the question's choices its exits: its answer is then a choice of one option, with no other, whose labels are exactly those exits, or yes-no, whose exits are yes and no. |
+| `timeout` | string | No | How long the question waits for an answer before troupe resume takes the step's timeout exit: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit whatever the theatre sets. An agent's call can't set it. Absent: the theatre's questions.timeout, else no limit. |
 | `with` | object ([A question as asked](#a-question-as-asked)) | No | The question: its headline and answer type, a synopsis, detail or both, and optionally a recommendation and the role it's for. Checked whole when the flow is set. Absent: refused, as a question needs at least its headline and answer. |
 
 #### A question as asked
@@ -216,10 +221,19 @@ A step that waits for a pull request to reach a transition outside troupe, check
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
 | `tool` | `"wait-for"` | Yes | wait-for. |
-| `next` | string | No | The id of the step that runs after this one when it exits done. Absent: this step ends the flow, and the work lands. |
-| `timeout` | string | No | How long the step waits for the transition before troupe resume fails it: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit. Absent: no limit. |
-| `onTimeout` | one of `"fail"` | No | What troupe resume does once the step's deadline has passed without the transition: fail, the step fails, and the performance with it. A wait-for has no recommendation to take. Absent: fail. |
+| `next` | string or object ([Tool exits](#tool-exits)) | No | Where the step goes when it ends: one step's id or a built-in end, for its done exit, or a map of its exits. Absent: the step ends the flow, its done exit landing the work, and its failed or timeout exit ending the performance failed or timed-out. |
+| `timeout` | string | No | How long the step waits for the transition before troupe resume takes its timeout exit: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit. Absent: no limit. |
 | `with` | object ([Wait-for step's with](#wait-for-steps-with)) | No | The tool's inputs, by name, each as written (a string such as 10m, or a number) or a reference that takes a whole value: {input: <name>} for one of the flow's inputs, or {step: <id>, output: <name>} for an earlier tool step's output. Checked against the tool's declaration when the flow is set. Absent: the tool is given no inputs. |
+
+#### Tool exits
+
+A tool step's exits, done, failed and timeout, each routed to a step's id or a built-in end.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `done` | string | No | Where the step goes when it does what it asks. Absent: the step's done exit lands the work. |
+| `failed` | string | No | Where the step goes when it fails. Absent: the performance ends failed. |
+| `timeout` | string | No | Where the step goes when its deadline passes. Absent: the performance ends timed-out. |
 
 #### Wait-for step's with
 
@@ -251,7 +265,7 @@ A step troupe runs itself, other than ask and wait-for, with no runner or worktr
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
 | `tool` | string | Yes | The tool this step runs: wait or wait-until (ask and wait-for have their own steps). |
-| `next` | string | No | The id of the step that runs after this one when it exits done. Absent: this step ends the flow, and the work lands. |
+| `next` | string or object ([Tool exits](#tool-exits)) | No | Where the step goes when it ends: one step's id or a built-in end, for its done exit, or a map of its exits. Absent: the step ends the flow, its done exit landing the work, and its failed or timeout exit ending the performance failed or timed-out. |
 | `with` | object ([Tool step's with](#tool-steps-with)) | No | The tool's inputs, by name, each as written (a string such as 10m, or a number) or a reference that takes a whole value: {input: <name>} for one of the flow's inputs, or {step: <id>, output: <name>} for an earlier tool step's output. Checked against the tool's declaration when the flow is set. Absent: the tool is given no inputs. |
 
 #### Tool step's with
@@ -355,8 +369,8 @@ How the theatre's questions are asked. Absent: each question's own settings, els
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
 | `to` | string | No | The role a question goes to when its step, or an agent's ask call and its actor, don't name one: a role the theatre declares, whether or not anyone holds it. Absent: director, troupe's built-in default. |
-| `timeout` | string | No | How long a question waits for an answer when its step, or an agent's actor, doesn't say, before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. A step's or an actor's own timeout wins, never included. Absent: no limit. |
-| `onTimeout` | one of `"recommendation"`, `"fail"` | No | What troupe resume does once a question's deadline has passed unanswered, when its step, or an agent's actor, doesn't say. recommendation: troupe takes the question's recommendation as the answer, so every ask step this leaves with a limit must have one (an agent's question always has one); fail: the step fails. Absent: fail. |
+| `timeout` | string | No | How long a question waits for an answer when its step, or an agent's actor, doesn't say, before troupe resume takes an ask step's timeout exit, or does what onTimeout says for an agent's question: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. A step's or an actor's own timeout wins, never included. Absent: no limit. |
+| `onTimeout` | one of `"recommendation"`, `"fail"` | No | What troupe resume does once an agent's mid-step question's deadline has passed unanswered, when its actor doesn't say. recommendation: troupe takes the question's recommendation as the answer, which an agent's question always has; fail: the step fails. An ask step's deadline takes its timeout exit instead. Absent: fail. |
 
 #### Theatre's wait for
 
@@ -364,6 +378,6 @@ How long a wait-for waits for its pull request transition when its step, or an a
 
 | Field | Holds | Always there | What it is |
 |---|---|---|---|
-| `timeout` | string | No | How long a wait-for waits when its step, or an agent's actor, doesn't say, before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. A step's or an actor's own timeout wins, never included. Absent: no limit. |
-| `onTimeout` | one of `"fail"` | No | What troupe resume does once a wait-for's deadline has passed and its transition hasn't been seen, when its step, or an agent's actor, doesn't say. fail: the step fails, and the performance with it; a wait-for has no recommendation to take. Absent: fail. |
+| `timeout` | string | No | How long a wait-for waits when its step, or an agent's actor, doesn't say, before troupe resume takes a wait-for step's timeout exit, or fails an agent's call's step: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. A step's or an actor's own timeout wins, never included. Absent: no limit. |
+| `onTimeout` | one of `"fail"` | No | What troupe resume does once an agent's wait-for call's deadline has passed and its transition hasn't been seen, when its actor doesn't say; a wait-for step's deadline takes its timeout exit instead. fail: the step fails, and the performance with it; a wait-for has no recommendation to take. Absent: fail. |
 <!-- end generated: config -->

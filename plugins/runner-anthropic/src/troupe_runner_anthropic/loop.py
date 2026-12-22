@@ -654,6 +654,10 @@ class Loop:
         outputs = self.tools.outputs_data()
         if outputs is not None and pause is None:
             data["outputs"] = outputs
+        chosen = self.tools.exit_data()
+        if chosen is not None and pause is None:
+            # The exit its agent chose with Finish (step-exits design D3).
+            data["exit"] = chosen
         return ResultEvent.from_data(self._fit(data, "message"))
 
     def _fit(self, body: dict[str, Any], key: str) -> dict[str, Any]:

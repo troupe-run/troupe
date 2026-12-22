@@ -26,11 +26,11 @@ class Questions1(StrictModel):
     """
     timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
     """
-    How long a question waits for an answer when its step, or an agent's actor, doesn't say, before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. A step's or an actor's own timeout wins, never included. Absent: no limit.
+    How long a question waits for an answer when its step, or an agent's actor, doesn't say, before troupe resume takes an ask step's timeout exit, or does what onTimeout says for an agent's question: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. A step's or an actor's own timeout wins, never included. Absent: no limit.
     """
     onTimeout: Annotated[Literal["recommendation", "fail"] | None, Field(title="On timeout")] = None
     """
-    What troupe resume does once a question's deadline has passed unanswered, when its step, or an agent's actor, doesn't say. recommendation: troupe takes the question's recommendation as the answer, so every ask step this leaves with a limit must have one (an agent's question always has one); fail: the step fails. Absent: fail.
+    What troupe resume does once an agent's mid-step question's deadline has passed unanswered, when its actor doesn't say. recommendation: troupe takes the question's recommendation as the answer, which an agent's question always has; fail: the step fails. An ask step's deadline takes its timeout exit instead. Absent: fail.
     """
 
 
@@ -44,11 +44,11 @@ class WaitFor1(StrictModel):
     )
     timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
     """
-    How long a wait-for waits when its step, or an agent's actor, doesn't say, before troupe resume does what onTimeout says: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. A step's or an actor's own timeout wins, never included. Absent: no limit.
+    How long a wait-for waits when its step, or an agent's actor, doesn't say, before troupe resume takes a wait-for step's timeout exit, or fails an agent's call's step: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. A step's or an actor's own timeout wins, never included. Absent: no limit.
     """
     onTimeout: Annotated[Literal["fail"] | None, Field(title="On timeout")] = None
     """
-    What troupe resume does once a wait-for's deadline has passed and its transition hasn't been seen, when its step, or an agent's actor, doesn't say. fail: the step fails, and the performance with it; a wait-for has no recommendation to take. Absent: fail.
+    What troupe resume does once an agent's wait-for call's deadline has passed and its transition hasn't been seen, when its actor doesn't say; a wait-for step's deadline takes its timeout exit instead. fail: the step fails, and the performance with it; a wait-for has no recommendation to take. Absent: fail.
     """
 
 

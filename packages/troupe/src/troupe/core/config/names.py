@@ -26,6 +26,7 @@ from troupe.core.roles import names as role_names
 
 __all__ = [
     "DISCARD",
+    "LAND",
     "RESERVED_NAMES",
     "STOP",
     "check_performed",
@@ -34,13 +35,16 @@ __all__ = [
     "shared_problems",
 ]
 
+LAND = "land"
+"""The built-in end that lands the work there, as a step with no next does."""
 DISCARD = "discard"
 """The built-in end that ends a performance rejected, its work discarded."""
 STOP = "stop"
-"""The built-in end that ends a performance at once, its work held."""
+"""The built-in end that ends a performance stopped at once, its work held."""
 
 RESERVED_NAMES: Mapping[str, str] = {
     TROUPE: "troupe's own automatic approver",
+    LAND: "a built-in end of a flow, which lands the work",
     DISCARD: "a built-in end of a flow, which discards the work",
     STOP: "a built-in end of a flow, which stops it with its work held",
 }

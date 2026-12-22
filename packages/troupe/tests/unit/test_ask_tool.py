@@ -117,6 +117,24 @@ def test_a_limit_two_days_from_nine_in_sydney_is_recorded_with_its_sources() -> 
     }
 
 
+def test_an_ask_steps_limit_is_recorded_with_no_on_timeout() -> None:
+    # spec: question-limits, "A limit recorded": an ask step's deadline takes its timeout exit
+    # (step-exits design D9), so neither its own nor the theatre's onTimeout is recorded.
+    layers = limits.Layers(limits.Layer("2d"), limits.Layer("1h", "recommendation"), exits=True)
+    assert _asked_with(layers)["limit"] == {
+        "timeout": 172800,
+        "timeoutSource": "step",
+        "until": "2026-12-07T09:00:00+11:00",
+    }
+
+
+def test_an_ask_steps_limit_from_the_theatre_takes_none_of_its_on_timeout() -> None:
+    layers = limits.Layers(theatre=limits.Layer("1h", "recommendation"), exits=True)
+    limit = _asked_with(layers)["limit"]
+    assert (limit["timeout"], limit["timeoutSource"]) == (3600, "theatre")
+    assert "onTimeout" not in limit
+
+
 def test_the_theatres_limit_is_recorded_from_the_theatre() -> None:
     asked = _asked_with(limits.Layers(theatre=limits.Layer("1h", "fail")))
     assert asked["limit"]["timeoutSource"] == "theatre"

@@ -177,7 +177,14 @@ def test_carrying_a_flow_on_asks_who_answers_then_lets_it_go_on_with_whether_the
         return prepared
 
     async def remaining(*_: object) -> object:
-        return SimpleNamespace(name="release", steps=[], direction="", inputs={})
+        return SimpleNamespace(
+            name="release",
+            steps={},
+            direction="",
+            inputs={},
+            after=lambda _: ("next", "done"),
+            from_=lambda _: [],
+        )
 
     view = SimpleNamespace(run_id=RUN, workspace={"base": "b"}, changes=lambda: {"diff": "d"})
     state = SimpleNamespace(run=lambda _: view, performance="the performance")

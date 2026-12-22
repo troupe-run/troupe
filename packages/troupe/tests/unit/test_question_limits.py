@@ -100,6 +100,18 @@ def test_a_limit_recorded_two_days_from_nine_in_sydney() -> None:
     assert Limit.read(limit.to_data()) == limit
 
 
+def test_a_limit_with_no_on_timeout_records_none_and_reads_back() -> None:
+    # An ask or wait-for step's limit: its deadline takes the step's timeout exit (step-exits D9).
+    asked = datetime(2026, 12, 5, 9, 0, tzinfo=SYDNEY)
+    limit = Limit.starting(Settings(172800, "step", None, None), asked)
+    assert limit.to_data() == {
+        "timeout": 172800,
+        "timeoutSource": "step",
+        "until": "2026-12-07T09:00:00+11:00",
+    }
+    assert Limit.read(limit.to_data()) == limit
+
+
 def test_a_limit_is_overdue_from_its_deadline_on() -> None:
     limit = Limit.starting(
         Settings(60, "theatre", "fail", "default"), datetime(2026, 12, 5, 9, 0, tzinfo=SYDNEY)
@@ -113,12 +125,15 @@ def test_a_limit_starts_only_at_an_aware_instant() -> None:
         Limit.starting(Settings(60, "step", "fail", "default"), datetime(2026, 12, 5, 9, 0))
 
 
-def test_on_timeout_matches_the_flow_and_theatre_schemas_enums() -> None:
+def test_on_timeout_matches_the_actor_and_theatre_schemas_enums_and_no_ask_step_takes_it() -> None:
     flow = json.loads((ROOT / "protocol/schemas/config/flow.schema.json").read_text())
+    actor = json.loads((ROOT / "protocol/schemas/config/actor.schema.json").read_text())
     theatre = json.loads((ROOT / "protocol/schemas/config/theatre.schema.json").read_text())
-    step = flow["$defs"]["askStep"]["properties"]["onTimeout"]["enum"]
+    mid_step = actor["properties"]["questions"]["properties"]["onTimeout"]["enum"]
     questions = theatre["properties"]["questions"]["properties"]["onTimeout"]["enum"]
-    assert tuple(step) == tuple(questions) == limits.ON_TIMEOUT
+    assert tuple(mid_step) == tuple(questions) == limits.ON_TIMEOUT
+    # An ask step's deadline takes its timeout exit (step-exits design D9).
+    assert "onTimeout" not in flow["$defs"]["askStep"]["properties"]
 
 
 _TIMEOUTS = st.one_of(st.none(), st.sampled_from(["90s", "10m", "1h30m", "2d"]))

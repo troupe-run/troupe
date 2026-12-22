@@ -117,10 +117,27 @@ def test_an_open_question_with_no_limit_carries_none_of_them() -> None:
 
 @pytest.mark.parametrize("dropped", ["until", "onTimeout", "overdue"])
 def test_a_limit_missing_one_of_its_three_is_refused_by_both(dropped: str) -> None:
+    # With no timeoutRoute: an agent's question, whose limit says what resume does.
     partial = {**LISTED, **{k: v for k, v in LIMIT.items() if k != dropped}}
     assert not is_valid(_status(partial), "status-result.schema.json")
     with pytest.raises(ProtocolError):
         m.StatusResult.from_data(_status(partial))
+
+
+def test_an_ask_steps_limit_has_its_timeout_route_instead_of_on_timeout() -> None:
+    # step-exits design D9: an ask step's deadline takes its timeout exit, routed or not.
+    limit = {k: v for k, v in LIMIT.items() if k != "onTimeout"}
+    for route in ({"end": "discard"}, {"ends": "timed-out"}, {"step": "chase"}):
+        asked = _status({**LISTED, **limit, "timeoutRoute": route})
+        assert is_valid(asked, "status-result.schema.json")
+        assert m.StatusResult.from_data(asked).to_data() == asked
+
+
+def test_a_limit_with_both_on_timeout_and_a_timeout_route_is_refused_by_both() -> None:
+    both = _status({**LISTED, **LIMIT, "timeoutRoute": {"end": "discard"}})
+    assert not is_valid(both, "status-result.schema.json")
+    with pytest.raises(ProtocolError):
+        m.StatusResult.from_data(both)
 
 
 def test_an_unknown_on_timeout_is_refused_by_both() -> None:

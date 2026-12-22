@@ -22,7 +22,7 @@
           ]
         }
       ],
-      "description": "Where the event came from: the run's end's lineage. It names the performance the run is a step of."
+      "description": "Where the event came from: who chose the exit, the run's agent, the person who answered its question, or troupe for failed and timeout. It names the performance the run is a step of."
     },
     "timestamp": {
       "$ref": "../event-record.schema.json#/$defs/libraryTimestamp"
@@ -31,7 +31,7 @@
       "$ref": "#/$defs/exit"
     },
     "reason": {
-      "description": "Why the step took this exit, for failed: the error code of the run's end, or its outcome when it has none. Absent: done and timeout, which need none.",
+      "description": "Why the step took this exit: for an exit its agent chose, Finish's reason; for failed, the error code of the run's end, exit-not-chosen when its agent ended without choosing one of several exits, or its outcome when it has none. Absent: an exit that needs none.",
       "type": "string",
       "minLength": 1
     }
@@ -39,12 +39,9 @@
   "$defs": {
     "exit": {
       "title": "Exit",
-      "description": "An exit a step took: done, failed or timeout.",
-      "enum": [
-        "done",
-        "failed",
-        "timeout"
-      ]
+      "description": "An exit a step took, by its name: one its step declares, chosen by its agent with Finish or by the answer to its question, done when the step has that single exit, or failed or timeout, which every step has.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
     }
   }
 }

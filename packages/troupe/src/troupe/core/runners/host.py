@@ -121,6 +121,9 @@ class RunRequest:
     the step-tools capability; None when it declares none (agent-step-tools design D2)."""
     zone: str | None = None
     """The recording machine's zone, which outputs and ask read values in."""
+    exits: tuple[str, ...] = ()
+    """The exits the step's run chooses among with Finish, sent in run/start: two or more, or
+    none when the step has a single exit (step-exits design D3)."""
     actor: str | None = None
     """The actor's name, for a refusal that names it."""
     pausing: tuple[p.PausingTool, ...] = ()
@@ -133,6 +136,8 @@ class RunRequest:
     def __post_init__(self) -> None:
         if (self.zone is None) == (self.outputs is not None or offers_ask(self.pausing)):
             raise ValueError("a zone comes with outputs or ask, and only then")
+        if len(self.exits) == 1 or len(set(self.exits)) != len(self.exits):
+            raise ValueError("a run chooses among two or more different exits, or none")
 
 
 class _Violation(Exception):  # noqa: N818 - it carries the protocol error, not a Python failure
@@ -278,6 +283,8 @@ class _Run:
         self.result: p.ResultEvent | None = None
         self.outputs_sent = False
         """Whether run/start carried outputs: a result may carry outputs only then."""
+        self.exits_sent: tuple[str, ...] = ()
+        """The exits run/start carried: a result may choose one of them, and only then."""
         self.runner_name: str | None = None
         """The runner's name, from its init event, for notices about it."""
         self.violation: TroupeError | None = None
@@ -378,6 +385,22 @@ class _Run:
         if isinstance(event, p.ResultEvent) and event.outputs is not None and not self.outputs_sent:
             raise _violation(
                 "its result carried outputs, but run/start carried none", self.line_number
+            )
+        if isinstance(event, p.ResultEvent) and event.exit is not None:
+            self._check_exit(event.exit.exit)
+
+    def _check_exit(self, chosen: str) -> None:
+        """A result chooses one of the exits run/start offered, or none (step-exits design D3)."""
+        if not self.exits_sent:
+            raise _violation(
+                f"its result chose exit {chosen!r}, but run/start offered no exits",
+                self.line_number,
+            )
+        if chosen not in self.exits_sent:
+            offered = ", ".join(self.exits_sent)
+            raise _violation(
+                f"its result chose exit {chosen!r}, which run/start didn't offer ({offered})",
+                self.line_number,
             )
 
     def check_calls(self, event: p.RunEvent) -> None:
@@ -716,6 +739,14 @@ async def _run_actor(
             await asyncio.to_thread(shutil.rmtree, run.state, True)
 
 
+def _kept(result: p.ResultEvent | None, outcome: Outcome) -> p.ResultEvent | None:
+    """The run's result as its end records it: only a succeeded run records its outputs (spec:
+    step-tools; design D8) and takes the exit it chose (step-exits design D3, D4)."""
+    if result is None or outcome is Outcome.SUCCEEDED:
+        return result
+    return replace(result, outputs=None, exit=None)
+
+
 async def _supervised(
     run: _Run,
     request: RunRequest,
@@ -827,10 +858,7 @@ async def _supervised(
             outputs=outputs_error,
         )
     )
-    result = run.result
-    if result is not None and result.outputs is not None and outcome is not Outcome.SUCCEEDED:
-        # Only a succeeded run records its outputs (spec: step-tools; design D8).
-        result = replace(result, outputs=None)
+    result = _kept(run.result, outcome)
     paused = outcome is Outcome.PAUSED
     return RunOutcome(
         request.run_id,
@@ -988,6 +1016,19 @@ def _capabilities_refusal(run: _Run, result: p.InitializeResult) -> TroupeError 
     needs: the step tools for outputs, resume for pausing tools or a carried-on run. Records what
     it took."""
     request = run.request
+    if request.exits and p.STEP_TOOLS_CAPABILITY not in result.capabilities:
+        actor = request.actor or "the actor"
+        listed = ", ".join(request.exits)
+        return _start_error(
+            "run.step-tools-unsupported",
+            f"{actor}'s step can exit several ways ({listed}), but its runner, "
+            f"{result.runner.name}, doesn't offer the step tools, so nothing could choose one.",
+            f"Run {actor} on a runner that takes the step-tools capability (troupe's own runners "
+            "all do), or give the step a single exit.",
+            actor=actor,
+            runner=result.runner.name,
+            exits=list(request.exits),
+        )
     if request.outputs and p.STEP_TOOLS_CAPABILITY not in result.capabilities:
         actor = request.actor or "the actor"
         return _start_error(
@@ -1000,6 +1041,7 @@ def _capabilities_refusal(run: _Run, result: p.InitializeResult) -> TroupeError 
             runner=result.runner.name,
         )
     run.outputs_sent = bool(request.outputs)
+    run.exits_sent = request.exits
     run.resumes = p.RESUME_CAPABILITY in result.capabilities
     if (request.pausing or request.resume is not None) and not run.resumes:
         offered = ", ".join(tool.name for tool in request.pausing)
@@ -1034,6 +1076,7 @@ def _run_start_params(run: _Run) -> p.RunStartParams:
         zone=request.zone if outputs or offers_ask(pausing.tools if pausing else ()) else None,
         pausing=pausing,
         resume=resume,
+        exits=list(request.exits) or None,
     )
 
 

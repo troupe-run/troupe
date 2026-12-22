@@ -32,6 +32,7 @@ def _start(
     on_context_full: str = "fail",
     event_max_bytes: int = 65536,
     outputs: dict[str, Any] | None = None,
+    exits: list[str] | None = None,
 ) -> p.RunStartParams:
     workspace, scratch = tmp_path / "w", tmp_path / "s"
     workspace.mkdir(exist_ok=True)
@@ -52,6 +53,8 @@ def _start(
     if outputs is not None:
         data["outputs"] = outputs
         data["zone"] = "Australia/Sydney"
+    if exits is not None:
+        data["exits"] = exits
     return p.RunStartParams.from_data(data)
 
 
@@ -140,6 +143,40 @@ def test_without_the_capability_an_actor_with_outputs_gets_no_step_tools_and_sen
     assert refused["isError"] is True
     assert refused["outputSummary"].startswith("There's no tool named 'Output'.")
     assert "outputs" not in sink.result
+
+
+def test_a_run_with_exits_offers_finish_and_sends_the_exit_chosen(tmp_path: Path) -> None:
+    # step-exits design D3: with run/start's exits, Finish is offered, its exit one of them, and
+    # the result carries the exit the model chose with it, and why.
+    finish = ("f1", "Finish", {"exit": "reject", "reason": "The tests fail."})
+    script = {"responses": [response(calls=[finish]), response("Done.")]}
+    sink, stand_in = converse(tmp_path, script, step_tools=True, exits=["done", "reject"])
+    assert sink.events[0]["tools"][-2:] == ["Steps", "Finish"]
+    [offered] = [
+        tool["function"]
+        for tool in requests(stand_in)[0].tools
+        if tool["function"]["name"] == "Finish"
+    ]
+    assert offered["parameters"]["properties"]["exit"]["enum"] == ["done", "reject"]
+    assert sink.result["status"] == "ok"
+    assert sink.result["exit"] == {"exit": "reject", "reason": "The tests fail."}
+
+
+def test_finish_is_offered_only_with_exits_and_without_a_call_no_exit_is_sent(
+    tmp_path: Path,
+) -> None:
+    # step-exits design D3: Finish only with run/start's exits; a run that never calls it sends
+    # no exit, so troupe reads it as choosing none.
+    script = {"responses": [response("Done.")]}
+    sink, stand_in = converse(tmp_path, script, step_tools=True)
+    names = [tool["function"]["name"] for tool in requests(stand_in)[0].tools]
+    assert "Finish" not in names
+    assert "Finish" not in sink.events[0]["tools"]
+    assert "exit" not in sink.result
+    sink, stand_in = converse(tmp_path, script, step_tools=True, exits=["done", "reject"])
+    names = [tool["function"]["name"] for tool in requests(stand_in)[0].tools]
+    assert "Finish" in names
+    assert (sink.result["status"], "exit" in sink.result) == ("ok", False)
 
 
 # Requirement: The model loads after the run is acknowledged, within a named limit

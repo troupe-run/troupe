@@ -9,7 +9,8 @@ import asyncio
 import importlib
 import json
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -68,10 +69,12 @@ def _recorded_with(theatre: Theatre, performance_id: str, timeout: float) -> str
 def _carried_on(theatre: Theatre, performance_id: str) -> _Ready:
     async def carry() -> Any:  # noqa: ANN401
         prepared = await prepare(theatre.session(), theatre.sent.append, theatre.backends)
-        return await remaining(prepared, performance_id, after=1)
+        # Carried on at the wait, the flow's first step, as a resume of it would be.
+        paused = cast("Any", SimpleNamespace(run_id="the wait's run", started={"step": "wait"}))
+        return await remaining(prepared, performance_id, paused)
 
     rest = asyncio.run(carry())
-    [ready] = rest.steps
+    ready = rest.steps["writer"]
     assert isinstance(ready, _Ready)
     return ready
 

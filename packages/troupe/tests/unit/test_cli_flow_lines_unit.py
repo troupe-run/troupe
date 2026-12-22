@@ -116,7 +116,7 @@ def test_a_split_performance_with_a_step_running_here_says_follow_then_discard()
     # #553 review r15, N5: status's notice and the CLI's line share one fix; while a step runs
     # here discard is refused, so neither may say "nothing more can be done".
     from troupe.core.client import messages as m
-    from troupe.core.runs.queries import split_notice
+    from troupe.core.runs.split_notices import split_notice
 
     summary = m.PerformanceSummary.from_data(
         {

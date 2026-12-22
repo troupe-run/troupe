@@ -77,21 +77,21 @@ def test_an_ask_takes_the_theatres_to_and_limit(theatre: Theatre) -> None:
     )
     shown = _one(theatre, {"tool": "ask", "with": QUESTION})
     assert shown["to"] == {"role": "director", "source": "theatre"}
+    # The theatre's onTimeout is an agent's mid-step question's: an ask step's deadline takes its
+    # timeout exit instead (step-exits design D9).
     assert shown["timeout"] == {
         "timeout": 600,
         "timeoutSource": "theatre",
-        "onTimeout": "recommendation",
-        "onTimeoutSource": "theatre",
     }
 
 
-def test_an_asks_own_timeout_fails_the_step_by_default(theatre: Theatre) -> None:
+def test_an_asks_own_timeout_is_its_limit_whose_deadline_takes_its_timeout_exit(
+    theatre: Theatre,
+) -> None:
     shown = _one(theatre, {"tool": "ask", "timeout": "2h", "with": QUESTION})
     assert shown["timeout"] == {
         "timeout": 7200,
         "timeoutSource": "step",
-        "onTimeout": "fail",
-        "onTimeoutSource": "default",
     }
 
 
@@ -128,8 +128,6 @@ def test_a_wait_fors_limit_comes_from_its_step_or_the_theatre(theatre: Theatre) 
     assert own["timeout"] == {
         "timeout": 172800,
         "timeoutSource": "step",
-        "onTimeout": "fail",
-        "onTimeoutSource": "default",
     }
     assert theatres["timeout"]["timeoutSource"] == "theatre"
 
@@ -218,8 +216,8 @@ def test_a_tool_steps_id_is_shown(theatre: Theatre) -> None:
     shown = _one(theatre, {"id": "pause", "tool": "wait", "with": {"for": "1m"}})
     assert shown["step"] == "pause"
     assert set(shown) == {"tool", "step", "exits"}
-    ends = {"ends": "failed"}
-    assert shown["exits"] == {"done": {"lands": True}, "failed": ends, "timeout": ends}
+    fails, times_out = {"ends": "failed"}, {"ends": "timed-out"}
+    assert shown["exits"] == {"done": {"lands": True}, "failed": fails, "timeout": times_out}
 
 
 def test_an_ask_with_the_theatres_to_and_its_own_timeout_shows_each_source(
@@ -231,8 +229,6 @@ def test_an_ask_with_the_theatres_to_and_its_own_timeout_shows_each_source(
     assert shown["timeout"] == {
         "timeout": 7200,
         "timeoutSource": "step",
-        "onTimeout": "fail",
-        "onTimeoutSource": "default",
     }
 
 

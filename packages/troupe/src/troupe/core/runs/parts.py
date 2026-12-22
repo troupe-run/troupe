@@ -196,12 +196,14 @@ def _due_at(output: running.Output) -> TimeCue:
 def part_data(outcome: RunOutcome, shared: dict[str, Any] | None) -> dict[str, Any]:
     """What a paused part used, as Run.Paused's ``part`` records it: Run.Ended's runner fields,
     its active time, and the shared-state changes it made (design D8). Outputs its result carries
-    aren't kept: an actor's outputs come only from its run's end (D14)."""
+    aren't kept, nor the exit it chose: an actor's outputs and exit come only from its run's end
+    (D14; step-exits design D3)."""
     data = outcome.to_data()
     for key in ("runId", "outcome", "error"):
         data.pop(key, None)
     if isinstance(data.get("result"), dict):
         data["result"].pop("outputs", None)
+        data["result"].pop("exit", None)
     data["activeMs"] = outcome.active_ms or 0
     if shared:
         data["shared"] = shared

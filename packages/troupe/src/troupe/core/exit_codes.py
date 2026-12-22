@@ -12,7 +12,9 @@ class ExitCode(IntEnum):
     OK = 0
     """The command completed."""
     FAILURE = 1
-    """The command could not complete. The error says why and what to do."""
+    """The command could not complete, or the performance it ran or carried on ended without
+    landing its work: `failed`, `timed-out`, `stopped`, or `rejected` at an exit that goes to
+    `discard`. The error, or the performance's last line, says why and what to do."""
     USAGE = 2
     """The command line was not understood: an unknown command or flag, or a malformed value."""
     WOULD_CHANGE = 3

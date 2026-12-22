@@ -74,6 +74,17 @@ def test_a_deferred_result_matching_the_hooks_pause_is_paused(tmp_path: Path) ->
     assert result["usage"]["outputTokens"] == 50000
 
 
+def test_a_paused_result_carries_no_exit_even_when_one_was_chosen() -> None:
+    # step-exits design D3: a paused part hasn't finished, so the exit Finish chose isn't sent.
+    chosen = {"exit": "reject", "reason": "The tests fail."}
+    mapper = Mapper(
+        "0.1", 65536, pausing=_pausing(_record("toolu_wait")), exit_=lambda: dict(chosen)
+    )
+    result = _result(_map(mapper, _lines("one-pause-first")))
+    assert result["status"] == "paused"
+    assert "exit" not in result
+
+
 def test_a_deferred_result_with_no_pause_file_is_an_error_saying_why() -> None:
     events = _map(Mapper("0.1", 65536, pausing=_pausing(None)), _lines("one-pause-first"))
     result = _result(events)

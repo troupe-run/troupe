@@ -262,7 +262,10 @@ def value_of(path: Sequence[str], text: str, *, runner: str | None, as_json: boo
         except ValueError as error:
             number = "a whole number" if kinds == {"integer"} else "a number"
             raise _usage(path, f"{dotted} is {number}, and the value given isn't one") from error
-    if kinds in ({"array"}, {"object"}):
+    if kinds == {"object", "string"} and not text.startswith("{"):
+        # A name or a group, as a step's next is: a name never starts with a brace.
+        return text
+    if kinds in ({"array"}, {"object"}, {"object", "string"}):
         try:
             value = strict_json.loads(text)
         except strict_json.StrictJSONError as error:

@@ -20,6 +20,7 @@ from troupe.core.client.messages import (
     PerformanceOutcome,
     PerformanceState,
     Performed,
+    Route,
     RunSummary,
     Tagged,
     check_holders,
@@ -56,6 +57,9 @@ class OpenCue(Message):
     yours: bool = json_field("yours")
     """Whether whoever asked holds the role."""
     raised_at: str = json_field("raisedAt", pattern=TIME)
+    goes_on: str | None = json_field("goesOn", default=None, pattern=ACTOR_NAME)
+    """The step approving lets the work go on to, when the exit its run took goes on; None when
+    approving keeps the work (spec: flows, "A step's gate follows the exit it took")."""
 
     def _check(self, where: str) -> None:
         check_holders(self.holders, f"{where}.holders")
@@ -83,14 +87,22 @@ class OpenQuestion(Message):
     until: str | None = json_field("until", default=None, pattern=INSTANT)
     """Its deadline, when it has a time limit (question-timeouts design D9)."""
     on_timeout: Literal["recommendation", "fail"] | None = json_field("onTimeout", default=None)
+    """What resume does after an agent's question's deadline; None for an ask step's."""
+    timeout_route: Route | None = json_field("timeoutRoute", default=None)
+    """Where an ask step's timeout exit goes after its deadline (step-exits design D9)."""
     overdue: bool | None = json_field("overdue", default=None)
     """Whether the deadline had passed when status was asked."""
 
     def _check(self, where: str) -> None:
         check_holders(self.holders, f"{where}.holders")
-        given = [self.until is not None, self.on_timeout is not None, self.overdue is not None]
-        if any(given) and not all(given):
-            raise fail(where, "a question's until, onTimeout and overdue come together")
+        if (self.until is None) != (self.overdue is None):
+            raise fail(where, "a question's until and overdue come together")
+        if self.until is None and (self.on_timeout is not None or self.timeout_route is not None):
+            raise fail(where, "a question's onTimeout and timeoutRoute come only with until")
+        if self.until is not None and self.on_timeout is None and self.timeout_route is None:
+            raise fail(where, "a question's until comes with its onTimeout or its timeoutRoute")
+        if self.on_timeout is not None and self.timeout_route is not None:
+            raise fail(where, "a question has onTimeout or timeoutRoute, never both")
 
 
 @dataclass(frozen=True)

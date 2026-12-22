@@ -13,12 +13,8 @@ from troupe_plugin_sdk.messages import ProtocolError
 ASK = {"name": "ask", "inputs": {}}
 WAIT_FOR = {"name": "wait-for", "inputs": {}}
 TO = {"role": "director", "source": "default"}
-LIMIT = {
-    "timeout": 7200,
-    "timeoutSource": "step",
-    "onTimeout": "fail",
-    "onTimeoutSource": "default",
-}
+LIMIT = {"timeout": 7200, "timeoutSource": "step"}
+"""A tool step's rehearsed limit: its deadline takes its timeout exit (step-exits design D9)."""
 SOURCE: dict[str, Any] = {
     "name": "github",
     "endpoint": {"value": "https://api.github.com", "source": "default"},
@@ -141,6 +137,10 @@ REFUSED: list[tuple[dict[str, Any], str]] = [
         "a limit with a deadline",
     ),
     (
+        {"tool": ASK, "to": TO, "timeout": {**LIMIT, "onTimeout": "fail"}},
+        "a limit with an onTimeout",
+    ),
+    (
         {"tool": WAIT_FOR, "source": {**SOURCE, "credential": {}}},
         "a credential that names nothing",
     ),
@@ -237,6 +237,7 @@ SAYS: dict[str, str] = {
     "a role from a call": "rehearsal.to.source: must be one of",
     "a limit of no time": "rehearsal.timeout.timeout: must be at least 1",
     "a limit with a deadline": "rehearsal.timeout: unknown field(s) 'until'",
+    "a limit with an onTimeout": "rehearsal.timeout: unknown field(s) 'onTimeout'",
     "a credential that names nothing": (
         "rehearsal.source.credential: names a variable, a login or both"
     ),

@@ -6,13 +6,15 @@ prerelease: true
 ---
 
 A flow is how work moves through your process. troupe is built toward work that branches: tasks fork, join, swarm
-and loop, instead of one agent working in a line. The first kind of flow is a sequence: actors that work one after
-another.
+and loop, instead of one agent working in a line. A flow so far is steps that run one after another, each going on
+by the exit it took: a review that approves lands the work, one that asks for changes goes on to a rewrite, and one
+that rejects throws the work away.
 
-## A sequence of actors
+## Steps and their exits
 
 A flow in your config is a map of steps by id. Each actor's step names its *performer*, the actor that runs it, and
-its `next`, the step that runs after it; `start` names the step the flow starts at.
+its `next`, where it goes when it's done, or a map of its exits and where each goes; `start` names the step the flow
+starts at.
 [Build a flow](../stagecraft/build-a-flow.md) shows how to write one. `troupe perform <flow>` runs its steps from
 `start`, one after another, as one [performance](performances-and-runs.md), each step a run, and names each by its
 id as it starts:
@@ -22,11 +24,14 @@ troupe: performance 01JD6… (review, 3 steps) starting
 troupe: step write: run 5e1f… starting; …
 ```
 
-- **Each step takes an exit as it ends.** `done` goes on to its `next`, or, on a step with no `next`, ends the flow,
-  and the work lands. `failed` (it failed, crashed or couldn't start) and `timeout` (its time ran out) end the
-  performance `failed` with its work held ([When a flow stops](#when-a-flow-stops)). Each run records its exit with
-  its end, as `Run.Exited`, and a run cancelled with Ctrl-C records none. Routing `failed` and `timeout` elsewhere
-  is planned.
+- **Each step takes an exit as it ends**, and the exit says where the flow goes: on to a step, or to one of the ends
+  `land` (the work lands), `discard` (it's thrown away) or `stop` (the performance stops, its work held). A step's
+  own exit is `done`, or the exits its `next` names, such as `approve`, `amend` and `reject`, among which its agent
+  chooses with the Finish tool, and an ask's answer can be its exit. troupe takes `failed` (it failed, crashed or
+  couldn't start) and `timeout` (its time ran out), which a step can route too; unrouted, they end the performance
+  `failed` or `timed-out` with its work held ([When a flow stops](#when-a-flow-stops)). Each run records its exit with
+  its end, as `Run.Exited`, with who chose it and why, and a run cancelled with Ctrl-C records none.
+  [Build a flow](../stagecraft/build-a-flow.md#branch-on-an-exit) shows how to branch.
 
 - **Each step builds on the work before it.** A step works in its own worktree, made from the work of the steps
   before it, so your files don't change while the flow runs. Its own changes are recorded apart from the flow's work
@@ -35,11 +40,13 @@ troupe: step write: run 5e1f… starting; …
   step's brief (how it ended, the files it changed, and what it said last), and one line for each earlier step. Each
   earlier step's brief, diff and log are in its worktree, under `.troupe/performance/`, never in a diff and with any
   credential masked, with its `step.json`: the same read-back for every kind of step.
-- **A [gate](gates-and-decisions.md#between-a-flows-steps) sits after every actor's step, at its end.** Before the
-  last actor's step, troupe lets the work go on by itself, unless its actor's approvers put another role first: then
-  the flow waits for that role's answer. A step that changes nothing reaches no gate. The last actor's step is the landing: its gate
-  keeps the whole flow's work at once, as a single run's gate keeps its own. When [tool steps](#tool-steps) follow
-  it, its gate still runs at its end, and approving it keeps the work at the flow's end.
+- **A [gate](gates-and-decisions.md#between-a-flows-steps) sits after every actor's step, at its end, and follows the
+  exit it took.** When the exit goes on to another step, troupe lets the work go on by itself, unless its actor's
+  approvers put another role first: then the flow waits for that role's answer. When it lands, that step is the
+  landing: its gate keeps the whole flow's work at once, as a single run's gate keeps its own, and the approval lists
+  every step's exit on the path, then the gate's. When [tool steps](#tool-steps) follow it, its gate still runs at
+  its end, and approving it keeps the work at the flow's end. A step that changes nothing, or that failed or timed
+  out, reaches no gate, and an exit that goes to `discard` or `stop` reaches none either.
 - **A step can set its own [run limits](performances-and-runs.md#a-runs-limits)**: its `timeout`, such as a longer
   one for a step that builds everything, and the rest with `runs`. They win over its actor's and the theatre's,
   limit by limit, and `troupe perform <flow> --timeout` wins over them all. A tool's step takes no `runs`: it starts
@@ -148,11 +155,15 @@ and an answer given after the deadline still wins until someone resumes
 
 ## When a flow stops
 
-A step that fails, couldn't start, or is cancelled with Ctrl-C stops the flow, and the performance ends `failed` or
-`cancelled`. The flow's work so far waits, settled as a whole: `troupe accept <performance>` keeps it, and
+A step that fails or couldn't start, and routes no `failed`, stops the flow, and the performance ends `failed`; one
+whose time ran out, routing no `timeout`, ends it `timed-out`; an exit that goes to `stop` ends it `stopped`; and a
+step cancelled with Ctrl-C ends it `cancelled`. The flow's work so far waits, settled as a whole: `troupe accept <performance>` keeps it, and
 `troupe discard <performance>` removes it. Naming one of its runs is refused with `performance.settled-whole`, since
-each step builds on the ones before. `troupe perform` exits 1 when the flow failed, even if the step it stopped at
-succeeded, and says why. If a step couldn't start, or `troupe perform` stopped partway through one, the work so far is
+each step builds on the ones before. `troupe perform` exits 1 when the flow didn't land its work, even if the step it
+stopped at succeeded, and says why: `troupe status` shows such a line as
+`stopped at step review (exit hold), its work held: troupe accept 3f2a9c1e or troupe discard 3f2a9c1e`. An exit
+that goes to `discard` throws the work away there instead, as a reject does: the performance ends `rejected`, its
+worktrees are removed, and `troupe perform` exits 1. If a step couldn't start, or `troupe perform` stopped partway through one, the work so far is
 the earlier steps', and accept and discard settle that. While a flow is being performed, even between two steps,
 `troupe status` shows it running, and approve, reject, accept, discard and diff are refused with
 `performance.running`, pointing you to `troupe logs <performance> --follow`. A flow stopped between two steps has no
@@ -189,11 +200,12 @@ whatever your merge kept.
 ## Reading a flow back
 
 - **`troupe status`** lists a flow as one line, saying where it is by its step's id (`waiting at step review`,
-  `failed at step test`, `completed`, or, paused, `step pause (wait): waiting until 14:32` and then `due since
+  `failed at step test`, `timed-out at step confirm (exit timeout)`, `completed`, or, paused, `step pause (wait): waiting until 14:32` and then `due since
   14:32`, with the date when it isn't today, or `step confirm (ask): waiting for an answer from director`), with its
   runs under it. Every open question
   is listed first, before anything else, with who holds its role, and the ones for roles you hold before the rest.
-  `troupe status <performance>` shows every step.
+  `troupe status <performance>` shows every step, with the exit its run took, why, and where it went, such as
+  `exit: amend ("the tests are thin") on to rewrite`.
 - **`troupe logs <performance>`** shows every step's log in order, each headed by its step, and a tool's step's
   pause and resume: who resumed it, and why when it was cut short, or the question it asked and the answer, who gave
   it, in which role and why. With `--follow`, it goes on from step to step

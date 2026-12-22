@@ -1,0 +1,166 @@
+"""Where each exit of a performance's steps goes, and the gate it reaches (step-exits design D2,
+D8, D11).
+
+One reading for both sides: the plan builds ``Routes`` from the flow in config, and the flow
+decider from the steps ``Performance.Started`` recorded, so a step's end and a later approve or
+answer judge its gate the same way.
+
+A route is where an exit goes: a step's id, one of the built-in ends ``land``, ``discard`` and
+``stop``, or None for an unrouted ``failed`` or ``timeout``, which ends the performance ``failed``
+or ``timed-out``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from troupe.core.config.names import DISCARD, LAND, STOP
+
+DONE, FAILED, TIMEOUT = "done", "failed", "timeout"
+TROUPES = (FAILED, TIMEOUT)
+"""The exits troupe takes for a run, which no agent or person chooses."""
+ENDS = (LAND, DISCARD, STOP)
+
+Route = str | None
+Gate = Literal["none", "lands", "keeps", "goes-on"]
+"""What a step's exit does with its work (D8): ``none``, no gate (``discard``, ``stop``, ``failed``
+and ``timeout``, routed or not); ``lands``, its gate lands the work (``land``); ``keeps``, its gate
+keeps the work for the flow's end, as no actor step follows; ``goes-on``, its gate lets the work
+go on to a later actor step."""
+
+_ENDED = {FAILED: "failed", TIMEOUT: "timed-out"}
+"""The outcome an unrouted troupe's exit ends the performance with."""
+DISCARDED = "rejected"
+"""The outcome ``discard`` ends a performance with, as ``troupe discard`` does."""
+
+
+@dataclass(frozen=True)
+class Routes:
+    """A performance's steps by id: which run an actor, and where each exit goes."""
+
+    start: str
+    exits: Mapping[str, Mapping[str, Route]]
+    """Each step's exits in the order written, each with its route."""
+    actors: frozenset[str]
+    """The steps that run an actor."""
+
+    @staticmethod
+    def of_flow(flow: Mapping[str, Any], start: str) -> Routes:
+        """The routes of a flow as config holds it (``flow_graph.exits_of``)."""
+        from troupe.core.config.flow_graph import exits_of
+
+        steps: Mapping[str, Mapping[str, Any]] = flow.get("steps") or {}
+        return Routes(
+            start,
+            {sid: exits_of(step) for sid, step in steps.items()},
+            frozenset(sid for sid, step in steps.items() if "performer" in step),
+        )
+
+    @staticmethod
+    def of_recorded(start: str, steps: Mapping[str, Mapping[str, Any]]) -> Routes:
+        """The routes ``Performance.Started`` recorded. A troupe before named exits recorded
+        ``next`` beside them, which says the same as ``exits.done`` (D11)."""
+        exits: dict[str, dict[str, Route]] = {}
+        for sid, step in steps.items():
+            recorded = step.get("exits")
+            if isinstance(recorded, Mapping):
+                exits[sid] = {name: read_route(route) for name, route in recorded.items()}
+            else:  # before exits were recorded: done goes to next, or lands
+                following = step.get("next")
+                exits[sid] = {DONE: following if isinstance(following, str) else LAND}
+                exits[sid].update(dict.fromkeys(TROUPES))
+        actors = frozenset(
+            sid for sid, step in steps.items() if "performer" in step or "actor" in step
+        )
+        return Routes(start, exits, actors)
+
+    def route(self, step: str, exit_: str) -> Route:
+        """Where ``step``'s ``exit_`` goes."""
+        return self.exits.get(step, {}).get(exit_)
+
+    def goes_on(self, step: str, exit_: str) -> str | None:
+        """The step ``exit_`` goes on to; None when it ends the performance."""
+        to = self.route(step, exit_)
+        return to if to is not None and to in self.exits else None
+
+    def choosable(self, step: str) -> list[str]:
+        """The exits ``step``'s run can choose: every one but ``failed`` and ``timeout``."""
+        return [name for name in self.exits.get(step, {}) if name not in TROUPES]
+
+    def reached_from(self, step: str) -> set[str]:
+        """``step`` and every step its exits reach."""
+        seen: set[str] = set()
+        pending = [step]
+        while pending:
+            at = pending.pop()
+            if at in seen or at not in self.exits:
+                continue
+            seen.add(at)
+            pending += [to for to in self.exits[at].values() if to is not None]
+        return seen
+
+    def reaches_actor(self, step: str) -> bool:
+        """Whether an actor step is reached from ``step``, itself included, by any exit."""
+        return bool(self.reached_from(step) & self.actors)
+
+    def gate(self, step: str, exit_: str) -> Gate:
+        """The gate ``step``'s run reaches leaving by ``exit_`` (D8)."""
+        if exit_ in TROUPES:
+            return "none"
+        to = self.route(step, exit_)
+        if to == LAND:
+            return "lands"
+        if to is None or to in (DISCARD, STOP) or to not in self.exits:
+            return "none"
+        return "goes-on" if self.reaches_actor(to) else "keeps"
+
+    def recorded(self, step: str) -> dict[str, Any]:
+        """``step``'s exits as ``Performance.Started`` records them (D11)."""
+        return {name: route_data(name, to) for name, to in self.exits[step].items()}
+
+
+def recorded_routes(start: object, steps: object) -> Routes | None:
+    """The routes a ``Performance.Started`` recorded; None for one an older troupe recorded as a
+    list, or with no start, which read only as history (flow-steps-map design D8)."""
+    if not isinstance(start, str) or not isinstance(steps, Mapping):
+        return None
+    return Routes.of_recorded(start, steps)
+
+
+def route_data(exit_: str, to: Route) -> dict[str, Any]:
+    """A route as it's recorded: ``{step}``, ``{lands: true}``, ``{end: discard|stop}``, or
+    ``{ends: failed|timed-out}`` for an unrouted troupe's exit."""
+    if to is None:
+        return {"ends": _ENDED.get(exit_, "failed")}
+    if to == LAND:
+        return {"lands": True}
+    if to in (DISCARD, STOP):
+        return {"end": to}
+    return {"step": to}
+
+
+def read_route(data: object) -> Route:
+    """A recorded route: a step's id, an end's name, or None for ``{ends: ...}``."""
+    if not isinstance(data, Mapping):
+        return None
+    if isinstance(data.get("step"), str):
+        return str(data["step"])
+    if data.get("lands") is True:
+        return LAND
+    end = data.get("end")
+    return str(end) if end in (DISCARD, STOP) else None
+
+
+def ending(exit_: str, to: Route) -> str:
+    """The performance's outcome when ``exit_`` routed to ``to`` ends it: ``completed`` for
+    ``land``, ``rejected`` for ``discard``, ``stopped`` for ``stop``, else ``failed`` or
+    ``timed-out`` (D7, D10)."""
+    if to == LAND:
+        return "completed"
+    if to == DISCARD:
+        return DISCARDED
+    if to == STOP:
+        return "stopped"
+    return _ENDED.get(exit_, "failed")

@@ -36,6 +36,7 @@ from troupe.core.events.lineage import (
     Cause,
     CommandCause,
     EventCause,
+    ExitApproval,
     Lineage,
     Source,
     StageLineage,
@@ -185,7 +186,7 @@ class EventStore:
         via: Via,
         actor: Actor | None = None,
         reason: str | None = None,
-        approvals: Sequence[Approval] = (),
+        approvals: Sequence[Approval | ExitApproval] = (),
         performance: str | None = None,
     ) -> list[Recorded]:
         """Record ``events`` in reaction to the event ``trigger``: they carry its change id and
@@ -414,7 +415,9 @@ class Command:
             performance=performance,
         )
 
-    def lineage(self, source: Source | None = None, approvals: Sequence[Approval] = ()) -> Lineage:
+    def lineage(
+        self, source: Source | None = None, approvals: Sequence[Approval | ExitApproval] = ()
+    ) -> Lineage:
         return Lineage(
             actor=self.actor,
             via=self.via,
@@ -435,7 +438,7 @@ class Command:
         source: Source | None = None,
         settles: Sequence[str] | None = None,
         requires: Sequence[str] = (),
-        approvals: Sequence[Approval] = (),
+        approvals: Sequence[Approval | ExitApproval] = (),
     ) -> list[Recorded]:
         """Record ``events`` as this command's own, all or nothing. With ``settles``, the first
         event is a settling event whose parents are those heads, every head of its stream, and the

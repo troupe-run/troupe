@@ -127,8 +127,10 @@ and they stay valid with one visit per step.
   - It is offered by `Tools.offered()` when `exits` is present, after `Output`.
   - Its state is the last valid choice. A later call replaces it.
   - `ResultEvent.exit` is `{exit, reason}` or absent.
-- **Claude Code.** It offers Finish through the effects server, writing the choice into the same file as outputs,
-  under `exit`. Its permission rules allow `mcp__troupe__Finish`.
+- **Claude Code.** It offers Finish through the effects server, which writes the choice to its own file,
+  `exit.json`, beside the outputs file, and the runner adds it to the result as `exit`. Its permission rules allow
+  `mcp__troupe__Finish`. A file of its own, not a key in the outputs file: the outputs file is the step's outputs
+  object as the Output tool sets it, so an `exit` key there would read as an output named `exit`.
 - **troupe.**
   - `perform.py` puts `exits` (`choosable`, when there are two or more) into the run's request.
   - The host's `exit_error`, beside `output_error`, turns a result's `exit` that run start didn't offer into a
@@ -227,6 +229,10 @@ actor step), the landing is troupe's check at the flow's end, as after a `keeps`
 the path taken. This is the same row as today's landing after tool steps, found by run, not by index.
 
 Rejected: a gate after every exit (Q5 B).
+
+`failed` and `timeout` never route to `land` (Q9: A, 2026-12-22): as they reach no gate, landing there would land work
+nobody approved. Config refuses it when the flow is set, with the fix `troupe config set
+flows.<f>.steps.<s>.next.<exit> <step, discard or stop>`.
 
 ### D9. An ask's and a wait-for's deadline takes the `timeout` exit (owner, Q3: A)
 

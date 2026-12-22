@@ -186,9 +186,10 @@ can be the value.
 **`--rehearse`** on any command that changes anything runs its checks, shows what it would do, and changes nothing.
 It exits 3 when it would change something, 0 when there's nothing to do, and with the refusal's own code when the
 command would be refused.
-`troupe perform <flow> --rehearse` shows the step the flow starts at (`start: write`), then each step by its id, in
-the order they'd run, with its exits (`exits: done → review, failed → ends failed, timeout → ends failed`, or
-`done → lands` on the step that ends the flow), and each tool step with what it would work out as it starts: an ask's
+`troupe perform <flow> --rehearse` shows the step the flow starts at (`start: write`), then each step an exit reaches,
+by its id, with each of its exits and where it goes (`exits: done → review, failed → ends failed, timeout → ends
+timed-out`, `done → land` on a step that ends the flow, or `approve → land, amend → rewrite, reject → discard`), and
+each tool step with what it would work out as it starts: an ask's
 role and time limit, and a wait-for's time limit, source, repository and credential (never its value), asking no source
 ([Build a flow](../stagecraft/build-a-flow.md#rehearse-a-flow)).
 
@@ -551,7 +552,7 @@ went wrong and how to fix it.
 | Code | Name | Meaning |
 |---|---|---|
 | 0 | `OK` | The command completed. |
-| 1 | `FAILURE` | The command could not complete. The error says why and what to do. |
+| 1 | `FAILURE` | The command could not complete, or the performance it ran or carried on ended without landing its work: `failed`, `timed-out`, `stopped`, or `rejected` at an exit that goes to `discard`. The error, or the performance's last line, says why and what to do. |
 | 2 | `USAGE` | The command line was not understood: an unknown command or flag, or a malformed value. |
 | 3 | `WOULD_CHANGE` | A rehearsal (`--rehearse`) found that the command would succeed and change something: record a change, write a file, or start a run. A rehearsal with nothing to do exits 0, and one that would be refused exits with the refusal's own code, so CI can tell the three apart. |
 | 4 | `WAITING` | The performance waits: `troupe perform`'s run succeeded and its work waits at its gate for a role's answer (see it with `troupe diff`, then `troupe approve` or `troupe reject` it), or a flow paused at a tool step: a `wait` (carry it on with `troupe resume`) or an `ask` (answer it with `troupe answer`), or an agent paused its run mid-step with a pausing tool (carry it on with `troupe resume`). Its changes aren't in your files yet, so a script that goes on only once the work is kept can tell. |

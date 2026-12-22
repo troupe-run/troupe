@@ -12,7 +12,13 @@ Since flow-steps-map (design D10), a flow's steps are a map by id: each step her
 its label in ``STEPS`` as its id, an actor's step naming its ``performer``, and a step's problem is
 at its own path and names it by its id. Those are put back too, each problem checked to be at the
 path of the step it names: its number, its path as the whole ``steps``, and actor for performer.
-Two fixes now name the field's path, which they named by the step's number before (``_BY_PATH``)."""
+Two fixes now name the field's path, which they named by the step's number before (``_BY_PATH``).
+
+Since step-exits (design D9), an ask step's deadline takes its timeout exit, so a step takes no
+``onTimeout``, and config no longer checks that a limit taking the recommendation has one. The
+corpus's ask steps leave ``onTimeout`` out, as the theatre's limit does, and the fixture's refusals
+of a limit with no recommendation to take (``_NO_LONGER``) are left out before comparing: the one
+deliberate removal, beside the hint for a question's misplaced time limit (``_HINT_IS``)."""
 
 import itertools
 import json
@@ -52,12 +58,11 @@ STEPS: dict[str, dict[str, Any]] = {
     },
     "until-bad": {"tool": "wait-until", "with": {"until": "nine"}},
     "ask": {"tool": "ask", "with": QUESTION},
-    "ask-limit": {"tool": "ask", "timeout": "1h", "onTimeout": "recommendation", "with": QUESTION},
+    "ask-limit": {"tool": "ask", "timeout": "1h", "with": QUESTION},
     "ask-zero": {"tool": "ask", "timeout": "0s", "with": QUESTION},
     "ask-no-recommendation": {
         "tool": "ask",
         "timeout": "1h",
-        "onTimeout": "recommendation",
         "with": {k: v for k, v in QUESTION.items() if k != "recommendation"},
     },
     "ask-with-timeout": {"tool": "ask", "with": {**QUESTION, "timeout": "1h"}},
@@ -230,6 +235,27 @@ def _labels(label: str) -> list[str]:
     return label.split("+")
 
 
+_NO_LONGER = "has a time limit that takes the recommendation"
+"""The refusal step-exits removes (design D9): an ask step's limit never takes the
+recommendation."""
+
+
+_HINT_WAS = "beside tool: timeout and onTimeout)"
+_HINT_IS = "beside tool: timeout, and its deadline takes the step's timeout exit)"
+"""A question's misplaced time limit now points at the timeout exit, not the step's onTimeout."""
+
+
+def _without_removed(expected: dict[str, list[list[Any]]]) -> dict[str, list[list[Any]]]:
+    return {
+        label: [
+            [problem[0], problem[1].replace(_HINT_WAS, _HINT_IS), *problem[2:]]
+            for problem in problems
+            if _NO_LONGER not in problem[1]
+        ]
+        for label, problems in expected.items()
+    }
+
+
 def test_config_refuses_the_existing_tools_exactly_as_it_did() -> None:
-    expected = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    expected = _without_removed(json.loads(FIXTURE.read_text(encoding="utf-8")))
     assert _as_main_wrote_it(_as_lists_named_them(captured())) == expected

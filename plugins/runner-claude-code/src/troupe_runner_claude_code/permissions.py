@@ -12,7 +12,8 @@ workspace in one form on every platform, and gives Claude Code:
 - **the scratch directory** as a working directory, and as its temporary directory;
 - **troupe's own Delete and Move,** as tools of the runner's MCP server, when the actor declares
   them: Claude Code has no tool for either, and shell rules match a command's text, not its paths;
-- **the step tools, Steps and Output** (Output only when the actor declares outputs), as tools of
+- **the step tools, Steps, Output and Finish** (Output only when the actor declares outputs, Finish
+  only when run/start names exits), as tools of
   the same server, when troupe offered the step-tools capability (spec: step-tools).
 
 Options that would let Claude Code change more than the declaration says are refused when they're
@@ -37,6 +38,10 @@ MCP_TOOLS = {"delete": "Delete", "move": "Move"}
 STEP_TOOLS = ("Steps", "Output")
 """The step tools the MCP server offers with the step-tools capability: Output only to an actor
 that declares outputs."""
+
+FINISH = "Finish"
+"""The step tool that chooses the step's exit, offered with the capability to a run whose
+run/start names exits (step-exits design D3)."""
 
 UNTRANSLATABLE = "[]()*?\\"
 """Characters a path troupe roots its rules at can't hold: Claude Code reads them as pattern syntax
@@ -155,6 +160,8 @@ class ClaudeCodePermissions:
         )
         if step_tools:
             offered += STEP_TOOLS if declaration.outputs else STEP_TOOLS[:1]
+            if declaration.exits:
+                offered += (FINISH,)
         allow += [f"mcp__{MCP_SERVER}__{tool}" for tool in offered]
         return Rules(
             mode="plan" if self.options.permission_mode == "plan" else "dontAsk",

@@ -442,14 +442,12 @@
     },
     "rehearsedLimit": {
       "title": "Rehearsed time limit",
-      "description": "A step's time limit as it would resolve, each setting with where it came from: the step's own, or the theatre's (questions for an ask, waitFor for a wait-for). onTimeout's default is fail.",
+      "description": "A step's time limit as it would resolve, with where it came from: the step's own, or the theatre's (questions for an ask, waitFor for a wait-for). After its deadline the step takes its timeout exit, which exits says where it goes.",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "timeout",
-        "timeoutSource",
-        "onTimeout",
-        "onTimeoutSource"
+        "timeoutSource"
       ],
       "properties": {
         "timeout": {
@@ -461,20 +459,6 @@
           "enum": [
             "step",
             "theatre"
-          ]
-        },
-        "onTimeout": {
-          "description": "What troupe resume would do after the deadline: recommendation takes the recommendation as the answer (an ask only); fail fails the step.",
-          "enum": [
-            "recommendation",
-            "fail"
-          ]
-        },
-        "onTimeoutSource": {
-          "enum": [
-            "step",
-            "theatre",
-            "default"
           ]
         }
       }

@@ -167,6 +167,16 @@ def test_an_answer_reaching_another_question_exits_4(core: StandIn) -> None:
     assert any(line.endswith(f"troupe question {SHORT}") for line in ran.out)
 
 
+def test_an_answer_that_discards_exits_1(core: StandIn) -> None:
+    # spec: questions, "An answer that discards": its exit's end throws the work away, so the
+    # performance ends rejected and answer exits 1.
+    exit_ = {"exit": "throw-away", "reason": "not this one", "route": {"end": "discard"}}
+    rejected = {**COMPLETED, "outcome": "rejected"}
+    core.reply("answer", _result({**ANSWERED_RUN, "exit": exit_}, rejected, rehearsed=False))
+    ran = core.run("answer", SHORT, "no", "--reason", "not this one")
+    assert ran.code == ExitCode.FAILURE
+
+
 # Requirement: Answering can be rehearsed
 
 

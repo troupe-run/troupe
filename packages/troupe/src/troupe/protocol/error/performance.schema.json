@@ -157,6 +157,8 @@
                   "enum": [
                     "completed",
                     "failed",
+                    "timed-out",
+                    "stopped",
                     "rejected",
                     "cancelled"
                   ],
@@ -405,12 +407,17 @@
                 "actor": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "The actor, which declares outputs."
+                  "description": "The actor, which declares outputs or performs a step of several exits."
                 },
                 "runner": {
                   "type": "string",
                   "minLength": 1,
                   "description": "The actor's runner, which doesn't offer the step tools."
+                },
+                "step": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The step of several exits, whose agent chooses one with Finish; absent when the actor's outputs are what need the step tools."
                 }
               }
             }

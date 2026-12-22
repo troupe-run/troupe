@@ -139,6 +139,52 @@ def test_a_scripts_own_outputs_are_sent_as_written(session: Session) -> None:
     assert end["outputs"] == written
 
 
+EXITS = ["done", "reject"]
+
+
+def test_a_tool_step_chooses_an_exit_and_the_result_carries_it(session: Session) -> None:
+    # step-exits design D3: a scripted Finish, carried out by the SDK's tools, puts its exit on
+    # the result, as a runner sends it.
+    step = _tool("Finish", {"exit": "reject", "reason": "The tests fail."})
+    session.play(
+        {"steps": [{"event": INIT}, step, {"event": OK}]},
+        capabilities=["step-tools"],
+        exits=EXITS,
+    )
+    _, _, result, end = _events(session, 4)
+    assert result["isError"] is False
+    assert end["exit"] == {"exit": "reject", "reason": "The tests fail."}
+
+
+def test_a_tool_step_choosing_an_exit_the_step_lacks_is_refused_and_none_is_sent(
+    session: Session,
+) -> None:
+    # step-exits design D3: Finish checks its exit against run/start's exits as it's chosen.
+    step = _tool("Finish", {"exit": "merge", "reason": "Looks good."}, isError=True)
+    session.play(
+        {"steps": [{"event": INIT}, step, {"event": OK}]},
+        capabilities=["step-tools"],
+        exits=EXITS,
+    )
+    _, _, result, end = _events(session, 4)
+    assert result["isError"] is True
+    assert "exit" not in end
+
+
+def test_a_scripts_own_exit_is_sent_as_written(session: Session) -> None:
+    # step-exits design D3: an explicit exit on the script's result is sent as written, whatever
+    # run/start offered and whatever Finish chose, so a test can check troupe's check of it.
+    written = {"exit": "elsewhere", "reason": "Written by the script."}
+    step = _tool("Finish", {"exit": "reject", "reason": "The tests fail."})
+    session.play(
+        {"steps": [{"event": INIT}, step, {"event": {**OK, "exit": written}}]},
+        capabilities=["step-tools"],
+        exits=EXITS,
+    )
+    _, _, _, end = _events(session, 4)
+    assert end["exit"] == written
+
+
 def test_a_tool_step_reads_back_the_earlier_steps(session: Session) -> None:
     folder = session.workspace / ".troupe" / "performance" / "1-writer"
     folder.mkdir(parents=True)

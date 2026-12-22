@@ -144,6 +144,9 @@ ONE_LINE_OPEN: dict[str, frozenset[str]] = {
     "rejected": frozenset(),
     "completed": frozenset({"none"}),
     "failed": frozenset({"pending", "none", "uncaptured"}),
+    # A timed-out or stopped performance holds its work as a failed one does (step-exits D7, D10).
+    "timed-out": frozenset({"pending", "none", "uncaptured"}),
+    "stopped": frozenset({"pending", "none", "uncaptured"}),
     "cancelled": frozenset({"pending", "none", "uncaptured"}),
 }
 """For each outcome, the changes states its latest run, with an end, may be left open in on one

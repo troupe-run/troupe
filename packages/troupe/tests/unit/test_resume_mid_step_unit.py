@@ -59,25 +59,28 @@ class _Driven:
         self,
         prepared: Any,  # noqa: ANN401
         steps: Any,  # noqa: ANN401
+        at: str,
+        seq: int,
         performance: str,
         direction: str,
         base: Any,  # noqa: ANN401
         **given: Any,  # noqa: ANN401
     ) -> m.RunSummary:
         self.calls.append(
-            {"steps": steps, "performance": performance, "direction": direction, "base": base}
+            {
+                "steps": steps,
+                "at": at,
+                "seq": seq,
+                "performance": performance,
+                "direction": direction,
+                "base": base,
+            }
             | given
         )
         return view_of(prepared.store, self.run).summary("waiting")
 
     async def _reenter(self, *given: Any) -> None:  # noqa: ANN401
         self.reentered.append(given)
-
-
-def _index(ready: Any) -> int:  # noqa: ANN401
-    """A readied step's place in its flow: an actor's, under its plan; a tool's, its own."""
-    plan = getattr(ready, "step", ready)
-    return int(plan.position.index)
 
 
 def _paused(theatre: Theatre, monkeypatch: pytest.MonkeyPatch, **needs: bool) -> MidStep:
@@ -176,8 +179,10 @@ def test_a_mid_step_resume_records_only_the_resume_and_re_enters_its_step(
     assert result.run == paused.run
     assert theatre.topics(paused.run) == [*PAUSED, "Run.Resumed"]
     [call] = driven.calls
-    assert [_index(ready) for ready in call["steps"]] == [2, 3]
-    assert call["steps"][0].step.what.actor == "writer"
+    # The step re-entered as the performance's second run, and the steps it reaches (D2).
+    assert (call["at"], call["seq"]) == ("writer", 2)
+    assert list(call["steps"]) == ["writer", "wait-2"]
+    assert call["steps"]["writer"].step.what.actor == "writer"
     assert call["performance"] == paused.performance
     assert call["direction"] == DIRECTION
     assert call["base"] == (WORKED_AT, "")  # its own base; recorded with no prefix

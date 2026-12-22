@@ -1170,6 +1170,8 @@
               "enum": [
                 "completed",
                 "failed",
+                "timed-out",
+                "stopped",
                 "rejected",
                 "cancelled"
               ],

@@ -1,6 +1,7 @@
-"""A wait-for step's time limit: its settings beside tool:, checked when the flow is set, resolved
-into the event cue when the step starts, and failing the step once resume finds it overdue (spec:
-wait-for, "A wait-for's time limit only fails the step"; wait-for design D9). The source is a
+"""A wait-for step's time limit: its timeout beside tool:, checked when the flow is set, resolved
+into the event cue when the step starts, and taking the step's timeout exit once resume finds it
+overdue (spec: wait-for, "A wait-for can have a time limit that fails its step", "A wait-for whose
+limit fails its step exits timeout"; wait-for design D9; step-exits design D9). The source is a
 fake: no test calls GitHub."""
 
 import zoneinfo
@@ -28,13 +29,12 @@ WRITER: dict[str, Any] = {
     "workspace": "worktree",
 }
 WITH = {"source": "github", "pr": 12, "transition": "merged"}
-RECOMMENDATION = (
-    "step wait-for's onTimeout is recommendation: a wait-for has no recommendation to take; "
-    "onTimeout takes only fail"
+ON_TIMEOUT = (
+    "step wait-for's onTimeout: a step's deadline takes its timeout exit, which next can route"
 )
 
 
-def step(**limit: str) -> dict[str, Any]:
+def step(**limit: object) -> dict[str, Any]:
     return {"tool": "wait-for", **limit, "with": WITH}
 
 
@@ -50,19 +50,27 @@ def rules(*steps: dict[str, Any]) -> list[str]:
 
 
 @pytest.mark.parametrize("timeout", ["90s", "1h30m", "2d", "never"])
-def test_a_wait_for_step_takes_a_timeout_that_fails_it(timeout: str) -> None:
-    check(config(step(timeout=timeout, onTimeout="fail")))
+def test_a_wait_for_step_takes_a_timeout(timeout: str) -> None:
     check(config(step(timeout=timeout)))
+    check(config(step(timeout=timeout, next={"done": "land", "timeout": "discard"})))
 
 
-def test_on_timeout_recommendation_is_refused_once_saying_a_wait_for_has_none_to_take() -> None:
-    assert rules(step(timeout="1h", onTimeout="recommendation")) == [RECOMMENDATION]
-    assert rules(step(onTimeout="recommendation")) == [RECOMMENDATION]
+@pytest.mark.parametrize("on_timeout", ["fail", "recommendation", "later"])
+def test_any_on_timeout_is_refused_once_saying_its_deadline_takes_its_timeout_exit(
+    on_timeout: str,
+) -> None:
+    # spec: wait-for, "Recommendation refused" (step-exits design D9).
+    assert rules(step(timeout="1h", onTimeout=on_timeout)) == [ON_TIMEOUT]
+    assert rules(step(onTimeout=on_timeout)) == [ON_TIMEOUT]
 
 
-def test_its_fix_says_set_fail_or_unset_it() -> None:
-    [refused] = problems(config(step(onTimeout="recommendation")))
-    assert refused.fix == "Set flows.release.steps.wait-for.onTimeout to fail, or unset it."
+def test_its_fix_unsets_it_and_routes_the_timeout_exit() -> None:
+    [refused] = problems(config(step(onTimeout="fail")))
+    assert refused.path == ("flows", "release", "steps", "wait-for", "onTimeout")
+    assert refused.fix == (
+        "Unset flows.release.steps.wait-for.onTimeout, and route the exit: troupe config set "
+        "flows.release.steps.wait-for.next.timeout <step or end>"
+    )
 
 
 @pytest.mark.parametrize("timeout", ["0s", "soon", "-5m"])
@@ -74,17 +82,6 @@ def test_a_timeout_that_isnt_a_duration_longer_than_zero_is_refused_naming_the_s
     assert refused.path == ("flows", "release", "steps", "wait-for", "timeout")
     assert f"timeout {timeout}" not in refused.rule  # never repeated
     assert refused.fix.endswith("or unset it for no limit.")
-
-
-def test_a_bad_timeout_and_a_recommendation_are_both_refused() -> None:
-    found = rules(step(timeout="soon", onTimeout="recommendation"))
-    assert found[0] == RECOMMENDATION
-    assert found[1].startswith("step wait-for's timeout ")
-    assert len(found) == 2
-
-
-def test_an_unknown_on_timeout_is_the_schemas_refusal_naming_fail_alone() -> None:
-    assert rules(step(onTimeout="later")) == ["it must be one of 'fail' (the flow schema)"]
 
 
 def test_a_time_limit_inside_with_is_an_input_wait_for_doesnt_take() -> None:
@@ -124,13 +121,25 @@ def test_with_no_limit_the_cue_has_none() -> None:
 
 
 def test_the_limit_runs_from_the_start_to_the_second_in_the_machines_zone() -> None:
-    cue = started(Layers(Layer("1h"))).cue
+    cue = started(Layers(Layer("1h"), exits=True)).cue
     assert isinstance(cue, cues.EventCue)
     assert cue.limit is not None
     assert cue.limit.until == datetime(2026, 12, 5, 22, 42, 7, tzinfo=SYDNEY)
     assert cue.limit.until.utcoffset() == timedelta(hours=11)
-    assert cue.limit.settings.on_timeout == "fail"
-    assert cue.limit.settings.on_timeout_source == "default"
+    # A wait-for step's deadline takes its timeout exit: its limit says nothing else (D9).
+    assert cue.limit.settings.on_timeout is None
+    assert cue.limit.settings.on_timeout_source is None
+    assert cues.read_cue(cue.to_data()) == cue
+
+
+def test_an_agents_call_fails_the_step_by_default() -> None:
+    cue = started(Layers(Layer("1h"))).cue
+    assert isinstance(cue, cues.EventCue)
+    assert cue.limit is not None
+    assert (cue.limit.settings.on_timeout, cue.limit.settings.on_timeout_source) == (
+        "fail",
+        "default",
+    )
     assert cues.read_cue(cue.to_data()) == cue
 
 
@@ -170,7 +179,7 @@ def test_the_steps_limit_is_recorded_in_the_cue(theatre: Theatre, github: FakeSo
     limit = theatre.event(paused.run_id, "Run.Paused")["cue"]["limit"]
     assert limit["timeout"] == 7200
     assert limit["timeoutSource"] == "step"
-    assert limit["onTimeout"] == "fail"
+    assert "onTimeout" not in limit
 
 
 def test_resume_before_the_deadline_is_still_waiting(theatre: Theatre, github: FakeSource) -> None:
@@ -181,7 +190,7 @@ def test_resume_before_the_deadline_is_still_waiting(theatre: Theatre, github: F
     assert refused.code == "performance.still-waiting"
 
 
-def test_resume_past_the_deadline_fails_the_step_and_the_performance(
+def test_resume_past_the_deadline_exits_timeout_and_ends_the_performance_timed_out(
     theatre: Theatre, github: FakeSource
 ) -> None:
     theatre.flow("ship", [step(timeout="2h"), wait(10)])
@@ -193,10 +202,30 @@ def test_resume_past_the_deadline_fails_the_step_and_the_performance(
     # spec: wait-for, "Still open after the deadline"
     exited = theatre.event(paused.run_id, "Run.Exited")
     assert (exited["exit"], "reason" in exited) == ("timeout", False)
-    assert theatre.event(paused.performance_id, "Performance.Ended")["outcome"] == "failed"
+    ended = theatre.event(paused.performance_id, "Performance.Ended")
+    assert ended["outcome"] == "timed-out"
     assert "wait-for.timed-out" in theatre.notices()
     topics = theatre.topics(paused.run_id)
     assert topics.count("Run.Observed") == 2
+
+
+def test_a_timeout_routed_on_starts_the_step_it_names(theatre: Theatre, github: FakeSource) -> None:
+    # spec: wait-for, "A timeout routed".
+    chase = {**wait(10), "id": "chase"}
+    theatre.flow(
+        "ship",
+        [
+            step(timeout="2h", next={"done": "deploy", "timeout": "chase"}),
+            {**wait(5), "id": "deploy", "next": "land"},
+            chase,
+        ],
+    )
+    paused = theatre.perform("ship")
+    theatre.now += timedelta(hours=2)
+    carried = theatre.resume(paused.run_id).carried_on
+    assert theatre.event(paused.run_id, "Run.Exited")["exit"] == "timeout"
+    assert carried.run is not None
+    assert (carried.run.step, carried.run.seq, carried.run.state) == ("chase", 2, "waiting")
 
 
 def test_a_merge_seen_past_the_deadline_still_carries_on(
@@ -206,9 +235,15 @@ def test_a_merge_seen_past_the_deadline_still_carries_on(
     paused = theatre.perform("ship")
     theatre.now += timedelta(hours=3)
     github.merge(12, by="ada", at="2026-12-11T08:31:00Z")
-    theatre.resume(paused.run_id)
-    assert theatre.event(paused.run_id, "Run.Ended")["outcome"] == {"outcome": "succeeded"}
+    carried = theatre.resume(paused.run_id).carried_on
+    # spec: wait-for, "Merged, seen after the deadline": it ends with its output, exits done,
+    # and the next step starts.
+    ended = theatre.event(paused.run_id, "Run.Ended")
+    assert ended["outcome"] == {"outcome": "succeeded"}
+    assert ended["output"]
     assert theatre.event(paused.run_id, "Run.Exited")["exit"] == "done"
+    assert carried.run is not None
+    assert (carried.run.seq, carried.run.state) == (2, "waiting")
 
 
 # Status: the limit ends the wait-for's line (design D10)
@@ -221,28 +256,25 @@ CUE: dict[str, Any] = {
     "transition": "merged",
 }
 LAST = {"status": "open", "observedAt": "2026-12-05T10:42:00Z"}
-LIMIT = {
-    "timeout": 7200,
-    "timeoutSource": "step",
-    "until": "2026-12-05T12:42:00Z",
-    "onTimeout": "fail",
-    "onTimeoutSource": "default",
-}
+LIMIT = {"timeout": 7200, "timeoutSource": "step", "until": "2026-12-05T12:42:00Z"}
+"""A wait-for step's limit, whose deadline takes its timeout exit (step-exits design D9)."""
+CALLS = {**LIMIT, "onTimeout": "fail", "onTimeoutSource": "default"}
+"""An agent's wait-for call's limit, which fails the step."""
 
 
-def test_status_says_until_when_and_that_it_then_fails_the_step() -> None:
+def test_status_says_until_when_and_that_it_then_exits_timeout() -> None:
     from troupe.cli.render import event_said
 
     said = event_said(CUE | {"limit": LIMIT}, LAST, datetime(2026, 12, 5, 11, 0, tzinfo=UTC))
     assert said == (
-        "waiting for PR #12 to merge (open, checked 10:42, until 12:42, then fails the step)"
+        "waiting for PR #12 to merge (open, checked 10:42, until 12:42, then exits timeout)"
     )
 
 
-def test_status_says_overdue_since_when_and_that_resume_fails_the_step() -> None:
+def test_status_says_overdue_since_when_and_that_resume_fails_an_agents_call() -> None:
     from troupe.cli.render import event_said
 
-    said = event_said(CUE | {"limit": LIMIT}, None, datetime(2026, 12, 5, 13, 0, tzinfo=UTC))
+    said = event_said(CUE | {"limit": CALLS}, None, datetime(2026, 12, 5, 13, 0, tzinfo=UTC))
     assert said == (
         "waiting for PR #12 to merge (not checked yet, overdue since 12:42: resume fails the step)"
     )
@@ -342,7 +374,7 @@ def test_the_theatres_wait_for_limit_limits_a_flows_wait_for_step(
     paused = theatre.perform("ship")
     limit = theatre.event(paused.run_id, "Run.Paused")["cue"]["limit"]
     assert (limit["timeout"], limit["timeoutSource"]) == (3600, "theatre")
-    assert (limit["onTimeout"], limit["onTimeoutSource"]) == ("fail", "default")
+    assert "onTimeout" not in limit  # its deadline takes its timeout exit (step-exits D9)
 
 
 def test_the_steps_limit_wins_over_the_theatres_wait_for(
@@ -353,7 +385,7 @@ def test_the_steps_limit_wins_over_the_theatres_wait_for(
     paused = theatre.perform("ship")
     limit = theatre.event(paused.run_id, "Run.Paused")["cue"]["limit"]
     assert (limit["timeout"], limit["timeoutSource"]) == (7200, "step")
-    assert limit["onTimeoutSource"] == "theatre"
+    assert "onTimeoutSource" not in limit  # the theatre's onTimeout is an agent's call's
 
 
 def test_a_steps_never_is_no_limit_whatever_the_theatres_wait_for_sets(

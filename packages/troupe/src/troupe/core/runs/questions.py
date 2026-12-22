@@ -30,6 +30,7 @@ from troupe.core.runs.queries import (
     read_performances,
     run_state,
 )
+from troupe.core.runs.routes import TIMEOUT, Routes, route_data
 
 
 async def question(
@@ -65,7 +66,16 @@ def _question(request: m.QuestionRequest, session: Session, backends: Backends) 
         asked_at=str((asking.pause or {})["pausedAt"]),
         actor=asked_by(asking),
         you=who.you,
+        timeout_route=_routed(state.routes, step_name(asking), asked.get("limit")),
     )
+
+
+def _routed(routes: Routes | None, step: str, limit: object) -> m.Route | None:
+    """Where an ask step's timeout exit goes, when its question's limit leaves it to that exit
+    (step-exits design D9); None for no limit, or one whose onTimeout says what resume does."""
+    if routes is None or not isinstance(limit, dict) or "onTimeout" in limit:
+        return None
+    return m.Route.from_data(route_data(TIMEOUT, routes.route(step, TIMEOUT)))
 
 
 def asked_by(view: RunView) -> str | None:
@@ -127,7 +137,8 @@ def open_questions(
                 asked_at=str((latest.pause or {})["pausedAt"]),
                 actor=asked_by(latest),
                 until=limit["until"] if limit else None,
-                on_timeout=limit["onTimeout"] if limit else None,
+                on_timeout=limit.get("onTimeout") if limit else None,
+                timeout_route=_routed(view.routes, step_name(latest), limit),
                 overdue=Limit.read(limit).overdue(now) if limit else None,
             )
         )

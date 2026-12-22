@@ -31,9 +31,12 @@ A performance is recorded as its own stream of events:
   approvers and where they came from), the direction, by reference, and the config version. A one-actor
   performance's single step is named for its actor. It's recorded together with its first run's start, so neither
   is ever there without the other.
-- **`Performance.Ended`:** how it ended, once nothing more will happen in it: `completed` when its last run succeeded
-  and its work was kept, or there was none; `failed` when a run didn't succeed, or its changes couldn't be captured;
-  `rejected` when its work was turned down at its gate or discarded; `cancelled` when you cancelled its run. It's
+- **`Performance.Ended`:** how it ended, once nothing more will happen in it: `completed` when its path landed and
+  its work was kept, or there was none; `failed` when a step exited `failed` with nothing routed, or its changes
+  couldn't be captured; `timed-out` when a step exited `timeout` with nothing routed; `stopped` when an exit went to
+  `stop`; `rejected` when its work was turned down at its gate or discarded, or an exit went to `discard`;
+  `cancelled` when you cancelled its run. `failed`, `timed-out` and `stopped` hold its work for `troupe accept` or
+  `troupe discard`. It's
   recorded together with whatever settled it: the run's end, troupe keeping its work, or your answer at the gate. A
   performance whose work waits for you hasn't ended. If its `troupe perform` stopped before it could end it, your
   `troupe accept` ends it `completed`, and your `troupe discard` ends it `rejected`.

@@ -147,10 +147,11 @@ def substituted(document: dict[str, Any], replacements: Mapping[str, str]) -> di
     return {key: walk(item) for key, item in document.items()}
 
 
-def ask(on_timeout: str | None = None) -> dict[str, Any]:
-    """A flow step asking ``QUESTION``, with a 1 hour limit that does ``on_timeout``, or none."""
-    limit = {"timeout": "1h", "onTimeout": on_timeout} if on_timeout is not None else {}
-    return {"tool": "ask", **limit, "with": QUESTION}
+def ask(*, limited: bool = False, **step: Any) -> dict[str, Any]:  # noqa: ANN401
+    """A flow step asking ``QUESTION``, with a 1 hour limit when ``limited``, whose deadline takes
+    its ``timeout`` exit (step-exits design D9), and the rest of ``step`` (its ``next``)."""
+    limit = {"timeout": "1h"} if limited else {}
+    return {"tool": "ask", **limit, "with": QUESTION, **step}
 
 
 def wait(minutes: int) -> dict[str, Any]:

@@ -309,15 +309,13 @@
           "$ref": "../source/shapes.schema.json#/$defs/transition"
         },
         "limit": {
-          "description": "Its time limit, as resolved when the step started or the agent called it: after its deadline, troupe resume fails the step unless the transition has happened. Absent: it waits until it happens or its performance is discarded.",
+          "description": "Its time limit, as resolved when the step started or the agent called it: after its deadline, troupe resume takes a wait-for step's timeout exit, or fails an agent's call's step, unless the transition has happened. Absent: it waits until it happens or its performance is discarded.",
           "type": "object",
           "additionalProperties": false,
           "required": [
             "timeout",
             "timeoutSource",
-            "until",
-            "onTimeout",
-            "onTimeoutSource"
+            "until"
           ],
           "properties": {
             "timeout": {
@@ -331,12 +329,21 @@
             },
             "onTimeout": {
               "title": "On timeout",
-              "description": "What troupe resume does after the deadline when the transition hasn't happened: fail fails the step. A wait-for has no recommendation to take.",
+              "description": "What troupe resume does after the deadline of an agent's call when the transition hasn't happened: fail fails the step. A wait-for has no recommendation to take. Absent: a wait-for step's limit, whose deadline takes its timeout exit.",
               "const": "fail"
             },
             "onTimeoutSource": {
-              "$ref": "../question.schema.json#/$defs/limit/properties/onTimeoutSource"
+              "$ref": "../question.schema.json#/$defs/limit/properties/onTimeoutSource",
+              "description": "The layer that set onTimeout. Absent with onTimeout: a wait-for step's limit, whose deadline takes its timeout exit."
             }
+          },
+          "dependentRequired": {
+            "onTimeout": [
+              "onTimeoutSource"
+            ],
+            "onTimeoutSource": [
+              "onTimeout"
+            ]
           }
         }
       }

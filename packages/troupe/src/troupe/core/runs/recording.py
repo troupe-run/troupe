@@ -19,7 +19,7 @@ from troupe.core.masking import Masker
 from troupe.core.notices import Notice
 from troupe.core.runners.limit_layers import ResolvedLimits, as_resolved
 from troupe.core.runners.outcome import RunOutcome
-from troupe.core.runs import flow_turns, gate
+from troupe.core.runs import exits, flow_turns, gate, routes
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
@@ -99,7 +99,7 @@ _DRAIN = _Entry()
 
 
 def _own(
-    changes: dict[str, Any] | None, outcome: str | None, position: StepPosition
+    changes: dict[str, Any] | None, outcome: str | None, position: StepPosition, exit_: str
 ) -> dict[str, Any] | None:
     """A run's changes as its end records them. A flow's step before the last that succeeded
     changing nothing records no diff so far either: it changed nothing, reaches no gate, and the
@@ -107,7 +107,7 @@ def _own(
     work go on"). A step that stopped the flow keeps it, so the flow can be settled whole."""
     if (
         changes is None
-        or position.lands
+        or position.lands(exit_)
         or outcome != "succeeded"
         or "diff" in changes
         or "sofar" not in changes
@@ -122,19 +122,24 @@ def _cue_patch(
     outcome: str | None,
     position: StepPosition,
     *,
+    exit_: str | None = None,
     built: bool,
     read: Callable[[str], bytes] | None,
 ) -> bytes | None:
     """The diff a landing step's cue counts, read with ``read``: at the landing step a cue names
     what keeping the work lands, the performance's diff so far. None unless the gate's first
-    approver is cued (a role other than troupe) and the run reaches the gate there."""
+    approver is cued (a role other than troupe) and the run reaches the gate there by ``exit_``,
+    the exit it took (``done`` for a success, ``failed`` for any other end, when not given)."""
+    if exit_ is None:
+        exit_ = "done" if outcome == "succeeded" else "failed"
     cued_first = (
         approvers is not None
         and changes is not None
         and gate.first_is_cued(approvers)
-        and gate.reaches_gate(outcome, changes, last=position.lands, built=built)
+        and position.gate(exit_) != "none"
+        and gate.reaches_gate(outcome, changes, last=position.lands(exit_), built=built)
     )
-    work = landing(changes, built=built) if position.lands and changes else None
+    work = landing(changes, built=built) if position.lands(exit_) and changes else None
     return read(work) if cued_first and work is not None and read else None
 
 
@@ -551,8 +556,10 @@ class _Recorder:
             self.run = loaded
         self._run()
         recording = self.failure.to_data() if self.failure is not None else None
-        changes = _own(changes, outcome.get("outcome"), self.step.position)
         position = self.step.position
+        exited = exits.exit_of(outcome, choosable=position.choosable)
+        exit_ = exited.exit if exited is not None else ""
+        changes = _own(changes, outcome.get("outcome"), position, exit_)
         approvers = self.step.approvers
         # Built on earlier work: a flow's first actor step isn't, even after a tool step (D5).
         built = bool(self.workspace.get("builtOn"))
@@ -561,6 +568,7 @@ class _Recorder:
             changes,
             outcome.get("outcome"),
             position,
+            exit_=exit_,
             built=built,
             read=self.read,
         )
@@ -574,10 +582,14 @@ class _Recorder:
                 changes=changes,
                 first=position.first,
                 built=built,
-                last=position.lands,
+                last=position.lands(exit_),
                 approvers=tuple(approvers.value) if approvers is not None else None,
                 cue_patch=patch,
-                ends_flow=position.last,
+                ends_flow=position.ends(exit_),
+                exit=exit_,
+                choosable=tuple(position.choosable),
+                gate=position.gate(exit_) if exited is not None else "none",
+                ending=routes.ending(exit_, position.route(exit_)),
             )
         )
         record(

@@ -5,8 +5,8 @@ status: written
 prerelease: true
 ---
 
-A flow runs several actors one after another, as one [performance](../the-company/performances-and-runs.md). Each
-step builds on the work of the steps before it. This page shows how to write one. [Flows](../the-company/flows.md)
+A flow runs several actors one after another, as one [performance](../the-company/performances-and-runs.md),
+going on from each step by the exit it took. Each step builds on the work of the steps before it. This page shows how to write one. [Flows](../the-company/flows.md)
 says how they work, and [Walk a flow through every cue](walk-through-every-cue.md) performs one from start to
 finish.
 
@@ -46,7 +46,7 @@ Each actor's step has:
 | Field | Required | What it is |
 |---|---|---|
 | `performer` | Yes | The actor the step runs, by its name in your config |
-| `next` | No | The id of the step that runs after this one when it's done. Without it, this step ends the flow, and the work lands at its gate |
+| `next` | No | Where the step goes when it's done: a step's id, or `land`, `discard` or `stop`. Or a map of its [exits](#how-a-step-ends-its-exit), each to a step or an end. Without it, this step ends the flow, and the work lands at its gate |
 | `direction` | No | What this step is asked to do, on top of the direction you give the whole flow |
 | `timeout` | No | How long the step's run may go on, such as `30m`. It wins over its actor's and the theatre's `runs.timeout`, and `troupe perform --timeout` wins over it. See [A run's limits](../the-company/performances-and-runs.md#a-runs-limits) |
 | `runs` | No | The step's other [run limits](../the-company/performances-and-runs.md#a-runs-limits), which win over its actor's. Its run timeout is its `timeout`, so a step's `runs.timeout` is refused |
@@ -57,16 +57,80 @@ has no `approvers` of its own. Set them on the actor, `troupe config set actors.
 
 ### How a step ends: its exit
 
-Every step's run that ends on its own takes an exit, which troupe records with its end:
+Every step's run that ends on its own takes an exit, which troupe records with its end. A run cancelled with Ctrl-C
+takes none. Each step has troupe's two exits, and its own:
 
-- **`done`**: it succeeded. The flow goes on to the step its `next` names, or, with no `next`, ends there, and the
-  work lands.
-- **`failed`**: it failed, crashed or couldn't start.
-- **`timeout`**: its time ran out: its `timeout`, or an ask's or wait-for's [time limit](#give-a-question-a-time-limit)
-  with `onTimeout: fail`.
+- **`failed`**: it failed, crashed or couldn't start. troupe takes it.
+- **`timeout`**: its time ran out: its `timeout`, or an ask's or wait-for's [time limit](#give-a-question-a-time-limit).
+  troupe takes it.
+- **`done`**, a step's one exit of its own when `next` names one step or end, or gives none: it succeeded.
+- **Exits you name**, when `next` is a map: `approve`, `amend` and `reject`, say. Each name is lowercase letters,
+  digits and `-`, starting with a letter.
 
-For now, only `done` goes on. `failed` and `timeout` end the performance `failed`, with the work so far held, for
-`troupe accept <performance>` or `troupe discard <performance>`. A run cancelled with Ctrl-C takes no exit.
+`next` says where each one goes: on to a step, or to one of the built-in ends.
+
+| End | What it does |
+|---|---|
+| `land` | Lands the work there, at the step's gate, as a step with no `next` does. The performance ends `completed` |
+| `discard` | Throws the work away: the performance ends `rejected`, its worktrees are removed, and your files don't change |
+| `stop` | Ends the performance `stopped`, with nothing after it run and its work held, for `troupe accept <performance>` or `troupe discard <performance>` |
+
+`failed` and `timeout` that `next` doesn't route end the performance with the work so far held, as `stop` does:
+`failed`, or `timed-out` for a `timeout`. Either can go on to a step instead, such as one that fixes what failed, or
+to `discard` or `stop`, but never to `land`: a step that failed or timed out reaches no gate, so nothing approved its
+work.
+
+### Branch on an exit
+
+A step of several exits branches the flow. Here the reviewer approves the work, which lands, asks for a rewrite, or
+rejects it, which throws it away, and a failed write goes to a step that fixes it:
+
+```yaml
+start: write
+steps:
+  write:
+    performer: writer
+    next:
+      done: review
+      failed: fix
+  fix:
+    performer: fixer
+    next: review
+  review:
+    performer: reviewer
+    direction: Review what the writer changed.
+    next:
+      approve: land
+      amend: rewrite
+      reject: discard
+  rewrite:
+    performer: writer
+    direction: Rewrite it as the review says.
+```
+
+The steps that run are the ones the exits reach, so one performance of this flow runs `write`, `review` and
+`rewrite`, and another `write`, `fix` and `review`. A step's [gate](../the-company/gates-and-decisions.md) follows
+the exit its run took: after `approve`, approving keeps the flow's work; after `amend`, approving lets it go on to
+`rewrite`. `troupe status` shows the exit each run took, where it went, and its reason.
+
+A map that routes only `failed` and `timeout`, such as `next: {failed: fix}`, leaves the step its one exit `done`,
+which lands the work. Looping back to a step that already ran isn't possible yet: every step must be reached from
+`start`, and none may reach itself ([#899](https://github.com/troupe-run/troupe/issues/899)).
+
+### Let the agent choose: the Finish tool
+
+When an actor's step has more than one exit of its own, its agent chooses which it takes. troupe offers it the
+**Finish** tool, whose `exit` is one of the step's exits and whose `reason` says why, and tells it so in its
+brief. It can call Finish more than once as its work goes; the last exit chosen is the one taken. troupe records the
+agent as who chose it, with its reason.
+
+- **An agent that ends its turn without calling Finish** fails the step: it takes `failed`, with the reason
+  `exit-not-chosen`.
+- **An exit the step doesn't have** is refused when the agent calls Finish, and it can call it again.
+- **A step with one exit of its own** offers no Finish: its run takes that exit when it succeeds.
+
+Every runner troupe ships offers Finish. A step of several exits whose actor's runner doesn't offer the step tools
+is refused before anything is recorded, naming the step and the runner, whether you perform it or rehearse it.
 
 ## Wait between steps
 
@@ -94,7 +158,7 @@ A tool step has:
 | Field | Required | What it is |
 |---|---|---|
 | `tool` | Yes | The tool the step runs: `wait`, `wait-until`, `ask` or `wait-for` |
-| `next` | No | The id of the step that runs after this one when it's done. Without it, this step ends the flow |
+| `next` | No | Where the step goes when it's done: a step's id or an end, or a map of its `done`, `failed` and `timeout` exits. Without it, this step ends the flow |
 | `with` | Depends | The tool's inputs. `wait` needs `for`, the duration to wait. `wait-until` needs `until`, and takes `zone`. Each is written out, or [a reference](#inputs-and-references). `ask` needs `headline` and `answer`, and a `synopsis` or `detail`, all written out. `wait-for` needs `source`, `pr` and `transition`, and takes `repo` |
 
 `troupe perform review` stops at the wait with exit 4 until it's due; then `troupe resume <performance>` carries it
@@ -308,8 +372,9 @@ steps:
 be a valid answer, checked when you set the flow and again when the question is asked.
 
 `troupe perform review` stops at the ask with exit 4, and `troupe answer <performance> yes --reason "looks fine"`
-carries it on. The flow's steps run whatever the answer: the next step is told it, and acts on it as its
-instructions say. To send every question in the theatre to one role, set it once:
+carries it on. With a plain `next`, the flow's steps run whatever the answer: the ask exits `done`, and the next step
+is told the answer and acts on it as its instructions say. To send every question in the theatre to one role, set it
+once:
 
 ```sh
 troupe config set theatre.questions.to=director
@@ -320,35 +385,75 @@ The theatre's settings are in `.troupe/theatre.yaml`. A step's `to` overrides it
 A later tool step can [name](#inputs-and-references) an ask's `reason`, `by` or `role`, each text. Its
 `answer` is JSON of the question's answer type rather than a typed value, so naming it is refused.
 
+### Branch on the answer
+
+An ask whose answer is a `choice` of one option, or `yes-no`, can take its answer as its exit: its `next` names each
+option, or `yes` and `no`, and where each goes. Here the director's answer lands the work or throws it away:
+
+```yaml
+start: write
+steps:
+  write:
+    performer: writer
+    next: confirm
+  confirm:
+    tool: ask
+    with:
+      headline: Ship the writer's change?
+      synopsis: writer changed the CLI's flags.
+      answer:
+        type: choice
+        options:
+          - label: keep
+          - label: throw-away
+    next:
+      keep: land
+      throw-away: discard
+```
+
+`troupe answer <performance> throw-away --reason "not this one"` takes the exit `throw-away`, with the person who
+answered as who chose it and their reason, and the performance ends `rejected`; it exits 1, as nothing landed.
+Its exits must be exactly the answer's options, whatever order you write them in, and an answer of another type, such
+as `text`, takes only a plain `next`.
+
 ### Give a question a time limit
 
 A question waits for its answer for as long as it takes. To let an unattended flow carry on, or stop cleanly, set a
-time limit on the step, beside `tool:` rather than in `with`, because `with` is the question itself:
+time limit on the step, beside `tool:` rather than in `with`, because `with` is the question itself. Once its
+deadline has passed, `troupe resume` takes the step's `timeout` exit, which its `next` can route:
 
 ```yaml
   confirm:
     tool: ask
     timeout: 2d
-    onTimeout: recommendation
     with:
-      headline: Ship the writer's change to reviewers?
+      headline: Ship the writer's change?
       ...
+    next:
+      keep: land
+      throw-away: discard
+      timeout: discard
 ```
 
 | Setting | What it is |
 |---|---|
 | `timeout` | How long the question waits, as a duration such as `90m` or `2d`, or `never` for no limit even when the theatre sets one |
-| `onTimeout` | What `troupe resume` does after the deadline: `recommendation` takes the recommendation as the answer, `fail` fails the step. Without one, `fail` |
 
-To give every question in the theatre a limit, set it once. A step's own settings override it, each on its own:
+Unrouted, the `timeout` exit ends the performance `timed-out`, the work so far held for `troupe accept` or
+`troupe discard`. An ask step takes no `onTimeout`: one is refused, with the fix that routes its `timeout` exit,
+`troupe config set flows.<flow>.steps.<step>.next.timeout <step or end>`.
+
+To give every question in the theatre a limit, set it once. A step's own `timeout` overrides it:
 
 ```sh
-troupe config set theatre.questions.timeout=1d theatre.questions.onTimeout=fail
+troupe config set theatre.questions.timeout=1d
 ```
 
-A limit that would take a recommendation the question doesn't have is refused, whether you set the flow or the
-theatre. [Escalation](../the-company/escalation.md#when-nobody-answers-in-time) says what resume does at and after
-the deadline.
+The theatre's `questions.onTimeout`, `recommendation` or `fail`, applies only to the questions an agent asks
+[mid-step](#let-an-actor-wait-mid-step): there, resume takes the recommendation as the answer, or fails the step. A
+limit that would take a recommendation the question doesn't have is refused.
+[Escalation](../the-company/escalation.md#when-nobody-answers-in-time) says what resume does at and after the
+deadline.
 
 ## Wait for a pull request
 
@@ -403,8 +508,8 @@ A pull request that isn't there fails the step, and the flow with it. The source
 
 ### Give a wait a time limit
 
-A wait-for waits as long as it takes. Give it a limit beside `tool:`, as a question's is, and the step fails once
-it has passed and troupe still hasn't seen it happen:
+A wait-for waits as long as it takes. Give it a limit beside `tool:`, as a question's is, and the step takes its
+`timeout` exit once it has passed and troupe still hasn't seen it happen:
 
 ```yaml
   merge:
@@ -416,8 +521,9 @@ it has passed and troupe still hasn't seen it happen:
       transition: merged
 ```
 
-`onTimeout` takes only `fail`: a wait-for has no recommendation to take. A resume after the deadline still asks the
-source, and if it has happened by then, the flow carries on. To give every wait in the theatre a limit, set
+Its `next` can route `timeout`, such as `next: {done: review, timeout: chase}`; unrouted, the performance ends
+`timed-out`. A wait-for step takes no `onTimeout`. A resume after the deadline still asks the source, and if it has
+happened by then, the step exits `done` and the flow carries on. To give every wait in the theatre a limit, set
 `waitFor`, which a question's settings don't touch; an actor's `waitFor` limits the waits its agent starts mid-step,
 and a step's or an actor's `timeout: never` means no limit, whatever the theatre sets:
 
@@ -555,10 +661,11 @@ What an agent gives it when it calls it mid-step:
 ## Rehearse a flow
 
 `troupe perform <flow> --rehearse` runs every check a perform makes and starts nothing: it records no event, asks
-no question and asks no source. It shows the step the flow starts at, then each step as it would start, in the order
-they'd run, with its exits: where `done` goes (the next step, or `lands`), and `failed` and `timeout` ending the
-performance. An actor's step shows its runner, stage, effects, workspace and approvers. A tool's step shows its
-inputs, and what it would work out as it starts:
+no question and asks no source. It shows the step the flow starts at, then every step an exit reaches, as it would
+start, with each of its exits and where it goes: the next step, `land`, `discard` or `stop`, or the performance's
+end, such as `failed → ends failed` and `timeout → ends timed-out` when they're unrouted. An actor's step shows its
+runner, stage, effects, workspace and approvers. A tool's step shows its inputs, and what it would work out as it
+starts:
 
 - an `ask`: who it would go to (`to`), and its time limit, each with where it came from;
 - a `wait-for`: its time limit, the source and the endpoint troupe would ask, the repository (the step's `repo`, or
@@ -576,23 +683,23 @@ step write: would perform writer
     runner: scripted
     ...
     approvers: troupe, director (default)
-  exits: done → pause, failed → ends failed, timeout → ends failed
+  exits: done → pause, failed → ends failed, timeout → ends timed-out
 step pause: would run the tool wait (for 5m)
-  exits: done → morning, failed → ends failed, timeout → ends failed
+  exits: done → morning, failed → ends failed, timeout → ends timed-out
 step morning: would run the tool wait-until (until 09:00:00 Europe/London, zone Europe/London)
-  exits: done → ship, failed → ends failed, timeout → ends failed
+  exits: done → ship, failed → ends failed, timeout → ends timed-out
 step ship: would run the tool ask (answer yes-no, headline Ship it?, synopsis The build is done.)
     to: director (default)
-    timeout: 1h (step), then fail (default)
-  exits: done → merge, failed → ends failed, timeout → ends failed
+    timeout: 1h (step), then exits timeout
+  exits: done → merge, failed → ends failed, timeout → ends timed-out
 step merge: would run the tool wait-for (pr 12, source github, transition merged)
-    timeout: 2h (step), then fail (default)
+    timeout: 2h (step), then exits timeout
     source: github at https://api.github.com (default)
     repository: git@github.com:acme/app.git (origin remote)
     credential: GITHUB_TOKEN (default, not set), else the gh login (default, not asked in a rehearsal)
-  exits: done → again, failed → ends failed, timeout → ends failed
+  exits: done → again, failed → ends failed, timeout → ends timed-out
 step again: would run the tool wait (for from step pause's for)
-  exits: done → lands, failed → ends failed, timeout → ends failed
+  exits: done → land, failed → ends failed, timeout → ends timed-out
 Rehearsal: nothing was started or recorded.
 ```
 
@@ -609,8 +716,14 @@ and what's wrong:
   and each `next`. A step's key is its id, so a step takes no `id` field, and it names its actor with `performer`,
   not `actor`.
 - **A `start`, when the flow has more than one step**, naming one of its steps.
-- **Each `next` names one step of the flow**, not a list of them.
-- **Every step is reached from `start`** by following `next`, and **no step reaches itself**: `write → review →
+- **Each `next`, and each exit in it, names one step of the flow or one of the ends `land`, `discard` and `stop`**,
+  not a list of them, and not nothing. The fix names the ends and the flow's steps.
+- **Exit names follow the name rule**: lowercase letters, digits and `-`, starting with a letter. A tool step other
+  than an ask takes only `done`, `failed` and `timeout`, and an ask's named exits are exactly its answer's options,
+  for a choice of one option or yes-no.
+- **`failed` and `timeout` never go to `land`**: a step that failed or timed out reaches no gate.
+- **An ask or wait-for step takes no `onTimeout`**: its deadline takes its `timeout` exit, which `next` routes.
+- **Every step is reached from `start`** by following its exits, and **no step reaches itself**: `write → review →
   write` is refused, naming the cycle. A merge whose sides each keep the flow whole, but together leave a step
   unreached or a cycle, is a conflict.
 - **Each step names a performer or a tool, not both.** A tool step takes no `direction`, `runs` or `tools`.
@@ -632,8 +745,8 @@ and what's wrong:
 - **Each step's actor works in its own worktree.** A flow's steps build on each other away from your files, so an
   actor that works in the theatre (`workspace: theatre`) can't be a step.
 - **A flow's name isn't an actor's or a role's.** Actors, roles and flows share one set of names, the built-in
-  `director` included, so `troupe perform <name>` knows which to run. `troupe`, `discard` and `stop` are reserved,
-  so no flow can take them either.
+  `director` included, so `troupe perform <name>` knows which to run. `troupe`, `land`, `discard` and `stop` are
+  reserved, so no flow, and no step, can take them either.
 
 The same actor can perform more than one step: `draft` and `redraft` can both have `performer: writer`.
 

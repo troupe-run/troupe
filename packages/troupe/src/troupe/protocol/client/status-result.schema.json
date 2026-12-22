@@ -158,15 +158,19 @@
           "$ref": "run.schema.json#/$defs/actorName"
         },
         "until": {
-          "description": "The question's deadline, after which troupe resume does what onTimeout says. Absent: it has no limit.",
+          "description": "The question's deadline, after which troupe resume takes the ask step's timeout exit, or does what onTimeout says for an agent's question. Absent: it has no limit.",
           "$ref": "../value.schema.json#/$defs/valueDatetime/properties/value"
         },
         "onTimeout": {
-          "description": "What troupe resume does after the deadline: recommendation takes the recommendation as the answer; fail fails the step. Present exactly with until.",
+          "description": "What troupe resume does after the deadline of an agent's mid-step question: recommendation takes the recommendation as the answer; fail fails the step. Absent: it has no limit, or an ask step asked it, and timeoutRoute says where its deadline goes.",
           "enum": [
             "recommendation",
             "fail"
           ]
+        },
+        "timeoutRoute": {
+          "description": "Where an ask step's timeout exit goes after the deadline, as the performance's start recorded it. Present exactly when until is and an ask step asked it.",
+          "$ref": "../events/performance-started.schema.json#/$defs/route"
         },
         "overdue": {
           "description": "Whether the deadline had passed when status was asked. Present exactly with until.",
@@ -175,16 +179,49 @@
       },
       "dependentRequired": {
         "until": [
-          "onTimeout",
           "overdue"
         ],
         "onTimeout": [
           "until"
         ],
+        "timeoutRoute": [
+          "until"
+        ],
         "overdue": [
           "until"
         ]
-      }
+      },
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "onTimeout",
+              "timeoutRoute"
+            ]
+          }
+        },
+        {
+          "anyOf": [
+            {
+              "not": {
+                "required": [
+                  "until"
+                ]
+              }
+            },
+            {
+              "required": [
+                "onTimeout"
+              ]
+            },
+            {
+              "required": [
+                "timeoutRoute"
+              ]
+            }
+          ]
+        }
+      ]
     },
     "cue": {
       "title": "An open cue",
@@ -216,6 +253,10 @@
         },
         "raisedAt": {
           "$ref": "run.schema.json#/$defs/timestamp"
+        },
+        "goesOn": {
+          "description": "The step approving lets the work go on to, as the exit the run took routes. Absent: approving keeps the work, landing it or keeping it until the flow lands.",
+          "$ref": "run.schema.json#/$defs/actorName"
         }
       }
     },
@@ -287,6 +328,8 @@
           "enum": [
             "completed",
             "failed",
+            "timed-out",
+            "stopped",
             "rejected",
             "cancelled",
             "split"
@@ -367,6 +410,8 @@
                 "enum": [
                   "completed",
                   "failed",
+                  "timed-out",
+                  "stopped",
                   "rejected",
                   "cancelled"
                 ]

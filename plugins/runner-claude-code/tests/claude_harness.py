@@ -301,11 +301,12 @@ class Session:
         outputs: dict[str, Any] | None = None,
         pausing: dict[str, Any] | None = None,
         resume: dict[str, Any] | None = None,
+        exits: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Initialize offering ``capabilities``, then send run/start, with ``outputs``, ``pausing``
-        and ``resume`` when given, and a zone with outputs or an offered ``ask``. ``valid=False``
-        marks options the runner must refuse, which the runner's options schema must refuse as
-        well."""
+        """Initialize offering ``capabilities``, then send run/start, with ``outputs``, ``pausing``,
+        ``resume`` and ``exits`` when given, and a zone with outputs or an offered ``ask``.
+        ``valid=False`` marks options the runner must refuse, which the runner's options schema
+        must refuse as well."""
         self.initialize(capabilities=capabilities)
         if not valid:
             self.refused.add(self._next_id)
@@ -331,6 +332,8 @@ class Session:
             params["zone"] = "Australia/Sydney"  # as troupe sends it: with outputs or ask
         if resume is not None:
             params["resume"] = resume
+        if exits is not None:
+            params["exits"] = exits
         return self.request("run/start", params)
 
     def scratch(self) -> Path:

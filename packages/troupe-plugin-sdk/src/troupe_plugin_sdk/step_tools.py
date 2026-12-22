@@ -1,14 +1,16 @@
-"""The step tools, ``Steps`` and ``Output``, as ``Tools`` carries them out (spec: step-tools;
-agent-step-tools design D3, D4).
+"""The step tools, ``Steps``, ``Output`` and ``Finish``, as ``Tools`` carries them out (spec:
+step-tools; agent-step-tools design D3, D4; step-exits design D3).
 
 ``Steps`` reads back every earlier step of the performance from the workspace's
 ``.troupe/performance/<seq>-<step>/step.json`` files, which troupe writes before the run starts
 (protocol/schemas/performance/step.schema.json). ``Output`` sets one of the actor's declared
-outputs, checked against its type, keeping the last value set of each. Neither changes the
-workspace, so neither needs an effect.
+outputs, checked against its type, keeping the last value set of each. ``Finish`` chooses which
+of the step's exits the run takes, with a reason, keeping the last choice. None changes the
+workspace, so none needs an effect.
 
 ``Tools`` offers them only when the runner took the ``step-tools`` capability (``step_tools=True``):
-then ``Steps`` on every run, and ``Output`` when the run's declaration has outputs.
+then ``Steps`` on every run, ``Output`` when the run's declaration has outputs, and ``Finish``
+when run start names the step's exits, its schema's ``exit`` narrowed to them.
 The input schemas here are the ones ``protocol/schemas/runner/step-tools.schema.json`` publishes.
 """
 
@@ -16,7 +18,7 @@ import json
 import re
 import stat
 import zoneinfo
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -32,6 +34,7 @@ HISTORY = ".troupe/performance"
 
 STEPS = "Steps"
 OUTPUT = "Output"
+FINISH = "Finish"
 
 STEPS_DESCRIPTION = (
     "Read back what the earlier steps of this performance did, in the order they ran: each "
@@ -71,6 +74,37 @@ OUTPUT_SCHEMA: dict[str, Any] = {
         },
     },
 }
+
+FINISH_SCHEMA: dict[str, Any] = {
+    "title": "Finish's input",
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["exit", "reason"],
+    "properties": {
+        "exit": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$",
+            "description": "The exit the step ends by: one of run/start's exits, which a runner "
+            "gives its model as this field's enum.",
+        },
+        "reason": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "Why this exit: what a person reading the step's path sees beside it.",
+        },
+    },
+}
+"""Finish's input as the contract publishes it; a run offers it with ``exit``'s enum, its step's
+exits."""
+
+
+def finish_schema(exits: Sequence[str]) -> dict[str, Any]:
+    """Finish's input schema for a run whose step has ``exits``: ``exit`` is one of them."""
+    schema = {key: value for key, value in FINISH_SCHEMA.items() if key != "title"}
+    properties = dict(schema["properties"])
+    properties["exit"] = {**properties["exit"], "enum": list(exits)}
+    return {**schema, "properties": properties}
+
 
 _FOLDER = re.compile(r"\A([1-9][0-9]{0,8})-([a-z][a-z0-9-]{0,63})\Z")
 _NUMBERED = re.compile(r"\A#([1-9][0-9]{0,8})\Z")
@@ -326,3 +360,53 @@ class Outputs:
 
 def _article(kind: str) -> str:
     return "an" if kind[0] in "aeiou" else "a"
+
+
+# Finish
+
+
+def finish_description(exits: Sequence[str]) -> str:
+    """``Finish``'s description for a run whose step has ``exits``: what it does, and each exit."""
+    return (
+        "Choose which way this step goes when you finish, with your reason: one of its exits, "
+        f"{_listed(exits)}. Call it before you end your turn; a later call replaces an earlier "
+        "one, and the last choice is the one taken."
+    )
+
+
+def _listed(names: Sequence[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
+
+
+class Finish:
+    """The exit one run chooses with ``Finish``: checked against its step's exits as it's
+    chosen, the last choice kept (step-exits design D3)."""
+
+    def __init__(self, exits: Sequence[str] | None) -> None:
+        self.exits = tuple(exits or ())
+        self.chosen: dict[str, str] | None = None
+
+    def choose(self, data: Mapping[str, Any]) -> str:
+        """``Finish``'s result: the exit chosen, or a StepToolError saying why it wasn't."""
+        exit_ = data.get("exit")
+        reason = data.get("reason")
+        if exit_ not in self.exits:
+            raise StepToolError(
+                f"This step has no exit {exit_!r}, so none was chosen. Its exits are "
+                f"{_listed(self.exits)}."
+            )
+        if not isinstance(reason, str) or not reason.strip():
+            raise StepToolError(
+                f"No exit was chosen: give your reason for taking {exit_}, as reason."
+            )
+        earlier = self.chosen
+        self.chosen = {"exit": str(exit_), "reason": reason}
+        text = f"This step will exit {exit_} when you finish."
+        if earlier is not None and earlier["exit"] != exit_:
+            text += f" It replaces {earlier['exit']}."
+        return text
+
+    def data(self) -> dict[str, str] | None:
+        """The last exit chosen, ``{exit, reason}``, for the result event's ``exit``; None when
+        none was."""
+        return dict(self.chosen) if self.chosen is not None else None

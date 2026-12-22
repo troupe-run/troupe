@@ -5,7 +5,14 @@ review in one read."""
 
 from dataclasses import dataclass
 
-from troupe.core.client.messages import ACTOR_NAME, RUN_REF, TIME, Performed, check_holders
+from troupe.core.client.messages import (
+    ACTOR_NAME,
+    RUN_REF,
+    TIME,
+    Performed,
+    Route,
+    check_holders,
+)
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.messages import Message, fail, json_field
 
@@ -37,9 +44,19 @@ class QuestionResult(Message):
     """The actor whose agent asked it mid-step; None for a flow's ask step (mid-step-ask D10)."""
     you: str | None = json_field("you", default=None, pattern=ACTOR_NAME)
     """The handle of the person whoever asked maps to; None when they map to none."""
+    timeout_route: Route | None = json_field("timeoutRoute", default=None)
+    """Where an ask step's timeout exit goes after its deadline (step-exits design D9); None
+    with no limit, or a limit whose onTimeout says what resume does (an agent's question)."""
 
     def _check(self, where: str) -> None:
         check_holders(self.holders, f"{where}.holders")
+        limit = self.question.get("limit")
+        routed = isinstance(limit, dict) and "onTimeout" not in limit
+        if routed != (self.timeout_route is not None):
+            raise fail(
+                f"{where}.timeoutRoute",
+                "is present exactly when the question's limit has no onTimeout",
+            )
         from troupe.core.questions import record
 
         try:

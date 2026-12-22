@@ -26,23 +26,29 @@ def ids_of(steps: Sequence[Mapping[str, Any]]) -> list[str]:
 
 
 def as_map(steps: Sequence[Mapping[str, Any]], **flow: Any) -> dict[str, Any]:  # noqa: ANN401
-    """The flow with ``steps`` run in this order, and the rest of ``flow`` (its inputs) as given."""
+    """The flow with ``steps`` run in this order, and the rest of ``flow`` (its inputs) as given:
+    each step's ``next`` is the step after it, unless it gives its own (its exits)."""
     ids = ids_of(steps)
     mapped: dict[str, Any] = {}
     for at, (sid, step) in enumerate(zip(ids, steps, strict=True)):
         shaped = {key: value for key, value in step.items() if key not in ("id", "actor")}
         if "actor" in step:
             shaped = {"performer": step["actor"], **shaped}
-        if at + 1 < len(ids):
+        if at + 1 < len(ids) and "next" not in shaped:
             shaped["next"] = ids[at + 1]
         mapped[sid] = shaped
     return {**flow, "start": ids[0], "steps": mapped} if ids else {**flow, "steps": mapped}
 
 
+TIMES_OUT = {"ends": "timed-out"}
+"""Where an unrouted timeout exit goes, as a performance's start records it."""
+
+
 def recorded(steps: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """``start`` and ``steps`` as ``Performance.Started`` records them for ``steps`` run in this
     order, each ``{actor | performer: name}`` or ``{tool: name}`` with anything else it records
-    (its approvers): by id, each with its ``next`` and where its exits go (flow-steps-map D5)."""
+    (its approvers): by id, each with where its exits go (flow-steps-map D5; step-exits design
+    D11, which no longer records ``next``, and ends an unrouted timeout ``timed-out``)."""
     ids = ids_of(steps)
     mapped: dict[str, Any] = {}
     for at, (sid, step) in enumerate(zip(ids, steps, strict=True)):
@@ -50,10 +56,7 @@ def recorded(steps: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         if "actor" in step:
             shaped = {"performer": step["actor"], **shaped}
         following = ids[at + 1] if at + 1 < len(ids) else None
-        if following is not None:
-            shaped["next"] = following
-        ends = {"ends": "failed"}
         done = {"step": following} if following is not None else {"lands": True}
-        shaped["exits"] = {"done": done, "failed": ends, "timeout": ends}
+        shaped["exits"] = {"done": done, "failed": {"ends": "failed"}, "timeout": TIMES_OUT}
         mapped[sid] = shaped
     return {"start": ids[0], "steps": mapped}

@@ -28,10 +28,12 @@
       "$ref": "../event-record.schema.json#/$defs/libraryTimestamp"
     },
     "outcome": {
-      "description": "How it ended: completed when every step ran and its work was kept or there was none, failed when a step didn't succeed or its changes couldn't be captured, rejected when its work was turned down at a gate or discarded, cancelled when a step was cancelled.",
+      "description": "How it ended: completed when its path landed and its work was kept or there was none; failed when a step exited failed with nothing routed, or its changes couldn't be captured; timed-out when a step exited timeout with nothing routed; stopped when an exit went to stop; rejected when its work was turned down at a gate or discarded, or an exit went to discard; cancelled when a step was cancelled. failed, timed-out and stopped hold its work for troupe accept or troupe discard.",
       "enum": [
         "completed",
         "failed",
+        "timed-out",
+        "stopped",
         "rejected",
         "cancelled"
       ]

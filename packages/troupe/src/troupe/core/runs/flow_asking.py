@@ -35,6 +35,7 @@ from troupe.core.runs.flow import (
     step_name,
 )
 from troupe.core.runs.flow_paused import (
+    deadline_route,
     diff_while_waiting,
     discard_paused,
     ends_with,
@@ -43,6 +44,7 @@ from troupe.core.runs.flow_paused import (
     state_said,
 )
 from troupe.core.runs.projections import RunView
+from troupe.core.runs.routes import DONE, TIMEOUT
 from troupe.core.tools import Shaped, running
 from troupe_plugin_sdk import values
 
@@ -196,18 +198,34 @@ def _answered(state: FlowState, asked: RunView, answer: _Answered) -> Allowed:
             then=Continue("re-enter", {"run": asked.run_id, "output": running.output_data(output)}),
             result=result,
         )
-    emits = [
-        answered,
-        Emit(
-            run,
-            "end_tool",
-            {"outcome": {"outcome": "succeeded"}, "output": running.output_data(output)},
-        ),
-        *ends_with(state, asked),
-    ]
+    choosable = state.routes.choosable(step_name(asked)) if state.routes is not None else []
+    chosen = _chosen(answer) if len(choosable) > 1 else None
+    exit_ = str(chosen["exit"]) if chosen is not None else DONE
+    ending: dict[str, Any] = {
+        "outcome": {"outcome": "succeeded"},
+        "output": running.output_data(output),
+    }
+    if chosen is not None:
+        ending |= {"choosable": choosable, "chosen": chosen}
+    result["exit"] = exit_
+    emits = [answered, Emit(run, "end_tool", ending), *ends_with(state, asked, exit_)]
     return Allowed(
         emits=tuple(emits), then=Continue("carry-on", {"run": asked.run_id}), result=result
     )
+
+
+def _chosen(answer: _Answered) -> dict[str, Any] | None:
+    """The exit an ask step's answer chooses, with its reason (step-exits design D5): yes or no,
+    or the one option chosen; config gives a step with exits to choose only those answers."""
+    value = answer.value
+    picked: str
+    if isinstance(value, values.YesNoValue):
+        picked = value.value
+    elif isinstance(value, values.ChoiceValue) and len(value.chosen) == 1:
+        picked = value.chosen[0]
+    else:
+        return None
+    return {"exit": picked, "reason": answer.reason}
 
 
 def deadline_text(until: datetime) -> str:
@@ -235,14 +253,10 @@ def _resume(
     if limit is None or not limit.overdue(at):
         return _not_yet(state, asked, limit, now=now)
     until = deadline_text(limit.until)
-    if limit.settings.on_timeout == "fail":
+    if limit.settings.on_timeout in (None, "fail"):
+        # An ask step's deadline takes its timeout exit (step-exits D9), as a limit that fails.
         return _fails(
-            state,
-            asked,
-            limit,
-            "its time limit fails the step, and the performance with it",
-            f"no answer by {until}; the time limit failed the step",
-            changes,
+            state, asked, limit, None, f"no answer by {until}; the step exited timeout", changes
         )
     recommendation = question.recommendation
     if recommendation is None:  # config refused it, and recording raised: a fault
@@ -264,9 +278,8 @@ def _resume(
             asked,
             limit,
             f"its time limit takes the recommendation, but the recommendation {refused.problem} "
-            f"now (it takes {refused.valid}), so the step fails, and the performance with it",
-            f"no answer by {until}; the recommendation no longer fits, so the time limit failed "
-            "the step",
+            f"now (it takes {refused.valid}), so",
+            f"no answer by {until}; the recommendation no longer fits, so the step exited timeout",
             changes,
         )
     reason = f"no answer by {until}; took the recommendation"
@@ -280,18 +293,21 @@ def _fails(
     state: FlowState,
     asked: RunView,
     limit: Limit,
-    said: str,
+    cause: str | None,
     reason: str,
     changes: Mapping[str, Any] | None = None,
 ) -> Allowed:
-    """troupe's ``question.timed-out`` notice, saying ``said`` of the question, then the ask run's
-    failed end and the performance's: what resume records after the deadline when the limit fails
-    the step, or would take a recommendation that no longer fits (question-timeouts D6). An
+    """troupe's ``question.timed-out`` notice, saying ``cause``, if any, then what the step's
+    ``timeout`` exit does, then the ask run's failed end, and the performance's when that exit
+    ends it: what resume records after the deadline when the limit fails the step, or would take a
+    recommendation that no longer fits (question-timeouts D6; step-exits D9). Resume then routes
+    by the exit the end records. An
     agent's question ends its run with the runner end ``failed`` and ``changes``, its worktree's
     work as resume captured it, so it waits for accept or discard; and removes the scratch
     directory it kept, as discard does (mid-step-ask design D9)."""
     question = question_of(asked)
-    short = state.short
+    route = deadline_route(state, asked)
+    said = route.said if cause is None else f"{cause} {route.said}"
     step = step_name(asked)
     which = (
         f"question step {step} asked"
@@ -302,13 +318,18 @@ def _fails(
         QUESTION_TIMED_OUT,
         problem=f"No answer by {deadline_text(limit.until)}, the deadline of the {which} "
         f'("{question.headline}"): {said}.',
-        fix=f"Keep the work so far with troupe accept {short}, or throw it away with troupe "
-        f"discard {short}.",
+        fix=route.fix,
         details={"until": _instant(limit)},
     )
     run = UUID(asked.run_id)
+    # The deadline's timeout exit is troupe's, whoever carried the performance on (D4).
     ended = (
-        Emit(run, "end_tool", {"outcome": {"outcome": "failed"}, "output": None})
+        Emit(
+            run,
+            "end_tool",
+            {"outcome": {"outcome": "failed"}, "output": None},
+            exited_as="troupe",
+        )
         if asked.tool is not None
         else Emit(
             run,
@@ -318,18 +339,20 @@ def _fails(
                 "recording": None,
                 "changes": dict(changes) if changes is not None else None,
             },
+            exited_as="troupe",
         )
     )
     return Allowed(
         emits=(
             Emit(run, "notice", {"notice": notice.to_data()}, lineage="troupe"),
             ended,
-            Emit(UUID(state.performance), "end", {"outcome": "failed"}),
+            *route.ends,
         ),
         effects=scratch_removed(asked),
         result={
             "run": asked.run_id,
             "failed": True,
+            "exit": TIMEOUT,
             "troupeReason": reason,
             "notice": notice.to_data(),
         },

@@ -607,7 +607,7 @@ def test_status_shows_each_open_cue_before_the_runs(core: StandIn) -> None:
     ran = core.run("status")
     assert ran.out[0] == (
         f"waiting: run {SHORT} of writer for director, since 2026-11-26T07:00:00.000Z: "
-        f"troupe approve {SHORT} or troupe reject {SHORT}"
+        f"troupe approve {SHORT} keeps the work, or troupe reject {SHORT}"
     )
     assert ran.out[1:] == [render_run_line(_run())]
 
@@ -797,3 +797,23 @@ def test_a_split_performance_says_what_each_branch_left() -> None:
         }
     )
     assert line.endswith("split across branches: rejected; step reviewer waiting on two")
+
+
+def test_a_cue_whose_exit_goes_on_says_approving_lets_the_work_go_on_to_its_step(
+    core: StandIn,
+) -> None:
+    # spec: flows, "The same step, two exits"
+    cue = {
+        "run": RUN_ID,
+        "actor": "writer",
+        "role": "director",
+        "holders": [],
+        "yours": True,
+        "raisedAt": "2026-11-26T07:00:00.000Z",
+        "goesOn": "rewrite",
+    }
+    core.reply("status", _status(_run(), cues=(cue,)))
+    ran = core.run("status")
+    assert ran.out[0].endswith(
+        f"troupe approve {SHORT} lets the work go on to rewrite, or troupe reject {SHORT}"
+    )

@@ -3,6 +3,7 @@ resume, discard, diff, approve, reject and accept may do while a tool step waits
 resume's refusal when nothing is paused. ``flow.decide`` hands a paused performance here; it's a
 module of its own only to keep ``flow`` small enough to review in one read."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -159,15 +160,88 @@ def diff_while_waiting(state: FlowState, ref: Ref, said: str, fix: str) -> Allow
     )
 
 
-def ends_with(state: FlowState, paused: RunView) -> list[Emit]:
-    """The performance's end, when the tool step waiting was its last and nothing waits to land
-    (D8; questions D6): carried on, it ends completed."""
-    last = step_of(paused) >= state.steps
+def ends_with(state: FlowState, paused: RunView, exit_: str = "done") -> list[Emit]:
+    """The performance's end, when the tool step waiting, carried on, leaves by an ``exit_`` that
+    ends it (D8; questions D6; step-exits design D7): ``land`` ends it completed unless a landing
+    waits, landed when the flow ends; any other end, with the outcome it routes to."""
+    from troupe.core.config.names import LAND
+    from troupe.core.runs.routes import DISCARDED, ending
+
+    if state.routes is not None:
+        step = step_name(paused)
+        if state.routes.goes_on(step, exit_) is not None:
+            return []
+        to = state.routes.route(step, exit_)
+    else:  # an older troupe's record: its last step lands
+        to = LAND if step_of(paused) >= state.steps else None
+        if to is None:
+            return []
     holder = state.holder
     lands = holder is not None and holder.at_end and _state_of(holder) == "approved"
-    if last and not lands:
-        return [Emit(UUID(state.performance), "end", {"outcome": "completed"})]
-    return []
+    if to == LAND and lands:
+        return []
+    said = ending(exit_, to)
+    if said == DISCARDED:  # troupe's discard, once this is recorded (step-exits D7)
+        return []
+    return [Emit(UUID(state.performance), "end", {"outcome": said})]
+
+
+@dataclass(frozen=True)
+class DeadlineRoute:
+    """What a step's deadline does, by its ``timeout`` exit (step-exits design D9): what its
+    notice says of it after the deadline, the notice's fix, the performance's end when the exit
+    ends it, and the step it goes on to, if any."""
+
+    said: str
+    fix: str
+    ends: list[Emit]
+    goes_on: str | None
+
+
+def deadline_route(state: FlowState, paused: RunView) -> DeadlineRoute:
+    """The route the ``timeout`` exit of ``paused``'s step takes: on to a step, discard, stop,
+    or, unrouted, the performance's end ``timed-out``. An older troupe's record, which has no
+    routes, fails the step and the performance with it, as it did (question-timeouts D6)."""
+    from troupe.core.config.names import DISCARD, STOP
+    from troupe.core.runs.routes import TIMEOUT
+
+    short = state.short
+    held = (
+        f"Keep the work so far with troupe accept {short}, or throw it away with troupe "
+        f"discard {short}."
+    )
+    if state.routes is None:
+        ended = [Emit(UUID(state.performance), "end", {"outcome": "failed"})]
+        said = "its time limit fails the step, and the performance with it"
+        return DeadlineRoute(said, held, ended, None)
+    step = step_name(paused)
+    ends = ends_with(state, paused, TIMEOUT)
+    goes = state.routes.goes_on(step, TIMEOUT)
+    if goes is not None:
+        return DeadlineRoute(
+            f"the step exits timeout, which goes on to step {goes}",
+            f"troupe status {short} shows how step {goes} goes.",
+            ends,
+            goes,
+        )
+    to = state.routes.route(step, TIMEOUT)
+    if to == DISCARD:
+        return DeadlineRoute(
+            "the step exits timeout, which discards the performance's work",
+            f"troupe logs {short} shows what the performance did.",
+            ends,
+            None,
+        )
+    if to == STOP:
+        return DeadlineRoute(
+            "the step exits timeout, which stops the performance with its work held",
+            held,
+            ends,
+            None,
+        )
+    return DeadlineRoute(
+        "the step exits timeout, and the performance ends timed-out", held, ends, None
+    )
 
 
 def _resume(state: FlowState, paused: RunView, at: datetime, *, now: bool) -> Allowed | Refusal:
@@ -311,20 +385,25 @@ def _timed_out(
     if limit is None:
         raise TypeError("only a wait-for with a limit times out")
     until = values.DateTimeValue(limit.until).to_data()["value"]
-    short = state.short
     subject = wait_for.subject_text(event.number, observed.repo)
+    route = deadline_route(state, paused)
     notice = Notice(
         WAIT_FOR_TIMED_OUT,
         problem=f"{subject} didn't {_verb(event.transition)} by {until}, the deadline of step "
         f"{step_name(paused)}'s wait-for ({observed.source} saw it {observed.state['status']}): "
-        "its time limit fails the step, and the performance with it.",
-        fix=f"Keep the work so far with troupe accept {short}, or throw it away with troupe "
-        f"discard {short}.",
+        f"{route.said}.",
+        fix=route.fix,
         details={"until": until},
     )
     run = UUID(paused.run_id)
+    # The deadline's timeout exit is troupe's, whoever carried the performance on (D4).
     ended = (
-        Emit(run, "end_tool", {"outcome": {"outcome": "failed"}, "output": None})
+        Emit(
+            run,
+            "end_tool",
+            {"outcome": {"outcome": "failed"}, "output": None},
+            exited_as="troupe",
+        )
         if paused.tool is not None
         else Emit(
             run,
@@ -334,19 +413,21 @@ def _timed_out(
                 "recording": None,
                 "changes": dict(resume.changes) if resume.changes is not None else None,
             },
+            exited_as="troupe",
         )
     )
     return Allowed(
         emits=(
             Emit(run, "notice", {"notice": notice.to_data()}, lineage="troupe"),
             ended,
-            Emit(UUID(state.performance), "end", {"outcome": "failed"}),
+            *route.ends,
         ),
         effects=scratch_removed(paused),
         result={
             "run": paused.run_id,
             "failed": True,
-            "troupeReason": f"{subject} not seen by {until}; the time limit failed the step",
+            "exit": "timeout",
+            "troupeReason": f"{subject} not seen by {until}; the step exited timeout",
             "notice": notice.to_data(),
         },
     )

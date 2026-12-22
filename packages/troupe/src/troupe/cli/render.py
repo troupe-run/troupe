@@ -346,7 +346,8 @@ def event_said(
     if isinstance(limit, Mapping):
         until = str(limit["until"])
         overdue = datetime.fromisoformat(until) <= _reader_now(now)
-        checked += ", " + limit_said(until, str(limit["onTimeout"]), overdue=overdue, now=now)
+        action = timeout_said(limit.get("onTimeout"))
+        checked += ", " + limit_said(until, action, overdue=overdue, now=now)
     return f"{said} ({checked})"
 
 
@@ -365,6 +366,7 @@ def _tool_run(run: Mapping[str, Any]) -> list[str]:
         f"  started by: {actor_said(started_by)} at {run['startedAt']}",
         f"  state: {run['state']}",
         f"  outcome: {run.get('outcome', '-')}",
+        *exit_lines(run),
     ]
     lines.extend(render_pause(run))
     lines.extend(render_observations(run))
@@ -434,11 +436,30 @@ ON_TIMEOUT_SAID = {"recommendation": "takes the recommendation", "fail": "fails 
 """What resume does after a question's deadline, as the CLI says it (question-timeouts D9)."""
 
 
-def limit_said(until: str, on_timeout: str, *, overdue: bool, now: datetime | None = None) -> str:
-    """A question's limit as status ends its line: ``until 09:00, then fails the step`` before the
-    deadline, ``overdue since 09:00: resume takes the recommendation`` after it, the time read as
-    a wait's is (spec: question-limits, "Status shows an open question's limit")."""
-    when, action = when_text(until, now), ON_TIMEOUT_SAID[on_timeout]
+def timeout_said(on_timeout: object, route: Mapping[str, Any] | None = None) -> str:
+    """What resume does after a deadline: what an agent's question's ``onTimeout`` says, or for a
+    step whose deadline takes its timeout exit, where that goes: ``exits timeout to discard``,
+    ``exits timeout to chase``, or unrouted ``exits timeout and ends timed-out`` (step-exits design
+    D9); ``exits timeout`` when the route isn't known, as a wait-for's cue doesn't carry it."""
+    if isinstance(on_timeout, str):
+        return ON_TIMEOUT_SAID[on_timeout]
+    if route is None:
+        return "exits timeout"
+    if "step" in route:
+        return f"exits timeout to {route['step']}"
+    if "end" in route:
+        return f"exits timeout to {route['end']}"
+    if route.get("lands"):
+        return "exits timeout to land"
+    return f"exits timeout and ends {route['ends']}"
+
+
+def limit_said(until: str, action: str, *, overdue: bool, now: datetime | None = None) -> str:
+    """A limit as status ends its line, ``action`` being what resume does after it
+    (``timeout_said``): ``until 09:00, then fails the step`` before the deadline, ``overdue since
+    09:00: resume takes the recommendation`` after it, the time read as a wait's is (spec:
+    question-limits, "Status shows an open question's limit")."""
+    when = when_text(until, now)
     return f"overdue since {when}: resume {action}" if overdue else f"until {when}, then {action}"
 
 
@@ -482,9 +503,8 @@ def render_question(
         f'"{question["headline"]}"'
     )
     if "until" in question:
-        said = limit_said(
-            str(question["until"]), str(question["onTimeout"]), overdue=question["overdue"], now=now
-        )
+        action = timeout_said(question.get("onTimeout"), question.get("timeoutRoute"))
+        said = limit_said(str(question["until"]), action, overdue=question["overdue"], now=now)
         line += f" ({said})"
     return line
 
@@ -507,6 +527,7 @@ def render_run(run: Mapping[str, Any]) -> list[str]:
         f"  workspace: {_workspace(run['workspace'])}",
         f"  state: {run['state']}",
         f"  outcome: {run.get('outcome', '-')}",
+        *exit_lines(run),
         f"  events: {run['events']}",
         *_usage_lines(run),
     ]
@@ -578,11 +599,13 @@ def _gate_step(step: Mapping[str, Any]) -> str:
 
 
 def render_cue(cue: Mapping[str, Any], you: str | None = None) -> str:
-    """One line for an open cue in status's list, naming its role's holders."""
+    """One line for an open cue in status's list, naming its role's holders, and what approving
+    does: keeps the work, or lets it go on to the step its run's exit goes on to."""
+    short = cue["run"][:8]
+    approving = f"lets the work go on to {cue['goesOn']}" if "goesOn" in cue else "keeps the work"
     return (
-        f"waiting: run {cue['run'][:8]} of {cue['actor']} for {role_held(cue['role'], cue, you)}, "
-        "since "
-        f"{cue['raisedAt']}: troupe approve {cue['run'][:8]} or troupe reject {cue['run'][:8]}"
+        f"waiting: run {short} of {cue['actor']} for {role_held(cue['role'], cue, you)}, since "
+        f"{cue['raisedAt']}: troupe approve {short} {approving}, or troupe reject {short}"
     )
 
 
@@ -664,10 +687,15 @@ def step_said(step: str, *, steps: int, tool: str | None = None, actor: str | No
     return f"step {step}"
 
 
-def render_performance_line(performance: Mapping[str, Any], now: datetime | None = None) -> str:
+def render_performance_line(
+    performance: Mapping[str, Any],
+    now: datetime | None = None,
+    last: Mapping[str, Any] | None = None,
+) -> str:
     """A flow's line in a list: its id, what it performed, and where it is (spec: performances,
     "A run is listed and summarised with its performance"); a paused one says what it waits for,
-    with ``now`` (aware, in the reader's zone) telling today and due."""
+    with ``now`` (aware, in the reader's zone) telling today and due. ``last``: its latest run's
+    summary, whose exit says where an ended one ended (spec: status-and-logs)."""
     at = f"step {performance['step']}"
     state = performance["state"]
     cue = performance.get("cue")
@@ -679,6 +707,9 @@ def render_performance_line(performance: Mapping[str, Any], now: datetime | None
     elif state == "ended":
         outcome = performance["outcome"]
         where = "completed" if outcome == "completed" else f"{outcome} at {at}"
+        taken = ((last or {}).get("exit") or {}).get("exit")
+        if outcome != "completed" and taken is not None:
+            where = _ended_at_exit(performance, outcome, taken)
     elif state == "split":
         # Branches that each carried it on were merged: what each left, none picked (owner,
         # 2026-11-30, "One idea: 'split'").
@@ -714,6 +745,44 @@ def render_performance_line(performance: Mapping[str, Any], now: datetime | None
         if state != "ended":
             where += f": troupe discard {str(performance['performanceId'])[:8]} ends it"
     return f"{performance['performanceId']}  {performance['performed']['name']}  {where}"
+
+
+def _ended_at_exit(performance: Mapping[str, Any], outcome: str, taken: str) -> str:
+    """Where a performance an exit ended ended, and what settles it: ``stopped at step review
+    (exit hold): troupe accept p3 or troupe discard p3`` (spec: status-and-logs)."""
+    short = str(performance["performanceId"])[:8]
+    step = performance["step"]
+    settle = [
+        f"troupe {verb} {short}"
+        for verb in ("accept", "discard")
+        if verb in performance.get("settle", [])
+    ]
+    then = f": {' or '.join(settle)}" if settle else ", with nothing to do"
+    if outcome == "rejected":
+        return f"rejected at step {step}'s exit {taken}{then}"
+    held = ", its work held" if "accept" in performance.get("settle", []) else ""
+    return f"{outcome} at step {step} (exit {taken}){held}{then}"
+
+
+def exit_lines(run: Mapping[str, Any]) -> list[str]:
+    """A run's exit, its reason, and where it went: ``exit: amend ("the intro repeats itself")
+    on to rewrite`` (spec: status-and-logs)."""
+    taken = run.get("exit")
+    if taken is None:
+        return []
+    said = f"  exit: {taken['exit']}"
+    if "reason" in taken:
+        said += f' ("{taken["reason"]}")'
+    to = taken.get("route")
+    if to is None:
+        return [said]
+    if "step" in to:
+        return [f"{said} on to {to['step']}"]
+    if to.get("lands"):
+        return [f"{said} to land"]
+    if "end" in to:
+        return [f"{said} to {to['end']}"]
+    return [f"{said}, ending the performance {to['ends']}"]
 
 
 def render_run_line(run: Mapping[str, Any]) -> str:

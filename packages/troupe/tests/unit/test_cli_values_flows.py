@@ -54,7 +54,7 @@ def test_a_step_that_isnt_json_is_refused_naming_the_path() -> None:
     [
         ("flows", "review", "start"),
         ("flows", "review", "steps", "write", "performer"),
-        ("flows", "review", "steps", "write", "next"),
+        ("flows", "review", "steps", "write", "next", "approve"),
         ("flows", "review", "steps", "write", "timeout"),
     ],
 )
@@ -62,6 +62,14 @@ def test_a_path_inside_a_flow_or_a_step_types_its_value_as_text(path: tuple[str,
     # A step is reached by its id, so a field under it has its own type (flow-steps-map D10).
     assert values.kinds_at(path, None) == {"string"}
     assert values.value_of(path, "writer", runner=None, as_json=False) == "writer"
+
+
+def test_a_steps_next_is_a_name_or_a_map_of_exits_and_a_name_reads_as_text() -> None:
+    # A step's next names one step or end, or maps each exit to one (step-exits design D1).
+    path = ("flows", "review", "steps", "write", "next")
+    assert values.kinds_at(path, None) == {"object", "string"}
+    assert values.value_of(path, "review", runner=None, as_json=False) == "review"
+    assert values.value_of(path, '{"done": "land"}', runner=None, as_json=False) == {"done": "land"}
 
 
 def test_a_steps_actor_field_has_no_type() -> None:

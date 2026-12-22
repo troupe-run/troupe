@@ -47,6 +47,7 @@ def _start(
     event_max_bytes: int = 65536,
     on_context_full: p.OnContextFull = "fail",
     outputs: dict[str, object] | None = None,
+    exits: list[str] | None = None,
 ) -> p.RunStartParams:
     scratch = workspace.parent / f"{workspace.name}-scratch"
     scratch.mkdir(exist_ok=True)
@@ -66,6 +67,7 @@ def _start(
         character=character,
         outputs=outputs,
         zone=None if outputs is None else "Australia/Sydney",
+        exits=exits,
     )
 
 
@@ -183,6 +185,46 @@ def test_a_run_without_the_capability_offers_no_step_tools_and_sends_no_outputs(
     assert refused.is_error is True
     (result,) = sink.of(p.ResultEvent)
     assert result.outputs is None
+
+
+def test_an_ollama_run_with_exits_offers_finish_and_its_result_carries_the_exit_chosen(
+    tmp_path: Path,
+) -> None:
+    # step-exits design D3: with run/start's exits, Finish is offered, its exit one of them, and
+    # the result carries the exit the model chose with it, and why.
+    finish = tool_call("Finish", {"exit": "reject", "reason": "The tests fail."})
+    sink, fake = _run(
+        tmp_path, [calls(finish), final("done")], step_tools=True, exits=["done", "reject"]
+    )
+    init = sink.events[0]
+    assert isinstance(init, p.InitEvent)
+    assert init.tools[-2:] == ["Steps", "Finish"]
+    [offered] = [
+        tool["function"]
+        for tool in fake.chats()[0]["tools"]
+        if tool["function"]["name"] == "Finish"
+    ]
+    assert offered["parameters"]["properties"]["exit"]["enum"] == ["done", "reject"]
+    (result,) = sink.of(p.ResultEvent)
+    assert result.status == "ok"
+    assert result.exit == p.ExitChosen(exit="reject", reason="The tests fail.")
+
+
+def test_an_ollama_run_offers_finish_only_with_exits_and_without_a_call_sends_no_exit(
+    tmp_path: Path,
+) -> None:
+    # step-exits design D3: Finish only with run/start's exits; a run that never calls it sends
+    # no exit, so troupe reads it as choosing none.
+    sink, fake = _run(tmp_path, [final("done")], step_tools=True)
+    offered = [tool["function"]["name"] for tool in fake.chats()[0]["tools"]]
+    assert "Finish" not in offered
+    (result,) = sink.of(p.ResultEvent)
+    assert result.exit is None
+    sink, fake = _run(tmp_path, [final("done")], step_tools=True, exits=["done", "reject"])
+    offered = [tool["function"]["name"] for tool in fake.chats()[0]["tools"]]
+    assert "Finish" in offered
+    (result,) = sink.of(p.ResultEvent)
+    assert (result.status, result.exit) == ("ok", None)
 
 
 # Requirement: The character and the direction start the conversation

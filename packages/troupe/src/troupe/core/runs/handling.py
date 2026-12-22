@@ -34,7 +34,7 @@ from troupe.core.events.decider import (
     resolve,
     run_effects,
 )
-from troupe.core.events.lineage import timestamp
+from troupe.core.events.lineage import ExitApproval, Lineage, timestamp
 from troupe.core.events.port import BatchPlan
 from troupe.core.files import directory_lock
 from troupe.core.identity import Identity
@@ -150,7 +150,15 @@ def read_state(
     ends = tuple(end.to_data(theatre) for end in view.ends)
     lines = (
         tuple(
-            flow.fold(performance, steps, line_outcome, line_runs, local, landing=view.landing)
+            flow.fold(
+                performance,
+                steps,
+                line_outcome,
+                line_runs,
+                local,
+                landing=view.landing,
+                routes=view.routes,
+            )
             for line_outcome, line_runs in read_lines(store, performance, mine)
         )
         if view.split
@@ -168,6 +176,7 @@ def read_state(
         lines=lines,
         forked=forked & {run.run_id for run in mine},
         landing=view.landing,
+        routes=view.routes,
     )
     return state, local
 
@@ -406,11 +415,12 @@ def record(
     """Record ``emits``, in one batch, through their aggregates (whose guards stay the last line),
     each with the lineage of its role's command (``command``, ``troupe`` or ``agent``), and an
     emit's ``approved_as`` as one approval, by that command's actor, in its own events' lineage,
-    with whether the actor held its role."""
+    with whether the actor held its role. A ``Run.Exited`` an emit's end records takes its
+    ``exited_as`` role's lineage, when it names one (step-exits design D4)."""
     by_role = {"command": commands} if isinstance(commands, Command) else dict(commands)
     loaded: dict[UUID, Aggregate] = {}
     events: list[Any] = []
-    lineages = []
+    lineages: list[Lineage] = []
     for emit in emits:
         arguments = resolve(emit.arguments, results)
         if emit.new is not None:
@@ -425,14 +435,20 @@ def record(
             loaded[emit.stream] = aggregate
             getattr(aggregate, emit.method)(**arguments)
         command = by_role[emit.lineage]
-        approvals = (
+        gate_approval = (
             [_approval(emit, emit.approved_as, command, results, timestamp(store.clock()))]
             if emit.approved_as is not None
             else []
         )
+        approvals: list[Approval | ExitApproval] = [*emit.exits, *gate_approval]
         collected = list(aggregate.collect_events())
         events.extend(collected)
-        lineages.extend([command.lineage(approvals=approvals)] * len(collected))
+        lineages.extend(
+            by_role[emit.exited_as].lineage()
+            if emit.exited_as is not None and type(event).__qualname__ == "Run.Exited"
+            else command.lineage(approvals=approvals)
+            for event in collected
+        )
     store.record_with_lineages(events, lineages, checked=checked, requires=requires)
 
 

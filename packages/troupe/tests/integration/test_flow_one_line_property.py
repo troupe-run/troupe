@@ -353,12 +353,17 @@ END_SITES = {
     "_discard": {"rejected"},
     "_discard_split": {"rejected"},
     "decide_troupes_turn": {"completed"},
-    "decide_step_end": {"completed", "failed", "cancelled"},
+    # decide_step_end's: an exit routed to stop, or an unrouted failed or timeout (step-exits
+    # design D7, D10). _ended emits only the step's run's end, never the performance's.
+    "_ungated": {"completed", "failed", "timed-out", "stopped", "cancelled"},
+    "_ended": set(),
     "decide_advance": {"cancelled"},
-    "ends_with": {"completed"},
+    "ends_with": {"completed", "failed", "timed-out", "stopped"},
     "discard_paused": {"rejected"},
     "_fails": {"failed"},
     "_timed_out": {"failed"},  # a wait-for past its deadline (wait-for design D9)
+    # A deadline at a performance an older troupe recorded, with no routes (step-exits D9).
+    "deadline_route": {"failed"},
 }
 """Each function in the flow decider (``flow``, ``flow_paused``, ``flow_asking`` and ``flow_turns``)
 that emits a performance's ``end``, and the outcomes it can end it with; each is a row of
