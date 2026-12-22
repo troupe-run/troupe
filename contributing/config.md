@@ -294,8 +294,9 @@ order, as `Role(name, description, built_in)`: the built-in `director`, with con
 `roles.director.description` overrides `BUILT_IN[DIRECTOR]`, and each role config declares with a description.
 `names(config)` gives the same names, for messages that name the roles there are. Both take a config tree, as
 `kinds.problems` receives it, and never raise on a malformed one, so another kind's check can call them. `DIRECTOR`
-and `TROUPE` are its constants, which `troupe.core.gates` takes. A role is renamed like an actor (`config mv`, or a
-hand move); `director` is never renamed to or from (`config.move-built-in`, naming the `role`).
+and `TROUPE` are its constants, which people, config names and the landing check (`runs.flow_turns`) take. A role
+is renamed like an actor (`config mv`, or a hand move); `director` is never renamed to or from
+(`config.move-built-in`, naming the `role`).
 
 A question's `to` names a declared role, held or not (questions-to-roles design D1). The schemas say only that it's a
 role's name, and never `troupe`; whether it's declared is a whole-config check. `troupe.core.config.question_roles`
@@ -308,7 +309,7 @@ performance's start, `plan.Asking.roles` keeps the declared roles, and `tools.pa
 them to the agent as `to`'s enum, with each role's description in the tool's (D3); the host re-checks a paused call
 against the roles it offered (`PausingTool.roles()`, D4).
 
-An actor's `approvers` are refused before its schema runs (`kinds.approvers_problem`, remove-gates design D1): an
+An actor's `approvers` are refused before its schema runs (`kind_checks.approvers_problems`, which `kinds.actor_problems` calls; remove-gates design D1): an
 approval is a flow's step, and the fix names `troupe config unset`. A flow step's `approvers` are refused by
 `tool_steps`. No rule asks who holds a role. A rename on one line and a new reference to the old name on another are a conflict, since a rename counts as touching
 both names (rename-reference-conflict design).
