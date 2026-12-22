@@ -24,9 +24,7 @@ from config_merge_histories_shared import (
     two_lines,
 )
 from flowmaps import as_map
-from troupe.core.config import merge as config_merge
-from troupe.core.config.changes import UNSET, Rename, Tree, change
-from troupe.core.config.kinds import Problem, problems
+from troupe.core.config.changes import UNSET, Rename, change
 from troupe.core.config.merge import Conflict, Merged, merge
 
 REFERS_TO_TESTER: list[tuple[Any, object]] = [(("flows", "review"), as_map([{"actor": "tester"}]))]
@@ -160,40 +158,36 @@ def test_a_conflicts_changes_are_listed_in_the_historys_order() -> None:
     assert [c.id for c in conflict.changes] == [records[1].id, records[2].id]
 
 
-ROLE_RULE = "names a role config doesn't have"
+QA_ROLE: list[tuple[Any, object]] = [(("roles", "qa"), {"description": "Checks behaviour."})]
+ASKS_QA: list[tuple[Any, object]] = [(("actors", "tester", "questions", "to"), "qa")]
+"""A real rule that names a role from another entity: an actor's ``questions.to`` (spec:
+questions, "A role a question's to names can't be removed")."""
 
 
-def _naming_roles(config: Tree) -> list[Problem]:
-    """``problems``, and a stand-in for a rule that names a role from another entity: an actor's
-    character naming a role by ``role:<name>``. No rule on main names a role yet."""
-    found = list(problems(config))
-    roles = config.get("roles", {})
-    for name, actor in sorted(config.get("actors", {}).items()):
-        character = actor.get("character", "") if isinstance(actor, dict) else ""
-        if character.startswith("role:") and character[5:] not in roles:
-            related = (("roles", character[5:]),)
-            found.append(Problem(("actors", name), ROLE_RULE, "Name a role.", related=related))
-    return found
-
-
-def test_an_actor_naming_a_role_another_line_renamed_conflicts_with_the_rename(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    "role_change",
+    [
+        pytest.param([(("roles", "quality"), Rename(("roles", "qa")))], id="renamed"),
+        pytest.param([(("roles", "qa"), UNSET)], id="removed"),
+    ],
+)
+def test_a_role_changed_on_one_line_and_asked_on_the_other_conflicts(
+    role_change: list[tuple[Any, object]],
 ) -> None:
-    # The rename and the reference are found the same way for every kind.
-    monkeypatch.setattr(config_merge, "problems", _naming_roles)
-    role: list[tuple[Any, object]] = [(("roles", "qa"), {"description": "Checks behaviour."})]
-    renamed: list[tuple[Any, object]] = [(("roles", "quality"), Rename(("roles", "qa")))]
-    naming: list[tuple[Any, object]] = [(("actors", "tester", "character"), "role:qa")]
-    for left, right in ((naming, renamed), (renamed, naming)):
+    # Each line is valid alone: the rename rewrites only the questions.to there when it's made,
+    # and the other line's names qa, which the merge no longer has.
+    for left, right in ((ASKS_QA, role_change), (role_change, ASKS_QA)):
         records = base_records()
-        with_role = step(records, 2, records[0].id, role)
+        with_role = step(records, 2, records[0].id, QA_ROLE)
         step(records, 3, with_role, left)
         step(records, 4, with_role, right)
         merged = in_every_order(records)
         [conflict] = merged.conflicts
         assert conflict.paths == (("actors", "tester"),)
-        assert conflict.rule == ROLE_RULE
-        assert _made(conflict) == [("actors", "tester"), ("roles", "quality")]
+        assert (conflict.rule or "").startswith("it isn't a declared role")
+        assert len(conflict.changes) == 2
+        assert merged.config["actors"]["tester"]["questions"]["to"] == "qa"
+        assert "qa" not in merged.config.get("roles", {})
 
 
 def test_a_name_a_rename_passed_through_isnt_the_renames_once_another_entity_has_it() -> None:
