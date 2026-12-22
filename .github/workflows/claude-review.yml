@@ -2169,7 +2169,9 @@ jobs:
       # design D6, D8). The script comes from the pull request's base, never its own code, and both
       # steps continue on error, so neither can change what the step after them decides.
       - name: Check out the capacity script from the base
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        if: >-
+          contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') ||
+          contains(needs.*.result, 'abandoned')
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -2178,7 +2180,9 @@ jobs:
           sparse-checkout: scripts/runner_capacity.py
           sparse-checkout-cone-mode: false
       - name: Which jobs never got a runner
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        if: >-
+          contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') ||
+          contains(needs.*.result, 'abandoned')
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2265,11 +2269,16 @@ jobs:
                   ("plan follow-up 2", "FOLLOW_2", first != "[]"),
                   ("claude review, follow-up 2", "REVIEW_3", first != "[]" and second != "[]"),
                   ("resolve and report", "RESOLVE", True)]
+          # What GitHub's `abandoned` means, in runner_capacity.py's words (ABANDONED), which a test
+          # holds this to: the script isn't imported here, so this step decides on its own
+          # (know-abandoned-legs design D3).
+          abandoned = "GitHub's result when one of them never got a runner"
           unfinished = []
           for name, key, needed in jobs:
               result = os.environ.get(key, "")
               if result != "success" and (needed or result != "skipped"):
-                  unfinished.append(f"{name} ({result or 'no result'})")
+                  meaning = f": {abandoned}" if result == "abandoned" else ""
+                  unfinished.append(f"{name} ({result or 'no result'}{meaning})")
           if unfinished:
               fail("Review not completed", f"Not completed: {', '.join(unfinished)}.")
           # What the review read, measured from the sessions' tool calls, never Claude's word, and
