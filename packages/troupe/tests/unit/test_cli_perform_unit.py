@@ -9,6 +9,7 @@ troupe.cli.render are built with it here; that module's tests pin their text. It
 a process, open a socket or use a git theatre are in integration/."""
 
 import copy
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -16,7 +17,9 @@ from typing import Any
 import pytest
 
 from cli_core_stand_in import StandIn, stand_in
+from protocol_schemas import check_error
 from runtesting import STAGE
+from troupe.cli import commands
 from troupe.cli.render import render_event
 from troupe.core.client.messages import (
     ApproveResult,
@@ -26,6 +29,7 @@ from troupe.core.client.messages import (
     PerformResult,
     Started,
 )
+from troupe.core.errors import TroupeError
 from troupe.core.exit_codes import ExitCode
 
 RUN_ID = "57468ead-167b-4c35-887e-1af08e16144c"
@@ -227,6 +231,16 @@ def test_an_input_with_no_equals_is_refused_by_position_without_repeating_it(
     shown = "\n".join(ran.err)
     assert "--input 2 gives no value" in shown
     assert "sk-secret" not in shown
+
+
+def test_an_input_with_no_equals_is_a_usage_error_whose_details_hold_no_value() -> None:
+    with pytest.raises(TroupeError) as caught:
+        commands._inputs("release", ["pr=12", "sk-secret"])
+    data = caught.value.to_data()
+    check_error(data)
+    assert data["code"] == "usage.invalid-value"
+    assert data["details"] == {"command": "perform", "argument": "--input 2"}
+    assert "sk-secret" not in json.dumps(data)
 
 
 def test_a_succeeded_worktree_run_shows_its_updates_then_how_to_settle_it(core: StandIn) -> None:

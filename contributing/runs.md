@@ -317,6 +317,7 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `workspace.no-head` | A worktree run needs a commit to start from, and the theatre has none yet |
 | `workspace.diff-too-large` | A run's changes make a diff larger than `GIT_DIFF_MAX_BYTES`, so they weren't captured |
 | `workspace.waiting` | (notice) Making, filling, capturing or removing a run's worktree has taken longer than `WORKSPACE_ANNOUNCE_AFTER_SECONDS`; at most once per operation |
+| `workspace.not-removed` | A run's worktree directory couldn't be deleted (the git adapter's `remove_worktree`), naming the directory and the OS's reason; core turns it into the notice below when it carries on |
 | `workspace.not-removed` | (notice) A run's changes are settled (accepted, or discarded with a flow settled whole), or its work went on to its flow's next step, but its worktree couldn't be removed; it names the path, to delete before `git worktree prune`. The settle that ends a flow tries every worktree the flow made again |
 | `workspace.uncommitted-unseen` | (notice) The theatre has changes that differ from HEAD; the worktree run starts from HEAD and won't see them |
 | `workspace.shared-git-changed` | (notice) Refs, config or hooks that every worktree shares changed during the run; it names hooks first, and discarding won't undo any of them |

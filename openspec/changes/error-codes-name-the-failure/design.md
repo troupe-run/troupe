@@ -62,6 +62,13 @@ separate schemas (`error/workspace.schema.json` and `notice.schema.json`), as `p
 `question.no-longer-fits`'s already do. Sharing the code says it's one failure: the adapter raises it, and core
 announces it when it carries on. Another code for the error was considered. It would give one failure two names.
 
+`git worktree remove --force --force` that can't delete the directory reports it, unregisters the worktree anyway,
+and exits 255. Its other failures `die()` with 128, which the adapter already allows. So the adapter now allows 255
+too, and its own delete that follows raises `workspace.not-removed` with the OS's reason. Otherwise the first try would
+be a `vcs.failed` naming git and only a retry would be `workspace.not-removed` (found while building: the existing
+test's first try got git's 255). A real git failure that leaves the directory deleted still ends in `git worktree
+prune`, whose failure is `vcs.failed`.
+
 Core's callers catch `TroupeError` whatever its code, so they need no change. `vcs.failed`'s meaning drops "or
 removing a worktree", and becomes "A version control operation troupe ran, such as a git command, failed or was
 refused."

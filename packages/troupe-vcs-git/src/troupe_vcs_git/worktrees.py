@@ -297,26 +297,33 @@ class Worktrees:
         # entry. Unlocking fails harmlessly (128) when it isn't locked or isn't registered.
         self._git(theatre, "worktree", "unlock", str(path), allow=(0, 128))
         if path.exists():
+            # 255 is git failing to delete the directory (or its entry), which it reports and
+            # carries on from: deleting it below names the OS's reason, as a retry would (#817).
             self._git(
-                theatre, "worktree", "remove", "--force", "--force", str(path), allow=(0, 128)
+                theatre,
+                "worktree",
+                "remove",
+                "--force",
+                "--force",
+                str(path),
+                allow=(0, 128, 255),
             )
         if path.exists():  # not registered (made part-way), or holding something git won't remove
             try:
                 remove_tree(path)
             except OSError as error:
                 # git unregisters a worktree even when it fails to delete it, so a retry gets
-                # here; it's vcs.failed, as git's own failure is (#553 deep review pass 10).
+                # here too (#553 deep review pass 10). What failed is the OS's delete:
+                # workspace.not-removed, naming the OS's reason, not a git command (#817).
+                reason = error.strerror or str(error)
                 raise TroupeError(
-                    "vcs.failed",
+                    "workspace.not-removed",
                     problem=f"The worktree's directory couldn't be deleted: "
-                    f"{error.strerror or error}: {error.filename or path}",
+                    f"{reason}: {error.filename or path}",
                     fix="Close any program that has a file in it open, then delete the "
                     f"directory {path} and run git worktree prune.",
                     path=str(path),
-                    details={
-                        "command": f"git worktree remove --force --force {path}",
-                        "exitStatus": 128,
-                    },
+                    details={"worktree": str(path), "reason": reason},
                 ) from error
         self._git(theatre, "worktree", "prune")
 

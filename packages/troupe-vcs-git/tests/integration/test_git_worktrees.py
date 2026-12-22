@@ -94,12 +94,13 @@ def test_removing_a_worktree_git_left_locked_while_adding_it_unregisters_it(
     sys.platform == "win32" or os.geteuid() == 0,
     reason="a read-only directory stands in for a file in use, which only POSIX non-root keeps",
 )
-def test_a_worktree_that_cant_be_deleted_is_refused_as_vcs_failed_every_time(
+def test_a_worktree_that_cant_be_deleted_is_refused_as_not_removed_every_time(
     repo: Repo, tmp_path: Path
 ) -> None:
     # git worktree remove that fails to delete has already unregistered the worktree, so a
-    # retry falls to deleting the directory itself, whose failure is vcs.failed too, not a raw
-    # OSError (#553 deep review pass 10, P10-1).
+    # retry falls to deleting the directory itself, whose failure is refused too, not a raw
+    # OSError (#553 deep review pass 10, P10-1). It names the OS's reason, not a git command
+    # (#817).
     git, path, _ = worktree(repo, tmp_path)
     stuck = path / "stuck"
     stuck.mkdir()
@@ -109,10 +110,17 @@ def test_a_worktree_that_cant_be_deleted_is_refused_as_vcs_failed_every_time(
         for _ in range(2):
             with pytest.raises(TroupeError) as refused:
                 git.remove_worktree(path)
-            assert refused.value.code == "vcs.failed"
-            # vcs.failed's details are exactly these in the error schema.
-            assert set(refused.value.details) == {"command", "exitStatus"}
-            assert isinstance(refused.value.details["exitStatus"], int)
+            data = refused.value.to_data()  # protocol_guard checks it against its schema
+            assert data["code"] == "workspace.not-removed"
+            # The OS's own words, which differ between systems ("Permission denied" when unlinking,
+            # "Directory not empty" when rmdir follows a failed unlink).
+            assert data["details"] == {"worktree": str(path), "reason": data["details"]["reason"]}
+            assert data["details"]["reason"]
+            assert f": {data['details']['reason']}: " in data["problem"]
+            assert data["fix"] == (
+                "Close any program that has a file in it open, then delete the directory "
+                f"{path} and run git worktree prune."
+            )
     finally:
         stuck.chmod(stat.S_IRWXU)
     git.remove_worktree(path)

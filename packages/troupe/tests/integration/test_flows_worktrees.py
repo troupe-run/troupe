@@ -51,10 +51,10 @@ def _three_with_noop_failing_removal(made_repo: Repo) -> tuple[Harness, str, dic
         def remove_worktree(path: Path) -> Any:  # noqa: ANN401
             if armed.get("run") == path.name:
                 raise TroupeError(
-                    "vcs.failed",
-                    problem="git worktree remove failed: a file is in use",
+                    "workspace.not-removed",
+                    problem="The worktree's directory couldn't be deleted: a file is in use",
                     fix="f",
-                    details={"command": "git worktree remove", "exitStatus": 1},
+                    details={"worktree": str(path), "reason": "a file is in use"},
                 )
             return inner.remove_worktree(path)
 
@@ -136,10 +136,10 @@ def _first_removal_fails(made_repo: Repo) -> tuple[Harness, dict[str, int]]:
             tries["n"] += 1
             if tries["n"] == 1:
                 raise TroupeError(
-                    "vcs.failed",
-                    problem="git worktree remove failed: a file is in use",
+                    "workspace.not-removed",
+                    problem="The worktree's directory couldn't be deleted: a file is in use",
                     fix="f",
-                    details={"command": "git worktree remove", "exitStatus": 1},
+                    details={"worktree": str(path), "reason": "a file is in use"},
                 )
             return inner.remove_worktree(path)
 

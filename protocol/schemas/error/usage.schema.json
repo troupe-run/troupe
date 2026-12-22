@@ -268,8 +268,7 @@
               "additionalProperties": false,
               "required": [
                 "command",
-                "argument",
-                "value"
+                "argument"
               ],
               "properties": {
                 "command": {
@@ -277,10 +276,12 @@
                   "minLength": 1
                 },
                 "argument": {
+                  "description": "The argument or option the value was given for. When the value is absent, it names the argument by its position, such as path=value 2 or --input 2.",
                   "type": "string",
                   "minLength": 1
                 },
                 "value": {
+                  "description": "The value as given. Absent when the value may hold a secret, such as an argument with no = that a value typed after a space was read into: argument then names it by its position.",
                   "type": "string"
                 }
               }

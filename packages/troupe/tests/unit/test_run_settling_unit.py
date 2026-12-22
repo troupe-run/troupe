@@ -261,10 +261,10 @@ def test_a_diff_that_doesnt_apply_is_refused_changing_nothing(
 def test_a_worktree_that_cant_be_removed_is_a_notice_after_accepting(theatre: Theatre) -> None:
     run = theatre.run()
     theatre.git.remove_error = TroupeError(
-        "vcs.failed",
+        "workspace.not-removed",
         problem="no",
         fix="f",
-        details={"command": "git worktree remove", "exitStatus": 1},
+        details={"worktree": "/w", "reason": "Permission denied"},
     )
     result = theatre.call(changes.accept, m.AcceptRequest(_ref(run)))
     notice = m.NoticeData(

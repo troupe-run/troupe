@@ -268,8 +268,7 @@ CODES: dict[str, ErrorCode] = {
     ),
     "vcs.failed": ErrorCode(
         ExitCode.FAILURE,
-        "A version control operation troupe ran, such as a git command or removing a worktree, "
-        "failed or was refused.",
+        "A version control operation troupe ran, such as a git command, failed or was refused.",
     ),
     # A theatre is made only in a repository (init-and-audition design D7).
     "vcs.not-a-repository": ErrorCode(
@@ -299,6 +298,11 @@ CODES: dict[str, ErrorCode] = {
         ExitCode.FAILURE,
         "A run's changes in its worktree make a diff larger than the limit, so they weren't "
         "captured.",
+    ),
+    "workspace.not-removed": ErrorCode(
+        ExitCode.FAILURE,
+        "A run's worktree directory couldn't be deleted, for instance because a program has a file "
+        "in it open.",
     ),
     "command.timeout": ErrorCode(
         ExitCode.FAILURE,
@@ -698,8 +702,9 @@ CODES: dict[str, ErrorCode] = {
         "A config change, or a value given for one, would break one of config's rules, or a "
         "command named a runtime config doesn't have.",
     ),
+    # A usage error: every path it reads is typed on the command line (#815's sweep).
     "config.path-malformed": ErrorCode(
-        ExitCode.FAILURE,
+        ExitCode.USAGE,
         "A config path typed in a command can't be read as a path.",
     ),
     "config.conflict": ErrorCode(

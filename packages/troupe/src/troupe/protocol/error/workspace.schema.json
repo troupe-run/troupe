@@ -57,6 +57,36 @@
           "required": [
             "details"
           ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "workspace.not-removed"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "worktree",
+                "reason"
+              ],
+              "properties": {
+                "worktree": {
+                  "description": "The worktree's directory, which couldn't be deleted.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "reason": {
+                  "description": "Why the operating system wouldn't delete it, as it says.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
         }
       ]
     }

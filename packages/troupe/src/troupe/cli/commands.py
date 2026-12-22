@@ -362,22 +362,19 @@ def _inputs(performed: str, raw: list[str]) -> dict[str, object]:
     """Each ``--input <name>=<value>``, split at the first ``=``, as given: a name given more than
     once carries each of its values in order, for troupe to parse by the flow's declarations
     (step-references design D4). One with no ``=`` is named by its position, never repeated: it
-    could be a value typed after a space."""
+    could be a value typed after a space. It's a malformed argument, so a usage error, and its
+    details carry no value (cli-errors, "A value that may hold a secret is never in a usage
+    error")."""
     found: dict[str, list[str]] = {}
     for position, each in enumerate(raw, start=1):
         name, equals, value = each.partition("=")
         if not equals:
             raise TroupeError(
-                "performance.input-refused",
+                "usage.invalid-value",
                 problem=f"--input {position} gives no value: an input is written <name>=<value>. "
                 "Nothing was recorded.",
                 fix="Write it as --input <name>=<value>, with no space around the =.",
-                details={
-                    "flow": performed,
-                    "input": f"--input {position}",
-                    "problem": "gives no value",
-                    "valid": "<name>=<value>",
-                },
+                details={"command": "perform", "argument": f"--input {position}"},
             )
         found.setdefault(name, []).append(value)
     return {name: given[0] if len(given) == 1 else given for name, given in found.items()}

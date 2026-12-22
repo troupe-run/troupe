@@ -84,18 +84,20 @@ def _assignments(raw: list[str]) -> list[Assignment]:
 
     One with no ``=`` is named by its position, never quoted: a value typed after a space instead
     of an ``=`` is read as part of a path, so the argument can be a password (spec: config-commands,
-    "A refused config value is repeated nowhere"; config-set-json-redacts, review of #384)."""
+    "A refused config value is repeated nowhere"; config-set-json-redacts, review of #384). It's a
+    malformed argument, so a usage error, and its details carry no value (cli-errors, "A value
+    that may hold a secret is never in a usage error"; #815)."""
     found: list[Assignment] = []
     for position, each in enumerate(raw, start=1):
         path, end = parse_prefix(each)
         if end == len(each):
             raise TroupeError(
-                "config.invalid",
+                "usage.invalid-value",
                 problem=f"path=value {position} doesn't set anything: a value is written "
                 "<path>=<value>.",
                 fix="Write it as <path>=<value>, with no space around the =, or use troupe "
                 "config unset <path> to remove a value.",
-                details={"path": [], "rule": "a value is written <path>=<value>"},
+                details={"command": "config set", "argument": f"path=value {position}"},
             )
         found.append((path, each[end + 1 :]))
     return found

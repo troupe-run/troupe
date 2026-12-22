@@ -93,7 +93,7 @@ Details schema: [`error/config.schema.json`](https://github.com/troupe-run/troup
 | `config.move-target-exists` | 1 (`FAILURE`) | `troupe config mv` would rename to a name config already has. | `path` (list of string); `from` (list of string) |
 | `config.no-round-trip` | 1 (`FAILURE`) | `troupe config drop` or `troupe config keep` named a change that put no config file back to what it was. | `change` (string) |
 | `config.not-resolvable` | 2 (`USAGE`) | `troupe config get --resolved` was given a path other than runtimes or one runtime, and only runtimes have resolved values. | `path` (list of string) |
-| `config.path-malformed` | 1 (`FAILURE`) | A config path typed in a command can't be read as a path. | `text` (string); `offset` (integer); `rule` (string) |
+| `config.path-malformed` | 2 (`USAGE`) | A config path typed in a command can't be read as a path. | `text` (string); `offset` (integer); `rule` (string) |
 | `config.round-trip-kept` | 1 (`FAILURE`) | `troupe config drop` can't remove the changes of an abandoned config edit, so they stay in history. | `change` (string); `reason` (one of `"changes-more"`, `"built-on"`, `"run"`, `"committed"`, `"shares-segment"`); `blocker` (string, optional) |
 | `config.unknown-actor` | 1 (`FAILURE`) | Config has no actor, or flow for `troupe perform`, of the name given. | `actor` (string); `known` (list of string); `renamedTo` (string, optional) |
 | `config.unknown-file` | 1 (`FAILURE`) | A file under .troupe/ is named like no kind of config file, so troupe doesn't know what it is. | `paths` (list of string) |
@@ -365,7 +365,7 @@ Details schema: [`error/usage.schema.json`](https://github.com/troupe-run/troupe
 | `usage.dash-value` | 2 (`USAGE`) | A value starts with `-`, so it was read as an option rather than as the value meant. | `value` (string) |
 | `usage.extra-argument` | 2 (`USAGE`) | A command was given more values than it takes. | `command` (string); `value` (string) |
 | `usage.invalid` | 2 (`USAGE`) | A command line was refused as not valid, for a reason none of troupe's more specific usage codes names. | `command` (string) |
-| `usage.invalid-value` | 2 (`USAGE`) | A command was given a value its argument or option can't take. | `command` (string); `argument` (string); `value` (string) |
+| `usage.invalid-value` | 2 (`USAGE`) | A command was given a value its argument or option can't take. | `command` (string); `argument` (string); `value` (string, optional) |
 | `usage.missing-argument` | 2 (`USAGE`) | A command was given without an argument or subcommand it needs, or an option needs another option alongside it. | `command` (string); `argument` (string) |
 | `usage.missing-one-of` | 2 (`USAGE`) | A command needs one of several options, and none of them was given. | `command` (string); `options` (list of string) |
 | `usage.missing-value` | 2 (`USAGE`) | An option that takes a value was given without one. | `command` (string); `option` (string) |
@@ -378,7 +378,7 @@ Details schema: [`error/vcs.schema.json`](https://github.com/troupe-run/troupe/b
 
 | Code | Exit code | Meaning | Details |
 |---|---|---|---|
-| `vcs.failed` | 1 (`FAILURE`) | A version control operation troupe ran, such as a git command or removing a worktree, failed or was refused. | `command` (string); `exitStatus` (integer) |
+| `vcs.failed` | 1 (`FAILURE`) | A version control operation troupe ran, such as a git command, failed or was refused. | `command` (string); `exitStatus` (integer) |
 | `vcs.not-a-repository` | 1 (`FAILURE`) | A directory isn't in a version control repository, so troupe can't make a theatre there. | `directory` (string); `adapter` (string) |
 | `vcs.short-name-undecided` | 1 (`FAILURE`) | git can't tell troupe the short name of an unborn branch, because other refs share its name. | `branch` (string); `name` (string); `refs` (list of string) |
 | `vcs.unknown-adapter` | 1 (`FAILURE`) | No version control adapter with the configured name is installed. | `adapter` (string); `installed` (list of string) |
@@ -392,4 +392,5 @@ Details schema: [`error/workspace.schema.json`](https://github.com/troupe-run/tr
 |---|---|---|---|
 | `workspace.diff-too-large` | 1 (`FAILURE`) | A run's changes in its worktree make a diff larger than the limit, so they weren't captured. | `worktree` (string); `limitBytes` (integer) |
 | `workspace.no-head` | 1 (`FAILURE`) | An actor that works in its own worktree can't run because the theatre's repository has no commit yet. | `actor` (string) |
+| `workspace.not-removed` | 1 (`FAILURE`) | A run's worktree directory couldn't be deleted, for instance because a program has a file in it open. | `worktree` (string); `reason` (string) |
 <!-- end generated: error-codes -->
