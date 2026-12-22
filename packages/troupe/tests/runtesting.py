@@ -3,7 +3,7 @@ called in process with the scripted runner (perform-status-logs)."""
 
 import asyncio
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -20,10 +20,8 @@ from troupe.core.client.session import CancelSignal, Session
 from troupe.core.config.changes import change
 from troupe.core.config.stream import read as read_config
 from troupe.core.errors import TroupeError
-from troupe.core.events import Approval, Command, EventStore
-from troupe.core.events.lineage import timestamp
+from troupe.core.events import EventStore
 from troupe.core.runners.limits import RunLimits
-from troupe.core.runs.aggregate import Run
 from troupe.core.runs.perform import Backends, perform
 from troupe.core.runs.queries import logs, status
 from troupe_plugin_sdk.messages import Message
@@ -335,58 +333,3 @@ def succeeded_run(out: str) -> str:
     match = _PERFORMED.fullmatch(out)
     assert match is not None, f"not a succeeded perform's output: {out!r}"
     return match.group(2)
-
-
-def record_settling(
-    store: EventStore,
-    run_id: str,
-    reason: str | None,
-    settle: Callable[[Run], None],
-    *,
-    performance: str,
-    command: Command | None = None,
-    approved_as: str | None = None,
-    also: Sequence[tuple[str, Callable[[Run], None]]] = (),
-) -> None:
-    """A test's settling, recorded straight to the store, past the decider and the pre-effect
-    record check: production settles only through the flow decider's handlers (#553 review r13,
-    moved here from troupe.core.runs.changes so nothing new can bypass them). Records what
-    ``settle`` does to the run, as ``command`` (a person's command, through
-    cli, by default), naming the run's ``performance`` in its lineage. With ``approved_as``, the
-    run's events carry one landing entry, ``clean``, in that role, by the command's own actor
-    (spec: lineage, "Approvals come only from exits and the landing check"). ``also``: other runs
-    of the performance settled in the same batch, by the same command, with no approval. It never
-    ends a
-    performance: only the flow decider's emits do, so every way of ending one is checked against
-    what one line leaves open (#553 review r6, R6-4)."""
-    run = store.load(UUID(run_id))
-    if not isinstance(run, Run):
-        raise TypeError(f"run {run_id}'s stream doesn't hold a run")
-    settle(run)
-    command = (
-        command or store.command(via="cli", actor=store.identify(), reason=reason)
-    ).in_performance(performance)
-    approvals = (
-        [
-            Approval(
-                command.actor,
-                approved_as,
-                at=timestamp(store.clock()),
-                landing={"outcome": "clean"},
-            )
-        ]
-        if approved_as is not None
-        else []
-    )
-    settled = run.collect_events()
-    others: list[Any] = []
-    for other_id, other_settle in also:
-        other = store.load(UUID(other_id))
-        if not isinstance(other, Run):
-            raise TypeError(f"run {other_id}'s stream doesn't hold a run")
-        other_settle(other)
-        others.extend(other.collect_events())
-    store.record_with_lineages(
-        [*settled, *others],
-        [command.lineage(approvals=approvals)] * len(settled) + [command.lineage()] * len(others),
-    )
