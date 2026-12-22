@@ -21,6 +21,7 @@ import pytest
 from flowmodel import capture_disagrees
 from flowstates import (
     COMMANDS,
+    GO_ON,
     Built,
     F,
     S,
@@ -51,11 +52,13 @@ CONFLICTS = [2, S, "work", F, F, S, "work", "conflict", F]
 """Two steps, each working; troupe's landing check finds a conflict: waiting."""
 FAILS_HOLDING_WORK = [2, S, "work", F, F, "failed", "work", F]
 PENDING_LAST = [2, S, "work", F, F, S, "work", "crash", F]
+GONE_ON = [3, S, "work", F, T]
+"""Step 1 worked, and its perform stopped between steps: where another clone's goes on."""
 """troupe's landing check never recorded (perform died first): pending after the last step."""
 
 Builder = Callable[[Path], Built]
 STATES: dict[str, Builder] = {
-    "gone on, stopped here between steps": lambda p: built(p, "gone-on", 3, S, "work", F, T),
+    "gone on, stopped here between steps": lambda p: built(p, "gone-on", *GONE_ON),
     "stopped in step 2 before its worktree": lambda p: built(
         p, "in-step", 3, S, "work", F, F, "crash"
     ),
@@ -122,6 +125,12 @@ STATES: dict[str, Builder] = {
     "split, one step accepted and discarded": lambda p: split(
         p, "split", [1, S, "work", "crash", F], [*ACCEPT], [*DISCARD]
     ),
+    "split, its step 2 unfinished elsewhere and discarded": lambda p: split(
+        p, "split", GONE_ON, [GO_ON, "crash"], [*DISCARD], elsewhere=0
+    ),
+    "split and open, its step 2 unfinished here and discarded": lambda p: split(
+        p, "split", GONE_ON, [GO_ON, "crash"], [*DISCARD]
+    ),
     "one step, conflicting": lambda p: built(p, "waiting", 1, S, "work", "conflict", F),
     "one step, failed": lambda p: built(p, "ended-unsettled", 1, "failed", "work", F),
     "one step, pending": lambda p: built(p, "pending-last", 1, S, "work", "crash", F),
@@ -134,7 +143,8 @@ STATES: dict[str, Builder] = {
 """Every state integration/test_flows_matrix.py builds with real performs, but one: "one step, in
 the theatre", a run that worked in the theatre, which the model doesn't draw (its changes are
 never captured); the end-to-end matrix keeps it. No step waits between steps, so a split comes
-only from settling one state differently on two branches (remove-gates design D7)."""
+from settling one state differently on two branches, or from one clone's perform going on while
+another discards what it saw stopped between steps (remove-gates design D7)."""
 
 
 def suggestions(text: str) -> list[tuple[str, str]]:
@@ -305,6 +315,29 @@ def test_discarding_a_flow_gone_on_names_the_worktree_it_removes(tmp_path: Path)
     assert discarded.worktree == f".troupe/local/worktrees/{holder}"
     assert state.git is not None
     assert ("remove_worktree", tmp_path / discarded.worktree) in state.git.calls
+
+
+def test_a_split_performances_run_unfinished_elsewhere_is_named_and_discarded(
+    tmp_path: Path,
+) -> None:
+    # R5-3: discard refused it, while the refusal and the notice named discard or nothing.
+    state = STATES["split, its step 2 unfinished elsewhere and discarded"](tmp_path)
+    summary = state.summary()
+    assert [part.state for part in summary.open or []] == ["unfinished-elsewhere"]
+    assert summary.settle == ["discard"]
+    state.run("discard", state.performance[:8], rehearse=False)
+    after = state.summary()
+    assert (after.state, after.outcome, after.open) == ("split", "rejected", [])
+
+
+def test_an_open_split_performance_outside_its_home_names_discard_there(tmp_path: Path) -> None:
+    # R5-4: it said to answer it in the clone that ran it, where only discard works.
+    state = not_home(STATES["split and open, its step 2 unfinished here and discarded"](tmp_path))
+    with pytest.raises(TroupeError) as refused:
+        state.run("accept", state.performance[:8], rehearse=False)
+    assert refused.value.code == "performance.elsewhere"
+    assert f"troupe discard {state.performance[:8]} there" in refused.value.fix
+    assert "Answer it" not in refused.value.fix
 
 
 JUDGED = (

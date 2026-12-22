@@ -1,7 +1,7 @@
 """A tool's run as the runs projection and the client protocol see it: its summary's tool form,
-its pause and resume, its output, the run state ``waiting``, and changes approved to be kept at
-the end (spec: client-protocol, "A tool's run's summary names its tool", "A run summary carries
-its pause"; runs, "A paused run"; pause-and-resume design D4, D6, D10, D13)."""
+its pause and resume, its output, the run state ``waiting``, and changes that went on (spec:
+client-protocol, "A tool's run's summary names its tool", "A run summary carries its pause"; runs,
+"A paused run"; pause-and-resume design D4, D6, D10, D13)."""
 
 import json
 from dataclasses import dataclass
