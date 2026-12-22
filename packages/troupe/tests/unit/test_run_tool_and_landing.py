@@ -29,7 +29,8 @@ def wait_run() -> Run:
     run = Run(
         run_id=str(uuid4()),
         config=CONFIG,
-        step=2,
+        step="wait",
+        seq=2,
         tool={"name": "wait", "inputs": {"for": "10m"}},
     )
     run.collect_events()
@@ -50,7 +51,8 @@ def test_a_tool_runs_start_names_the_tool_and_no_actor() -> None:
     run = Run(
         run_id=str(uuid4()),
         config=CONFIG,
-        step=2,
+        step="wait",
+        seq=2,
         tool={"name": "wait", "inputs": {"for": "10m"}},
     )
     (started,) = run.collect_events()
@@ -64,13 +66,13 @@ def test_a_wait_pauses_resumes_then_ends_with_its_output() -> None:
     run.pause(CUE)
     run.resume(early=False)
     run.end_tool(outcome("succeeded"), OUTPUT)
-    assert names(run) == ["Run.Paused", "Run.Resumed", "Run.Ended"]
+    assert names(run) == ["Run.Paused", "Run.Resumed", "Run.Ended", "Run.Exited"]
 
 
 def test_a_tool_due_at_once_ends_with_no_pause() -> None:
     run = wait_run()
     run.end_tool(outcome("succeeded"), OUTPUT)
-    assert names(run) == ["Run.Ended"]
+    assert names(run) == ["Run.Ended", "Run.Exited"]
 
 
 def test_a_resume_with_no_pause_is_refused_and_nothing_is_recorded() -> None:
@@ -132,7 +134,8 @@ def writer() -> Run:
     run = Run(
         run_id=str(uuid4()),
         config=CONFIG,
-        step=1,
+        step="writer",
+        seq=1,
         actor="writer",
         runner_requested="scripted",
         stage=STAGE,
@@ -270,7 +273,8 @@ def asking() -> Run:
     run = Run(
         run_id=str(uuid4()),
         config=CONFIG,
-        step=1,
+        step="ask",
+        seq=1,
         tool={"name": "ask", "inputs": {}},
     )
     run.pause(ASKED)
@@ -282,7 +286,7 @@ def test_an_ask_pauses_is_answered_then_ends_with_its_output() -> None:
     run = asking()
     run.answer(YES, "director", holder=True, recommended=False)
     run.end_tool(outcome("succeeded"), ASK_OUTPUT)
-    assert names(run) == ["Run.Answered", "Run.Ended"]
+    assert names(run) == ["Run.Answered", "Run.Ended", "Run.Exited"]
 
 
 def test_an_answer_records_its_value_role_and_whether_it_was_the_recommendation() -> None:
@@ -360,7 +364,7 @@ def test_a_question_that_timed_out_ends_failed_after_its_notice_with_no_answer()
     run = asking()
     run.notice(TIMED_OUT)
     run.end_tool(outcome("failed"), None)
-    assert names(run) == ["Run.Noticed", "Run.Ended"]
+    assert names(run) == ["Run.Noticed", "Run.Ended", "Run.Exited"]
 
 
 def test_a_question_ending_failed_with_no_timed_out_notice_is_refused() -> None:

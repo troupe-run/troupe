@@ -6,9 +6,11 @@ beside the run id. Its events:
 
 - ``Performance.Started``: recorded in the same batch as its first run's start, so neither is
   ever recorded without the other. It holds what was performed (``{kind: actor, name}``; flows add
-  their own kind), its steps in order (each step's actor, and its approvers with where they came
-  from when the actor works in a worktree), the direction's artifact reference, the config
-  version, and its inputs as typed values (empty when it has none; step-references D5).
+  their own kind), its first step (``start``) and its steps by id (each step's performer or tool,
+  its ``next``, where each of its exits goes, and its approvers with where they came from when the
+  performer works in a worktree; flow-steps-map design D5), the direction's artifact reference,
+  the config version, and its inputs as typed values (empty when it has none; step-references
+  D5). One an older troupe recorded has a list of steps in order and no ``start`` (design D8).
 - ``Performance.Ended``: once nothing more will happen in it, with its outcome: ``completed``,
   ``failed``, ``rejected`` or ``cancelled``. It is recorded in the same batch as the event that
   settles the performance: the run's end, troupe's acceptance, a person's answer at the gate, or a
@@ -21,6 +23,7 @@ end is a fault (a bug or a replay), never retried. The topics are these classes'
 this module isn't moved without registering the old topics with the library.
 """
 
+from collections.abc import Mapping, Sequence
 from typing import Any, Literal
 from uuid import UUID
 
@@ -46,6 +49,39 @@ def outcome_of(run_outcome: str | None, changes: dict[str, Any] | None = None) -
     return "failed"
 
 
+def path_of(
+    start: str | None, steps: Mapping[str, Any] | Sequence[Any]
+) -> list[tuple[str, Mapping[str, Any]]]:
+    """A performance's recorded steps in the order they run, each with its id: from ``start``,
+    each step's ``next``. One with one ``next`` per step and no cycles runs each step at most once,
+    so this is every step (flow-steps-map design D5). A list an older troupe recorded is already in
+    order, its steps named by their id or actor (design D8)."""
+    if not isinstance(steps, Mapping):
+        return [
+            (str(step.get("id") or step.get("actor") or at), step)
+            for at, step in enumerate(steps, start=1)
+        ]
+    ordered: list[tuple[str, Mapping[str, Any]]] = []
+    at = start if start is not None else next(iter(steps), None)
+    while at is not None and at in steps and all(at != seen for seen, _ in ordered):
+        step = steps[at]
+        ordered.append((at, step))
+        following = step.get("next")
+        at = following if isinstance(following, str) else None
+    return ordered
+
+
+def landing_of(start: str | None, steps: Mapping[str, Any] | Sequence[Any]) -> int | None:
+    """A performance's landing step's place on its path: its last performer's step, whose gate
+    lands the work; None when it has none (pause-and-resume D13)."""
+    places = [
+        at
+        for at, (_, step) in enumerate(path_of(start, steps), start=1)
+        if "performer" in step or "actor" in step
+    ]
+    return places[-1] if places else None
+
+
 def _out_of_sequence(performance_id: str, problem: str) -> TroupeError:
     return TroupeError(
         "performance.out-of-sequence",
@@ -69,18 +105,23 @@ class Performance(Aggregate):
         self,
         performance_id: str,
         performed: dict[str, Any],
-        steps: list[dict[str, Any]],
+        steps: dict[str, Any] | list[dict[str, Any]],
         direction: str,
         config: list[str],
         inputs: dict[str, Any],
         timeout: float | None = None,
+        start: str | None = None,
     ) -> None:
         self.performance_id = performance_id
+        self.start = start
+        """Its first step's id; None for one an older troupe recorded (flow-steps-map D8)."""
         self.timeout = timeout
         """perform's ``--timeout``, in seconds, which every actor step takes, including the steps
         approve or resume carries on (run-limits design D4); None when it wasn't given."""
         self.performed = performed
         self.steps = steps
+        self.path = path_of(start, steps)
+        """Its steps in the order they run, each with its id."""
         self.direction = direction
         self.config = config
         self.inputs = inputs

@@ -11,6 +11,7 @@
     "run",
     "performed",
     "step",
+    "seq",
     "steps",
     "holders",
     "yours",
@@ -33,7 +34,11 @@
       "$ref": "status-result.schema.json#/$defs/performance/properties/performed"
     },
     "step": {
-      "description": "The ask step's number.",
+      "description": "The ask step's id.",
+      "$ref": "run.schema.json#/$defs/stepId"
+    },
+    "seq": {
+      "description": "The ask step's run's place in the order its performance's runs started, counting from 1.",
       "type": "integer",
       "minimum": 1
     },

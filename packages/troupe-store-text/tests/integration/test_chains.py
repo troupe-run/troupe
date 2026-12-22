@@ -20,6 +20,8 @@ from troupe.core.errors import TroupeError
 from troupe.core.runs.performance import Performance
 
 PERFORMANCE = str(uuid4())
+EXITS = {"done": {"lands": True}, "failed": {"ends": "failed"}, "timeout": {"ends": "failed"}}
+"""A one-step performance's exits, as its start records them (flow-steps-map design D5)."""
 
 
 def _performance(performance_id: str | None = None) -> Performance:
@@ -29,7 +31,8 @@ def _performance(performance_id: str | None = None) -> Performance:
     return Performance(
         performance_id=performance_id or str(uuid4()),
         performed={"kind": "actor", "name": "a"},
-        steps=[{"actor": "a"}],
+        steps={"a": {"performer": "a", "exits": EXITS}},
+        start="a",
         direction="sha256:" + "a" * 64,
         config=["sha256:" + "b" * 64],
         inputs={},
@@ -250,7 +253,8 @@ def _held_run(repo: Repo) -> tuple[Any, Any]:
         workspace={"kind": "theatre"},
         on_context_full={"value": "fail", "source": "default"},
         limits=DEFAULT_LIMITS,
-        step=1,
+        step="a",
+        seq=1,
     )
     service = git_service(repo)
     started = _performance(PERFORMANCE)
@@ -296,9 +300,10 @@ def test_a_stash_of_a_tracked_segment_mid_run_is_refused(tmp_path: Path) -> None
     with pytest.raises(TroupeError) as refused:
         _record_on(service, run)
     assert refused.value.code == "events.history-not-here"
+    # The end recorded Run.Ended then Run.Exited (versions 2 and 3), so the discard is version 4.
     assert (refused.value.details["visibleVersion"], refused.value.details["batchVersion"]) == (
         1,
-        3,
+        4,
     )
     assert "aren't here" in refused.value.problem
     repo.git("stash", "pop", "-q")

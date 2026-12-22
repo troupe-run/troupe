@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 from troupe.core import tools
 from troupe.core.client import messages as m
 from troupe.core.config import references
+from troupe.core.config.tool_steps import step_label
 from troupe.core.errors import TroupeError
 from troupe.core.events import Command, EventStore
 from troupe.core.files import directory_lock, replace_file
@@ -23,6 +24,8 @@ from troupe.core.runs.inputs import machine_recording
 from troupe.core.runs.performance import Performance, outcome_of
 from troupe.core.runs.plan import PerformanceStart, _ToolStepPlan
 from troupe.core.runs.projections import RunView, fold_runs
+from troupe.core.runs.recording import performance_began
+from troupe.core.runs.starting import Start, record_start
 from troupe.core.sources.observe import Checked, Observation
 from troupe.core.tools import running
 from troupe.core.zones import zone_of
@@ -40,6 +43,7 @@ async def run_tool_step(
     start: PerformanceStart | None = None,
     given: Mapping[str, values.Value],
     earlier: Sequence[Earlier],
+    came_from: dict[str, str] | None = None,
 ) -> RunView:
     """Run a tool step as a run with no runner, stage or worktree (pause-and-resume D7): its
     start (with the performance's, at step 1), then the tool: an end with its output, or a pause
@@ -67,7 +71,7 @@ async def run_tool_step(
                 artifacts.put, start.direction.encode("utf-8")
             )
         person = store.command(via="cli", actor=prepared.person, performance=performance_id)
-        await asyncio.to_thread(_start_tool_run, store, person, step, run_id, start)
+        await asyncio.to_thread(_start_tool_run, store, person, step, run_id, start, came_from)
         if start is not None:
             send(
                 m.PerformanceStarted(
@@ -80,7 +84,8 @@ async def run_tool_step(
             m.Started(
                 run_id=run_id,
                 performance_id=performance_id,
-                step=step.position.index,
+                step=step.step_id,
+                seq=step.position.index,
                 steps=step.position.total,
                 tool=step.tool,
             )
@@ -118,7 +123,8 @@ async def run_tool_step(
                 m.Paused(
                     run_id=run_id,
                     performance_id=performance_id,
-                    step=step.position.index,
+                    step=step.step_id,
+                    seq=step.position.index,
                     steps=step.position.total,
                     tool=step.tool,
                     cue=m.pause_cue(done.cue.to_data()),
@@ -136,31 +142,36 @@ def _start_tool_run(
     step: _ToolStepPlan,
     run_id: str,
     start: PerformanceStart | None,
+    came_from: dict[str, str] | None = None,
 ) -> None:
     """Record a tool's run's start, with the performance's when it's the first step, in one
-    batch (performances design D2)."""
-    started: list[Any] = []
+    batch, as the decider gives it (performances design D2; #591)."""
+    record_start(store, person, tool_starting(step, run_id, start, came_from))
+
+
+def tool_starting(
+    step: _ToolStepPlan,
+    run_id: str,
+    start: PerformanceStart | None,
+    came_from: dict[str, str] | None = None,
+) -> Start:
+    """A tool step's run's start as the decider takes it, with its performance's when it's the
+    first step."""
     config = list(step.config)
+    began = None
     if start is not None:
         if start.direction_ref is None:
             raise RuntimeError("a performance's direction is stored before its start")
-        performance = Performance(
-            performance_id=start.performance_id,
-            performed=start.performed.to_data(),
-            steps=start.steps,
-            direction=start.direction_ref,
-            config=config,
-            inputs=start.inputs_data(),
-            timeout=start.timeout,
-        )
-        started = list(performance.collect_events())
-    run = Run(
-        run_id=run_id,
-        config=config,
-        step=step.position.index,
-        tool={"name": step.tool, "inputs": tools.inputs_data(step.inputs)},
-    )
-    person.record([*started, *run.collect_events()], requires=config)
+        began = performance_began(start, config, start.direction_ref)
+    run = {
+        "run_id": run_id,
+        "config": config,
+        "step": step.step_id,
+        "seq": step.position.index,
+        "came_from": came_from,
+        "tool": {"name": step.tool, "inputs": tools.inputs_data(step.inputs)},
+    }
+    return Start(run, tuple(config), began)
 
 
 def _tool_outcome(
@@ -225,7 +236,8 @@ def _tool_not_started(
     loaded = store.load(UUID(run_id))
     if not isinstance(loaded, Run):
         raise TypeError(f"run {run_id}'s stream doesn't hold a run")
-    where = f"Step {step.position.index} ({step.tool})'s with.{refusal.input}"
+    label = step_label(step.step_id, step.tool)
+    where = f"{label[:1].upper()}{label[1:]}'s with.{refusal.input}"
     if refusal.unset:
         problem = (
             f"{where} is {_shown_reference(refusal)}, which {refusal.problem}, so the step "
@@ -246,7 +258,7 @@ def _tool_not_started(
         problem=problem,
         fix=fix,
         details={
-            "step": step.position.index,
+            "step": step.step_id,
             "input": refusal.input,
             "reference": refusal.reference_data(),
             "problem": refusal.problem,

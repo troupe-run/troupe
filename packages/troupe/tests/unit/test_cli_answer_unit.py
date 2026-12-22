@@ -30,7 +30,8 @@ QUESTION = {
 ASKING_RUN: dict[str, Any] = {
     "runId": RUN_ID,
     "performanceId": PERFORMANCE,
-    "step": 2,
+    "step": "confirm",
+    "seq": 2,
     "state": "waiting",
     "startedBy": {"kind": "human", "id": "ada@example.com", "source": "env"},
     "startedAt": AT,
@@ -43,9 +44,17 @@ ASKING: dict[str, Any] = {
     "performed": {"kind": "flow", "name": "review"},
     "steps": 2,
     "state": "waiting",
-    "step": 2,
+    "step": "confirm",
+    "seq": 2,
     "runs": [RUN_ID],
-    "cue": {"step": 2, "tool": "ask", "kind": "answer", "to": "director", "headline": HEADLINE},
+    "cue": {
+        "step": "confirm",
+        "seq": 2,
+        "tool": "ask",
+        "kind": "answer",
+        "to": "director",
+        "headline": HEADLINE,
+    },
 }
 ANSWERED_RUN: dict[str, Any] = {
     **ASKING_RUN,

@@ -80,8 +80,8 @@ AUDITION_FILES = [
 ]
 """The files a Claude Code audition writes after the git files, in the order it writes them."""
 FLOW_STEPS = [
-    {"actor": "lead", "approvers": ["troupe", "director"]},
-    {"actor": "reviewer", "approvers": ["director"]},
+    {"step": "lead", "performer": "lead", "approvers": ["director"]},
+    {"step": "reviewer", "performer": "reviewer", "approvers": ["director"]},
 ]
 """The audition's flow steps as init's result names them (spec: client-protocol)."""
 
@@ -192,14 +192,21 @@ def test_an_audition_records_one_change_for_both_actors_and_the_flow_with_a_comm
         {"name": "lead", "runner": "claude-code"},
         {"name": "reviewer", "runner": "claude-code"},
     ]
-    assert result["flow"] == {"name": "review", "steps": FLOW_STEPS}
+    assert result["flow"] == {"name": "review", "start": "lead", "steps": FLOW_STEPS}
     paths = {tuple(entry["path"]) for entry in result["entries"]}
     for actor in ("lead", "reviewer"):
         for value in ("runner", "expect", "character", "approvers"):
             assert ("actors", actor, value) in paths
         assert any(path[:3] == ("actors", actor, "options") for path in paths)
         assert any(path[:3] == ("actors", actor, "effects") for path in paths)
-    assert ("flows", "review", "steps") in paths
+    # The flow's start, and each step's values each its own entry (flow-steps-map design D10).
+    assert ("flows", "review", "start") in paths
+    for step, values in {
+        "lead": ("performer", "next"),
+        "reviewer": ("performer", "direction"),
+    }.items():
+        for value in values:
+            assert ("flows", "review", "steps", step, value) in paths
 
 
 def test_plain_init_records_no_config_event(repo: Repo) -> None:
@@ -604,7 +611,7 @@ def test_a_rehearsed_audition_reports_its_files_and_entries_and_makes_nothing(
         ("actors", "reviewer"),
         ("flows", "review"),
     }
-    assert result["flow"] == {"name": "review", "steps": FLOW_STEPS}
+    assert result["flow"] == {"name": "review", "start": "lead", "steps": FLOW_STEPS}
     assert "change" not in result
     assert not (repo.path / ".troupe").exists()
     assert _tree(repo.path) == before

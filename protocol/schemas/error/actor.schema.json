@@ -40,9 +40,8 @@
                   }
                 },
                 "step": {
-                  "description": "The flow step, counted from 1, whose run it would be; absent when an actor is performed alone.",
-                  "type": "integer",
-                  "minimum": 1
+                  "description": "The flow step whose run it would be: its id. Absent: an actor is performed alone.",
+                  "$ref": "../client/run.schema.json#/$defs/stepId"
                 }
               }
             }

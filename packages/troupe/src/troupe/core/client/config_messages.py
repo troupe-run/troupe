@@ -188,17 +188,21 @@ class InitActor(Message):
 
 @dataclass(frozen=True)
 class InitFlowStep(Message):
-    """One step of the example flow: its actor, and the approvers its gate tries, in order."""
+    """One step of the example flow: its id, its performer, and the approvers its gate tries, in
+    order: its performer's (flow-steps-map design D7)."""
 
-    actor: str = json_field("actor", pattern=ACTOR_NAME)
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    performer: str = json_field("performer", pattern=ACTOR_NAME)
     approvers: list[str] = json_field("approvers", min_items=1)
 
 
 @dataclass(frozen=True)
 class InitFlow(Message):
-    """The example flow an audition defined: its name and its steps, in order."""
+    """The example flow an audition defined: its name, its first step, and its steps in the order
+    they run."""
 
     name: str = json_field("name", pattern=ACTOR_NAME)
+    start: str = json_field("start", pattern=ACTOR_NAME)
     steps: list[InitFlowStep] = json_field("steps", min_items=1)
 
 

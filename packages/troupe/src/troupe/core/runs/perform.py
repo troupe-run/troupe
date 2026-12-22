@@ -31,13 +31,13 @@ import asyncio
 import contextlib
 import functools
 import shutil
-from collections.abc import Awaitable, Callable, Iterator, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
-from troupe.core import defaults, gates, runtimes, tools
+from troupe.core import artifacts, defaults, gates, runtimes, tools
 from troupe.core.artifacts import ArtifactStore
 from troupe.core.client import messages as m
 from troupe.core.client.dispatch import Send
@@ -59,7 +59,7 @@ from troupe.core.runners.limit_layers import Flag, ResolvedLimits, as_resolved
 from troupe.core.runners.outcome import Outcome, RunOutcome
 from troupe.core.runners.pausing import Resumption
 from troupe.core.runners.scratch import refuse_scratch_in_theatre
-from troupe.core.runs import flow, flow_turns, gate, parts, run_limits
+from troupe.core.runs import flow, flow_stopped, flow_turns, gate, parts, plan, run_limits, visits
 from troupe.core.runs.backends import PERFORM_PID_FILE, performance_lease_dir, pid_file
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
@@ -71,7 +71,7 @@ from troupe.core.runs.briefs import (
     final_message,
     history_files,
 )
-from troupe.core.runs.changes import landing, not_removed, performance_of
+from troupe.core.runs.changes import landing, not_removed
 from troupe.core.runs.checks import audit_for, declared_effects, expected_data, expected_files_for
 from troupe.core.runs.handling import record
 from troupe.core.runs.inputs import data as inputs_data
@@ -99,9 +99,10 @@ from troupe.core.runs.queries import (
 )
 from troupe.core.runs.recording import _as_troupe_error as _as_troupe_error
 from troupe.core.runs.recording import _Recorder as _Recorder
-from troupe.core.runs.recording import recording_failed
+from troupe.core.runs.recording import actor_run_started, performance_began, recording_failed
 from troupe.core.runs.rehearsals import rehearsed
-from troupe.core.runs.tool_runs import pending_landing, run_tool_step
+from troupe.core.runs.starting import Start, check_start
+from troupe.core.runs.tool_runs import pending_landing, run_tool_step, tool_starting
 from troupe.core.runtimes import RunRuntime
 from troupe.core.sources.observe import Checked
 from troupe.core.stages import load_stage
@@ -244,9 +245,10 @@ async def perform(
     direction = request.direction or ""
     base = await _base(prepared, steps)
     if request.rehearse:
-        return m.PerformResult(
-            rehearsal=rehearsed(prepared, performing, steps, direction, base, given)
-        )
+        rehearsal = rehearsed(prepared, performing, steps, direction, base, given)
+        begun = _performance_start(str(uuid4()), performing, planned, direction, given, flag)
+        await asyncio.to_thread(_rehearse_start, prepared, steps[0], begun)
+        return m.PerformResult(rehearsal=rehearsal)
     # Now for real, just before the run: hand edits recorded, files written. The run uses the
     # config this leaves, and records its version.
     synced = await asyncio.to_thread(functools.partial(sync_files, session, store, send))
@@ -255,14 +257,7 @@ async def perform(
     refuse_inputs_out_of_bounds(request.actor, planned, given, recording)
     steps = [_readied(prepared, step, synced.merged) for step in planned]
     performance_id = str(uuid4())
-    start = PerformanceStart(
-        performance_id,
-        performed,
-        [step.recorded() for step in planned],
-        direction,
-        inputs=given,
-        timeout=flag.seconds if flag else None,
-    )
+    start = _performance_start(performance_id, performed, planned, direction, given, flag)
     with stopped_says(prepared, performance_id), performance_lease(session.theatre, performance_id):
         summary = await _drive(
             prepared, steps, performance_id, direction, base, start=start, inputs=given
@@ -276,6 +271,58 @@ async def perform(
     return m.PerformResult(run=summary, performance=performance, landing=landed)
 
 
+def _performance_start(
+    performance_id: str,
+    performed: plan.Performed,
+    planned: Sequence[_StepPlan | _ToolStepPlan],
+    direction: str,
+    given: dict[str, values.Value],
+    flag: Flag | None,
+) -> PerformanceStart:
+    return PerformanceStart(
+        performance_id,
+        performed,
+        {step.step_id: step.recorded() for step in planned},
+        direction,
+        start=planned[0].step_id,
+        inputs=given,
+        timeout=flag.seconds if flag else None,
+    )
+
+
+def _rehearse_start(prepared: _Prepared, first: Ready, begun: PerformanceStart) -> None:
+    """Refuse, recording nothing, what the store would refuse of the performance's start and its
+    first run's, as the decider gives them (#591; flow-steps-map design D12). The batch is built
+    as perform would build it, in the theatre (a rehearsal plans no worktree) and with artifact
+    references worked out, not stored: what the store refuses doesn't depend on either."""
+    store = prepared.store
+    person = store.command(
+        via="cli", actor=prepared.person, stage=prepared.admission, performance=begun.performance_id
+    )
+    direction_ref = artifacts.reference(begun.direction.encode("utf-8"))
+    begun.direction_ref = direction_ref
+    run_id = str(uuid4())
+    if isinstance(first, _ToolStepPlan):
+        check_start(store, person, tool_starting(first, run_id, begun))
+        return
+    what = first.step.what
+    run = actor_run_started(
+        run_id=run_id,
+        what=what,
+        admission=prepared.admission.to_data(),
+        direction_ref=direction_ref,
+        workspace={"kind": "theatre"},
+        context_full=first.context_full,
+        passthrough=first.passthrough,
+        limits=first.limits,
+        step=first.step,
+        came_from=None,
+        runtime=first.runtime,
+    )
+    began = performance_began(begun, what.config, direction_ref)
+    check_start(store, person, Start(run, tuple(what.config), began))
+
+
 @contextlib.contextmanager
 def stopped_says(prepared: _Prepared, performance_id: str) -> Iterator[None]:
     """A flow that perform, or approve carrying it on, leaves with an error, part-way: the error's
@@ -284,7 +331,7 @@ def stopped_says(prepared: _Prepared, performance_id: str) -> Iterator[None]:
     try:
         yield
     except TroupeError as error:
-        hint = _settle_hint_after(prepared, performance_id)
+        hint = flow_stopped.hint_after(prepared.store, prepared.session.theatre, performance_id)
         if hint is None:
             raise
         raise TroupeError(
@@ -294,23 +341,6 @@ def stopped_says(prepared: _Prepared, performance_id: str) -> Iterator[None]:
             path=error.path,
             details=dict(error.details),
         ) from error
-
-
-def _settle_hint_after(prepared: _Prepared, performance_id: str) -> str | None:
-    """What settles a flow stopped part-way, or None for one step, or a flow not stopped."""
-    from troupe.core.runs.handling import read_state
-
-    try:
-        state, _ = read_state(prepared.store, prepared.session.theatre, performance_id)
-    except TroupeError, ValueError, TypeError:
-        return None
-    if not state.multi or state.holder is None or state.local.driven:
-        # Still driven (a refused claim while another carry-on runs): nothing to settle yet
-        # (#553 review r1, R1-11).
-        return None
-    if state.phase not in ("in-step", "gone-on", "pending-last", "ended-unsettled"):
-        return None
-    return f"Performance {state.short} stopped: {flow.holder_fix(state)}"
 
 
 async def prepare(
@@ -386,6 +416,7 @@ async def _drive(
                 start=start if first else None,
                 given=inputs or {},
                 earlier=done,
+                came_from=_came_from(summary),
             )
             if view.paused:
                 # Paused on its cue: perform stops here, and resume carries it on (D7).
@@ -427,6 +458,7 @@ async def _drive(
                     start=start if ready.step.position.first else None,
                     built_on=built_on,
                     history=history_files(done, inputs_data(inputs or {})),
+                    came_from=_came_from(summary),
                 )
             )
         except _NotStarted as stopped:
@@ -468,6 +500,12 @@ async def _drive(
     if summary is None:
         raise RuntimeError("a performance has at least one step")
     return summary
+
+
+def _came_from(before: m.RunSummary | None) -> dict[str, str] | None:
+    """The run before the next step and its exit: a drive starts a next step only after its step
+    before exited ``done`` (flow-steps-map design D5; named exits are S3's)."""
+    return {"run": before.run_id, "exit": "done"} if before is not None else None
 
 
 class _NotStarted(Exception):  # noqa: N818 - control flow, never shown
@@ -520,7 +558,7 @@ def _earlier(
     """The step that just ran, as later steps are told about it and read its history. An actor
     that ``declares_outputs`` has the outputs its run's end recorded (agent-step-tools D10)."""
     [logged] = fold_runs(store.history(UUID(view.run_id)), keep_log=True).values()
-    step_id = _step_id(store, view, index)
+    step_id = visits.step_id_of(view.started)
     if view.tool is not None:
         return Earlier(
             index,
@@ -536,6 +574,7 @@ def _earlier(
                 pause=dict(view.pause) if view.pause is not None else None,
             ),
             step_id=step_id,
+            exit=(view.exited or {}).get("exit"),
         )
     changes = view.changes() or {}
     diff = artifacts.read(changes["diff"]) if "diff" in changes else None
@@ -549,6 +588,7 @@ def _earlier(
         diff,
         tuple(logged.log),
         step_id=step_id,
+        exit=(view.exited or {}).get("exit"),
         changes=str(changes["state"]) if "state" in changes else None,
         outputs=_recorded_outputs(view) if declares_outputs else None,
     )
@@ -560,15 +600,6 @@ def _recorded_outputs(view: RunView) -> dict[str, Any]:
     result = ((view.ended or {}).get("outcome") or {}).get("result") or {}
     outputs = result.get("outputs") if isinstance(result, dict) else None
     return dict(outputs) if isinstance(outputs, dict) else {}
-
-
-def _step_id(store: EventStore, view: RunView, index: int) -> str | None:
-    """Step ``index``'s id, as its performance's start recorded it (spec: step-references)."""
-    performance = store.load(UUID(performance_of(view)))
-    if not isinstance(performance, Performance):
-        raise TypeError(f"run {view.run_id}'s performance stream doesn't hold a performance")
-    recorded = performance.steps[index - 1].get("id")
-    return str(recorded) if recorded is not None else None
 
 
 def _ready(
@@ -670,6 +701,7 @@ async def _run_step(
     start: PerformanceStart | None = None,
     built_on: _BuiltOn | None = None,
     history: dict[str, bytes] | None = None,
+    came_from: dict[str, str] | None = None,
 ) -> RunView:
     """Run one step of a performance as a run, from its lease to its gate, and return the run as
     recorded. The first step's start records the performance's (``start``)."""
@@ -727,6 +759,7 @@ async def _run_step(
             step=step,
             start=start,
             read=artifacts.read,
+            came_from=came_from,
         )
         try:
             announce = recorder.notice
@@ -757,7 +790,8 @@ async def _run_step(
                 m.Started(
                     run_id=run_id,
                     performance_id=performance_id,
-                    step=step.position.index,
+                    step=step.step_id,
+                    seq=step.position.index,
                     steps=step.position.total,
                     actor=what.actor,
                     worktree=recorded_workspace["path"] if planned is not None else None,
@@ -917,7 +951,8 @@ async def _run_parts(
             m.Paused(
                 run_id=recorder.run_id,
                 performance_id=performance_id,
-                step=step.position.index,
+                step=step.step_id,
+                seq=step.position.index,
                 steps=step.position.total,
                 tool=paused.call.tool,
                 cue=m.pause_cue(paused.cue),
@@ -1112,16 +1147,11 @@ async def _could_not_start(
         await recorder.end(data, None)
     except Exception as ended:
         failed = _as_troupe_error(ended)
-        # A flow is settled whole, through its performance (#553 review r1, R1-9).
-        position = recorder.step.position
-        flowing = not (position.first and position.last)
-        target = recorder.performance_id[:8] if flowing else run_id[:8]
-        what = "the flow" if flowing else "the run"
+        # What settles it comes from the decider, once: stopped_says adds it (#591).
         raise TroupeError(
             "run.recording-failed",
             problem=f"Run {run_id} couldn't start: {stopped.problem} Its end couldn't be recorded "
             f"either ({failed.problem}), so status shows it as interrupted.",
-            fix=f"{stopped.fix} Then discard {what} to remove anything it left: troupe discard "
-            f"{target}",
+            fix=stopped.fix,
             details={"run": run_id, "error": stopped.to_data(), "endError": failed.to_data()},
         ) from ended

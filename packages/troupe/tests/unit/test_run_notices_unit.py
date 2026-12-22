@@ -22,6 +22,7 @@ from troupe.core.identity import Identity
 from troupe.core.notices import Notice
 from troupe.core.runs.aggregate import (
     ENDED,
+    EXITED,
     NOTICED,
     REPORTED,
     STARTED,
@@ -116,7 +117,7 @@ def test_notices_from_a_thread_and_the_loop_are_each_recorded_once_in_arrival_or
 
     asyncio.run(scenario())
     stream = list(store.history(UUID(run_id)))
-    assert stream[-1].topic == ENDED
+    assert [r.topic for r in stream[-2:]] == [ENDED, EXITED]
     recorded = [json.loads(r.state)["notice"]["problem"] for r in stream if r.topic == NOTICED]
     threaded = [f"thread {seq}" for seq in range(6)]
     assert sorted(recorded) == sorted([*order, *threaded])  # each once, none lost
@@ -150,4 +151,4 @@ def test_a_run_events_waiter_cancelled_before_it_is_recorded_leaves_the_writer_r
 
     asyncio.run(scenario())
     topics = [record.topic for record in store.history(UUID(run_id))]
-    assert topics == [STARTED, REPORTED, NOTICED, ENDED]
+    assert topics == [STARTED, REPORTED, NOTICED, ENDED, EXITED]

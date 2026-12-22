@@ -12,6 +12,7 @@ import pytest
 
 from configrecording import record_change
 from event_service_shared import recorded_lines
+from flowmaps import as_map
 from flowtesting import ADA, actor, events
 from gitrepo import Repo
 from runtesting import INIT, OK, Harness, committed
@@ -56,7 +57,7 @@ def _started(made: Harness, result: m.PerformResult) -> dict[str, Any]:
 
 def _release(made: Harness, **inputs: dict[str, Any]) -> None:
     made.env = {**made.env, "TZ": "Australia/Sydney"}
-    _flow(made, "release", {"inputs": inputs, "steps": [WAIT_0S]})
+    _flow(made, "release", as_map([WAIT_0S], inputs=inputs))
 
 
 def _refused(made: Harness, name: str, **asked: Any) -> TroupeError:  # noqa: ANN401
@@ -166,7 +167,7 @@ def test_an_actors_performance_records_empty_inputs(repo: Repo) -> None:
 def test_a_flow_with_no_inputs_performs_on_a_machine_whose_zone_cant_be_told(repo: Repo) -> None:
     made = Harness(repo)
     made.env = {**made.env, "TZ": "Not/AZone"}
-    _flow(made, "plain", {"steps": [WAIT_0S]})
+    _flow(made, "plain", as_map([WAIT_0S]))
     assert _started(made, _perform(made, "plain"))["inputs"] == {}
 
 

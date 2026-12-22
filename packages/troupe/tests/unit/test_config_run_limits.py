@@ -1,12 +1,14 @@
 """Run limits in config: the ``runs`` group on the theatre, an actor and a flow's actor step,
 checked when config is set or swept (spec: config, "The theatre, an actor and a flow's actor step
 take run limits"; run-limits, "A malformed run limit is refused, never a fall-through", "The cancel
-grace has a floor"; run-limits design D1, D2, D6)."""
+grace has a floor"; run-limits design D1, D2, D6; flow-steps-map design D2: a step's run timeout is
+its timeout)."""
 
 from typing import Any
 
 import pytest
 
+from flowmaps import as_map
 from troupe.core.config.kinds import Problem, problems
 from troupe.core.runners.limit_settings import DURATION_FORM, SIZE_FORM
 
@@ -30,7 +32,7 @@ def _theatre(**runs: object) -> dict[str, Any]:
 
 
 def _flow(step: dict[str, Any]) -> dict[str, Any]:
-    return {"actors": {"coder": CODER}, "flows": {"review": {"steps": [step]}}}
+    return {"actors": {"coder": CODER}, "flows": {"review": as_map([step])}}
 
 
 def test_an_actor_with_every_run_limit_is_valid() -> None:
@@ -52,7 +54,17 @@ def test_an_actor_with_every_run_limit_is_valid() -> None:
 
 def test_the_theatre_and_an_actor_step_take_run_limits() -> None:
     assert _found(_theatre(timeout="2h", transcriptMax="512MiB")) == []
-    assert _found(_flow({"actor": "coder", "runs": {"timeout": "2h"}})) == []
+    assert _found(_flow({"actor": "coder", "timeout": "2h", "runs": {"startTimeout": "1m"}})) == []
+
+
+def test_a_steps_runs_timeout_is_refused_with_the_fix_that_sets_its_timeout() -> None:
+    [found] = _found(_flow({"actor": "coder", "runs": {"timeout": "2h"}}))
+    assert found.path == ("flows", "review", "steps", "coder", "runs", "timeout")
+    assert found.rule == "step coder's runs.timeout: a step's run timeout is its timeout"
+    assert found.fix == (
+        "troupe config set flows.review.steps.coder.timeout 2h, and unset "
+        "flows.review.steps.coder.runs.timeout"
+    )
 
 
 @pytest.mark.parametrize(("value", "problem"), [("3hours", "isn't a"), ("0s", "isn't longer")])
@@ -86,7 +98,10 @@ def test_a_decimal_size_unit_is_refused_naming_the_binary_unit() -> None:
     [
         (_actor(cancelGrace="5s"), ("actors", "coder", "runs", "cancelGrace")),
         (_theatre(cancelGrace="5s"), ("theatre", "runs", "cancelGrace")),
-        (_flow({"actor": "coder", "runs": {"cancelGrace": "5s"}}), ("flows", "review", "steps")),
+        (
+            _flow({"actor": "coder", "runs": {"cancelGrace": "5s"}}),
+            ("flows", "review", "steps", "coder", "runs", "cancelGrace"),
+        ),
     ],
     ids=["actor", "theatre", "step"],
 )
@@ -103,15 +118,15 @@ def test_fail_fast_given_as_text_is_refused() -> None:
     assert "isn't true or false" in found.rule
 
 
-def test_a_steps_malformed_run_limit_is_refused_naming_the_step() -> None:
-    [found] = _found(_flow({"actor": "coder", "runs": {"timeout": "soon"}}))
-    assert found.path == ("flows", "review", "steps")
-    assert found.rule.startswith("step 1's runs.timeout isn't a duration")
+def test_a_steps_malformed_run_timeout_is_refused_naming_the_step() -> None:
+    [found] = _found(_flow({"actor": "coder", "timeout": "soon"}))
+    assert found.path == ("flows", "review", "steps", "coder", "timeout")
+    assert found.rule.startswith("step coder's timeout isn't a duration")
 
 
 def test_a_tool_step_cant_take_run_limits() -> None:
     [found] = _found(_flow({"tool": "wait", "with": {"for": "1h"}, "runs": {"timeout": "1h"}}))
-    assert found.path == ("flows", "review", "steps")
+    assert found.path == ("flows", "review", "steps", "wait", "runs")
     assert "is a tool step with runs" in found.rule
     assert "only an actor step takes runs" in found.rule
 

@@ -282,7 +282,7 @@ class ApproversData(Message):
     run's start records its approvers and where they came from")."""
 
     value: list[GateRole] = json_field("value", min_items=1)
-    source: Literal["step", "actor", "default"] = json_field("source")
+    source: Literal["actor", "default"] = json_field("source")
 
     def _check(self, where: str) -> None:
         # A list's items are decoded without its field's pattern, so each role is checked here.
@@ -613,8 +613,11 @@ class RunSummary(Message):
     run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
     performance_id: str = json_field("performanceId", pattern=p.RUN_ID_PATTERN)
     """The performance the run is a step of (spec: performances)."""
-    step: int = json_field("step", minimum=1)
-    """The run's step in its performance, counting from 1."""
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    """The run's step: its id in its flow, or its actor's name when an actor is performed alone
+    (flow-steps-map design D5, D6)."""
+    seq: int = json_field("seq", minimum=1)
+    """The run's place in the order its performance's runs started, counting from 1."""
     actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
     """The actor; None for a tool's run, which names its ``tool`` instead."""
     tool: ToolData | None = json_field("tool", default=None)
@@ -777,6 +780,31 @@ class LoggedEvent(Tagged):
 
 
 @dataclass(frozen=True)
+class Route(Message):
+    """Where an exit goes: on to a step, to the landing, or to the performance's end
+    (flow-steps-map design D5). Exactly one is set."""
+
+    step: str | None = json_field("step", default=None, pattern=ACTOR_NAME)
+    lands: bool | None = json_field("lands", default=None)
+    ends: Literal["failed"] | None = json_field("ends", default=None)
+
+    def _check(self, where: str) -> None:
+        if sum(value is not None for value in (self.step, self.lands, self.ends)) != 1:
+            raise fail(where, "a route is a step, the landing or an end: exactly one")
+        if self.lands is False:
+            raise fail(f"{where}.lands", "is true when present")
+
+
+@dataclass(frozen=True)
+class Exits(Message):
+    """Each exit a step can take, and where it goes (flow-steps-map design D5)."""
+
+    done: Route = json_field("done")
+    failed: Route = json_field("failed")
+    timeout: Route = json_field("timeout")
+
+
+@dataclass(frozen=True)
 class Performed(Message):
     """What a performance performs: an actor, by its name then (spec: performances)."""
 
@@ -801,9 +829,10 @@ class Started(Tagged):
     TYPE: ClassVar[str | None] = "started"
     run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
     performance_id: str = json_field("performanceId", pattern=p.RUN_ID_PATTERN)
-    step: int = json_field("step", minimum=1)
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    seq: int = json_field("seq", minimum=1)
     steps: int = json_field("steps", minimum=1)
-    """How many steps the performance has, so each step is named k/n wherever it's followed."""
+    """How many steps the performance's path has, so its last step is told from the others."""
     actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
     """The actor the step runs; None when it runs a tool."""
     worktree: str | None = json_field("worktree", default=None, pattern=THEATRE_PATH)
@@ -830,7 +859,8 @@ class Paused(Tagged):
     TYPE: ClassVar[str | None] = "paused"
     run_id: str = json_field("runId", pattern=p.RUN_ID_PATTERN)
     performance_id: str = json_field("performanceId", pattern=p.RUN_ID_PATTERN)
-    step: int = json_field("step", minimum=1)
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    seq: int = json_field("seq", minimum=1)
     steps: int = json_field("steps", minimum=1)
     tool: str = json_field("tool", pattern=ACTOR_NAME)
     cue: TimeCueData | AnswerCueData | EventCueData = json_field("cue")
@@ -871,7 +901,13 @@ class Rehearsal(Message):
     references: dict[str, StepReferenceData] | None = json_field("references", default=None)
     """A tool step's inputs that name an earlier step's output, resolved only when the step
     starts (step-references design D7); None when none does."""
-    step_id: str | None = json_field("id", default=None, pattern=ACTOR_NAME)
+    step_id: str | None = json_field("step", default=None, pattern=ACTOR_NAME)
+    """The step's id in its flow; None when an actor would be performed alone."""
+    next: str | None = json_field("next", default=None, pattern=ACTOR_NAME)
+    """The step its done exit goes on to; None for a flow's last step, or an actor's."""
+    exits: Exits | None = json_field("exits", default=None)
+    """Each exit the step can take and where it goes, as the performance's start would record
+    them (flow-steps-map design D5); None when an actor would be performed alone."""
     to: RehearsedTo | None = json_field("to", default=None)
     timeout: RehearsedLimit | None = json_field("timeout", default=None)
     source: RehearsedSource | None = json_field("source", default=None)
@@ -883,6 +919,8 @@ class Rehearsal(Message):
     """None for a run in the theatre, which has no gate."""
     flow: str | None = json_field("flow", default=None, pattern=ACTOR_NAME)
     """The flow that would be performed; None for an actor."""
+    start: str | None = json_field("start", default=None, pattern=ACTOR_NAME)
+    """The flow's first step's id; None for an actor (flow-steps-map design D5)."""
     steps: list[Rehearsal] | None = json_field("steps", default=None, min_items=1)
     """Each of a flow's steps as its run would start (spec: flows, "Performing a flow runs its
     steps in order"); None for an actor. The fields above are the first step's."""
@@ -918,11 +956,13 @@ class Rehearsal(Message):
                         "each name is lowercase letters, digits and -, starting with a letter",
                     )
         name = self.tool.name if self.tool is not None else None
-        check_tool_parts(name, self.step_id, self.to, self.timeout, self.source, where)
-        if (self.flow is None) != (self.steps is None):
-            raise fail(where, "flow and steps are present together")
+        check_tool_parts(name, self.to, self.timeout, self.source, where)
+        if (self.step_id is None) != (self.exits is None):
+            raise fail(where, "a step's id and its exits are present together")
+        if not (self.flow is None) == (self.start is None) == (self.steps is None):
+            raise fail(where, "flow, start and steps are present together")
         for step in self.steps or ():
-            if step.flow is not None or step.steps is not None:
+            if step.flow is not None or step.start is not None or step.steps is not None:
                 raise fail(where, "a step's rehearsal holds no flow or steps of its own")
 
 

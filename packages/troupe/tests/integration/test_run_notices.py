@@ -141,6 +141,7 @@ def test_a_silence_and_a_retry_are_recorded_in_order_among_the_runs_events_and_s
         "notice run.retrying",
         "event result",
         "Ended",
+        "Exited",
     ]
     assert len(live(harness, "run.silent")) == named.count("notice run.silent")
     assert len(live(harness, "run.retrying")) == 1
@@ -191,7 +192,11 @@ def test_a_notice_raised_after_the_runner_ends_is_recorded_before_the_end(
     refusing_scratch(monkeypatch)
     harness = Harness(theatre(tmp_path))
     run = harness.perform(request(script(INIT, OK))).run
-    assert shape(harness, run.run_id)[-2:] == ["notice run.scratch-not-removed", "Ended"]
+    assert shape(harness, run.run_id)[-3:] == [
+        "notice run.scratch-not-removed",
+        "Ended",
+        "Exited",
+    ]
     assert run.outcome == "succeeded"
 
 
@@ -314,7 +319,9 @@ def test_a_notice_after_the_runner_ends_that_cant_be_recorded_names_the_notice_n
     assert error.details["notice"] == "run.scratch-not-removed"
     assert "failedAt" not in error.details
     assert "endError" not in error.details
-    end = json.loads(records(harness, error.details["run"])[-1].state)
+    # The end is recorded with its exit after it (flow-steps-map D4).
+    [ended] = [r for r in records(harness, error.details["run"]) if r.topic.endswith("Run.Ended")]
+    end = json.loads(ended.state)
     assert end["recording"]["notice"] == "run.scratch-not-removed"
 
 
@@ -350,6 +357,7 @@ def test_status_of_a_run_that_raised_notices_holds_them_in_order_with_their_time
         "notice run.retrying",
         "event result",
         "Ended",
+        "Exited",
     ]
     recorded = [name.removeprefix("notice ") for name in named if name.startswith("notice ")]
     assert [n.notice.code for n in summary.notices] == recorded
@@ -445,6 +453,7 @@ def test_a_dropped_estimate_is_recorded_as_a_notice_before_the_result_it_concern
         "notice run.estimate-dropped",
         "event result",
         "Ended",
+        "Exited",
     ]
     [summary] = harness.status(run=run.run_id).runs
     assert [n.notice.code for n in summary.notices or []] == ["run.estimate-dropped"]

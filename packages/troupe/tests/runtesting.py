@@ -10,6 +10,7 @@ from typing import Any
 from uuid import UUID
 
 from configrecording import record_change
+from flowmaps import recorded
 from gitrepo import Repo, from_template, make_repo
 from recorded_limits import DEFAULT_LIMITS
 from storetesting import git_service
@@ -305,7 +306,7 @@ def ensure_performance(store: EventStore, performance: str = PERFORMANCE) -> Non
     started = Performance(
         performance_id=performance,
         performed={"kind": "actor", "name": "tester"},
-        steps=[{"actor": "tester"}],
+        **recorded([{"actor": "tester"}]),
         direction="sha256:" + "a" * 64,
         config=["sha256:" + "b" * 64],
         inputs={},

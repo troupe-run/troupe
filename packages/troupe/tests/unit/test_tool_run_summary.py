@@ -55,7 +55,8 @@ STARTED = recorded(
     {
         "run_id": RUN,
         "config": ["sha256:" + "b" * 64],
-        "step": 2,
+        "step": "wait",
+        "seq": 2,
         "tool": {"name": "wait", "inputs": {"for": DURATION}},
     },
     "2026-12-05T03:22:00.000Z",
@@ -111,10 +112,10 @@ def test_a_wait_resumed_early_carries_who_why_and_its_output(tmp_path: Path) -> 
 
 REFUSED = {
     "code": "run.reference-refused",
-    "problem": "Step 2 (wait)'s with.for resolved to a value that is out of range.",
+    "problem": "Step wait's with.for resolved to a value that is out of range.",
     "fix": "Change the step the reference names so its output fits.",
     "details": {
-        "step": 2,
+        "step": "wait",
         "input": "for",
         "reference": {"step": "first", "output": "for"},
         "problem": "it is out of range",
@@ -254,7 +255,8 @@ STEP_STARTED = {
     "kind": "started",
     "runId": RUN,
     "performanceId": PERFORMANCE,
-    "step": 2,
+    "step": "wait",
+    "seq": 2,
     "steps": 3,
     "tool": "wait",
 }
@@ -262,7 +264,8 @@ PAUSED_UPDATE = {
     "kind": "paused",
     "runId": RUN,
     "performanceId": PERFORMANCE,
-    "step": 2,
+    "step": "wait",
+    "seq": 2,
     "steps": 3,
     "tool": "wait",
     "cue": CUE,
@@ -297,9 +300,16 @@ WAITING = {
     "performed": {"kind": "flow", "name": "review"},
     "steps": 3,
     "state": "waiting",
-    "step": 2,
+    "step": "wait",
+    "seq": 2,
     "runs": [RUN],
-    "cue": {"step": 2, "tool": "wait", "kind": "time", "until": "2026-12-05T14:32:00+11:00"},
+    "cue": {
+        "step": "wait",
+        "seq": 2,
+        "tool": "wait",
+        "kind": "time",
+        "until": "2026-12-05T14:32:00+11:00",
+    },
 }
 
 
@@ -339,10 +349,12 @@ def test_a_split_performances_paused_and_landing_branches_are_said_open() -> Non
     # Neither has an outcome: each is still open, never "settled" (#676 review).
     from troupe.core.client.messages import lines_said
 
-    said = lines_said([("paused", 2, None), ("landing", 3, None), ("settled", 1, "rejected")])
-    assert (
-        said
-        == "step 2 paused on one; its work waiting to land after step 3 on one; rejected on one"
+    said = lines_said(
+        [("paused", "wait", None), ("landing", "review", None), ("settled", "write", "rejected")]
+    )
+    assert said == (
+        "step wait paused on one; its work waiting to land after step review on one; "
+        "rejected on one"
     )
 
 
@@ -363,7 +375,8 @@ ASK_STARTED = recorded(
     {
         "run_id": RUN,
         "config": ["sha256:" + "b" * 64],
-        "step": 1,
+        "step": "ask",
+        "seq": 1,
         "tool": {
             "name": "ask",
             "inputs": {"headline": {"shape": QUESTION_SHAPE + "headline", "data": "Ship it?"}},

@@ -6,9 +6,11 @@ use every tool, whatever an actor lists"; runner-resume design D3)."""
 import io
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from flowmaps import as_map
 from gitrepo import Repo
 from runtesting import ADA, theatre
 from troupe.cli import main
@@ -125,41 +127,44 @@ def test_tools_that_arent_a_list_are_refused_by_the_schema(repo: Repo) -> None:
 
 def test_a_step_that_adds_wait_is_set(repo: Repo) -> None:
     steps = [{"actor": "writer", "tools": ["wait"]}]
-    code, _, err = cli("config", "set", f"flows.review.steps={json.dumps(steps)}")
+    code, _, err = cli("config", "set", f"flows.review={json.dumps(as_map(steps))}")
     assert code == 0, err
-    assert _get("flows.review.steps") == steps
+    assert _get("flows.review") == as_map(steps)
     assert "tools:" in _file(repo, "flows", "review").read_text(encoding="utf-8")
 
 
 def test_a_step_that_takes_the_actors_tools_away_is_set(repo: Repo) -> None:
     assert cli("config", "set", 'actors.tester.tools=["wait"]')[0] == 0
     steps = [{"actor": "tester", "tools": []}]
-    code, _, err = cli("config", "set", f"flows.review.steps={json.dumps(steps)}")
+    code, _, err = cli("config", "set", f"flows.review={json.dumps(as_map(steps))}")
     assert code == 0, err
-    assert _get("flows.review.steps") == steps
+    assert _get("flows.review") == as_map(steps)
 
 
 def test_an_actor_steps_tools_are_checked_as_an_actors_are(repo: Repo) -> None:
     steps = [{"actor": "writer", "tools": ["wait", "run", "wait"]}]
-    code, _, err = cli("config", "set", f"flows.review.steps={json.dumps(steps)}")
+    code, _, err = cli("config", "set", f"flows.review={json.dumps(as_map(steps))}")
     assert code == 1
-    assert "flows.review.steps" in err
+    assert "flows.review.steps.writer.tools" in err
     assert (
-        "step 1 (writer)'s tools: no tool named run; tools an agent can be offered are wait, "
+        "step writer's tools: no tool named run; tools an agent can be offered are wait, "
         "wait-until, ask, wait-for" in err
     )
     assert (
         "(1 more)" in err
     )  # wait listed twice: config names the first problem and counts the rest
-    assert "Give step 1's tools only tools from wait, wait-until, ask, wait-for, each once." in err
+    assert (
+        "Give step writer's tools only tools from wait, wait-until, ask, wait-for, each once."
+        in err
+    )
     assert _get("flows.review") is None
 
 
 def test_a_tool_step_with_tools_is_refused_saying_a_tool_step_takes_none(repo: Repo) -> None:
     steps = [{"tool": "wait", "with": {"for": "10m"}, "tools": ["wait"]}]
-    code, _, err = cli("config", "set", f"flows.review.steps={json.dumps(steps)}")
+    code, _, err = cli("config", "set", f"flows.review={json.dumps(as_map(steps))}")
     assert code == 1
-    assert "step 1 (wait) is a tool step with tools: a tool step takes no tools" in err
+    assert "step wait is a tool step with tools: a tool step takes no tools" in err
     assert _get("flows.review") is None
 
 
@@ -167,7 +172,11 @@ def test_a_tool_step_with_tools_is_refused_saying_a_tool_step_takes_none(repo: R
 
 
 def test_a_wait_step_between_actors_that_list_nothing_is_set(repo: Repo) -> None:
-    steps = [{"actor": "writer"}, {"tool": "wait", "with": {"for": "10m"}}, {"actor": "tester"}]
-    code, _, err = cli("config", "set", f"flows.review.steps={json.dumps(steps)}")
+    steps: list[dict[str, Any]] = [
+        {"actor": "writer"},
+        {"tool": "wait", "with": {"for": "10m"}},
+        {"actor": "tester"},
+    ]
+    code, _, err = cli("config", "set", f"flows.review={json.dumps(as_map(steps))}")
     assert code == 0, err
-    assert _get("flows.review.steps") == steps
+    assert _get("flows.review") == as_map(steps)

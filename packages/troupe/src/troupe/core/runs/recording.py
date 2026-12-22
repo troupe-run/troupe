@@ -27,7 +27,6 @@ from troupe.core.runs.changes import landing
 from troupe.core.runs.forks import load_run
 from troupe.core.runs.handling import record
 from troupe.core.runs.passthrough import Passthrough
-from troupe.core.runs.performance import Performance
 from troupe.core.runs.plan import (
     ContextFull,
     PerformanceStart,
@@ -37,6 +36,7 @@ from troupe.core.runs.plan import (
     _StepPlan,
     _What,
 )
+from troupe.core.runs.starting import Start, record_start
 from troupe.core.runtimes import RunRuntime
 from troupe.core.sources.observe import Observation
 from troupe.core.workspaces import (
@@ -138,6 +138,58 @@ def _cue_patch(
     return read(work) if cued_first and work is not None and read else None
 
 
+def performance_began(
+    begun: PerformanceStart, config: Sequence[str], direction_ref: str
+) -> dict[str, Any]:
+    """``Performance.Started``'s arguments: the performance's own direction, not its first
+    step's, so carrying a flow on tells later steps what it was given."""
+    return {
+        "performance_id": begun.performance_id,
+        "performed": begun.performed.to_data(),
+        "steps": begun.steps,
+        "start": begun.start,
+        "direction": begun.direction_ref or direction_ref,
+        "config": list(config),
+        "inputs": begun.inputs_data(),
+        "timeout": begun.timeout,
+    }
+
+
+def actor_run_started(
+    *,
+    run_id: str,
+    what: _What,
+    admission: dict[str, Any],
+    direction_ref: str,
+    workspace: dict[str, Any],
+    context_full: ContextFull,
+    passthrough: Passthrough,
+    limits: ResolvedLimits,
+    step: _StepPlan,
+    came_from: dict[str, str] | None,
+    runtime: RunRuntime | None,
+) -> dict[str, Any]:
+    """An actor step's ``Run.Started`` arguments."""
+    return {
+        "run_id": run_id,
+        "actor": what.actor,
+        "runner_requested": what.runner,
+        "stage": admission,
+        "effect_check": what.effect_check.to_data(),
+        "direction": direction_ref,
+        "config": list(what.config),
+        "workspace": workspace,
+        "on_context_full": context_full.to_data(),
+        "passthrough": passthrough.to_data(),
+        "limits": limits.to_data(),
+        "step": step.step_id,
+        "seq": step.position.index,
+        "came_from": came_from,
+        "runtime": runtime.to_data() if runtime is not None else None,
+        "approvers": _approvers_data(step),
+    }
+
+
 class _Recorder:
     """Records one run's events and notices, in the order they arrive, and its end.
 
@@ -169,13 +221,18 @@ class _Recorder:
         step: _StepPlan | None = None,
         start: PerformanceStart | None = None,
         read: Callable[[str], bytes] | None = None,
+        came_from: dict[str, str] | None = None,
     ) -> None:
         self.read = read
         """Reads an artifact: a last step's cue counts the diff so far it shows."""
+        self.came_from = came_from
+        """The run before this one and the exit that routed here; None for the first."""
         self.performance_id = performance_id
         self.run_id = run_id
         self.what = what
-        self.step = step if step is not None else _StepPlan(what)
+        self.step = (
+            step if step is not None else _StepPlan(what, StepPosition(1, 1, step=what.actor))
+        )
         self.start_of = start
         """The performance's start, recorded with this run's: the first step's only."""
         self.runtime = runtime
@@ -201,44 +258,44 @@ class _Recorder:
         self.failure: _Failure | None = None
 
     def _start(self) -> None:
-        approvers = _approvers_data(self.step)
-        started: list[Any] = []
+        began = None
         if self.step.position.first:
             begun = self.start_of or PerformanceStart(
-                self.performance_id, Performed("actor", self.what.actor), [self.step.recorded()]
+                self.performance_id,
+                Performed("actor", self.what.actor),
+                {self.step.step_id: self.step.recorded()},
+                start=self.step.step_id,
             )
-            performance = Performance(
-                performance_id=self.performance_id,
-                performed=begun.performed.to_data(),
-                steps=begun.steps,
-                direction=begun.direction_ref or self.direction_ref,
-                config=list(self.what.config),
-                inputs=begun.inputs_data(),
-                timeout=begun.timeout,
-            )
-            started = list(performance.collect_events())
-        run = Run(
-            run_id=self.run_id,
-            actor=self.what.actor,
-            runner_requested=self.what.runner,
-            stage=self.admission,
-            effect_check=self.what.effect_check.to_data(),
-            direction=self.direction_ref,
-            config=list(self.what.config),
-            workspace=self.workspace,
-            on_context_full=self.context_full.to_data(),
-            passthrough=self.passthrough.to_data(),
-            limits=self.limits.to_data(),
-            step=self.step.position.index,
-            runtime=self.runtime.to_data() if self.runtime is not None else None,
-            approvers=approvers,
-        )
+            began = performance_began(begun, self.what.config, self.direction_ref)
         # The config version must still be here as the start is written: a person's drop of an
         # abandoned edit between this perform's sync and now refuses the start, never leaving a
         # run naming events that are gone (abandoned-edits design D4). The performance's start is
         # in the same batch, so neither is recorded without the other (performances design D2).
-        self.person.record([*started, *run.collect_events()], requires=list(self.what.config))
-        self.run = run
+        record_start(self.store, self.person, self.starting(began))
+        loaded = load_run(self.store, self.run_id)
+        if not isinstance(loaded, Run):
+            raise TypeError(f"run {self.run_id}'s stream doesn't hold a run")
+        self.run = loaded
+
+    def starting(self, began: dict[str, Any] | None) -> Start:
+        """The run's start as the decider takes it (#591), with ``began``, its performance's."""
+        return Start(
+            actor_run_started(
+                run_id=self.run_id,
+                what=self.what,
+                admission=self.admission,
+                direction_ref=self.direction_ref,
+                workspace=self.workspace,
+                context_full=self.context_full,
+                passthrough=self.passthrough,
+                limits=self.limits,
+                step=self.step,
+                came_from=self.came_from,
+                runtime=self.runtime,
+            ),
+            tuple(self.what.config),
+            began,
+        )
 
     async def start(self, workspace: dict[str, Any]) -> None:
         """Record the run's start, in ``workspace``, before its workspace is made and its runner
@@ -567,12 +624,11 @@ def recording_failed(
         end = "Its end couldn't be recorded either, so status shows it as interrupted."
     else:
         end = "Its end was recorded, saying where recording stopped."
-    settle = f" Then troupe discard {paused[:8]} removes what it left." if paused else ""
     return TroupeError(
         "run.recording-failed",
         problem=f"Run {run_id} couldn't be recorded {where}: {first.problem} The run was "
         f"stopped. {end}",
-        fix=f"{first.fix}{settle} The run's transcript is kept as {transcript or 'nothing'}.",
+        fix=f"{first.fix} The run's transcript is kept as {transcript or 'nothing'}.",
         details=_recording_details(run_id, failure, first, outcome, ended=ended),
     )
 

@@ -6,13 +6,15 @@ from typing import Any
 
 import pytest
 
-from client_messages_shared import ENDED_SUMMARY
+from client_messages_shared import ENDED_SUMMARY as _ENDED_SUMMARY
 from client_schemas import check, is_valid
 from troupe.core.client import messages as m
 from troupe_plugin_sdk.messages import ProtocolError
 
 RUN = "0f8fad5b-d9cb-469f-a165-70867728950e"
 AT = "2026-12-08T10:00:00.000Z"
+# The shared summary still names its step by number: by id, with its seq (flow-steps-map D5).
+ENDED_SUMMARY: dict[str, Any] = {**_ENDED_SUMMARY, "step": "tester", "seq": 1}
 PAUSED = {
     "kind": "run-paused",
     "runId": RUN,

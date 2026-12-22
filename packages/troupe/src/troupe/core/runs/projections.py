@@ -24,6 +24,7 @@ from uuid import UUID
 
 from troupe.core import strict_json
 from troupe.core.client import messages as m
+from troupe.core.runs import visits
 from troupe.core.runs.aggregate import (
     ANSWERED,
     CHANGES_ACCEPTED,
@@ -32,6 +33,7 @@ from troupe.core.runs.aggregate import (
     CHANGES_REJECTED,
     CUE_RAISED,
     ENDED,
+    EXITED,
     GATE_PASSED,
     NOTICED,
     OBSERVED,
@@ -101,6 +103,9 @@ class RunView:
     when it's carried on (runner-resume design D9)."""
     ended: dict[str, Any] | None = None
     ended_at: str | None = None
+    exited: dict[str, Any] | None = None
+    """Its ``Run.Exited``: the exit its step took, ``{exit, reason?}``; None before its end, for a
+    cancelled run, or one an older troupe recorded (flow-steps-map design D4, D8)."""
     settled: str | None = None
     settled_at: str | None = None
     notices: list[m.RunNotice] = field(default_factory=list)
@@ -186,6 +191,8 @@ class RunView:
         elif recording.topic == ENDED:
             self.ended = state
             self.ended_at = _at(recording)
+        elif recording.topic == EXITED:
+            self.exited = state
         elif recording.topic == GATE_PASSED:
             self.gate.append(
                 {
@@ -482,7 +489,8 @@ class RunView:
         summary = {
             "runId": self.run_id,
             "performanceId": self.performance,
-            "step": started.get("step"),
+            "step": visits.step_name(started),
+            "seq": visits.seq_of(started),
             "actor": started["actor"],
             "startedBy": self.started_by,
             "runner": _present(
@@ -529,7 +537,8 @@ class RunView:
         return {
             "runId": self.run_id,
             "performanceId": self.performance,
-            "step": (self.started or {}).get("step"),
+            "step": visits.step_name(self.started),
+            "seq": visits.seq_of(self.started),
             "tool": self.tool,
             "startedBy": self.started_by,
             "state": state,

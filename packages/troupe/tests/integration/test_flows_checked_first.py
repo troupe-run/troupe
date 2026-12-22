@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from flowmaps import recorded
 from run_workspaces_shared import configured, write
 from runtesting import INIT, OK, Harness, committed
 from troupe.core.client import messages as m
@@ -48,7 +49,7 @@ def _record_for(made: Harness, performance: str) -> None:
     other = Performance(
         performance_id=str(uuid4()),
         performed={"kind": "actor", "name": "a"},
-        steps=[{"actor": "a"}],
+        **recorded([{"actor": "a"}]),
         direction="sha256:" + "a" * 64,
         config=["sha256:" + "b" * 64],
         inputs={},
@@ -145,9 +146,9 @@ def _waiting_flow(tmp_path: Path) -> tuple[Harness, str, str]:
     from flowtesting import actor, flow, run_flow
 
     made = Harness(committed(tmp_path))
-    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK, approvers=["director"])
     actor(made, "tester", INIT, write("src/c.txt", "tested\n"), OK)
-    flow(made, "f", [{"actor": "writer", "approvers": ["director"]}, {"actor": "tester"}])
+    flow(made, "f", [{"actor": "writer"}, {"actor": "tester"}])
     waiting = run_flow(made, "f")
     made.repo.git("add", "-A", ".troupe/events")
     made.repo.git("commit", "-q", "-m", "events: waiting")

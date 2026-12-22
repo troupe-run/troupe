@@ -107,8 +107,10 @@ def test_status_shows_a_wait_until_with_tomorrows_date(repo: Repo) -> None:
     last = run_flow(made, "review")
     store = made.backends().event_store(made.session())
     summary = queries.summarise_performance(store, last.performance_id, repo.path).to_data()
-    assert (summary["state"], summary["cue"]["tool"], summary["cue"]["step"]) == (
+    cue = summary["cue"]
+    assert (summary["state"], cue["tool"], cue["step"], cue["seq"]) == (
         "waiting",
+        "wait-until",
         "wait-until",
         2,
     )
@@ -116,7 +118,7 @@ def test_status_shows_a_wait_until_with_tomorrows_date(repo: Repo) -> None:
     # Read at 10:00 on 6 December in Sydney: tomorrow's time is shown with its date.
     sydney = ZoneInfo("Australia/Sydney")
     line = render_performance_line(summary, datetime(2026, 12, 6, 10, tzinfo=sydney))
-    assert line.endswith("step 2/3 wait-until: waiting until 2026-12-07 09:00")
+    assert line.endswith("step wait-until: waiting until 2026-12-07 09:00")
 
 
 # Requirement: A timestamp already past carries on straight away
@@ -129,9 +131,9 @@ def test_a_past_timestamp_carries_on_and_the_next_step_is_told_it_was_already_du
     last = run_flow(made, "review")
     _, wait, reviewer = runs_of(made, last.performance_id)
     assert last.run_id == reviewer
-    assert [topic for topic, _ in events(made, wait)] == ["Run.Started", "Run.Ended"]
+    assert [topic for topic, _ in events(made, wait)] == ["Run.Started", "Run.Ended", "Run.Exited"]
     told = direction_of(made, reviewer)
-    assert "Step 2, wait-until until 2026-12-01T09:00:00+00:00: succeeded." in told
+    assert "Step wait-until until 2026-12-01T09:00:00+00:00: succeeded." in told
     assert "Already due 2026-12-01T09:00:00+00:00 when it started; carried on " in told
     assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") == "reviewed\n"
 
@@ -190,8 +192,8 @@ def test_a_pause_resumes_by_its_instant_on_a_machine_in_another_zone(repo: Repo)
     made.now = datetime(2026, 12, 6, 22, 0, tzinfo=UTC)
     _resume(made, last.performance_id)
     _, wait, reviewer = runs_of(made, last.performance_id)
-    *_, (resumed, _), (ended, end) = events(made, wait)
-    assert (resumed, ended) == ("Run.Resumed", "Run.Ended")
+    *_, (resumed, _), (ended, end), (exited, _) = events(made, wait)
+    assert (resumed, ended, exited) == ("Run.Resumed", "Run.Ended", "Run.Exited")
     assert end["output"]["due"] == {"type": "datetime", "value": "2026-12-07T09:00:00+11:00"}
     assert end["output"]["early"] == {"type": "yes-no", "value": "no"}
     assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") == "reviewed\n"
@@ -207,8 +209,8 @@ def test_a_pause_resumes_on_a_machine_whose_zone_cant_be_named(repo: Repo) -> No
     made.now = datetime(2026, 12, 6, 22, 0, tzinfo=UTC)
     _resume(made, last.performance_id)
     _, wait, reviewer = runs_of(made, last.performance_id)
-    *_, (ended, _) = events(made, wait)
-    assert ended == "Run.Ended"
+    *_, (ended, _), (exited, _) = events(made, wait)
+    assert (ended, exited) == ("Run.Ended", "Run.Exited")
     assert reviewer
     assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") == "reviewed\n"
 
@@ -239,5 +241,6 @@ def test_resume_now_cuts_a_wait_until_short(repo: Repo) -> None:
     made.now = NOW + timedelta(hours=1)
     _resume(made, last.performance_id, now=True, reason="the release is out")
     _, wait, _ = runs_of(made, last.performance_id)
-    *_, (_, end) = events(made, wait)
+    *_, (ended, end), (exited, _) = events(made, wait)
+    assert (ended, exited) == ("Run.Ended", "Run.Exited")
     assert end["output"]["early"] == {"type": "yes-no", "value": "yes"}

@@ -369,9 +369,8 @@
                   "description": "The input's type, as the flow declares it. Absent: the flow doesn't declare the input."
                 },
                 "step": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "The step whose tool input the value breaks. Absent: the value breaks the input's own declaration."
+                  "description": "The step whose tool input the value breaks: its id. Absent: the value breaks the input's own declaration.",
+                  "$ref": "../client/run.schema.json#/$defs/stepId"
                 },
                 "problem": {
                   "type": "string",
@@ -545,6 +544,29 @@
                   "type": "string",
                   "minLength": 1,
                   "description": "The run waiting for the transition."
+                }
+              }
+            }
+          },
+          "required": [
+            "details"
+          ]
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "performance.recorded-before"
+            },
+            "details": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "performance"
+              ],
+              "properties": {
+                "performance": {
+                  "description": "The performance an older troupe recorded.",
+                  "$ref": "../runner/jsonrpc.schema.json#/$defs/runId"
                 }
               }
             }

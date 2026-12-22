@@ -1,12 +1,13 @@
 """A question's time limit in config: the ask step's and the theatre's settings, and the check that
 a limit taking the recommendation has one to take (spec: question-limits, "A question's time limit
 is set only in config", "A limit that takes a recommendation needs one"; config, "The theatre sets a
-question's default time limit"; question-timeouts design D1, D3)."""
+question's default time limit"; question-timeouts design D1, D3; flow-steps-map design D10)."""
 
 from typing import Any
 
 import pytest
 
+from flowmaps import as_map
 from troupe.core.config.kinds import Problem, problems
 
 SHIP: dict[str, Any] = {
@@ -18,7 +19,7 @@ RECOMMENDED: dict[str, Any] = {**SHIP, "recommendation": {"answer": "yes", "rati
 
 
 def _config(*steps: dict[str, Any], theatre: dict[str, Any] | None = None) -> dict[str, Any]:
-    whole: dict[str, Any] = {"flows": {"review": {"steps": list(steps)}}}
+    whole: dict[str, Any] = {"flows": {"review": as_map(steps)}}
     if theatre is not None:
         whole["theatre"] = {"questions": theatre}
     return whole
@@ -45,7 +46,7 @@ def test_an_ask_step_with_never_is_valid() -> None:
 
 def test_a_limit_inside_the_question_is_refused_saying_it_goes_on_the_step() -> None:
     [found] = _found(_config(_ask({**SHIP, "timeout": "2d"})))
-    assert found.rule.startswith("step 1 (ask)'s with.timeout isn't a field a question has")
+    assert found.rule.startswith("step ask's with.timeout isn't a field a question has")
     assert "set on the step itself, beside tool: timeout and onTimeout" in found.rule
 
 
@@ -57,8 +58,8 @@ def test_a_steps_timeout_that_isnt_a_duration_is_refused_naming_the_form_and_nev
     timeout: str, problem: str
 ) -> None:
     [found] = _found(_config(_ask(timeout=timeout)))
-    assert found.path == ("flows", "review", "steps")
-    assert found.rule.startswith(f"step 1 (ask)'s timeout {problem}")
+    assert found.path == ("flows", "review", "steps", "ask", "timeout")
+    assert found.rule.startswith(f"step ask's timeout {problem}")
     assert "a duration such as 90s, 10m, 1h30m or 2d" in found.rule
     assert "or never for no limit" in found.rule
     assert f" {timeout}" not in found.rule.split(": it takes")[0]
@@ -113,9 +114,9 @@ def test_the_theatres_limit_and_choice_are_valid_alone() -> None:
 
 def test_the_steps_own_settings_taking_a_recommendation_it_doesnt_have_are_refused() -> None:
     [found] = _found(_config(_ask(timeout="1h", onTimeout="recommendation")))
-    assert found.path == ("flows", "review", "steps")
+    assert found.path == ("flows", "review", "steps", "ask")
     assert found.rule == (
-        "step 1 (ask) has a time limit that takes the recommendation (from the step's timeout "
+        "step ask has a time limit that takes the recommendation (from the step's timeout "
         "and the step's onTimeout), but its question has no recommendation to take"
     )
     assert found.related == ()

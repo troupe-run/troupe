@@ -15,6 +15,7 @@ import pytest
 
 from cli_runs_shared import TROUPE
 from configrecording import record_change
+from flowmaps import as_map
 from flowtesting import actor
 from gitrepo import Repo
 from graphql_stand_in import StandIn, serving
@@ -27,9 +28,8 @@ from troupe.core.config.stream import read as read_config
 REMOTE = "git@127.0.0.1:troupe-run/troupe.git"
 """The theatre's origin: the stand-in's host is the source's web host."""
 
-FLOW: dict[str, Any] = {
-    "inputs": {"delay": {"type": "duration"}},
-    "steps": [
+FLOW: dict[str, Any] = as_map(
+    [
         {"id": "build", "actor": "writer"},
         {"id": "pause", "tool": "wait", "with": {"for": {"input": "delay"}}},
         {"tool": "wait-until", "with": {"until": "09:00", "zone": "Europe/London"}},
@@ -49,7 +49,8 @@ FLOW: dict[str, Any] = {
         },
         {"tool": "wait", "with": {"for": {"step": "pause", "output": "for"}}},
     ],
-}
+    inputs={"delay": {"type": "duration"}},
+)
 
 
 @pytest.fixture
@@ -99,24 +100,31 @@ def test_rehearsing_every_cue_prints_each_step_and_changes_and_asks_nothing(
     )
     assert rehearsed.returncode == 3, rehearsed.stdout + rehearsed.stderr
     out = rehearsed.stdout
+    later = ", failed → ends failed, timeout → ends failed"
     expected = [
         "would perform the flow cues, 6 steps",
-        "step 1/6: would perform writer",
-        "step 2/6: would run the tool wait (for 5m)",
-        "    id: pause",
-        "step 3/6: would run the tool wait-until (until 09:00:00 Europe/London, zone "
+        "start: build",
+        "step build: would perform writer",
+        f"  exits: done → pause{later}",
+        "step pause: would run the tool wait (for 5m)",
+        f"  exits: done → wait-until{later}",
+        "step wait-until: would run the tool wait-until (until 09:00:00 Europe/London, zone "
         "Europe/London)",
-        "step 4/6: would run the tool ask (answer yes-no, headline Ship it?, synopsis The build "
+        f"  exits: done → ask{later}",
+        "step ask: would run the tool ask (answer yes-no, headline Ship it?, synopsis The build "
         "is done.)",
         "    to: director (default)",
         "    timeout: 1h (step), then fail (default)",
-        "step 5/6: would run the tool wait-for (pr 12, source github, transition merged)",
+        f"  exits: done → wait-for{later}",
+        "step wait-for: would run the tool wait-for (pr 12, source github, transition merged)",
         "    timeout: 2h (step), then fail (default)",
         f"    source: github at {stand_in.endpoint} (env)",
         f"    repository: {REMOTE} (origin remote)",
         "    credential: GITHUB_TOKEN (default, set), else the gh login (default, not asked in a "
         "rehearsal)",
-        "step 6/6: would run the tool wait (for from step pause's for)",
+        f"  exits: done → wait{later}",
+        "step wait: would run the tool wait (for from step pause's for)",
+        f"  exits: done → lands{later}",
         "Rehearsal: nothing was started or recorded.",
     ]
     lines = out.splitlines()

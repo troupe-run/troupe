@@ -11,6 +11,7 @@ integration/test_flow_one_line_property.py draw them, the flows tests at the sto
 the states they name.
 """
 
+import re
 import shutil
 import tempfile
 from collections.abc import Iterator
@@ -18,17 +19,18 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from hypothesis import strategies as st
 
+from flowmaps import recorded
 from recorded_limits import DEFAULT_LIMITS
 from runtesting import STAGE
 from runtesting import outcome as ran
 from storetesting import files_service
 from troupe.core.events import EventStore
 from troupe.core.events.decider import HOLDER, Allowed, Emit
-from troupe.core.runs import flow, flow_turns, gate, handling, queries
+from troupe.core.runs import flow, flow_stopped, flow_turns, gate, handling, queries
 from troupe.core.runs.aggregate import Run
 from troupe.core.runs.backends import PERFORM_PID_FILE, lease_dir
 from troupe.core.runs.performance import Performance
@@ -173,6 +175,12 @@ def one_line(line: Line) -> None:
     shown = (state.outcome, [said(v) for v in state.runs])
     assert state.phase != "split", shown
     assert one_line_shape(state.outcome, state.runs), shown
+    # Ordered by seq, a line's runs are its performance's path from start (flow-steps-map D9).
+    performance = line.store().load(UUID(line.performance))
+    assert isinstance(performance, Performance)
+    path = [sid for sid, _ in performance.path]
+    by_seq = [flow.step_name(view) for view in sorted(state.runs, key=flow.step_of)]
+    assert by_seq == path[: len(by_seq)], (by_seq, path)
 
 
 def said(view: Any) -> tuple[int, Any, bool]:  # noqa: ANN401
@@ -215,8 +223,9 @@ def start(line: Line, step: int, built_on: str | None) -> str:
         workspace=workspace,
         on_context_full={"value": "fail", "source": "default"},
         limits=DEFAULT_LIMITS,
-        step=step,
-        approvers={"value": approvers, "source": "step"},
+        step=f"actor{step}",
+        seq=step,
+        approvers={"value": approvers, "source": "actor"},
     )
     if line.leases:
         # perform makes the step's worktree, built on the step before, whose own it then removes.
@@ -323,6 +332,16 @@ def troupes_turn(line: Line, data: st.DataObject, run_id: str) -> None:
     one_line(line)
 
 
+SETTLES = re.compile(r"troupe (accept|discard|approve|reject) ([0-9a-f-]+)")
+
+
+def settles_once(fix: str) -> None:
+    """Every settle command a fix names is named once (#591; spec: performances, "An error
+    names each settle command once, from the flow's decider")."""
+    named = [found.group(1, 2) for found in SETTLES.finditer(fix)]
+    assert len(named) == len(set(named)), fix
+
+
 def command(line: Line, data: st.DataObject) -> None:
     """One command a person gives, as the handler decides it, naming the performance or a run."""
     state = line.fold()
@@ -345,6 +364,10 @@ def command(line: Line, data: st.DataObject) -> None:
         "diff": flow.Diff(ref),
     }
     decided = flow.decide(state, commands[verb])
+    if not isinstance(decided, Allowed):
+        settles_once(decided.fix)
+    if state.multi and state.holder is not None:
+        settles_once(flow_stopped.stopped_fix(state))
     if not isinstance(decided, Allowed) or not decided.emits:
         return
     if any(e.kind == "apply" for e in decided.effects) and data.draw(
@@ -367,16 +390,24 @@ def command(line: Line, data: st.DataObject) -> None:
         perform_from(line, data, flow.step_of(carried) + 1, carried.run_id)
 
 
+MAP_ORDER = "the map's key order"
+"""The draw of the order a performance's steps are keyed in, which a replay doesn't script."""
+
+
 def begin(data: st.DataObject, path: Path, *, leases: bool = False) -> Line:
     """A performance started in ``path`` and performed from its first step, as ``data`` draws:
     how many steps, whether a role other than troupe is first at each, then how each goes."""
     steps = data.draw(st.integers(1, 3), label="steps")
     person = tuple(data.draw(st.booleans(), label=f"step {n} a role first") for n in range(steps))
     line = Line(path, str(uuid4()), steps, person, leases=leases)
+    begun = recorded([{"actor": f"actor{n + 1}"} for n in range(steps)])
+    # The map's key order is config's, not the path's: the path is walked from start.
+    order = data.draw(st.permutations(list(begun["steps"])), label=MAP_ORDER) or begun["steps"]
+    begun["steps"] = {sid: begun["steps"][sid] for sid in order}
     started = Performance(
         performance_id=line.performance,
         performed={"kind": "flow" if steps > 1 else "actor", "name": "f"},
-        steps=[{"actor": f"actor{n + 1}"} for n in range(steps)],
+        **begun,
         direction="sha256:" + "a" * 64,
         config=["sha256:" + "b" * 64],
         inputs={},
@@ -414,7 +445,9 @@ class Scripted:
         self.values = list(values)
 
     def draw(self, strategy: object, label: object = None) -> Any:  # noqa: ANN401
-        del strategy, label
+        del strategy
+        if label == MAP_ORDER:
+            return None  # a replayed history keeps the map in path order
         return self.values.pop(0)
 
 

@@ -497,7 +497,9 @@ def test_a_pause_whose_events_failed_to_record_says_it_has_no_end_and_keeps_no_s
     run_id = error.details["run"]
     history = events(made, run_id)
     assert not [topic for topic, _ in history if topic in ("Run.Paused", "Run.Ended")]
-    [started] = [state for topic, state in history if topic == "Run.Started"]
-    performance = started["lineage"]["performance"]
-    assert f"troupe discard {performance[:8]} removes what it left" in error.fix
+    # A one-step flow's run is settled by itself: the decider's hint names it, once (#591;
+    # flow-steps-map design D12).
+    short = run_id[:8]
+    assert f"Run {short} stopped: troupe discard {short} removes anything it left." in error.fix
+    assert error.fix.count("troupe discard") == 1
     assert list(scratch_root.iterdir()) == []

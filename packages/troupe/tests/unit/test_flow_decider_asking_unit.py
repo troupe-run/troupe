@@ -70,7 +70,7 @@ def ask_run(step: int, asked: dict[str, Any], *, ended: str | None = None) -> Ru
     run_id = f"{step:08x}-3333-4333-8333-333333333333"
     return RunView(
         run_id,
-        started={"step": step, "tool": {"name": "ask", "inputs": {}}},
+        started={"step": f"ask{step}", "seq": step, "tool": {"name": "ask", "inputs": {}}},
         ended=None if ended is None else {"outcome": {"outcome": ended}},
         pauses=[{"cue": {"kind": "answer", "question": asked}, "pausedAt": AT}],
         performance=PERF,
@@ -396,7 +396,7 @@ def test_diff_of_a_flow_asking_before_any_work_says_there_is_none_so_far() -> No
     folded = state([ask_run(1, question(YES_NO))], steps=2)
     refusal = refusal_of(flow.decide(folded, Diff(perf())))
     assert refusal.code == "run.not-a-worktree"
-    assert "asks director a question at step 1" in refusal.problem
+    assert "asks director a question at step ask1" in refusal.problem
     assert f"troupe answer {SHORT}" in refusal.fix
 
 
@@ -410,7 +410,7 @@ def _waiting_at_a_gate() -> list[RunView]:
 def _paused_on_a_wait() -> list[RunView]:
     wait = RunView(
         f"{2:08x}-2222-4222-8222-222222222222",
-        started={"step": 2, "tool": {"name": "wait", "inputs": {}}},
+        started={"step": "wait", "seq": 2, "tool": {"name": "wait", "inputs": {}}},
         pauses=[{"cue": {"kind": "time", "until": "2026-12-05T14:32:00+11:00"}, "pausedAt": AT}],
         performance=PERF,
     )

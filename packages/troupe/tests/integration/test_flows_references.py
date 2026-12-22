@@ -21,6 +21,7 @@ import pytest
 
 from configrecording import record_change
 from event_service_shared import recorded_lines
+from flowmaps import as_map
 from flowtesting import ADA, events, runs_of, settle
 from gitrepo import Repo
 from runtesting import Harness, committed
@@ -72,9 +73,11 @@ def bounded(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _flow(made: Harness, flow: dict[str, Any]) -> None:
+    """The flow ``release``: its ``steps`` run in the order given, as a map (``as_map``)."""
+    steps, rest = flow["steps"], {key: value for key, value in flow.items() if key != "steps"}
     made.env = {**made.env, "TZ": "Australia/Sydney"}
     store = git_service(made.repo, env={**ADA, **made.env})
-    record_change(store, [(["flows", "release"], flow)])
+    record_change(store, [(["flows", "release"], as_map(steps, **rest))])
     flush(made.repo.path, read_config(store).config, {})
     made.repo.commit_all("config")
 
@@ -172,9 +175,9 @@ def test_an_input_outside_a_tools_bounds_refuses_the_perform_before_anything_is_
         _perform(made, inputs={"delay": "2h"})
     assert refused.value.code == "performance.input-refused"
     assert refused.value.details["input"] == "delay"
-    assert refused.value.details["step"] == 1
+    assert refused.value.details["step"] == "wait-until"
     assert "1h" in refused.value.details["valid"]
-    assert "step 1 (wait-until)'s with.for" in refused.value.problem
+    assert "step wait-until's with.for" in refused.value.problem
     assert [line["topic"] for line in recorded_lines(repo.path)] == before
 
 

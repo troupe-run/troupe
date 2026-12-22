@@ -11,14 +11,22 @@ another.
 
 ## A sequence of actors
 
-A flow in your config names actors in order. [Build a flow](../stagecraft/build-a-flow.md) shows how to write one.
-`troupe perform <flow>` runs its steps one after another as one [performance](performances-and-runs.md), each step a
-run, and names each as it starts:
+A flow in your config is a map of steps by id. Each actor's step names its *performer*, the actor that runs it, and
+its `next`, the step that runs after it; `start` names the step the flow starts at.
+[Build a flow](../stagecraft/build-a-flow.md) shows how to write one. `troupe perform <flow>` runs its steps from
+`start`, one after another, as one [performance](performances-and-runs.md), each step a run, and names each by its
+id as it starts:
 
 ```text
 troupe: performance 01JD6… (review, 3 steps) starting
-troupe: step 1/3 writer: run 5e1f… starting; …
+troupe: step write: run 5e1f… starting; …
 ```
+
+- **Each step takes an exit as it ends.** `done` goes on to its `next`, or, on a step with no `next`, ends the flow,
+  and the work lands. `failed` (it failed, crashed or couldn't start) and `timeout` (its time ran out) end the
+  performance `failed` with its work held ([When a flow stops](#when-a-flow-stops)). Each run records its exit with
+  its end, as `Run.Exited`, and a run cancelled with Ctrl-C records none. Routing `failed` and `timeout` elsewhere
+  is planned.
 
 - **Each step builds on the work before it.** A step works in its own worktree, made from the work of the steps
   before it, so your files don't change while the flow runs. Its own changes are recorded apart from the flow's work
@@ -28,13 +36,14 @@ troupe: step 1/3 writer: run 5e1f… starting; …
   earlier step's brief, diff and log are in its worktree, under `.troupe/performance/`, never in a diff and with any
   credential masked, with its `step.json`: the same read-back for every kind of step.
 - **A [gate](gates-and-decisions.md#between-a-flows-steps) sits after every actor's step, at its end.** Before the
-  last actor's step, troupe lets the work go on by itself, unless the step's approvers put another role first: then
+  last actor's step, troupe lets the work go on by itself, unless its actor's approvers put another role first: then
   the flow waits for that role's answer. A step that changes nothing reaches no gate. The last actor's step is the landing: its gate
   keeps the whole flow's work at once, as a single run's gate keeps its own. When [tool steps](#tool-steps) follow
   it, its gate still runs at its end, and approving it keeps the work at the flow's end.
-- **A step can set its own [run limits](performances-and-runs.md#a-runs-limits)** with `runs`, such as a longer
-  `timeout` for a step that builds everything. They win over its actor's and the theatre's, limit by limit, and
-  `troupe perform <flow> --timeout` wins over them all. A tool's step takes no `runs`: it starts no runner.
+- **A step can set its own [run limits](performances-and-runs.md#a-runs-limits)**: its `timeout`, such as a longer
+  one for a step that builds everything, and the rest with `runs`. They win over its actor's and the theatre's,
+  limit by limit, and `troupe perform <flow> --timeout` wins over them all. A tool's step takes no `runs`: it starts
+  no runner.
 - **Every check runs over every step before anything runs.** A step whose actor is missing, whose runtime has no
   credential, or that policy refuses, refuses the whole flow, and nothing is recorded. `troupe perform <flow>
   --rehearse` shows every step as its run would start, a tool's step with what it would work out as it starts, and
@@ -57,14 +66,15 @@ A step can run a tool instead of an actor. troupe has four so far: `wait`, which
 says how each is written), `ask`, which asks a role a question ([below](#when-a-flow-asks)), and `wait-for`, which
 waits for a pull request ([build a flow](../stagecraft/build-a-flow.md#wait-for-a-pull-request)). A tool's step
 is a run with no runner and no worktree: it changes no files, reaches no gate, and passes the work before it on to
-the next step unchanged. The next step is told what it did (`Step 2, wait for 10m: succeeded.`), and its output is
-in `.troupe/performance/2-wait/output.json`.
+the next step unchanged. The next step is told what it did (`Step pause (wait) for 10m: succeeded.`), and its output
+is in `.troupe/performance/2-pause/output.json`: each step's history folder is named for its place in the order the
+steps ran and its id.
 
 A wait that isn't due pauses the performance, and records the instant it's due, so it holds on whichever machine
 carries it on. `troupe perform` stops there with exit 4, and says when it's due:
 
 ```text
-troupe: step 2/3 wait: waiting until 14:32.
+troupe: step pause (wait): waiting until 14:32.
 ```
 
 - **`troupe resume <performance>`** carries it on once it's due, running the rest of the flow in your terminal, as
@@ -77,8 +87,8 @@ troupe: step 2/3 wait: waiting until 14:32.
   resume and discard.
 
 A flow can end with tool steps. The last actor's step is still the landing: troupe approves its work to be kept at
-the flow's end (or a person does, when its approvers put another role first), and keeps it when the last tool step
-ends, without asking again. If your files changed meanwhile so that the work no longer applies, the gate passes to
+the flow's end (or a person does, when its actor's approvers put another role first), and keeps it when the last tool
+step ends, without asking again. If your files changed meanwhile so that the work no longer applies, the gate passes to
 the next approver, such as `director`, with a cue on the landing step's run, and resume exits 4:
 `troupe approve <performance>` or `troupe reject <performance>` answers it.
 
@@ -111,7 +121,7 @@ An `ask` step asks a role a [question](escalation.md) and waits for its answer. 
 exit 4, and names the question and the commands that answer it:
 
 ```text
-troupe: step 1/2 ask: waiting for an answer from director.
+troupe: step confirm (ask): waiting for an answer from director.
 ```
 
 - **`troupe question <performance>`** shows the question whole: what it's about, what an answer is, the
@@ -120,8 +130,8 @@ troupe: step 1/2 ask: waiting for an answer from director.
   as resume does, with config as it was when the flow started. The next step is told the question, what it asked
   for and recommended (`It asked for yes-no, recommending yes (the tests pass).`), and the answer, who gave it, in
   which role, and why (`Answered yes by ada@example.com, as director: looks fine.`), and the ask's
-  `question.json` and `output.json` are in `.troupe/performance/1-ask/`. `--rehearse` checks the answer and shows the
-  steps that would run.
+  `question.json` and `output.json` are in `.troupe/performance/1-confirm/`. `--rehearse` checks the answer and shows
+  the steps that would run.
 - **`troupe discard <performance>`** ends a flow that asks, as it ends a paused one. `troupe approve`, `reject` and
   `accept` are refused while it asks, naming answer and discard, and so is `troupe resume`, unless the question's
   time limit has passed (below).
@@ -168,18 +178,20 @@ existed. Where some of its events had already reached another clone, `troupe sta
 
 If you carry a flow on along two branches (reject it on one and approve it on the other, say, or approve it on both)
 and then merge them, its history isn't one line any more: it's **split**. troupe picks none of what the branches
-left. `troupe status` says what each left, such as `split across branches: rejected on one; step 2 waiting on two`,
-in its line and in a `performance.split` notice, and lists none of its cues. A run that was itself answered
-differently on each branch shows its changes as `forked`, listing what each branch did with it, on which branch and
-when, with a `run.forked` notice. `approve`, `reject` and `accept` are refused. `troupe diff <run>` shows any one
-run's work. `troupe discard <performance>` discards everything the branches left, ending the flow `rejected` if
-nothing had ended it. Your files hold whatever your merge kept.
+left. `troupe status` says what each left, such as
+`split across branches: rejected on one; step review waiting on two`, in its line and in a `performance.split`
+notice, and lists none of its cues. A run that was itself answered differently on each branch shows its changes as
+`forked`, listing what each branch did with it, on which branch and when, with a `run.forked` notice. `approve`,
+`reject` and `accept` are refused. `troupe diff <run>` shows any one run's work. `troupe discard <performance>`
+discards everything the branches left, ending the flow `rejected` if nothing had ended it. Your files hold
+whatever your merge kept.
 
 ## Reading a flow back
 
-- **`troupe status`** lists a flow as one line, saying where it is (`waiting at step 1/2`, `failed at step 2/3`,
-  `completed`, or, paused, `step 2/3 wait: waiting until 14:32` and then `due since 14:32`, with the date when it
-  isn't today, or `step 1/2 ask: waiting for an answer from director`), with its runs under it. Every open question
+- **`troupe status`** lists a flow as one line, saying where it is by its step's id (`waiting at step review`,
+  `failed at step test`, `completed`, or, paused, `step pause (wait): waiting until 14:32` and then `due since
+  14:32`, with the date when it isn't today, or `step confirm (ask): waiting for an answer from director`), with its
+  runs under it. Every open question
   is listed first, before anything else, with who holds its role, and the ones for roles you hold before the rest.
   `troupe status <performance>` shows every step.
 - **`troupe logs <performance>`** shows every step's log in order, each headed by its step, and a tool's step's

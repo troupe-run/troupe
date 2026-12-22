@@ -29,7 +29,9 @@ OBSERVED = "https://troupe.run/protocol/events/run-observed.schema.json"
 
 
 def tool_run() -> Run:
-    return Run(run_id=RUN, config=[], step=1, tool={"name": "wait-for", "inputs": {}})
+    return Run(
+        run_id=RUN, config=[], step="wait-for", seq=1, tool={"name": "wait-for", "inputs": {}}
+    )
 
 
 def topics(run: Run) -> list[str]:
@@ -46,7 +48,7 @@ def test_a_step_already_reached_is_observed_then_ends() -> None:
     run = tool_run()
     run.observe(REACHED)
     run.end_tool({"outcome": "succeeded"}, {})
-    assert topics(run) == ["Started", "Observed", "Ended"]
+    assert topics(run) == ["Started", "Observed", "Ended", "Exited"]
 
 
 def test_a_waiting_step_is_observed_any_number_of_times_and_resumed_once_reached() -> None:
@@ -68,6 +70,7 @@ def test_a_waiting_step_is_observed_any_number_of_times_and_resumed_once_reached
         "Observed",
         "Resumed",
         "Ended",
+        "Exited",
     ]
 
 
@@ -92,7 +95,7 @@ def test_a_waiting_step_ends_failed_only_after_its_timed_out_notice() -> None:
     run.observe(NOT_YET)
     run.notice({"code": "wait-for.timed-out", "problem": "p", "fix": "f"})
     run.end_tool({"outcome": "failed"}, None)
-    assert topics(run)[-2:] == ["Noticed", "Ended"]
+    assert topics(run)[-3:] == ["Noticed", "Ended", "Exited"]
 
 
 def test_a_waiting_step_is_cancelled_when_discarded_with_no_observation() -> None:
@@ -135,7 +138,7 @@ def test_an_observation_is_refused_once_ended_or_once_a_tools_run_resumed() -> N
 
 
 def test_an_actors_run_observes_before_each_mid_step_pause() -> None:
-    run = Run(run_id=RUN, config=[], step=1, actor="writer")
+    run = Run(run_id=RUN, config=[], step="writer", seq=1, actor="writer")
     run.observe(NOT_YET)
     run.pause(EVENT_CUE, mid_step={"call": {"callId": "c", "tool": "wait-for", "input": {}}})
     run.observe(REACHED)
@@ -149,7 +152,7 @@ CALLED = {"call": {"callId": "c", "tool": "wait-for", "input": {}}}
 
 
 def actor_run() -> Run:
-    return Run(run_id=RUN, config=[], step=1, actor="writer")
+    return Run(run_id=RUN, config=[], step="writer", seq=1, actor="writer")
 
 
 def test_an_agents_call_whose_pr_isnt_there_is_resumed_after_the_notice() -> None:

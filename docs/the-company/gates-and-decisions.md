@@ -54,11 +54,12 @@ whose run it was, how it ended, what it changed, and why it came to the role, su
 
 ## Between a flow's steps
 
-A flow's step can set its own approvers, written as an actor's are. Without them it uses its actor's approvers, or
-troupe's default, and `troupe status <run>` says which (`step`, `actor` or `default`).
+A flow's step has no approvers of its own: its gate tries its actor's approvers, or troupe's default, and
+`troupe status <run>` says which (`actor` or `default`). A step that sets `approvers` is refused, with the command
+that sets them on its actor.
 
 - **Before the last step,** approving means the work goes on to the next step, not to your files: troupe approves
-  at once, so a flow runs unattended, unless the step's approvers put another role first, such as `director`. Then
+  at once, so a flow runs unattended, unless its actor's approvers put another role first, such as `director`. Then
   the flow waits, and `troupe approve <performance>` lets the work go on and runs the rest of the flow in your
   terminal, with config as it was when the flow started. `troupe reject <performance>` ends the flow and removes its worktree.
 - **A step that changes nothing** reaches no gate, and the next step starts.

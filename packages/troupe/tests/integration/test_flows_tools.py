@@ -56,7 +56,7 @@ def test_a_flow_that_pauses_stops_at_the_wait_with_its_cue(repo: Repo) -> None:
     )
     last = run_flow(made, "review")
     assert last.state == "waiting"
-    assert last.step == 2
+    assert (last.step, last.seq) == ("wait", 2)
     assert last.tool is not None
     assert last.tool.name == "wait"
     writer, wait = runs_of(made, last.performance_id)
@@ -69,7 +69,7 @@ def test_a_flow_that_pauses_stops_at_the_wait_with_its_cue(repo: Repo) -> None:
     assert due == NOW.replace(minute=32)
     assert "Performance.Ended" not in _topics(made, last.performance_id)
     sent = [u for u in made.updates if u.get("kind") == "paused"]
-    assert [(u["step"], u["steps"], u["tool"]) for u in sent] == [(2, 3, "wait")]
+    assert [(u["step"], u["seq"], u["steps"], u["tool"]) for u in sent] == [("wait", 2, 3, "wait")]
     started = [u for u in made.updates if u.get("kind") == "started"]
     assert [u.get("actor") or u.get("tool") for u in started] == ["writer", "wait"]
     # The person's files are unchanged while it waits.
@@ -91,13 +91,13 @@ def test_a_wait_due_at_once_passes_the_work_on_and_the_flow_lands(repo: Repo) ->
     last = run_flow(made, "review")
     writer, wait, reviewer = runs_of(made, last.performance_id)
     assert last.run_id == reviewer
-    assert _topics(made, wait) == ["Run.Started", "Run.Ended"]
+    assert _topics(made, wait) == ["Run.Started", "Run.Ended", "Run.Exited"]
     # reviewer's worktree was built on writer's work: the wait held none.
     [(_, started), *_] = events(made, reviewer)
     assert started["workspace"]["builtOn"] == writer
     told = direction_of(made, reviewer)
-    assert "Step 2, wait for 0s: succeeded." in told
-    assert "2 wait, succeeded: .troupe/performance/2-wait/" in told
+    assert "Step wait for 0s: succeeded." in told
+    assert "wait, succeeded: .troupe/performance/2-wait/" in told
     # Both actors' work landed at reviewer's gate.
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "written\n"
     assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") == "reviewed\n"
@@ -159,18 +159,19 @@ def test_a_kept_at_the_end_step_leaves_the_files_unchanged_while_it_waits(repo: 
 
 def test_a_role_first_before_a_wait_is_cued_at_writers_end(repo: Repo) -> None:
     made = _Clocked(repo)
-    _writer_and_reviewer(made)
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK, approvers=["director"])
+    actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK)
     flow(
         made,
         "review",
         [
-            {"actor": "writer", "approvers": ["director"]},
+            {"actor": "writer"},
             {"tool": "wait", "with": {"for": "10m"}},
             {"actor": "reviewer"},
         ],
     )
     last = run_flow(made, "review")
-    assert last.step == 1
+    assert (last.step, last.seq) == ("writer", 1)
     assert last.changes is not None
     assert last.changes.state == "waiting"
     assert len(runs_of(made, last.performance_id)) == 1
@@ -193,7 +194,14 @@ def test_rehearsing_a_flow_shows_its_tool_step_and_records_nothing(repo: Repo) -
     steps = result.rehearsal.steps or []
     data: list[dict[str, Any]] = [step.to_data() for step in steps]
     assert data[1] == {
-        "tool": {"name": "wait", "inputs": {"for": {"type": "duration", "value": 600}}}
+        "step": "wait",
+        "tool": {"name": "wait", "inputs": {"for": {"type": "duration", "value": 600}}},
+        "next": "reviewer",
+        "exits": {
+            "done": {"step": "reviewer"},
+            "failed": {"ends": "failed"},
+            "timeout": {"ends": "failed"},
+        },
     }
     assert data[0]["actor"] == "writer"
     assert not [u for u in made.updates if u.get("kind") in ("performance-started", "started")]

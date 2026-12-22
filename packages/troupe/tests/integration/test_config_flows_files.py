@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from configtesting import TESTER
+from flowmaps import as_map
 from gitrepo import Repo, make_repo
 from storetesting import ADA, git_service
 from troupe.core.client.dispatch import call
@@ -49,24 +50,36 @@ def _with_a_flow(repo: Repo) -> None:
     _set(
         repo,
         ["flows", "review"],
-        {"steps": [{"actor": "writer"}, {"actor": "reviewer", "direction": "review it"}]},
+        as_map([{"actor": "writer"}, {"actor": "reviewer", "direction": "review it"}]),
     )
 
 
-def test_setting_a_flow_writes_its_file_with_its_steps_in_order(repo: Repo) -> None:
+def test_setting_a_flow_writes_its_file_with_its_start_and_steps_by_id(repo: Repo) -> None:
     _with_a_flow(repo)
     text = _flow_file(repo).read_text(encoding="utf-8")
     assert "config/flow.schema.json" in text
-    assert text.index("actor: writer") < text.index("actor: reviewer")
+    assert "start: writer" in text
+    writer = text[text.index("  writer:") :]
+    assert "next: reviewer" in writer
+    assert "performer: writer" in writer
+    assert "performer: reviewer" in text
     assert "direction: review it" in text
 
 
 def test_a_hand_edit_to_a_flow_is_swept_with_an_unknown_actor_and_the_file(repo: Repo) -> None:
     _with_a_flow(repo)
     path = _flow_file(repo)
-    path.write_text(path.read_text(encoding="utf-8") + "  - actor: writer\n", encoding="utf-8")
+    text = path.read_text(encoding="utf-8")
+    edited = text.replace("    performer: reviewer\n", "    next: again\n    performer: reviewer\n")
+    assert edited != text
+    path.write_text(edited + "  again:\n    performer: writer\n", encoding="utf-8")
     steps = _config(repo)["flows"]["review"]["steps"]
-    assert [step["actor"] for step in steps] == ["writer", "reviewer", "writer"]
+    assert {sid: step["performer"] for sid, step in steps.items()} == {
+        "writer": "writer",
+        "reviewer": "reviewer",
+        "again": "writer",
+    }
+    assert steps["reviewer"]["next"] == "again"
     swept = git_service(repo).history(aggregate.STREAM)[-1].lineage or {}
     assert swept["actor"] == {"kind": "unknown"}
     assert swept["vcs"]["source"]["path"] == ".troupe/flows/review.yaml"
@@ -97,9 +110,14 @@ def test_renaming_an_actor_rewrites_the_flow_that_names_it_in_the_same_change(re
         "config-set",
         {"operations": [{"path": ["actors", "author"], "renamedFrom": ["actors", "writer"]}]},
     )
-    assert ["flows", "review", "steps"] in [entry["path"] for entry in result["entries"]]
-    assert "actor: author" in _flow_file(repo).read_text(encoding="utf-8")
-    assert [s["actor"] for s in _config(repo)["flows"]["review"]["steps"]] == ["author", "reviewer"]
+    paths = [entry["path"] for entry in result["entries"]]
+    assert ["flows", "review", "steps", "writer", "performer"] in paths
+    assert "performer: author" in _flow_file(repo).read_text(encoding="utf-8")
+    steps = _config(repo)["flows"]["review"]["steps"]
+    assert {sid: step["performer"] for sid, step in steps.items()} == {
+        "writer": "author",
+        "reviewer": "reviewer",
+    }
 
 
 def test_unsetting_an_actor_a_flow_names_is_refused_naming_the_flow(repo: Repo) -> None:
@@ -109,7 +127,7 @@ def test_unsetting_an_actor_a_flow_names_is_refused_naming_the_flow(repo: Repo) 
     with pytest.raises(TroupeError) as caught:
         _call(repo, "config-set", {"operations": [{"path": ["actors", "writer"], "unset": True}]})
     assert caught.value.code == "config.invalid"
-    assert caught.value.details["path"] == ["flows", "review", "steps"]
+    assert caught.value.details["path"] == ["flows", "review", "steps", "writer", "performer"]
 
 
 def test_a_flow_file_naming_the_wrong_schema_is_refused_naming_the_flow_schema(repo: Repo) -> None:
@@ -144,7 +162,7 @@ def test_an_empty_flow_file_says_deleting_it_removes_the_flow(repo: Repo) -> Non
 def test_a_hand_edited_tool_step_input_is_refused_by_the_sweep_as_setting_it_is(repo: Repo) -> None:
     _with_a_flow(repo)
     wait = {"tool": "wait", "with": {"for": "10m"}}
-    _set(repo, ["flows", "review"], {"steps": [{"actor": "writer"}, wait]})
+    _set(repo, ["flows", "review"], as_map([{"actor": "writer"}, wait]))
     path = _flow_file(repo)
     text = path.read_text(encoding="utf-8")
     path.write_text(text.replace("for: 10m", "for: 10 minutes"), encoding="utf-8")
@@ -152,14 +170,14 @@ def test_a_hand_edited_tool_step_input_is_refused_by_the_sweep_as_setting_it_is(
         _config(repo)
     assert caught.value.code == "config.file-invalid"
     assert caught.value.details["file"] == ".troupe/flows/review.yaml"
-    assert "step 2 (wait)'s with.for isn't a duration" in caught.value.problem
+    assert "step wait's with.for isn't a duration" in caught.value.problem
     assert "Nothing was recorded" in caught.value.problem
 
 
 def test_a_hand_edited_zone_beside_an_offset_is_refused_by_the_sweep(repo: Repo) -> None:
     _with_a_flow(repo)
     until = {"tool": "wait-until", "with": {"until": "2026-12-12T09:00+11:00"}}
-    _set(repo, ["flows", "review"], {"steps": [{"actor": "writer"}, until]})
+    _set(repo, ["flows", "review"], as_map([{"actor": "writer"}, until]))
     path = _flow_file(repo)
     text = path.read_text(encoding="utf-8")
     edited = text.replace(
@@ -170,7 +188,7 @@ def test_a_hand_edited_zone_beside_an_offset_is_refused_by_the_sweep(repo: Repo)
     with pytest.raises(TroupeError) as caught:
         _config(repo)
     assert caught.value.code == "config.file-invalid"
-    assert "step 2 (wait-until)'s with.zone can't be given with an until that has an offset" in (
+    assert "step wait-until's with.zone can't be given with an until that has an offset" in (
         caught.value.problem
     )
 
@@ -178,7 +196,7 @@ def test_a_hand_edited_zone_beside_an_offset_is_refused_by_the_sweep(repo: Repo)
 def test_a_hand_edited_unquoted_timestamp_is_refused_saying_to_quote_it(repo: Repo) -> None:
     _with_a_flow(repo)
     until = {"tool": "wait-until", "with": {"until": "09:00"}}
-    _set(repo, ["flows", "review"], {"steps": [{"actor": "writer"}, until]})
+    _set(repo, ["flows", "review"], as_map([{"actor": "writer"}, until]))
     path = _flow_file(repo)
     text = path.read_text(encoding="utf-8")
     # YAML reads a timestamp with seconds as a datetime, not as the text written.
@@ -197,7 +215,7 @@ def test_a_hand_edited_unquoted_timestamp_is_refused_saying_to_quote_it(repo: Re
 
 def _with_a_release_flow(repo: Repo) -> None:
     _set(repo, ["actors", "writer"], TESTER)
-    _set(repo, ["flows", "release"], {"steps": [{"tool": "wait", "with": {"for": "1m"}}]})
+    _set(repo, ["flows", "release"], as_map([{"tool": "wait", "with": {"for": "1m"}}]))
 
 
 def test_a_flow_input_is_set_leaf_by_leaf_as_a_group(repo: Repo) -> None:
@@ -240,7 +258,9 @@ def test_unsetting_an_input_a_reference_names_is_refused_naming_the_step(repo: R
     _with_a_release_flow(repo)
     _set(repo, ["flows", "release", "inputs", "delay", "type"], "duration")
     _set(
-        repo, ["flows", "release", "steps"], [{"tool": "wait", "with": {"for": {"input": "delay"}}}]
+        repo,
+        ["flows", "release", "steps"],
+        as_map([{"tool": "wait", "with": {"for": {"input": "delay"}}}])["steps"],
     )
     with pytest.raises(TroupeError) as caught:
         _call(
@@ -248,7 +268,7 @@ def test_unsetting_an_input_a_reference_names_is_refused_naming_the_step(repo: R
             "config-set",
             {"operations": [{"path": ["flows", "release", "inputs", "delay"], "unset": True}]},
         )
-    assert "step 1 (wait)'s with.for: the flow has no input delay" in caught.value.problem
+    assert "step wait's with.for: the flow has no input delay" in caught.value.problem
     assert _config(repo)["flows"]["release"]["inputs"] == {"delay": {"type": "duration"}}
 
 
@@ -261,7 +281,7 @@ def test_a_hand_edit_removing_an_ask_steps_headline_is_refused_by_the_sweep(repo
         "tool": "ask",
         "with": {"headline": "Ship it?", "synopsis": "see the diff", "answer": {"type": "yes-no"}},
     }
-    _set(repo, ["flows", "review"], {"steps": [ask, {"actor": "writer"}]})
+    _set(repo, ["flows", "review"], as_map([ask, {"actor": "writer"}]))
     path = _flow_file(repo)
     text = path.read_text(encoding="utf-8")
     assert "headline: Ship it?" in text
@@ -270,5 +290,5 @@ def test_a_hand_edit_removing_an_ask_steps_headline_is_refused_by_the_sweep(repo
     with pytest.raises(TroupeError) as caught:
         _config(repo)
     assert caught.value.code == "config.file-invalid"
-    assert "step 1 (ask)'s with.headline is required" in caught.value.problem
+    assert "step ask's with.headline is required" in caught.value.problem
     assert "Nothing was recorded" in caught.value.problem

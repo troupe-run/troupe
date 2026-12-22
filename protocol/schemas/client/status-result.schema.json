@@ -105,6 +105,7 @@
         "run",
         "performed",
         "step",
+        "seq",
         "steps",
         "to",
         "holders",
@@ -124,6 +125,11 @@
           "$ref": "#/$defs/performance/properties/performed"
         },
         "step": {
+          "description": "The step whose question it is: its id.",
+          "$ref": "run.schema.json#/$defs/stepId"
+        },
+        "seq": {
+          "description": "Its run's place in the order its performance's runs started, counting from 1.",
           "type": "integer",
           "minimum": 1
         },
@@ -224,6 +230,7 @@
         "steps",
         "state",
         "step",
+        "seq",
         "runs"
       ],
       "properties": {
@@ -267,7 +274,11 @@
           ]
         },
         "step": {
-          "description": "The step it's at: its latest run's.",
+          "description": "The step it's at: its latest run's step id.",
+          "$ref": "run.schema.json#/$defs/stepId"
+        },
+        "seq": {
+          "description": "Its latest run's place in the order the performance's runs started, counting from 1.",
           "type": "integer",
           "minimum": 1
         },
@@ -324,7 +335,8 @@
             "additionalProperties": false,
             "required": [
               "phase",
-              "step"
+              "step",
+              "seq"
             ],
             "properties": {
               "phase": {
@@ -342,6 +354,11 @@
                 ]
               },
               "step": {
+                "description": "The step the line is at: its latest run's step id.",
+                "$ref": "run.schema.json#/$defs/stepId"
+              },
+              "seq": {
+                "description": "That run's place in the order the line's runs started, counting from 1.",
                 "type": "integer",
                 "minimum": 1
               },
@@ -365,12 +382,18 @@
               "additionalProperties": false,
               "required": [
                 "step",
+                "seq",
                 "tool",
                 "kind",
                 "until"
               ],
               "properties": {
                 "step": {
+                  "description": "The step whose cue it is: its id.",
+                  "$ref": "run.schema.json#/$defs/stepId"
+                },
+                "seq": {
+                  "description": "Its run's place in the order the performance's runs started, counting from 1.",
                   "type": "integer",
                   "minimum": 1
                 },
@@ -396,6 +419,7 @@
               "additionalProperties": false,
               "required": [
                 "step",
+                "seq",
                 "tool",
                 "kind",
                 "to",
@@ -403,6 +427,11 @@
               ],
               "properties": {
                 "step": {
+                  "description": "The step whose cue it is: its id.",
+                  "$ref": "run.schema.json#/$defs/stepId"
+                },
+                "seq": {
+                  "description": "Its run's place in the order the performance's runs started, counting from 1.",
                   "type": "integer",
                   "minimum": 1
                 },
@@ -433,6 +462,7 @@
               "additionalProperties": false,
               "required": [
                 "step",
+                "seq",
                 "tool",
                 "kind",
                 "source",
@@ -441,6 +471,11 @@
               ],
               "properties": {
                 "step": {
+                  "description": "The step whose cue it is: its id.",
+                  "$ref": "run.schema.json#/$defs/stepId"
+                },
+                "seq": {
+                  "description": "Its run's place in the order the performance's runs started, counting from 1.",
                   "type": "integer",
                   "minimum": 1
                 },
@@ -474,6 +509,10 @@
               }
             }
           ]
+        },
+        "recordedBefore": {
+          "description": "It was recorded by troupe before 0.8.0: it reads as history, and while it's open only troupe discard settles it. Absent: this troupe recorded it.",
+          "const": true
         }
       },
       "allOf": [

@@ -36,6 +36,7 @@ from troupe.cli.render import (
     render_run,
     render_run_line,
     role_held,
+    step_said,
 )
 from troupe.cli.runtimes import runtime_lines
 from troupe.core.client.dispatch import call
@@ -93,17 +94,32 @@ def _text(summary: dict[str, Any] | None) -> str:
     return f"{summary['length']} characters, {summary['hash']}"
 
 
+def _exits_said(exits: dict[str, Any]) -> str:
+    """A rehearsed step's exits: "done → review, failed → ends failed, timeout → ends failed"."""
+
+    def route(to: dict[str, Any]) -> str:
+        if "step" in to:
+            return str(to["step"])
+        return "lands" if to.get("lands") else f"ends {to['ends']}"
+
+    return ", ".join(f"{name} → {route(to)}" for name, to in exits.items())
+
+
 def _render_rehearsal(rehearsal: dict[str, Any], stdout: TextIO) -> None:
     if "steps" in rehearsal:
         # A flow: every step, each as its run would start (spec: flows, "Performing a flow runs
         # its steps in order").
         steps = rehearsal["steps"]
         noun = "step" if len(steps) == 1 else "steps"
-        lines = [f"would perform the flow {rehearsal['flow']}, {len(steps)} {noun}"]
-        for index, step in enumerate(steps, start=1):
+        lines = [
+            f"would perform the flow {rehearsal['flow']}, {len(steps)} {noun}",
+            f"start: {rehearsal['start']}",
+        ]
+        for step in steps:
             block = _rehearsal_lines(step)
-            lines.append(f"step {index}/{len(steps)}: {block[0]}")
+            lines.append(f"step {step['step']}: {block[0]}")
             lines += ["  " + line for line in block[1:]]
+            lines.append(f"  exits: {_exits_said(step['exits'])}")
     else:
         lines = _rehearsal_lines(rehearsal)
     lines.append("Rehearsal: nothing was started or recorded.")
@@ -210,7 +226,7 @@ def _settle_hint(
     where = changes["worktree"]
     # A flow's later step is settled whole, and its work so far shown whole, through its
     # performance (actor-sequences D8; #553 deep review, nit).
-    settle = run["performanceId"][:8] if flow or run.get("step", 1) > 1 else short
+    settle = run["performanceId"][:8] if flow or run.get("seq", 1) > 1 else short
     if changes["state"] == "waiting":
         role = changes["cue"]["role"]
         passed = _gate_passed(run)
@@ -250,12 +266,14 @@ def _last(update: Mapping[str, Any]) -> dict[str, Any]:
     return {"last": update["last"]} if "last" in update else {}
 
 
-def _paused_name(run: dict[str, Any]) -> str:
-    """A step's name as a pause names it: its tool, or ``<actor> called <tool>`` for an agent's
-    call mid-step (runner-resume design D12)."""
+def _paused_name(run: dict[str, Any], steps: int) -> str:
+    """A step as a pause names it: ``step <id> (<tool>)``, or ``<actor> called <tool>`` for an
+    agent's call mid-step (runner-resume design D12; flow-steps-map design D5)."""
     if "tool" in run:
-        return str(run["tool"]["name"])
-    return f"{run['actor']} called {run['pause']['call']['tool']}"
+        return step_said(run["step"], steps=steps, tool=str(run["tool"]["name"]))
+    return step_said(
+        run["step"], steps=steps, tool=str(run["pause"]["call"]["tool"]), actor=run["actor"]
+    )
 
 
 def _tool_waits(
@@ -271,7 +289,7 @@ def _tool_waits(
     at its gate. Exit 4 for either (pause-and-resume D11; runner-resume D12); None when it isn't
     waiting."""
     short = run["performanceId"][:8]
-    at = f"step {run['step']}/{performance.get('steps', run['step'])} {_paused_name(run)}"
+    at = _paused_name(run, int(performance.get("steps", 1)))
     if run["state"] == "waiting" and run["pause"]["cue"]["kind"] == "answer":
         question = run["pause"]["cue"]["question"]
         print(
@@ -397,14 +415,10 @@ def _perform_updates(stderr: TextIO, steps: dict[str, int]) -> Update:
             )
         elif update["kind"] == "started":
             run_id = update["runId"]
-            # A flow's step is named by its place and actor (spec: flows, "Perform names each step
-            # as it starts"), approve's carrying a flow on too; a single run's line is as it was.
+            # A flow's step is named by its id (spec: flows, "Perform names each step as it
+            # starts"), approve's carrying a flow on too; a single run's line names no step.
             steps["total"] = update["steps"]
-            step = (
-                f"step {update['step']}/{update['steps']} {update.get('actor') or update['tool']}: "
-                if update["steps"] > 1
-                else ""
-            )
+            step = f"step {update['step']}: " if update["steps"] > 1 else ""
             print(
                 f"troupe: {step}run {run_id} starting; follow it from another terminal with "
                 f"`troupe logs {run_id[:8]} --follow`",
@@ -421,10 +435,14 @@ def _perform_updates(stderr: TextIO, steps: dict[str, int]) -> Update:
         elif update["kind"] == "paused":
             # A tool step, or an agent's call mid-step, paused on its cue: the drive stops here
             # (pause-and-resume D11; runner-resume D12).
-            name = f"{update['actor']} called {update['tool']}" if "actor" in update else ""
+            name = step_said(
+                update["step"],
+                steps=update["steps"],
+                tool=update["tool"],
+                actor=update.get("actor"),
+            )
             print(
-                f"troupe: step {update['step']}/{update['steps']} {name or update['tool']}: "
-                f"{cue_said(update['cue'] | _last(update))}.",
+                f"troupe: {name}: {cue_said(update['cue'] | _last(update))}.",
                 file=stderr,
                 flush=True,
             )
@@ -463,7 +481,7 @@ def _split_line(performance: dict[str, Any], run: dict[str, Any]) -> str:
         else split_said(
             outcome if outcome != SPLIT else None,
             [end["outcome"] for end in performance.get("ends", [])],
-            [(part["step"], part["state"]) for part in performance.get("open", [])],
+            [(part["seq"], part["step"], part["state"]) for part in performance.get("open", [])],
         )
     )
     short = performance["performanceId"][:8]
@@ -567,10 +585,12 @@ def _performed(
     if run.get("error") is None and "tool" in run:
         # A tool's step that failed, such as an ask whose recommendation no longer fits, carries
         # no error: the notice already printed says why (questions design D5).
-        step = run.get("step", 1)
+        name = step_said(
+            run["step"], steps=int(performance.get("steps", 1)), tool=run["tool"]["name"]
+        )
         print(
-            f"troupe: step {step}/{performance.get('steps', step)} {run['tool']['name']} "
-            f"failed: performance {run['performanceId']} failed; the notice above says why.",
+            f"troupe: {name} failed: performance {run['performanceId']} failed; the notice "
+            "above says why.",
             file=stderr,
         )
         return ExitCode.FAILURE
@@ -614,7 +634,7 @@ def run_status(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
         # A flow's performance: its line, then every step in full, in step order.
         [performance] = result["performances"]
         blocks = [render_performance_line(performance)]
-        for run in sorted(result["runs"], key=lambda run: run["step"]):
+        for run in sorted(result["runs"], key=lambda run: run["seq"]):
             blocks.append("\n".join(render_run(run)))
         print("\n\n".join(blocks), file=stdout)
     elif arguments.mine:
@@ -687,12 +707,12 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
 
     headed: set[str] = set()
 
-    def heading(run_id: str, step: int, actor: str) -> None:
+    def heading(run_id: str, step: str, tool: str | None) -> None:
         # A performance of several steps: its steps' logs follow one another, each headed by its
         # step (spec: performances, "A performance id is taken wherever a run id is").
         if run_id not in headed:
             headed.add(run_id)
-            print(f"step {step} {actor}: run {run_id}", file=stdout, flush=True)
+            print(f"{step_said(step, steps=2, tool=tool)}: run {run_id}", file=stdout, flush=True)
 
     def on_update(update: dict[str, Any]) -> None:
         nonlocal shown
@@ -703,7 +723,7 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
             print(render_log_entry(update), file=stdout, flush=True)
             shown += 1
         elif update["kind"] == "started":
-            heading(update["runId"], update["step"], update.get("actor") or update["tool"])
+            heading(update["runId"], update["step"], update.get("tool"))
         else:
             print(render_notice(update["notice"]), file=stderr, flush=True)
 
@@ -717,7 +737,7 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
     for entry in result["log"][shown:]:
         if entry["runId"] in steps:
             step = steps[entry["runId"]]
-            heading(step["runId"], step["step"], actor_shown(step))
+            heading(step["runId"], step["step"], (step.get("tool") or {}).get("name"))
         print(render_log_entry(entry), file=stdout)
     for run in result.get("steps", [result["run"]]):
         print(f"run {run['runId']}: {run.get('outcome', run['state'])}", file=stdout)

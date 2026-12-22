@@ -43,8 +43,7 @@ def flow_problems(
     performable"). A flow named like an actor or a role is ``names.shared_problems``'s (spec:
     config, "Actors, roles and flows share one set of names"). Each rule that spans an actor or a
     role names it in ``related``, so a merge that breaks one on either side is a conflict.
-    ``roles``: the roles config declares, which an ``ask`` step's ``to`` and a step's approvers may
-    name."""
+    ``roles``: the roles config declares, which an ``ask`` step's ``to`` may name."""
     base = (FLOWS, name)
     from troupe.core.config.names import RESERVED_NAMES, reserved_problem
 
@@ -74,10 +73,13 @@ def flow_problems(
     from troupe.core.config.tool_steps import (
         for_the_schema,
         step_shape_problems,
+        steps_of,
         tool_step_problems,
     )
 
-    shape = step_shape_problems(base, fields.get("steps")) + references.shape_problems(base, fields)
+    shape = step_shape_problems(base, fields.get("steps"), typed) + references.shape_problems(
+        base, fields
+    )
     if shape:
         return sorted(found + shape, key=lambda problem: problem.path)
     # An ask step's question is checked whole by the question's own checker, which names each
@@ -88,53 +90,60 @@ def flow_problems(
     )
     if schema:
         return sorted(found + schema, key=lambda problem: problem.path)
-    at = (*base, "steps")
-    for index, step in enumerate(fields["steps"], start=1):
-        if "tool" in step:
-            found += tool_step_problems(at, index, step, roles)
-            found += _recommendation_problems(at, index, step, theatre or {})
-            continue
-        actor = step["actor"]
-        where = f"step {index} ({actor})"
-        if actor not in actors:
-            found.append(
-                Problem(
-                    at,
-                    f"{where} names an actor config doesn't have",
-                    f"Set the actor first, or name one that exists: troupe config get {ACTORS}",
-                    related=((ACTORS, actor),),
-                )
-            )
-            continue
-        defined = actors[actor] if isinstance(actors[actor], Mapping) else {}
-        if defined.get("workspace") == "theatre":
-            found.append(
-                Problem(
-                    at,
-                    f"{where} names an actor that works in the theatre: a flow's steps build on "
-                    "each other in worktrees, and your files change only at its end",
-                    f"Set {shown((ACTORS, actor, 'workspace'))}=worktree, or name another actor.",
-                    related=((ACTORS, actor, "workspace"),),
-                )
-            )
-        if "approvers" in step:
-            from troupe.core.config.approver_checks import step_approvers_problems
+    from troupe.core.config.flow_graph import graph_problems
 
-            found += step_approvers_problems(at, where, step["approvers"], roles)
+    found += graph_problems(base, fields)
+    for sid, step in steps_of(fields).items():
+        at = (*base, "steps", sid)
+        if "tool" in step:
+            found += tool_step_problems(at, sid, step, roles)
+            found += _recommendation_problems(at, sid, step, theatre or {})
+            continue
+        found += _performer_problems(at, sid, str(step["performer"]), actors)
     found += references.reference_problems(
         base, fields, actor_outputs=references.actor_outputs(actors)
     )
     return sorted(found, key=lambda problem: problem.path)
 
 
+def _performer_problems(
+    at: tuple[str, ...], sid: str, actor: str, actors: Mapping[str, Any]
+) -> list[Problem]:
+    """An actor step's performer: an actor config has, which works in a worktree (spec: flows, "A
+    flow's steps must be performable"). ``at``: the step's path."""
+    where = f"step {sid}'s performer {actor}"
+    if actor not in actors:
+        return [
+            Problem(
+                (*at, "performer"),
+                f"{where} isn't an actor config has",
+                f"Set the actor first, or name one that exists: troupe config get {ACTORS}",
+                related=((ACTORS, actor),),
+            )
+        ]
+    defined = actors[actor] if isinstance(actors[actor], Mapping) else {}
+    if defined.get("workspace") != "theatre":
+        return []
+    return [
+        Problem(
+            (*at, "performer"),
+            f"{where} works in the theatre: a flow's steps build on each other in worktrees, and "
+            "your files change only at its end",
+            f"Set {shown((ACTORS, actor, 'workspace'))}=worktree, or name another actor.",
+            related=((ACTORS, actor, "workspace"),),
+        )
+    ]
+
+
 def _recommendation_problems(
-    at: tuple[str, ...], index: int, step: Mapping[str, Any], theatre: Mapping[str, Any]
+    at: tuple[str, ...], sid: str, step: Mapping[str, Any], theatre: Mapping[str, Any]
 ) -> list[Problem]:
     """An ask step with no recommendation whose limit, resolved through the layers, takes the
     recommendation (spec: question-limits, "A limit that takes a recommendation needs one";
     question-timeouts design D3). It names the settings that made the limit, and in ``related``
     the theatre's that took part, so a change to either side is refused, and a merge of the two
     is a conflict. A malformed setting is refused by its own check, and isn't judged here."""
+    from troupe.core.config.tool_steps import step_label
     from troupe.core.questions import limits
 
     if step.get("tool") != "ask":
@@ -166,9 +175,9 @@ def _recommendation_problems(
     return [
         Problem(
             at,
-            f"step {index} (ask) has a time limit that takes the recommendation (from "
+            f"{step_label(sid, 'ask')} has a time limit that takes the recommendation (from "
             f"{' and '.join(made)}), but its question has no recommendation to take",
-            f"Give step {index} a recommendation in with, set its onTimeout to fail, or its "
+            f"Give step {sid} a recommendation in with, set its onTimeout to fail, or its "
             "timeout to never.",
             related=tuple(related),
         )

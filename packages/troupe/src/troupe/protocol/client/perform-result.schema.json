@@ -86,7 +86,7 @@
     },
     "rehearsal": {
       "title": "Rehearsal",
-      "description": "What a perform would run, after every check it makes before starting the runner: an actor's run, or a tool's. For a flow, the fields are its first step's, and steps lists every step.",
+      "description": "What a perform would run, after every check it makes before starting the runner: an actor's run, or a tool's. For a flow, the fields are its first step's, start names it, and steps lists every step in the order they run.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -179,8 +179,12 @@
           "description": "The flow that would be performed. Absent: an actor would be.",
           "$ref": "run.schema.json#/$defs/actorName"
         },
+        "start": {
+          "description": "The flow's first step: its id. Absent: an actor would be performed.",
+          "$ref": "run.schema.json#/$defs/stepId"
+        },
         "steps": {
-          "description": "Each of the flow's steps, in order, as its run would start: its actor, runner, effects, workspace, runtime and approvers, every check made. Its direction is the flow's and the step's own; what earlier steps leave is added when the step runs. Absent: an actor would be performed.",
+          "description": "Each of the flow's steps, in the order they run from start, as its run would start: its actor, runner, effects, workspace, runtime and approvers, every check made. Its direction is the flow's and the step's own; what earlier steps leave is added when the step runs. Absent: an actor would be performed.",
           "type": "array",
           "minItems": 1,
           "items": {
@@ -199,6 +203,11 @@
                     {
                       "required": [
                         "steps"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "start"
                       ]
                     }
                   ]
@@ -222,9 +231,17 @@
             "$ref": "../config/flow.schema.json#/$defs/stepReference"
           }
         },
-        "id": {
-          "description": "The step's id in its flow. Absent: the step has none, or it runs an actor.",
-          "$ref": "../config/flow.schema.json#/$defs/toolStep/properties/id"
+        "step": {
+          "description": "The step's id in its flow. Absent: an actor would be performed alone.",
+          "$ref": "run.schema.json#/$defs/stepId"
+        },
+        "next": {
+          "description": "The step its done exit goes on to. Absent: the step is the flow's last, or an actor would be performed alone.",
+          "$ref": "run.schema.json#/$defs/stepId"
+        },
+        "exits": {
+          "description": "Each exit the step can take and where it goes, as the performance's start would record them. Present exactly when the rehearsal names the step's id.",
+          "$ref": "../events/performance-started.schema.json#/$defs/step/properties/exits"
         },
         "to": {
           "description": "The role an ask step's question would go to, as it would resolve when the step starts, and where that came from. Present exactly when the step runs ask.",
@@ -240,8 +257,18 @@
         }
       },
       "dependentRequired": {
+        "step": [
+          "exits"
+        ],
+        "exits": [
+          "step"
+        ],
         "flow": [
+          "start",
           "steps"
+        ],
+        "start": [
+          "flow"
         ],
         "steps": [
           "flow"
@@ -262,7 +289,6 @@
           "properties": {
             "tool": false,
             "references": false,
-            "id": false,
             "to": false,
             "timeout": false,
             "source": false

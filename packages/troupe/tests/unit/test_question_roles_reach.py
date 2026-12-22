@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from configtesting import TESTER
+from flowmaps import as_map
 from troupe.core import roles, tools
 from troupe.core.config.changes import rename, value_hash
 from troupe.core.config.kinds import problems
@@ -25,7 +26,7 @@ MID: dict[str, Any] = {**SHIP, "recommendation": {"answer": "yes", "rationale": 
 
 
 def _flow(*steps: dict[str, Any], **more: Any) -> dict[str, Any]:  # noqa: ANN401 - config
-    return {"actors": {"writer": WRITER}, "flows": {"review": {"steps": list(steps)}}, **more}
+    return {"actors": {"writer": WRITER}, "flows": {"review": as_map(steps)}, **more}
 
 
 def _ask(**given: Any) -> dict[str, Any]:  # noqa: ANN401 - config

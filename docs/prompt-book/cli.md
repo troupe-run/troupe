@@ -19,7 +19,8 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   it or above it. It writes `.troupe/.gitignore` and `.troupe/.gitattributes`, and without `--audition` records nothing.
   `--audition` also defines working example actors, `lead` and `reviewer`, and a flow, `review`, that runs `lead` then
   `reviewer`, recorded as one config change, and prints what to run next: commit, allow the local stage, and `troupe
-  perform review` with an example direction. troupe passes `lead`'s work on, and `reviewer`'s waits at its gate for you.
+  perform review` with an example direction. `lead`'s work waits at its gate for you, and once you approve it,
+  `reviewer`'s does too.
   The actors run Claude Code, each with a USD 1 budget and a character in `.troupe/actors/<name>.md`, which you change
   by editing the file. `--runner` gives them another runner: `anthropic`, `claude-code`, `mistralrs`, `ollama`, `openai`
   or `scripted`, which runs offline with no account. A runner that comes as an
@@ -30,7 +31,8 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   `runner.warm-up-failed` why the runner can't run here.
 - **`troupe perform`** runs one actor, as config defines it, and records the run as the one step of a new
   performance; given a [flow](../the-company/flows.md), it runs its steps one after another as one performance,
-  naming each as it starts (`step 2/3 reviewer: run …`). Progress goes to standard error, starting with the
+  from its `start`, naming each step by its id as it starts (`step review: run …`); a one-actor perform's line names
+  no step. Progress goes to standard error, starting with the
   performance's id and then the run's; on success,
   standard output gets `performance <id>: run <id> succeeded`, and when a run fails, standard error gets why, with
   its id. Wherever a command takes a run, its performance's id works too. It exits by its performance's outcome: 0
@@ -38,22 +40,28 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   agent paused its run mid-step with a pausing tool, 130
   cancelled with Ctrl-C, and 1
   otherwise, including a performance that failed though its last run succeeded, which standard output explains.
-  Where it stops for a role, it names who holds it: `step 2/3 ask: waiting for an answer from qa (held by sam)`, or
+  Where it stops for a role, it names who holds it: `step confirm (ask): waiting for an answer from qa (held by
+  sam)`, or
   that the run's work waits at its gate for `qa (held by sam)`, or `(nobody holds qa)`; with no people configured, a
   stop for `director` reads as before. `answer`, `resume` and `approve` say the same where they stop, and the JSON
   result's `waits` gives the role, its `holders` and whether it's `yours`.
-- **`troupe status`** lists every open question first, as `01JD6…  review  step 1/2 asks qa (held by sam): "<headline>"`,
+- **`troupe status`** lists every open question first, as
+  `01JD6…  review  step confirm asks qa (held by sam): "<headline>"`,
   whether a flow's ask step or an agent mid-step asked it (its JSON names the agent's actor), and every open cue,
   each naming who holds its role, or `(nobody holds qa)`. The ones for roles you hold come first, marked `→`
   ([Configure people and roles](../stagecraft/configure-roles.md#see-whats-yours)); `--mine` lists only those, and no
   runs. Its JSON gives each question and cue `holders` and `yours`, and `you`, your person's handle. Then come the most
   recent performances, newest first, each line starting with the performance's
   id and then its run's first 8 characters, with its cost when it has one; a flow's line says where it is
-  (`waiting at step 1/2`, or, paused at a tool step, `step 2/3 wait-until: waiting until 2026-12-07 09:00` and then
-  `due since 2026-12-07 09:00`, the date left off when it's today, or, its agent paused mid-step,
-  `step 1/1 tester called wait: waiting until 14:32`, or `step 1/1 writer called ask: waiting for an answer from
-  director`, or, waiting for a pull request, `step 2/3 wait-for: waiting for PR #12 to merge (open, checked 10:42)`,
-  the last check troupe made, read without asking the source again) with its runs under it. Given a flow's performance, it shows every step; given a run, it
+  by its step's id (`waiting at step review`, or, paused at a tool step, `step morning (wait-until): waiting until
+  2026-12-07 09:00` and then `due since 2026-12-07 09:00`, the date left off when it's today, or, its agent paused
+  mid-step, `step test: tester called wait: waiting until 14:32`, or, for an actor performed alone, `writer called
+  ask: waiting for an answer from director`, or, waiting for a pull request, `step merge (wait-for): waiting for PR
+  #12 to merge (open, checked 10:42)`, the last check troupe made, read without asking the source again) with its
+  runs under it. A tool step's tool is in brackets only when its id isn't the tool's name: a step `wait` that runs
+  `wait` reads `step wait: ...`. A performance an older troupe recorded, before 0.8.0, is marked
+  `recorded by an older troupe`, and only `troupe discard` ends one still open. Given a flow's performance, it shows
+  every step; given a run, it
   shows that run, with its performance,
   the tokens it used and its cost, what the audit of its changes found beside its outcome, and the notices troupe
   raised while it went. A run that paused mid-step lists each part's transcript and standard error, as
@@ -178,8 +186,10 @@ can be the value.
 **`--rehearse`** on any command that changes anything runs its checks, shows what it would do, and changes nothing.
 It exits 3 when it would change something, 0 when there's nothing to do, and with the refusal's own code when the
 command would be refused.
-`troupe perform <flow> --rehearse` shows each tool step with what it would work out as it starts: an ask's role and
-time limit, and a wait-for's time limit, source, repository and credential (never its value), asking no source
+`troupe perform <flow> --rehearse` shows the step the flow starts at (`start: write`), then each step by its id, in
+the order they'd run, with its exits (`exits: done → review, failed → ends failed, timeout → ends failed`, or
+`done → lands` on the step that ends the flow), and each tool step with what it would work out as it starts: an ask's
+role and time limit, and a wait-for's time limit, source, repository and credential (never its value), asking no source
 ([Build a flow](../stagecraft/build-a-flow.md#rehearse-a-flow)).
 
 The local stage runs an actor only when policy allows it (`TROUPE_POLICY_ALLOW_UNENFORCED_LOCAL_STAGE=true`; see

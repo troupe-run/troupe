@@ -19,6 +19,7 @@ from troupe.core.client import messages as m
 from troupe.core.config import references
 from troupe.core.config.merge import Merged
 from troupe.core.config.references import Reference, reference
+from troupe.core.config.tool_steps import step_label
 from troupe.core.config_paths import shown
 from troupe.core.env_names import Listing
 from troupe.core.errors import TroupeError
@@ -39,14 +40,13 @@ from troupe_plugin_sdk.outputs import Output, read_outputs
 if TYPE_CHECKING:  # the registry is loaded where a tool step is planned
     from troupe.core.tools import Recorded
 
-ApproversSource = Literal["step", "actor", "default"]
+ApproversSource = gates.ApproversSource
 
 
 @dataclass(frozen=True)
 class StepApprovers:
-    """A step's approvers, in order, and where they came from: the step in its flow, its actor,
-    or troupe's default (spec: flows, "A step's approvers come from the step, its actor, or the
-    default")."""
+    """A step's approvers, in order, and where they came from: its actor, or troupe's default
+    (spec: gates). A flow's step sets none of its own (flow-steps-map)."""
 
     value: tuple[str, ...]
     source: ApproversSource
@@ -55,10 +55,8 @@ class StepApprovers:
         return {"value": list(self.value), "source": self.source}
 
 
-def step_approvers(step: tuple[str, ...] | None, actor: tuple[str, ...] | None) -> StepApprovers:
-    """The approvers a step's gate tries: the step's own, else its actor's, else the default."""
-    if step is not None:
-        return StepApprovers(step, "step")
+def step_approvers(actor: tuple[str, ...] | None) -> StepApprovers:
+    """The approvers a step's gate tries: its actor's, else the default."""
     resolved = gates.resolve(actor)
     return StepApprovers(resolved.value, resolved.source)
 
@@ -76,13 +74,19 @@ class Performed:
 
 @dataclass(frozen=True)
 class StepPosition:
-    """Where a run is in its performance: its step, counting from 1, of how many, and which step
-    is its landing: the flow's last actor step, whose gate lands the work (pause-and-resume D13)."""
+    """Where a run is in its performance: its place on the path from start, counting from 1, of
+    how many, which step is its landing (the path's last actor step, whose gate lands the work,
+    pause-and-resume D13), and its step's id and the id its done exit goes on to (flow-steps-map
+    design D9). A step runs once in this slice, so its place is its run's seq."""
 
     index: int
     total: int
     landing: int | None = None
     """The landing step's index; None means the last step, as in a flow of actors alone."""
+    step: str = ""
+    """The step's id: its key in the flow's steps, or for an actor's performance the actor's."""
+    next: str | None = None
+    """The id of the step its done exit goes on to; None when it lands."""
 
     @property
     def first(self) -> bool:
@@ -107,9 +111,9 @@ class PerformanceStart:
 
     performance_id: str
     performed: Performed
-    steps: list[dict[str, Any]] = field(default_factory=list)
-    """Each step as Performance.Started records it: its actor, and its approvers with their
-    source when it works in a worktree."""
+    steps: dict[str, dict[str, Any]] = field(default_factory=dict)
+    """Each step as Performance.Started records it, by id: its performer or tool, its ``next``,
+    where its exits go, and its approvers with their source when it works in a worktree."""
     direction: str = ""
     """The performance's own direction, as given: a step's adds its own and the steps' before."""
     direction_ref: str | None = None
@@ -119,6 +123,8 @@ class PerformanceStart:
     timeout: float | None = None
     """perform's ``--timeout`` in seconds, None when it wasn't given: Performance.Started records
     it (run-limits design D4)."""
+    start: str = ""
+    """The first step's id (flow-steps-map design D5)."""
 
     def inputs_data(self) -> dict[str, dict[str, object]]:
         """The inputs as Performance.Started records them: each value's typed form."""
@@ -243,11 +249,11 @@ def _from_config(
     name: str,
     *,
     performed: bool = False,
-    step: tuple[str, int, object] | None = None,
+    step: tuple[str, str, object] | None = None,
 ) -> _What:
     """The actor ``name`` as config defines it. Refused when config has no such actor; for the
     name perform was given (``performed``), the refusal names flows too, since it could have
-    named one (#553, GitHub's review of 3d111b60). ``step`` is its flow's name, the step's index
+    named one (#553, GitHub's review of 3d111b60). ``step`` is its flow's name, the step's id
     and the step, when it's a flow's step: its run limits are a layer of its runs'."""
     actors = merged.config.get("actors", {})
     actor = actors.get(name) if isinstance(actors, dict) else None
@@ -298,26 +304,26 @@ class _StepPlan:
     performance, the approvers its gate tries, and what it's told (actor-sequences design D2)."""
 
     what: _What
-    position: StepPosition = field(default_factory=lambda: StepPosition(1, 1))
-    own_approvers: tuple[str, ...] | None = None
-    """The step's own approvers in its flow; None when it sets none."""
+    position: StepPosition
     own_direction: str | None = None
     """The step's own direction in its flow; None when it sets none."""
-    step_id: str | None = None
-    """The step's id in its flow; None when it has none (spec: step-references)."""
+
+    @property
+    def step_id(self) -> str:
+        """The step's id (spec: step-references)."""
+        return self.position.step
 
     @property
     def approvers(self) -> StepApprovers | None:
-        """The approvers its gate tries: None for a run in the theatre, which has none."""
+        """The approvers its gate tries, its actor's or the default: None for a run in the
+        theatre, which has none."""
         if self.what.workspace != "worktree":
             return None
-        return step_approvers(self.own_approvers, self.what.approvers)
+        return step_approvers(self.what.approvers)
 
     def recorded(self) -> dict[str, Any]:
-        """The step as Performance.Started records it."""
-        data: dict[str, Any] = {"actor": self.what.actor}
-        if self.step_id is not None:
-            data["id"] = self.step_id
+        """The step as Performance.Started records it, by its id (flow-steps-map design D5)."""
+        data: dict[str, Any] = {"performer": self.what.actor, **_routed(self.position)}
         if self.approvers is not None:
             data["approvers"] = self.approvers.to_data()
         return data
@@ -337,8 +343,6 @@ class _ToolStepPlan:
     """The config version the performance runs with: its run records it."""
     references: dict[str, Reference] = field(default_factory=dict)
     """Each input filled by a reference, by the input's name."""
-    step_id: str | None = None
-    """The step's id in its flow; None when it has none."""
     theatre_to: str | None = None
     """The theatre's ``questions.to`` in that config, which an ask takes when its step names no
     role (questions design D7)."""
@@ -349,12 +353,24 @@ class _ToolStepPlan:
     """The theatre's ``sources`` in that config, which a wait-for's source is resolved from
     (wait-for design D2)."""
 
+    @property
+    def step_id(self) -> str:
+        """The step's id (spec: step-references)."""
+        return self.position.step
+
     def recorded(self) -> dict[str, Any]:
-        """The step as Performance.Started records it."""
-        data: dict[str, Any] = {"tool": self.tool}
-        if self.step_id is not None:
-            data["id"] = self.step_id
-        return data
+        """The step as Performance.Started records it, by its id (flow-steps-map design D5)."""
+        return {"tool": self.tool, **_routed(self.position)}
+
+
+def _routed(position: StepPosition) -> dict[str, Any]:
+    """A step's ``next`` and ``exits`` as Performance.Started records them: done goes on to its
+    next step or lands, and failed and timeout end the performance failed (flow-steps-map design
+    D3, D5)."""
+    done: dict[str, Any] = {"step": position.next} if position.next else {"lands": True}
+    ends = {"ends": "failed"}
+    exits = {"done": done, "failed": ends, "timeout": ends}
+    return {"next": position.next, "exits": exits} if position.next else {"exits": exits}
 
 
 Step = _StepPlan | _ToolStepPlan
@@ -404,7 +420,7 @@ def _unknown(merged: Merged, name: str, known: list[str], performed: bool) -> Tr
     return TroupeError("config.unknown-actor", problem=problem, fix=fix, details=details)
 
 
-def _refuse_cannot_pause(what: _What, step: int | None = None, flow: str = "") -> None:
+def _refuse_cannot_pause(what: _What, step: str | None = None, flow: str = "") -> None:
     """Refuse an actor offered pausing tools whose runner can't pause a run and carry it on, with
     actor.cannot-pause: at planning, which perform and perform --rehearse share, so nothing is
     recorded (spec: actors, "An actor offered tools runs on a runner that can resume"; runner-resume
@@ -416,7 +432,7 @@ def _refuse_cannot_pause(what: _What, step: int | None = None, flow: str = "") -
     can = ", ".join(sorted(name for name, runner in interim.RUNNERS.items() if runner.resumes))
     where = f"step {step}'s actor {what.actor!r}" if step is not None else f"{what.actor!r}"
     take_off = (
-        f"set step {step}'s tools to [] in {shown(('flows', flow, 'steps'))}"
+        f"set {shown(('flows', flow, 'steps', step, 'tools'))} to []"
         if step is not None
         else f"unset {shown(('actors', what.actor, 'tools'))}"
     )
@@ -444,13 +460,16 @@ def plan_steps(
     *,
     after: int = 0,
 ) -> tuple[Performed, list[Step]]:
-    """What performing ``name`` runs: a flow's steps, in order, when config has a flow of that
-    name; otherwise the actor ``name``, as one step (spec: flows, "Performing a flow runs its
-    steps in order"). Actors, roles and flows share one set of names, so it's never both: a name
-    config holds twice, or a reserved one, is refused before either is picked. A tool step's
-    inputs are typed at ``now``, in the machine's ``zone`` when the tool reads one (asked only
-    then, wait-until design D8). Carrying a flow on plans only the steps after ``after``: the
-    ones before it have run, and their inputs are recorded, so they're never typed again."""
+    """What performing ``name`` runs: a flow's steps, on the path from its start, when config has a
+    flow of that name; otherwise the actor ``name``, as one step named for it (spec: flows,
+    "Performing a flow runs its steps in order"; flow-steps-map design D6, D9). Actors, roles and
+    flows share one set of names, so it's never both: a name config holds twice, or a reserved
+    one, is refused before either is picked. A tool step's inputs are typed at ``now``, in the
+    machine's ``zone`` when the tool reads one (asked only then, wait-until design D8). Carrying a
+    flow on plans only the steps after the ``after``th on the path, its run's seq: the ones before
+    it have run, and their inputs are recorded, so they're never typed again."""
+    from troupe.core.config import flow_graph
+
     if not after:
         # Config recorded before the shared and reserved names can break them: perform mustn't
         # pick a flow over an actor of the same name, or run a reserved one (shared-names D3).
@@ -462,15 +481,17 @@ def plan_steps(
     if not isinstance(flow, dict):
         what = _from_config(merged, name, performed=True)
         _refuse_cannot_pause(what)
-        return Performed("actor", name), [_StepPlan(what)]
-    steps = list(flow["steps"])
-    actors = [index for index, step in enumerate(steps, start=1) if "actor" in step]
+        return Performed("actor", name), [_StepPlan(what, StepPosition(1, 1, step=name))]
+    steps: dict[str, Any] = flow["steps"]
+    order = flow_graph.path(flow)
+    actors = [index for index, sid in enumerate(order, start=1) if "performer" in steps[sid]]
     landing = actors[-1] if actors else None
     planned: list[Step] = []
-    for index, step in enumerate(steps, start=1):
+    for index, sid in enumerate(order, start=1):
         if index <= after:
             continue
-        position = StepPosition(index, len(steps), landing)
+        step = steps[sid]
+        position = StepPosition(index, len(order), landing, sid, flow_graph.next_of(step))
         if "tool" in step:
             from troupe.core import tools
 
@@ -485,27 +506,18 @@ def plan_steps(
                     position,
                     merged.heads,
                     refs,
-                    step.get("id"),
-                    _theatre_to(merged.config),
-                    _step_limits(name_, step, merged.config),
-                    {"sources": merged.config.get("sources", {})},
+                    theatre_to=_theatre_to(merged.config),
+                    limits=_step_limits(name_, step, merged.config),
+                    sources={"sources": merged.config.get("sources", {})},
                 )
             )
             continue
-        what = _from_config(merged, str(step["actor"]), step=(name, index, step))
+        what = _from_config(merged, str(step["performer"]), step=(name, sid, step))
         if "tools" in step:
             # A step's own list replaces its actor's, so [] offers nothing (#640 Q4).
             what = dataclasses.replace(what, tools=tuple(step["tools"]))
-        _refuse_cannot_pause(what, index, name)
-        planned.append(
-            _StepPlan(
-                what,
-                position,
-                tuple(step["approvers"]) if "approvers" in step else None,
-                step.get("direction"),
-                step.get("id"),
-            )
-        )
+        _refuse_cannot_pause(what, sid, name)
+        planned.append(_StepPlan(what, position, step.get("direction")))
     return Performed("flow", name), planned
 
 
@@ -566,11 +578,11 @@ def refuse_inputs_out_of_bounds(
         raise inputs.refused(
             name,
             ref.input,
-            f"fills step {step.position.index} ({step.tool})'s with.{refusal.input}, and the "
+            f"fills {step_label(step.position.step, step.tool)}'s with.{refusal.input}, and the "
             f"value given {refusal.problem}: it takes {refusal.valid}",
             refusal.valid,
             f"Give --input {ref.input}=<value>, where the value is {refusal.valid}.",
-            step=step.position.index,
+            step=step.position.step,
         )
 
 

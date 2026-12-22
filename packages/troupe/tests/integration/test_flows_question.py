@@ -73,7 +73,7 @@ def test_the_question_query_gives_the_recorded_question_and_where_it_was_asked(
     assert result.question["toSource"] == "default"
     assert (result.performance, result.run) == (asked.performance_id, asked.run_id)
     assert result.performed == m.Performed(kind="flow", name="review")
-    assert (result.step, result.steps) == (1, 2)
+    assert (result.step, result.seq, result.steps) == ("ask", 1, 2)
     assert asked.pause is not None
     assert result.asked_at == asked.pause.paused_at
 
@@ -118,7 +118,7 @@ def test_status_lists_the_open_question_with_its_step_role_and_headline(repo: Re
     assert listed.performance == asked.performance_id
     assert listed.run == asked.run_id
     assert listed.performed == m.Performed(kind="flow", name="review")
-    assert (listed.step, listed.steps) == (1, 2)
+    assert (listed.step, listed.seq, listed.steps) == ("ask", 1, 2)
     assert (listed.to, listed.headline) == ("director", "Ship the writer's change to reviewers?")
     assert asked.pause is not None
     assert listed.asked_at == asked.pause.paused_at
@@ -156,7 +156,8 @@ def test_a_performance_waiting_on_a_question_carries_an_answer_cue(repo: Repo) -
     assert performance.cue is not None
     cue = performance.cue.to_data()
     assert cue == {
-        "step": 1,
+        "step": "ask",
+        "seq": 1,
         "tool": "ask",
         "kind": "answer",
         "to": "director",

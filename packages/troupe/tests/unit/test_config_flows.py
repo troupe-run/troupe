@@ -1,5 +1,6 @@
 """The flows config kind: its rules, its file, and how renames treat it (spec: flows, config-files,
-config-renames; actor-sequences design D1)."""
+config-renames; actor-sequences design D1; flow-steps-map design D10). Each flow is written as its
+steps in the order they run (``flowmaps.as_map``), each step named for its actor or tool."""
 
 from pathlib import Path
 from typing import Any
@@ -7,6 +8,7 @@ from typing import Any
 import pytest
 
 from declarations import declared
+from flowmaps import as_map
 from troupe.core.config.changes import Rename, apply, change, value_hash
 from troupe.core.config.kinds import check, file_kind, flow_file, problems
 from troupe.core.config.moves import files_of, refuse_move
@@ -26,7 +28,7 @@ REVIEWER: dict[str, Any] = {"runner": "scripted", "options": OPTIONS, "expect": 
 def config(*steps: dict[str, Any], **actors: dict[str, Any]) -> dict[str, Any]:
     return {
         "actors": actors or {"writer": WRITER, "reviewer": REVIEWER},
-        "flows": {"review": {"steps": list(steps)}},
+        "flows": {"review": as_map(steps)},
     }
 
 
@@ -41,37 +43,51 @@ def test_a_flow_naming_the_same_actor_twice_is_valid() -> None:
     check(config({"actor": "writer"}, {"actor": "reviewer"}, {"actor": "writer"}))
 
 
-def test_a_steps_approvers_follow_an_actors_rules() -> None:
-    check(config({"actor": "writer", "approvers": ["director"]}))
-    found = problems(config({"actor": "writer", "approvers": ["troupe"]}))
-    assert [p.path for p in found] == [("flows", "review", "steps")]
-    assert "step 1 (writer)'s approvers" in found[0].rule
-
-
-QA_ROLE = {"qa": {"description": "Checks behaviour before release"}}
-
-
-def test_a_steps_approvers_may_name_a_declared_role() -> None:
-    check({**config({"actor": "writer", "approvers": ["troupe", "qa"]}), "roles": QA_ROLE})
-
-
-def test_a_steps_approvers_naming_two_roles_after_troupe_are_refused_naming_the_step() -> None:
-    found = problems(
-        {**config({"actor": "writer", "approvers": ["troupe", "qa", "director"]}), "roles": QA_ROLE}
-    )
-    assert [(p.path, p.rule) for p in found] == [
+def test_a_steps_approvers_are_refused_with_the_fix_that_sets_them_on_its_actor() -> None:
+    found = problems(config({"actor": "writer", "approvers": ["director"]}))
+    assert [(p.path, p.rule, p.fix) for p in found] == [
         (
-            ("flows", "review", "steps"),
-            "step 1 (writer)'s approvers: only one role after troupe can be reached until "
-            "approvals can time out: use [troupe, qa]",
+            ("flows", "review", "steps", "writer", "approvers"),
+            "step writer's approvers: a step's gate tries its actor's approvers, else troupe then "
+            "director",
+            "Unset flows.review.steps.writer.approvers, and set the approvers on its actor: "
+            "troupe config set actors.writer.approvers ...",
         )
     ]
 
 
-def test_a_steps_undeclared_role_is_related_to_that_roles_path() -> None:
-    [problem] = problems(config({"actor": "writer", "approvers": ["qa"]}))
-    assert "qa isn't a declared role: the roles are director" in problem.rule
-    assert problem.related == (("roles", "qa"),)
+def test_a_steps_id_and_actor_are_refused_naming_the_field_that_replaces_each() -> None:
+    whole = {
+        "actors": {"writer": WRITER},
+        "flows": {"review": {"steps": {"write": {"actor": "writer", "id": "write"}}}},
+    }
+    assert [(p.path, p.fix) for p in problems(whole)] == [
+        (
+            ("flows", "review", "steps", "write", "actor"),
+            "Set flows.review.steps.write.performer to the actor, and unset "
+            "flows.review.steps.write.actor.",
+        ),
+        (
+            ("flows", "review", "steps", "write", "id"),
+            "Unset flows.review.steps.write.id: the step is named write.",
+        ),
+    ]
+
+
+def test_a_list_of_steps_is_refused_with_the_map_that_replaces_it() -> None:
+    whole = {
+        "actors": {"writer": WRITER, "reviewer": REVIEWER},
+        "flows": {"review": {"steps": [{"actor": "writer"}, {"actor": "reviewer", "id": "rev"}]}},
+    }
+    [problem] = problems(whole)
+    assert problem.path == ("flows", "review", "steps")
+    assert problem.rule == (
+        "steps is a map of steps by id, each going on to the one its next names, not a list"
+    )
+    assert problem.fix.endswith(
+        '{"start": "writer", "steps": {"writer": {"performer": "writer", "next": "rev"}, '
+        '"rev": {"performer": "reviewer"}}}'
+    )
 
 
 # Requirement: A flow's steps must be performable
@@ -81,15 +97,15 @@ def test_a_step_naming_a_missing_actor_is_refused_naming_flow_step_and_rule() ->
     with pytest.raises(TroupeError) as caught:
         check(config({"actor": "writer"}, {"actor": "nobody"}))
     assert caught.value.code == "config.invalid"
-    assert caught.value.details["path"] == ["flows", "review", "steps"]
-    assert "step 2 (nobody) names an actor config doesn't have" in caught.value.problem
+    assert caught.value.details["path"] == ["flows", "review", "steps", "nobody", "performer"]
+    assert "step nobody's performer nobody isn't an actor config has" in caught.value.problem
 
 
 def test_removing_an_actor_a_flow_uses_leaves_config_invalid_naming_the_flow() -> None:
     whole = config({"actor": "writer"})
     del whole["actors"]["writer"]
     [found] = problems(whole)
-    assert found.path == ("flows", "review", "steps")
+    assert found.path == ("flows", "review", "steps", "writer", "performer")
     assert found.related == (("actors", "writer"),)
 
 
@@ -97,26 +113,29 @@ def test_a_step_whose_actor_works_in_the_theatre_is_refused() -> None:
     found = problems(
         config({"actor": "writer"}, writer={**WRITER, "workspace": "theatre"}, reviewer=REVIEWER)
     )
-    assert [p.path for p in found] == [("flows", "review", "steps")]
+    assert [p.path for p in found] == [("flows", "review", "steps", "writer", "performer")]
     assert "works in the theatre" in found[0].rule
     assert found[0].related == (("actors", "writer", "workspace"),)
 
 
-def test_an_empty_step_list_is_refused() -> None:
-    found = problems(config())
-    assert [p.path[:2] for p in found] == [("flows", "review")]
+def test_a_flow_of_no_steps_is_refused() -> None:
+    found = problems({"actors": {"writer": WRITER}, "flows": {"review": {"steps": {}}}})
+    assert [p.path for p in found] == [("flows", "review", "steps")]
 
 
 # Requirement: Each flow is projected to its own file
 
 
-def test_a_flow_is_written_to_its_own_file_with_its_steps_in_order() -> None:
+def test_a_flow_is_written_to_its_own_file_with_its_start_then_its_steps() -> None:
     whole = config({"actor": "writer"}, {"actor": "reviewer", "direction": "review it"})
     files = render(whole)
     text = files[flow_file("review")].decode()
     assert text.startswith("# yaml-language-server: $schema=")
     assert "config/flow.schema.json" in text
-    assert text.index("actor: writer") < text.index("actor: reviewer")
+    assert text.index("start: writer") < text.index("steps:")
+    assert "performer: writer" in text
+    assert "next: reviewer" in text
+    assert "performer: reviewer" in text
     assert "direction: review it" in text
     assert files[flow_file("review")] == render_flow(whole["flows"]["review"])
 
@@ -136,7 +155,9 @@ def test_a_flow_can_be_renamed() -> None:
     whole = config({"actor": "writer"})
     refuse_move(whole, ("flows", "check"), ("flows", "review"))
     after = apply(whole, change(whole, [(("flows", "check"), Rename(("flows", "review")))]))
-    assert after["flows"] == {"check": {"steps": [{"actor": "writer"}]}}
+    assert after["flows"] == {
+        "check": {"start": "writer", "steps": {"writer": {"performer": "writer"}}}
+    }
 
 
 def test_a_value_path_is_not_a_renameable_entity_naming_flows() -> None:
@@ -146,18 +167,29 @@ def test_a_value_path_is_not_a_renameable_entity_naming_flows() -> None:
     assert "flows.<name>" in caught.value.problem
 
 
-def test_an_actors_rename_sets_every_flow_step_that_names_it() -> None:
-    steps = [{"actor": "writer"}, {"actor": "reviewer"}, {"actor": "writer", "direction": "d"}]
-    whole = config(*steps)
+def test_an_actors_rename_sets_the_performer_of_every_step_it_performs() -> None:
+    whole = config(
+        {"actor": "writer"}, {"actor": "reviewer"}, {"actor": "writer", "direction": "d"}
+    )
     entries = change(whole, [(("actors", "author"), Rename(("actors", "writer")))])
-    renamed = [{"actor": "author"}, {"actor": "reviewer"}, {"actor": "author", "direction": "d"}]
-    assert {
-        "path": ["flows", "review", "steps"],
-        "before": value_hash(steps),
-        "after": renamed,
-    } in (entries)
+    carried = [entry for entry in entries if "renamedFrom" not in entry]
+    assert carried == [
+        {
+            "path": ["flows", "review", "steps", step, "performer"],
+            "before": value_hash("writer"),
+            "after": "author",
+        }
+        for step in ("writer", "writer-2")
+    ]
     after = apply(whole, entries)
-    assert after["flows"]["review"]["steps"] == renamed
+    assert after["flows"]["review"]["steps"]["writer"] == {
+        "performer": "author",
+        "next": "reviewer",
+    }
+    assert after["flows"]["review"]["steps"]["writer-2"] == {
+        "performer": "author",
+        "direction": "d",
+    }
     check(after)
 
 
@@ -168,7 +200,7 @@ WAIT_10M: dict[str, Any] = {"tool": "wait", "with": {"for": "10m"}}
 
 def _rules(*steps: dict[str, Any]) -> list[str]:
     found = problems(config(*steps))
-    assert all(p.path == ("flows", "review", "steps") for p in found)
+    assert all(p.path[:3] == ("flows", "review", "steps") and len(p.path) > 3 for p in found)
     return [p.rule for p in found]
 
 
@@ -176,22 +208,23 @@ def test_a_flow_with_a_tool_step_between_two_actors_is_valid() -> None:
     check(config({"actor": "writer"}, WAIT_10M, {"actor": "reviewer"}))
 
 
-def test_a_step_naming_both_an_actor_and_a_tool_is_refused_naming_the_step() -> None:
-    assert _rules({"actor": "writer", "tool": "wait"}) == [
-        "step 1 names both an actor and a tool: a step names exactly one of actor or tool"
+def test_a_step_naming_both_a_performer_and_a_tool_is_refused_naming_the_step() -> None:
+    assert _rules({"performer": "writer", "tool": "wait"}) == [
+        "step writer names both a performer and a tool: a step names exactly one of performer or "
+        "tool"
     ]
 
 
-def test_a_step_naming_neither_an_actor_nor_a_tool_is_refused_naming_the_step() -> None:
-    assert _rules({"actor": "writer"}, {"with": {"for": "1m"}}) == [
-        "step 2 names neither an actor nor a tool: a step names exactly one of actor or tool"
+def test_a_step_naming_neither_a_performer_nor_a_tool_is_refused_naming_the_step() -> None:
+    assert _rules({"actor": "writer"}, {"id": "later", "with": {"for": "1m"}}) == [
+        "step later names neither a performer nor a tool: a step names exactly one of performer "
+        "or tool"
     ]
 
 
 def test_approvers_on_a_tool_step_are_refused_as_a_tool_step_reaches_no_gate() -> None:
     assert _rules({**WAIT_10M, "approvers": ["director"]}) == [
-        "step 1 (wait) is a tool step with approvers: a tool step changes no files, so it "
-        "reaches no gate"
+        "step wait's approvers: a tool step changes no files, so it reaches no gate"
     ]
 
 
@@ -201,9 +234,9 @@ def test_an_actor_steps_tools_name_each_problem_with_the_step(
     with declared(tmp_path, monkeypatch, not_mid_step=("wait-for",)):
         found = _rules({"actor": "writer", "tools": ["wait", "wait-for", "wait", "run", "wait"]})
     assert found == [
-        "step 1 (writer)'s tools: wait-for can't be called mid-step yet; wait, wait-until, ask can",
-        "step 1 (writer)'s tools: wait is listed twice; list each tool once",
-        "step 1 (writer)'s tools: no tool named run; tools an agent can be offered are wait, "
+        "step writer's tools: wait-for can't be called mid-step yet; wait, wait-until, ask can",
+        "step writer's tools: wait is listed twice; list each tool once",
+        "step writer's tools: no tool named run; tools an agent can be offered are wait, "
         "wait-until, ask",
     ]
 
@@ -218,8 +251,8 @@ def test_an_actor_step_with_tools_it_can_be_offered_is_valid() -> None:
 
 
 def test_tools_on_a_tool_step_are_refused_as_a_tool_step_takes_none() -> None:
-    assert _rules({**WAIT_10M, "tools": ["wait"]}) == [
-        "step 1 (wait) is a tool step with tools: a tool step takes no tools: an actor step's "
+    assert _rules({**WAIT_10M, "id": "pause", "tools": ["wait"]}) == [
+        "step pause (wait) is a tool step with tools: a tool step takes no tools: an actor step's "
         "tools are what its agent can call mid-step"
     ]
 
@@ -229,24 +262,24 @@ def test_a_tool_step_refusal_never_repeats_a_tool_value_that_isnt_a_name(tool: o
     # Checked before the schema's pattern: a value not shaped like a name may be anything, a
     # secret included, so it's left out (config-commands, "A refused config value is repeated
     # nowhere").
-    found = problems(config({"tool": tool, "direction": "x"}))
+    found = problems(config({"id": "pause", "tool": tool, "direction": "x"}))
     rules = " ".join(p.rule for p in found)
-    assert "step 1 is a tool step with direction" in rules
+    assert "step pause is a tool step with direction" in rules
     assert "sk-123" not in rules
     assert "{" not in rules
 
 
 def test_a_direction_on_a_tool_step_is_refused() -> None:
     [rule] = _rules({**WAIT_10M, "direction": "wait a bit"})
-    assert rule.startswith("step 1 (wait) is a tool step with direction")
+    assert rule.startswith("step wait is a tool step with direction")
 
 
 # spec: tools. Requirement: There are four tool names, all available
 
 
 def test_a_tool_that_doesnt_exist_is_refused_naming_the_four() -> None:
-    assert _rules({"tool": "run"}) == [
-        "step 1 (run): no tool named run; tools are wait, wait-until, ask, wait-for"
+    assert _rules({"id": "go", "tool": "run"}) == [
+        "step go (run): no tool named run; tools are wait, wait-until, ask, wait-for"
     ]
 
 
@@ -256,7 +289,7 @@ def test_a_tool_not_built_yet_is_refused_naming_those_that_are(
     with declared(tmp_path, monkeypatch, without=("wait-for",)):
         found = _rules({"tool": "wait-for"})
     assert found == [
-        "step 1 (wait-for): wait-for isn't available yet: this troupe has wait, wait-until, ask"
+        "step wait-for: wait-for isn't available yet: this troupe has wait, wait-until, ask"
     ]
 
 
@@ -265,7 +298,7 @@ def test_a_tool_not_built_yet_is_refused_naming_those_that_are(
 
 def test_a_duration_in_words_is_refused_naming_the_field_and_form_without_the_value() -> None:
     [rule] = _rules({"tool": "wait", "with": {"for": "soon"}})
-    assert rule.startswith("step 1 (wait)'s with.for isn't a duration: it takes a duration")
+    assert rule.startswith("step wait's with.for isn't a duration: it takes a duration")
     assert "10m" in rule
     assert "1h30m" in rule
     assert "soon" not in rule
@@ -273,12 +306,12 @@ def test_a_duration_in_words_is_refused_naming_the_field_and_form_without_the_va
 
 def test_a_missing_required_input_is_refused_naming_it() -> None:
     [rule] = _rules({"tool": "wait"})
-    assert rule.startswith("step 1 (wait)'s with.for is required")
+    assert rule.startswith("step wait's with.for is required")
 
 
 def test_an_input_wait_doesnt_take_is_refused_naming_what_it_takes() -> None:
     assert _rules({"tool": "wait", "with": {"for": "10m", "until": "09:00"}}) == [
-        "step 1 (wait)'s with.until: wait doesn't take until (it takes for)"
+        "step wait's with.until: wait doesn't take until (it takes for)"
     ]
 
 
@@ -341,7 +374,7 @@ def test_a_wait_until_of_either_form_is_valid(given: dict[str, object]) -> None:
 def test_until_in_neither_form_is_refused_naming_both_forms_without_the_value() -> None:
     [rule] = _rules(_until(until="9am"))
     assert rule.startswith(
-        "step 1 (wait-until)'s with.until isn't in any of the forms it takes: it takes a time of "
+        "step wait-until's with.until isn't in any of the forms it takes: it takes a time of "
         "day in the form HH:MM"
     )
     assert ", or a datetime in the form YYYY-MM-DDTHH:MM" in rule
@@ -350,21 +383,23 @@ def test_until_in_neither_form_is_refused_naming_both_forms_without_the_value() 
 
 def test_a_timestamp_that_doesnt_exist_is_refused_as_a_datetime() -> None:
     [rule] = _rules(_until(until="2026-02-30T09:00"))
-    assert rule.startswith("step 1 (wait-until)'s with.until isn't a datetime")
+    assert rule.startswith("step wait-until's with.until isn't a datetime")
 
 
 def test_wait_until_without_until_is_refused_naming_it_as_required() -> None:
     [rule] = _rules(_until(zone="UTC"))
-    assert rule.startswith("step 1 (wait-until)'s with.until is required")
+    assert rule.startswith("step wait-until's with.until is required")
 
 
 def test_a_zone_beside_an_offset_is_refused_naming_zone_and_until() -> None:
-    found = problems(config(_until(until="2026-12-12T09:00+11:00", zone="Europe/London")))
+    found = problems(
+        config({"id": "monday", **_until(until="2026-12-12T09:00+11:00", zone="Europe/London")})
+    )
     assert [(p.rule, p.fix) for p in found] == [
         (
-            "step 1 (wait-until)'s with.zone can't be given with an until that has an offset: "
-            "the offset already fixes the instant",
-            "Step 1: Take with.zone off, or give with.until without its offset.",
+            "step monday (wait-until)'s with.zone can't be given with an until that has an "
+            "offset: the offset already fixes the instant",
+            "Step monday: Take with.zone off, or give with.until without its offset.",
         )
     ]
 
@@ -372,14 +407,14 @@ def test_a_zone_beside_an_offset_is_refused_naming_zone_and_until() -> None:
 def test_an_unknown_zone_is_refused_naming_the_iana_form_without_the_value() -> None:
     [rule] = _rules(_until(until="09:00", zone="Mars/Olympus"))
     assert rule == (
-        "step 1 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes "
+        "step wait-until's with.zone isn't a known zone (names are case-sensitive): it takes "
         "an IANA zone name, such as Europe/London or UTC"
     )
 
 
 def test_an_unknown_zone_beside_an_offset_is_refused_for_the_zone_alone() -> None:
     assert _rules(_until(until="2026-12-12T09:00Z", zone="Mars/Olympus")) == [
-        "step 1 (wait-until)'s with.zone isn't a known zone (names are case-sensitive): it takes "
+        "step wait-until's with.zone isn't a known zone (names are case-sensitive): it takes "
         "an IANA zone name, such as Europe/London or UTC"
     ]
 
@@ -420,14 +455,14 @@ def test_an_ask_steps_headline_alone_is_refused_saying_a_question_needs_a_synops
     None
 ):
     [rule] = _rules({"tool": "ask", "with": {"headline": "Ship?", "answer": {"type": "yes-no"}}})
-    assert rule.startswith("step 1 (ask)'s with.synopsis is missing, and so is detail")
+    assert rule.startswith("step ask's with.synopsis is missing, and so is detail")
     assert "needs a synopsis or detail" in rule
 
 
 def test_an_ask_step_with_no_with_is_refused_naming_the_headline_and_the_answer() -> None:
     rules = _rules({"tool": "ask"})
-    assert any(rule.startswith("step 1 (ask)'s with.headline is required") for rule in rules)
-    assert any(rule.startswith("step 1 (ask)'s with.answer is required") for rule in rules)
+    assert any(rule.startswith("step ask's with.headline is required") for rule in rules)
+    assert any(rule.startswith("step ask's with.answer is required") for rule in rules)
 
 
 def test_a_recommendation_that_isnt_an_option_is_refused_naming_the_options_not_the_value() -> None:
@@ -437,7 +472,7 @@ def test_a_recommendation_that_isnt_an_option_is_refused_naming_the_options_not_
         "recommendation": {"answer": "Maybe", "rationale": "unsure"},
     }
     [rule] = _rules({"tool": "ask", "with": question})
-    assert rule.startswith("step 1 (ask)'s with.recommendation.answer isn't an option")
+    assert rule.startswith("step ask's with.recommendation.answer isn't an option")
     assert "Keep" in rule
     assert "Discard" in rule
     assert "Maybe" not in rule
@@ -452,21 +487,22 @@ def test_a_recommendation_outside_a_numbers_bounds_is_refused_naming_the_range_n
         "recommendation": {"answer": 12, "rationale": "a dozen"},
     }
     [rule] = _rules({"tool": "ask", "with": question})
-    assert rule.startswith("step 1 (ask)'s with.recommendation.answer")
+    assert rule.startswith("step ask's with.recommendation.answer")
     assert "10" in rule
     assert "12" not in rule
 
 
 def test_an_ask_step_naming_a_role_that_isnt_declared_is_refused_naming_the_roles() -> None:
-    [rule] = _rules({"tool": "ask", "with": {**SHIP, "to": "reviewer"}})
+    [rule] = _rules({"id": "confirm", "tool": "ask", "with": {**SHIP, "to": "reviewer"}})
     assert rule == (
-        "step 1 (ask)'s with.to isn't a declared role: it takes one of the declared roles: director"
+        "step confirm (ask)'s with.to isn't a declared role: it takes one of the declared roles: "
+        "director"
     )
 
 
 def test_an_ask_step_with_approvers_is_refused_as_a_tool_step() -> None:
     [rule] = _rules({"tool": "ask", "with": SHIP, "approvers": ["director"]})
-    assert rule.startswith("step 1 (ask) is a tool step with approvers")
+    assert rule.startswith("step ask's approvers: a tool step changes no files")
 
 
 def test_refusing_an_ask_step_records_nothing() -> None:
@@ -480,6 +516,6 @@ def test_the_flow_schemas_ask_role_is_a_role_name_never_troupe() -> None:
 
     flow = schemas.validator("https://troupe.run/protocol/config/flow.schema.json")
     for role in ("director", "qa"):
-        assert flow.is_valid({"steps": [{"tool": "ask", "with": {**SHIP, "to": role}}]})
+        assert flow.is_valid({"steps": {"ask": {"tool": "ask", "with": {**SHIP, "to": role}}}})
     for role in ("Reviewer", "troupe"):
-        assert not flow.is_valid({"steps": [{"tool": "ask", "with": {**SHIP, "to": role}}]})
+        assert not flow.is_valid({"steps": {"ask": {"tool": "ask", "with": {**SHIP, "to": role}}}})

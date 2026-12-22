@@ -93,6 +93,7 @@ def test_resume_when_due_records_the_wait_resumed_and_ended_by_the_person(
         "Run.Paused",
         "Run.Resumed",
         "Run.Ended",
+        "Run.Exited",
     ]
     resumed = theatre.event(paused.run_id, "Run.Resumed")
     assert resumed["early"] is False
@@ -121,14 +122,19 @@ def test_resume_when_due_drives_the_next_step_and_returns_it_and_the_performance
     following = carried.run
     assert following is not None
     assert following.run_id != paused.run_id
-    assert (following.step, following.state) == (2, "waiting")
+    assert (following.step, following.seq, following.state) == ("wait-2", 2, "waiting")
     assert following.tool is not None
     assert following.tool.inputs == {"for": {"type": "duration", "value": 300}}
     assert theatre.topics(following.run_id) == ["Run.Started", "Run.Paused"]
     performance = carried.performance
     assert performance is not None
     assert performance.performance_id == paused.performance_id
-    assert (performance.state, performance.step, performance.steps) == ("waiting", 2, 2)
+    assert (performance.state, performance.step, performance.seq, performance.steps) == (
+        "waiting",
+        "wait-2",
+        2,
+        2,
+    )
     assert performance.runs == [paused.run_id, following.run_id]
 
 

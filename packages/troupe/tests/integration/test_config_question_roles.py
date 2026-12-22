@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from configtesting import branched, merged_feature, on
+from flowmaps import as_map
 from gitrepo import Repo, make_repo
 from storetesting import ADA, git_service
 from troupe.core.client.dispatch import call
@@ -82,13 +83,14 @@ def _declare_qa(repo: Repo) -> None:
 
 
 def _flow(*to: str | None) -> dict[str, Any]:
-    """A flow of one ask step for each of ``to``: with that ``to``, or none for None."""
-    return {
-        "steps": [
+    """A flow of one ask step for each of ``to``, in order (ids ``ask``, ``ask-2``, ...): with that
+    ``to``, or none for None."""
+    return as_map(
+        [
             {"tool": "ask", "with": {**SHIP, **({"to": role} if role is not None else {})}}
             for role in to
         ]
-    }
+    )
 
 
 # Requirement: The theatre's first setting is the role questions go to
@@ -145,7 +147,7 @@ def test_an_actors_role_that_isnt_declared_is_refused_naming_the_roles(repo: Rep
 def test_an_ask_step_may_ask_a_declared_role_nobody_holds(repo: Repo) -> None:
     _declare_qa(repo)
     _set(repo, (["flows", "release"], _flow("qa")))
-    assert _config(repo)["flows"]["release"]["steps"][0]["with"]["to"] == "qa"
+    assert _config(repo)["flows"]["release"]["steps"]["ask"]["with"]["to"] == "qa"
 
 
 def test_an_ask_step_asking_a_role_that_isnt_declared_is_refused_naming_the_roles(
@@ -153,7 +155,7 @@ def test_an_ask_step_asking_a_role_that_isnt_declared_is_refused_naming_the_role
 ) -> None:
     _declare_qa(repo)
     error = _set_refused(repo, ["flows", "release"], _flow("reviewer"))
-    assert "step 1 (ask)'s with.to isn't a declared role" in error.problem
+    assert "step ask's with.to isn't a declared role" in error.problem
     assert "director, qa" in error.problem
     assert "reviewer" not in f"{error.problem} {error.fix}"
 
@@ -217,7 +219,7 @@ def test_renaming_a_role_carries_the_theatres_an_actors_and_a_flows_to(repo: Rep
     )
     assert [entry["path"] for entry in result["entries"]] == [
         ["actors", "writer", "questions", "to"],
-        ["flows", "release", "steps"],
+        ["flows", "release", "steps", "ask", "with", "to"],
         ["roles", "quality"],
         ["theatre", "questions", "to"],
     ]
@@ -225,11 +227,12 @@ def test_renaming_a_role_carries_the_theatres_an_actors_and_a_flows_to(repo: Rep
     assert config["theatre"]["questions"]["to"] == "quality"
     assert config["actors"]["writer"]["questions"]["to"] == "quality"
     assert "questions" not in config["actors"]["reader"]
-    assert [step["with"].get("to") for step in config["flows"]["release"]["steps"]] == [
-        "quality",
-        "director",
-        None,
-    ]
+    steps = config["flows"]["release"]["steps"]
+    assert {sid: step["with"].get("to") for sid, step in steps.items()} == {
+        "ask": "quality",
+        "ask-2": "director",
+        "ask-3": None,
+    }
     assert config["roles"] == {"quality": {"description": QA}}
 
 

@@ -71,6 +71,12 @@ def _event(made: Harness, stream: str, topic: str) -> dict[str, Any]:
     return found
 
 
+def _exited(made: Harness, run: str) -> dict[str, Any]:
+    """The run's Run.Exited: its exit and, for failed, its reason (flow-steps-map design D4)."""
+    found = _event(made, run, "Run.Exited")
+    return {key: found[key] for key in ("exit", "reason") if key in found}
+
+
 def _resume(made: Harness, run: str, **asked: Any) -> m.ResumeResult:  # noqa: ANN401
     request = m.ResumeRequest.from_data({"run": run, **asked})
     result: m.ResumeResult = settle(made, resume, request)
@@ -79,11 +85,12 @@ def _resume(made: Harness, run: str, **asked: Any) -> m.ResumeResult:  # noqa: A
 
 
 def _asked(repo: Repo, ask: dict[str, Any], **later: Any) -> tuple[_Clocked, str, str]:  # noqa: ANN401
-    """writer, then ``ask``, then reviewer, performed: waiting on the question."""
+    """writer, then ``ask``, then reviewer (with ``later``, its actor's other fields), performed:
+    waiting on the question."""
     made = _Clocked(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
-    actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK)
-    flow(made, "review", [{"actor": "writer"}, ask, {"actor": "reviewer", **later}])
+    actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK, **later)
+    flow(made, "review", [{"actor": "writer"}, ask, {"actor": "reviewer"}])
     last = run_flow(made, "review")
     return made, last.performance_id, last.run_id
 
@@ -188,7 +195,13 @@ def test_after_the_deadline_resume_records_troupes_answer_and_carries_on(repo: R
     result = _resume(made, performance, reason="checking in")
     assert result.run == ask
     _, _, reviewer = runs_of(made, performance)
-    assert _topics(made, ask) == ["Run.Started", "Run.Paused", "Run.Answered", "Run.Ended"]
+    assert _topics(made, ask) == [
+        "Run.Started",
+        "Run.Paused",
+        "Run.Answered",
+        "Run.Ended",
+        "Run.Exited",
+    ]
     answered = _event(made, ask, "Run.Answered")
     assert answered["answer"] == {"type": "yes-no", "value": "yes"}
     assert answered["recommended"] is True
@@ -200,6 +213,8 @@ def test_after_the_deadline_resume_records_troupes_answer_and_carries_on(repo: R
     assert ended["_lineage"]["actor"]["kind"] == "human"
     assert ended["_lineage"]["reason"] == "checking in"
     assert ended["output"]["by"]["value"].startswith("system:core@")
+    # spec: question-limits, "Troupe takes the recommendation"
+    assert _exited(made, ask) == {"exit": "done"}
     assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") == "reviewed\n"
     assert "Run.Ended" in _topics(made, reviewer)
     assert _event(made, performance, "Performance.Ended")["outcome"] == "completed"
@@ -227,13 +242,21 @@ def test_after_the_deadline_resume_fails_the_step_and_leaves_the_work_unsettled(
     result = _resume(made, performance)
     writer, ask_run = runs_of(made, performance)
     assert ask_run == ask
-    assert _topics(made, ask) == ["Run.Started", "Run.Paused", "Run.Noticed", "Run.Ended"]
+    assert _topics(made, ask) == [
+        "Run.Started",
+        "Run.Paused",
+        "Run.Noticed",
+        "Run.Ended",
+        "Run.Exited",
+    ]
     notice = _event(made, ask, "Run.Noticed")
     assert notice["notice"]["code"] == "question.timed-out"
     assert notice["notice"]["details"] == {"until": DEADLINE}
     assert notice["_lineage"]["actor"]["kind"] == "system"
     assert _timed_out_sent(made) == 1
     assert _event(made, ask, "Run.Ended")["outcome"] == {"outcome": "failed"}
+    # spec: question-limits, "An ask that times out"
+    assert _exited(made, ask) == {"exit": "timeout"}
     assert _event(made, performance, "Performance.Ended")["outcome"] == "failed"
     assert "Run.ChangesAccepted" not in _topics(made, writer)
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "one\n"
@@ -286,11 +309,18 @@ def test_a_recommendation_that_no_longer_fits_after_the_deadline_fails_the_step(
     made, performance, ask_run = _asked(repo, ask)
     made.now = NOW + timedelta(days=2)
     result = _resume(made, performance)
-    assert _topics(made, ask_run) == ["Run.Started", "Run.Paused", "Run.Noticed", "Run.Ended"]
+    assert _topics(made, ask_run) == [
+        "Run.Started",
+        "Run.Paused",
+        "Run.Noticed",
+        "Run.Ended",
+        "Run.Exited",
+    ]
     notice = _event(made, ask_run, "Run.Noticed")["notice"]
     assert notice["code"] == "question.timed-out"
     assert "the recommendation " in notice["problem"]
     assert _event(made, ask_run, "Run.Ended")["outcome"] == {"outcome": "failed"}
+    assert _exited(made, ask_run) == {"exit": "timeout"}
     assert _event(made, performance, "Performance.Ended")["outcome"] == "failed"
     assert result.carried_on.run is not None
     assert result.carried_on.run.run_id == ask_run

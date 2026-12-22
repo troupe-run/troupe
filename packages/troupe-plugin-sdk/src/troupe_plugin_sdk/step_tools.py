@@ -2,7 +2,7 @@
 agent-step-tools design D3, D4).
 
 ``Steps`` reads back every earlier step of the performance from the workspace's
-``.troupe/performance/<n>-<name>/step.json`` files, which troupe writes before the run starts
+``.troupe/performance/<seq>-<step>/step.json`` files, which troupe writes before the run starts
 (protocol/schemas/performance/step.schema.json). ``Output`` sets one of the actor's declared
 outputs, checked against its type, keeping the last value set of each. Neither changes the
 workspace, so neither needs an effect.
@@ -34,10 +34,11 @@ STEPS = "Steps"
 OUTPUT = "Output"
 
 STEPS_DESCRIPTION = (
-    "Read back what the earlier steps of this performance did: each step's id (or #n), kind "
-    "(actor or tool), name, outcome, and its inputs and outputs with their types and values. "
-    "With step, one earlier step in full, by its id or as #n. Long values are cut, naming the "
-    "step.json file that holds them whole."
+    "Read back what the earlier steps of this performance did, in the order they ran: each "
+    "step's id and #<n>, its kind (actor or tool), its performer or tool, its outcome and exit, "
+    "and its inputs and outputs with their types and values. With step, one earlier step in "
+    "full, by its id or as #<n>. Long values are cut, naming the step.json file that holds them "
+    "whole."
 )
 
 STEPS_SCHEMA: dict[str, Any] = {
@@ -48,8 +49,8 @@ STEPS_SCHEMA: dict[str, Any] = {
     "properties": {
         "step": {
             "type": "string",
-            "description": "One earlier step, by its id or as #<n> (#1 is the first step). "
-            "Absent: every earlier step, in order.",
+            "description": "One earlier step, by its id or as #<n> (#1 is the first step to "
+            "run). Absent: every earlier step, in the order they ran.",
         }
     },
 }
@@ -113,17 +114,18 @@ class _Step:
 
     @property
     def number(self) -> int:
-        return int(self.record["step"])
+        """Its ``seq``: its place in the order the performance's steps ran, from 1."""
+        return int(self.record["seq"])
 
     @property
-    def id(self) -> str | None:
-        found = self.record.get("id")
-        return found if isinstance(found, str) else None
+    def id(self) -> str:
+        """Its step id (flow-steps-map design D5)."""
+        return str(self.record["step"])
 
     @property
-    def label(self) -> str:
-        """How the step is named: its id, else ``#n``."""
-        return self.id or f"#{self.number}"
+    def by(self) -> str:
+        """Its performer, or its tool."""
+        return str(self.record.get("performer", self.record.get("tool")))
 
     @property
     def file(self) -> str:
@@ -135,9 +137,11 @@ def _well_formed(record: object) -> bool:
         return False
     status = record.get("status")
     return (
-        isinstance(record.get("step"), int)
+        isinstance(record.get("step"), str)
+        and isinstance(record.get("seq"), int)
+        and not isinstance(record.get("seq"), bool)
         and record.get("kind") in ("actor", "tool")
-        and isinstance(record.get("name"), str)
+        and isinstance(record.get("performer" if record.get("kind") == "actor" else "tool"), str)
         and isinstance(record.get("inputs"), Mapping)
         and isinstance(record.get("outputs"), Mapping)
         and isinstance(status, Mapping)
@@ -202,8 +206,10 @@ def _block(step: _Step, cap: int, files: list[str] | None = None) -> str:
     """One step: a heading line, then a line for each input and output."""
     record = step.record
     status = record["status"]
-    named = f"#{step.number} {step.id}" if step.id else f"#{step.number}"
-    heading = f"{named}: {record['kind']} {record['name']}, {status['outcome']}"
+    by = "performer" if record["kind"] == "actor" else "tool"
+    heading = f"{step.id} (#{step.number}): {by} {step.by}, {status['outcome']}"
+    if isinstance(record.get("exit"), str):
+        heading += f", exit {record['exit']}"
     if isinstance(status.get("changes"), str):
         heading += f", changes {status['changes']}"
     lines = [heading]
@@ -262,9 +268,7 @@ def _one(workspace: Workspace, limits: ToolLimits, found: list[_Step], wanted: s
             f"There's no earlier step {wanted!r}: this is the performance's first, so there are "
             "none."
         )
-    listed = ", ".join(
-        f"{step.id} (#{step.number})" if step.id else f"#{step.number}" for step in found
-    )
+    listed = ", ".join(f"{step.id} (#{step.number})" for step in found)
     raise StepToolError(f"There's no earlier step {wanted!r}. The earlier steps are: {listed}.")
 
 

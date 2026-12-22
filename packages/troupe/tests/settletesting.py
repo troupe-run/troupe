@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from flowmaps import recorded
 from recorded_limits import DEFAULT_LIMITS
 from runtesting import STAGE, outcome
 from storetesting import ADA
@@ -144,7 +145,8 @@ class Theatre:
             workspace=workspace,
             on_context_full={"value": "fail", "source": "default"},
             limits=DEFAULT_LIMITS,
-            step=1,
+            step="tester",
+            seq=1,
             approvers=(
                 {"value": ["troupe", "director"], "source": "default"}
                 if kind == "worktree"
@@ -185,7 +187,7 @@ class Theatre:
         started = Performance(
             performance_id=performance,
             performed={"kind": "actor", "name": "tester"},
-            steps=[{"actor": "tester"}],
+            **recorded([{"actor": "tester"}]),
             direction="sha256:" + "a" * 64,
             config=["sha256:" + "b" * 64],
             inputs={},
@@ -202,7 +204,7 @@ class Theatre:
             started = Performance(
                 performance_id=performance,
                 performed={"kind": "actor", "name": "tester"},
-                steps=[{"actor": "tester"}],
+                **recorded([{"actor": "tester"}]),
                 direction="sha256:" + "a" * 64,
                 config=["sha256:" + "b" * 64],
                 inputs={},

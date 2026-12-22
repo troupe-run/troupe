@@ -34,7 +34,7 @@ Details schema: [`error/actor.schema.json`](https://github.com/troupe-run/troupe
 
 | Code | Exit code | Meaning | Details |
 |---|---|---|---|
-| `actor.cannot-pause` | 1 (`FAILURE`) | An actor is offered pausing tools mid-step, but its runner can't pause a run and carry it on. | `actor` (string); `runner` (string); `tools` (list of string); `step` (integer, optional) |
+| `actor.cannot-pause` | 1 (`FAILURE`) | An actor is offered pausing tools mid-step, but its runner can't pause a run and carry it on. | `actor` (string); `runner` (string); `tools` (list of string); `step` (string, optional) |
 
 ### artifact
 
@@ -186,12 +186,13 @@ Details schema: [`error/performance.schema.json`](https://github.com/troupe-run/
 | `performance.asking` | 1 (`FAILURE`) | A performance waits for an answer to its question, so resume can't carry it on: it needs answering, or its deadline to pass. | `performance` (string); `run` (string); `until` (string, optional) |
 | `performance.cannot-cut-short` | 1 (`FAILURE`) | A performance paused on a wait-for can't be cut short with --now: only troupe seeing the transition carries it on. | `performance` (string); `run` (string) |
 | `performance.elsewhere` | 1 (`FAILURE`) | A performance was run, or carried on, in another clone or worktree, so only that one can answer or settle it. | `performance` (string) |
-| `performance.input-refused` | 2 (`USAGE`) | An input given to perform is unknown, missing, repeated or of the wrong type, or was given to an actor, so nothing was recorded. | `flow` (string); `input` (string); `type` (string, optional); `step` (integer, optional); `problem` (string); `valid` (string) |
+| `performance.input-refused` | 2 (`USAGE`) | An input given to perform is unknown, missing, repeated or of the wrong type, or was given to an actor, so nothing was recorded. | `flow` (string); `input` (string); `type` (string, optional); `step` (string, optional); `problem` (string); `valid` (string) |
 | `performance.lock-held` | 1 (`FAILURE`) | A performance's lock is still held, though the process that held it has ended. | `performance` (string) |
 | `performance.not-asking` | 1 (`FAILURE`) | A performance has no open question to show or answer, including one already answered. | `performance` (string) |
 | `performance.not-due` | 1 (`FAILURE`) | A paused performance's time to resume hasn't come yet. | `performance` (string); `run` (string); `until` (string) |
 | `performance.not-paused` | 1 (`FAILURE`) | A performance asked to resume isn't paused. | `performance` (string) |
 | `performance.out-of-sequence` | 1 (`FAILURE`) | A performance's recorded history is out of order or incomplete, such as runs recorded without its start, so nothing more was recorded. | `performance` (string) |
+| `performance.recorded-before` | 1 (`FAILURE`) | A performance was recorded by troupe before 0.8.0, which can't carry it on or settle it: only troupe discard ends it. | `performance` (string) |
 | `performance.runner-lacks-step-tools` | 1 (`FAILURE`) | An actor declares outputs, but its runner doesn't offer the step tools its agent sets them with. | `actor` (string); `runner` (string) |
 | `performance.running` | 1 (`FAILURE`) | A performance is in use: a perform or approve is driving it, or another accept or discard is settling it. | `performance` (string) |
 | `performance.settled-whole` | 1 (`FAILURE`) | A run is one step of a multi-step flow, whose work is settled only as a whole, through its performance. | `performance` (string); `run` (string); `runs` (list of string) |
@@ -256,7 +257,7 @@ Details schema: [`error/run.schema.json`](https://github.com/troupe-run/troupe/b
 | `run.output-missing` | 1 (`FAILURE`) | A run's actor didn't set a required output, so the run failed. | `actor` (string); `output` (string); `type` (string) |
 | `run.output-refused` | 1 (`FAILURE`) | A run ended with an output the actor doesn't declare, or whose value doesn't fit its type, so the run failed. | `actor` (string); `output` (string); `problem` (string); `valid` (string) |
 | `run.recording-failed` | 1 (`FAILURE`) | A run's events couldn't be recorded, so the run was stopped and may show as interrupted. | `run` (string); `failedAt` (integer, optional); `notice` (string, optional); `error` (object (Error fields)); `endError` (object (Error fields), optional); `transcript` (string, optional); `transcriptFormat` (one of `"native"`, `"kinds"`, optional) |
-| `run.reference-refused` | 1 (`FAILURE`) | A step's input refers to an earlier step's output that wasn't set or doesn't fit, so the step couldn't start. | `step` (integer); `input` (string); `reference` (object (Input reference) or object (Step reference)); `problem` (string); `valid` (string) |
+| `run.reference-refused` | 1 (`FAILURE`) | A step's input refers to an earlier step's output that wasn't set or doesn't fit, so the step couldn't start. | `step` (string); `input` (string); `reference` (object (Input reference) or object (Step reference)); `problem` (string); `valid` (string) |
 | `run.scratch-in-theatre` | 1 (`FAILURE`) | The directory where runs' scratch directories are made is inside the theatre, so troupe refuses to start the run. | `scratchRoot` (string) |
 | `run.step-tools-unsupported` | 1 (`FAILURE`) | An actor declares outputs, but its runner didn't take the step-tools capability when the run started, so the run couldn't start. | `actor` (string); `runner` (string) |
 | `run.timeout` | 1 (`FAILURE`) | A run was still going when it reached its time limit, so it was stopped. | `limitSeconds` (number); `source` (one of `"flag"`, `"step"`, `"actor"`, `"theatre"`, `"env"`, `"policy"`, `"default"`, `"caller"`); `setBy` (string, optional) |

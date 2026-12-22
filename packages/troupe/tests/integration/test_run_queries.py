@@ -85,7 +85,8 @@ def recorded_start(store: EventStore, run_id: str) -> None:
         workspace={"kind": "theatre"},
         on_context_full={"value": "fail", "source": "default"},
         limits=DEFAULT_LIMITS,
-        step=1,
+        step="tester",
+        seq=1,
     )
     ensure_performance(store)
     store.command(via="cli", performance=PERFORMANCE).record(run.collect_events())

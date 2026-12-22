@@ -18,7 +18,7 @@ from typing import Any
 from troupe.core import interim
 from troupe.core.config.kinds import ACTORS, FLOWS
 from troupe.core.errors import TroupeError
-from troupe.core.gates import DIRECTOR, TROUPE
+from troupe.core.gates import DIRECTOR
 
 ACTOR = "lead"
 """The example actor's name, whatever its runner (design D6): the flow's first step."""
@@ -115,21 +115,28 @@ the file lead's run added (audition-flow design D3)."""
 @dataclass(frozen=True)
 class Audition:
     """The example: its runner, each actor's values under ``actors.<name>`` in the flow's order,
-    the flow's steps under ``flows.<FLOW>.steps``, and a direction for the flow."""
+    the flow's steps by id under ``flows.<FLOW>.steps``, in the order they run from the first,
+    and a direction for the flow."""
 
     runner: str
     actors: Mapping[str, Mapping[str, Any]]
-    steps: Sequence[Mapping[str, Any]]
+    steps: Mapping[str, Mapping[str, Any]]
     direction: str
+
+    @property
+    def start(self) -> str:
+        """The flow's first step: lead's (flow-steps-map design D7)."""
+        return next(iter(self.steps))
 
     def operations(self) -> list[tuple[tuple[str, ...], object]]:
         """The actors and the flow as config-set operations: one for each value, a group's values
-        each on its own, since an object in config is a group (spec: config). The steps are one
-        value, a list."""
+        each on its own, since an object in config is a group (spec: config), each step its own
+        group (flow-steps-map design D10)."""
         found: list[tuple[tuple[str, ...], object]] = []
         for name, values in self.actors.items():
             _leaves((ACTORS, name), values, found)
-        found.append(((FLOWS, FLOW, "steps"), [dict(step) for step in self.steps]))
+        found.append(((FLOWS, FLOW, "start"), self.start))
+        _leaves((FLOWS, FLOW, "steps"), self.steps, found)
         return found
 
 
@@ -250,16 +257,9 @@ def _reviewer(lead: Mapping[str, Any]) -> dict[str, Any]:
 
 
 AUDITION_APPROVERS = (DIRECTOR,)
-"""Every audition's actor waits at a gate for whoever runs troupe, so performing it alone still
-asks (decision 8; spec: auditions, "Every audition's actor waits for a person")."""
-
-LEAD_STEP_APPROVERS = (TROUPE, DIRECTOR)
-"""The flow's first step lets troupe pass lead's work on when it applies, so the flow runs it
-unattended (audition-flow design D1)."""
-
-REVIEWER_STEP_APPROVERS = (DIRECTOR,)
-"""The flow's last step waits for the person. It's reviewer's own value too, written on the step
-so the flow's file shows where it stops (audition-flow design D1)."""
+"""Both actors wait for the person (decision 8; spec: auditions, "Every audition's actor waits for
+a person"). A step names no approvers, so until the flow's exits carry approvals (S5) performing
+the flow waits for the person after lead as well as after reviewer (flow-steps-map design D7)."""
 
 AUDITIONS: Mapping[str, Callable[[], dict[str, Any]]] = {
     "anthropic": _anthropic,
@@ -293,14 +293,12 @@ def audition(runner: str | None) -> Audition:
         )
     lead = build()
     reviewer = OWN_REVIEWERS.get(name, _reviewer)(lead)
-    approvers = {"approvers": list(AUDITION_APPROVERS)}
-    steps = (
-        {"actor": ACTOR, "approvers": list(LEAD_STEP_APPROVERS)},
-        {
-            "actor": REVIEWER,
-            "direction": REVIEWER_DIRECTION,
-            "approvers": list(REVIEWER_STEP_APPROVERS),
-        },
-    )
-    actors = {ACTOR: {**lead, **approvers}, REVIEWER: {**reviewer, **approvers}}
+    steps = {
+        ACTOR: {"performer": ACTOR, "next": REVIEWER},
+        REVIEWER: {"performer": REVIEWER, "direction": REVIEWER_DIRECTION},
+    }
+    actors = {
+        ACTOR: {**lead, "approvers": list(AUDITION_APPROVERS)},
+        REVIEWER: {**reviewer, "approvers": list(AUDITION_APPROVERS)},
+    }
     return Audition(name, actors, steps, DIRECTION)

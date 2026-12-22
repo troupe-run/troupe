@@ -81,13 +81,13 @@ def test_a_flow_asks_status_lists_it_question_shows_it_and_answer_carries_it_on(
 
     performed = _troupe(repo, "perform", "review")
     assert performed.returncode == 4, performed.stderr
-    assert "troupe: step 1/2 ask: waiting for an answer from director." in performed.stderr
+    assert "troupe: step ask: waiting for an answer from director." in performed.stderr
     performance = performed.stdout.split()[1].rstrip(":")
     short = performance[:8]
 
     status = _troupe(repo, "status")
     assert status.returncode == 0, status.stderr
-    assert status.stdout.splitlines()[0] == f'{short}  review  step 1/2 asks director: "{HEADLINE}"'
+    assert status.stdout.splitlines()[0] == f'{short}  review  step ask asks director: "{HEADLINE}"'
 
     shown = _troupe(repo, "question", short)
     assert shown.returncode == 0, shown.stderr
@@ -95,12 +95,12 @@ def test_a_flow_asks_status_lists_it_question_shows_it_and_answer_carries_it_on(
     assert lines[0] == HEADLINE
     assert "Answer: yes or no" in lines
     assert "For: director (default)" in lines
-    assert any(line.startswith("Asked by: flow review, step 1/2, at ") for line in lines)
+    assert any(line.startswith("Asked by: flow review, step ask, at ") for line in lines)
     assert f"  troupe answer {short} <value> --reason TEXT" in lines
 
     answered = _troupe(repo, "answer", short, "yes", "--reason", "looks fine")
     assert answered.returncode == 0, answered.stderr
-    assert "troupe: step 2/2 reviewer: run " in answered.stderr
+    assert "troupe: step reviewer: run " in answered.stderr
     assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") == "reviewed\n"
     told = direction_of(
         made, json.loads(_troupe(repo, "status", short, "--json").stdout)["runs"][0]["runId"]
@@ -117,7 +117,7 @@ def test_a_flow_asks_status_lists_it_question_shows_it_and_answer_carries_it_on(
     assert answer_line.startswith("answered yes by ada@example.com, as director, at ")
     assert answer_line.endswith(": looks fine")
     assert _troupe(repo, "status").stdout.splitlines()[0] != (
-        f'{short}  review  step 1/2 asks director: "{HEADLINE}"'
+        f'{short}  review  step ask asks director: "{HEADLINE}"'
     )
 
 
@@ -141,7 +141,7 @@ def test_a_recommendation_that_no_longer_fits_makes_perform_exit_1(repo: Repo) -
     assert performed.returncode == 1, performed.stderr
     assert "recommendation" in performed.stderr
     assert today not in performed.stderr
-    assert "troupe: step 1/1 ask failed: performance " in performed.stderr
+    assert "troupe: step ask failed: performance " in performed.stderr
     assert "unexpected error" not in performed.stderr
 
 

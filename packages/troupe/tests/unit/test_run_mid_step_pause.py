@@ -30,7 +30,8 @@ def new_run() -> Run:
         workspace={"kind": "theatre"},
         on_context_full={"value": "fail", "source": "default"},
         limits=DEFAULT_LIMITS,
-        step=1,
+        step="tester",
+        seq=1,
     )
 
 
@@ -86,7 +87,7 @@ def test_a_resumed_run_ends_after_its_last_resume() -> None:
     run.pause(CUE, mid_step())
     run.resume(early=True)
     run.end(outcome("succeeded"), None)
-    assert names(run)[-3:] == ["Run.Paused", "Run.Resumed", "Run.Ended"]
+    assert names(run)[-4:] == ["Run.Paused", "Run.Resumed", "Run.Ended", "Run.Exited"]
 
 
 def test_discarding_a_waiting_actor_run_ends_it_cancelled_with_no_resume() -> None:
@@ -151,7 +152,8 @@ def test_a_tools_run_pausing_mid_step_is_refused() -> None:
     run = Run(
         run_id="5e1c2a3b-0000-4000-8000-00000000000a",
         config=["sha256:" + "b" * 64],
-        step=2,
+        step="wait",
+        seq=2,
         tool={"name": "wait", "inputs": {"for": DURATION}},
     )
     run.collect_events()
@@ -239,13 +241,14 @@ def test_an_answer_carries_an_agents_run_on_to_more_events_another_pause_and_its
     run.pause(CUE, mid_step(seq=1))
     run.resume(early=False)
     run.end(outcome("succeeded"), None)
-    assert names(run)[-6:] == [
+    assert names(run)[-7:] == [
         "Run.Paused",
         "Run.Answered",
         "Run.Reported",
         "Run.Paused",
         "Run.Resumed",
         "Run.Ended",
+        "Run.Exited",
     ]
 
 
@@ -264,7 +267,7 @@ def test_a_timed_out_agents_question_ends_its_run_failed_after_the_notice() -> N
     run.pause(ASKED, _asked())
     run.notice(TIMED_OUT)
     run.end({"outcome": "failed"}, None)
-    assert names(run)[-3:] == ["Run.Paused", "Run.Noticed", "Run.Ended"]
+    assert names(run)[-4:] == ["Run.Paused", "Run.Noticed", "Run.Ended", "Run.Exited"]
 
 
 def _answer_to_a_wait(run: Run) -> Callable[[], object]:

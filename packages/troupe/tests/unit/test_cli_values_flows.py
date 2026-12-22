@@ -1,5 +1,5 @@
 """How `troupe config set` types a value at a flow's path, from the flow schema (spec: flows, "A
-flow is a config kind of its own"; actor-sequences design D1)."""
+flow is a config kind of its own"; actor-sequences design D1; flow-steps-map design D10)."""
 
 import pytest
 
@@ -12,33 +12,61 @@ def test_the_flows_and_a_flow_are_groups(path: tuple[str, ...]) -> None:
     assert values.kinds_at(path, None) == {"object"}
 
 
-def test_a_flows_steps_are_a_list() -> None:
-    assert values.kinds_at(("flows", "review", "steps"), None) == {"array"}
+@pytest.mark.parametrize(
+    "path", [("flows", "review", "steps"), ("flows", "review", "steps", "write")]
+)
+def test_a_flows_steps_and_each_step_are_groups(path: tuple[str, ...]) -> None:
+    # The steps are a map by id (flow-steps-map design D10), so a step has a path of its own.
+    assert values.kinds_at(path, None) == {"object"}
 
 
-def test_steps_given_on_the_command_line_read_as_a_json_list() -> None:
+def test_a_step_given_on_the_command_line_reads_as_a_json_group() -> None:
     read = values.value_of(
-        ("flows", "review", "steps"),
-        '[{"actor": "writer"}, {"actor": "reviewer", "direction": "Review it."}]',
+        ("flows", "review", "steps", "write"),
+        '{"performer": "writer", "next": "review"}',
         runner=None,
         as_json=False,
     )
-    assert read == [{"actor": "writer"}, {"actor": "reviewer", "direction": "Review it."}]
+    assert read == {"performer": "writer", "next": "review"}
 
 
-def test_a_list_that_isnt_json_is_refused_naming_the_path() -> None:
+def test_steps_given_as_a_list_are_refused_as_a_group_naming_the_path() -> None:
     with pytest.raises(TroupeError) as refused:
         values.value_of(
-            ("flows", "review", "steps"), "writer, reviewer", runner=None, as_json=False
+            ("flows", "review", "steps"),
+            '[{"actor": "writer"}, {"actor": "reviewer", "direction": "Review it."}]',
+            runner=None,
+            as_json=False,
         )
     assert refused.value.code == "config.invalid"
     assert list(refused.value.details["path"]) == ["flows", "review", "steps"]
 
 
-def test_a_path_inside_a_step_has_no_single_type_so_it_is_given_as_json() -> None:
-    # A step is reached through the steps list, which no dotted path indexes: the whole list is
-    # set at once, so a path below it names no single schema.
-    assert values.kinds_at(("flows", "review", "steps", "0", "actor"), None) == set()
+def test_a_step_that_isnt_json_is_refused_naming_the_path() -> None:
+    with pytest.raises(TroupeError) as refused:
+        values.value_of(("flows", "review", "steps", "write"), "writer", runner=None, as_json=False)
+    assert refused.value.code == "config.invalid"
+    assert list(refused.value.details["path"]) == ["flows", "review", "steps", "write"]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ("flows", "review", "start"),
+        ("flows", "review", "steps", "write", "performer"),
+        ("flows", "review", "steps", "write", "next"),
+        ("flows", "review", "steps", "write", "timeout"),
+    ],
+)
+def test_a_path_inside_a_flow_or_a_step_types_its_value_as_text(path: tuple[str, ...]) -> None:
+    # A step is reached by its id, so a field under it has its own type (flow-steps-map D10).
+    assert values.kinds_at(path, None) == {"string"}
+    assert values.value_of(path, "writer", runner=None, as_json=False) == "writer"
+
+
+def test_a_steps_actor_field_has_no_type() -> None:
+    # performer replaced it (flow-steps-map design D10).
+    assert values.kinds_at(("flows", "review", "steps", "write", "actor"), None) == set()
 
 
 def test_a_field_a_flow_doesnt_have_has_no_type() -> None:

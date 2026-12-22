@@ -10,7 +10,7 @@ from pydantic import ConfigDict, Field, RootModel, StringConstraints
 
 from troupe.core.config.base import StrictModel
 from troupe.core.config.generated.actor import ActorRunLimits
-from troupe.core.config.generated.shared import Approver, Tool
+from troupe.core.config.generated.shared import Tool
 
 
 class FlowActorStep(StrictModel):
@@ -21,11 +21,7 @@ class FlowActorStep(StrictModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    id: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Id")] = None
-    """
-    This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named.
-    """
-    actor: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Actor")]
+    performer: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Performer")]
     """
     The actor this step runs, by its name in config.
     """
@@ -33,9 +29,13 @@ class FlowActorStep(StrictModel):
     """
     What this step is asked to do, added after the performance's own direction. Absent: the step is told the performance's direction and the step before's brief only.
     """
-    approvers: Annotated[list[Approver] | None, Field(title="Approvers")] = None
+    next: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Next")] = None
     """
-    Who may let this step's work through, by the same rules as an actor's approvers. Absent: the actor's approvers, else troupe, then director.
+    The id of the step that runs after this one when it exits done. Absent: this step ends the flow, and the work lands.
+    """
+    timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
+    """
+    How long this step's run may go on before it's cancelled and exits timeout: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. It wins over its actor's and the theatre's runs.timeout, and troupe perform --timeout wins over it. Absent: the actor's, else the theatre's, else the environment's, else troupe's built-in default.
     """
     tools: Annotated[list[Tool] | None, Field(title="Tools")] = None
     """
@@ -43,7 +43,7 @@ class FlowActorStep(StrictModel):
     """
     runs: Annotated[ActorRunLimits | None, Field(title="Runs")] = None
     """
-    The limits this step's run is held to: these win over its actor's runs and the theatre's, and troupe perform --timeout wins over this step's timeout. Absent: the actor's, else the theatre's, else the environment's, else troupe's built-in defaults.
+    The other limits this step's run is held to: these win over its actor's runs and the theatre's. Its run timeout is the step's timeout, so runs.timeout isn't set here. Absent: the actor's, else the theatre's, else the environment's, else troupe's built-in defaults.
     """
 
 
@@ -71,7 +71,7 @@ class FlowStepReference(StrictModel):
     )
     step: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Step")]
     """
-    The earlier step's id.
+    The id of a step before this one on the path from start.
     """
     output: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Output")]
     """
@@ -87,13 +87,13 @@ class FlowAskStep(StrictModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    id: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Id")] = None
-    """
-    This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named.
-    """
     tool: Annotated[Literal["ask"], Field(title="Tool")]
     """
     ask.
+    """
+    next: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Next")] = None
+    """
+    The id of the step that runs after this one when it exits done. Absent: this step ends the flow, and the work lands.
     """
     timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
     """
@@ -124,13 +124,13 @@ class FlowWaitForStep(StrictModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    id: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Id")] = None
-    """
-    This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named.
-    """
     tool: Annotated[Literal["wait-for"], Field(title="Tool")]
     """
     wait-for.
+    """
+    next: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Next")] = None
+    """
+    The id of the step that runs after this one when it exits done. Absent: this step ends the flow, and the work lands.
     """
     timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
     """
@@ -162,13 +162,13 @@ class FlowToolStep(StrictModel):
         extra="forbid",
         regex_engine="python-re",
     )
-    id: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Id")] = None
-    """
-    This step's id, unique in its flow, by which a later tool step's with names its output: {step: <id>, output: <name>}. Absent: the step can't be named.
-    """
     tool: Annotated[str, Field(pattern="^(?!(ask|wait-for)$)[a-z][a-z0-9-]{0,63}$", title="Tool")]
     """
     The tool this step runs: wait or wait-until (ask and wait-for have their own steps).
+    """
+    next: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Next")] = None
+    """
+    The id of the step that runs after this one when it exits done. Absent: this step ends the flow, and the work lands.
     """
     with_: Annotated[
         dict[
@@ -195,7 +195,7 @@ class FlowStep(RootModel[FlowActorStep | FlowAskStep | FlowWaitForStep | FlowToo
 
 class Flow(StrictModel):
     """
-    One flow's config file, .troupe/flows/<name>.yaml: steps performed one after another as one performance, each an actor building on the work before it or a tool troupe runs itself, such as a wait or a question. It may declare typed inputs, given when it's performed, which a tool step's with can name. The file's name is the flow's name. Actors, roles and flows share one set of names, the built-in director included, and troupe, discard and stop are reserved. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
+    One flow's config file, .troupe/flows/<name>.yaml: a map of steps by id, performed as one performance from its start, each step going on to the one its next names: an actor building on the work before it, or a tool troupe runs itself, such as a wait or a question. It may declare typed inputs, given when it's performed, which a tool step's with can name. The file's name is the flow's name. Actors, roles and flows share one set of names, the built-in director included, and troupe, discard and stop are reserved. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
     """
 
     model_config = ConfigDict(
@@ -219,7 +219,17 @@ class Flow(StrictModel):
     """
     The flow's typed inputs, by name, each a type declaration (value.schema.json). Every input is required: troupe perform <flow> --input <name>=<value> gives each one, parsed by its type, and the performance's start records them. Absent: the flow takes no inputs.
     """
-    steps: Annotated[list[FlowStep], Field(min_length=1, title="Steps")]
+    start: Annotated[str | None, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Start")] = None
     """
-    The flow's steps, in the order they run. Each names an actor config defines that works in its own worktree, or a tool. The same actor or tool may appear more than once.
+    The id of the step the flow starts at. Required when the flow has more than one step. Absent: the flow has one step, and starts at it.
+    """
+    steps: Annotated[
+        dict[
+            Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,63}$")],
+            FlowStep,
+        ],
+        Field(min_length=1, title="Steps"),
+    ]
+    """
+    The flow's steps, by id: each an actor's step, which names its performer, or a tool's. Every step is reached from start by following next, and no step reaches itself. The same actor or tool may appear in more than one step.
     """

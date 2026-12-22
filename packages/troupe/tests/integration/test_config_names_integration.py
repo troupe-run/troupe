@@ -95,7 +95,7 @@ def test_an_actor_named_discard_is_refused_naming_the_built_in_end(repo: Repo) -
 
 def test_a_flow_named_stop_is_refused_naming_the_built_in_end(repo: Repo) -> None:
     _set(repo, ["actors", "writer"], {**ACTOR, "workspace": "worktree"})
-    error = _set_refused(repo, ["flows", "stop"], {"steps": [{"actor": "writer"}]})
+    error = _set_refused(repo, ["flows", "stop"], {"steps": {"writer": {"performer": "writer"}}})
     assert error.details["path"] == ["flows", "stop"]
     assert "a built-in end of a flow" in error.problem
 
@@ -140,7 +140,7 @@ def test_an_actor_named_like_a_role_is_refused_naming_both(repo: Repo) -> None:
 def test_a_flow_named_like_a_role_is_refused_naming_both(repo: Repo) -> None:
     _set(repo, ["actors", "writer"], {**ACTOR, "workspace": "worktree"})
     _set(repo, ["roles", "editor", "description"], "Edits the content")
-    error = _set_refused(repo, ["flows", "editor"], {"steps": [{"actor": "writer"}]})
+    error = _set_refused(repo, ["flows", "editor"], {"steps": {"writer": {"performer": "writer"}}})
     assert error.details["path"] == ["flows", "editor"]
     assert "a role is named 'editor' too" in error.problem
 
@@ -198,7 +198,7 @@ def test_renaming_an_actor_to_a_roles_name_is_refused(repo: Repo) -> None:
 
 def test_renaming_a_flow_to_a_reserved_name_is_refused(repo: Repo) -> None:
     _set(repo, ["actors", "writer"], {**ACTOR, "workspace": "worktree"})
-    _set(repo, ["flows", "review"], {"steps": [{"actor": "writer"}]})
+    _set(repo, ["flows", "review"], {"steps": {"writer": {"performer": "writer"}}})
     error = _mv_refused(repo, ["flows", "review"], ["flows", "discard"])
     assert error.details["path"] == ["flows", "discard"]
     assert "discard is reserved" in error.problem

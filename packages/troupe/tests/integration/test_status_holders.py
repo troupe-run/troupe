@@ -68,7 +68,8 @@ def _status(made: Harness, **asked: Any) -> m.StatusResult:  # noqa: ANN401
 
 
 def _two_flows(made: Harness) -> tuple[m.RunSummary, m.RunSummary]:
-    """Flow release asks qa at step 2/3; flow review then asks director at step 1/2."""
+    """Flow release asks qa at its second step, ask; flow review then asks director at its first,
+    ask."""
     actor(made, "writer", INIT, OK)
     flow(made, "release", [{"actor": "writer"}, _ask("Ship 2.1?", "qa"), {"actor": "writer"}])
     flow(made, "review", [_ask("Keep the v1 flag?"), {"actor": "writer"}])
@@ -88,8 +89,8 @@ def test_the_issues_example_lists_yours_first_marked_and_names_each_roles_holder
     # review asked last, so it's the newer question, but qa is sam's.
     assert [q.to for q in result.questions] == ["qa", "director"]
     assert _waiting_lines(result.to_data()) == [
-        f'→ {release.performance_id[:8]}  release  step 2/3 asks qa (held by you): "Ship 2.1?"',
-        f"  {review.performance_id[:8]}  review  step 1/2 asks director (held by ada): "
+        f'→ {release.performance_id[:8]}  release  step ask asks qa (held by you): "Ship 2.1?"',
+        f"  {review.performance_id[:8]}  review  step ask asks director (held by ada): "
         '"Keep the v1 flag?"',
     ]
 
@@ -100,7 +101,7 @@ def test_a_role_you_hold_with_someone_else_names_you_first(tmp_path: Path) -> No
     release, _ = _two_flows(made)
     [line, _] = _waiting_lines(_status(made).to_data())
     assert line == (
-        f'→ {release.performance_id[:8]}  release  step 2/3 asks qa (held by you, ada): "Ship 2.1?"'
+        f'→ {release.performance_id[:8]}  release  step ask asks qa (held by you, ada): "Ship 2.1?"'
     )
 
 
@@ -117,9 +118,9 @@ def test_a_role_nobody_holds_says_so_and_nothing_is_marked_for_a_reader_who_is_n
     ]
     assert result.you is None
     assert _waiting_lines(result.to_data()) == [
-        f"{review.performance_id[:8]}  review  step 1/2 asks director (held by ada): "
+        f"{review.performance_id[:8]}  review  step ask asks director (held by ada): "
         '"Keep the v1 flag?"',
-        f'{release.performance_id[:8]}  release  step 2/3 asks qa (nobody holds qa): "Ship 2.1?"',
+        f'{release.performance_id[:8]}  release  step ask asks qa (nobody holds qa): "Ship 2.1?"',
     ]
 
 
@@ -161,8 +162,8 @@ def test_with_no_people_director_reads_as_before_and_another_role_says_nobody_ho
     ]
     assert result.you is None
     assert _waiting_lines(result.to_data()) == [
-        f'{review.performance_id[:8]}  review  step 1/2 asks director: "Keep the v1 flag?"',
-        f'{release.performance_id[:8]}  release  step 2/3 asks qa (nobody holds qa): "Ship 2.1?"',
+        f'{review.performance_id[:8]}  review  step ask asks director: "Keep the v1 flag?"',
+        f'{release.performance_id[:8]}  release  step ask asks qa (nobody holds qa): "Ship 2.1?"',
     ]
 
 
@@ -207,7 +208,7 @@ def test_with_no_people_director_is_yours_and_reads_as_before_when_nobody_can_be
     result = _status(made)
     assert [(q.to, q.yours) for q in result.questions] == [("director", True), ("qa", False)]
     assert _waiting_lines(result.to_data())[0] == (
-        f'{review.performance_id[:8]}  review  step 1/2 asks director: "Keep the v1 flag?"'
+        f'{review.performance_id[:8]}  review  step ask asks director: "Keep the v1 flag?"'
     )
 
 
@@ -283,7 +284,7 @@ def test_perform_stopping_at_a_question_names_its_holders(tmp_path: Path) -> Non
     assert result.waits == m.Waits(role="qa", holders=["sam"], yours=False)
     assert result.you == "ada"
     out, _ = _shown(result)
-    assert out[0].endswith(": step 2/3 ask: waiting for an answer from qa (held by sam)")
+    assert out[0].endswith(": step ask: waiting for an answer from qa (held by sam)")
 
 
 def test_answering_on_to_the_next_question_names_its_holders(tmp_path: Path) -> None:
@@ -299,7 +300,7 @@ def test_answering_on_to_the_next_question_names_its_holders(tmp_path: Path) -> 
     carried = m.PerformResult.from_data(answered["carriedOn"])
     assert carried.waits == m.Waits(role="qa", holders=["sam"], yours=True)
     out, _ = _shown(carried)
-    assert out[0].endswith(": step 2/2 ask: waiting for an answer from qa (held by you)")
+    assert out[0].endswith(": step ask-2 (ask): waiting for an answer from qa (held by you)")
 
 
 def test_perform_stopping_at_a_gate_names_its_holders(tmp_path: Path) -> None:
@@ -328,4 +329,4 @@ def test_perform_stopping_for_director_with_no_people_reads_as_before(tmp_path: 
     assert result.waits == m.Waits(role="director", holders=[], yours=True)
     assert result.you is None
     out, _ = _shown(result)
-    assert out[0].endswith(": step 1/1 ask: waiting for an answer from director")
+    assert out[0].endswith(": step ask: waiting for an answer from director")

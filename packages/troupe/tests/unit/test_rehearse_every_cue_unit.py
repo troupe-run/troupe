@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from flowmaps import as_map
 from resumetesting import QUESTION, Theatre, files_theatre
 from runtesting import INIT, OK, script
 from troupe.core import sources
@@ -20,6 +21,8 @@ from troupe.core.sources.observe import Checker
 from troupe_vcs_files import FilesAdapter
 
 REMOTE = "https://github.com/troupe-run/troupe.git"
+ENDS = {"ends": "failed"}
+"""Where a step's failed and timeout exits go in this slice (flow-steps-map design D3)."""
 
 STEPS: list[dict[str, Any]] = [
     {"id": "build", "actor": "writer"},
@@ -67,9 +70,7 @@ def theatre(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Theatre:
             "expect": [],
         },
     )
-    theatre.configure(
-        ["flows", "cues"], {"inputs": {"delay": {"type": "duration"}}, "steps": STEPS}
-    )
+    theatre.configure(["flows", "cues"], as_map(STEPS, inputs={"delay": {"type": "duration"}}))
     return theatre
 
 
@@ -92,13 +93,17 @@ def test_a_rehearsal_of_every_cue_shows_each_step_and_changes_nothing(theatre: T
     assert result.run is None
     assert result.rehearsal is not None
     assert result.rehearsal.flow == "cues"
+    assert result.rehearsal.start == "build"
     steps = [step.to_data() for step in result.rehearsal.steps or []]
     assert len(steps) == 6
     assert steps[0]["actor"] == "writer"
-    assert "id" not in steps[0]
+    assert (steps[0]["step"], steps[0]["next"]) == ("build", "pause")
+    assert steps[0]["exits"] == {"done": {"step": "pause"}, "failed": ENDS, "timeout": ENDS}
     assert steps[1] == {
         "tool": {"name": "wait", "inputs": {"for": {"type": "duration", "value": 300}}},
-        "id": "pause",
+        "step": "pause",
+        "next": "wait-until",
+        "exits": {"done": {"step": "wait-until"}, "failed": ENDS, "timeout": ENDS},
     }
     assert steps[2]["tool"]["inputs"]["zone"] == {"type": "zone", "value": "Europe/London"}
     ask = steps[3]
@@ -125,6 +130,8 @@ def test_a_rehearsal_of_every_cue_shows_each_step_and_changes_nothing(theatre: T
     assert steps[5] == {
         "tool": {"name": "wait", "inputs": {}},
         "references": {"for": {"step": "pause", "output": "for"}},
+        "step": "wait",
+        "exits": {"done": {"lands": True}, "failed": ENDS, "timeout": ENDS},
     }
     # Nothing recorded, no question open, no update about a run or a pause.
     assert _files(events) == before

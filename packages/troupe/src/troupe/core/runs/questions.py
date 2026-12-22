@@ -20,7 +20,7 @@ from troupe.core.events import EventStore
 from troupe.core.questions.limits import Limit
 from troupe.core.runs import flow_asking
 from troupe.core.runs.backends import Backends
-from troupe.core.runs.flow import step_of
+from troupe.core.runs.flow import step_name, step_of
 from troupe.core.runs.handling import read_state, resolve_command
 from troupe.core.runs.holding import Reader, reader
 from troupe.core.runs.projections import RunView
@@ -57,7 +57,8 @@ def _question(request: m.QuestionRequest, session: Session, backends: Backends) 
         performance=performance,
         run=asking.run_id,
         performed=m.Performed.from_data(performed),
-        step=step_of(asking),
+        step=step_name(asking),
+        seq=step_of(asking),
         steps=state.steps,
         holders=holding.holders,
         yours=holding.yours,
@@ -116,7 +117,8 @@ def open_questions(
                 performance=performance,
                 run=latest.run_id,
                 performed=m.Performed.from_data(dict(view.performed)),
-                step=step_of(latest),
+                step=step_name(latest),
+                seq=step_of(latest),
                 steps=view.steps,
                 to=question["to"],
                 holders=holding.holders,

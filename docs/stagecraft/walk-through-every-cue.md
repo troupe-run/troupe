@@ -47,7 +47,8 @@ expect: []
 ```
 
 `reviewer` reads `writer`'s step with the `Steps` tool, then waits mid-step for its build with `wait`, which its
-`tools` lets it call. Then it writes `REVIEW.md`.
+`tools` lets it call. Then it writes `REVIEW.md`. Its `approvers` are `director` alone, so its work waits at its gate
+for you.
 
 ```yaml title="reviewer.yaml"
 runner: scripted
@@ -60,26 +61,33 @@ options:
       - writeFile: {path: REVIEW.md, content: "Looks right.\n"}
       - event: {type: result, status: ok, message: wrote REVIEW.md}
 tools: [wait]
+approvers: [director]
 effects:
   write: [REVIEW.md]
 expect: [REVIEW.md]
 ```
 
-The flow, `release`, takes the number of a pull request as its input. It waits as long as `writer` says, asks
-`director` whether to ship, waits for the pull request to merge, then runs `reviewer`, whose work waits at its gate
-for `director`:
+The flow, `release`, takes the number of a pull request as its input. Its steps are a map by id, starting at `write`,
+and each step's `next` names the step after it. It runs `writer`, waits as long as `writer` says, asks `director`
+whether to ship, waits for the pull request to merge, then runs `reviewer`. `review` has no `next`, so its work lands
+when it's done:
 
 ```yaml title="release.yaml"
 inputs:
   pr:
     type: number
+start: write
 steps:
-  - id: write
-    actor: writer
-  - tool: wait
+  write:
+    performer: writer
+    next: settle
+  settle:
+    tool: wait
     with:
       for: {step: write, output: settle}
-  - tool: ask
+    next: confirm
+  confirm:
+    tool: ask
     with:
       headline: Ship the writer's change?
       synopsis: writer wrote CHANGES.md.
@@ -91,14 +99,17 @@ steps:
       recommendation:
         answer: ship
         rationale: it's one line
-  - tool: wait-for
+    next: merge
+  merge:
+    tool: wait-for
     with:
       source: github
       repo: octo-org/my-app
       pr: {input: pr}
       transition: merged
-  - actor: reviewer
-    approvers: [director]
+    next: review
+  review:
+    performer: reviewer
 ```
 
 Set all three in config, and commit:
@@ -117,12 +128,12 @@ Perform the flow, giving it the pull request's number:
 troupe perform release --input pr=12
 ```
 
-`writer` runs and sets `settle` to 10 minutes. Step 2 takes its `for` from that output, so the flow waits 10 minutes,
-and `troupe perform` stops with exit 4: waiting, not failed.
+`writer` runs and sets `settle` to 10 minutes. The step `settle` takes its `for` from that output, so the flow waits
+10 minutes, and `troupe perform` stops with exit 4: waiting, not failed.
 
 ```text
-performance 3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b: step 2/5 wait: waiting until 10:10; `troupe resume 3f2a9c1e` carries it on
-troupe: step 2/5 wait: waiting until 10:10.
+performance 3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b: step settle (wait): waiting until 10:10; `troupe resume 3f2a9c1e` carries it on
+troupe: step settle (wait): waiting until 10:10.
 ```
 
 `<performance>` below is the id it prints, or its first 8 characters. `troupe status` shows where it is:
@@ -132,7 +143,7 @@ troupe status
 ```
 
 ```text
-3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b  release  step 2/5 wait: waiting until 10:10
+3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b  release  step settle (wait): waiting until 10:10
 ```
 
 Once it's due, `troupe resume <performance>` carries it on. To carry it on now, say why:
@@ -144,7 +155,7 @@ troupe resume <performance> --now --reason "The change is small"
 The flow moves on to its question, and stops again with exit 4:
 
 ```text
-performance 3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b: step 3/5 ask: waiting for an answer from director
+performance 3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b: step confirm (ask): waiting for an answer from director
   Ship the writer's change?
   see it whole: troupe question 3f2a9c1e
   answer it:    troupe answer 3f2a9c1e <value> --reason TEXT
@@ -169,7 +180,7 @@ Answer: one of ship, hold
 Recommended: ship, because it's one line
 
 For: director (default)
-Asked by: flow release, step 3/5, at 10:00
+Asked by: flow release, step confirm, at 10:00
 
 Answer it:
   troupe answer 3f2a9c1e --choice LABEL --reason TEXT
@@ -193,11 +204,11 @@ Answer it with one it takes, given as a value, with `--choice`, or with `--recom
 troupe answer <performance> ship --reason "It's one line"
 ```
 
-The flow carries on to step 4, which asks GitHub about the pull request. It's still open, so the flow stops with
-exit 4:
+The flow carries on to the step `merge`, which asks GitHub about the pull request. It's still open, so the flow
+stops with exit 4:
 
 ```text
-performance 3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b: step 4/5 wait-for: waiting for PR #12 to merge (open, checked 10:00); `troupe resume 3f2a9c1e` checks it again
+performance 3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b: step merge (wait-for): waiting for PR #12 to merge (open, checked 10:00); `troupe resume 3f2a9c1e` checks it again
 ```
 
 ## A pull request
@@ -225,7 +236,7 @@ troupe resume <performance>
 ```
 
 ```text
-troupe: Performance 3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b is paused at step 4, wait-for: still waiting for PR #12 to merge (open, checked 10:05 UTC).
+troupe: Performance 3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b is paused at step merge, wait-for: still waiting for PR #12 to merge (open, checked 10:05 UTC).
   fix: troupe status shows the last check; troupe resume 3f2a9c1e checks it again later; troupe discard 3f2a9c1e ends it.
 ```
 
@@ -243,9 +254,9 @@ This time troupe sees it merged, and the flow runs `reviewer`.
 its run pauses, and the flow with it, with exit 4. That resume printed, among its lines:
 
 ```text
-troupe: step 5/5 reviewer: run 7c41d2e0-8a9b-4c3d-b2e1-f0a9b8c7d6e5 starting; follow it from another terminal with `troupe logs 7c41d2e0 --follow`
-     2 2026-12-14T10:40:00.000Z tool_result: ok #1 write: actor writer, succeeded, changes approved
-troupe: step 5/5 reviewer called wait: waiting until 10:55.
+troupe: step review: run 7c41d2e0-8a9b-4c3d-b2e1-f0a9b8c7d6e5 starting; follow it from another terminal with `troupe logs 7c41d2e0 --follow`
+     2 2026-12-14T10:40:00.000Z tool_result: ok write (#1): performer writer, succeeded, exit done, changes approved
+troupe: step review: reviewer called wait: waiting until 10:55.
 ```
 
 Cut its wait short, as for the wait step:
@@ -262,7 +273,7 @@ performance 3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b: run 7c41d2e0-8a9b-4c3d-b2e1-f0
 
 ## A gate
 
-`reviewer`'s step lists `director` as its only approver, so its work waits at its gate, and the resume exits 4.
+`reviewer`'s approvers are `director` alone, so its work waits at its gate, and the resume exits 4.
 `troupe status` shows it:
 
 ```sh
@@ -270,7 +281,7 @@ troupe status
 ```
 
 ```text
-3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b  release  waiting at step 5/5
+3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b  release  waiting at step review
 ```
 
 See the flow's work, and keep it. `troupe approve` names the run whose work waited at the gate, `reviewer`'s:
@@ -319,7 +330,7 @@ troupe status
 ```
 
 ```text
-5378a22f-27e5-485e-9fc7-38bed341292a  release  rejected at step 2/5
+5378a22f-27e5-485e-9fc7-38bed341292a  release  rejected at step settle
 ```
 
 ## With a real pull request

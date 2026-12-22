@@ -157,7 +157,7 @@ def test_the_example_through_the_command_line(repo: Repo, stand_in: StandIn) -> 
     short = performed.stdout.split()[1].rstrip(":")[:8]
     status = _troupe(repo, stand_in, "status")
     asked = len(stand_in.requests)
-    assert "step 2/3 wait-for: waiting for PR #12 to merge (open, checked " in status.stdout
+    assert "step wait-for: waiting for PR #12 to merge (open, checked " in status.stdout
     assert len(stand_in.requests) == asked  # status doesn't ask GitHub
     refused = _troupe(repo, stand_in, "resume", short)
     assert refused.returncode == 1, refused.stderr
@@ -174,7 +174,7 @@ def test_the_example_through_the_command_line(repo: Repo, stand_in: StandIn) -> 
     assert resumed.returncode == 0, resumed.stderr
     assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") == "reviewed\n"
     runs = json.loads(_troupe(repo, stand_in, "status", short, "--json").stdout)["runs"]
-    reviewer = next(run for run in runs if run["step"] == 3)
+    reviewer = next(run for run in runs if run["step"] == "reviewer")
     assert SAID in direction_of(made, reviewer["runId"])
     logs = _troupe(repo, stand_in, "logs", short)
     assert logs.returncode == 0, logs.stderr

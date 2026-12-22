@@ -45,7 +45,8 @@ def test_no_runner_named_means_claude_code() -> None:
     assert auditions.audition(None).runner == "claude-code"
 
 
-# Requirement: Every audition's actor waits for a person (spec: auditions; manual-gates decision 8)
+# Requirement: Every audition's actor waits for a person (spec: auditions; manual-gates decision 8;
+# flow-steps-map design D7)
 
 
 @pytest.mark.parametrize("runner", sorted(interim.RUNNERS))
@@ -55,27 +56,34 @@ def test_every_auditions_actor_waits_at_a_gate_for_director(runner: str) -> None
     assert [actor["approvers"] for actor in actors.values()] == [["director"], ["director"]]
 
 
-# Requirement: The audition defines a review flow (spec: auditions; audition-flow design D1, D4)
+# Requirement: The audition defines a review flow (spec: auditions; audition-flow design D1, D4;
+# flow-steps-map design D7)
 
 
 @pytest.mark.parametrize("runner", sorted(interim.RUNNERS))
 def test_every_auditions_flow_lets_lead_through_and_waits_for_director_at_reviewer(
     runner: str,
 ) -> None:
-    assert auditions.audition(runner).steps == (
-        {"actor": "lead", "approvers": ["troupe", "director"]},
-        {
-            "actor": "reviewer",
-            "direction": auditions.REVIEWER_DIRECTION,
-            "approvers": ["director"],
-        },
-    )
+    # A step sets no approvers: lead's own let troupe through, reviewer's wait for director.
+    chosen = auditions.audition(runner)
+    assert chosen.start == "lead"
+    assert chosen.steps == {
+        "lead": {"performer": "lead", "next": "reviewer"},
+        "reviewer": {"performer": "reviewer", "direction": auditions.REVIEWER_DIRECTION},
+    }
 
 
-def test_the_flow_is_one_operation_setting_its_steps() -> None:
+def test_the_flow_is_its_start_then_each_steps_values_on_their_own() -> None:
+    # Each step its own group (flow-steps-map design D10), so a merge is step by step.
     operations = auditions.audition("scripted").operations()
     flows = [(path, value) for path, value in operations if path[0] == "flows"]
-    assert flows == [(("flows", "review", "steps"), list(auditions.audition("scripted").steps))]
+    assert flows == [
+        (("flows", "review", "start"), "lead"),
+        (("flows", "review", "steps", "lead", "performer"), "lead"),
+        (("flows", "review", "steps", "lead", "next"), "reviewer"),
+        (("flows", "review", "steps", "reviewer", "performer"), "reviewer"),
+        (("flows", "review", "steps", "reviewer", "direction"), auditions.REVIEWER_DIRECTION),
+    ]
 
 
 # Requirement: Each runner's audition has a reviewer like its lead (spec: auditions; design D2)
@@ -85,7 +93,10 @@ def test_the_flow_is_one_operation_setting_its_steps() -> None:
 def test_every_runners_reviewer_is_its_lead_but_for_the_reviewers_character(runner: str) -> None:
     actors = auditions.audition(runner).actors
     lead, reviewer = actors["lead"], actors["reviewer"]
-    assert {**lead, "character": auditions.REVIEWER_CHARACTER} == reviewer
+    # Its approvers differ too: lead's let troupe through (flow-steps-map design D7).
+    assert {**lead, "character": auditions.REVIEWER_CHARACTER, "approvers": ["director"]} == (
+        reviewer
+    )
     assert lead["character"] == auditions.CHARACTER
     assert auditions.REVIEWER_CHARACTER.strip()
     assert auditions.REVIEWER_CHARACTER != auditions.CHARACTER

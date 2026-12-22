@@ -30,7 +30,8 @@ DURATION = {"type": "duration", "value": 600}
 WAITING_RUN: dict[str, Any] = {
     "runId": RUN_ID,
     "performanceId": PERFORMANCE,
-    "step": 2,
+    "step": "pause",
+    "seq": 2,
     "tool": {"name": "wait", "inputs": {"for": DURATION}},
     "startedBy": {"kind": "human", "id": "ada@example.com", "source": "vcs"},
     "startedAt": AT,
@@ -43,9 +44,10 @@ PERFORMANCE_WAITING: dict[str, Any] = {
     "performed": {"kind": "flow", "name": "review"},
     "steps": 3,
     "state": "waiting",
-    "step": 2,
+    "step": "pause",
+    "seq": 2,
     "runs": [RUN_ID],
-    "cue": {"step": 2, "tool": "wait", **CUE},
+    "cue": {"step": "pause", "seq": 2, "tool": "wait", **CUE},
 }
 
 
@@ -67,7 +69,8 @@ def test_perform_reaching_a_wait_names_it_and_exits_4(core: StandIn) -> None:
             "kind": "started",
             "runId": RUN_ID,
             "performanceId": PERFORMANCE,
-            "step": 2,
+            "step": "pause",
+            "seq": 2,
             "steps": 3,
             "tool": "wait",
         }
@@ -77,7 +80,8 @@ def test_perform_reaching_a_wait_names_it_and_exits_4(core: StandIn) -> None:
             "kind": "paused",
             "runId": RUN_ID,
             "performanceId": PERFORMANCE,
-            "step": 2,
+            "step": "pause",
+            "seq": 2,
             "steps": 3,
             "tool": "wait",
             "cue": CUE,
@@ -86,13 +90,13 @@ def test_perform_reaching_a_wait_names_it_and_exits_4(core: StandIn) -> None:
     core.reply("perform", _paused(), started, paused)
     ran = core.run("perform", "review")
     assert ran.code == ExitCode.WAITING
-    assert any(line.startswith(f"troupe: step 2/3 wait: run {RUN_ID} starting") for line in ran.err)
+    assert any(line.startswith(f"troupe: step pause: run {RUN_ID} starting") for line in ran.err)
     assert any(
-        line.startswith("troupe: step 2/3 wait: waiting until ")
-        or line.startswith("troupe: step 2/3 wait: due since ")
+        line.startswith("troupe: step pause (wait): waiting until ")
+        or line.startswith("troupe: step pause (wait): due since ")
         for line in ran.err
     )
-    assert ran.out[0].startswith(f"performance {PERFORMANCE}: step 2/3 wait: ")
+    assert ran.out[0].startswith(f"performance {PERFORMANCE}: step pause (wait): ")
     assert ran.out[0].endswith(f"; `troupe resume {SHORT}` carries it on")
     assert f"`troupe resume {SHORT}`" in ran.stderr
     assert f"`troupe discard {SHORT}`" in ran.stderr
@@ -142,8 +146,10 @@ def test_resume_now_without_a_reason_is_a_usage_error_sending_nothing(core: Stan
 
 
 def test_resume_stopping_at_a_second_wait_exits_4(core: StandIn) -> None:
-    again = {**WAITING_RUN, "runId": "5e1c2a3b-0000-4000-8000-00000000000b", "step": 3}
-    performance = {**PERFORMANCE_WAITING, "step": 3, "cue": {"step": 3, "tool": "wait", **CUE}}
+    again = {**WAITING_RUN, "runId": "5e1c2a3b-0000-4000-8000-00000000000b"}
+    again |= {"step": "settle", "seq": 3}
+    cue = {"step": "settle", "seq": 3, "tool": "wait", **CUE}
+    performance = {**PERFORMANCE_WAITING, "step": "settle", "seq": 3, "cue": cue}
     core.reply(
         "resume",
         ResumeResult.from_data(
@@ -197,7 +203,8 @@ def test_resume_whose_run_is_waiting_with_no_ctrl_c_isn_t_said_to_be_cancelled(
 def test_resume_reaching_a_conflict_at_the_landing_exits_4_naming_approve(core: StandIn) -> None:
     performance = {
         **{k: v for k, v in PERFORMANCE_WAITING.items() if k != "cue"},
-        "step": 1,
+        "step": "write",
+        "seq": 1,
         "steps": 2,
     }
     core.reply(
@@ -206,7 +213,10 @@ def test_resume_reaching_a_conflict_at_the_landing_exits_4_naming_approve(core: 
             {
                 "run": RUN_ID,
                 "rehearsed": False,
-                "carriedOn": {"run": {**_ended_wait(), "step": 2}, "performance": performance},
+                "carriedOn": {
+                    "run": {**_ended_wait(), "step": "pause", "seq": 2},
+                    "performance": performance,
+                },
             }
         ),
     )
@@ -255,7 +265,7 @@ def test_a_wait_due_another_day_shows_its_date_in_the_readers_zone() -> None:
 def test_a_paused_performances_line_names_the_step_tool_and_time() -> None:
     now = datetime.fromisoformat("2026-12-05T14:25:00+11:00")
     line = render_performance_line(PERFORMANCE_WAITING, now)
-    assert line == f"{PERFORMANCE}  review  step 2/3 wait: waiting until 14:32"
+    assert line == f"{PERFORMANCE}  review  step pause (wait): waiting until 14:32"
     later = now + timedelta(minutes=15)
     assert render_performance_line(PERFORMANCE_WAITING, later).endswith("due since 14:32")
 
@@ -266,13 +276,24 @@ def test_a_performance_paused_mid_step_names_the_actor_that_called_the_tool() ->
     tester = {
         **PERFORMANCE_WAITING,
         "performed": {"kind": "actor", "name": "tester"},
-        "steps": 2,
-        "step": 1,
-        "cue": {"step": 1, "actor": "tester", "tool": "wait", **CUE},
+        "steps": 1,
+        "step": "tester",
+        "seq": 1,
+        "cue": {"step": "tester", "seq": 1, "actor": "tester", "tool": "wait", **CUE},
     }
     PerformanceSummary.from_data(tester)
     line = render_performance_line(tester, now)
-    assert line == f"{PERFORMANCE}  tester  step 1/2 tester called wait: waiting until 14:32"
+    assert line == f"{PERFORMANCE}  tester  tester called wait: waiting until 14:32"
+    # Mid-step in a flow, the line names the step first (flow-steps-map design D5).
+    writer = {
+        **PERFORMANCE_WAITING,
+        "step": "write",
+        "seq": 1,
+        "cue": {"step": "write", "seq": 1, "actor": "writer", "tool": "wait", **CUE},
+    }
+    PerformanceSummary.from_data(writer)
+    line = render_performance_line(writer, now)
+    assert line == f"{PERFORMANCE}  review  step write: writer called wait: waiting until 14:32"
 
 
 def test_status_of_a_paused_one_step_flow_says_what_it_waits_for(core: StandIn) -> None:
@@ -280,12 +301,12 @@ def test_status_of_a_paused_one_step_flow_says_what_it_waits_for(core: StandIn) 
     # flow's does (pauses, "Status shows what a waiting performance waits for"; #676 review).
     from troupe.core.client.messages import StatusResult
 
-    run = {**WAITING_RUN, "step": 1}
+    run = {**WAITING_RUN, "seq": 1}
     performance = {
         **PERFORMANCE_WAITING,
         "steps": 1,
-        "step": 1,
-        "cue": {"step": 1, "tool": "wait", **CUE},
+        "seq": 1,
+        "cue": {"step": "pause", "seq": 1, "tool": "wait", **CUE},
     }
     core.reply(
         "status",
@@ -302,7 +323,7 @@ def test_status_of_a_paused_one_step_flow_says_what_it_waits_for(core: StandIn) 
     ran = core.run("status")
     assert ran.code == ExitCode.OK
     assert any(
-        line.startswith(f"{PERFORMANCE}  review  step 1/1 wait: ")
+        line.startswith(f"{PERFORMANCE}  review  step pause (wait): ")
         and ("waiting until " in line or "due since " in line)
         for line in ran.out
     ), ran.out

@@ -32,6 +32,9 @@ CONFIG = ("c0ffee",)
 STAGE = {"name": "local", "effects": "enforced"}
 INPUTS = {"pr": values.TextValue("12")}
 EFFECTS = p.EffectsDeclaration(write=["out.txt"], delete=[], move=[])
+ENDS = {"ends": "failed"}
+LANDS = {"done": {"lands": True}, "failed": ENDS, "timeout": ENDS}
+"""A last step's exits: done lands its work, failed and timeout end it (flow-steps-map D3, D5)."""
 
 
 @dataclass(frozen=True)
@@ -62,10 +65,11 @@ def _ready(
     workspace: str = "worktree",
     character: str | None = "Be careful.",
     own_direction: str | None = None,
-    own_approvers: tuple[str, ...] | None = None,
     approvers: tuple[str, ...] | None = None,
     runtime: RunRuntime | None = None,
+    position: StepPosition | None = None,
 ) -> _Ready:
+    """``actor``'s step, by default an actor's performance's one step, named for its actor."""
     what = _What(
         actor=actor,
         runner="claude",
@@ -77,17 +81,18 @@ def _ready(
         effects=EFFECTS,
         approvers=approvers,
     )
-    step = _StepPlan(
-        what, StepPosition(1, 1), own_approvers=own_approvers, own_direction=own_direction
-    )
+    placed = position or StepPosition(1, 1, step=actor)
+    step = _StepPlan(what, placed, own_direction=own_direction)
     return _Ready(step, ["claude"], ContextFull("compact", "default"), runtime)
 
 
-def _tool(refs: dict[str, references.Reference] | None = None) -> _ToolStepPlan:
+def _tool(
+    refs: dict[str, references.Reference] | None = None, position: StepPosition | None = None
+) -> _ToolStepPlan:
     return _ToolStepPlan(
         "notify",
         {"channel": values.TextValue("ops")},
-        StepPosition(2, 2),
+        position or StepPosition(2, 2, step="notify"),
         CONFIG,
         references=refs or {},
     )
@@ -170,16 +175,17 @@ def test_a_summary_counts_characters_and_hashes_the_utf8_text() -> None:
 
 
 @pytest.mark.parametrize(
-    ("own", "actors", "shown"),
+    ("actors", "shown"),
     [
-        (("director",), ("troupe",), {"value": ["director"], "source": "step"}),
-        (None, ("troupe",), {"value": ["troupe"], "source": "actor"}),
+        (("troupe",), {"value": ["troupe"], "source": "actor"}),
+        (None, {"value": ["troupe", "director"], "source": "default"}),
     ],
 )
-def test_the_approvers_shown_are_the_steps_else_the_actors(
-    own: tuple[str, ...] | None, actors: tuple[str, ...], shown: dict[str, object]
+def test_the_approvers_shown_are_the_actors_else_the_default(
+    actors: tuple[str, ...] | None, shown: dict[str, object]
 ) -> None:
-    assert _actor(_ready(own_approvers=own, approvers=actors))["approvers"] == shown
+    # A step sets no approvers of its own (flow-steps-map design D5, D10).
+    assert _actor(_ready(approvers=actors))["approvers"] == shown
 
 
 def test_an_actor_performance_whose_step_is_a_tools_is_refused() -> None:
@@ -188,14 +194,23 @@ def test_an_actor_performance_whose_step_is_a_tools_is_refused() -> None:
 
 
 def test_a_flows_rehearsal_is_its_first_step_with_the_flow_and_every_step() -> None:
-    first, second = _ready("dev"), _ready("reviewer", workspace="theatre")
+    first = _ready("dev", position=StepPosition(1, 2, step="build", next="check"))
+    second = _ready("reviewer", workspace="theatre", position=StepPosition(2, 2, step="check"))
     flow = rehearsals.rehearsed(
         PREPARED, Performed("flow", "release"), [first, second], "Ship.", BASE, {}
     )
     data = flow.to_data()
     steps = data.pop("steps")
     assert data.pop("flow") == "release"
+    assert data.pop("start") == "build"
     assert [step["actor"] for step in steps] == ["dev", "reviewer"]
+    # Each step by its id, with the step its done exit goes on to (flow-steps-map design D5).
+    assert [(step["step"], step.get("next")) for step in steps] == [
+        ("build", "check"),
+        ("check", None),
+    ]
+    assert [step["exits"]["done"] for step in steps] == [{"step": "check"}, {"lands": True}]
+    assert all(step["exits"]["failed"] == step["exits"]["timeout"] == ENDS for step in steps)
     assert data == steps[0]
     assert steps[1]["workspace"] == {"kind": "theatre"}
     assert steps[1]["direction"] == _summary("Ship.")
@@ -231,6 +246,8 @@ def test_a_flows_tool_step_shows_its_tool_and_inputs_with_input_references_resol
             },
         },
         "references": {"base": {"step": "build", "output": "commit"}},
+        "step": "notify",
+        "exits": LANDS,
     }
 
 
@@ -251,7 +268,9 @@ def test_a_tool_step_with_no_step_output_references_shows_no_references() -> Non
                     "channel": {"type": "text", "value": "ops"},
                     "pr": {"type": "text", "value": "12"},
                 },
-            }
+            },
+            "step": "notify",
+            "exits": LANDS,
         }
     ]
 

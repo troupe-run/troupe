@@ -229,14 +229,16 @@ def test_an_actor_given_no_inputs_is_not_refused(given: dict[str, object] | None
 def test_a_refusal_carries_the_type_and_step_only_when_given() -> None:
     bare = inputs.refused("release", "pr", "is odd", "even", "Fix it.")
     assert bare.details == {"flow": "release", "input": "pr", "problem": "is odd", "valid": "even"}
-    full = inputs.refused("release", "pr", "is odd", "even", "Fix it.", type_="number", step=2)
+    full = inputs.refused(
+        "release", "pr", "is odd", "even", "Fix it.", type_="number", step="review"
+    )
     assert full.details == {
         "flow": "release",
         "input": "pr",
         "problem": "is odd",
         "valid": "even",
         "type": "number",
-        "step": 2,
+        "step": "review",
     }
     assert full.problem == "release's input pr is odd. Nothing was recorded."
     assert full.fix == "Fix it."

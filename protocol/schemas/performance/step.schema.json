@@ -2,27 +2,27 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://troupe.run/protocol/performance/step.schema.json",
   "title": "An earlier step, read back",
-  "description": "One earlier step of a performance, as a later step reads it back in its worktree, at .troupe/performance/<n>-<actor or tool>/step.json: the step's position, its id when it has one, its kind, the actor or tool it ran, its inputs and outputs as typed values (value.schema.json) or shaped ones ({shape, data}, such as an ask's answer), and how it ended. Every kind of step reads back in this one shape. Values are the forms as recorded, so a reader parses a typed one with the plugin SDK's values.read_value. The file is read-only, and never part of a step's diff.",
+  "description": "One earlier step of a performance, as a later step reads it back in its worktree, at .troupe/performance/<seq>-<step>/step.json: the step's id, its seq (the order it ran in), its kind, its performer (an actor step's actor) or its tool, its inputs and outputs as typed values (value.schema.json) or shaped ones ({shape, data}, such as an ask's answer), how it ended, and the exit it took. Every kind of step reads back in this one shape. Values are the forms as recorded, so a reader parses a typed one with the plugin SDK's values.read_value. The file is read-only, and never part of a step's diff.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "step",
+    "seq",
     "kind",
-    "name",
     "inputs",
     "outputs",
     "status"
   ],
   "properties": {
     "step": {
-      "description": "The step's position in its flow, from 1.",
-      "type": "integer",
-      "minimum": 1
-    },
-    "id": {
-      "description": "The step's id in its flow, as a reference names it. Absent: the step has no id.",
+      "description": "The step's id in its performance, as a reference names it.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "seq": {
+      "description": "The step's place in the order its performance's steps ran, from 1: its history folder's number.",
+      "type": "integer",
+      "minimum": 1
     },
     "kind": {
       "description": "What the step ran: an actor or a tool.",
@@ -31,8 +31,13 @@
         "tool"
       ]
     },
-    "name": {
-      "description": "The actor or tool the step ran.",
+    "performer": {
+      "description": "The actor an actor step ran. Absent: a tool's step.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "tool": {
+      "description": "The tool a tool's step ran. Absent: an actor's step.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,63}$"
     },
@@ -73,6 +78,10 @@
           "$ref": "../client/run.schema.json#/$defs/changes/properties/state"
         }
       }
+    },
+    "exit": {
+      "description": "The exit the step took, as its run recorded it. Absent: its run recorded none, as a cancelled run doesn't.",
+      "$ref": "../events/run-exited.schema.json#/$defs/exit"
     }
   },
   "if": {
@@ -96,15 +105,23 @@
         "required": [
           "outcome"
         ]
-      }
-    }
+      },
+      "performer": false
+    },
+    "required": [
+      "tool"
+    ]
   },
   "else": {
     "properties": {
       "inputs": {
         "type": "object",
         "additionalProperties": false
-      }
-    }
+      },
+      "tool": false
+    },
+    "required": [
+      "performer"
+    ]
   }
 }

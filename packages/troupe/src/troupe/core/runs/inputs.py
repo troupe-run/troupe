@@ -25,7 +25,7 @@ def refused(
     fix: str,
     *,
     type_: str | None = None,
-    step: int | None = None,
+    step: str | None = None,
 ) -> TroupeError:
     details: dict[str, object] = {
         "flow": performed,

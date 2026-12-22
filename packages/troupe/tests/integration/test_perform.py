@@ -37,7 +37,7 @@ from troupe.core.config.merge import merge
 from troupe.core.errors import TroupeError
 from troupe.core.files import directory_lock
 from troupe.core.runners.limits import RunLimits
-from troupe.core.runs.aggregate import ENDED, REPORTED, STARTED
+from troupe.core.runs.aggregate import ENDED, EXITED, REPORTED, STARTED
 from troupe.core.runs.perform import Backends, lease_dir, perform
 from troupe_plugin_sdk.messages import Message
 
@@ -64,11 +64,20 @@ def test_a_successful_run_records_its_start_each_event_in_seq_order_then_its_end
     result = harness.perform(request(options, direction="say hello"))
     run = result.run
     records = history(harness, run.run_id)
-    assert [r.topic for r in records] == [STARTED, REPORTED, REPORTED, REPORTED, REPORTED, ENDED]
+    assert [r.topic for r in records] == [
+        STARTED,
+        REPORTED,
+        REPORTED,
+        REPORTED,
+        REPORTED,
+        ENDED,
+        EXITED,
+    ]
     reported = states(records)[1:5]
     assert [s["seq"] for s in reported] == [0, 1, 2, 3]
     assert [s["event"]["type"] for s in reported] == ["init", "turn", "turn", "result"]
-    assert states(records)[-1]["outcome"]["outcome"] == "succeeded"
+    assert states(records)[-2]["outcome"]["outcome"] == "succeeded"
+    assert states(records)[-1]["exit"] == "done"
     assert run.outcome == "succeeded"
     assert run.state == "ended"
     assert run.events == 4
@@ -83,7 +92,15 @@ def test_a_served_model_is_recorded_as_a_run_reported_event_in_its_place(tmp_pat
     served = {"event": {"type": "served_model", "model": "m-2026"}}
     result = harness.perform(request(script(INIT, served, turn("one"), OK)))
     records = history(harness, result.run.run_id)
-    assert [r.topic for r in records] == [STARTED, REPORTED, REPORTED, REPORTED, REPORTED, ENDED]
+    assert [r.topic for r in records] == [
+        STARTED,
+        REPORTED,
+        REPORTED,
+        REPORTED,
+        REPORTED,
+        ENDED,
+        EXITED,
+    ]
     assert states(records)[2]["event"] == {
         "runId": result.run.run_id,
         "seq": 1,
@@ -110,7 +127,7 @@ def test_a_context_event_is_recorded_unchanged_with_lineage_and_the_run_still_su
     harness = Harness(theatre(tmp_path))
     result = harness.perform(request(script(INIT, CONTEXT, OK)))
     records = history(harness, result.run.run_id)
-    assert [r.topic for r in records] == [STARTED, REPORTED, REPORTED, REPORTED, ENDED]
+    assert [r.topic for r in records] == [STARTED, REPORTED, REPORTED, REPORTED, ENDED, EXITED]
     reported = states(records)[2]
     assert reported["seq"] == 1
     assert reported["event"] == {"runId": result.run.run_id, "seq": 1, **CONTEXT["event"]}
@@ -246,7 +263,8 @@ def test_updates_are_the_performance_then_the_run_id_then_each_event_as_recorded
             "kind": "started",
             "runId": run_id,
             "performanceId": performance,
-            "step": 1,
+            "step": "tester",
+            "seq": 1,
             "steps": 1,
             "actor": "tester",
         },
@@ -335,10 +353,15 @@ def test_the_runs_end_records_the_outcome_and_error_the_host_derived(
     base = {"start_timeout": 10.0, "cancel_grace": 2.0, "run_timeout": 20.0}
     harness = Harness(theatre(tmp_path), limits=RunLimits(**{**base, **limits}))  # type: ignore[arg-type]
     result = harness.perform(request(options, effect=effect))
-    ended = states(history(harness, result.run.run_id))[-1]["outcome"]
+    *_, end, exited = states(history(harness, result.run.run_id))
+    ended = end["outcome"]
     assert ended["outcome"] == outcome == result.run.outcome
     assert ended.get("error", {}).get("code") == code
     assert ("error" in ended) == (code is not None)
+    # Its exit, recorded after its end (flow-steps-map D4): failed's reason is the error's code.
+    exit_of = {"succeeded": "done", "timed-out": "timeout"}
+    assert exited["exit"] == exit_of.get(outcome, "failed")
+    assert exited.get("reason") == (code if exited["exit"] == "failed" else None)
     assert (result.run.error.code if result.run.error else None) == code
 
 
@@ -356,7 +379,7 @@ def test_a_run_that_never_sends_init_records_its_start_without_a_runner_then_its
     harness = Harness(theatre(tmp_path), limits=RunLimits(start_timeout=0.001))
     result = harness.perform(request(script(INIT, OK)))
     records = history(harness, result.run.run_id)
-    assert [r.topic for r in records] == [STARTED, ENDED]
+    assert [r.topic for r in records] == [STARTED, ENDED, EXITED]
     assert "runner_reported" not in states(records)[0]
     assert result.run.runner is not None
     assert result.run.runner.reported is None

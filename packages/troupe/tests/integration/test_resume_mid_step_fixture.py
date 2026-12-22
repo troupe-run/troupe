@@ -56,7 +56,12 @@ def test_a_real_mid_step_pause_records_what_the_unit_tests_fixture_holds(
     result: m.ResumeResult = settle(made, resume, request)
     paused = result.carried_on.run
     assert paused is not None
-    assert (paused.step, paused.actor, paused.state) == (2, "writer", "waiting")
+    assert (paused.step, paused.seq, paused.actor, paused.state) == (
+        "writer",
+        2,
+        "writer",
+        "waiting",
+    )
     recorded = normalised(events(made, paused.run_id))
     held = json.loads(MID_STEP_FIXTURE.read_text(encoding="utf-8"))
     if recorded != held:

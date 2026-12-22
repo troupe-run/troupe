@@ -31,7 +31,12 @@ def actor_run(
         captured["sofar"] = f"sha256:{step + 100:064x}"
     return RunView(
         run_id,
-        started={"step": step, "actor": f"actor{step}", "workspace": workspace},
+        started={
+            "step": f"actor{step}",
+            "seq": step,
+            "actor": f"actor{step}",
+            "workspace": workspace,
+        },
         ended={"outcome": {"outcome": "succeeded"}, "changes": captured},
         settled=settled,
         settled_at=AT if settled else None,

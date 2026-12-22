@@ -85,12 +85,16 @@ def test_a_resume_once_it_happened_carries_the_flow_on_with_its_output(
         "Run.Observed",
         "Run.Resumed",
         "Run.Ended",
+        "Run.Exited",
     ]
     ended = theatre.event(paused.run_id, "Run.Ended")
     assert ended["output"]["at"] == {"type": "datetime", "value": "2026-12-11T10:31:00+00:00"}
+    # spec: wait-for, "Merged before the deadline"
+    exited = theatre.event(paused.run_id, "Run.Exited")
+    assert (exited["exit"], "reason" in exited) == ("done", False)
     assert theatre.event(paused.run_id, "Run.Resumed")["early"] is False
     assert result.carried_on.run is not None
-    assert result.carried_on.run.step == 2
+    assert (result.carried_on.run.step, result.carried_on.run.seq) == ("wait", 2)
     assert len(github.asked) == 2
 
 

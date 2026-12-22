@@ -57,7 +57,8 @@ PENDING = {
 RUN: dict[str, Any] = {
     "runId": RUN_ID,
     "performanceId": "7a1c0d2e-0000-4000-8000-00000000000a",
-    "step": 1,
+    "step": "lead",
+    "seq": 1,
     "actor": "lead",
     "startedBy": {"kind": "human", "id": "ada@example.com", "source": "vcs"},
     "runner": {"requested": "scripted", "reported": {"name": "scripted", "version": "0.2.0"}},
@@ -159,7 +160,8 @@ def _status(
             "performed": {"kind": "actor", "name": run["actor"]},
             "steps": 1,
             "state": run["state"],
-            "step": 1,
+            "step": run["actor"],
+            "seq": 1,
             "runs": [run["runId"]],
             **({"outcome": "completed"} if run["state"] == "ended" else {}),
         }
@@ -633,17 +635,21 @@ SECOND_ID = "68579fbe-278c-4d46-998f-2bf19f27255d"
 
 
 def _flow_status(state: str, step: int, outcome: str | None = None) -> StatusResult:
-    first = _run(performanceId=FLOW_ID, step=1, actor="writer")
+    first = _run(performanceId=FLOW_ID, step="writer", seq=1, actor="writer")
     runs = [first]
     if step == 2:
-        runs.insert(0, _run(runId=SECOND_ID, performanceId=FLOW_ID, step=2, actor="reviewer"))
+        runs.insert(
+            0,
+            _run(runId=SECOND_ID, performanceId=FLOW_ID, step="reviewer", seq=2, actor="reviewer"),
+        )
     performance = {
         "performanceId": FLOW_ID,
         "performed": {"kind": "flow", "name": "review"},
         "steps": 2,
         "state": state,
-        "step": step,
-        "runs": [run["runId"] for run in sorted(runs, key=lambda run: run["step"])],
+        "step": ["writer", "reviewer"][step - 1],
+        "seq": step,
+        "runs": [run["runId"] for run in sorted(runs, key=lambda run: run["seq"])],
         **({"outcome": outcome} if outcome else {}),
     }
     single = _run(runId="11111111-0000-4000-8000-000000000001")
@@ -653,7 +659,8 @@ def _flow_status(state: str, step: int, outcome: str | None = None) -> StatusRes
         "steps": 1,
         "state": "ended",
         "outcome": "completed",
-        "step": 1,
+        "step": "lead",
+        "seq": 1,
         "runs": [single["runId"]],
     }
     return StatusResult.from_data(
@@ -670,8 +677,8 @@ def _flow_status(state: str, step: int, outcome: str | None = None) -> StatusRes
 @pytest.mark.parametrize(
     ("state", "step", "outcome", "where"),
     [
-        ("waiting", 1, None, "waiting at step 1/2"),
-        ("ended", 2, "failed", "failed at step 2/2"),
+        ("waiting", 1, None, "waiting at step writer"),
+        ("ended", 2, "failed", "failed at step reviewer"),
         ("ended", 2, "completed", "completed"),
     ],
 )
@@ -692,15 +699,16 @@ def test_status_lists_a_flow_with_where_it_is_and_its_runs_under_it(
 
 
 def test_status_of_a_flow_shows_its_line_then_every_step(core: StandIn) -> None:
-    first = _run(performanceId=FLOW_ID, step=1, actor="writer")
-    second = _run(runId=SECOND_ID, performanceId=FLOW_ID, step=2, actor="reviewer")
+    first = _run(performanceId=FLOW_ID, step="writer", seq=1, actor="writer")
+    second = _run(runId=SECOND_ID, performanceId=FLOW_ID, step="reviewer", seq=2, actor="reviewer")
     performance = {
         "performanceId": FLOW_ID,
         "performed": {"kind": "flow", "name": "review"},
         "steps": 2,
         "state": "ended",
         "outcome": "failed",
-        "step": 2,
+        "step": "reviewer",
+        "seq": 2,
         "runs": [RUN_ID, SECOND_ID],
     }
     core.reply(
@@ -719,7 +727,7 @@ def test_status_of_a_flow_shows_its_line_then_every_step(core: StandIn) -> None:
     text = "\n".join(ran.out)
     assert text == "\n\n".join(
         [
-            f"{FLOW_ID}  review  failed at step 2/2",
+            f"{FLOW_ID}  review  failed at step reviewer",
             "\n".join(render_run(first)),
             "\n".join(render_run(second)),
         ]
@@ -727,8 +735,8 @@ def test_status_of_a_flow_shows_its_line_then_every_step(core: StandIn) -> None:
 
 
 def test_logs_of_a_flow_head_each_steps_entries_and_end_each_step(core: StandIn) -> None:
-    first = _run(performanceId=FLOW_ID, step=1, actor="writer")
-    second = _run(runId=SECOND_ID, performanceId=FLOW_ID, step=2, actor="reviewer")
+    first = _run(performanceId=FLOW_ID, step="writer", seq=1, actor="writer")
+    second = _run(runId=SECOND_ID, performanceId=FLOW_ID, step="reviewer", seq=2, actor="reviewer")
     entry = EVENTS[0]
     log = [
         {**entry, "runId": run_id, "event": {**entry["event"], "runId": run_id}}
@@ -739,22 +747,23 @@ def test_logs_of_a_flow_head_each_steps_entries_and_end_each_step(core: StandIn)
         LogsResult.from_data({"run": second, "log": log, "notices": [], "steps": [first, second]}),
     )
     ran = core.run("logs", FLOW_ID[:8])
-    assert ran.out[0] == f"step 1 writer: run {RUN_ID}"
+    assert ran.out[0] == f"step writer: run {RUN_ID}"
     assert ran.out[1] == render_log_entry(log[0])
-    assert ran.out[2] == f"step 2 reviewer: run {SECOND_ID}"
+    assert ran.out[2] == f"step reviewer: run {SECOND_ID}"
     assert ran.out[3] == render_log_entry(log[1])
     ends = [line for line in ran.out if line.startswith("run ")]
     assert ends == [f"run {RUN_ID}: succeeded", f"run {SECOND_ID}: succeeded"]
 
 
 def test_status_of_a_flow_with_one_step_run_so_far_shows_its_line(core: StandIn) -> None:
-    first = _run(performanceId=FLOW_ID, step=1, actor="writer")
+    first = _run(performanceId=FLOW_ID, step="writer", seq=1, actor="writer")
     performance = {
         "performanceId": FLOW_ID,
         "performed": {"kind": "flow", "name": "review"},
         "steps": 2,
         "state": "waiting",
-        "step": 1,
+        "step": "writer",
+        "seq": 1,
         "runs": [RUN_ID],
     }
     result = StatusResult.from_data(
@@ -762,7 +771,7 @@ def test_status_of_a_flow_with_one_step_run_so_far_shows_its_line(core: StandIn)
     )
     core.reply("status", result)
     ran = core.run("status", FLOW_ID[:8])
-    assert ran.out[0] == f"{FLOW_ID}  review  waiting at step 1/2"
+    assert ran.out[0] == f"{FLOW_ID}  review  waiting at step writer"
     assert "\n".join(ran.out[2:]) == "\n".join(render_run(first))
     # Naming its run shows that run alone, as before.
     core.reply("status", result)
@@ -779,11 +788,12 @@ def test_a_split_performance_says_what_each_branch_left() -> None:
             "state": "split",
             "outcome": "rejected",
             "open": [
-                {"run": FLOW_ID, "step": 2, "state": "waiting"},
-                {"run": SECOND_ID, "step": 2, "state": "waiting"},
+                {"run": FLOW_ID, "step": "reviewer", "seq": 2, "state": "waiting"},
+                {"run": SECOND_ID, "step": "reviewer", "seq": 2, "state": "waiting"},
             ],
-            "step": 2,
+            "step": "reviewer",
+            "seq": 2,
             "runs": [FLOW_ID],
         }
     )
-    assert line.endswith("split across branches: rejected; step 2 waiting on two")
+    assert line.endswith("split across branches: rejected; step reviewer waiting on two")

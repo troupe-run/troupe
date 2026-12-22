@@ -66,7 +66,7 @@ def test_resume_now_carries_tester_on_as_the_same_run_and_ends_it(repo: Repo) ->
     assert topics.count("Run.Started") == 1
     paused_at = topics.index("Run.Paused")
     assert topics[paused_at + 1] == "Run.Resumed"
-    assert topics[-1] == "Run.Ended"
+    assert topics[-2:] == ["Run.Ended", "Run.Exited"]
     [(_, resumed)] = [(t, s) for t, s in history if t == "Run.Resumed"]
     assert resumed["early"] is True
     assert resumed["lineage"]["reason"] == "the build is done"
@@ -91,8 +91,9 @@ def test_status_shows_tester_called_wait_and_its_cue_names_the_actor(
     check(result, "status-result.schema.json")
     [performance] = [p for p in result["performances"] if p["performanceId"].startswith(short)]
     cue = performance["cue"]
-    assert {key: cue[key] for key in ("step", "actor", "tool", "kind")} == {
-        "step": 1,
+    assert {key: cue[key] for key in ("step", "seq", "actor", "tool", "kind")} == {
+        "step": "tester",
+        "seq": 1,
         "actor": "tester",
         "tool": "wait",
         "kind": "time",
@@ -100,7 +101,7 @@ def test_status_shows_tester_called_wait_and_its_cue_names_the_actor(
     assert datetime.fromisoformat(cue["until"]) == NOW + timedelta(minutes=15)
     code, out, err = cli("status")
     assert code == ExitCode.OK, err
-    assert "step 1/1 tester called wait: waiting until 06:15\n" in out
+    assert "  tester  tester called wait: waiting until 06:15\n" in out
 
 
 def test_logs_show_the_pause_and_resume_among_tester_s_events(repo: Repo) -> None:
@@ -195,7 +196,7 @@ def test_an_agent_that_waits_twice_is_paused_twice_and_carried_on_twice(repo: Re
         "Run.Paused",
         "Run.Resumed",
     ]
-    assert history[-1][0] == "Run.Ended"
+    assert [topic for topic, _ in history[-2:]] == ["Run.Ended", "Run.Exited"]
 
 
 def test_the_call_s_result_carries_the_wait_s_output(repo: Repo) -> None:

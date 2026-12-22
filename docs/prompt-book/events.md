@@ -67,7 +67,8 @@ The payload of a performance's first event (topic troupe.core.runs.performance:P
 | `originator_topic` | `"troupe.core.runs.performance:Performance"` | Yes | The event-sourcing library's name for the aggregate the stream holds. |
 | `performance_id` | string | Yes | The performance's id, which is also its stream's. |
 | `performed` | object | Yes | What was performed: an actor or a flow, by its name then. |
-| `steps` | list of object (Step) | Yes | The performance's steps, in the order they run: one for an actor, a flow's steps for a flow. |
+| `start` | string | Yes | The id of the step the performance starts at: the flow's start, or for an actor's performance the actor's name. |
+| `steps` | object | Yes | The performance's steps by id, as config said when it started: one, named for the actor, for an actor's performance; the flow's steps for a flow's. Every step is reached from start. |
 | `direction` | string | Yes | The direction the performance was given, as a reference to the artifact holding it. |
 | `config` | list of string | Yes | The config version the performance started with: the ids of the config stream's heads, sorted. |
 | `inputs` | object | Yes | The performance's inputs, by name, each a typed value as given with troupe perform --input and parsed by the flow's declaration of it (spec: step-references). Empty for an actor, and for a flow that declares none. |
@@ -151,6 +152,17 @@ The payload of a run's last event (topic troupe.core.runs.aggregate:Run.Ended): 
 | `recording` | object (A run event wasn't recorded) or object (A notice wasn't recorded) | No | What wasn't recorded first, and why: the first run event, by its seq, or a notice troupe raised for the run, by its code. Absent: recording didn't fail. |
 | `changes` | object | No | What a worktree run changed, captured when it ended. Present exactly when the run's workspace was a worktree. |
 | `output` | object | No | A tool's run's output: each output its tool declares, as a typed or shaped value. Present exactly when a tool's run succeeded. |
+
+### Run.Exited
+
+The payload of a run's exit (topic troupe.core.runs.aggregate:Run.Exited): the exit its step took, recorded in the same batch as the run's end, Run.Ended, and only then. done: the run succeeded; failed: it failed, crashed or couldn't start, or its agent ended without the exit it had to choose; timeout: its time limit ran out, or its question's or wait-for's deadline failed the step. A cancelled run records none. Field names are as recorded.
+
+| Field | Holds | Always there | What it is |
+|---|---|---|---|
+| `lineage` | object (Lineage) | Yes | Where the event came from: the run's end's lineage. It names the performance the run is a step of. |
+| `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
+| `exit` | one of `"done"`, `"failed"`, `"timeout"` | Yes | An exit a step took: done, failed or timeout. |
+| `reason` | string | No | Why the step took this exit, for failed: the error code of the run's end, or its outcome when it has none. Absent: done and timeout, which need none. |
 
 ### Run.GatePassed
 
@@ -247,7 +259,9 @@ The payload of a run's first event (topic troupe.core.runs.aggregate:Run.Started
 | `on_context_full` | object | No | What the run does when its engine's context fills, as troupe resolved it when the run started, and where that came from: actor when the actor's onContextFull set it, policy when the compaction policy (all or none) decided it, default otherwise. Absent: the run is a tool's. |
 | `passthrough` | object | No | The environment variables the run passes through to its runner and tools, by name, as troupe resolved them when the run started: never a value. Present exactly when the run is an actor's. |
 | `limits` | object | No | Every limit the run is held to, as troupe resolved them when the run started, each with where it came from; every later part of the run runs under these. Absent: the run is a tool's. |
-| `step` | integer | Yes | The run's step in its performance, counting from 1: always 1 for an actor's performance, and the step's place in its flow for a flow's. |
+| `step` | string | Yes | The run's step in its performance, by the step's id: the flow's step id, or for an actor's performance the actor's name. |
+| `seq` | integer | Yes | The run's place in the order its performance's runs started, counting from 1: always 1 for an actor's performance. |
+| `came_from` | object | No | The run before this one in its performance and the exit it took, which routed here. Absent: the run is its performance's first. |
 | `approvers` | object (Approvers) | No | A worktree run's approvers, as troupe resolved them when the run started: the order its gate tries them in, and where they came from. Present exactly when the run works in a worktree. |
 | `runtime` | object (Resolved runtime) | No | The runtime the run talked to, as troupe resolved it when the run started, each value with its source: the model is always resolved, and a credential is named by its variable, never its value. Absent: the actor named no runtime. |
 | `tool` | object (Tool) | No | A tool's run: the tool and its inputs, each a typed value. Absent: the run is an actor's. |

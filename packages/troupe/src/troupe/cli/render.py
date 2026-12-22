@@ -470,13 +470,15 @@ def is_marked(item: Mapping[str, Any]) -> bool:
 def render_question(
     question: Mapping[str, Any], now: datetime | None = None, you: str | None = None
 ) -> str:
-    """An open question as status lists it: ``<performance>  <performed>  step <k>/<n> asks
-    <role> (held by sam): "<headline>"`` (spec: questions, "Status lists open questions first";
+    """An open question as status lists it: ``<performance>  <performed>  step <id> asks
+    <role> (held by sam): "<headline>"``, or ``... step <id>: <actor> asks ...`` for an agent's
+    question mid-step (spec: questions, "Status lists open questions first";
     status-and-logs, "Status names the holders of each waiting item's role"), ending with its
     limit when it has one, overdue as status's clock saw it."""
     line = (
-        f"{str(question['performance'])[:8]}  {question['performed']['name']}  step "
-        f"{question['step']}/{question['steps']} asks {role_held(question['to'], question, you)}: "
+        f"{str(question['performance'])[:8]}  {question['performed']['name']}  "
+        f"{step_said(question['step'], steps=question['steps'], actor=question.get('actor'))} "
+        f"asks {role_held(question['to'], question, you)}: "
         f'"{question["headline"]}"'
     )
     if "until" in question:
@@ -649,16 +651,31 @@ def _changes(changes: Mapping[str, Any]) -> list[str]:
     return lines
 
 
+def step_said(step: str, *, steps: int, tool: str | None = None, actor: str | None = None) -> str:
+    """How a line names a step (flow-steps-map design D5, owner Q9): ``step <id>``; a tool's step
+    ``step <id> (<tool>)``, with no brackets when its id is its tool's name; an agent's call
+    mid-step ``step <id>: <actor> called <tool>``, or ``<actor> called <tool>`` when an actor is
+    performed alone. ``tool`` is the tool called, ``actor`` the actor that called it mid-step."""
+    if actor is not None:
+        called = f"{actor} called {tool}" if tool is not None else actor
+        return called if steps == 1 else f"step {step}: {called}"
+    if tool is not None and tool != step:
+        return f"step {step} ({tool})"
+    return f"step {step}"
+
+
 def render_performance_line(performance: Mapping[str, Any], now: datetime | None = None) -> str:
     """A flow's line in a list: its id, what it performed, and where it is (spec: performances,
     "A run is listed and summarised with its performance"); a paused one says what it waits for,
     with ``now`` (aware, in the reader's zone) telling today and due."""
-    at = f"step {performance['step']}/{performance['steps']}"
+    at = f"step {performance['step']}"
     state = performance["state"]
     cue = performance.get("cue")
     if cue is not None:
-        called = f"{cue['actor']} called {cue['tool']}" if "actor" in cue else cue["tool"]
-        where = f"{at} {called}: {cue_said(cue, now)}"
+        named = step_said(
+            cue["step"], steps=performance["steps"], tool=cue["tool"], actor=cue.get("actor")
+        )
+        where = f"{named}: {cue_said(cue, now)}"
     elif state == "ended":
         outcome = performance["outcome"]
         where = "completed" if outcome == "completed" else f"{outcome} at {at}"
@@ -676,7 +693,7 @@ def render_performance_line(performance: Mapping[str, Any], now: datetime | None
             else split_said(
                 outcome if outcome != SPLIT else None,
                 [end["outcome"] for end in performance.get("ends", [])],
-                [(part["step"], part["state"]) for part in performance["open"]],
+                [(part["seq"], part["step"], part["state"]) for part in performance["open"]],
             )
         )
         where = f"split across branches: {said}"
@@ -688,6 +705,14 @@ def render_performance_line(performance: Mapping[str, Any], now: datetime | None
         where = f"interrupted at {at}"
     else:
         where = f"unfinished elsewhere at {at}"
+    if performance.get("recordedBefore"):
+        # History an older troupe recorded, with no step names: only discard ends an open one
+        # (flow-steps-map design D8).
+        where = (
+            performance["outcome"] if state == "ended" else state
+        ) + ", recorded by an older troupe"
+        if state != "ended":
+            where += f": troupe discard {str(performance['performanceId'])[:8]} ends it"
     return f"{performance['performanceId']}  {performance['performed']['name']}  {where}"
 
 

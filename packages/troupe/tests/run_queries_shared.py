@@ -160,7 +160,8 @@ def started(store: EventStore, workspace: dict[str, Any]) -> Run:
         workspace=workspace,
         on_context_full={"value": "fail", "source": "default"},
         limits=DEFAULT_LIMITS,
-        step=1,
+        step="tester",
+        seq=1,
         approvers=(
             {"value": ["troupe", "director"], "source": "default"}
             if workspace.get("kind") == "worktree"

@@ -22,12 +22,16 @@ PASSING = {
 
 HASH = "sha256:" + "ab" * 32
 AT = "2026-10-12T03:04:05.678Z"
+ENDS: dict[str, Any] = {"ends": "failed"}
+LANDS: dict[str, Any] = {"done": {"lands": True}, "failed": ENDS, "timeout": ENDS}
+"""A last step's exits, as a rehearsal naming its id shows them (flow-steps-map design D5)."""
 OUTSIDE: dict[str, Any] = {"path": "src/a.py", "change": "modified", "needs": "write"}
 PERFORM: dict[str, Any] = {"actor": "tester", "direction": "say hello", "rehearse": False}
 SUMMARY: dict[str, Any] = {
     "runId": RUN_ID,
     "performanceId": "7a1c0d2e-0000-4000-8000-00000000000a",
-    "step": 1,
+    "step": "tester",
+    "seq": 1,
     "actor": "tester",
     "startedBy": {"kind": "human", "id": "ada@example.com", "source": "vcs"},
     "runner": {"requested": "scripted", "reported": {"name": "scripted", "version": "0.1.0"}},
@@ -156,7 +160,8 @@ def PERF_ENDED_WITH(settle: list[str]) -> dict[str, Any]:  # noqa: N802 (a table
         "performed": {"kind": "flow", "name": "review"},
         "steps": 2,
         "state": "ended",
-        "step": 2,
+        "step": "reviewer",
+        "seq": 2,
         "runs": ["0f8fad5b-d9cb-469f-a165-70867728950e"],
         "outcome": "failed",
         "settle": settle,
@@ -168,11 +173,22 @@ SPLIT_OPEN = {
     "performed": {"kind": "flow", "name": "review"},
     "steps": 3,
     "state": "split",
-    "step": 2,
+    "step": "reviewer",
+    "seq": 2,
     "runs": ["0f8fad5b-d9cb-469f-a165-70867728950e"],
     "open": [
-        {"run": "1f8fad5b-d9cb-469f-a165-70867728950e", "step": 2, "state": "waiting"},
-        {"run": "2f8fad5b-d9cb-469f-a165-70867728950e", "step": 2, "state": "waiting"},
+        {
+            "run": "1f8fad5b-d9cb-469f-a165-70867728950e",
+            "step": "reviewer",
+            "seq": 2,
+            "state": "waiting",
+        },
+        {
+            "run": "2f8fad5b-d9cb-469f-a165-70867728950e",
+            "step": "reviewer",
+            "seq": 2,
+            "state": "waiting",
+        },
     ],
 }
 
@@ -187,13 +203,13 @@ ACCEPTED = [
                 WORKTREE_SUMMARY,
                 workspace=STEP_WORKSPACE,
                 changes={"state": "approved", "diff": HASH, "sofar": HASH, "settledAt": AT},
-                approvers={"value": ["troupe"], "source": "step"},
+                approvers={"value": ["troupe"], "source": "actor"},
                 gate=[
                     {**APPROVED_STEP, "role": "troupe", "actor": {"kind": "system", "id": "core@b"}}
                 ],
             )
         },
-        "a flow's step let through, built on the step before, with step approvers",
+        "a flow's step let through, built on the step before, with its actor's approvers",
     ),
     (
         "perform-result.schema.json",
@@ -291,8 +307,20 @@ ACCEPTED = [
                         "workspace": {"kind": "worktree", "base": "c0ffee" + "0" * 34},
                     }
                 ),
+                "step": "writer",
+                "next": "reviewer",
+                "exits": {**LANDS, "done": {"step": "reviewer"}},
                 "flow": "review",
-                "steps": [step, {**step, "actor": "reviewer"}],
+                "start": "writer",
+                "steps": [
+                    {
+                        **step,
+                        "step": "writer",
+                        "next": "reviewer",
+                        "exits": {**LANDS, "done": {"step": "reviewer"}},
+                    },
+                    {**step, "actor": "reviewer", "step": "reviewer", "exits": LANDS},
+                ],
             }
         },
         "a flow's rehearsal",
@@ -303,9 +331,17 @@ ACCEPTED = [
             "rehearsal": {
                 **(tool := {"tool": {"name": "wait", "inputs": {}}}),
                 "references": {"for": {"step": "first", "output": "for"}},
+                "step": "second",
+                "exits": LANDS,
                 "flow": "release",
+                "start": "second",
                 "steps": [
-                    {**tool, "references": {"for": {"step": "first", "output": "for"}}},
+                    {
+                        **tool,
+                        "references": {"for": {"step": "first", "output": "for"}},
+                        "step": "second",
+                        "exits": LANDS,
+                    },
                 ],
             }
         },
@@ -317,7 +353,8 @@ ACCEPTED = [
             "kind": "started",
             "runId": RUN_ID,
             "performanceId": RUN_ID,
-            "step": 1,
+            "step": "tester",
+            "seq": 1,
             "steps": 1,
             "actor": "tester",
         },
@@ -386,7 +423,8 @@ ACCEPTED = [
                     "performed": {"kind": "flow", "name": "review"},
                     "steps": 2,
                     "state": "waiting",
-                    "step": 1,
+                    "step": "tester",
+                    "seq": 1,
                     "runs": [SUMMARY["runId"]],
                 }
             ],
@@ -407,7 +445,8 @@ ACCEPTED = [
                     "steps": 1,
                     "state": "ended",
                     "outcome": "completed",
-                    "step": 1,
+                    "step": "tester",
+                    "seq": 1,
                     "runs": [SUMMARY["runId"]],
                 }
             ],
@@ -664,8 +703,18 @@ REFUSED = [
     ),
     (
         "perform-result.schema.json",
-        {"run": {**SUMMARY, "step": 0}},
-        "a run summary with step 0",
+        {"run": {k: v for k, v in SUMMARY.items() if k != "seq"}},
+        "a run summary without its seq",
+    ),
+    (
+        "perform-result.schema.json",
+        {"run": {**SUMMARY, "seq": 0}},
+        "a run summary with seq 0",
+    ),
+    (
+        "perform-result.schema.json",
+        {"run": {**SUMMARY, "step": 1}},
+        "a run summary naming its step by number",
     ),
     *(
         (
@@ -676,7 +725,8 @@ REFUSED = [
                     "kind": "started",
                     "runId": RUN_ID,
                     "performanceId": RUN_ID,
-                    "step": 1,
+                    "step": "tester",
+                    "seq": 1,
                     "steps": 2,
                     "actor": "tester",
                 }.items()
@@ -684,7 +734,7 @@ REFUSED = [
             },
             f"started without its {missing}",
         )
-        for missing in ("performanceId", "step", "steps", "actor")
+        for missing in ("performanceId", "step", "seq", "steps", "actor")
     ),
     (
         "perform-update.schema.json",
@@ -758,7 +808,12 @@ REFUSED = [
     (
         "perform-result.schema.json",
         {"run": changed(WORKTREE_SUMMARY, approvers={"value": ["troupe"], "source": "flow"})},
-        "approvers from a source that isn't step, actor or default",
+        "approvers from a source that isn't actor or default",
+    ),
+    (
+        "perform-result.schema.json",
+        {"run": changed(WORKTREE_SUMMARY, approvers={"value": ["troupe"], "source": "step"})},
+        "approvers from a step, which no longer sets them",
     ),
     # A run's gate (spec: gates; manual-gates design D6)
     (
@@ -885,7 +940,8 @@ REFUSED = [
                     "performed": {"kind": "flow", "name": "review"},
                     "steps": 2,
                     "state": "ended",
-                    "step": 2,
+                    "step": "reviewer",
+                    "seq": 2,
                     "runs": [RUN_ID],
                 }
             ],
@@ -906,7 +962,8 @@ REFUSED = [
                     "steps": 2,
                     "state": "waiting",
                     "outcome": "failed",
-                    "step": 1,
+                    "step": "writer",
+                    "seq": 1,
                     "runs": [RUN_ID],
                 }
             ],
@@ -960,6 +1017,18 @@ REFUSED = [
             }
         },
         "a step's rehearsal holding a flow of its own",
+    ),
+    (
+        "perform-result.schema.json",
+        {
+            "rehearsal": {
+                **inner,
+                "step": "writer",
+                "flow": "review",
+                "steps": [{**inner, "step": "writer"}],
+            }
+        },
+        "a flow's rehearsal that doesn't name its start",
     ),
     (
         "perform-result.schema.json",

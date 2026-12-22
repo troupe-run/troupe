@@ -451,7 +451,7 @@
      },
      {
       "name": "Steps",
-      "description": "Read back what the earlier steps of this performance did: each step's id (or #n), kind (actor or tool), name, outcome, and its inputs and outputs with their types and values. With step, one earlier step in full, by its id or as #n. Long values are cut, naming the step.json file that holds them whole.",
+      "description": "Read back what the earlier steps of this performance did, in the order they ran: each step's id and #<n>, its kind (actor or tool), its performer or tool, its outcome and exit, and its inputs and outputs with their types and values. With step, one earlier step in full, by its id or as #<n>. Long values are cut, naming the step.json file that holds them whole.",
       "inputSchema": {
        "type": "object",
        "additionalProperties": false,
@@ -459,7 +459,7 @@
        "properties": {
         "step": {
          "type": "string",
-         "description": "One earlier step, by its id or as #<n> (#1 is the first step). Absent: every earlier step, in order."
+         "description": "One earlier step, by its id or as #<n> (#1 is the first step to run). Absent: every earlier step, in the order they ran."
         }
        }
       }
@@ -480,7 +480,7 @@
     "tools": [
      {
       "name": "Steps",
-      "description": "Read back what the earlier steps of this performance did: each step's id (or #n), kind (actor or tool), name, outcome, and its inputs and outputs with their types and values. With step, one earlier step in full, by its id or as #n. Long values are cut, naming the step.json file that holds them whole.",
+      "description": "Read back what the earlier steps of this performance did, in the order they ran: each step's id and #<n>, its kind (actor or tool), its performer or tool, its outcome and exit, and its inputs and outputs with their types and values. With step, one earlier step in full, by its id or as #<n>. Long values are cut, naming the step.json file that holds them whole.",
       "inputSchema": {
        "type": "object",
        "additionalProperties": false,
@@ -488,7 +488,7 @@
        "properties": {
         "step": {
          "type": "string",
-         "description": "One earlier step, by its id or as #<n> (#1 is the first step). Absent: every earlier step, in order."
+         "description": "One earlier step, by its id or as #<n> (#1 is the first step to run). Absent: every earlier step, in the order they ran."
         }
        }
       }
@@ -510,7 +510,7 @@
     "tools": [
      {
       "name": "Steps",
-      "description": "Read back what the earlier steps of this performance did: each step's id (or #n), kind (actor or tool), name, outcome, and its inputs and outputs with their types and values. With step, one earlier step in full, by its id or as #n. Long values are cut, naming the step.json file that holds them whole.",
+      "description": "Read back what the earlier steps of this performance did, in the order they ran: each step's id and #<n>, its kind (actor or tool), its performer or tool, its outcome and exit, and its inputs and outputs with their types and values. With step, one earlier step in full, by its id or as #<n>. Long values are cut, naming the step.json file that holds them whole.",
       "inputSchema": {
        "type": "object",
        "additionalProperties": false,
@@ -518,7 +518,7 @@
        "properties": {
         "step": {
          "type": "string",
-         "description": "One earlier step, by its id or as #<n> (#1 is the first step). Absent: every earlier step, in order."
+         "description": "One earlier step, by its id or as #<n> (#1 is the first step to run). Absent: every earlier step, in the order they ran."
         }
        }
       }

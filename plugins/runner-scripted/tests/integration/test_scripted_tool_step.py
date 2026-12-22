@@ -143,9 +143,10 @@ def test_a_tool_step_reads_back_the_earlier_steps(session: Session) -> None:
     folder = session.workspace / ".troupe" / "performance" / "1-writer"
     folder.mkdir(parents=True)
     record = {
-        "step": 1,
+        "step": "writer",
+        "seq": 1,
         "kind": "actor",
-        "name": "writer",
+        "performer": "writer",
         "inputs": {},
         "outputs": {"pr": {"type": "number", "value": 12}},
         "status": {"outcome": "succeeded"},
@@ -156,7 +157,10 @@ def test_a_tool_step_reads_back_the_earlier_steps(session: Session) -> None:
         capabilities=["step-tools"],
     )
     _, _, result, _ = _events(session, 4)
-    assert result["outputSummary"] == "#1: actor writer, succeeded\n  output pr (number): 12"
+    assert (
+        result["outputSummary"]
+        == "writer (#1): performer writer, succeeded\n  output pr (number): 12"
+    )
 
 
 def test_without_the_capability_a_tool_step_has_no_steps_tool(session: Session) -> None:

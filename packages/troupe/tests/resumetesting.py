@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from configrecording import record_change
+from flowmaps import as_map
 from protocol_guard import unchecked
 from runtesting import ALLOW, INIT, OK, script
 from sourcetesting import raising
@@ -94,8 +95,8 @@ _DROPPED = {"_lineage", "lineage", "timestamp", "originator_topic"}
 def normalised(events: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
     """An actor's run's events up to its pause mid-step, as ``MID_STEP_FIXTURE`` holds them: each
     payload without its lineage and timestamp, the run's id, base, baseline tree, conversation,
-    config, direction, cue and scratch directory as placeholders, its active time 0, and its
-    clones none (they differ by file system)."""
+    config, direction, cue, scratch directory and the run it came from as placeholders, its
+    active time 0, and its clones none (they differ by file system)."""
     held: dict[str, Any] = {"reported": []}
     for topic, data in events:
         payload = {key: value for key, value in data.items() if key not in _DROPPED}
@@ -120,6 +121,8 @@ def normalised(events: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
         paused["cue"]["until"]: "<until>",
         paused["scratch"]: "<scratch>",
     }
+    if "came_from" in started:
+        volatile[started["came_from"]["run"]] = "<came-from>"
     result: dict[str, Any] = substituted(held, volatile)
     result["paused"]["part"]["activeMs"] = 0
     return result
@@ -217,7 +220,7 @@ class Theatre:
         flush(self.path, read_config(store).config, {})
 
     def flow(self, name: str, steps: list[dict[str, Any]]) -> None:
-        self.configure(["flows", name], {"steps": steps})
+        self.configure(["flows", name], as_map(steps))
 
     def writer(self) -> None:
         """Define writer, a scripted actor that works in its own worktree and may call wait."""
@@ -319,6 +322,7 @@ class Theatre:
             json.loads(MID_STEP_FIXTURE.read_text(encoding="utf-8")),
             {
                 "<run>": run_id,
+                "<came-from>": waited.run_id,
                 "<base>": WORKED_AT,
                 "<baseline>": BASELINE,
                 "<conversation>": held,

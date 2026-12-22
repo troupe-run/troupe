@@ -126,23 +126,33 @@ class ConfigLayer:
     source: ConfigSource
     runs: Mapping[str, object]
     path: tuple[str, ...]
-    """The ``runs`` group's config path: ``actors.<name>.runs`` or ``theatre.runs``; for a step,
-    its flow's ``steps``."""
-    step: int | None = None
-    """A step layer's index in its flow, counting from 1."""
+    """The ``runs`` group's config path: ``actors.<name>.runs``, ``theatre.runs``, or a flow
+    step's ``flows.<flow>.steps.<id>.runs``."""
+    step: tuple[str, ...] | None = None
+    """A step layer's step path, ``flows.<flow>.steps.<id>``: its run timeout is the step's
+    ``timeout`` (flow-steps-map design D2)."""
 
     @staticmethod
-    def of(
-        source: ConfigSource, node: object, path: tuple[str, ...], step: int | None = None
-    ) -> ConfigLayer:
+    def of(source: ConfigSource, node: object, path: tuple[str, ...]) -> ConfigLayer:
         """The layer a config node holds: its ``runs`` group, empty when it has none."""
         runs = node.get("runs") if isinstance(node, Mapping) else None
-        return ConfigLayer(source, runs if isinstance(runs, Mapping) else {}, path, step)
+        return ConfigLayer(source, runs if isinstance(runs, Mapping) else {}, path)
+
+    @staticmethod
+    def of_step(node: object, path: tuple[str, ...]) -> ConfigLayer:
+        """A flow step's layer, ``path`` the step's: its ``runs`` group, and its ``timeout`` as
+        the run timeout."""
+        runs = node.get("runs") if isinstance(node, Mapping) else None
+        held = dict(runs) if isinstance(runs, Mapping) else {}
+        held.pop("timeout", None)
+        if isinstance(node, Mapping) and "timeout" in node:
+            held["timeout"] = node["timeout"]
+        return ConfigLayer("step", held, (*path, "runs"), path)
 
     def where(self, name: str) -> str:
         """Where ``name`` is set in this layer, as people read and type it."""
-        if self.step is not None:
-            return f"step {self.step}'s runs.{name} in {shown_path(self.path)}"
+        if self.step is not None and name == "timeout":
+            return shown_path((*self.step, "timeout"))
         return shown_path((*self.path, name))
 
 
@@ -287,14 +297,14 @@ def config_layers(
     actor: str,
     actor_node: object,
     theatre_node: object,
-    step: tuple[str, int, object] | None = None,
+    step: tuple[str, str, object] | None = None,
 ) -> Layers:
-    """A run's config layers: ``step`` is the flow's name, the step's index and the step itself
+    """A run's config layers: ``step`` is the flow's name, the step's id and the step itself
     when the run is a flow's step."""
     found: list[ConfigLayer] = []
     if step is not None:
-        flow, index, node = step
-        found.append(ConfigLayer.of("step", node, ("flows", flow, "steps"), index))
+        flow, sid, node = step
+        found.append(ConfigLayer.of_step(node, ("flows", flow, "steps", sid)))
     found.append(ConfigLayer.of("actor", actor_node, ("actors", actor, "runs")))
     found.append(ConfigLayer.of("theatre", theatre_node, ("theatre", "runs")))
     return Layers(tuple(found), actor)

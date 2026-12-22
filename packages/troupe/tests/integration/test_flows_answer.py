@@ -82,10 +82,15 @@ def _answer(made: Harness, run: str, **asked: Any) -> m.AnswerResult:  # noqa: A
     return result
 
 
-def _review(repo: Repo, steps: list[dict[str, Any]]) -> _Clocked:
+def _review(
+    repo: Repo,
+    steps: list[dict[str, Any]],
+    **reviewer: Any,  # noqa: ANN401
+) -> _Clocked:
+    """writer and reviewer, ``reviewer`` the reviewer actor's other fields (its approvers)."""
     made = _Clocked(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
-    actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK)
+    actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK, **reviewer)
     flow(made, "review", steps)
     return made
 
@@ -107,7 +112,13 @@ def test_an_answer_is_recorded_with_the_asks_end_and_the_rest_of_the_flow_runs(
     result = _answer(made, performance[:8], value="yes")
     assert (result.run, result.rehearsed) == (ask, False)
     writer, _, reviewer = runs_of(made, performance)
-    assert _topics(made, ask) == ["Run.Started", "Run.Paused", "Run.Answered", "Run.Ended"]
+    assert _topics(made, ask) == [
+        "Run.Started",
+        "Run.Paused",
+        "Run.Answered",
+        "Run.Ended",
+        "Run.Exited",
+    ]
     [(_, answered)] = [e for e in events(made, ask) if e[0] == "Run.Answered"]
     yes = {"type": "yes-no", "value": "yes"}
     assert (answered["answer"], answered["role"], answered["recommended"]) == (
@@ -137,18 +148,18 @@ def test_the_next_step_is_told_the_answer_and_reads_the_question_and_output(
     repo: Repo,
 ) -> None:
     # reviewer waits at director's gate, so its worktree, and the history in it, stays.
-    made = _review(repo, [ASK, {"actor": "reviewer", "approvers": ["director"]}])
+    made = _review(repo, [ASK, {"actor": "reviewer"}], approvers=["director"])
     last = run_flow(made, "review")
     _answer(made, last.performance_id, value="yes")
     ask, reviewer = runs_of(made, last.performance_id)
     told = direction_of(made, reviewer)
     assert (
         "The step before this one:\n"
-        'Step 1, ask director "Ship the writer\'s change to reviewers?": succeeded.\n'
+        'Step ask director "Ship the writer\'s change to reviewers?": succeeded.\n'
         "It asked for yes-no, recommending yes (the tests pass).\n"
         "Answered yes by human:ada@example.com, as director: looks fine."
     ) in told
-    assert "1 ask, succeeded: .troupe/performance/1-ask/" in told
+    assert "ask, succeeded: .troupe/performance/1-ask/" in told
     [(_, started), *_] = events(made, reviewer)
     history = repo.path / started["workspace"]["path"] / ".troupe" / "performance" / "1-ask"
     output = json.loads((history / "output.json").read_text(encoding="utf-8"))
@@ -173,7 +184,7 @@ def test_answering_the_last_step_lands_the_work_kept_at_the_end(repo: Repo) -> N
     last = run_flow(made, "review")
     result = _answer(made, last.performance_id, value="no")
     writer, ask = runs_of(made, last.performance_id)
-    assert _topics(made, ask)[-1] == "Run.Ended"
+    assert _topics(made, ask)[-2:] == ["Run.Ended", "Run.Exited"]
     assert _topics(made, writer)[-1] == "Run.ChangesAccepted"
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "written\n"
     *_, (topic, end) = events(made, last.performance_id)

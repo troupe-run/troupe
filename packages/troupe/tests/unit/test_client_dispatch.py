@@ -25,7 +25,11 @@ class Spy:
 
     async def __call__(self, request: Any, session: Session, send: Send) -> Message:  # noqa: ANN401
         self.calls.append(request)
-        send(m.Started(run_id=RUN_ID, performance_id=RUN_ID, step=1, steps=1, actor="tester"))
+        send(
+            m.Started(
+                run_id=RUN_ID, performance_id=RUN_ID, step="tester", seq=1, steps=1, actor="tester"
+            )
+        )
         return m.StatusResult(runs=[], questions=[], cues=[], notices=[], performances=[])
 
 
@@ -73,7 +77,8 @@ def test_a_valid_request_reaches_its_handler_parsed_and_updates_and_result_retur
             "kind": "started",
             "runId": RUN_ID,
             "performanceId": RUN_ID,
-            "step": 1,
+            "step": "tester",
+            "seq": 1,
             "steps": 1,
             "actor": "tester",
         }

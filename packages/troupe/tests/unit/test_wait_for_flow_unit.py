@@ -39,9 +39,9 @@ def test_a_pr_already_merged_ends_the_step_at_once_and_the_next_step_starts(
     github.merge(12, by="ada", at="2026-12-11T08:31:00Z")
     theatre.flow("ship", [PR_12, wait(10)])
     stopped = theatre.perform("ship")
-    assert stopped.step == 2
-    [first] = [u.run_id for u in theatre.sent if isinstance(u, m.Started) and u.step == 1]
-    assert theatre.topics(first) == ["Run.Started", "Run.Observed", "Run.Ended"]
+    assert (stopped.step, stopped.seq) == ("wait", 2)
+    [first] = [u.run_id for u in theatre.sent if isinstance(u, m.Started) and u.seq == 1]
+    assert theatre.topics(first) == ["Run.Started", "Run.Observed", "Run.Ended", "Run.Exited"]
     ended = theatre.event(first, "Run.Ended")
     assert ended["outcome"] == {"outcome": "succeeded"}
     assert ended["output"]["by"] == {"type": "text", "value": "ada"}
@@ -53,7 +53,7 @@ def test_an_open_pr_pauses_the_step_on_an_event_cue(theatre: Theatre, github: Fa
     github.open(12)
     theatre.flow("ship", [PR_12, wait(10)])
     paused = theatre.perform("ship")
-    assert paused.step == 1
+    assert (paused.step, paused.seq) == ("wait-for", 1)
     topics = theatre.topics(paused.run_id)
     assert topics == ["Run.Started", "Run.Observed", "Run.Paused"]
     cue = theatre.event(paused.run_id, "Run.Paused")["cue"]
@@ -104,8 +104,13 @@ def test_a_pr_that_isnt_there_fails_the_step_and_the_performance(
 ) -> None:
     theatre.flow("ship", [PR_12, wait(10)])
     ended = theatre.perform("ship")
-    assert ended.step == 1
-    assert theatre.topics(ended.run_id) == ["Run.Started", "Run.Noticed", "Run.Ended"]
+    assert (ended.step, ended.seq) == ("wait-for", 1)
+    assert theatre.topics(ended.run_id) == [
+        "Run.Started",
+        "Run.Noticed",
+        "Run.Ended",
+        "Run.Exited",
+    ]
     assert theatre.event(ended.run_id, "Run.Ended")["outcome"] == {"outcome": "failed"}
     assert theatre.notices() == ["wait-for.no-such-pr"]
 
@@ -121,7 +126,8 @@ def test_status_shows_the_last_check_from_the_record_without_asking_the_source(
     [shown] = result.performances
     assert shown.state == "waiting"
     assert shown.cue.to_data() == {
-        "step": 1,
+        "step": "wait-for",
+        "seq": 1,
         "tool": "wait-for",
         "kind": "event",
         "source": "github",

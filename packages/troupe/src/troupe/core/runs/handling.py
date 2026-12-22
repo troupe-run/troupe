@@ -316,31 +316,47 @@ def checks_for(ref: Ref, command: str) -> list[Check[FlowState, Local]]:
 
 
 def plan_for(
-    store: EventStore, emits: Sequence[Emit], chain: Callable[[Emit], str | None]
+    store: EventStore,
+    emits: Sequence[Emit],
+    chain: Callable[[Emit], str | None],
+    requires: Sequence[str] = (),
 ) -> BatchPlan:
     """The plan of the batch ``emits`` record (#553 review r12): each stream, loaded (a fork or a
-    missing one refuses), its next version, and the chain ``chain`` says its events join."""
+    missing one refuses), its next version, and the chain ``chain`` says its events join. A
+    stream an emit starts (``Emit.new``) begins at version 1, and a performance it starts is a
+    chain the batch starts (#591)."""
     entries: dict[tuple[UUID, str | None], tuple[UUID, int, str | None]] = {}
+    starts: set[str] = set()
     for emit in emits:
         key = (emit.stream, chain(emit))
-        if key not in entries:
-            aggregate = load_stream(store, emit.stream)
-            if aggregate is None:
-                raise TypeError(f"stream {emit.stream} holds nothing to record on")
-            entries[key] = (emit.stream, aggregate.version + 1, key[1])
-    return BatchPlan(tuple(entries.values()))
+        if key in entries:
+            continue
+        if emit.new is not None:
+            entries[key] = (emit.stream, 1, key[1])
+            if key[1] == str(emit.stream):
+                starts.add(key[1])
+            continue
+        aggregate = load_stream(store, emit.stream)
+        if aggregate is None:
+            raise TypeError(f"stream {emit.stream} holds nothing to record on")
+        entries[key] = (emit.stream, aggregate.version + 1, key[1])
+    return BatchPlan(tuple(entries.values()), frozenset(starts), tuple(requires))
 
 
 def recordable(
-    store: EventStore, emits: Sequence[Emit], commands: Command | Mapping[str, Command]
+    store: EventStore,
+    emits: Sequence[Emit],
+    commands: Command | Mapping[str, Command],
+    requires: Sequence[str] = (),
 ) -> BatchPlan:
     """Refuse, before any effect runs, what recording ``emits`` through ``commands`` (as
     ``record`` is given them) would refuse, and return the plan checked: the batch's plan, by the
     store's own rules for insert, so a performance with events hidden on another branch, or a
     chain parent that isn't here, refuses before a diff is applied or a worktree removed, not
-    after (#553 reviews r9, r12). A rehearsal runs it too (review r13, R13-1)."""
+    after (#553 reviews r9, r12). A rehearsal runs it too (review r13, R13-1). ``requires``: the
+    events the batch requires (``Allowed.requires``)."""
     by_role = {"command": commands} if isinstance(commands, Command) else dict(commands)
-    plan = plan_for(store, emits, lambda emit: by_role[emit.lineage].performance)
+    plan = plan_for(store, emits, lambda emit: by_role[emit.lineage].performance, requires)
     roles = dict.fromkeys(emit.lineage for emit in emits)
     store.check_record(plan, [by_role[role].lineage() for role in roles])
     return plan
@@ -385,6 +401,7 @@ def record(
     commands: Command | Mapping[str, Command],
     *,
     checked: BatchPlan | None = None,
+    requires: Sequence[str] = (),
 ) -> None:
     """Record ``emits``, in one batch, through their aggregates (whose guards stay the last line),
     each with the lineage of its role's command (``command``, ``troupe`` or ``agent``), and an
@@ -395,11 +412,18 @@ def record(
     events: list[Any] = []
     lineages = []
     for emit in emits:
-        aggregate = loaded.get(emit.stream) or load_stream(store, emit.stream)
-        if aggregate is None:
-            raise TypeError(f"stream {emit.stream} holds nothing to record on")
-        loaded[emit.stream] = aggregate
-        getattr(aggregate, emit.method)(**resolve(emit.arguments, results))
+        arguments = resolve(emit.arguments, results)
+        if emit.new is not None:
+            aggregate = emit.new(**arguments)
+            if aggregate.id != emit.stream:
+                raise TypeError(f"an emit starting stream {emit.stream} made {aggregate.id}")
+            loaded[emit.stream] = aggregate
+        else:
+            aggregate = loaded.get(emit.stream) or load_stream(store, emit.stream)
+            if aggregate is None:
+                raise TypeError(f"stream {emit.stream} holds nothing to record on")
+            loaded[emit.stream] = aggregate
+            getattr(aggregate, emit.method)(**arguments)
         command = by_role[emit.lineage]
         approvals = (
             [_approval(emit, emit.approved_as, command, results, timestamp(store.clock()))]
@@ -409,7 +433,7 @@ def record(
         collected = list(aggregate.collect_events())
         events.extend(collected)
         lineages.extend([command.lineage(approvals=approvals)] * len(collected))
-    store.record_with_lineages(events, lineages, checked=checked)
+    store.record_with_lineages(events, lineages, checked=checked, requires=requires)
 
 
 def _approval(

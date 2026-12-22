@@ -32,6 +32,8 @@ def _writer(changes: str | None = "approved", outputs: dict[str, Any] | None = N
         "done",
         b"diff --git a/x b/x\n",
         (),
+        step_id="writer",
+        exit="done",
         changes=changes,
         outputs=outputs,
     )
@@ -48,6 +50,7 @@ def _pause() -> Earlier:
         (),
         tool=ToolBrief(inputs={"for": {"type": "duration", "value": 0}}, output=WAIT_OUTPUT),
         step_id="pause",
+        exit="done",
     )
 
 
@@ -61,12 +64,14 @@ def _read(files: dict[str, bytes], path: str) -> dict[str, Any]:
 def test_an_actor_step_reads_back_its_kind_empty_values_outcome_and_changes() -> None:
     files = history_files([_writer()])
     assert _read(files, "1-writer/step.json") == {
-        "step": 1,
+        "step": "writer",
+        "seq": 1,
         "kind": "actor",
-        "name": "writer",
+        "performer": "writer",
         "inputs": {},
         "outputs": {},
         "status": {"outcome": "succeeded", "changes": "approved"},
+        "exit": "done",
     }
 
 
@@ -77,14 +82,15 @@ def test_an_actor_step_in_the_theatre_reads_back_with_no_changes_state() -> None
 
 def test_a_tool_step_reads_back_its_id_tool_typed_inputs_outputs_and_outcome() -> None:
     files = history_files([_writer(), _pause()])
-    assert _read(files, "2-wait/step.json") == {
-        "step": 2,
-        "id": "pause",
+    assert _read(files, "2-pause/step.json") == {
+        "step": "pause",
+        "seq": 2,
         "kind": "tool",
-        "name": "wait",
+        "tool": "wait",
         "inputs": {"for": {"type": "duration", "value": 0}},
         "outputs": WAIT_OUTPUT,
         "status": {"outcome": "succeeded"},
+        "exit": "done",
     }
 
 
@@ -135,9 +141,10 @@ def test_no_inputs_no_file(inputs: dict[str, Any] | None) -> None:
         (
             "a tool step with a changes state",
             {
-                "step": 2,
+                "step": "pause",
+                "seq": 2,
                 "kind": "tool",
-                "name": "wait",
+                "tool": "wait",
                 "inputs": {},
                 "outputs": {},
                 "status": {"outcome": "succeeded", "changes": "approved"},
@@ -146,9 +153,10 @@ def test_no_inputs_no_file(inputs: dict[str, Any] | None) -> None:
         (
             "an actor step with inputs",
             {
-                "step": 1,
+                "step": "writer",
+                "seq": 1,
                 "kind": "actor",
-                "name": "writer",
+                "performer": "writer",
                 "inputs": {"for": {"type": "duration", "value": 0}},
                 "outputs": {},
                 "status": {"outcome": "succeeded"},
@@ -157,10 +165,36 @@ def test_no_inputs_no_file(inputs: dict[str, Any] | None) -> None:
         (
             "an untyped input",
             {
-                "step": 2,
+                "step": "pause",
+                "seq": 2,
                 "kind": "tool",
-                "name": "wait",
+                "tool": "wait",
                 "inputs": {"for": "0s"},
+                "outputs": {},
+                "status": {"outcome": "succeeded"},
+            },
+        ),
+        (
+            "a step named by its number",
+            {
+                "step": 1,
+                "seq": 1,
+                "kind": "actor",
+                "performer": "writer",
+                "inputs": {},
+                "outputs": {},
+                "status": {"outcome": "succeeded"},
+            },
+        ),
+        (
+            "a tool step naming a performer",
+            {
+                "step": "pause",
+                "seq": 2,
+                "kind": "tool",
+                "tool": "wait",
+                "performer": "writer",
+                "inputs": {},
                 "outputs": {},
                 "status": {"outcome": "succeeded"},
             },
@@ -168,9 +202,10 @@ def test_no_inputs_no_file(inputs: dict[str, Any] | None) -> None:
         (
             "an unknown field",
             {
-                "step": 1,
+                "step": "writer",
+                "seq": 1,
                 "kind": "actor",
-                "name": "writer",
+                "performer": "writer",
                 "inputs": {},
                 "outputs": {},
                 "status": {"outcome": "succeeded"},

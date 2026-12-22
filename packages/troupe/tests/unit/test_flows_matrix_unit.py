@@ -328,7 +328,9 @@ def test_pending_work_beside_a_reject_on_another_branch_is_split_and_discarded(
     state = STATES["split, pending after the last step and rejected"](tmp_path)
     summary = state.summary()
     assert (summary.state, summary.outcome) == ("split", "rejected")
-    assert [(part.step, part.state) for part in summary.open or []] == [(2, "pending")]
+    assert [(part.step, part.seq, part.state) for part in summary.open or []] == [
+        ("actor2", 2, "pending")
+    ]
     for verb in ("accept", "approve"):
         with pytest.raises(TroupeError) as refused:
             state.run(verb, state.performance[:8], rehearse=False)

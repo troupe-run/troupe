@@ -55,6 +55,7 @@
         "runId",
         "performanceId",
         "step",
+        "seq",
         "steps"
       ],
       "properties": {
@@ -69,7 +70,11 @@
           "$ref": "../lineage.schema.json#/$defs/performanceId"
         },
         "step": {
-          "description": "The run's step in its performance, counting from 1.",
+          "description": "The run's step: its id in its flow, or its actor's name when an actor is performed alone.",
+          "$ref": "run.schema.json#/$defs/stepId"
+        },
+        "seq": {
+          "description": "The run's place in the order its performance's runs started, counting from 1.",
           "type": "integer",
           "minimum": 1
         },
@@ -119,6 +124,7 @@
         "runId",
         "performanceId",
         "step",
+        "seq",
         "steps",
         "tool",
         "cue"
@@ -135,7 +141,11 @@
           "$ref": "../lineage.schema.json#/$defs/performanceId"
         },
         "step": {
-          "description": "The paused run's step in its performance, counting from 1.",
+          "description": "The paused run's step: its id in its flow, or its actor's name when an actor is performed alone.",
+          "$ref": "run.schema.json#/$defs/stepId"
+        },
+        "seq": {
+          "description": "The paused run's place in the order its performance's runs started, counting from 1.",
           "type": "integer",
           "minimum": 1
         },

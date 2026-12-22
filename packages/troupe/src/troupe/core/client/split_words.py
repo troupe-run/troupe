@@ -15,18 +15,19 @@ def _count(n: int) -> str:
 
 
 def split_said(
-    outcome: str | None, ends: Sequence[str], open_parts: Sequence[tuple[int, str]]
+    outcome: str | None, ends: Sequence[str], open_parts: Sequence[tuple[int, str, str]]
 ) -> str:
     """What each branch left, as status and every split refusal say it: "rejected on one; step
-    2 waiting on two" (owner, 2026-11-30). ``ends``: every end's outcome, when there's more than
-    one; ``open_parts``: (step, changes state) of each run left open."""
+    review waiting on two" (owner, 2026-11-30). ``ends``: every end's outcome, when there's
+    more than one; ``open_parts``: (seq, step id, changes state) of each run left open, said
+    in the order its steps ran."""
     parts: list[str] = [f"{end} on one" for end in ends]
     if not ends and outcome is not None:
         parts.append(outcome)
-    grouped: dict[tuple[int, str], int] = {}
+    grouped: dict[tuple[int, str, str], int] = {}
     for part in open_parts:
         grouped[part] = grouped.get(part, 0) + 1
-    for (step, state), n in sorted(grouped.items()):
+    for (_, step, state), n in sorted(grouped.items()):
         parts.append(f"step {step} {state} on {_count(n)}")
     return "; ".join(parts) if parts else "every branch settled"
 
@@ -45,12 +46,12 @@ def split_fix(short: str, running: bool, settle: Sequence[str], quote: str = "")
     return "Nothing more can be done with it: your files hold whatever your merge kept."
 
 
-def lines_said(lines: Sequence[tuple[str, int, str | None]]) -> str:
+def lines_said(lines: Sequence[tuple[str, str, str | None]]) -> str:
     """What each branch of a split performance left, from its own line: "rejected on one; step
-    2's work went on and never landed on one" (#553 review r8). ``lines``: (phase, step,
+    review's work went on and never landed on one" (#553 review r8). ``lines``: (phase, step id,
     outcome) of each."""
 
-    def one(phase: str, step: int, outcome: str | None) -> str:
+    def one(phase: str, step: str, outcome: str | None) -> str:
         return {
             "in-step": f"step {step} stopped in its run",
             "waiting": f"step {step} waiting at its gate",

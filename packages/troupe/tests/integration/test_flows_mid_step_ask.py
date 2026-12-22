@@ -331,7 +331,7 @@ def test_after_the_deadline_a_failing_limit_fails_the_step_and_removes_the_scrat
     assert topics.index("Run.Noticed") < topics.index("Run.Ended")
     [noticed] = _all(made, paused.run_id, "Run.Noticed")
     assert noticed["notice"]["code"] == "question.timed-out"
-    assert "question writer asked at step 1" in noticed["notice"]["problem"]
+    assert "question writer asked at step writer" in noticed["notice"]["problem"]
     [ended] = _all(made, paused.run_id, "Run.Ended")
     assert ended["outcome"] == {"outcome": "failed"}
     # Its work is captured, so it waits for accept or discard (#740 review).

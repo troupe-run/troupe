@@ -158,17 +158,18 @@ FLOW = validator_for(PROTOCOL_BASE + "config/flow.schema.json")
 @pytest.mark.parametrize(
     "value",
     [
-        pytest.param({"steps": [{"actor": "writer"}]}, id="one step"),
+        pytest.param({"steps": {"writer": {"performer": "writer"}}}, id="one step"),
         pytest.param(
             {
                 "$schema": "https://troupe.run/protocol/0/config/flow.schema.json",
-                "steps": [
-                    {"actor": "writer"},
-                    {"actor": "reviewer", "direction": "review it", "approvers": ["director"]},
-                    {"actor": "writer"},
-                ],
+                "start": "write",
+                "steps": {
+                    "write": {"performer": "writer", "next": "review"},
+                    "review": {"performer": "reviewer", "direction": "review it", "next": "fix"},
+                    "fix": {"performer": "writer", "timeout": "30m"},
+                },
             },
-            id="three steps, one actor twice, a direction and approvers",
+            id="three steps, one actor twice, a direction and a timeout",
         ),
     ],
 )
@@ -180,21 +181,37 @@ def test_the_flow_schema_accepts(value: dict[str, Any]) -> None:
     "value",
     [
         pytest.param({}, id="no steps"),
-        pytest.param({"steps": []}, id="an empty step list"),
-        pytest.param({"steps": [{}]}, id="a step with no actor"),
-        pytest.param({"steps": [{"actor": "Writer"}]}, id="an actor name that doesn't fit"),
-        pytest.param({"steps": [{"actor": "writer", "direction": ""}]}, id="an empty direction"),
+        pytest.param({"steps": {}}, id="an empty step map"),
+        pytest.param({"steps": [{"performer": "writer"}]}, id="a step list"),
+        pytest.param({"steps": {"write": {}}}, id="a step with no performer"),
         pytest.param(
-            {"steps": [{"actor": "writer", "approvers": ["Q A"]}]},
-            id="a role name that doesn't fit",
+            {"steps": {"Write": {"performer": "writer"}}}, id="a step id that doesn't fit"
         ),
         pytest.param(
-            {"steps": [{"actor": "writer", "approvers": "director"}]}, id="approvers not a list"
+            {"steps": {"write": {"performer": "Writer"}}}, id="a performer name that doesn't fit"
         ),
         pytest.param(
-            {"steps": [{"actor": "writer", "runner": "scripted"}]}, id="an unknown step field"
+            {"steps": {"write": {"performer": "writer", "direction": ""}}}, id="an empty direction"
         ),
-        pytest.param({"steps": [{"actor": "writer"}], "parallel": True}, id="an unknown field"),
+        pytest.param(
+            {"steps": {"write": {"performer": "writer", "next": "Review"}}},
+            id="a next that doesn't fit",
+        ),
+        pytest.param({"steps": {"write": {"actor": "writer"}}}, id="a step naming an actor"),
+        pytest.param(
+            {"steps": {"write": {"performer": "writer", "approvers": ["director"]}}},
+            id="a step's approvers",
+        ),
+        pytest.param(
+            {"steps": {"write": {"performer": "writer", "id": "write"}}}, id="a step's id"
+        ),
+        pytest.param(
+            {"steps": {"write": {"performer": "writer", "runner": "scripted"}}},
+            id="an unknown step field",
+        ),
+        pytest.param(
+            {"steps": {"write": {"performer": "writer"}}, "parallel": True}, id="an unknown field"
+        ),
     ],
 )
 def test_the_flow_schema_refuses(value: dict[str, Any]) -> None:
@@ -483,30 +500,39 @@ def test_the_runtime_model_accepts_exactly_what_its_schema_accepts(value: dict[s
 
 @st.composite
 def flow_steps(draw: st.DrawFn) -> dict[str, Any]:
-    data: dict[str, Any] = {"actor": draw(st.one_of(NAMES, st.text(max_size=6)))}
+    data: dict[str, Any] = {"performer": draw(st.one_of(NAMES, st.text(max_size=6)))}
     if draw(st.booleans()):
-        data["approvers"] = draw(
-            st.lists(st.one_of(st.sampled_from(["troupe", "director"]), NAMES), max_size=3)
-        )
+        data["next"] = draw(st.one_of(NAMES, st.text(max_size=6)))
     if draw(st.booleans()):
         data["direction"] = draw(st.text(max_size=6))
+    if draw(st.booleans()):
+        data["timeout"] = draw(st.sampled_from(["30m", "", "soon"]))
     return _near_miss(draw, data, list(data))
 
 
 @st.composite
 def flows(draw: st.DrawFn) -> dict[str, Any]:
-    data: dict[str, Any] = {"steps": draw(st.lists(flow_steps(), max_size=3))}
+    ids = st.one_of(NAMES, st.text(max_size=6))
+    steps = draw(
+        st.dictionaries(ids, flow_steps(), max_size=3) | st.lists(flow_steps(), max_size=2)
+    )
+    data: dict[str, Any] = {"steps": steps}
+    if draw(st.booleans()):
+        data["start"] = draw(ids)
     return _near_miss(draw, data, list(data))
 
 
 @given(flows())
-@example({"steps": [{"actor": "writer"}]})
-@example({"steps": []})
-@example({"steps": [{"actor": "writer", "approvers": ["director"], "direction": "d"}]})
-@example({"steps": [{"actor": "writer", "approvers": ["ada"]}]})
-@example({"steps": [{"actor": "w\n"}]})
-@example({"steps": [{"actor": "writer", "direction": ""}]})
-@example({"steps": [{"actor": "writer", "x": 1}]})
+@example({"steps": {"writer": {"performer": "writer"}}})
+@example({"steps": {}})
+@example({"steps": [{"performer": "writer"}]})
+@example({"start": "w", "steps": {"w": {"performer": "writer", "next": "r", "direction": "d"}}})
+@example({"steps": {"w": {"performer": "writer", "approvers": ["ada"]}}})
+@example({"steps": {"w": {"actor": "writer"}}})
+@example({"steps": {"w": {"performer": "w\n"}}})
+@example({"steps": {"w\n": {"performer": "writer"}}})
+@example({"steps": {"w": {"performer": "writer", "direction": ""}}})
+@example({"steps": {"w": {"performer": "writer", "x": 1}}})
 def test_the_flow_model_accepts_exactly_what_its_schema_accepts(value: dict[str, Any]) -> None:
     # Generated near-misses, as for actors and runtimes (#553, GitHub's review of 9f1f00eb).
     assert _accepts(Flow, value) == _bundled("Flow").is_valid(value)

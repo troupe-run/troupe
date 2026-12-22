@@ -133,9 +133,11 @@ def test_a_later_step_reads_the_writers_output_with_steps_its_files_and_its_brie
     run = run_flow(made, "release")
     _writer, reader = runs_of(made, run.performance_id)
     listed, one = (r["outputSummary"] for r in _reported(made, reader, "tool_result"))
-    assert listed == "#1 write: actor writer, succeeded, changes none\n  output pr (number): 12"
+    assert listed == (
+        "write (#1): performer writer, succeeded, exit done, changes none\n  output pr (number): 12"
+    )
     assert one.startswith(listed + "\n")
-    assert "files in .troupe/performance/1-writer/: " in one
+    assert "files in .troupe/performance/1-write/: " in one
     assert "output.json" in one
     assert "Outputs: pr: 12" in direction_of(made, reader)
 
@@ -148,7 +150,7 @@ def _numbered(text: str) -> Any:  # noqa: ANN401 - JSON as read
 def test_the_reader_reads_step_json_and_output_json_in_its_worktree(repo: Repo) -> None:
     made = Harness(repo)
     actor(made, "writer", INIT, _set_pr(), OK, outputs=PR)
-    history = ".troupe/performance/1-writer"
+    history = ".troupe/performance/1-write"
     copy = [
         _tool("Read", {"file_path": f"{history}/{name}"}) for name in ("step.json", "output.json")
     ]
@@ -198,9 +200,9 @@ def test_a_tool_steps_input_takes_the_writers_output_and_steps_reads_it_all(repo
     assert _ended(made, counted)["output"] == {"n": TWELVE}
     [listed] = (r["outputSummary"] for r in _reported(made, reader, "tool_result"))
     assert listed == (
-        "#1 write: actor writer, succeeded, changes none\n"
+        "write (#1): performer writer, succeeded, exit done, changes none\n"
         "  output pr (number): 12\n"
-        "#2 counted: tool count, succeeded\n"
+        "counted (#2): tool count, succeeded, exit done\n"
         "  input n (number): 12\n"
         "  output n (number): 12"
     )
@@ -227,14 +229,14 @@ def test_an_optional_output_not_set_ends_the_referring_step_could_not_start(repo
     error = ended["outcome"]["error"]
     assert error["code"] == "run.reference-refused"
     assert error["details"] == {
-        "step": 2,
+        "step": "count",
         "input": "n",
         "reference": {"step": "write", "output": "count"},
         "problem": "isn't set: writer didn't set count",
         "valid": "a number",
     }
     assert error["problem"] == (
-        "Step 2 (count)'s with.n is {step: write, output: count}, which isn't set: writer didn't "
+        "Step count's with.n is {step: write, output: count}, which isn't set: writer didn't "
         "set count, so the step couldn't start."
     )
     assert _started(made, counted)["tool"]["inputs"] == {}
@@ -269,7 +271,9 @@ def test_a_resumed_flow_resolves_a_reference_to_the_writers_output(repo: Repo) -
     _resumed(made, paused.performance_id)
     _writer, _wait, counted, reader = runs_of(made, paused.performance_id)
     assert _started(made, counted)["tool"]["inputs"] == {"n": TWELVE}
-    assert "1 write" in direction_of(made, reader)
+    assert "write (writer), succeeded, 0 files: .troupe/performance/1-write/" in direction_of(
+        made, reader
+    )
     assert _performance_outcome(made, paused.performance_id) == "completed"
 
 

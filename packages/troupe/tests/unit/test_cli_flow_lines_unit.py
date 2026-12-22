@@ -13,7 +13,13 @@ RUN = "0000000a-1111-4111-8111-111111111111"
 
 def _cancelled(settle: list[str]) -> dict[str, Any]:
     return {
-        "run": {"runId": RUN, "performanceId": PERF, "outcome": "succeeded", "step": 1},
+        "run": {
+            "runId": RUN,
+            "performanceId": PERF,
+            "outcome": "succeeded",
+            "step": "write",
+            "seq": 1,
+        },
         "performance": {"outcome": "cancelled", "settle": settle},
     }
 
@@ -36,11 +42,17 @@ def test_a_flow_cancelled_between_steps_holding_work_names_accept_and_discard() 
 def test_a_performed_flow_that_reads_split_fails_naming_only_discard() -> None:
     # #553 review r6, R6-2: troupe kept nothing, so it isn't a success, and accept is refused.
     result: dict[str, Any] = {
-        "run": {"runId": RUN, "performanceId": PERF, "outcome": "succeeded", "step": 1},
+        "run": {
+            "runId": RUN,
+            "performanceId": PERF,
+            "outcome": "succeeded",
+            "step": "write",
+            "seq": 1,
+        },
         "performance": {
             "performanceId": PERF,
             "state": "split",
-            "open": [{"run": RUN, "step": 1, "state": "pending"}],
+            "open": [{"run": RUN, "step": "write", "seq": 1, "state": "pending"}],
             "settle": ["discard"],
         },
     }
@@ -53,11 +65,11 @@ def test_a_performed_flow_that_reads_split_fails_naming_only_discard() -> None:
 
 def _split(run: dict[str, Any], *, open_state: str = "pending") -> dict[str, Any]:
     return {
-        "run": {"runId": RUN, "performanceId": PERF, "step": 1, **run},
+        "run": {"runId": RUN, "performanceId": PERF, "step": "write", "seq": 1, **run},
         "performance": {
             "performanceId": PERF,
             "state": "split",
-            "open": [{"run": RUN, "step": 1, "state": open_state}],
+            "open": [{"run": RUN, "step": "write", "seq": 1, "state": open_state}],
             "settle": ["discard"],
         },
     }
@@ -113,8 +125,9 @@ def test_a_split_performance_with_a_step_running_here_says_follow_then_discard()
             "steps": 2,
             "state": "split",
             "outcome": "rejected",
-            "open": [{"run": RUN, "step": 2, "state": "running"}],
-            "step": 2,
+            "open": [{"run": RUN, "step": "reviewer", "seq": 2, "state": "running"}],
+            "step": "reviewer",
+            "seq": 2,
             "runs": [RUN],
             "settle": [],
         }

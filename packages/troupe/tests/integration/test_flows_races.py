@@ -109,7 +109,7 @@ def test_between_steps_the_flow_reads_as_running_and_accept_is_refused(
     assert seen["state"] == "running"
     assert seen["refused"] == "performance.running"
     # perform went on undisturbed, and its last gate landed the whole flow, recorded.
-    assert last.step == 2
+    assert (last.step, last.seq) == ("tester", 2)
     assert last.changes is not None
     assert last.changes.state == "accepted"
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "from the writer\n"
@@ -122,9 +122,9 @@ def test_between_steps_the_flow_reads_as_running_and_accept_is_refused(
 
 def test_a_carried_on_flow_cant_be_settled_while_approve_drives_it(repo: Repo) -> None:
     made = Recording(repo)
-    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK)
+    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK, approvers=["director"])
     actor(made, "tester", INIT, write("src/c.txt", "from the tester\n"), OK)
-    flow(made, "review", [{"actor": "writer", "approvers": ["director"]}, {"actor": "tester"}])
+    flow(made, "review", [{"actor": "writer"}, {"actor": "tester"}])
     waiting = run_flow(made, "review")
     seen: dict[str, Any] = {}
 
@@ -211,7 +211,7 @@ def test_logs_follow_a_flow_through_a_slow_gap_between_steps(
     assert not errors
     assert follow.returncode == 0, follow.stderr
     starts = [line.split(":")[0] for line in follow.stdout.splitlines() if line.startswith("step ")]
-    assert starts == ["step 1 writer", "step 2 tester"]
+    assert starts == ["step writer", "step tester"]
     assert len(runs_of(made, performance)) == 2
 
 
@@ -224,7 +224,7 @@ def test_ctrl_c_between_steps_starts_no_next_step_and_leaves_the_work_to_settle(
     last = run_flow(made, "review")
     performance = last.performance_id
     assert len(runs_of(made, performance)) == 1  # the tester never started
-    assert last.step == 1
+    assert (last.step, last.seq) == ("writer", 1)
     *_, (ended, end) = events(made, performance)
     assert (ended, end["outcome"]) == ("Performance.Ended", "cancelled")
     good = Harness(repo)
@@ -248,9 +248,9 @@ def test_a_second_approve_while_the_flow_is_driven_is_refused_after_the_short_cl
     repo: Repo,
 ) -> None:
     made = Harness(repo)
-    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK)
+    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK, approvers=["director"])
     actor(made, "tester", INIT, OK)
-    flow(made, "review", [{"actor": "writer", "approvers": ["director"]}, {"actor": "tester"}])
+    flow(made, "review", [{"actor": "writer"}, {"actor": "tester"}])
     waiting = run_flow(made, "review")
     lease = performance_lease_dir(repo.path, waiting.performance_id)
     lease.mkdir(parents=True, exist_ok=True)

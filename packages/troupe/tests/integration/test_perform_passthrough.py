@@ -226,7 +226,7 @@ def test_a_passed_value_is_masked_in_events_transcript_and_standard_error(tmp_pa
     records = _records(harness, result.run.run_id)
     [logged] = [s["event"] for s in records if s.get("event", {}).get("type") == "log"]
     assert logged["message"] == f"token {MARKER}"
-    ended = records[-1]["outcome"]
+    [ended] = [record["outcome"] for record in records if "outcome" in record]  # Run.Ended's
     transcript = _artifact(harness, ended["transcript"])
     stderr = _artifact(harness, ended["stderr"])
     assert stderr == f"{MARKER} after\n".encode()

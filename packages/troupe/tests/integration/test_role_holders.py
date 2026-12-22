@@ -277,9 +277,9 @@ def _waiting_at_the_first_of_two(repo: Repo) -> tuple[Harness, str]:
     """A flow of writer, waiting at its gate for qa, then reviewer."""
     made = Harness(repo, env=ADA)
     _people(repo)
-    actor(made, "writer", INIT, write("src/a.txt", "two\n"), OK)
+    actor(made, "writer", INIT, write("src/a.txt", "two\n"), OK, approvers=["qa"])
     actor(made, "reviewer", INIT, write("src/b.txt", "two\n"), OK)
-    flow(made, "review", [{"actor": "writer", "approvers": ["qa"]}, {"actor": "reviewer"}])
+    flow(made, "review", [{"actor": "writer"}, {"actor": "reviewer"}])
     waiting = run_flow(made, "review")
     return made, waiting.run_id
 

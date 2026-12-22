@@ -1,0 +1,80 @@
+"""Records an older troupe wrote, which this one reads only as history (flow-steps-map design D8,
+the 0.8.0 rule).
+
+A performance is old when one of its runs' ``Run.Started`` names its step by number, with no
+``seq``. An ended one reads as history: status and logs show it, marked as recorded by an older
+troupe, with nothing to do. While one is open, every command that would carry it on or settle it
+is refused, but ``troupe discard``, which needs only its runs and worktrees. Nothing new is written
+in the old shape. This module stays until 1.0; a later 0.8.0 slice that changes what's recorded
+adds its own test for "old" here.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Any
+from uuid import UUID
+
+from troupe.core.events import EventStore
+from troupe.core.events.decider import Refusal
+from troupe.core.notices import Notice
+from troupe.core.runs import visits
+from troupe.core.runs.projections import RunView
+
+RECORDED_BEFORE = "performance.recorded-before"
+OLDER_RECORD = "performance.older-record"
+MARK = "recorded by an older troupe"
+"""How status and logs mark an old performance."""
+
+
+def is_old(runs: Iterable[RunView]) -> bool:
+    """Whether an older troupe recorded any of a performance's runs."""
+    return any(view.started is not None and visits.recorded_by_older(view.started) for view in runs)
+
+
+def fix(performance: str) -> str:
+    """The one command that settles an open old performance."""
+    return f"troupe discard {performance[:8]}"
+
+
+def refusal(performance: str) -> Refusal:
+    """``performance.recorded-before``: an open performance an older troupe recorded can't be
+    carried on or settled, only discarded."""
+    return Refusal(
+        RECORDED_BEFORE,
+        f"Performance {performance} was recorded by troupe before 0.8.0, which this troupe can't "
+        "carry on.",
+        f"{fix(performance)} ends it, throwing its work away.",
+        {"performance": performance},
+    )
+
+
+def marked(summary: dict[str, Any], *, open_: bool) -> dict[str, Any]:
+    """A performance summary's data, marked as history an older troupe recorded: shown as it is,
+    and only discard settles it while it's open (flow-steps-map design D8)."""
+    return {**summary, "recordedBefore": True, **({"settle": ["discard"]} if open_ else {})}
+
+
+def logs_notices(store: EventStore, runs: Iterable[RunView]) -> list[Notice]:
+    """What logs says of a performance an older troupe recorded: its logs are shown as recorded,
+    and, while it's open, discard is the one command that ends it. Empty for a current one."""
+    views = list(runs)
+    if not views or not is_old(views):
+        return []
+    performance = views[0].performance
+    if performance is None:
+        return []
+    from troupe.core.runs.performance import Performance
+
+    loaded = store.load(UUID(performance))
+    ended = isinstance(loaded, Performance) and loaded.outcome is not None
+    return [
+        Notice(
+            OLDER_RECORD,
+            problem=f"Performance {performance} was {MARK}: its logs are shown as recorded.",
+            fix="Nothing to do: it has ended."
+            if ended
+            else f"{fix(performance)} ends it, throwing its work away.",
+            details={"performance": performance},
+        )
+    ]

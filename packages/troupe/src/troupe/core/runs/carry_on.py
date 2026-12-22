@@ -29,7 +29,7 @@ from troupe.core.events.decider import (
 )
 from troupe.core.files import directory_lock
 from troupe.core.runners.limit_layers import Flag
-from troupe.core.runs import flow, gate, inputs
+from troupe.core.runs import flow, gate, inputs, visits
 from troupe.core.runs.backends import Backends
 from troupe.core.runs.briefs import Earlier, changed_files
 from troupe.core.runs.changes import landing, performance_of, settle_lock, view_of
@@ -275,15 +275,15 @@ def _steps_so_far(prepared: _Prepared, view: RunView, through: int) -> list[Earl
         (
             other
             for other in read_runs(store).values()
-            if other.performance == mine and int((other.started or {}).get("step", 1)) <= through
+            if other.performance == mine and visits.seq_of(other.started) <= through
         ),
-        key=lambda other: int((other.started or {}).get("step", 1)),
+        key=lambda other: visits.seq_of(other.started),
     )
     return [
         _earlier(
             store,
             artifacts,
-            int((other.started or {})["step"]),
+            visits.seq_of(other.started),
             other.name,
             other,
             declares_outputs=other.tool is None and _declares_outputs(actors, other.name),

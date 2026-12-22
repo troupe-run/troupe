@@ -68,7 +68,8 @@ class OpenQuestion(Message):
     performance: str = json_field("performance", pattern=p.RUN_ID_PATTERN)
     run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
     performed: Performed = json_field("performed")
-    step: int = json_field("step", minimum=1)
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    seq: int = json_field("seq", minimum=1)
     steps: int = json_field("steps", minimum=1)
     to: str = json_field("to", pattern=ROLE)
     holders: list[str] = json_field("holders", unique=True)
@@ -108,7 +109,8 @@ class OpenRun(Message):
     this clone reads it when it has no end (owner, 2026-11-30; #553 review r5)."""
 
     run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
-    step: int = json_field("step", minimum=1)
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    seq: int = json_field("seq", minimum=1)
     state: Literal[
         "waiting",
         "pending",
@@ -140,7 +142,8 @@ class PerformanceCue(Tagged):
     the actor that called the tool mid-step (runner-resume D12)."""
 
     TYPE: ClassVar[str | None] = "time"
-    step: int = json_field("step", minimum=1)
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    seq: int = json_field("seq", minimum=1)
     tool: str = json_field("tool", pattern=ACTOR_NAME)
     until: str = json_field("until", pattern=INSTANT)
     actor: str | None = json_field("actor", pattern=ACTOR_NAME, default=None)
@@ -152,7 +155,8 @@ class PerformanceQuestion(Tagged):
     D13), with the actor whose agent asked it mid-step (mid-step-ask D10)."""
 
     TYPE: ClassVar[str | None] = "answer"
-    step: int = json_field("step", minimum=1)
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    seq: int = json_field("seq", minimum=1)
     tool: str = json_field("tool", pattern=ACTOR_NAME)
     to: str = json_field("to", pattern=ROLE)
     headline: str = json_field("headline", min_length=1)
@@ -166,7 +170,8 @@ class PerformanceEvent(Tagged):
     from the record: status never asks the source."""
 
     TYPE: ClassVar[str | None] = "event"
-    step: int = json_field("step", minimum=1)
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    seq: int = json_field("seq", minimum=1)
     tool: str = json_field("tool", pattern=ACTOR_NAME)
     source: str = json_field("source", pattern=ACTOR_NAME)
     subject: dict[str, object] = json_field("subject")
@@ -181,7 +186,8 @@ class BranchLine(Message):
     """One branch of a split performance, as that branch alone reads it (#553 review r8)."""
 
     phase: BranchPhase = json_field("phase")
-    step: int = json_field("step", minimum=1)
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    seq: int = json_field("seq", minimum=1)
     outcome: EndOutcome | None = json_field("outcome", default=None)
 
 
@@ -194,7 +200,8 @@ class PerformanceSummary(Message):
     performed: Performed = json_field("performed")
     steps: int = json_field("steps", minimum=1)
     state: PerformanceState = json_field("state")
-    step: int = json_field("step", minimum=1)
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    seq: int = json_field("seq", minimum=1)
     runs: list[str] = json_field("runs", min_items=1)
     outcome: PerformanceOutcome | None = json_field("outcome", default=None)
     """How it ended; None until it has."""
@@ -212,8 +219,13 @@ class PerformanceSummary(Message):
         "cue", default=None
     )
     """What it waits for when paused on a tool's cue; None otherwise."""
+    recorded_before: bool | None = json_field("recordedBefore", default=None)
+    """An older troupe recorded it: history, which only discard settles while it's open
+    (flow-steps-map design D8); None when this troupe did. Never false (the schema's const)."""
 
     def _check(self, where: str) -> None:
+        if self.recorded_before is False:
+            raise fail(f"{where}.recordedBefore", "is true when present")
         if self.cue is not None and self.state != "waiting":
             raise fail(where, "cue is present only when the performance is waiting")
         if self.state == "ended" and self.outcome is None:

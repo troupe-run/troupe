@@ -1,4 +1,4 @@
-"""A flow's step ids, its typed inputs, and the references in its tool steps' ``with`` (spec:
+"""A flow's typed inputs, and the references in its tool steps' ``with`` (spec:
 step-references; step-references design D2, D3). The one place references are decided: config's
 flow check calls ``shape_problems`` before the schema and ``reference_problems`` after it, and
 perform and resume resolve references with ``resolve``.
@@ -67,37 +67,27 @@ def _is_name(value: object) -> bool:
     return isinstance(value, str) and NAME.match(value) is not None
 
 
-def _named(value: object) -> str:
-    """`` (writer)`` for a value shaped as a name; nothing for one that isn't, never repeated."""
-    return f" ({value})" if _is_name(value) else ""
+def _where(sid: str, step: Mapping[str, Any]) -> str:
+    """How a problem names the step: ``step <id> (<tool or performer>)``, or ``step <id>`` when
+    its id is that name, or it isn't shaped as one (flow-steps-map design D5)."""
+    from troupe.core.config.tool_steps import step_label
 
-
-def _where(index: int, step: Mapping[str, Any]) -> str:
-    what = step.get("tool", step.get("actor"))
-    return f"step {index}{_named(what)}"
+    return step_label(sid, step.get("tool", step.get("performer")))
 
 
 def shape_problems(base: tuple[str, ...], flow: Mapping[str, Any]) -> list[Problem]:
-    """Every step id that isn't a name, every object in a tool step's ``with`` that isn't one of
-    the two reference forms, and every flow input whose name or declaration is malformed (spec:
-    step-references): read as rules, before the schema's alternatives would. A refused value is
-    named by its field, never repeated unless it's a name."""
+    """Every object in a tool step's ``with`` that isn't one of the two reference forms, and every
+    flow input whose name or declaration is malformed (spec: step-references): read as rules,
+    before the schema's alternatives would. A refused value is named by its field, never repeated
+    unless it's a name."""
     found: list[Problem] = []
     steps = flow.get("steps")
     at = (*base, "steps")
-    if isinstance(steps, list):
-        for index, step in enumerate(steps, start=1):
-            if not isinstance(step, Mapping):
+    if isinstance(steps, Mapping):
+        for sid, step in steps.items():
+            if not isinstance(step, Mapping) or not _is_name(sid):
                 continue
-            where = _where(index, step)
-            if "id" in step and not _is_name(step["id"]):
-                found.append(
-                    Problem(
-                        at,
-                        f"{where}'s id isn't a name: {NAME_RULE}",
-                        f"Give step {index} an id that fits, or take it off.",
-                    )
-                )
+            where = _where(sid, step)
             given = step.get("with")
             # An ask step's with is a question, checked whole by its own checker, and takes no
             # references (questions design D3).
@@ -106,10 +96,10 @@ def shape_problems(base: tuple[str, ...], flow: Mapping[str, Any]) -> list[Probl
                     if isinstance(value, Mapping) and reference(value) is None:
                         found.append(
                             Problem(
-                                at,
+                                (*at, sid, "with", str(key)),
                                 f"{where}'s with.{key} is an object that isn't a reference: a "
                                 f"reference is {FORMS}",
-                                f"Set step {index}'s with.{key} to a value, or to {FORMS}.",
+                                f"Set it to a value, or to {FORMS}.",
                             )
                         )
     inputs = flow.get("inputs")
@@ -214,8 +204,8 @@ def reference_problems(
     tool_outputs: Outputs | None = None,
     actor_outputs: ActorOutputs | None = None,
 ) -> list[Problem]:
-    """Every step id used twice, and every reference that names nothing that will be there or
-    whose type doesn't fit the input it fills (spec: step-references, "A step may have an id", "A
+    """Every reference that names nothing that will be there, or a step that isn't before its own
+    on the path from start, or whose type doesn't fit the input it fills (spec: step-references, "A
     reference must name something that will be there", "A reference's type must fit the input it
     fills"). The flow has passed its schema and its shape rules. ``tool_inputs`` and
     ``tool_outputs`` read a tool's declaration; the defaults read this troupe's tools.
@@ -223,36 +213,34 @@ def reference_problems(
     inputs_of = tool_inputs or _tool_fields("inputs")
     outputs_of = tool_outputs or _tool_fields("outputs")
     actors_of: ActorOutputs = actor_outputs or (lambda _: {})
+    from troupe.core.config import flow_graph
+
     at = (*base, "steps")
-    steps: list[Mapping[str, Any]] = list(flow["steps"])
+    steps: Mapping[str, Mapping[str, Any]] = flow["steps"]
+    order = flow_graph.path(flow)
     found: list[Problem] = []
-    first: dict[str, int] = {}
-    for index, step in enumerate(steps, start=1):
-        if "id" not in step:
-            continue
-        if step["id"] in first:
-            found.append(
-                Problem(
-                    at,
-                    f"steps {first[step['id']]} and {index} both have the id {step['id']}: a "
-                    "step's id is unique in its flow",
-                    f"Give step {index} another id.",
-                )
-            )
-        else:
-            first[step["id"]] = index
     declared = declared_inputs(flow)
-    for index, step in enumerate(steps, start=1):
+    for sid, step in steps.items():
         if "tool" not in step or step["tool"] == "ask":
             continue
         takes = inputs_of(str(step["tool"])) or {}
+        # The edges a reference's "earlier" rests on: a merge that reorders them meets it.
+        before = tuple((*at, each, "next") for each in order[: _place(order, sid)])
         for key, value in (step.get("with") or {}).items():
             ref = reference(value)
             if ref is None:
                 continue
-            where = f"{_where(index, step)}'s with.{key}"
+            here = (*at, sid, "with", str(key))
+            where = f"{_where(sid, step)}'s with.{key}"
             source = _source(
-                ref, where, index, steps, first, declared, (outputs_of, actors_of), at, found
+                ref,
+                _At(where, here, sid, before),
+                steps,
+                order,
+                declared,
+                (outputs_of, actors_of),
+                base,
+                found,
             )
             target = takes.get(key)
             if source is None or target is None:
@@ -261,73 +249,91 @@ def reference_problems(
             if unfit is not None:
                 found.append(
                     Problem(
-                        at,
+                        here,
                         f"{where}: {ref.shown()} {unfit}",
                         f"Name a value that is {_kinds(target)}, or write {key} in place.",
-                        related=_actor_output(ref, steps, first),
+                        related=_actor_output(ref, steps),
                     )
                 )
     return found
 
 
+@dataclass(frozen=True)
+class _At:
+    """Where a reference is: its words, its path, its step's id, and the edges before its step."""
+
+    where: str
+    path: tuple[str, ...]
+    step: str
+    before: tuple[tuple[str, ...], ...]
+
+
+def _place(order: list[str], sid: str) -> int:
+    """``sid``'s place on the path, or past its end for a step the path doesn't reach."""
+    return order.index(sid) if sid in order else len(order)
+
+
 def _actor_output(
-    ref: Reference, steps: list[Mapping[str, Any]], ids: Mapping[str, int]
+    ref: Reference, steps: Mapping[str, Mapping[str, Any]]
 ) -> tuple[tuple[str, ...], ...]:
     """The actor's output declaration ``ref`` names, when it names an actor step's: a merge that
     changes it changes what the reference fits."""
-    if not isinstance(ref, StepRef) or ref.step not in ids:
+    if not isinstance(ref, StepRef) or ref.step not in steps:
         return ()
-    source = steps[ids[ref.step] - 1]
-    if "actor" not in source:
+    source = steps[ref.step]
+    if "performer" not in source:
         return ()
-    return ((ACTORS, str(source["actor"]), "outputs", ref.output),)
+    return ((ACTORS, str(source["performer"]), "outputs", ref.output),)
 
 
 def _source(
     ref: Reference,
-    where: str,
-    index: int,
-    steps: list[Mapping[str, Any]],
-    ids: Mapping[str, int],
+    at: _At,
+    steps: Mapping[str, Mapping[str, Any]],
+    order: list[str],
     declared: Mapping[str, values.Declaration],
     readers: tuple[Outputs, ActorOutputs],
-    at: tuple[str, ...],
+    base: tuple[str, ...],
     found: list[Problem],
 ) -> Types | None:
-    """The types ``ref`` gives a value of, or None after adding why it gives none."""
+    """The types ``ref`` gives a value of, or None after adding why it gives none: a step it
+    names must be before its own on the path from start (flow-steps-map design D11)."""
+    where = at.where
     if isinstance(ref, InputRef):
         if ref.input not in declared:
             names = ", ".join(declared) or "none"
-            path = shown((*at[:-1], "inputs", ref.input, "type"))
+            path = shown((*base, "inputs", ref.input, "type"))
             found.append(
                 Problem(
-                    at,
+                    at.path,
                     f"{where}: the flow has no input {ref.input} (its inputs: {names})",
                     f"Declare it: troupe config set {path}=<type>",
                 )
             )
             return None
         return (declared[ref.input],)
-    if ref.step not in ids:
+    if ref.step not in steps:
         found.append(
             Problem(
-                at,
-                f"{where}: no step has the id {ref.step}",
-                f"Give the earlier step id: {ref.step}, or name another step's id.",
+                at.path,
+                f"{where}: the flow has no step {ref.step} (its steps: {', '.join(sorted(steps))})",
+                f"Name a step before {at.step}.",
+                related=((*base, "steps", ref.step),),
             )
         )
         return None
-    named = ids[ref.step]
-    if named >= index:
+    if _place(order, ref.step) >= _place(order, at.step):
         found.append(
             Problem(
-                at,
-                f"{where}: {ref.step} is step {named}, and a reference names an earlier step",
-                f"Name a step before step {index}.",
+                at.path,
+                f"{where}: {ref.step} isn't before {at.step} on the path from start, and a "
+                "reference names a step before it",
+                f"Name a step before {at.step}.",
+                related=at.before,
             )
         )
         return None
-    source = steps[named - 1]
+    source = steps[ref.step]
     tools_of, actors_of = readers
     if "tool" in source:
         tool = str(source["tool"])
@@ -335,7 +341,7 @@ def _source(
         related: tuple[tuple[str, ...], ...] = ()
         fix = f"Name one of {tool}'s outputs."
     else:
-        tool = str(source["actor"])
+        tool = str(source["performer"])
         read = actors_of(tool)
         if read is None:
             # An actor config doesn't have, or whose outputs don't read: its own check says so.
@@ -349,7 +355,7 @@ def _source(
     if ref.output not in outputs:
         found.append(
             Problem(
-                at,
+                at.path,
                 f"{where}: {tool} has no output {ref.output} (its outputs: "
                 f"{', '.join(outputs) or 'none'})",
                 fix,
@@ -360,7 +366,7 @@ def _source(
     if not outputs[ref.output]:
         found.append(
             Problem(
-                at,
+                at.path,
                 f"{where}: {tool}'s {ref.output} is JSON of a shape, not a typed value, and a "
                 "reference takes a typed value",
                 f"Name another of {tool}'s outputs, or write the value in place.",

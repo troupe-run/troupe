@@ -11,6 +11,7 @@
     "originator_topic",
     "performance_id",
     "performed",
+    "start",
     "steps",
     "direction",
     "config",
@@ -63,11 +64,18 @@
         }
       }
     },
+    "start": {
+      "description": "The id of the step the performance starts at: the flow's start, or for an actor's performance the actor's name.",
+      "$ref": "../client/run.schema.json#/$defs/stepId"
+    },
     "steps": {
-      "description": "The performance's steps, in the order they run: one for an actor, a flow's steps for a flow.",
-      "type": "array",
-      "minItems": 1,
-      "items": {
+      "description": "The performance's steps by id, as config said when it started: one, named for the actor, for an actor's performance; the flow's steps for a flow's. Every step is reached from start.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      },
+      "additionalProperties": {
         "$ref": "#/$defs/step"
       }
     },
@@ -106,13 +114,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "id": {
-          "description": "The step's id in its flow. Absent: it has none.",
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9-]{0,63}$"
-        },
-        "actor": {
-          "description": "The step's actor, by its name then. Absent: the step runs a tool.",
+        "performer": {
+          "description": "The step's performer, an actor by its name then. Absent: the step runs a tool.",
           "$ref": "../client/run.schema.json#/$defs/actorName"
         },
         "approvers": {
@@ -122,12 +125,37 @@
         "tool": {
           "description": "The tool the step runs. Absent: the step runs an actor.",
           "$ref": "../tool/declaration.schema.json#/properties/name"
+        },
+        "next": {
+          "description": "The id of the step its done exit goes on to. Absent: its done exit lands the work.",
+          "$ref": "../client/run.schema.json#/$defs/stepId"
+        },
+        "exits": {
+          "description": "Each exit the step can take, and where it goes: done to its next step or the landing, failed and timeout to the performance's end, failed.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "done",
+            "failed",
+            "timeout"
+          ],
+          "properties": {
+            "done": {
+              "$ref": "#/$defs/route"
+            },
+            "failed": {
+              "$ref": "#/$defs/route"
+            },
+            "timeout": {
+              "$ref": "#/$defs/route"
+            }
+          }
         }
       },
       "oneOf": [
         {
           "required": [
-            "actor"
+            "performer"
           ],
           "properties": {
             "tool": false
@@ -138,8 +166,55 @@
             "tool"
           ],
           "properties": {
-            "actor": false,
+            "performer": false,
             "approvers": false
+          }
+        }
+      ],
+      "required": [
+        "exits"
+      ]
+    },
+    "route": {
+      "title": "Route",
+      "description": "Where an exit goes: on to a step, to the landing, or to the performance's end with an outcome.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "step"
+          ],
+          "properties": {
+            "step": {
+              "$ref": "../client/run.schema.json#/$defs/stepId"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lands"
+          ],
+          "properties": {
+            "lands": {
+              "const": true
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ends"
+          ],
+          "properties": {
+            "ends": {
+              "enum": [
+                "failed"
+              ]
+            }
           }
         }
       ]

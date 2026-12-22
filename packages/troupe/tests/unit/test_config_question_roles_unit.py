@@ -1,5 +1,6 @@
 """The rule that a questions.to names a declared role, and a role's rename carrying every to
-(questions-to-roles design D1, D5)."""
+(questions-to-roles design D1, D5; flow-steps-map design D10: one entry per ask step's with.to).
+"""
 
 from typing import Any
 
@@ -82,15 +83,18 @@ def test_a_roles_rename_sets_each_to_naming_it_after_the_rename_entry() -> None:
         },
         "flows": {
             "release": {
-                "steps": [
-                    {"tool": "ask", "with": {"headline": "Ship?", "to": "qa"}},
-                    {"tool": "wait", "with": {"for": "1h", "to": "qa"}},
-                    {"actor": "writer"},
-                    {"tool": "ask", "with": {"headline": "Again?"}},
-                    "odd",
-                ]
+                "steps": {
+                    "ship": {"tool": "ask", "with": {"headline": "Ship?", "to": "qa"}},
+                    "pause": {"tool": "wait", "with": {"for": "1h", "to": "qa"}},
+                    "writer": {"performer": "writer"},
+                    "again": {"tool": "ask", "with": {"headline": "Again?"}},
+                    "check": {"tool": "ask", "with": {"headline": "Check?", "to": "qa"}},
+                    "odd": "odd",
+                }
             },
-            "other": {"steps": [{"tool": "ask", "with": {"headline": "x", "to": "director"}}]},
+            "other": {
+                "steps": {"ask": {"tool": "ask", "with": {"headline": "x", "to": "director"}}}
+            },
             "broken": {"steps": "x"},
         },
     }
@@ -99,18 +103,15 @@ def test_a_roles_rename_sets_each_to_naming_it_after_the_rename_entry() -> None:
         ["roles", "quality"],
         ["theatre", "questions", "to"],
         ["actors", "writer", "questions", "to"],
-        ["flows", "release", "steps"],
+        ["flows", "release", "steps", "check", "with", "to"],
+        ["flows", "release", "steps", "ship", "with", "to"],
     ]
-    assert entries[1]["after"] == "quality"
-    assert entries[2]["after"] == "quality"
-    steps = entries[3]["after"]
-    assert steps[0]["with"] == {"headline": "Ship?", "to": "quality"}
-    assert steps[1:] == tree["flows"]["release"]["steps"][1:]
+    assert [entry["after"] for entry in entries[1:]] == ["quality"] * 4
 
 
 def test_a_roles_rename_leaves_a_to_given_by_reference_alone() -> None:
     step = {"tool": "ask", "with": {"headline": "Ship?", "to": {"input": "role"}}}
-    tree = {"roles": {"qa": QA}, "flows": {"f": {"steps": [step]}}}
+    tree = {"roles": {"qa": QA}, "flows": {"f": {"steps": {"ask": step}}}}
     assert [entry["path"] for entry in rename(tree, ("roles", "x"), ("roles", "qa"))] == [
         ["roles", "x"]
     ]

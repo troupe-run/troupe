@@ -9,9 +9,5 @@ from typing import Annotated
 from pydantic import Field, RootModel
 
 
-class Approver(RootModel[str]):
-    root: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$")]
-
-
 class Tool(RootModel[str]):
     root: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$")]

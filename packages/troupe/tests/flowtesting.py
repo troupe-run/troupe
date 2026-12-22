@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from configrecording import record_change
+from flowmaps import as_map
 from run_workspaces_shared import write
 from runtesting import INIT, OK, Harness, script
 from storetesting import git_service
@@ -44,7 +45,7 @@ def actor(
 def flow(made: Harness, name: str, steps: list[dict[str, Any]]) -> None:
     """Define the flow ``name`` and commit config, so the theatre's HEAD holds it."""
     store = git_service(made.repo, env={**ADA, **made.env})
-    record_change(store, [(["flows", name], {"steps": steps})])
+    record_change(store, [(["flows", name], as_map(steps))])
     flush(made.repo.path, read_config(store).config, {})
     made.repo.commit_all("config")
 

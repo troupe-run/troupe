@@ -100,7 +100,7 @@ def test_a_discard_that_cant_remove_a_later_worktree_records_nothing(repo: Repo)
         settle(made, changes.discard, m.DiscardRequest.from_data({"run": performance}))
     # Nothing recorded, so a retry can settle it.
     assert [t for t, _ in events(made, first)][-1] == "Run.ChangesApproved"
-    assert [t for t, _ in events(made, middle)][-1] == "Run.Ended"
+    assert [t for t, _ in events(made, middle)][-2:] == ["Run.Ended", "Run.Exited"]
     armed.clear()
     settle(made, changes.discard, m.DiscardRequest.from_data({"run": performance}))
     for run_id in (first, middle, third):
@@ -172,8 +172,8 @@ def test_a_step_whose_worktree_cant_be_removed_lets_the_flow_go_on_and_land(repo
 def test_rejecting_a_flow_removes_a_worktree_an_earlier_step_left(repo: Repo) -> None:
     made, _ = _first_removal_fails(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
-    actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK)
-    flow(made, "f", [{"actor": "writer"}, {"actor": "reviewer", "approvers": ["director"]}])
+    actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK, approvers=["director"])
+    flow(made, "f", [{"actor": "writer"}, {"actor": "reviewer"}])
     waiting = run_flow(made, "f")
     first, second = runs_of(made, waiting.performance_id)
     assert worktree_path(repo.path, first).exists()  # its removal failed
@@ -185,11 +185,10 @@ def test_rejecting_a_flow_removes_a_worktree_an_earlier_step_left(repo: Repo) ->
 
 def _noop_then_writer(made: Harness, approvers: list[str] | None = None) -> m.RunSummary:
     actor(made, "noop", INIT, OK)
-    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
-    last: dict[str, Any] = {"actor": "writer"}
-    if approvers is not None:
-        last["approvers"] = approvers
-    flow(made, "f", [{"actor": "noop"}, last])
+    # The step's gate uses its actor's approvers (flow-steps-map: step approvers are gone).
+    fields: dict[str, Any] = {} if approvers is None else {"approvers": approvers}
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK, **fields)
+    flow(made, "f", [{"actor": "noop"}, {"actor": "writer"}])
     return run_flow(made, "f")
 
 

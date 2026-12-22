@@ -49,7 +49,8 @@ def _result(question: dict[str, Any]) -> dict[str, Any]:
         "performance": PERFORMANCE,
         "run": RUN,
         "performed": {"kind": "flow", "name": "review"},
-        "step": 1,
+        "step": "confirm",
+        "seq": 1,
         "steps": 2,
         "holders": [],
         "yours": True,
@@ -71,7 +72,7 @@ def test_reading_a_question_shows_its_brief_who_asked_and_how_to_answer(core: St
     assert "Answer: yes or no" in out
     assert "For: director (default)" in out
     asked = next(line for line in out if line.startswith("Asked by: "))
-    assert asked.startswith("Asked by: flow review, step 1/2, at ")
+    assert asked.startswith("Asked by: flow review, step confirm, at ")
     assert f"  troupe answer {SHORT} <value> --reason TEXT" in out
     # In the order a person answering reads it.
     order = [

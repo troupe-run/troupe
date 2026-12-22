@@ -151,8 +151,9 @@ def test_a_hand_edited_malformed_timeout_refuses_before_anything_is_recorded(
 # A flow's steps: a step's own limits, and --timeout carried on with the performance.
 
 
-def _flow_of_two(made: Harness, first: dict[str, Any]) -> None:
-    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
+def _flow_of_two(made: Harness, first: dict[str, Any], **writer: Any) -> None:  # noqa: ANN401
+    """writer then reviewer: the first step with ``first``, its actor with ``writer``."""
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK, **writer)
     actor(made, "reviewer", INIT, OK)
     flow(made, "review", [{"actor": "writer", **first}, {"actor": "reviewer"}])
 
@@ -164,7 +165,8 @@ def _started(made: Harness, run: str) -> dict[str, Any]:
 
 def test_a_steps_timeout_beats_its_actors(tmp_path: Path) -> None:
     made = Harness(committed(tmp_path), limits=SHORT)
-    _flow_of_two(made, {"runs": {"timeout": "2h"}})
+    # A step's timeout is its run's (flow-steps-map D2: it replaces the step's runs.timeout).
+    _flow_of_two(made, {"timeout": "2h"})
     last = run_flow(made, "review")
     writer, reviewer = runs_of(made, last.performance_id)
     limit = _started(made, writer)["limits"]["run_timeout"]
@@ -174,7 +176,7 @@ def test_a_steps_timeout_beats_its_actors(tmp_path: Path) -> None:
 
 def test_a_flow_carried_on_by_approve_keeps_its_timeout(tmp_path: Path) -> None:
     made = Harness(committed(tmp_path), limits=SHORT)
-    _flow_of_two(made, {"approvers": ["director"]})
+    _flow_of_two(made, {}, approvers=["director"])
     parsed = m.PerformRequest.from_data({"actor": "review", "timeout": "3h"})
     result = asyncio.run(perform(parsed, made.session(), made.send, backends=made.backends()))
     assert result.run is not None

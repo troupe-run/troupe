@@ -8,8 +8,9 @@ A run is its own stream, keyed by its run id (a UUID minted by perform). Its eve
   stage's admission, the effect check, the direction as an artifact reference, the config version
   the run used (config-model design D14), its workspace (worktree-stage design D7), and what the
   run does when its context fills, with where that came from (compaction-opt-in design D3), and
-  its step in its performance, counting from 1 (spec: performances; its lineage names the
-  performance). For a
+  its step in its performance: the step's id, its ``seq`` (its place in the order the
+  performance's runs started, from 1) and, after the first, ``came_from``, the run before it and
+  the exit that routed here (flow-steps-map design D5; its lineage names the performance). For a
   worktree, that's where the worktree will be, so an event names it before any part of it exists.
 - ``Run.WorktreeMade``: a worktree run's clone mechanisms, once its worktree is made and before its
   runner starts.
@@ -22,6 +23,9 @@ A run is its own stream, keyed by its run id (a UUID minted by perform). Its eve
   history design D1, D4).
 - ``Run.Ended``: the outcome the run host derived, whether recording failed part-way, and, for a
   worktree run, the changes captured from its worktree.
+- ``Run.Exited``: the exit the step took, ``done``, ``failed`` (with its reason) or ``timeout``, in
+  the same batch as the end, never apart from it; a cancelled run takes none (flow-steps-map
+  design D4).
 - ``Run.GatePassed``: troupe couldn't keep a worktree run's changes at its gate (they conflict
   with the working tree), so it passed the gate to the next approver. At most one, after the end
   and before any cue (manual-gates design D1, D4).
@@ -79,6 +83,7 @@ from eventsourcing.domain import Aggregate, event
 from troupe.core import gates
 from troupe.core.errors import TroupeError
 from troupe.core.notices import QUESTION_TIMED_OUT, WAIT_FOR_NO_SUCH_PR, WAIT_FOR_TIMED_OUT
+from troupe.core.runs import exits
 
 
 def _out_of_sequence(run_id: str, problem: str, **details: object) -> TroupeError:
@@ -103,7 +108,8 @@ class Run(Aggregate):
         self,
         run_id: str,
         config: list[str],
-        step: int,
+        step: str | int,
+        seq: int | None = None,
         actor: str | None = None,
         runner_requested: str | None = None,
         stage: dict[str, Any] | None = None,
@@ -116,6 +122,7 @@ class Run(Aggregate):
         runtime: dict[str, Any] | None = None,
         approvers: dict[str, Any] | None = None,
         tool: dict[str, Any] | None = None,
+        came_from: dict[str, Any] | None = None,
     ) -> None:
         self.run_id = run_id
         self.tool = tool
@@ -138,6 +145,16 @@ class Run(Aggregate):
         self.at_end = False
         """The changes were approved to be kept at the flow's end (pause-and-resume D13)."""
         self.step = step
+        """The step's id in its flow, or the actor's name for an actor's performance (flow-steps-map
+        design D5, D6); a number in a start an older troupe recorded, read only as history (D8)."""
+        self.seq = seq
+        """Its place in the order its performance's runs started, from 1; None in a start an older
+        troupe recorded (D8). Every start this troupe records has it (run-started.schema.json)."""
+        self.came_from = came_from
+        """The run before it and the exit that routed here, ``{run, exit}``; None for the first."""
+        self.exited: str | None = None
+        """The exit its ``Run.Exited`` recorded; None before it, or for a run that ended with
+        none."""
         self.approvers = approvers
         self.runtime = runtime
         self.on_context_full = on_context_full
@@ -276,6 +293,7 @@ class Run(Aggregate):
                 self.run_id, "it ended while still paused, with no resume or answer."
             )
         self._ended(outcome=outcome, recording=recording, changes=changes)
+        self._exit(outcome, deadline_failed=timed_out)
 
     def end_tool(self, outcome: dict[str, Any], output: dict[str, Any] | None) -> None:
         """Record how a tool's run ended, with its output. Refused for an actor's run, a second
@@ -302,6 +320,22 @@ class Run(Aggregate):
                 self.run_id, "a tool's end carries its output exactly when it succeeded."
             )
         self._ended(outcome=outcome, output=output)
+        self._exit(outcome, deadline_failed=timed_out)
+
+    def _exit(self, outcome: dict[str, Any], *, deadline_failed: bool) -> None:
+        # In the same batch as its end, so no run ends without its exit (flow-steps-map D4).
+        if not self.ended:
+            raise _out_of_sequence(self.run_id, "an exit came before its end.")
+        exited = exits.exit_of(outcome, deadline_failed=deadline_failed)
+        if exited is None:
+            return
+        if self.exited is not None:
+            raise _out_of_sequence(self.run_id, "its exit is already recorded.")
+        self._exited(**exited.to_data())
+
+    @event("Exited")
+    def _exited(self, exit: str, reason: str | None = None) -> None:
+        self.exited = exit
 
     @event("Ended")
     def _ended(
@@ -522,6 +556,7 @@ WORKTREE_MADE = "troupe.core.runs.aggregate:Run.WorktreeMade"
 REPORTED = "troupe.core.runs.aggregate:Run.Reported"
 NOTICED = "troupe.core.runs.aggregate:Run.Noticed"
 ENDED = "troupe.core.runs.aggregate:Run.Ended"
+EXITED = "troupe.core.runs.aggregate:Run.Exited"
 CHANGES_ACCEPTED = "troupe.core.runs.aggregate:Run.ChangesAccepted"
 CHANGES_DISCARDED = "troupe.core.runs.aggregate:Run.ChangesDiscarded"
 GATE_PASSED = "troupe.core.runs.aggregate:Run.GatePassed"
@@ -538,6 +573,7 @@ TOPICS = (
     REPORTED,
     NOTICED,
     ENDED,
+    EXITED,
     CHANGES_ACCEPTED,
     CHANGES_DISCARDED,
     GATE_PASSED,

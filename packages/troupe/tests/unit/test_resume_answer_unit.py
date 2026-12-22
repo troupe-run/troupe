@@ -20,7 +20,7 @@ from troupe.core.runs.resume import resume
 PERSON = {"kind": "human", "id": "ada@example.com", "source": "env"}
 LATE = NOW + timedelta(hours=2)
 FAILED = (
-    'No answer by 2026-12-11 21:00+11:00, the deadline of the question step 1 asked ("Ship the '
+    'No answer by 2026-12-11 21:00+11:00, the deadline of the question step ask asked ("Ship the '
     "writer's change to reviewers?\"): its time limit fails the step, and the performance with it."
 )
 
@@ -59,7 +59,7 @@ def test_an_answer_drives_the_steps_after_the_question(theatre: Theatre) -> None
     asked = _asking(theatre, None, wait(5))
     carried = theatre.answer(asked.performance_id, value="yes", reason="ship it").carried_on
     assert carried.run is not None
-    assert (carried.run.step, carried.run.state) == (2, "waiting")
+    assert (carried.run.step, carried.run.seq, carried.run.state) == ("wait", 2, "waiting")
 
 
 def test_a_rehearsed_answer_records_nothing(theatre: Theatre) -> None:
@@ -91,7 +91,11 @@ def test_resume_after_the_deadline_takes_the_recommendation_as_troupe(theatre: T
     assert ended["_lineage"]["reason"] == "it's late"
     assert ended["_lineage"]["change"] == answered["_lineage"]["change"]
     assert result.carried_on.run is not None
-    assert (result.carried_on.run.step, result.carried_on.run.state) == (2, "waiting")
+    assert (
+        result.carried_on.run.step,
+        result.carried_on.run.seq,
+        result.carried_on.run.state,
+    ) == ("wait", 2, "waiting")
 
 
 def test_resume_never_asks_who_answers_or_reads_config_for_it(
@@ -121,8 +125,10 @@ def test_resume_after_the_deadline_fails_the_step_and_the_performance(theatre: T
     assert theatre.notices() == ["question.timed-out"]
     [update] = [u for u in theatre.sent if isinstance(u, m.NoticeUpdate)]
     assert update.notice.problem == FAILED
-    assert theatre.topics(asked.run_id)[-2:] == ["Run.Noticed", "Run.Ended"]
+    assert theatre.topics(asked.run_id)[-3:] == ["Run.Noticed", "Run.Ended", "Run.Exited"]
     assert theatre.event(asked.run_id, "Run.Ended")["outcome"] == {"outcome": "failed"}
+    # A deadline that fails the step exits it timeout (flow-steps-map D3).
+    assert theatre.event(asked.run_id, "Run.Exited")["exit"] == "timeout"
     carried = result.carried_on
     assert carried.run is not None
     assert (carried.run.run_id, carried.run.state, carried.run.outcome) == (

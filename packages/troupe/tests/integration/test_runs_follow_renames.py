@@ -122,7 +122,7 @@ def test_performing_a_flows_old_name_is_refused_naming_the_new_one(repo: Repo) -
     from storetesting import git_service
 
     store = git_service(repo, env={**ADA, **repo.env})
-    record_change(store, [(["flows", "review"], {"steps": [{"actor": "lead"}]})])
+    record_change(store, [(["flows", "review"], {"steps": {"lead": {"performer": "lead"}}})])
     code, _, err = cli("config", "mv", "flows.review", "flows.check")
     assert code == ExitCode.OK, err
     code, _, err = cli("perform", "review", "--direction", "Write the file.")
