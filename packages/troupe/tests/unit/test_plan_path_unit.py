@@ -63,7 +63,7 @@ def _actors(theatre: Theatre, *names: str) -> None:
         )
 
 
-def test_the_last_actor_step_on_the_path_lands_with_tool_steps_after_it(
+def test_the_last_actor_step_keeps_its_work_for_the_flows_end_when_tool_steps_follow(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # pause-and-resume D13: the landing is the path's last actor step, not its last step.

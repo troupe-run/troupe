@@ -1,8 +1,9 @@
 """A rehearsed resume of a wait-for past its deadline, through troupe's own command line, against
 the real GitHub source and a stand-in for GitHub's GraphQL API on this machine: it says the step
-and the performance would fail, as a question's does, and changes nothing (spec: wait-for, "A
-wait-for can have a time limit that fails its step"; question-timeouts design D7). Nothing reaches
-GitHub."""
+would fail and exit timeout, its notice saying where that goes (unrouted, the performance ends
+timed-out), and changes nothing (spec: wait-for, "A wait-for can have a time limit that fails its
+step"; question-limits, "Resume after a deadline can be rehearsed"; step-exits design D9). Nothing
+reaches GitHub."""
 
 import os
 import subprocess
@@ -54,7 +55,7 @@ def _troupe(repo: Repo, stand_in: StandIn, *argv: str) -> subprocess.CompletedPr
     )
 
 
-def test_a_rehearsed_resume_past_the_deadline_says_it_would_fail_the_step(
+def test_a_rehearsed_resume_past_the_deadline_says_the_step_would_exit_timeout(
     repo: Repo, stand_in: StandIn
 ) -> None:
     """The CLI reads the machine's clock, so the deadline is a one-second limit, waited out."""
