@@ -6,14 +6,22 @@ combination of a valid flow with each kind of malformation, built the same way e
 never regenerate it to follow a change. The two deliberate differences, the tools an agent can be
 offered gaining wait-for, and an ask step's role that isn't declared refused by naming the declared
 roles and relating to the role it names (questions-to-roles design D1), are put back as main wrote
-them before comparing, and nothing else is."""
+them before comparing, and nothing else is.
+
+Since flow-steps-map (design D10), a flow's steps are a map by id: each step here is written under
+its label in ``STEPS`` as its id, an actor's step naming its ``performer``, and a step's problem is
+at its own path and names it by its id. Those are put back too, each problem checked to be at the
+path of the step it names: its number, its path as the whole ``steps``, and actor for performer.
+Two fixes now name the field's path, which they named by the step's number before (``_BY_PATH``)."""
 
 import itertools
 import json
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from flowmaps import as_map
 from troupe.core.config import kinds
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "config-tool-refusals.json"
@@ -56,10 +64,10 @@ STEPS: dict[str, dict[str, Any]] = {
     "ask-bad-to": {"tool": "ask", "with": {**QUESTION, "to": "reviewer"}},
     "ask-headline-only": {"tool": "ask", "with": {"headline": "Ship it?"}},
     "unknown-tool": {"tool": "run", "with": {}},
-    "actor-tools": {"actor": "tester", "tools": ["wait", "ask"]},
-    "actor-tools-twice": {"actor": "tester", "tools": ["wait", "wait"]},
-    "actor-tools-unknown": {"actor": "tester", "tools": ["run"]},
-    "both": {"actor": "tester", "tool": "wait", "with": {"for": "1m"}},
+    "actor-tools": {"performer": "tester", "tools": ["wait", "ask"]},
+    "actor-tools-twice": {"performer": "tester", "tools": ["wait", "wait"]},
+    "actor-tools-unknown": {"performer": "tester", "tools": ["run"]},
+    "both": {"performer": "tester", "tool": "wait", "with": {"for": "1m"}},
 }
 
 ACTOR_TOOLS: dict[str, list[Any]] = {
@@ -78,6 +86,11 @@ THEATRES: dict[str, dict[str, Any]] = {
 }
 
 
+def _flow(labels: Sequence[str]) -> dict[str, Any]:
+    """The flow whose steps are ``STEPS``' ``labels``, in this order, each under its label."""
+    return as_map([{**STEPS[label], "id": label} for label in labels])
+
+
 def corpus() -> list[tuple[str, dict[str, Any]]]:
     """Each config to check: one or two steps of ``STEPS``, an actor's ``tools`` and a theatre."""
     configs: list[tuple[str, dict[str, Any]]] = []
@@ -86,7 +99,7 @@ def corpus() -> list[tuple[str, dict[str, Any]]]:
         configs.append(
             (
                 "+".join(pair),
-                {"actors": {"tester": ACTOR}, "flows": {"f": {"steps": [STEPS[n] for n in pair]}}},
+                {"actors": {"tester": ACTOR}, "flows": {"f": _flow(pair)}},
             )
         )
     for label, listed in sorted(ACTOR_TOOLS.items()):
@@ -99,7 +112,7 @@ def corpus() -> list[tuple[str, dict[str, Any]]]:
                     {
                         "theatre": theatre,
                         "actors": {"tester": ACTOR},
-                        "flows": {"f": {"steps": [STEPS[step]]}},
+                        "flows": {"f": _flow([step])},
                     },
                 )
             )
@@ -149,6 +162,74 @@ def _as_main_wrote_it(found: dict[str, list[list[Any]]]) -> dict[str, list[list[
     return listed
 
 
+_BY_PATH = (
+    (
+        re.compile(
+            r"^Set flows\.f\.steps\.([a-z-]+)\.timeout to (.*), "
+            r"or unset it for the theatre's limit\.$"
+        ),
+        r"Set step \1's timeout to \2, or take it off for the theatre's limit.",
+    ),
+    (
+        re.compile(r"^Unset flows\.f\.steps\.([a-z-]+)\.direction\.$"),
+        r"Take direction off step \1.",
+    ),
+)
+"""The fixes that name the field's path since flow-steps-map, each as it named the step before."""
+
+
+def _named_by_number(labels: Sequence[str], problem: list[Any]) -> list[Any]:
+    """``problem`` as main wrote it for a flow whose steps were a list, ``labels`` in order: each
+    step named by its number (with its tool or actor in brackets in a rule), and at the whole
+    steps' path, once it's checked to be at the path of the step it names."""
+    path, rule, fix, related = problem
+    if path[:3] != ["flows", "f", "steps"]:
+        return problem
+    ids = "|".join(re.escape(label) for label in sorted(labels, key=len, reverse=True))
+    step = re.compile(rf"\b([Ss])tep ({ids})(?: \(([a-z-]+)\))?(?![a-z0-9-])")
+    named: list[str] = []
+
+    def number(found: re.Match[str], *, bracketed: bool) -> str:
+        label = found[2]
+        named.append(label)
+        at = labels.index(label) + 1
+        written = STEPS[label]
+        what = written.get("tool", written.get("performer"))
+        if "tool" in written and "performer" in written:  # named for neither (both)
+            return f"{found[1]}tep {at}"
+        return f"{found[1]}tep {at} ({what})" if bracketed else f"{found[1]}tep {at}"
+
+    for by_path, by_step in _BY_PATH:
+        fix = by_path.sub(by_step, fix)
+    rule = step.sub(lambda m: number(m, bracketed=True), rule)
+    fix = step.sub(lambda m: number(m, bracketed=False), fix)
+    assert len(set(named)) == 1, problem
+    assert path[3] == named[0], problem  # at the step it names
+    rule = rule.replace(
+        "names both a performer and a tool: a step names exactly one of performer or tool",
+        "names both an actor and a tool: a step names exactly one of actor or tool",
+    )
+    return [["flows", "f", "steps"], rule, fix, related]
+
+
+def _as_lists_named_them(found: dict[str, list[list[Any]]]) -> dict[str, list[list[Any]]]:
+    """``found``, each flow's problems as main wrote them for its steps as a list."""
+    labels = {label: _labels(label) for label, _ in corpus()}
+    return {
+        label: [_named_by_number(labels[label], problem) for problem in problems]
+        for label, problems in found.items()
+    }
+
+
+def _labels(label: str) -> list[str]:
+    """The ``STEPS`` labels a corpus entry's flow runs, in order."""
+    if label.startswith("tools:"):
+        return []
+    if label.startswith("theatre:"):
+        return label.split("+")[-1:]
+    return label.split("+")
+
+
 def test_config_refuses_the_existing_tools_exactly_as_it_did() -> None:
     expected = json.loads(FIXTURE.read_text(encoding="utf-8"))
-    assert _as_main_wrote_it(captured()) == expected
+    assert _as_main_wrote_it(_as_lists_named_them(captured())) == expected

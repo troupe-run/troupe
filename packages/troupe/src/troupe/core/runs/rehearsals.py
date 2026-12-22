@@ -17,7 +17,13 @@ from troupe.core.questions import record
 from troupe.core.runs.briefs import direction_for
 from troupe.core.runs.inputs import data as inputs_data
 from troupe.core.runs.passthrough import Passthrough
-from troupe.core.runs.plan import Performed, _rehearsed_approvers, _ToolStepPlan
+from troupe.core.runs.plan import (
+    Performed,
+    StepPosition,
+    _rehearsed_approvers,
+    _routed,
+    _ToolStepPlan,
+)
 from troupe.core.runtimes import read_variable
 from troupe.core.sources.observe import CheckFailed
 from troupe.core.tools import ask, wait_for
@@ -61,7 +67,21 @@ def rehearsed(
         )
         for ready in steps
     ]
-    return replace(each[0], flow=performed.name, steps=each)
+    placed = [
+        replace(
+            rehearsal,
+            step_id=_position(ready).step,
+            next=_position(ready).next,
+            exits=m.Exits.from_data(_routed(_position(ready))["exits"]),
+        )
+        for rehearsal, ready in zip(each, steps, strict=True)
+    ]
+    return replace(placed[0], flow=performed.name, start=placed[0].step_id, steps=placed)
+
+
+def _position(ready: Ready) -> StepPosition:
+    """Where a step is on its flow's path."""
+    return ready.position if isinstance(ready, _ToolStepPlan) else ready.step.position
 
 
 def _tool_rehearsal(
@@ -86,7 +106,6 @@ def _tool_rehearsal(
     return m.Rehearsal(
         tool=m.ToolData(name=step.tool, inputs=dict(tools.inputs_data(inputs))),
         references=named or None,
-        step_id=step.step_id,
         to=_to(step) if step.tool == "ask" else None,
         timeout=_limit(step) if step.tool in ("ask", "wait-for") else None,
         source=_source(prepared, step, inputs) if step.tool == "wait-for" else None,

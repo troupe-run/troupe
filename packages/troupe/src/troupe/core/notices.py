@@ -55,6 +55,8 @@ CODES: dict[str, str] = {
     "waits, unchecked, and troupe resume asks again.",
     WAIT_FOR_TIMED_OUT: "A wait-for's deadline passed before troupe saw its transition: troupe "
     "resume failed the step.",
+    "performance.older-record": "A performance was recorded by troupe before 0.8.0: status and "
+    "logs show it as recorded, and only troupe discard ends it while it's open.",
     "performance.split": "A performance's history isn't one line: branches that each carried "
     "it on were merged, and troupe picks none of what they left.",
     "run.forked": "A run's own history forked: branches that each settled it differently were "

@@ -119,7 +119,7 @@ def test_a_recommendation_that_no_longer_fits_fails_the_step_and_the_performance
     last = run_flow(made, "review")
     assert runs_of(made, last.performance_id) == [last.run_id]
     topics = [topic for topic, _ in events(made, last.run_id)]
-    assert topics == ["Run.Started", "Run.Noticed", "Run.Ended"]
+    assert topics == ["Run.Started", "Run.Noticed", "Run.Ended", "Run.Exited"]
     [(_, noticed)] = [e for e in events(made, last.run_id) if e[0] == "Run.Noticed"]
     assert noticed["notice"]["code"] == "question.no-longer-fits"
     assert noticed["notice"]["details"]["field"] == "recommendation.answer"
@@ -157,7 +157,12 @@ def test_a_stale_last_ask_after_an_actor_lands_nothing_and_leaves_the_work_unset
     made.now = NOW + timedelta(days=1)
     last = run_flow(made, "review")
     writer, ask = runs_of(made, last.performance_id)
-    assert [topic for topic, _ in events(made, ask)] == ["Run.Started", "Run.Noticed", "Run.Ended"]
+    assert [topic for topic, _ in events(made, ask)] == [
+        "Run.Started",
+        "Run.Noticed",
+        "Run.Ended",
+        "Run.Exited",
+    ]
     assert "Run.ChangesAccepted" not in [topic for topic, _ in events(made, writer)]
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "one\n"
     ended = [e for e in events(made, last.performance_id) if e[0] == "Performance.Ended"]

@@ -172,6 +172,7 @@
             "troupe.core.runs.aggregate:Run.Reported",
             "troupe.core.runs.aggregate:Run.Noticed",
             "troupe.core.runs.aggregate:Run.Ended",
+            "troupe.core.runs.aggregate:Run.Exited",
             "troupe.core.runs.aggregate:Run.ChangesAccepted",
             "troupe.core.runs.aggregate:Run.ChangesDiscarded",
             "troupe.core.runs.aggregate:Run.GatePassed",
@@ -266,6 +267,22 @@
             "properties": {
               "state": {
                 "$ref": "events/run-ended.schema.json"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "troupe.core.runs.aggregate:Run.Exited"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "state": {
+                "$ref": "events/run-exited.schema.json"
               }
             }
           }
@@ -397,7 +414,8 @@
               }
             }
           }
-        },        {
+        },
+        {
           "if": {
             "properties": {
               "topic": {
@@ -518,6 +536,7 @@
               "troupe.core.runs.aggregate:Run.Reported",
               "troupe.core.runs.aggregate:Run.Noticed",
               "troupe.core.runs.aggregate:Run.Ended",
+              "troupe.core.runs.aggregate:Run.Exited",
               "troupe.core.runs.aggregate:Run.ChangesAccepted",
               "troupe.core.runs.aggregate:Run.ChangesDiscarded",
               "troupe.core.runs.aggregate:Run.GatePassed",

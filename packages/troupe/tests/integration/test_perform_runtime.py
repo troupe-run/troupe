@@ -293,7 +293,9 @@ def test_an_echoed_key_is_masked_in_the_events_transcript_and_standard_error(
     records = [json.loads(r.state) for r in harness.stores[0].history(UUID(result.run.run_id))]
     [log] = [s["event"] for s in records if s.get("event", {}).get("type") == "log"]
     assert log["message"] == f"the key is {MARKER}"
-    ended = records[-1]["outcome"]
+    # Run.Exited follows Run.Ended in the same batch (flow-steps-map D3).
+    ended = records[-2]["outcome"]
+    assert records[-1]["exit"] == "done"
     transcript = _artifact(harness, ended["transcript"])
     assert transcript == f'{{"key": "{MARKER}"}}\n{MARKER}\n'.encode()
     stderr = _artifact(harness, ended["stderr"])
@@ -308,7 +310,7 @@ def test_the_json_escaped_form_is_masked(tmp_path: Path) -> None:
     harness = _harness(tmp_path, OPENAI_API_KEY=KEY)
     escaped = KEY.replace("/", "\\/")
     result = harness.perform(request(script(INIT, {"transcript": escaped}, OK), **OPENAI))
-    ended = [json.loads(r.state) for r in harness.stores[0].history(UUID(result.run.run_id))][-1]
+    ended = [json.loads(r.state) for r in harness.stores[0].history(UUID(result.run.run_id))][-2]
     assert _artifact(harness, ended["outcome"]["transcript"]) == f"{MARKER}\n".encode()
 
 

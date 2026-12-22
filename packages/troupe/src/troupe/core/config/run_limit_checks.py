@@ -17,18 +17,17 @@ from troupe.core.runners.limit_layers import known_fields
 
 
 def runs_problems(
-    path: tuple[str, ...], runs: Mapping[str, Any], *, step: int | None = None
+    path: tuple[str, ...], runs: Mapping[str, Any]
 ) -> tuple[list[Problem], dict[str, Any]]:
-    """The problems in the ``runs`` group at ``path`` (an actor's or the theatre's), or in step
-    ``step``'s, whose problems are at its flow's ``steps``; and the group without the fields
-    checked here, for the schema to check what's left."""
+    """The problems in the ``runs`` group at ``path`` (an actor's, the theatre's or a flow step's),
+    and the group without the fields checked here, for the schema to check what's left."""
     found: list[Problem] = []
     rest = dict(runs)
     takes = ", ".join(known_fields())
     for name in list(rest):
-        where = f"step {step}'s runs.{name}" if step is not None else shown((*path, name))
-        at = path if step is not None else (*path, name)
-        it = where if step is not None else "it"
+        where = shown((*path, name))
+        at = (*path, name)
+        it = "it"
         setting = limit_settings.BY_NAME.get(name)
         if setting is None:
             found.append(

@@ -36,7 +36,8 @@ def _paused() -> PerformResult:
     run: dict[str, Any] = {
         "runId": RUN_ID,
         "performanceId": PERFORMANCE,
-        "step": 1,
+        "step": "confirm",
+        "seq": 1,
         "state": "waiting",
         "startedBy": {"kind": "human", "id": "ada@example.com", "source": "env"},
         "startedAt": AT,
@@ -49,9 +50,17 @@ def _paused() -> PerformResult:
         "performed": {"kind": "flow", "name": "review"},
         "steps": 2,
         "state": "waiting",
-        "step": 1,
+        "step": "confirm",
+        "seq": 1,
         "runs": [RUN_ID],
-        "cue": {"step": 1, "tool": "ask", "kind": "answer", "to": "director", "headline": HEADLINE},
+        "cue": {
+            "step": "confirm",
+            "seq": 1,
+            "tool": "ask",
+            "kind": "answer",
+            "to": "director",
+            "headline": HEADLINE,
+        },
     }
     return PerformResult.from_data({"run": run, "performance": performance})
 
@@ -62,7 +71,8 @@ def test_perform_reaching_an_ask_names_question_and_answer_and_exits_4(core: Sta
             "kind": "started",
             "runId": RUN_ID,
             "performanceId": PERFORMANCE,
-            "step": 1,
+            "step": "confirm",
+            "seq": 1,
             "steps": 2,
             "tool": "ask",
         }
@@ -72,7 +82,8 @@ def test_perform_reaching_an_ask_names_question_and_answer_and_exits_4(core: Sta
             "kind": "paused",
             "runId": RUN_ID,
             "performanceId": PERFORMANCE,
-            "step": 1,
+            "step": "confirm",
+            "seq": 1,
             "steps": 2,
             "tool": "ask",
             "cue": CUE,
@@ -81,10 +92,10 @@ def test_perform_reaching_an_ask_names_question_and_answer_and_exits_4(core: Sta
     core.reply("perform", _paused(), started, paused)
     ran = core.run("perform", "review")
     assert ran.code == ExitCode.WAITING
-    assert "troupe: step 1/2 ask: waiting for an answer from director." in ran.err
+    assert "troupe: step confirm (ask): waiting for an answer from director." in ran.err
     assert (
         ran.out[0]
-        == f"performance {PERFORMANCE}: step 1/2 ask: waiting for an answer from director"
+        == f"performance {PERFORMANCE}: step confirm (ask): waiting for an answer from director"
     )
     assert f"  {HEADLINE}" in ran.out
     assert any(line.endswith(f"troupe question {SHORT}") for line in ran.out)
@@ -103,7 +114,8 @@ def _failed() -> PerformResult:
     run: dict[str, Any] = {
         "runId": RUN_ID,
         "performanceId": PERFORMANCE,
-        "step": 2,
+        "step": "confirm",
+        "seq": 2,
         "state": "ended",
         "outcome": "failed",
         "startedBy": {"kind": "human", "id": "ada@example.com", "source": "env"},
@@ -118,7 +130,8 @@ def _failed() -> PerformResult:
         "steps": 2,
         "state": "ended",
         "outcome": "failed",
-        "step": 2,
+        "step": "confirm",
+        "seq": 2,
         "runs": [RUN_ID],
     }
     return PerformResult.from_data({"run": run, "performance": performance})
@@ -129,7 +142,7 @@ def test_an_ask_that_failed_exits_1_naming_the_step_not_crashing(core: StandIn) 
     ran = core.run("perform", "review")
     assert ran.code == ExitCode.FAILURE
     assert (
-        f"troupe: step 2/2 ask failed: performance {PERFORMANCE} failed; the notice above says why."
-        in ran.err
+        f"troupe: step confirm (ask) failed: performance {PERFORMANCE} failed; the notice above "
+        "says why." in ran.err
     )
     assert "Traceback" not in ran.stderr

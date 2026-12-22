@@ -640,9 +640,8 @@
               ],
               "properties": {
                 "step": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "The tool step whose input the reference fills."
+                  "description": "The tool step whose input the reference fills: its id.",
+                  "$ref": "../client/run.schema.json#/$defs/stepId"
                 },
                 "input": {
                   "type": "string",

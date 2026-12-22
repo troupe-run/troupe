@@ -32,7 +32,7 @@ from troupe.core.runs.flow import (
     _named,
     _state_of,
     settled_whole_refusal,
-    step_of,
+    step_name,
 )
 from troupe.core.runs.flow_paused import (
     diff_while_waiting,
@@ -69,7 +69,7 @@ def _asking_said(state: FlowState) -> str:
     asking = state.latest
     return (
         f"Performance {state.performance} asks {question_of(asking).to} a question at step "
-        f"{step_of(asking)}"
+        f"{step_name(asking)}"
     )
 
 
@@ -292,7 +292,7 @@ def _fails(
     directory it kept, as discard does (mid-step-ask design D9)."""
     question = question_of(asked)
     short = state.short
-    step = step_of(asked)
+    step = step_name(asked)
     which = (
         f"question step {step} asked"
         if asked.tool is not None

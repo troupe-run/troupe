@@ -25,7 +25,8 @@ LINE = f"{PERFORMANCE}  run {RUN_ID[:8]}"
 ENDED: dict[str, Any] = {
     "runId": RUN_ID,
     "performanceId": PERFORMANCE,
-    "step": 1,
+    "step": "tester",
+    "seq": 1,
     "actor": "tester",
     "startedBy": {"kind": "human", "id": "ada@example.com", "source": "git"},
     "runner": {"requested": "scripted", "reported": {"name": "fake-runner", "version": "1.2.3"}},
@@ -70,7 +71,7 @@ def test_the_summary_of_an_ended_worktree_run_with_every_line() -> None:
     )
     assert render_run(run) == [
         f"run {RUN_ID}",
-        f"  performance: {PERFORMANCE} (step 1)",
+        f"  performance: {PERFORMANCE} (step tester)",
         "  actor: tester (now qa)",
         "  started by: ada@example.com at 2026-11-21T09:14:02.000Z",
         "  runner: scripted (fake-runner 1.2.3)",
@@ -117,7 +118,7 @@ def test_the_summary_of_a_running_theatre_run_started_by_no_one_known() -> None:
     )
     assert render_run(run) == [
         f"run {RUN_ID}",
-        f"  performance: {PERFORMANCE} (step 1)",
+        f"  performance: {PERFORMANCE} (step tester)",
         "  actor: tester",
         "  started by: unknown at 2026-11-21T09:14:02.000Z",
         "  runner: scripted",

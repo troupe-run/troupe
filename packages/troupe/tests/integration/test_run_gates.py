@@ -187,7 +187,7 @@ def test_an_actors_role_first_gets_a_cue_recorded_in_one_batch_with_the_runs_end
 
     made.store_wrapper = wrap
     run = changing(made, approvers=["director"])
-    assert ["Run.Ended", "Run.CueRaised"] in batches
+    assert ["Run.Ended", "Run.Exited", "Run.CueRaised"] in batches
     actor = {"value": ["director"], "source": "actor"}
     assert history(made, run.run_id)[0][1]["approvers"] == actor
     assert run.approvers is not None
@@ -196,7 +196,7 @@ def test_an_actors_role_first_gets_a_cue_recorded_in_one_batch_with_the_runs_end
     store = made.backends().event_store(made.session())
     events = store.history(UUID(run.run_id))
     topics = [e.topic.split(":")[1] for e in events]
-    assert topics[-2:] == ["Run.Ended", "Run.CueRaised"]
+    assert topics[-3:] == ["Run.Ended", "Run.Exited", "Run.CueRaised"]
     assert "Run.GatePassed" not in topics
     cue = json.loads(events[-1].state)
     assert "after" not in cue["brief"]
@@ -230,7 +230,7 @@ def test_a_declared_role_first_gets_its_cue_with_the_runs_end_and_troupe_tries_n
     made = Harness(repo)
     run = changing(made, approvers=["qa"])
     topics = [topic for topic, _ in history(made, run.run_id)]
-    assert topics[-2:] == ["Run.Ended", "Run.CueRaised"]
+    assert topics[-3:] == ["Run.Ended", "Run.Exited", "Run.CueRaised"]
     assert "Run.GatePassed" not in topics
     assert history(made, run.run_id)[-1][1]["role"] == "qa"
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "one\n"

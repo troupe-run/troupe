@@ -72,7 +72,15 @@ two step tools. There's no shell, because nothing on the local stage would conta
 are troupe's own.
 
 `Steps` reads the `step.json` files troupe writes under the workspace's `.troupe/performance/` before the run starts,
-so it needs nothing from the runner. `Output` reads a value with no zone or offset in it in run start's `zone`.
+so it needs nothing from the runner. Each earlier step has a folder, `<seq>-<step>/`, such as `1-write/`: its `seq`
+is its place in the order the steps ran, from 1, and `<step>` its id in the flow. Its `step.json` holds `step` (the
+id), `seq`, `kind` (`actor` or `tool`), `performer` (an actor's step) or `tool`, `inputs`, `outputs`, `status` and
+`exit` (`done`, `failed` or `timeout`; absent when its run took none). `Steps` heads each step's block
+`<id> (#<seq>): performer <actor>, <outcome>` or `<id> (#<seq>): tool <tool>, <outcome>`, then its exit and, for an
+actor's step, its changes' state, such as `write (#1): performer writer, succeeded, exit done, changes approved`, then
+a line for each input and output. `Steps(step: "write")` or `Steps(step: "#1")` reads one step in full; any other
+value is an error listing the earlier steps' ids and seqs. `Output` reads a value with no zone or offset in it in run
+start's `zone`.
 A runner that uses `Tools` takes the `step-tools` capability when troupe offers it, and says so with
 `Tools.for_declaration(declaration, step_tools=True)`: without it, neither step tool is offered. `tools.names()` gives
 the tools this run offers, for the `init` event, and `tools.outputs_data()` the outputs set, for the result event's

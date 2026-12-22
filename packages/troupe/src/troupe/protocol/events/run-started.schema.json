@@ -11,7 +11,8 @@
     "originator_topic",
     "run_id",
     "config",
-    "step"
+    "step",
+    "seq"
   ],
   "properties": {
     "lineage": {
@@ -190,9 +191,30 @@
       "$ref": "run-ended.schema.json#/$defs/limits"
     },
     "step": {
-      "description": "The run's step in its performance, counting from 1: always 1 for an actor's performance, and the step's place in its flow for a flow's.",
+      "description": "The run's step in its performance, by the step's id: the flow's step id, or for an actor's performance the actor's name.",
+      "$ref": "../client/run.schema.json#/$defs/stepId"
+    },
+    "seq": {
+      "description": "The run's place in the order its performance's runs started, counting from 1: always 1 for an actor's performance.",
       "type": "integer",
       "minimum": 1
+    },
+    "came_from": {
+      "description": "The run before this one in its performance and the exit it took, which routed here. Absent: the run is its performance's first.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run",
+        "exit"
+      ],
+      "properties": {
+        "run": {
+          "$ref": "../runner/jsonrpc.schema.json#/$defs/runId"
+        },
+        "exit": {
+          "$ref": "run-exited.schema.json#/$defs/exit"
+        }
+      }
     },
     "approvers": {
       "description": "A worktree run's approvers, as troupe resolved them when the run started: the order its gate tries them in, and where they came from. Present exactly when the run works in a worktree.",

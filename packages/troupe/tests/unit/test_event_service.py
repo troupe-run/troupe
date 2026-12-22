@@ -558,7 +558,8 @@ def _run_started() -> list[Any]:
         workspace={"kind": "theatre"},
         on_context_full={"value": "fail", "source": "default"},
         limits=DEFAULT_LIMITS,
-        step=1,
+        step="tester",
+        seq=1,
     )
     return list(run.collect_events())
 

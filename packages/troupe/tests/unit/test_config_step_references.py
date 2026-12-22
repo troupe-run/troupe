@@ -1,5 +1,6 @@
 """A flow's step ids, typed inputs and references, as config checks them when a flow is set or swept
-(spec: step-references, tools; step-references design D1-D3)."""
+(spec: step-references, tools; step-references design D1-D3; flow-steps-map design D10, D11). Each
+flow is written as its steps in the order they run (``flowmaps.as_map``)."""
 
 from typing import Any
 
@@ -7,6 +8,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from flowmaps import as_map
 from troupe.core import schemas
 from troupe.core.config.kinds import FLOW_SCHEMA, Problem, check, problems
 from troupe.core.config.references import InputRef, StepRef, fit_problem, reference
@@ -22,9 +24,7 @@ WRITER: dict[str, Any] = {
 
 
 def config(*steps: dict[str, Any], inputs: dict[str, Any] | None = None) -> dict[str, Any]:
-    flow: dict[str, Any] = {"steps": list(steps)}
-    if inputs is not None:
-        flow["inputs"] = inputs
+    flow = as_map(steps) if inputs is None else as_map(steps, inputs=inputs)
     return {"actors": {"writer": WRITER}, "flows": {"release": flow}}
 
 
@@ -49,11 +49,17 @@ def _schema_errors(flow: dict[str, Any]) -> list[str]:
 def test_the_flow_schema_takes_inputs_ids_and_both_reference_forms() -> None:
     flow = {
         "inputs": {"delay": {"type": "duration", "max": "1h"}},
-        "steps": [
-            {"id": "first", "tool": "wait", "with": {"for": {"input": "delay"}}},
-            {"id": "second", "tool": "wait", "with": {"for": {"step": "first", "output": "for"}}},
-            {"id": "write", "actor": "writer"},
-        ],
+        **as_map(
+            [
+                {"id": "first", "tool": "wait", "with": {"for": {"input": "delay"}}},
+                {
+                    "id": "second",
+                    "tool": "wait",
+                    "with": {"for": {"step": "first", "output": "for"}},
+                },
+                {"id": "write", "actor": "writer"},
+            ]
+        ),
     }
     assert _schema_errors(flow) == []
 
@@ -63,39 +69,46 @@ def test_the_flow_schema_takes_inputs_ids_and_both_reference_forms() -> None:
     [{"input": "delay", "step": "first"}, {"step": "first"}, {"input": "delay", "x": "y"}, {}],
 )
 def test_the_flow_schema_refuses_an_object_that_is_neither_reference_form(value: object) -> None:
-    assert _schema_errors({"steps": [{"tool": "wait", "with": {"for": value}}]})
+    assert _schema_errors({"steps": {"wait": {"tool": "wait", "with": {"for": value}}}})
 
 
 def test_the_flow_schema_refuses_an_input_whose_declaration_is_malformed() -> None:
-    assert _schema_errors({"inputs": {"pr": {"type": "boolean"}}, "steps": [{"actor": "writer"}]})
+    assert _schema_errors(
+        {"inputs": {"pr": {"type": "boolean"}}, "steps": {"writer": {"performer": "writer"}}}
+    )
 
 
-# Requirement: A step may have an id
+# Requirement: A step's id is its key in the flow's steps
 
 
 def test_a_step_with_an_id_is_valid() -> None:
     check(config({"actor": "writer"}, wait("10m", id="merged")))
 
 
-def test_two_steps_with_one_id_are_refused_naming_both() -> None:
-    assert rules(wait("1m", id="check"), {"actor": "writer"}, wait("1m", id="check")) == [
-        "steps 1 and 3 both have the id check: a step's id is unique in its flow"
-    ]
-
-
-def test_refusing_a_repeated_id_records_nothing() -> None:
+def test_a_step_with_an_id_field_is_refused_naming_its_key() -> None:
+    whole = {
+        "actors": {"writer": WRITER},
+        "flows": {"release": {"steps": {"check": wait("1m", id="check")}}},
+    }
     with pytest.raises(TroupeError) as caught:
-        check(config(wait("1m", id="check"), wait("1m", id="check")))
+        check(whole)
     assert caught.value.code == "config.invalid"
+    assert [p.path for p in problems(whole)] == [("flows", "release", "steps", "check", "id")]
 
 
-@pytest.mark.parametrize("bad", ["Open PR", "sk-ant-SECRET value", 12])
+@pytest.mark.parametrize("bad", ["Open PR", "sk-ant-SECRET value"])
 def test_an_id_that_isnt_a_name_is_refused_naming_the_rule_without_repeating_it(
-    bad: object,
+    bad: str,
 ) -> None:
-    [rule] = rules({"actor": "writer", "id": bad})
-    assert rule.startswith("step 1 (writer)'s id isn't a name: lowercase letters")
-    assert str(bad) not in rule
+    whole = {
+        "actors": {"writer": WRITER},
+        "flows": {"release": {"steps": {bad: {"performer": "writer"}}}},
+    }
+    [found] = problems(whole)
+    assert found.path == ("flows", "release", "steps")
+    assert found.rule.startswith("a step's id isn't a name: lowercase letters")
+    assert bad not in found.rule
+    assert bad not in found.fix
 
 
 # Requirement: A flow may declare typed inputs
@@ -136,7 +149,7 @@ def test_a_reference_to_a_declared_input_of_the_same_type_is_valid() -> None:
 
 def test_a_template_string_is_refused_as_a_duration_in_the_wrong_form() -> None:
     [rule] = rules(wait("${delay}"), inputs=DELAY)
-    assert rule.startswith("step 1 (wait)'s with.for isn't a duration")
+    assert rule.startswith("step wait's with.for isn't a duration")
 
 
 @pytest.mark.parametrize(
@@ -145,7 +158,7 @@ def test_a_template_string_is_refused_as_a_duration_in_the_wrong_form() -> None:
 def test_an_object_that_isnt_a_reference_is_refused_naming_the_two_forms(value: object) -> None:
     [rule] = rules(wait(value), inputs=DELAY)
     assert rule == (
-        "step 1 (wait)'s with.for is an object that isn't a reference: a reference is "
+        "step wait's with.for is an object that isn't a reference: a reference is "
         "{input: <name>} or {step: <id>, output: <name>}"
     )
 
@@ -170,26 +183,29 @@ def test_a_required_input_filled_by_a_reference_isnt_missing() -> None:
 
 def test_an_input_the_flow_doesnt_declare_is_refused_naming_it() -> None:
     [rule] = rules(wait({"input": "delay"}))
-    assert rule == "step 1 (wait)'s with.for: the flow has no input delay (its inputs: none)"
+    assert rule == "step wait's with.for: the flow has no input delay (its inputs: none)"
 
 
 def test_a_step_id_no_step_has_is_refused() -> None:
     [rule] = rules(wait({"step": "nowhere", "output": "for"}))
-    assert rule == "step 1 (wait)'s with.for: no step has the id nowhere"
+    assert rule == "step wait's with.for: the flow has no step nowhere (its steps: wait)"
 
 
 def test_a_reference_to_a_later_step_is_refused_naming_the_rule() -> None:
     [rule] = rules(
-        {"actor": "writer"}, wait({"step": "later", "output": "due"}), wait("1m", id="later")
+        {"actor": "writer"},
+        wait({"step": "later", "output": "due"}, id="pause"),
+        wait("1m", id="later"),
     )
     assert rule == (
-        "step 2 (wait)'s with.for: later is step 3, and a reference names an earlier step"
+        "step pause (wait)'s with.for: later isn't before pause on the path from start, and a "
+        "reference names a step before it"
     )
 
 
 def test_a_reference_to_its_own_step_is_refused() -> None:
     [rule] = rules(wait({"step": "self", "output": "for"}, id="self"))
-    assert "self is step 1, and a reference names an earlier step" in rule
+    assert "self isn't before self on the path from start, and a reference names a step" in rule
 
 
 def _declaring(outputs: dict[str, Any]) -> dict[str, Any]:
@@ -198,7 +214,7 @@ def _declaring(outputs: dict[str, Any]) -> dict[str, Any]:
 
 
 def actor_rules(outputs: dict[str, Any], *steps: dict[str, Any]) -> list[Problem]:
-    return problems({**_declaring(outputs), "flows": {"release": {"steps": list(steps)}}})
+    return problems({**_declaring(outputs), "flows": {"release": as_map(steps)}})
 
 
 PR_OUTPUT = {"pr": {"type": "number"}}
@@ -212,33 +228,32 @@ def test_a_reference_to_an_actor_steps_declared_output_of_the_right_type_is_vali
 
 def test_an_output_the_actor_doesnt_declare_is_refused_naming_its_outputs() -> None:
     [problem] = actor_rules(PR_OUTPUT, WRITE, wait({"step": "write", "output": "url"}))
-    assert problem.rule == "step 2 (wait)'s with.for: writer has no output url (its outputs: pr)"
+    assert problem.rule == "step wait's with.for: writer has no output url (its outputs: pr)"
     assert "troupe config set actors.writer.outputs.url.type=<type>" in problem.fix
     assert problem.related == (("actors", "writer", "outputs"),)
 
 
 def test_a_reference_to_an_actor_that_declares_no_outputs_is_refused_naming_none() -> None:
     [rule] = rules(WRITE, wait({"step": "write", "output": "pr"}))
-    assert rule == "step 2 (wait)'s with.for: writer has no output pr (its outputs: none)"
+    assert rule == "step wait's with.for: writer has no output pr (its outputs: none)"
 
 
 def test_an_actor_steps_output_of_the_wrong_type_is_refused_naming_both_types() -> None:
     [problem] = actor_rules(PR_OUTPUT, WRITE, wait({"step": "write", "output": "pr"}))
     assert problem.rule == (
-        "step 2 (wait)'s with.for: {step: write, output: pr} gives a number, and it takes a "
-        "duration"
+        "step wait's with.for: {step: write, output: pr} gives a number, and it takes a duration"
     )
     assert problem.related == (("actors", "writer", "outputs", "pr"),)
 
 
 def test_a_reference_to_an_actor_config_doesnt_have_is_refused_once_as_a_missing_actor() -> None:
     steps = [{"actor": "ghost", "id": "write"}, wait({"step": "write", "output": "pr"})]
-    found = problems({"actors": {"writer": WRITER}, "flows": {"release": {"steps": steps}}})
-    assert [p.rule for p in found] == ["step 1 (ghost) names an actor config doesn't have"]
+    found = problems({"actors": {"writer": WRITER}, "flows": {"release": as_map(steps)}})
+    assert [p.rule for p in found] == ["step write's performer ghost isn't an actor config has"]
 
 
 def test_changing_the_actors_output_type_leaves_the_flow_invalid() -> None:
-    flow = {"steps": [WRITE, wait({"step": "write", "output": "pr"})]}
+    flow = as_map([WRITE, wait({"step": "write", "output": "pr"})])
     duration = {"pr": {"type": "duration"}}
     check({**_declaring(duration), "flows": {"release": flow}})
     with pytest.raises(TroupeError) as caught:
@@ -249,14 +264,14 @@ def test_changing_the_actors_output_type_leaves_the_flow_invalid() -> None:
 def test_an_output_the_tool_doesnt_declare_is_refused_naming_its_outputs() -> None:
     [rule] = rules(wait("1m", id="pause"), wait({"step": "pause", "output": "when"}))
     assert rule == (
-        "step 2 (wait)'s with.for: wait has no output when (its outputs: for, due, resumed, early)"
+        "step wait's with.for: wait has no output when (its outputs: for, due, resumed, early)"
     )
 
 
-def test_a_reference_refusal_is_on_the_flows_steps_and_names_the_flow() -> None:
+def test_a_reference_refusal_is_on_the_field_it_fills_and_names_the_flow() -> None:
     with pytest.raises(TroupeError) as caught:
         check(config(wait({"input": "delay"})))
-    assert caught.value.details["path"] == ["flows", "release", "steps"]
+    assert caught.value.details["path"] == ["flows", "release", "steps", "wait", "with", "for"]
 
 
 # Requirement: A reference's type must fit the input it fills
@@ -264,16 +279,13 @@ def test_a_reference_refusal_is_on_the_flows_steps_and_names_the_flow() -> None:
 
 def test_an_input_of_the_wrong_type_is_refused_naming_both_types() -> None:
     [rule] = rules(wait({"input": "delay"}), inputs={"delay": {"type": "number"}})
-    assert (
-        rule == "step 1 (wait)'s with.for: {input: delay} gives a number, and it takes a duration"
-    )
+    assert rule == "step wait's with.for: {input: delay} gives a number, and it takes a duration"
 
 
 def test_an_earlier_output_of_the_wrong_type_is_refused() -> None:
     [rule] = rules(wait("1m", id="first"), wait({"step": "first", "output": "due"}))
     assert rule == (
-        "step 2 (wait)'s with.for: {step: first, output: due} gives a datetime, and it takes a "
-        "duration"
+        "step wait's with.for: {step: first, output: due} gives a datetime, and it takes a duration"
     )
 
 
@@ -339,7 +351,7 @@ def _paths(found: list[Problem]) -> list[tuple[str, ...]]:
 def test_unsetting_an_input_a_reference_names_leaves_config_invalid_naming_the_step() -> None:
     whole = config(wait({"input": "delay"}), inputs=DELAY)
     del whole["flows"]["release"]["inputs"]
-    assert _paths(problems(whole)) == [("flows", "release", "steps")]
+    assert _paths(problems(whole)) == [("flows", "release", "steps", "wait", "with", "for")]
 
 
 # An ask step beside references (spec: questions, "An ask step is checked when the flow is set or
@@ -359,6 +371,6 @@ def test_an_ask_steps_question_is_never_read_as_references() -> None:
 def test_a_reference_to_an_asks_shaped_answer_is_refused_naming_the_output() -> None:
     [rule] = rules(ASK, wait({"step": "ship", "output": "answer"}))
     assert rule == (
-        "step 2 (wait)'s with.for: ask's answer is JSON of a shape, not a typed value, and a "
+        "step wait's with.for: ask's answer is JSON of a shape, not a typed value, and a "
         "reference takes a typed value"
     )

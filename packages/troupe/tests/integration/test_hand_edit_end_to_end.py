@@ -3,6 +3,7 @@ config-files; hand-edit-sweep tasks 7.1)."""
 
 import io
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -53,7 +54,7 @@ def test_config_by_hand_from_init_to_sync(repo: Repo) -> None:
     (repo.path / LEAD_YAML).write_text(
         # Working in place has no gate, so the audition's approvers go with it.
         "# lead: tuned by hand\n"
-        + yaml_text.replace("approvers:\n  - director\n", "")
+        + re.sub(r"approvers:\n(  - .*\n)+", "", yaml_text)
         + "workspace: theatre\n",
         encoding="utf-8",
     )
@@ -116,8 +117,8 @@ def test_an_actor_moved_with_git_mv_is_renamed_end_to_end(repo: Repo) -> None:
         "renamedFrom": ["actors", "lead"],
     }
     assert "after" not in entry
-    assert step["path"] == ["flows", "review", "steps"]
-    assert [s["actor"] for s in step["after"]] == ["star", "reviewer"]
+    assert step["path"] == ["flows", "review", "steps", "lead", "performer"]
+    assert step["after"] == "star"
     code, out, _ = cli("config", "get", "actors.star.character")
     assert code == ExitCode.OK
     assert out.startswith("You are terse.\n")

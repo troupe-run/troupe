@@ -93,7 +93,7 @@ def test_a_writing_worktree_run_performed_once(repo: Repo, subtests: pytest.Subt
     )
     run = made.perform(asked).run
     path = worktree_path(repo.path, run.run_id)
-    changes = history(made, run.run_id)[-1]["changes"]
+    changes = event_of(made, run.run_id, "Run.Ended")["changes"]
     diff = made.backends().artifact_store(made.session()).read(changes["diff"])
 
     with subtests.test("a run's files land in its worktree and the theatre is untouched"):
@@ -190,7 +190,7 @@ def test_a_plain_worktree_run_performed_once(repo: Repo, subtests: pytest.Subtes
             }
 
     with subtests.test("a run that changes nothing records no diff and state none"):
-        assert "diff" not in history(made, run_id)[-1]["changes"]
+        assert "diff" not in event_of(made, run_id, "Run.Ended")["changes"]
         assert run.changes is not None
         assert run.changes.state == "none"
 
@@ -307,11 +307,11 @@ def test_a_worktree_that_fails_to_fill_ends_the_run_could_not_start_and_leaves_n
     assert list((repo.path / ".troupe" / "local" / "worktrees").iterdir()) == []
     [started] = [u for u in made.updates if u.get("kind") == "started"]
     run_id = started["runId"]
-    assert topics_besides_notices(made, run_id) == ["Run.Started", "Run.Ended"]
-    outcome = history(made, run_id)[-1]["outcome"]
+    assert topics_besides_notices(made, run_id) == ["Run.Started", "Run.Ended", "Run.Exited"]
+    outcome = event_of(made, run_id, "Run.Ended")["outcome"]
     assert (outcome["outcome"], outcome["ending"]) == ("could-not-start", "never-started")
     assert outcome["error"]["code"] == "vcs.failed"
-    assert "changes" not in history(made, run_id)[-1]
+    assert "changes" not in event_of(made, run_id, "Run.Ended")
     assert "audit" not in outcome, "the runner never started, so there's nothing to audit"
 
 
@@ -366,11 +366,11 @@ def test_a_worktree_made_that_cant_be_recorded_ends_the_run_could_not_start_with
     run_id = started["runId"]
     if slow:
         assert "Run.Noticed" in topics(made, run_id)
-    assert topics_besides_notices(made, run_id) == ["Run.Started", "Run.Ended"]
+    assert topics_besides_notices(made, run_id) == ["Run.Started", "Run.Ended", "Run.Exited"]
     # The end follows the start, and any notice, with no gap: the run was reloaded, not built on
     # the version that counted the unrecorded event.
     assert_no_gap(made, run_id)
-    outcome = history(made, run_id)[-1]["outcome"]
+    outcome = event_of(made, run_id, "Run.Ended")["outcome"]
     assert (outcome["outcome"], outcome["error"]["code"]) == (
         "could-not-start",
         "artifact.write-failed",
@@ -388,8 +388,13 @@ def test_a_shared_state_that_cant_be_read_ends_the_run_keeping_its_worktree_for_
     assert caught.value.code == "vcs.failed"
     [started] = [u for u in made.updates if u.get("kind") == "started"]
     run_id = started["runId"]
-    assert topics_besides_notices(made, run_id) == ["Run.Started", "Run.WorktreeMade", "Run.Ended"]
-    assert history(made, run_id)[-1]["outcome"]["outcome"] == "could-not-start"
+    assert topics_besides_notices(made, run_id) == [
+        "Run.Started",
+        "Run.WorktreeMade",
+        "Run.Ended",
+        "Run.Exited",
+    ]
+    assert event_of(made, run_id, "Run.Ended")["outcome"]["outcome"] == "could-not-start"
     assert (repo.path / started["worktree"]).is_dir()
     [run] = made.status(run=run_id).runs
     changes = run.to_data()["changes"]
@@ -415,6 +420,9 @@ def test_a_worktree_failure_whose_end_cant_be_recorded_names_both_and_reads_inte
     assert details["error"]["code"] == "vcs.failed"
     assert details["endError"]["code"] == "artifact.write-failed"
     assert "failedAt" not in details
+    # What settles it is named once, from the decider (#591).
+    assert caught.value.fix.count("troupe discard") == 1
+    assert f"troupe discard {details['run'][:8]}" in caught.value.fix
     [run] = harness(repo).status(run=details["run"]).runs
     assert run.state == "interrupted"
 
@@ -483,7 +491,7 @@ def test_a_failed_runs_changes_are_still_captured_pending_and_past_no_gate(repo:
     made = harness(repo)
     run = made.perform(configured(made, INIT, write("out/partial.txt", "x\n"), FAIL)).run
     assert run.outcome == "failed"
-    assert history(made, run.run_id)[-1]["changes"]["added"] == 1
+    assert event_of(made, run.run_id, "Run.Ended")["changes"]["added"] == 1
     # A failed run reaches no gate: its changes are pending, and nothing reached the theatre.
     assert run.changes is not None
     assert run.changes.state == "pending"
@@ -498,7 +506,7 @@ def test_a_worktree_run_whose_runner_never_started_still_records_its_changes(
     made = harness(repo)
     run = made.perform(configured(made, INIT, OK)).run
     assert run.outcome == "could-not-start"
-    assert history(made, run.run_id)[-1]["changes"]["added"] == 0
+    assert event_of(made, run.run_id, "Run.Ended")["changes"]["added"] == 0
     assert worktree_path(repo.path, run.run_id).is_dir()
 
 
@@ -511,7 +519,7 @@ def test_a_worktree_run_whose_runner_never_started_still_records_its_changes(
 def test_a_capture_that_fails_is_recorded_and_the_worktree_kept(repo: Repo) -> None:
     made = harness(repo, store_wrapper=_replacing("capture", _vcs_failed))
     run = made.perform(configured(made, INIT, write("a.txt", "a\n"), OK)).run
-    changes = history(made, run.run_id)[-1]["changes"]
+    changes = event_of(made, run.run_id, "Run.Ended")["changes"]
     assert changes["error"]["code"] == "vcs.failed"
     assert "diff" not in changes
     assert (worktree_path(repo.path, run.run_id) / "a.txt").is_file()
@@ -545,7 +553,7 @@ def test_a_branch_made_during_the_run_is_recorded_and_announced(repo: Repo) -> N
     asked = configured(made, INIT, OK)
     made.on_running = lambda: repo.git("branch", "scratch")
     run = made.perform(asked).run
-    shared = history(made, run.run_id)[-1]["changes"]["shared"]
+    shared = event_of(made, run.run_id, "Run.Ended")["changes"]["shared"]
     assert shared == {"refs": [{"name": "refs/heads/scratch", "change": "added"}]}
     [notice] = notices(made, "workspace.shared-git-changed")
     assert "refs/heads/scratch added" in notice["problem"]
@@ -572,7 +580,7 @@ def test_a_config_change_during_the_run_is_recorded(repo: Repo) -> None:
     asked = configured(made, INIT, OK)
     made.on_running = lambda: repo.git("config", "core.hooksPath", "elsewhere-hooks")
     run = made.perform(asked).run
-    assert history(made, run.run_id)[-1]["changes"]["shared"]["config"] == [
+    assert event_of(made, run.run_id, "Run.Ended")["changes"]["shared"]["config"] == [
         {"name": "config", "change": "changed"}
     ]
 
@@ -607,7 +615,7 @@ def test_a_run_in_the_theatre_records_workspace_theatre_and_no_changes_or_approv
     run = made.perform(asked).run
     events = history(made, run.run_id)
     assert events[0]["workspace"] == {"kind": "theatre"}
-    assert "changes" not in events[-1]
+    assert "changes" not in event_of(made, run.run_id, "Run.Ended")
     assert run.changes is None
     assert "approvers" not in events[0]
     assert run.approvers is None

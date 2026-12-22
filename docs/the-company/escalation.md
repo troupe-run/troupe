@@ -34,11 +34,11 @@ A flow's `ask` step asks a question and waits for its answer ([build a flow](../
 says how one is written). `troupe perform` stops there with exit 4, as it does at a gate, and says who it waits for:
 
 ```text
-troupe: step 1/2 ask: waiting for an answer from director.
+troupe: step confirm (ask): waiting for an answer from director.
 ```
 
 - **`troupe status`** lists every open question first, before anything else, as
-  `01JD6…  review  step 1/2 asks director: "Ship the writer's change to reviewers?"`.
+  `01JD6…  review  step confirm asks director: "Ship the writer's change to reviewers?"`.
 - **`troupe question <performance>`** shows the question whole, with the command that answers it.
 - **`troupe answer <performance> <value> --reason TEXT`** answers it. `--choice LABEL` picks an option (repeat it for
   several, when the question allows), `--other TEXT` gives your own words instead, and `--recommended` takes the
@@ -65,11 +65,12 @@ its rationale. Say a writer finds the `--v1` flag nothing reads any more, and as
 recommending drop because nobody passes it. Its run pauses, and `troupe perform` stops with exit 4:
 
 ```text
-troupe: step 1/1 writer called ask: waiting for an answer from director.
+troupe: writer called ask: waiting for an answer from director.
 ```
 
 The question, `troupe question` and `troupe answer` then work as for a flow's question: `troupe status` lists it
-first, and `troupe question <performance>` shows it whole, `Asked by: writer, at step 1/1 of flow release` and when.
+first, and `troupe question <performance>` shows it whole, `Asked by: writer, at step write of flow release`, for a
+flow `release` of the one step `write`, and when.
 Two days later ada runs `troupe answer <performance> drop --reason "nobody uses it"`. The same run carries on, with
 the agent's whole conversation, and the call's result is the answer: `drop`, who gave it, in which role, and why.
 The agent finishes its step, and the performance goes on. `troupe logs` shows the question and the answer among the

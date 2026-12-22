@@ -162,13 +162,10 @@ def _asked_by(result: Mapping[str, Any], performed: Mapping[str, Any], now: date
     when = when_text(str(result["askedAt"]), now)
     if "actor" in result:
         return (
-            f"Asked by: {result['actor']}, at step {result['step']}/{result['steps']} of "
+            f"Asked by: {result['actor']}, at step {result['step']} of "
             f"{performed['kind']} {performed['name']}, {when}"
         )
-    return (
-        f"Asked by: {performed['kind']} {performed['name']}, step {result['step']}/"
-        f"{result['steps']}, at {when}"
-    )
+    return f"Asked by: {performed['kind']} {performed['name']}, step {result['step']}, at {when}"
 
 
 def _limit_line(limit: Mapping[str, Any], now: datetime | None) -> str:

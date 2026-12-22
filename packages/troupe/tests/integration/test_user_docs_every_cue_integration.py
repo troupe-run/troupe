@@ -153,7 +153,7 @@ the page's, so a shown line must name the performance where troupe printed it, n
 
 
 def _run_starting(printed: str, step: str) -> str:
-    """The id of the run ``step`` (such as ``5/5 reviewer``) started, from what it printed."""
+    """The id of the run ``step`` (such as ``review``) started, from what it printed."""
     match = re.search(rf"step {step}: run ([0-9a-f-]{{36}}) starting", printed)
     assert match is not None, printed
     return match.group(1)
@@ -201,7 +201,7 @@ def test_the_every_cue_page_runs_as_written_and_every_line_it_shows_was_printed_
         if index == merged_from:
             stand_in.answer_data(_merged())
         if line == "troupe discard <performance>":
-            discarded = _run_starting(printed[-1], "1/5 writer")
+            discarded = _run_starting(printed[-1], "write")
             assert (worktrees / discarded).is_dir()
         performance = performances[-1] if performances else ""
         code, out = _run(line.replace("<performance>", performance[:8]), monkeypatch)
@@ -223,7 +223,7 @@ def test_the_every_cue_page_runs_as_written_and_every_line_it_shows_was_printed_
     # The discard removed the second performance's worktree.
     assert not (worktrees / discarded).exists()
     # The resume that cut reviewer's own wait short carried on the run that paused.
-    reviewer = _run_starting(printed[merged_from], "5/5 reviewer")
+    reviewer = _run_starting(printed[merged_from], "review")
     after = printed[lines.index('troupe resume <performance> --now --reason "The build passed"')]
     assert f"run {reviewer} succeeded" in after
 

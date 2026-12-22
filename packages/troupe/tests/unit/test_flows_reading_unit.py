@@ -27,9 +27,9 @@ COMPLETED = (3, F, F, F, S, "work", F, F, S, "work", F, F, S, "work", "keep", F)
 @pytest.mark.parametrize(
     ("draws", "expected", "runs"),
     [
-        (WAITS_AT_ONE, ("waiting", None, 1), 1),
-        (FAILED_AT_TWO, ("ended", "failed", 2), 2),
-        (COMPLETED, ("ended", "completed", 3), 3),
+        (WAITS_AT_ONE, ("waiting", None, "actor1", 1), 1),
+        (FAILED_AT_TWO, ("ended", "failed", "actor2", 2), 2),
+        (COMPLETED, ("ended", "completed", "actor3", 3), 3),
     ],
     ids=["waiting", "failed", "completed"],
 )
@@ -41,7 +41,12 @@ def test_status_lists_a_flow_where_it_is_with_every_run(
     [performance] = result.performances
     assert performance.performance_id == state.performance
     assert performance.performed.to_data() == {"kind": "flow", "name": "f"}
-    assert (performance.state, performance.outcome, performance.step) == expected
+    assert (
+        performance.state,
+        performance.outcome,
+        performance.step,
+        performance.seq,
+    ) == expected
     assert performance.steps == 3
     assert performance.runs == state.runs()
     assert len(performance.runs) == runs
@@ -51,7 +56,7 @@ def test_status_lists_a_flow_where_it_is_with_every_run(
 def test_status_of_a_performance_shows_every_step(tmp_path: Path) -> None:
     state = built(tmp_path, None, *FAILED_AT_TWO)
     result = state.status(run=state.performance[:8])
-    assert sorted(run.step for run in result.runs) == [1, 2]
+    assert sorted((run.seq, run.step) for run in result.runs) == [(1, "actor1"), (2, "actor2")]
     [performance] = result.performances
     assert performance.performance_id == state.performance
 

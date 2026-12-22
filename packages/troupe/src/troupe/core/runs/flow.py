@@ -31,6 +31,7 @@ from troupe.core.events.decider import (
     Emit,
     Refusal,
 )
+from troupe.core.runs import old_records, visits
 from troupe.core.runs.flow_refusals import (
     let_go_on_refusal,
     no_changes_refusal,
@@ -200,6 +201,9 @@ class FlowState:
     store refuses to record on one (#553 review r9)."""
     landing: int | None = None
     """Its landing step, the last actor step; None means its last step (D13)."""
+    old: bool = False
+    """An older troupe recorded it: it reads as history, and only discard settles it while it's
+    open (flow-steps-map design D8)."""
 
     @property
     def landing_step(self) -> int:
@@ -233,7 +237,24 @@ class FlowState:
 
 
 def step_of(view: RunView) -> int:
-    return int((view.started or {}).get("step", 1))
+    """The run's place on its flow's path, its ``seq`` (flow-steps-map design D5)."""
+    return visits.seq_of(view.started)
+
+
+def step_at(view: RunView) -> dict[str, Any]:
+    """The run's step as messages name it: its id and its ``seq`` (flow-steps-map design D5)."""
+    return visits.step_at(view.started)
+
+
+def _next_name(state: FlowState, view: RunView) -> str:
+    """The step of the run after ``view``'s, which took its work on."""
+    return step_name(state.runs[state.index(view.run_id) + 1])
+
+
+def step_name(view: RunView) -> str:
+    """The run's step id; for a run an older troupe recorded, which has none, its actor's or
+    tool's name (design D8)."""
+    return visits.step_name(view.started)
 
 
 def outcome_of_run(view: RunView) -> str | None:
@@ -421,75 +442,11 @@ def fold(
         lines=lines,
         forked=forked,
         landing=landing,
+        old=old_records.is_old(ordered),
     )
 
 
 # Messages
-
-
-def _cause(state: FlowState) -> str:
-    """How a stopped flow stopped, from its latest run."""
-    latest = state.latest
-    step = step_of(latest)
-    if state.phase == "nothing-kept":
-        return "Its flow ended completed with nothing to keep"
-    if state.phase == "pending-last":
-        holder = state.holder
-        if holder is not None and holder.at_end:
-            return (
-                f"Run {holder.run_id[:8]}'s work was approved to be kept at the flow's end, which "
-                "it reached, but troupe never landed it (its perform stopped)"
-            )
-        return (
-            f"Run {latest.run_id[:8]}'s changes are pending: troupe never got to keep them "
-            "(its perform stopped)"
-        )
-    if latest.ended is None:
-        return f"The flow stopped at step {step} (its perform stopped in it)"
-    outcome = outcome_of_run(latest)
-    if state.phase == "gone-on":
-        return f"The flow stopped after step {step} (its perform stopped between steps)"
-    why = {
-        "could-not-start": "it couldn't start",
-        "cancelled": "it was cancelled",
-        "failed": "it failed",
-    }.get(outcome or "", "it ended")
-    return f"The flow stopped at step {step} ({why})"
-
-
-def holder_fix(state: FlowState) -> str:
-    """What settles a stopped flow, naming only the commands its holder's kind allows."""
-    short = state.short
-    holder = state.holder
-    step = step_of(holder) if holder is not None else 1
-    discard = f"troupe discard {short} removes its worktrees."
-    match state.kind:
-        case "work":
-            if state.phase == "pending-last":
-                return (
-                    f"troupe accept {short} keeps the flow's work, troupe discard {short} "
-                    "removes it."
-                )
-            return (
-                f"Its work so far waits: troupe accept {short} keeps it, troupe discard {short} "
-                "removes it."
-            )
-        case "nothing-undid":
-            return f"Step {step} undid the work before it, so there's nothing to keep: {discard}"
-        case "uncaptured":
-            return (
-                f"Step {step}'s changes couldn't be captured, so there's nothing to keep: {discard}"
-            )
-        case "no-end":
-            return f"Step {step}'s perform stopped in it, so nothing was captured: {discard}"
-        case "no-worktree":
-            return "It worked in the theatre, so there's nothing to keep or discard."
-        case _:
-            return f"Nothing was changed, so there's nothing to keep: {discard}"
-
-
-def stopped_fix(state: FlowState) -> str:
-    return f"{_cause(state)}. {holder_fix(state)}"
 
 
 def not_a_worktree_refusal(view: RunView) -> Refusal:
@@ -497,7 +454,7 @@ def not_a_worktree_refusal(view: RunView) -> Refusal:
     if tool is not None:
         return Refusal(
             "run.not-a-worktree",
-            f"Run {view.run_id} is step {step_of(view)}'s tool, {tool['name']}: it changes no "
+            f"Run {view.run_id} is step {step_name(view)}'s tool, {tool['name']}: it changes no "
             "files, so there is nothing to show, accept or discard.",
             f"troupe logs {view.run_id[:8]} shows what it did.",
             {"run": view.run_id},
@@ -522,7 +479,7 @@ def waiting_refusal(
     short = state.short
     return Refusal(
         "run.waiting-at-gate",
-        f"Performance {state.performance} waits at step {step_of(view)}'s gate for {role}: its "
+        f"Performance {state.performance} waits at step {step_name(view)}'s gate for {role}: its "
         "work is answered there, not accepted or discarded.",
         f"Answer it: troupe approve {short} or troupe reject {short}.",
         {"run": view.run_id, "role": role, "command": f"troupe approve {short}"},
@@ -562,11 +519,13 @@ def settled_whole_refusal(state: FlowState, view: RunView, command: str) -> Refu
     elif state.phase in ("in-step",) and state.holder is None:
         fix = f"Its step is still going: follow it with troupe logs {short} --follow."
     else:
-        fix = holder_fix(state)
+        from troupe.core.runs import flow_stopped  # builds on this module
+
+        fix = flow_stopped.holder_fix(state)
     return Refusal(
         "performance.settled-whole",
-        f"Run {view.run_id} is step {step_of(view)} of performance {state.performance}, a flow of "
-        f"{state.steps} steps: a flow's work is settled whole, through its performance.",
+        f"Run {view.run_id} is step {step_name(view)} of performance {state.performance}, a "
+        f"flow of {state.steps} steps: a flow's work is settled whole, through its performance.",
         fix,
         {
             "performance": state.performance,
@@ -595,9 +554,16 @@ def open_state(view: RunView, local: str | None) -> str:
     return str((view.changes() or {}).get("state"))
 
 
-def line_of(line: FlowState) -> tuple[str, int, str | None]:
+def line_data(line: FlowState) -> dict[str, Any]:
+    """One branch's line as status's message holds it: its phase, its latest step and its seq,
+    and its outcome when it has one."""
+    outcome = {"outcome": line.outcome} if line.outcome else {}
+    return {"phase": line.phase, **step_at(line.latest), **outcome}
+
+
+def line_of(line: FlowState) -> tuple[str, str, str | None]:
     """One branch's line as status says it: its phase, its latest step, its outcome."""
-    return line.phase, step_of(line.latest), line.outcome
+    return line.phase, step_name(line.latest), line.outcome
 
 
 def _split_said(state: FlowState) -> str:
@@ -608,7 +574,11 @@ def _split_said(state: FlowState) -> str:
         state.outcome if state.outcome != SPLIT else None,
         [str(end["outcome"]) for end in state.ends],
         [
-            (step_of(view), open_state(view, state.local.run_states.get(view.run_id)))
+            (
+                step_of(view),
+                step_name(view),
+                open_state(view, state.local.run_states.get(view.run_id)),
+            )
             for view in state.open_runs
         ],
     )
@@ -620,7 +590,7 @@ def split_details(state: FlowState) -> dict[str, Any]:
         "open": [
             {
                 "run": view.run_id,
-                "step": step_of(view),
+                **step_at(view),
                 "state": open_state(view, state.local.run_states.get(view.run_id)),
             }
             for view in state.open_runs
@@ -643,7 +613,7 @@ def split_refusal(state: FlowState) -> Refusal:
         fix = discarding.fix
     elif discarding is not None:
         shows = "; ".join(
-            f"troupe diff {view.run_id[:8]} shows step {step_of(view)}'s"
+            f"troupe diff {view.run_id[:8]} shows step {step_name(view)}'s"
             for view in _holding_work(state)
         )
         fix = f"troupe discard {state.short} discards the work every branch left" + (
@@ -670,7 +640,11 @@ def _named(state: FlowState, ref: Ref) -> RunView:
 
 
 def decide(state: FlowState, command: Command) -> Allowed | Refusal:
-    """What ``command`` may do to the flow ``state`` folds, or why not."""
+    """What ``command`` may do to the flow ``state`` folds, or why not. An open performance an
+    older troupe recorded is refused, before anything else is decided, to every command but
+    discard (flow-steps-map design D8)."""
+    if state.old and state.outcome is None and not isinstance(command, Discard):
+        return old_records.refusal(state.performance)
     if state.phase == "asking" or isinstance(command, Answer):
         from troupe.core.runs import flow_asking  # builds on this module (questions D9)
 
@@ -832,13 +806,16 @@ def _answer(state: FlowState, ref: Ref, *, approve: bool) -> Allowed | Refusal:
             at = step_of(waits)
             keeps = "keeps the flow's work" if at >= state.landing_step else "lets its work go on"
             then = (
-                f"The flow waits at step {at}'s gate: troupe approve {state.short} {keeps}, "
-                f"troupe reject {state.short} ends it."
+                f"The flow waits at step {step_name(waits)}'s gate: troupe approve "
+                f"{state.short} {keeps}, troupe reject {state.short} ends it."
             )
         else:
-            then = f"Settle the flow instead: {stopped_fix(state)}"
+            from troupe.core.runs import flow_stopped  # builds on this module
+
+            then = f"Settle the flow instead: {flow_stopped.stopped_fix(state)}"
         went = (
-            f"Run {view.run_id[:8]}'s work went on to step {step_of(view) + 1}, which took it on."
+            f"Run {view.run_id[:8]}'s work went on to step {_next_name(state, view)}, which "
+            "took it on."
         )
         fix = f"{went} {then}"
         if changes is not None and own in SETTLED:
@@ -854,7 +831,9 @@ def _answer(state: FlowState, ref: Ref, *, approve: bool) -> Allowed | Refusal:
         return no_cue_refusal(
             view.run_id, own or "uncaptured", f"Follow it with troupe logs {state.short} --follow."
         )
-    fix = stopped_fix(state)
+    from troupe.core.runs import flow_stopped  # builds on this module
+
+    fix = flow_stopped.stopped_fix(state)
     held = holder.changes()
     if held is not None and held["state"] == "approved":
         return let_go_on_refusal(holder, held, fix)
@@ -871,7 +850,7 @@ def _answer_landing(
     return no_cue_refusal(
         view.run_id,
         _state_of(view) or "none",
-        f"The flow waits at step {step_of(lander)}'s gate, where its work lands: troupe "
+        f"The flow waits at step {step_name(lander)}'s gate, where its work lands: troupe "
         f"approve {state.short} keeps the flow's work, troupe reject {state.short} ends it.",
     )
 
@@ -999,7 +978,9 @@ def _settle_flow(state: FlowState, *, accept: bool) -> Allowed | Refusal:
         return not_a_worktree_refusal(holder)
     if not accept:
         return _discard(state, holder, held, ends="rejected" if state.outcome is None else None)
-    fix = stopped_fix(state)
+    from troupe.core.runs import flow_stopped  # builds on this module
+
+    fix = flow_stopped.stopped_fix(state)
     match state.kind:
         case "uncaptured":
             return uncaptured_refusal(holder, held, fix)
@@ -1017,7 +998,7 @@ def _nothing_held_refusal(state: FlowState) -> Refusal:
     return Refusal(
         "run.not-a-worktree",
         f"Performance {state.short} ended {state.outcome} with no work to settle: run "
-        f"{tool.run_id[:8]}, step {step_of(tool)}'s tool, {name}, changes no files, and no step "
+        f"{tool.run_id[:8]}, step {step_name(tool)}'s tool, {name}, changes no files, and no step "
         "after it left any.",
         f"troupe logs {state.short} shows what each step did.",
         {"run": tool.run_id},
@@ -1184,7 +1165,9 @@ def _diff(state: FlowState, ref: Ref) -> Allowed | Refusal:
     changes = holder.changes()
     if changes is None:
         return not_a_worktree_refusal(holder)
-    fix = stopped_fix(state) if state.multi else None
+    from troupe.core.runs import flow_stopped  # builds on this module
+
+    fix = flow_stopped.stopped_fix(state) if state.multi else None
     if holder.ended is None and changes["state"] != "discarded":
         return not_ended_refusal(holder, "interrupted", fix)
     if changes["state"] == "uncaptured":

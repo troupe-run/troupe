@@ -183,7 +183,7 @@ def _flow_notes(flow: dict[str, Any] | None, name: str) -> list[str]:
             "reject."
         ]
     steps = flow["steps"]
-    actors = [step["actor"] for step in steps]
+    actors = [step["performer"] for step in steps]
     runs = (
         f"The flow {name} runs {', then '.join(actors)}, each in its own worktree on the work "
         "before it."
@@ -193,20 +193,27 @@ def _flow_notes(flow: dict[str, Any] | None, name: str) -> list[str]:
     # Each gate as the result's approvers say: troupe first lets clean work through; a person's
     # role first waits for them (spec: gates). Nothing is assumed about a step the result doesn't
     # describe.
-    passed = [step["actor"] for step in steps if step["approvers"][0] == TROUPE]
+    passed = [step["performer"] for step in steps if step["approvers"][0] == TROUPE]
     waiting = [step for step in steps if step["approvers"][0] != TROUPE]
     gates = []
     if passed:
         gates.append(f"troupe passes {' and '.join(passed)}'s work on when it applies cleanly")
     gates.extend(
-        f"{step['actor']}'s work waits for {_role(step['approvers'][0])}" for step in waiting
+        f"{step['performer']}'s work waits for {_role(step['approvers'][0])}" for step in waiting
     )
-    answer = (
-        ": see the flow's work with troupe diff, then keep it with troupe approve, or throw it "
-        "away with troupe reject."
-        if waiting
-        else ". troupe diff shows the flow's work."
-    )
+    if waiting and waiting[0] is not steps[-1]:
+        # A gate before the last: approving it lets the flow go on (flow-steps-map design D7).
+        answer = (
+            ": troupe approve lets the flow go on from a step's gate, and at the last keeps the "
+            "flow's work. See it with troupe diff, or throw it away with troupe reject."
+        )
+    elif waiting:
+        answer = (
+            ": see the flow's work with troupe diff, then keep it with troupe approve, or throw it "
+            "away with troupe reject."
+        )
+    else:
+        answer = ". troupe diff shows the flow's work."
     return [
         f"{runs} At its gates, {', and '.join(gates)}{answer}",
         f"troupe perform {actors[0]} runs {actors[0]} alone.",
@@ -240,7 +247,7 @@ def render_init(result: dict[str, Any], directory: Path, stdout: TextIO) -> None
     defined += f"{actors[0]['runner']} runner"
     flow = result.get("flow")
     if flow is not None:
-        steps = ", then ".join(step["actor"] for step in flow["steps"])
+        steps = ", then ".join(step["performer"] for step in flow["steps"])
         defined += f", and the flow {flow['name']}: {steps}"
     print(f"{defined}.", file=stdout)
     characters = [f"{THEATRE_DIR}/actors/{actor['name']}.md" for actor in actors]

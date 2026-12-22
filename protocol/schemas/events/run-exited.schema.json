@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://troupe.run/protocol/events/run-exited.schema.json",
+  "title": "Run.Exited",
+  "description": "The payload of a run's exit (topic troupe.core.runs.aggregate:Run.Exited): the exit its step took, recorded in the same batch as the run's end, Run.Ended, and only then. done: the run succeeded; failed: it failed, crashed or couldn't start, or its agent ended without the exit it had to choose; timeout: its time limit ran out, or its question's or wait-for's deadline failed the step. A cancelled run records none. Field names are as recorded.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lineage",
+    "timestamp",
+    "exit"
+  ],
+  "properties": {
+    "lineage": {
+      "allOf": [
+        {
+          "$ref": "../lineage.schema.json"
+        },
+        {
+          "required": [
+            "performance"
+          ]
+        }
+      ],
+      "description": "Where the event came from: the run's end's lineage. It names the performance the run is a step of."
+    },
+    "timestamp": {
+      "$ref": "../event-record.schema.json#/$defs/libraryTimestamp"
+    },
+    "exit": {
+      "$ref": "#/$defs/exit"
+    },
+    "reason": {
+      "description": "Why the step took this exit, for failed: the error code of the run's end, or its outcome when it has none. Absent: done and timeout, which need none.",
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "$defs": {
+    "exit": {
+      "title": "Exit",
+      "description": "An exit a step took: done, failed or timeout.",
+      "enum": [
+        "done",
+        "failed",
+        "timeout"
+      ]
+    }
+  }
+}

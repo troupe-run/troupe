@@ -91,6 +91,9 @@ class Emit:
     approval_holder: bool | EffectResult | None = None
     source: Source | None = None
     """The file this event was read from, recorded in its lineage: a hand edit's."""
+    new: Callable[..., Any] | None = None
+    """The aggregate this event starts: its stream is new, and the event is the aggregate's
+    construction from ``arguments`` (``method`` unused), not a method of a loaded one (#591)."""
 
 
 @dataclass(frozen=True)
@@ -122,6 +125,9 @@ class Allowed:
     effects: tuple[Effect, ...] = ()
     then: Continue | None = None
     result: Any = None
+    requires: tuple[str, ...] = ()
+    """Events that must still be here when the batch is written: a run's config version
+    (abandoned-edits design D4)."""
 
 
 Decision = Allowed | Refusal

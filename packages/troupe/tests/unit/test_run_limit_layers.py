@@ -40,11 +40,14 @@ def layers(
     actor: dict[str, Any] | None = None,
     theatre: dict[str, Any] | None = None,
 ) -> Layers:
+    """The layers for coder's run: ``step`` the fields of its step ``code`` in flow ``review``,
+    whose ``timeout`` is its run's timeout (flow-steps-map D2); ``actor`` and ``theatre`` their
+    ``runs`` groups."""
     return config_layers(
         actor="coder",
         actor_node={"runs": actor} if actor is not None else {},
         theatre_node={"runs": theatre} if theatre is not None else None,
-        step=("review", 2, {"actor": "coder", "runs": step}) if step is not None else None,
+        step=("review", "code", {"performer": "coder", **step}) if step is not None else None,
     )
 
 
@@ -70,7 +73,7 @@ def test_the_theatres_timeout_beats_the_environments_and_records_it() -> None:
 def test_the_steps_timeout_beats_the_actors_and_names_the_step() -> None:
     resolved = resolve(layers(step={"timeout": "2h"}, actor={"timeout": "3h"}), {})
     assert resolved["run_timeout"] == ResolvedLimit(
-        7200.0, "step", "step 2's runs.timeout in flows.review.steps"
+        7200.0, "step", "flows.review.steps.code.timeout"
     )
 
 
@@ -231,7 +234,7 @@ def test_a_malformed_layer_reaching_perform_is_run_limit_invalid_naming_its_path
         )
     error = caught.value
     assert error.code == "run.limit-invalid"
-    assert error.details["setting"] == "step 2's runs.timeout in flows.review.steps"
+    assert error.details["setting"] == "flows.review.steps.code.timeout"
     assert "1h30m" in error.details["valid"]
     assert "soon" not in f"{error.problem} {error.fix}"
 
@@ -256,7 +259,7 @@ FIXES = [
     ("default", {}, None, ["actors.coder.runs.timeout", "theatre.runs.timeout", "--timeout"]),
     ("actor", {"actor": {"timeout": "2h"}}, None, ["actors.coder.runs.timeout", "--timeout"]),
     ("theatre", {"theatre": {"timeout": "2h"}}, None, ["theatre.runs.timeout", "actors.coder"]),
-    ("step", {"step": {"timeout": "2h"}}, None, ["step 2's runs.timeout in flows.review.steps"]),
+    ("step", {"step": {"timeout": "2h"}}, None, ["flows.review.steps.code.timeout"]),
     ("env", {}, None, ["TROUPE_SETTING_RUN_TIMEOUT", "actors.coder.runs.timeout"]),
     ("flag", {}, Flag(60.0), ["--timeout"]),
 ]
@@ -316,7 +319,7 @@ def test_a_value_within_its_ceiling_is_left_as_it_is() -> None:
 
 SET_BEYOND = [
     ("flag", {}, {}, Flag(10800.0), "--timeout"),
-    ("step", {"step": {"timeout": "3h"}}, {}, None, "step 2's runs.timeout in flows.review.steps"),
+    ("step", {"step": {"timeout": "3h"}}, {}, None, "flows.review.steps.code.timeout"),
     ("actor", {"actor": {"timeout": "3h"}}, {}, None, "actors.coder.runs.timeout"),
     ("theatre", {"theatre": {"timeout": "3h"}}, {}, None, "theatre.runs.timeout"),
     ("env", {}, {"timeout": 10800.0}, None, "TROUPE_SETTING_RUN_TIMEOUT"),

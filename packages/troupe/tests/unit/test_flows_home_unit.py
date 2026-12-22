@@ -116,7 +116,9 @@ def test_a_later_gate_waiting_on_one_branch_after_a_reject_on_another_is_split(
     state = split(tmp_path, "split", THREE_FIRST_TWO_WAIT, REJECT, [*APPROVE, S, "work", F])
     summary = state.summary()
     assert (summary.state, summary.outcome) == ("split", "rejected")
-    assert [(part.step, part.state) for part in summary.open or []] == [(2, "waiting")]
+    assert [(part.step, part.seq, part.state) for part in summary.open or []] == [
+        ("actor2", 2, "waiting")
+    ]
     assert state.status().cues == []  # nobody can answer it
     for verb in ("approve", "reject", "accept"):
         assert refused(state, verb).code == "performance.split"
@@ -162,8 +164,8 @@ def test_a_split_discard_settles_work_one_branch_let_go_on_and_never_landed(
         [*APPROVE, S, "work", F],
     )
     summary = state.summary()
-    said = sorted((line.phase, line.step) for line in summary.lines or [])
-    assert said == [("gone-on", 2), ("waiting", 2)]
+    said = sorted((line.phase, line.step, line.seq) for line in summary.lines or [])
+    assert said == [("gone-on", "actor2", 2), ("waiting", "actor2", 2)]
     step_2 = [run for run, s in run_states(state).items() if s in ("approved", "waiting")]
     step_2 = [run for run in step_2 if run != state.runs()[0]]
     assert len(step_2) == 2

@@ -36,7 +36,8 @@ def interrupted_with_a_notice(harness: Harness) -> str:
         workspace={"kind": "theatre"},
         on_context_full={"value": "fail", "source": "default"},
         limits=DEFAULT_LIMITS,
-        step=1,
+        step="tester",
+        seq=1,
     )
     ensure_performance(store)
     person = store.command(via="cli", performance=PERFORMANCE)

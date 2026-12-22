@@ -75,7 +75,7 @@ def test_a_resumed_run_keeps_its_names_and_reads_today_s_values(
     _resume(made, paused.performance_id)
     assert [dict(command.env).get("VIRTUAL_ENV") for command, _ in commands] == [BEFORE, AFTER]
     assert all("OTHER_TOOL_HOME" not in command.env for command, _ in commands)
-    assert _topics(made, paused.run_id)[-1] == "Run.Ended"
+    assert _topics(made, paused.run_id)[-2:] == ["Run.Ended", "Run.Exited"]
 
 
 def test_policy_is_rechecked_when_a_run_carries_on(
@@ -143,4 +143,4 @@ def test_a_name_only_today_s_list_holds_never_refuses_a_carried_run(
     _resume(made, paused.performance_id)
     assert [dict(command.env).get("VIRTUAL_ENV") for command, _ in commands] == [BEFORE, BEFORE]
     assert all("OTHER_TOOL_HOME" not in command.env for command, _ in commands)
-    assert _topics(made, paused.run_id)[-1] == "Run.Ended"
+    assert _topics(made, paused.run_id)[-2:] == ["Run.Ended", "Run.Exited"]

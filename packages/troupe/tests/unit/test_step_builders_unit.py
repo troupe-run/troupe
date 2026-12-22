@@ -47,11 +47,11 @@ def test_a_later_step_is_told_the_direction_its_own_the_step_before_and_a_line_f
     assert told.split("\n\n") == [
         "Add the feature.",
         "Review it.",
-        "The step before this one:\nStep 2, reviewer: succeeded.\n"
+        "The step before this one:\nStep reviewer: succeeded.\n"
         "Files it changed: src/a.txt, src/b.txt.",
         "Earlier steps, each with its brief, diff and log in the folder named:\n"
-        f"1 writer, succeeded, 1 file: {HISTORY}/1-writer/\n"
-        f"2 reviewer, succeeded, 2 files: {HISTORY}/2-reviewer/",
+        f"writer, succeeded, 1 file: {HISTORY}/1-writer/\n"
+        f"reviewer, succeeded, 2 files: {HISTORY}/2-reviewer/",
     ]
 
 
@@ -81,9 +81,9 @@ def test_a_flow_with_no_inputs_tells_no_line_of_inputs(inputs: dict[str, object]
 def test_a_brief_says_what_the_step_said_last_and_nothing_when_it_changed_nothing() -> None:
     said = _earlier(1, "writer", (), message="Nothing needed.")
     assert said.brief() == (
-        "Step 1, writer: succeeded.\nFiles it changed: nothing.\nWhat it said last: Nothing needed."
+        "Step writer: succeeded.\nFiles it changed: nothing.\nWhat it said last: Nothing needed."
     )
-    assert said.line() == f"1 writer, succeeded, 0 files: {HISTORY}/1-writer/"
+    assert said.line() == f"writer, succeeded, 0 files: {HISTORY}/1-writer/"
 
 
 def test_the_history_files_are_each_steps_read_back_brief_diff_when_it_had_one_and_log() -> None:

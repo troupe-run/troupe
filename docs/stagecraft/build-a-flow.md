@@ -13,31 +13,60 @@ finish.
 ## Write a flow
 
 A flow is part of your config, like an actor. Each flow has its own file, `.troupe/flows/<name>.yaml`, holding its
-steps in the order they run:
+steps as a map by id. `start` names the step it starts at, and each step's `next` names the step that runs after it:
 
 ```yaml
+start: write
 steps:
-  - actor: writer
-  - actor: reviewer
+  write:
+    performer: writer
+    next: review
+  review:
+    performer: reviewer
     direction: Review what the writer changed, and fix what's wrong.
-  - actor: tester
+    next: test
+  test:
+    performer: tester
 ```
 
 Or set it with `troupe config set`:
 
 ```sh
-troupe config set 'flows.review.steps=[{"actor": "writer"}, {"actor": "reviewer", "direction": "Review what the writer changed."}, {"actor": "tester"}]'
+troupe config set 'flows.review={"start": "write", "steps": {"write": {"performer": "writer", "next": "review"}, "review": {"performer": "reviewer", "direction": "Review what the writer changed.", "next": "test"}, "test": {"performer": "tester"}}}'
 ```
 
-Each step has:
+A step's id is its key: `write`, `review` and `test` here. troupe names each step by its id wherever it shows one, and
+a later step [names an earlier one's output](#inputs-and-references) by it. One step, or its field, can be set on its
+own by its path, such as `troupe config set flows.review.steps.review.direction "Check the tests too."`.
+
+A flow of one step needs no `start`: it starts at its only step. A flow of more than one must name it.
+
+Each actor's step has:
 
 | Field | Required | What it is |
 |---|---|---|
-| `actor` | Yes | The actor the step runs, by its name in your config |
-| `id` | No | A name for the step, so a later step can [name its output](#inputs-and-references) |
+| `performer` | Yes | The actor the step runs, by its name in your config |
+| `next` | No | The id of the step that runs after this one when it's done. Without it, this step ends the flow, and the work lands at its gate |
 | `direction` | No | What this step is asked to do, on top of the direction you give the whole flow |
-| `approvers` | No | Who may let this step's work through, written as an actor's [approvers](../the-company/gates-and-decisions.md) are. Without it, the step uses its actor's approvers, or troupe's default |
+| `timeout` | No | How long the step's run may go on, such as `30m`. It wins over its actor's and the theatre's `runs.timeout`, and `troupe perform --timeout` wins over it. See [A run's limits](../the-company/performances-and-runs.md#a-runs-limits) |
+| `runs` | No | The step's other [run limits](../the-company/performances-and-runs.md#a-runs-limits), which win over its actor's. Its run timeout is its `timeout`, so a step's `runs.timeout` is refused |
 | `tools` | No | The tools this step's agent may call mid-step to pause its run, such as `[wait]`. Without it, the step uses its actor's `tools`; `[]` offers none. See [Let an actor wait mid-step](#let-an-actor-wait-mid-step) |
+
+A step's gate tries its actor's [approvers](../the-company/gates-and-decisions.md), else troupe's default: a step
+has no `approvers` of its own. Set them on the actor, `troupe config set actors.reviewer.approvers='["director"]'`.
+
+### How a step ends: its exit
+
+Every step's run that ends on its own takes an exit, which troupe records with its end:
+
+- **`done`**: it succeeded. The flow goes on to the step its `next` names, or, with no `next`, ends there, and the
+  work lands.
+- **`failed`**: it failed, crashed or couldn't start.
+- **`timeout`**: its time ran out: its `timeout`, or an ask's or wait-for's [time limit](#give-a-question-a-time-limit)
+  with `onTimeout: fail`.
+
+For now, only `done` goes on. `failed` and `timeout` end the performance `failed`, with the work so far held, for
+`troupe accept <performance>` or `troupe discard <performance>`. A run cancelled with Ctrl-C takes no exit.
 
 ## Wait between steps
 
@@ -46,12 +75,18 @@ A step can run a [tool](../the-company/flows.md#tool-steps) instead of an actor,
 `1h30m`, `2d`):
 
 ```yaml
+start: write
 steps:
-  - actor: writer
-  - tool: wait
+  write:
+    performer: writer
+    next: pause
+  pause:
+    tool: wait
     with:
       for: 1h
-  - actor: reviewer
+    next: review
+  review:
+    performer: reviewer
 ```
 
 A tool step has:
@@ -59,7 +94,7 @@ A tool step has:
 | Field | Required | What it is |
 |---|---|---|
 | `tool` | Yes | The tool the step runs: `wait`, `wait-until`, `ask` or `wait-for` |
-| `id` | No | A name for the step, so a later step can [name its output](#inputs-and-references) |
+| `next` | No | The id of the step that runs after this one when it's done. Without it, this step ends the flow |
 | `with` | Depends | The tool's inputs. `wait` needs `for`, the duration to wait. `wait-until` needs `until`, and takes `zone`. Each is written out, or [a reference](#inputs-and-references). `ask` needs `headline` and `answer`, and a `synopsis` or `detail`, all written out. `wait-for` needs `source`, `pr` and `transition`, and takes `repo` |
 
 `troupe perform review` stops at the wait with exit 4 until it's due; then `troupe resume <performance>` carries it
@@ -70,12 +105,18 @@ on. A wait of `0s` doesn't pause.
 `wait-until` waits until a time of day or a timestamp:
 
 ```yaml
+start: write
 steps:
-  - actor: writer
-  - tool: wait-until
+  write:
+    performer: writer
+    next: morning
+  morning:
+    tool: wait-until
     with:
       until: "09:00"
-  - actor: reviewer
+    next: review
+  review:
+    performer: reviewer
 ```
 
 - **A time of day** (`09:00`, or `09:00:30`) means its next occurrence: today's when it's still to come, else
@@ -91,7 +132,8 @@ steps:
   forward (02:30 becomes 03:30), and a time that happens twice is due the first time.
 
 When the step starts, troupe works out the instant it's due and records it, so it holds whichever machine resumes the
-flow. `troupe status` shows `step 2/3 wait-until: waiting until 2026-12-07 09:00`, with the date when it isn't today.
+flow. `troupe status` shows `step morning (wait-until): waiting until 2026-12-07 09:00`, with the date when it isn't
+today.
 
 Quote the time in YAML: `"09:00"`. YAML reads an unquoted timestamp with seconds, such as `2026-12-12T09:00:00Z`, as
 a date rather than as the text you wrote, and troupe refuses it, saying to quote it.
@@ -103,10 +145,14 @@ it has to: a tester that has started a slow build, say. Give its actor `tools` (
 [Roles and actors](../the-company/roles-and-actors.md#actors-today)), or give one step its own list:
 
 ```yaml
+start: write
 steps:
-  - actor: writer
+  write:
+    performer: writer
     tools: [wait]
-  - actor: tester
+    next: test
+  test:
+    performer: tester
     tools: []
 ```
 
@@ -115,7 +161,7 @@ not, whatever it lists. Without `tools`, a step uses its actor's. A tool step ta
 tools any actor lists.
 
 When the agent calls `wait`, its run pauses and the flow waits with it: `troupe perform` stops with exit 4, and
-`troupe status` shows `step 1/2 writer called wait: waiting until 14:32`. `troupe resume <performance>` carries the
+`troupe status` shows `step write: writer called wait: waiting until 14:32`. `troupe resume <performance>` carries the
 same run on once it's due, with its conversation, and the step ends as it would have without the pause, at its gate
 and then the next step. `--now --reason TEXT` cuts the wait short, and `troupe discard <performance>` ends the flow.
 
@@ -143,12 +189,15 @@ from one, or from an earlier step's output, by naming it instead of writing a va
 inputs:
   delay:
     type: duration
+start: first
 steps:
-  - id: first
+  first:
     tool: wait
     with:
       for: {input: delay}
-  - tool: wait
+    next: second
+  second:
+    tool: wait
     with:
       for: {step: first, output: for}
 ```
@@ -158,7 +207,8 @@ troupe perform pause-twice --input delay=0s
 ```
 
 - **`{input: <name>}`** is the flow's input of that name, as `--input` gave it.
-- **`{step: <id>, output: <name>}`** is the named output of the earlier step with that `id`, as its run recorded it.
+- **`{step: <id>, output: <name>}`** is the named output of the earlier step with that id, as its run recorded it.
+  Earlier means before it on the path from `start`.
   A tool's outputs are [listed below](#every-tools-inputs-and-outputs). An actor's step's outputs are the ones its actor declares ([below](#an-actors-outputs)).
 
 A reference is a whole value: it can't sit inside text. troupe resolves it when its step starts, so a step-output
@@ -173,9 +223,10 @@ step ends `could-not-start` with `run.reference-refused`, and the flow stops the
 
 Each step can also read every step before it, whatever its kind, from its worktree:
 
-- **`.troupe/performance/<n>-<name>/step.json`**: the step's number, its `id` when it has one, its kind (`actor` or
-  `tool`), the actor or tool it ran, its inputs and outputs as typed values (an ask's answer as JSON of its shape),
-  and its status: its outcome and, for an actor's step, what was done with its changes. Its shape is
+- **`.troupe/performance/<seq>-<step>/step.json`**: the step's id (`step`), its `seq` (its place in the order the
+  steps ran, from 1, which numbers its folder too: `1-write/`), its kind (`actor` or `tool`), its `performer` or its
+  `tool`, its inputs and outputs as typed values (an ask's answer as JSON of its shape), its status (its outcome and,
+  for an actor's step, what was done with its changes) and its `exit`, when its run took one. Its shape is
   [`step.schema.json`](https://github.com/troupe-run/troupe/blob/main/protocol/schemas/performance/step.schema.json).
   Beside it, `output.json` holds a tool's output, or the outputs of an actor that declares them.
 - **`.troupe/performance/inputs.json`**: the performance's inputs as typed values, in every step's worktree from the
@@ -194,13 +245,18 @@ tool's. With
 `.troupe/flows/deploy-and-check.yaml`:
 
 ```yaml
+start: deploy
 steps:
-  - id: deploy
-    actor: deployer
-  - tool: wait
+  deploy:
+    performer: deployer
+    next: settle
+  settle:
+    tool: wait
     with:
       for: {step: deploy, output: settle}
-  - actor: checker
+    next: check
+  check:
+    performer: checker
 ```
 
 troupe checks the reference when the flow is set: `deployer` must declare `settle`, and a duration must fit `for`.
@@ -213,9 +269,13 @@ step's brief lists the outputs too, such as `Outputs: settle: 10m`.
 `ask` asks a role a [question](../the-company/escalation.md), and the flow waits for its answer:
 
 ```yaml
+start: write
 steps:
-  - actor: writer
-  - tool: ask
+  write:
+    performer: writer
+    next: confirm
+  confirm:
+    tool: ask
     with:
       headline: Ship the writer's change to reviewers?
       synopsis: writer changed the CLI's flags.
@@ -230,7 +290,9 @@ steps:
       recommendation:
         answer: yes
         rationale: the tests pass
-  - actor: reviewer
+    next: review
+  review:
+    performer: reviewer
 ```
 
 | Input | Required | What it is |
@@ -264,7 +326,8 @@ A question waits for its answer for as long as it takes. To let an unattended fl
 time limit on the step, beside `tool:` rather than in `with`, because `with` is the question itself:
 
 ```yaml
-  - tool: ask
+  confirm:
+    tool: ask
     timeout: 2d
     onTimeout: recommendation
     with:
@@ -294,15 +357,20 @@ or closed. Here the writer opens a pull request and says its number with an [out
 waits for someone to merge it before the reviewer starts:
 
 ```yaml
+start: write
 steps:
-  - actor: writer
-    id: write
-  - tool: wait-for
+  write:
+    performer: writer
+    next: merge
+  merge:
+    tool: wait-for
     with:
       source: github
-      pr: { step: write, output: pr }
+      pr: {step: write, output: pr}
       transition: merged
-  - actor: reviewer
+    next: review
+  review:
+    performer: reviewer
 ```
 
 | Input | Required | What it is |
@@ -316,7 +384,7 @@ troupe asks the source when the step starts. If it has already happened, the ste
 `troupe perform` stops with exit 4, and `troupe status` shows the last check, without asking the source again:
 
 ```text
-3f2a9c1e  release  step 2/3 wait-for: waiting for PR #12 to merge (open, checked 10:42)
+3f2a9c1e  release  step merge (wait-for): waiting for PR #12 to merge (open, checked 10:42)
 ```
 
 troupe doesn't watch the pull request. Each `troupe resume <performance>` asks the source once: if it has happened,
@@ -339,7 +407,8 @@ A wait-for waits as long as it takes. Give it a limit beside `tool:`, as a quest
 it has passed and troupe still hasn't seen it happen:
 
 ```yaml
-  - tool: wait-for
+  merge:
+    tool: wait-for
     timeout: 2d
     with:
       source: github
@@ -486,9 +555,10 @@ What an agent gives it when it calls it mid-step:
 ## Rehearse a flow
 
 `troupe perform <flow> --rehearse` runs every check a perform makes and starts nothing: it records no event, asks
-no question and asks no source. It shows each step as it would start. An actor's step shows its runner, stage,
-effects, workspace and approvers. A tool's step shows its inputs and its `id`, and what it would work out as it
-starts:
+no question and asks no source. It shows the step the flow starts at, then each step as it would start, in the order
+they'd run, with its exits: where `done` goes (the next step, or `lands`), and `failed` and `timeout` ending the
+performance. An actor's step shows its runner, stage, effects, workspace and approvers. A tool's step shows its
+inputs, and what it would work out as it starts:
 
 - an `ask`: who it would go to (`to`), and its time limit, each with where it came from;
 - a `wait-for`: its time limit, the source and the endpoint troupe would ask, the repository (the step's `repo`, or
@@ -501,20 +571,28 @@ For a flow of an actor's step, two waits, a wait-until, an ask and a wait-for, g
 ```text
 $ troupe perform cues --input delay=5m --rehearse
 would perform the flow cues, 6 steps
-step 1/6: would perform writer
+start: write
+step write: would perform writer
+    runner: scripted
     ...
-step 2/6: would run the tool wait (for 5m)
-    id: pause
-step 3/6: would run the tool wait-until (until 09:00:00 Europe/London, zone Europe/London)
-step 4/6: would run the tool ask (answer yes-no, headline Ship it?, synopsis The build is done.)
+    approvers: troupe, director (default)
+  exits: done → pause, failed → ends failed, timeout → ends failed
+step pause: would run the tool wait (for 5m)
+  exits: done → morning, failed → ends failed, timeout → ends failed
+step morning: would run the tool wait-until (until 09:00:00 Europe/London, zone Europe/London)
+  exits: done → ship, failed → ends failed, timeout → ends failed
+step ship: would run the tool ask (answer yes-no, headline Ship it?, synopsis The build is done.)
     to: director (default)
     timeout: 1h (step), then fail (default)
-step 5/6: would run the tool wait-for (pr 12, source github, transition merged)
+  exits: done → merge, failed → ends failed, timeout → ends failed
+step merge: would run the tool wait-for (pr 12, source github, transition merged)
     timeout: 2h (step), then fail (default)
     source: github at https://api.github.com (default)
     repository: git@github.com:acme/app.git (origin remote)
     credential: GITHUB_TOKEN (default, not set), else the gh login (default, not asked in a rehearsal)
-step 6/6: would run the tool wait (for from step pause's for)
+  exits: done → again, failed → ends failed, timeout → ends failed
+step again: would run the tool wait (for from step pause's for)
+  exits: done → lands, failed → ends failed, timeout → ends failed
 Rehearsal: nothing was started or recorded.
 ```
 
@@ -527,17 +605,28 @@ troupe refuses a flow it couldn't perform, when you set it or when it sweeps a h
 and what's wrong:
 
 - **At least one step.**
-- **Each step names an actor or a tool, not both.** A tool step takes no `direction` or `approvers`.
+- **Steps are a map by id.** A list of steps is refused, with a fix that shows the same steps as a map, with `start`
+  and each `next`. A step's key is its id, so a step takes no `id` field, and it names its actor with `performer`,
+  not `actor`.
+- **A `start`, when the flow has more than one step**, naming one of its steps.
+- **Each `next` names one step of the flow**, not a list of them.
+- **Every step is reached from `start`** by following `next`, and **no step reaches itself**: `write → review →
+  write` is refused, naming the cycle. A merge whose sides each keep the flow whole, but together leave a step
+  unreached or a cycle, is a conflict.
+- **Each step names a performer or a tool, not both.** A tool step takes no `direction`, `runs` or `tools`.
+- **No step has `approvers`.** Its gate tries its actor's: set them on the actor.
+- **No step has `runs.timeout`.** A step's run timeout is its `timeout`, and the refusal gives the command that sets
+  it.
 - **Each step names an actor your config has, or a tool troupe has.** Removing an actor a flow uses is refused too,
-  naming the flow.
+  naming the flow and the step.
+- **A step's id is a name**, as an actor's is, and not one troupe reserves.
 - **A tool step's inputs are the ones it declares, each of its type.** A missing, unknown or malformed input is
   refused, naming the input and what it takes, never repeating the value. An ask's recommendation must be a valid
   answer, and its `to` a role a question can go to.
 - **A flow's inputs are named as actors are, each with a type declaration troupe accepts.** An input a reference
   names can't be removed while a step names it.
-- **Each step's `id` is unique in its flow.**
 - **A reference names something that will be there**: an input the flow declares, or an output the tool or actor of
-  an earlier step with that `id` declares.
+  a step before it on the path from `start` declares.
 - **A reference's type fits the input it fills.** A duration fills a duration, and a choice fills a choice whose
   labels include all of its own. Bounds are checked on the value, when the step runs.
 - **Each step's actor works in its own worktree.** A flow's steps build on each other away from your files, so an
@@ -546,9 +635,10 @@ and what's wrong:
   `director` included, so `troupe perform <name>` knows which to run. `troupe`, `discard` and `stop` are reserved,
   so no flow can take them either.
 
-The same actor can appear in more than one step: writer, reviewer, writer is a valid flow.
+The same actor can perform more than one step: `draft` and `redraft` can both have `performer: writer`.
 
 ## Rename a flow, or its actors
 
 `troupe config mv flows.review flows.check` renames a flow and moves its file. Renaming an actor, with
-`troupe config mv actors.writer actors.author`, also renames it in every flow step that names it, in the same change.
+`troupe config mv actors.writer actors.author`, also sets the `performer` of every flow step it performs, in the same
+change.

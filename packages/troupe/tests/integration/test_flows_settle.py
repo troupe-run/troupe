@@ -49,15 +49,9 @@ def repo(tmp_path: Path) -> Repo:
 
 def _waiting_at_writer(made: Harness) -> m.RunSummary:
     three_steps(made)
-    flow(
-        made,
-        "review",
-        [
-            {"actor": "writer", "approvers": ["director"]},
-            {"actor": "reviewer", "direction": "Review what the writer changed."},
-            {"actor": "tester"},
-        ],
-    )
+    # A step's gate tries its actor's approvers (flow-steps-map: no step approvers).
+    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK, approvers=["director"])
+    made.repo.commit_all("config")
     waiting = run_flow(made, "review", "Add the feature.")
     assert waiting.changes is not None
     assert waiting.changes.state == "waiting"
@@ -85,7 +79,7 @@ def test_approving_a_waiting_step_carries_the_flow_on_as_configured_at_its_start
     assert result.carried_on is not None
     last = result.carried_on.run
     assert last is not None
-    assert last.step == 3
+    assert (last.step, last.seq) == ("tester", 3)
     assert last.changes is not None
     assert last.changes.state == "accepted"
     assert last.outcome == "succeeded"
@@ -106,7 +100,7 @@ def test_approving_a_waiting_step_carries_the_flow_on_as_configured_at_its_start
     _, second, _ = runs_of(made, waiting.performance_id)
     told = direction_of(made, second)
     assert told.startswith("Add the feature.\n\nReview what the writer changed.")
-    assert "Step 1, writer: succeeded." in told
+    assert "Step writer: succeeded." in told
 
 
 def test_a_rehearsed_approve_checks_the_remaining_steps_and_changes_nothing(repo: Repo) -> None:
@@ -127,9 +121,17 @@ def test_a_rehearsed_approve_checks_the_remaining_steps_and_changes_nothing(repo
 def test_approving_the_last_step_keeps_the_work_as_it_always_has(repo: Repo) -> None:
     made = Harness(repo)
     three_steps(made)
-    flow(made, "review", [{"actor": "writer"}, {"actor": "reviewer", "approvers": ["director"]}])
+    actor(
+        made,
+        "reviewer",
+        INIT,
+        write("src/b.txt", "from the reviewer\n"),
+        OK,
+        approvers=["director"],
+    )
+    flow(made, "review", [{"actor": "writer"}, {"actor": "reviewer"}])
     waiting = run_flow(made, "review")
-    assert waiting.step == 2
+    assert (waiting.step, waiting.seq) == ("reviewer", 2)
     result = approve_flow(made, waiting.run_id)
     assert result.carried_on is None
     assert sorted(result.files) == ["src/a.txt", "src/b.txt"]
@@ -145,17 +147,17 @@ def test_rejecting_a_waiting_middle_step_removes_every_worktree_and_ends_it_reje
     before = (repo.path / "src" / "a.txt").read_bytes()
     made = Harness(repo)
     three_steps(made)
-    flow(
+    actor(
         made,
-        "review",
-        [
-            {"actor": "writer"},
-            {"actor": "reviewer", "approvers": ["director"]},
-            {"actor": "tester"},
-        ],
+        "reviewer",
+        INIT,
+        write("src/b.txt", "from the reviewer\n"),
+        OK,
+        approvers=["director"],
     )
+    flow(made, "review", [{"actor": "writer"}, {"actor": "reviewer"}, {"actor": "tester"}])
     waiting = run_flow(made, "review")
-    assert waiting.step == 2
+    assert (waiting.step, waiting.seq) == ("reviewer", 2)
     request = m.RejectRequest.from_data({"run": waiting.run_id, "reason": "wrong approach"})
     asyncio.run(gate.reject(request, made.session(), made.send, backends=made.backends()))
     runs = runs_of(made, waiting.performance_id)
@@ -178,7 +180,7 @@ def _failed_at_step_two(made: Harness) -> m.RunSummary:
     actor(made, "tester", INIT, OK)
     flow(made, "broken", [{"actor": "writer"}, {"actor": "breaker"}, {"actor": "tester"}])
     stopped = run_flow(made, "broken")
-    assert stopped.step == 2
+    assert (stopped.step, stopped.seq) == ("breaker", 2)
     assert stopped.outcome == "failed"
     return stopped
 
@@ -210,14 +212,14 @@ def test_discarding_a_stopped_flows_performance_removes_its_worktree(repo: Repo)
 
 
 class _CancelAtStep(Harness):
-    """Asks to cancel when the given step's run starts, as Ctrl-C would."""
+    """Asks to cancel when the run started ``at`` in order starts, as Ctrl-C would."""
 
     at = 2
 
     def send(self, update: Any) -> None:  # noqa: ANN401
         super().send(update)
         data = update.to_data()
-        if data.get("kind") == "started" and data["step"] == self.at:
+        if data.get("kind") == "started" and data["seq"] == self.at:
             self.cancel.request()
 
 
@@ -230,7 +232,7 @@ def test_ctrl_c_mid_flow_cancels_the_step_and_ends_the_performance_cancelled(
     actor(made, "tester", INIT, OK)
     flow(made, "slow", [{"actor": "writer"}, {"actor": "waiter"}, {"actor": "tester"}])
     stopped = run_flow(made, "slow")
-    assert stopped.step == 2
+    assert (stopped.step, stopped.seq) == ("waiter", 2)
     assert stopped.outcome == "cancelled"
     assert len(runs_of(made, stopped.performance_id)) == 2
     *_, (ended, end) = events(made, stopped.performance_id)
@@ -250,7 +252,7 @@ def test_a_flow_stopped_at_its_first_step_keeps_that_steps_work_through_its_perf
     actor(made, "tester", INIT, OK)
     flow(made, "early", [{"actor": "breaker"}, {"actor": "tester"}])
     stopped = run_flow(made, "early")
-    assert stopped.step == 1
+    assert (stopped.step, stopped.seq) == ("breaker", 1)
     # Naming its run is refused: unit/test_flows_settle_unit.py, at the store layer.
     request = m.AcceptRequest.from_data({"run": stopped.performance_id})
     result = _settle(made, changes.accept, request)
@@ -305,11 +307,15 @@ def test_a_step_that_cant_be_built_leaves_the_work_so_far_to_settle_whole(
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     actor(made, "tester", INIT, OK)
     flow(made, "stuck", [{"actor": "writer"}, {"actor": "tester"}])
-    with pytest.raises(TroupeError):
+    with pytest.raises(TroupeError) as caught:
         run_flow(made, "stuck")
     performance = next(
         u["performanceId"] for u in made.updates if u.get("kind") == "performance-started"
     )
+    # What settles it is named once, from the decider (#591).
+    short = performance[:8]
+    assert caught.value.fix.count(f"troupe accept {short}") == 1
+    assert caught.value.fix.count(f"troupe discard {short}") == 1
     first, second = runs_of(made, performance)
     *_, (ended, end) = events(made, performance)
     assert (ended, end["outcome"]) == ("Performance.Ended", "failed")
@@ -373,11 +379,15 @@ def test_a_step_whose_snapshot_fails_after_the_earlier_worktree_is_gone_leaves_w
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     actor(made, "tester", INIT, OK)
     flow(made, "stuck", [{"actor": "writer"}, {"actor": "tester"}])
-    with pytest.raises(TroupeError):
+    with pytest.raises(TroupeError) as caught:
         run_flow(made, "stuck")
     performance = next(
         u["performanceId"] for u in made.updates if u.get("kind") == "performance-started"
     )
+    # What settles it is named once, from the decider (#591).
+    short = performance[:8]
+    assert caught.value.fix.count(f"troupe accept {short}") == 1
+    assert caught.value.fix.count(f"troupe discard {short}") == 1
     first, second = runs_of(made, performance)
     assert not worktree_path(repo.path, first).exists()  # removed once the tester's was built
     good = Harness(repo)
@@ -509,11 +519,8 @@ def test_ctrl_c_in_approve_before_the_approval_records_nothing(repo: Repo) -> No
 
 def _noop_last(made: Harness, approvers: list[str] | None) -> m.RunSummary:
     actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK)
-    actor(made, "checker", INIT, OK)
-    checker: dict[str, Any] = {"actor": "checker"}
-    if approvers is not None:
-        checker["approvers"] = approvers
-    flow(made, "review", [{"actor": "writer"}, checker])
+    actor(made, "checker", INIT, OK, **({} if approvers is None else {"approvers": approvers}))
+    flow(made, "review", [{"actor": "writer"}, {"actor": "checker"}])
     return run_flow(made, "review")
 
 

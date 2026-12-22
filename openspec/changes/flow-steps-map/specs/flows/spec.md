@@ -239,7 +239,8 @@ sides each keep the flow whole but together leave either SHALL be a conflict.
 #### Scenario: A merge that leaves a step unreached
 - **WHEN** one side of a merge removes `write`'s `next`, and the other adds the step `review` that only `write`'s
   `next` reached
-- **THEN** the merge is a conflict, naming `flows.post.steps.write.next` and the step `review`
+- **THEN** the merge is a conflict at `flows.post.steps.write.next`, which both sides changed, and taking the side
+  that removed it leaves a flow refused for the step `review` that nothing reaches
 
 ### Requirement: The list form and a step's approvers, id and actor are refused
 A flow's `steps` given as a list SHALL be refused, with a fix that shows the same steps as a map with `start` and

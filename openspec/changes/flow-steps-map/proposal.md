@@ -29,9 +29,9 @@ step's exit. Today's gates stay at each step's end until S5 (#660), so troupe ke
   `failed` (with the reason) or `timeout`. A cancelled run records none. In this slice `failed` and `timeout` can't be
   routed: they end the performance `failed` with its work held, as today. An ask or wait-for whose time runs out with
   `onTimeout: fail` exits `timeout`; an ask whose limit takes the recommendation exits `done`.
-- **`Run.Started` names its step by id** (`step: "review"`), with `seq`, the order it ran in, and `from: {run, exit}`,
-  the run and exit it came from (absent on the first step). `Performance.Started` records `start` and the resolved
-  steps, each with its id, performer or tool, `next` and exits.
+- **`Run.Started` names its step by id** (`step: "review"`), with `seq`, the order it ran in, and
+  `came_from: {run, exit}`, the run and exit it came from (absent on the first step). `Performance.Started` records
+  `start` and the resolved steps, each with its id, performer or tool, `next` and exits.
 - **perform's start is a decider row (#591):** from the plan, the config version it needs and the clone-local checks,
   the flow decider gives the start's emits; the store's `recordable` checks them before the first effect (the
   worktree), and the rehearsal runs the same check. Every settle command an error names comes from the decider once:
@@ -42,8 +42,8 @@ step's exit. Today's gates stay at each step's end until S5 (#660), so troupe ke
   perform's single step is named for its actor.
 - **Rehearsal** shows `start`, and each step's performer (or tool) and its exits: `done → <next>` or `done → lands`,
   and `failed`, `timeout` ending the performance.
-- **The audition's flow** is `start: lead` with steps `lead → reviewer`; lead's `[troupe, director]` moves from its
-  step to the actor, so `troupe perform review` behaves as today (D7).
+- **The audition's flow** is `start: lead` with steps `lead → reviewer`, and no step names approvers; both actors
+  keep `[director]`, so until S5 `troupe perform review` waits for director after `lead` too (owner, D7).
 - **Records from before this change** (owner, Q8, the rule for every 0.8.0 slice): an ended old performance reads
   as history in status and logs, marked `recorded by an older troupe`; an open one is refused by every command but
   `troupe discard` with `performance.recorded-before`, fix `troupe discard <id>`. Nothing is written in the old shape.
@@ -61,7 +61,7 @@ None.
 - `flows`: the map, `start`, `performer`, `next`, the graph checks, `timeout`, exits and `Run.Exited`, naming by id,
   history folders and `step.json`, rehearsal.
 - `performances`: the start's record (start, resolved steps), a run's start naming its step by id with `seq` and
-  `from`, and the start decided by the flow decider (#591).
+  `came_from`, and the start decided by the flow decider (#591).
 - `step-references`: a step's id is its key; "earlier" means before it on the path from `start`.
 - `step-tools`: the `Steps` tool's folders and `#<n>` follow `<seq>-<step>`.
 - `tools`: a tool step's history folder is `<seq>-<step>`; a tool step's time limit exits `timeout`.
@@ -69,7 +69,7 @@ None.
 - `run-limits`: a step's `timeout` is the step layer's run timeout; `runs.timeout` on a step is refused.
 - `config-renames`: an actor's rename sets each step's `performer`, one entry per step; a role's rename sets an ask
   step's `with.to` the same way, and has no step approvers left to set.
-- `auditions`: the review flow's shape and where lead's approvers live.
+- `auditions`: the review flow's shape, and its gates now the actors'.
 - `actors`: a flow step's approvers are refused by the flows rule, not the approvers-list rule.
 - `question-limits`, `wait-for`: a deadline that fails a step exits `timeout`; wait-for's lines name the step id.
 - `client-protocol`: init's result names the flow's `start` and each step's id and performer.

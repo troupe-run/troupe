@@ -91,7 +91,7 @@ def test_before_the_deadline_status_and_question_show_it_and_resume_is_refused(
     assert question["onTimeout"] == "recommendation"
     assert question["overdue"] is False
     line = _troupe(repo, "status").stdout.splitlines()[0]
-    assert line.startswith(f'{short}  review  step 2/3 asks director: "{HEADLINE}" (until ')
+    assert line.startswith(f'{short}  review  step ask asks director: "{HEADLINE}" (until ')
     assert line.endswith(", then takes the recommendation)")
     shown = _troupe(repo, "question", short).stdout.splitlines()
     assert any(
@@ -123,7 +123,7 @@ def test_after_the_deadline_resume_takes_the_recommendation_and_reviewer_is_told
     assert resumed.returncode == 0, resumed.stderr
     assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") == "reviewed\n"
     runs = json.loads(_troupe(repo, "status", short, "--json").stdout)["runs"]
-    reviewer = next(run for run in runs if run["step"] == 3)
+    reviewer = next(run for run in runs if run["step"] == "reviewer")
     told = direction_of(made, reviewer["runId"])
     assert "Answered yes by system:core@" in told
     assert "took the recommendation." in told

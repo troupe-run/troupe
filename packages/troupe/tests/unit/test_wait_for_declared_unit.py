@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from flowmaps import as_map
 from troupe.core import interim, tools
 from troupe.core.config.kinds import check, problems
 from troupe.core.tools import running
@@ -26,11 +27,13 @@ PR = (values.Number(precision=0, min=Decimal(1)),)
 
 
 def config(*steps: dict[str, Any]) -> dict[str, Any]:
-    return {"actors": {"writer": WRITER}, "flows": {"release": {"steps": list(steps)}}}
+    return {"actors": {"writer": WRITER}, "flows": {"release": as_map(steps)}}
 
 
 def wait_for(**given: object) -> dict[str, Any]:
+    """A wait-for step, its id ``merge``: a step is named by its id, then its tool."""
     return {
+        "id": "merge",
         "tool": "wait-for",
         "with": {"source": "github", "pr": 12, "transition": "merged"} | given,
     }
@@ -122,11 +125,12 @@ def test_an_unknown_source_is_refused_naming_the_step_with_source_and_the_source
     found = problems(config(wait_for(source="gitlab")))
     assert [(p.rule, p.fix) for p in found] == [
         (
-            "step 1 (wait-for)'s with.source isn't a source troupe knows: it knows github",
-            "Step 1: Set with.source to one of: github.",
+            "step merge (wait-for)'s with.source isn't a source troupe knows: it knows github",
+            "Step merge: Set with.source to one of: github.",
         )
     ]
     assert "gitlab" not in found[0].rule
+    assert found[0].path == ("flows", "release", "steps", "merge")  # the step's own (D10)
 
 
 def test_the_sources_named_are_troupes() -> None:
@@ -138,7 +142,7 @@ def test_the_sources_named_are_troupes() -> None:
 
 def test_an_unknown_transition_is_refused_naming_the_five() -> None:
     [rule] = rules(wait_for(transition="approved"))
-    assert rule.startswith("step 1 (wait-for)'s with.transition")
+    assert rule.startswith("step merge (wait-for)'s with.transition")
     for transition in TRANSITIONS:
         assert transition in rule
 
@@ -146,7 +150,7 @@ def test_an_unknown_transition_is_refused_naming_the_five() -> None:
 @pytest.mark.parametrize("pr", [12.5, 0, -3, "twelve"])
 def test_a_pr_that_isnt_a_whole_number_from_1_is_refused_naming_pr(pr: object) -> None:
     [rule] = rules(wait_for(pr=pr))
-    assert rule.startswith("step 1 (wait-for)'s with.pr")
+    assert rule.startswith("step merge (wait-for)'s with.pr")
 
 
 @pytest.mark.parametrize("missing", ["source", "pr", "transition"])
@@ -154,7 +158,7 @@ def test_a_required_input_left_out_is_refused_naming_it(missing: str) -> None:
     step = wait_for()
     del step["with"][missing]
     [rule] = rules(step)
-    assert rule.startswith(f"step 1 (wait-for)'s with.{missing} is required")
+    assert rule.startswith(f"step merge (wait-for)'s with.{missing} is required")
 
 
 def test_the_sdks_fixture_is_wait_for_as_run_start_offers_it() -> None:

@@ -90,7 +90,13 @@ def test_resume_when_due_runs_the_rest_and_the_work_lands(repo: Repo) -> None:
     assert result.run == last.run_id
     assert not result.rehearsed
     writer, wait, reviewer = runs_of(made, last.performance_id)
-    assert _topics(made, wait) == ["Run.Started", "Run.Paused", "Run.Resumed", "Run.Ended"]
+    assert _topics(made, wait) == [
+        "Run.Started",
+        "Run.Paused",
+        "Run.Resumed",
+        "Run.Ended",
+        "Run.Exited",
+    ]
     [(_, resumed)] = [e for e in events(made, wait) if e[0] == "Run.Resumed"]
     assert resumed["early"] is False
     [(_, ended)] = [e for e in events(made, wait) if e[0] == "Run.Ended"]
@@ -126,7 +132,7 @@ def test_a_second_wait_stops_it_again_and_a_second_resume_finishes(repo: Repo) -
     first = _resume(made, last.performance_id)
     again = first.carried_on.run
     assert again is not None
-    assert (again.state, again.step) == ("waiting", 3)
+    assert (again.state, again.step, again.seq) == ("waiting", "wait-2", 3)
     made.now = DUE + timedelta(hours=1)
     _resume(made, last.performance_id)
     assert len(runs_of(made, last.performance_id)) == 4
@@ -188,15 +194,8 @@ def test_a_person_approving_the_landing_step_keeps_it_and_resume_lands_it(repo: 
     from troupe.core.runs.carry_on import approve
 
     made = _Clocked(repo)
-    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
-    flow(
-        made,
-        "review",
-        [
-            {"actor": "writer", "approvers": ["director"]},
-            {"tool": "wait", "with": {"for": "10m"}},
-        ],
-    )
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK, approvers=["director"])
+    flow(made, "review", [{"actor": "writer"}, {"tool": "wait", "with": {"for": "10m"}}])
     last = run_flow(made, "review")
     assert last.changes is not None
     assert last.changes.state == "waiting"
@@ -306,18 +305,16 @@ def test_status_of_a_paused_flow_is_waiting_with_its_cue(repo: Repo) -> None:
     store = made.backends().event_store(made.session())
     summary = queries.summarise_performance(store, last.performance_id, repo.path).to_data()
     assert summary["state"] == "waiting"
-    assert summary["step"] == 2
-    assert summary["cue"]["step"] == 2
+    assert (summary["step"], summary["seq"]) == ("wait", 2)
+    assert (summary["cue"]["step"], summary["cue"]["seq"]) == ("wait", 2)
     assert summary["cue"]["tool"] == "wait"
     assert datetime.fromisoformat(summary["cue"]["until"]) == DUE
     check(summary, "status-result.schema.json#/$defs/performance")
     eleven = datetime.fromisoformat(summary["cue"]["until"]).tzinfo
     before = render_performance_line(summary, (DUE - timedelta(minutes=7)).astimezone(eleven))
-    assert before.endswith(
-        "step 2/3 wait: waiting until " + DUE.astimezone(eleven).strftime("%H:%M")
-    )
+    assert before.endswith("step wait: waiting until " + DUE.astimezone(eleven).strftime("%H:%M"))
     after = render_performance_line(summary, (DUE + timedelta(minutes=8)).astimezone(eleven))
-    assert after.endswith("step 2/3 wait: due since " + DUE.astimezone(eleven).strftime("%H:%M"))
+    assert after.endswith("step wait: due since " + DUE.astimezone(eleven).strftime("%H:%M"))
 
 
 def test_logs_of_a_wait_cut_short_show_the_pause_then_the_early_resume(repo: Repo) -> None:

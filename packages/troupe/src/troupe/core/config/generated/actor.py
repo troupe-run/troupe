@@ -9,7 +9,7 @@ from typing import Annotated, Any, Literal
 from pydantic import ConfigDict, Field, RootModel, StringConstraints
 
 from troupe.core.config.base import StrictModel
-from troupe.core.config.generated.shared import Approver, Tool
+from troupe.core.config.generated.shared import Tool
 
 
 class ExpectItem(RootModel[str]):
@@ -100,6 +100,10 @@ class Effects(StrictModel):
     """
     Where a run may move or rename files: both the source and the destination must match.
     """
+
+
+class Approver(RootModel[str]):
+    root: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$")]
 
 
 class Questions(StrictModel):

@@ -71,10 +71,14 @@ def _named(chosen: Audition) -> tuple[list[m.InitActor], m.InitFlow]:
     """The actors and the flow an audition defines, as its result names them (design D5)."""
     actors = [m.InitActor(name=name, runner=chosen.runner) for name in chosen.actors]
     steps = [
-        m.InitFlowStep(actor=str(step["actor"]), approvers=[str(a) for a in step["approvers"]])
-        for step in chosen.steps
+        m.InitFlowStep(
+            step=sid,
+            performer=str(step["performer"]),
+            approvers=[str(a) for a in chosen.actors[str(step["performer"])]["approvers"]],
+        )
+        for sid, step in chosen.steps.items()
     ]
-    return actors, m.InitFlow(name=FLOW, steps=steps)
+    return actors, m.InitFlow(name=FLOW, start=chosen.start, steps=steps)
 
 
 async def init(request: m.InitRequest, session: Session, send: Send) -> Message:

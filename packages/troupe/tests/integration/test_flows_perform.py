@@ -125,23 +125,25 @@ def test_a_role_first_between_steps_stops_the_flow_waiting_at_that_steps_gate(
     repo: Repo,
 ) -> None:
     made = Harness(repo)
-    three_steps(made)
+    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK, approvers=["director"])
+    actor(made, "reviewer", INIT, write("src/b.txt", "from the reviewer\n"), OK)
+    actor(made, "tester", INIT, write("src/c.txt", "from the tester\n"), OK)
     flow(
         made,
         "review",
         [
-            {"actor": "writer", "approvers": ["director"]},
+            {"actor": "writer"},
             {"actor": "reviewer"},
             {"actor": "tester"},
         ],
     )
     last = run_flow(made, "review")
-    assert last.step == 1
+    assert (last.step, last.seq) == ("writer", 1)
     assert last.changes is not None
     assert last.changes.state == "waiting"
     assert len(runs_of(made, last.performance_id)) == 1
     [(_, start), *_] = events(made, last.run_id)
-    assert start["approvers"] == {"value": ["director"], "source": "step"}
+    assert start["approvers"] == {"value": ["director"], "source": "actor"}
     # The performance waits with its step: it isn't ended.
     assert "Performance.Ended" not in [t for t, _ in events(made, last.performance_id)]
 
@@ -167,7 +169,7 @@ def test_a_failed_step_stops_the_flow_and_ends_the_performance_failed(repo: Repo
     actor(made, "tester", INIT, OK)
     flow(made, "broken", [{"actor": "writer"}, {"actor": "breaker"}, {"actor": "tester"}])
     last = run_flow(made, "broken")
-    assert last.step == 2
+    assert (last.step, last.seq) == ("breaker", 2)
     assert last.outcome == "failed"
     assert len(runs_of(made, last.performance_id)) == 2
     *_, (ended, end) = events(made, last.performance_id)
@@ -248,7 +250,7 @@ def test_a_three_step_flow_performed_once(repo: Repo, subtests: pytest.Subtests)
     ):
         assert len(runs) == 3
         assert last.run_id == runs[-1]
-        assert last.step == 3
+        assert (last.step, last.seq) == ("tester", 3)
         # The last gate kept the whole performance's work: every step's file is in the theatre.
         for name, text in (("a", "writer"), ("b", "reviewer"), ("c", "tester")):
             assert (repo.path / "src" / f"{name}.txt").read_text(encoding="utf-8") == (
@@ -257,7 +259,12 @@ def test_a_three_step_flow_performed_once(repo: Repo, subtests: pytest.Subtests)
         [(started, start), *_, (ended, end)] = events(made, performance)
         assert started == "Performance.Started"
         assert start["performed"] == {"kind": "flow", "name": "review"}
-        assert [s["actor"] for s in start["steps"]] == ["writer", "reviewer", "tester"]
+        assert start["start"] == "writer"
+        assert {sid: s["performer"] for sid, s in start["steps"].items()} == {
+            "writer": "writer",
+            "reviewer": "reviewer",
+            "tester": "tester",
+        }
         assert ended == "Performance.Ended"
         assert end["outcome"] == "completed"
         # One Performance.Started, no matter how many steps.
@@ -267,8 +274,14 @@ def test_a_three_step_flow_performed_once(repo: Repo, subtests: pytest.Subtests)
         [begun] = [u for u in made.updates if u.get("kind") == "performance-started"]
         assert begun["performed"] == {"kind": "flow", "name": "review"}
         assert begun["steps"] == 3
-        started_at = [(u["step"], u["actor"]) for u in made.updates if u.get("kind") == "started"]
-        assert started_at == [(1, "writer"), (2, "reviewer"), (3, "tester")]
+        started_at = [
+            (u["seq"], u["step"], u["actor"]) for u in made.updates if u.get("kind") == "started"
+        ]
+        assert started_at == [
+            (1, "writer", "writer"),
+            (2, "reviewer", "reviewer"),
+            (3, "tester", "tester"),
+        ]
 
     with subtests.test(
         "a later step records what it was built on and its own diff beside the sofar"
@@ -299,7 +312,7 @@ def test_a_three_step_flow_performed_once(repo: Repo, subtests: pytest.Subtests)
 
     with subtests.test("troupe lets each earlier step through at once, recording its approval"):
         history = events(made, first)
-        assert [t for t, _ in history][-2:] == ["Run.Ended", "Run.ChangesApproved"]
+        assert [t for t, _ in history][-3:] == ["Run.Ended", "Run.Exited", "Run.ChangesApproved"]
         approved = history[-1][1]
         assert approved["role"] == "troupe"
         [approval] = approved["_lineage"]["approvals"]
@@ -312,13 +325,13 @@ def test_a_three_step_flow_performed_once(repo: Repo, subtests: pytest.Subtests)
         assert direction_of(made, first) == "Add the feature."
         told = direction_of(made, second)
         assert told.startswith("Add the feature.\n\nReview what the writer changed.")
-        assert "Step 1, writer: succeeded." in told
+        assert "Step writer: succeeded." in told
         assert "Files it changed: src/a.txt." in told
         assert "What it said last: done" in told
         told3 = direction_of(made, third)
-        assert "Step 2, reviewer: succeeded." in told3
-        assert "1 writer, succeeded, 1 file: .troupe/performance/1-writer/" in told3
-        assert "2 reviewer, succeeded, 1 file: .troupe/performance/2-reviewer/" in told3
+        assert "Step reviewer: succeeded." in told3
+        assert "writer, succeeded, 1 file: .troupe/performance/1-writer/" in told3
+        assert "reviewer, succeeded, 1 file: .troupe/performance/2-reviewer/" in told3
 
     with subtests.test("each step can read the earlier steps' brief, diff and log"):
         assert made.seen[0] == []
@@ -338,13 +351,13 @@ def test_a_three_step_flow_performed_once(repo: Repo, subtests: pytest.Subtests)
             "2-reviewer/log.md",
             "2-reviewer/step.json",
         ]
-        assert made.brief.startswith("Step 1, writer: succeeded.")
+        assert made.brief.startswith("Step writer: succeeded.")
 
     with subtests.test("each history file holds the earlier steps' brief, diff and log"):
         ended1 = dict(events(made, first))["Run.Ended"]
         assert made.files["1-writer/changes.diff"] == artifacts.read(ended1["changes"]["diff"])
         assert made.files["1-writer/brief.md"] == (
-            b"Step 1, writer: succeeded.\nFiles it changed: src/a.txt.\nWhat it said last: done\n"
+            b"Step writer: succeeded.\nFiles it changed: src/a.txt.\nWhat it said last: done\n"
         )
         log = made.files["1-writer/log.md"].decode("utf-8")
         assert "init" in log
@@ -354,12 +367,14 @@ def test_a_three_step_flow_performed_once(repo: Repo, subtests: pytest.Subtests)
         # spec: step-references' flows delta, "An actor step read back"
         read_back = json.loads(made.files["1-writer/step.json"])
         assert read_back == {
-            "step": 1,
+            "step": "writer",
+            "seq": 1,
             "kind": "actor",
-            "name": "writer",
+            "performer": "writer",
             "inputs": {},
             "outputs": {},
             "status": {"outcome": "succeeded", "changes": "approved"},
+            "exit": "done",
         }
         assert list(STEP.iter_errors(read_back)) == []
         assert list(STEP.iter_errors(json.loads(made.files["2-reviewer/step.json"]))) == []
@@ -417,13 +432,22 @@ def test_a_steps_audit_judges_only_its_own_changes(repo: Repo) -> None:
 
 def test_a_flows_rehearsal_shows_every_step_and_records_nothing(repo: Repo) -> None:
     made = Harness(repo)
-    three_steps(made)
+    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK)
+    actor(
+        made,
+        "reviewer",
+        INIT,
+        write("src/b.txt", "from the reviewer\n"),
+        OK,
+        approvers=["director"],
+    )
+    actor(made, "tester", INIT, write("src/c.txt", "from the tester\n"), OK)
     flow(
         made,
         "review",
         [
             {"actor": "writer"},
-            {"actor": "reviewer", "direction": "Review it.", "approvers": ["director"]},
+            {"actor": "reviewer", "direction": "Review it."},
             {"actor": "tester"},
         ],
     )
@@ -438,7 +462,7 @@ def test_a_flows_rehearsal_shows_every_step_and_records_nothing(repo: Repo) -> N
     assert rehearsal.actor == "writer"
     approvers = rehearsal.steps[1].approvers
     assert approvers is not None
-    assert approvers.to_data() == {"value": ["director"], "source": "step"}
+    assert approvers.to_data() == {"value": ["director"], "source": "actor"}
     # Each step's direction is its own on top of the flow's, so they differ.
     directions = [step.direction for step in rehearsal.steps]
     assert directions[1] != directions[0]
@@ -485,7 +509,7 @@ def test_a_middle_step_whose_changes_cant_be_captured_ends_the_flow_failed(repo:
     # The result carries the failed performance, which perform's exit code follows.
     assert result.performance is not None
     assert (result.performance.state, result.performance.outcome) == ("ended", "failed")
-    assert last.step == 2
+    assert (last.step, last.seq) == ("big", 2)
     assert last.outcome == "succeeded"
     assert last.changes is not None
     assert last.changes.state == "uncaptured"
@@ -614,11 +638,12 @@ def test_each_step_reads_the_inputs_and_a_tool_steps_read_back(
                 ["flows", "release"],
                 {
                     "inputs": {"pr": {"type": "number"}},
-                    "steps": [
-                        {"actor": "writer"},
-                        {"id": "pause", "tool": "wait", "with": {"for": "0s"}},
-                        {"actor": "reviewer"},
-                    ],
+                    "start": "writer",
+                    "steps": {
+                        "writer": {"performer": "writer", "next": "pause"},
+                        "pause": {"tool": "wait", "with": {"for": "0s"}, "next": "reviewer"},
+                        "reviewer": {"performer": "reviewer"},
+                    },
                 },
             )
         ],
@@ -647,25 +672,26 @@ def test_each_step_reads_the_inputs_and_a_tool_steps_read_back(
         assert result.run is not None
         _writer, wait, _reviewer = runs_of(made, result.run.performance_id)
         ended = dict(events(made, wait))["Run.Ended"]
-        read_back = json.loads(made.files["2-wait/step.json"])
+        read_back = json.loads(made.files["2-pause/step.json"])
         assert read_back == {
-            "step": 2,
-            "id": "pause",
+            "step": "pause",
+            "seq": 2,
             "kind": "tool",
-            "name": "wait",
+            "tool": "wait",
             "inputs": {"for": {"type": "duration", "value": 0}},
             "outputs": ended["output"],
             "status": {"outcome": "succeeded"},
+            "exit": "done",
         }
         assert list(STEP.iter_errors(read_back)) == []
 
     with subtests.test("a tool step's folder holds its read-back, brief, output and log"):
         # spec: step-references' flows delta, "A tool step's folder"
-        assert [path for path in made.seen[1] if path.startswith("2-wait/")] == [
-            "2-wait/brief.md",
-            "2-wait/log.md",
-            "2-wait/output.json",
-            "2-wait/step.json",
+        assert [path for path in made.seen[1] if path.startswith("2-pause/")] == [
+            "2-pause/brief.md",
+            "2-pause/log.md",
+            "2-pause/output.json",
+            "2-pause/step.json",
         ]
         assert "inputs.json" in made.seen[1]
 

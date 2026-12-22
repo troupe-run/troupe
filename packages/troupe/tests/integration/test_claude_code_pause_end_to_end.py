@@ -81,7 +81,7 @@ def test_a_claude_code_actor_pauses_mid_step_and_is_carried_on_as_the_same_run(
     topics = [topic for topic, _ in history]
     assert topics.count("Run.Started") == 1
     assert topics[topics.index("Run.Paused") + 1] == "Run.Resumed"
-    assert topics[-1] == "Run.Ended"
+    assert topics[-2:] == ["Run.Ended", "Run.Exited"]
     [(_, ended)] = [(t, s) for t, s in history if t == "Run.Ended"]
     assert ended["outcome"]["outcome"] == "succeeded"
     reported = [s["event"] for t, s in history if t == "Run.Reported"]

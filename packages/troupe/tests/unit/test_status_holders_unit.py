@@ -77,7 +77,8 @@ def _question(performance: str, to: str, holders: list[str], *, yours: bool) -> 
         "performance": performance,
         "run": performance,
         "performed": {"kind": "flow", "name": "review"},
-        "step": 1,
+        "step": "confirm",
+        "seq": 1,
         "steps": 2,
         "to": to,
         "holders": holders,
@@ -113,10 +114,10 @@ def test_waiting_lines_put_your_questions_then_your_cues_then_the_others() -> No
         "you": "sam",
     }
     assert _waiting_lines(result) == [
-        '→ aaaaaaaa  review  step 1/2 asks qa (held by you): "Ship it?"',
+        '→ aaaaaaaa  review  step confirm asks qa (held by you): "Ship it?"',
         "→ waiting: run cccccccc of writer for qa (held by you), since 2026-12-20T09:00:00.000Z: "
         "troupe approve cccccccc or troupe reject cccccccc",
-        '  bbbbbbbb  review  step 1/2 asks director (held by ada): "Ship it?"',
+        '  bbbbbbbb  review  step confirm asks director (held by ada): "Ship it?"',
     ]
 
 
@@ -126,7 +127,7 @@ def test_waiting_lines_carry_no_mark_when_nothing_is_marked() -> None:
         "cues": [_cue(C, "qa", [], yours=False)],
     }
     assert _waiting_lines(result) == [
-        'aaaaaaaa  review  step 1/2 asks director: "Ship it?"',
+        'aaaaaaaa  review  step confirm asks director: "Ship it?"',
         "waiting: run cccccccc of writer for qa (nobody holds qa), since "
         "2026-12-20T09:00:00.000Z: troupe approve cccccccc or troupe reject cccccccc",
     ]
@@ -161,7 +162,7 @@ def test_status_mine_lists_yours_alone(core: StandIn) -> None:
         m.StatusResult.from_data({**_empty().to_data(), "questions": [question], "you": "sam"}),
     )
     ran = core.run("status", "--mine")
-    assert ran.out == ['→ aaaaaaaa  review  step 1/2 asks qa (held by you): "Ship it?"']
+    assert ran.out == ['→ aaaaaaaa  review  step confirm asks qa (held by you): "Ship it?"']
 
 
 # troupe question's For line
@@ -320,7 +321,8 @@ _ASKED = {
     "performance": A,
     "run": B,
     "performed": {"kind": "flow", "name": "review"},
-    "step": 1,
+    "step": "confirm",
+    "seq": 1,
     "steps": 2,
     "yours": False,
     "askedAt": "2026-12-20T09:00:00.000Z",
@@ -370,7 +372,8 @@ def _ended(run: str, **extra: Any) -> dict[str, Any]:  # noqa: ANN401
     return {
         "runId": run,
         "performanceId": PERFORMANCE,
-        "step": 1,
+        "step": "writer",
+        "seq": 1,
         "state": "ended",
         "outcome": "succeeded",
         **extra,
@@ -385,8 +388,8 @@ def _said(result: dict[str, Any], *, flow: bool = False) -> tuple[ExitCode, str]
 
 def test_a_flow_ended_by_a_tool_with_its_landing_at_qas_gate_names_qas_holders() -> None:
     result = {
-        "run": _ended(A, step=2, tool={"name": "wait", "inputs": {}}),
-        "performance": {"state": "waiting", "step": 2, "steps": 2},
+        "run": _ended(A, step="wait", seq=2, tool={"name": "wait", "inputs": {}}),
+        "performance": {"state": "waiting", "step": "wait", "seq": 2, "steps": 2},
         "landing": _ended(LANDING, changes=GATED),
         "waits": QA_WAITS,
     }
@@ -398,8 +401,8 @@ def test_a_flow_ended_by_a_tool_with_its_landing_at_qas_gate_names_qas_holders()
 
 def test_a_flows_kept_landing_names_its_gates_holders_and_settles_through_the_performance() -> None:
     result = {
-        "run": _ended(A, step=2),
-        "performance": {"state": "ended", "step": 2, "steps": 2},
+        "run": _ended(A, step="reviewer", seq=2),
+        "performance": {"state": "ended", "step": "reviewer", "seq": 2, "steps": 2},
         "landing": _ended(LANDING, changes=GATED),
         "waits": QA_WAITS,
     }
@@ -434,5 +437,5 @@ def test_status_mine_puts_each_of_yours_on_its_own_line(core: StandIn) -> None:
         ),
     )
     [question, cue] = core.run("status", "--mine").out
-    assert question == '→ aaaaaaaa  review  step 1/2 asks qa (held by you): "Ship it?"'
+    assert question == '→ aaaaaaaa  review  step confirm asks qa (held by you): "Ship it?"'
     assert cue.startswith("→ waiting: run cccccccc of writer for qa (held by you), since ")

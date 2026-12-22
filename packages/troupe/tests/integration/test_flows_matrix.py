@@ -172,8 +172,12 @@ def _gone_on(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Built:
 
 
 def _waiting(repo: Repo, *steps: dict[str, Any]) -> Built:
+    """``steps`` performed, the writer's waiting at its gate for director: a step's gate tries
+    its actor's approvers (flow-steps-map: a step has no approvers of its own)."""
     made = Harness(repo)
     _flow(made, *steps)
+    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK, approvers=["director"])
+    made.repo.commit_all("config")
     return Built(made, run_flow(made, "f").performance_id, "waiting")
 
 
@@ -241,7 +245,7 @@ def _driven(built: Built) -> Built:
 
 
 def _settled_rejected(repo: Repo) -> Built:
-    built = _waiting(repo, {"actor": "writer", "approvers": ["director"]}, {"actor": "reviewer"})
+    built = _waiting(repo, {"actor": "writer"}, {"actor": "reviewer"})
     settle(
         Harness(repo),
         gate.reject,
@@ -330,8 +334,7 @@ def _gone_on_then(command: str, monkeypatch: pytest.MonkeyPatch) -> Branch:
     return branch
 
 
-DIRECTOR = {"approvers": ["director"]}
-FIRST_WAITS = ({"actor": "writer", "approvers": ["director"]}, {"actor": "reviewer"})
+FIRST_WAITS = ({"actor": "writer"}, {"actor": "reviewer"})
 
 Builder = Callable[[Repo, pytest.MonkeyPatch], Built]
 # Every state, built at the store layer, is in unit/test_flows_matrix_unit.py (#587's test
@@ -359,7 +362,7 @@ STATES: dict[str, Builder] = {
     ),
     "outside its home": lambda r, _: _not_home(_waiting(r, *FIRST_WAITS)),
     "split, pending after the last step and gone on then accepted": lambda r, m: _split(
-        _waiting(r, {"actor": "writer", **DIRECTOR}, {"actor": "reviewer"}),
+        _waiting(r, *FIRST_WAITS),
         _left_pending(m),
         _gone_on_then("accept", m),
     ),
@@ -498,7 +501,13 @@ def test_a_cancelled_flows_closing_line_names_what_its_summary_says() -> None:
     perf = "9" * 8 + "-0000-4000-8000-000000000000"
     run_id = "0" * 8 + "-1111-4111-8111-111111111111"
     result: dict[str, Any] = {
-        "run": {"runId": run_id, "performanceId": perf, "outcome": "succeeded", "step": 1},
+        "run": {
+            "runId": run_id,
+            "performanceId": perf,
+            "outcome": "succeeded",
+            "step": "writer",
+            "seq": 1,
+        },
         "performance": {"outcome": "cancelled", "settle": ["discard"]},
     }
     cli._performed(result, io.StringIO(), stderr, flow=True)
@@ -572,7 +581,8 @@ def test_a_merge_landing_while_performed_keeps_nothing_and_names_only_discard(
             },
             on_context_full={"value": "fail", "source": "default"},
             limits=DEFAULT_LIMITS,
-            step=1,
+            step="solo",
+            seq=1,
             approvers={"value": ["troupe", "director"], "source": "default"},
         )
         store.command(via="cli", performance=perf).record(list(run_.collect_events()))

@@ -157,7 +157,6 @@ class RehearsedSource(Message):
 
 def check_tool_parts(
     tool: str | None,
-    step_id: str | None,
     to: RehearsedTo | None,
     timeout: RehearsedLimit | None,
     source: RehearsedSource | None,
@@ -166,8 +165,8 @@ def check_tool_parts(
     """A rehearsal's tool-only fields: none on an actor's step, ``to`` exactly on an ask's,
     ``source`` exactly on a wait-for's, and ``timeout`` only on one of the two (design D5)."""
     if tool is None:
-        if any(value is not None for value in (step_id, to, timeout, source)):
-            raise fail(where, "only a tool's rehearsal has id, to, timeout and source")
+        if any(value is not None for value in (to, timeout, source)):
+            raise fail(where, "only a tool's rehearsal has to, timeout and source")
         return
     if (to is not None) != (tool == "ask"):
         raise fail(where, "has to exactly when its tool is ask")

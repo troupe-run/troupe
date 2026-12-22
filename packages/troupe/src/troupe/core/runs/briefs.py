@@ -5,7 +5,7 @@ readable in each step's worktree"; actor-sequences design D6).
 A step's direction holds, in order: the performance's direction, the step's own direction, the
 previous step's brief in full, and one line for each earlier step. It's stored by reference, as
 every direction is, so the run's start records exactly what the step was told. Before its runner
-starts, the step's worktree also holds ``.troupe/performance/<n>-<actor or tool>/`` for each
+starts, the step's worktree also holds ``.troupe/performance/<seq>-<step id>/`` for each
 earlier step: its ``step.json`` (every kind of step's read-back), its brief, its diff (an
 actor's) or its output (a tool's, as ``output.json``), and its log, and ``inputs.json`` holds the
 performance's inputs when it has any (step-references design D8). ``.troupe/`` is never part of
@@ -159,7 +159,10 @@ class Earlier:
     """A tool's step: what it was given and did; None for an actor's (``actor`` then names the
     tool)."""
     step_id: str | None = None
-    """The step's id in its flow, as the performance's start recorded it; None when it has none."""
+    """The step's id, as its run's start recorded it; None for a run an older troupe recorded,
+    which named its step by number (flow-steps-map design D5, D8)."""
+    exit: str | None = None
+    """The exit its run took, ``done``, ``failed`` or ``timeout``; None when it recorded none."""
     changes: str | None = None
     """What has been done with an actor step's changes (its changes' state); None for a tool's
     step, or an actor's step in the theatre."""
@@ -174,35 +177,48 @@ class Earlier:
         status: dict[str, Any] = {"outcome": self.outcome}
         if self.tool is None and self.changes is not None:
             status["changes"] = self.changes
-        data: dict[str, Any] = {"step": self.index}
-        if self.step_id is not None:
-            data["id"] = self.step_id
-        data |= {
-            "kind": "tool" if self.tool is not None else "actor",
-            "name": self.actor,
+        kind = "tool" if self.tool is not None else "actor"
+        data: dict[str, Any] = {
+            "step": self.named,
+            "seq": self.index,
+            "kind": kind,
+            ("tool" if self.tool is not None else "performer"): self.actor,
             "inputs": dict(self.tool.inputs) if self.tool is not None else {},
             "outputs": dict(self.tool.output if self.tool is not None else self.outputs or {}),
             "status": status,
         }
+        if self.exit is not None:
+            data["exit"] = self.exit
         return data
+
+    @property
+    def named(self) -> str:
+        """The step's id; for a run an older troupe recorded, its actor's or tool's name."""
+        return self.step_id if self.step_id is not None else self.actor
+
+    @property
+    def said(self) -> str:
+        """How a brief names the step: ``pause (wait)``, its id and its tool or actor, or just
+        ``write`` when its id is that name (flow-steps-map design D5)."""
+        return self.named if self.named == self.actor else f"{self.named} ({self.actor})"
 
     @property
     def folder(self) -> str:
         """Its history folder, relative to the theatre's place in a later step's worktree."""
-        return f"{HISTORY}/{self.index}-{self.actor}"
+        return f"{HISTORY}/{self.index}-{self.named}"
 
     def brief(self) -> str:
         """Its brief, in full."""
         if self.tool is not None and self.tool.question is not None:
             question = self.tool.question
-            asked = f'{self.actor} {question.get("to")} "{question.get("headline")}"'
-            return f"Step {self.index}, {asked}: {self.outcome}.\n{self.tool.said()}"
+            asked = f'{self.said} {question.get("to")} "{question.get("headline")}"'
+            return f"Step {asked}: {self.outcome}.\n{self.tool.said()}"
         if self.tool is not None:
             given = f" {self.tool.given()}" if self.tool.inputs else ""
-            return f"Step {self.index}, {self.actor}{given}: {self.outcome}.\n{self.tool.said()}"
+            return f"Step {self.said}{given}: {self.outcome}.\n{self.tool.said()}"
         files = ", ".join(self.files) if self.files else "nothing"
         lines = [
-            f"Step {self.index}, {self.actor}: {self.outcome}.",
+            f"Step {self.said}: {self.outcome}.",
             f"Files it changed: {files}.",
         ]
         if self.message:
@@ -215,10 +231,10 @@ class Earlier:
     def line(self) -> str:
         """Its one line in a later step's direction."""
         if self.tool is not None:
-            return f"{self.index} {self.actor}, {self.outcome}: {self.folder}/"
+            return f"{self.said}, {self.outcome}: {self.folder}/"
         count = len(self.files)
         noun = "file" if count == 1 else "files"
-        return f"{self.index} {self.actor}, {self.outcome}, {count} {noun}: {self.folder}/"
+        return f"{self.said}, {self.outcome}, {count} {noun}: {self.folder}/"
 
 
 def changed_files(diff: bytes | None) -> tuple[str, ...]:

@@ -12,7 +12,7 @@
       "properties": {
         "step": {
           "type": "string",
-          "description": "One earlier step, by its id or as #<n> (#1 is the first step). Absent: every earlier step, in order."
+          "description": "One earlier step, by its id or as #<n> (#1 is the first step to run). Absent: every earlier step, in the order they ran."
         }
       }
     },

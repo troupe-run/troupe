@@ -33,6 +33,7 @@ from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore, RecordedEvent
 from troupe.core.files import replace_file
 from troupe.core.notices import Notice
+from troupe.core.runs import old_records, visits
 from troupe.core.runs import performance as performance_events
 from troupe.core.runs.aggregate import TOPICS
 from troupe.core.runs.backends import (
@@ -267,7 +268,7 @@ def read_runs(store: EventStore) -> dict[str, RunView]:
 def performance_runs(performance: str, runs: dict[str, RunView]) -> list[str]:
     """The runs of ``performance``, in step order."""
     mine = [view for view in runs.values() if view.performance == performance]
-    mine.sort(key=lambda view: int((view.started or {}).get("step", 1)))
+    mine.sort(key=lambda view: visits.seq_of(view.started))
     return [view.run_id for view in mine]
 
 
@@ -349,13 +350,6 @@ class PerformanceView:
     "B: exact chain"; #553)."""
 
 
-def landing_step(steps: list[dict[str, Any]]) -> int | None:
-    """A performance's landing step, from the steps its start records: its last actor step; None
-    when it has none (pause-and-resume D13)."""
-    actors = [at for at, step in enumerate(steps, start=1) if "actor" in step]
-    return actors[-1] if actors else None
-
-
 def performance_ends(store: EventStore, performance: str) -> tuple[PerformanceEnd, ...]:
     """Every end recorded on a performance's stream, in the store's order: more than one only when
     branches that each ended it were merged. Reading them records nothing and picks no winner."""
@@ -395,7 +389,7 @@ def read_performances(store: EventStore) -> dict[str, PerformanceView]:
                 key,
                 dict(state["performed"]),
                 len(state["steps"]),
-                landing=landing_step(state["steps"]),
+                landing=performance_events.landing_of(state.get("start"), state["steps"]),
             )
         elif key in found:
             found[key] = dataclasses.replace(found[key], outcome=str(state["outcome"]))
@@ -458,7 +452,7 @@ def read_performance(store: EventStore, performance: str) -> PerformanceView | N
             len(loaded.steps),
             loaded.outcome,
             split=split,
-            landing=landing_step(loaded.steps),
+            landing=performance_events.landing_of(loaded.start, loaded.steps),
         )
     started = next(
         (r for r in store.history(UUID(performance)) if r.topic == performance_events.STARTED),
@@ -474,7 +468,7 @@ def read_performance(store: EventStore, performance: str) -> PerformanceView | N
         dict(state["performed"]),
         len(state["steps"]),
         split=split,
-        landing=landing_step(state["steps"]),
+        landing=performance_events.landing_of(state.get("start"), state["steps"]),
     )
     return with_ends(store, view)
 
@@ -517,7 +511,7 @@ def going_on_elsewhere(view: PerformanceView, latest: RunView, theatre: Path) ->
     if view.outcome is not None or latest.ended is None:
         return False
     state = (latest.changes() or {}).get("state")
-    step = int((latest.started or {}).get("step", 1))
+    step = visits.seq_of(latest.started)
     if not (state == "approved" or (state == "none" and step < view.steps)):
         return False
     return not _went_on_here(view.performance_id, latest, theatre)
@@ -525,11 +519,12 @@ def going_on_elsewhere(view: PerformanceView, latest: RunView, theatre: Path) ->
 
 def _open_state(
     view: PerformanceView, runs: list[RunView], theatre: Path
-) -> tuple[m.PerformanceState, int, dict[str, Any] | None]:
-    """Where an open performance that nothing drives here is: its state, the step status names,
+) -> tuple[m.PerformanceState, RunView, dict[str, Any] | None]:
+    """Where an open performance that nothing drives here is: its state, the run status names,
     and the cue a paused one waits on (pause-and-resume D10)."""
     latest = runs[-1]
-    step = int((latest.started or {}).get("step", 1))
+    step = latest
+    at = visits.step_at(latest.started)
     run = run_state(latest, theatre)
     if run in ("running", "unfinished-elsewhere"):
         return run, step, None
@@ -546,7 +541,7 @@ def _open_state(
             # D10).
             question = recorded["question"]
             cue = {
-                "step": step,
+                **at,
                 "tool": latest.name,
                 "kind": "answer",
                 "to": question["to"],
@@ -557,7 +552,7 @@ def _open_state(
         elif recorded.get("kind") == "event":
             # A wait-for: what it waits for, and the last check from the record, never the
             # source (wait-for design D10).
-            cue = {"step": step, "tool": latest.name, **recorded}
+            cue = {**at, "tool": latest.name, **recorded}
             if latest.latest_observations:
                 seen = latest.latest_observations[-1]["state"]
                 cue["last"] = {"status": seen["status"], "observedAt": seen["observedAt"]}
@@ -567,9 +562,9 @@ def _open_state(
             # An actor's run paused mid-step: the actor, and the tool it called (runner-resume
             # D12).
             call = latest.pause["call"]  # type: ignore[index]
-            cue = {"step": step, "actor": latest.name, "tool": call["tool"], **recorded}
+            cue = {**at, "actor": latest.name, "tool": call["tool"], **recorded}
         else:
-            cue = {"step": step, "tool": latest.name, **recorded}
+            cue = {**at, "tool": latest.name, **recorded}
         return "waiting", step, cue
     if (latest.changes() or {}).get("state") == "waiting":
         return "waiting", step, None
@@ -577,7 +572,7 @@ def _open_state(
     if landing is not None:
         # The flow's last step, a tool's, ended, and the landing step's work waits at its cue
         # there (D13): status names that step.
-        return "waiting", int((landing.started or {}).get("step", 1)), None
+        return "waiting", landing, None
     if going_on_elsewhere(view, latest, theatre):
         return "unfinished-elsewhere", step, None
     return "interrupted", step, None
@@ -598,7 +593,7 @@ def _waiting_at_landing(runs: list[RunView]) -> RunView | None:
 def home_here(runs: list[RunView], theatre: Path) -> bool:
     """Whether this clone is the home of the performance whose runs are ``runs``: its step 1 ran
     here, as the pid perform wrote into that run's lease proves (spec: performances)."""
-    first = min(runs, key=lambda view: int((view.started or {}).get("step", 1)))
+    first = min(runs, key=lambda view: visits.seq_of(view.started))
     return (lease_dir(theatre, first.run_id) / PERFORM_PID_FILE).exists()
 
 
@@ -608,11 +603,11 @@ def performance_summary(
     """``view`` as status shows it, from its runs in step order: where it is is its end, or what
     its latest run is doing (actor-sequences design D10)."""
     latest = runs[-1]
-    step = int((latest.started or {}).get("step", 1))
     from troupe.core.runs import flow
 
     cue: dict[str, Any] | None = None
     state: m.PerformanceState
+    step = latest
     split = view.split or view.outcome == flow.SPLIT
     if split:
         # Its history isn't one line: branches merged with what each left (owner, 2026-11-30).
@@ -629,7 +624,7 @@ def performance_summary(
         "performed": view.performed,
         "steps": view.steps,
         "state": state,
-        "step": step,
+        **visits.step_at(step.started),
         "runs": [run.run_id for run in runs],
     }
     if cue is not None:
@@ -643,21 +638,20 @@ def performance_summary(
         from troupe.core.runs.handling import read_state
 
         folded, _ = read_state(store, theatre, view.performance_id, runs=runs)
-        data["lines"] = [
-            {"phase": phase, "step": step, **({"outcome": outcome} if outcome else {})}
-            for phase, step, outcome in (flow.line_of(line) for line in folded.lines)
-        ]
+        data["lines"] = [flow.line_data(line) for line in folded.lines]
     if split:
         data["open"] = [
             {
                 "run": run.run_id,
-                "step": flow.step_of(run),
+                **flow.step_at(run),
                 "state": flow.open_state(
                     run, run_state(run, theatre) if run.ended is None else None
                 ),
             }
             for run in flow.open_runs(runs)
         ]
+    if old_records.is_old(runs):
+        return m.PerformanceSummary.from_data(old_records.marked(data, open_=view.outcome is None))
     settle = _settle_by(store, view, runs, theatre) if store is not None else []
     if settle:
         data["settle"] = settle
@@ -783,7 +777,7 @@ def split_notice(summary: m.PerformanceSummary) -> Notice:
         else m.split_said(
             summary.outcome if summary.outcome != m.SPLIT else None,
             [end.outcome for end in summary.ends or []],
-            [(part.step, part.state) for part in summary.open or []],
+            [(part.seq, part.step, part.state) for part in summary.open or []],
         )
     )
     details: dict[str, Any] = {
@@ -973,7 +967,7 @@ async def _run_logs(
 ) -> m.LogsResult:
     if not request.follow:
         view = await asyncio.to_thread(_log, store, run_id)
-        notices: list[Notice] = []
+        notices: list[Notice] = old_records.logs_notices(store, [view])
         names = await asyncio.to_thread(_names, store)
         summary = _summary(view, session.theatre, notices, names)
         return m.LogsResult(
@@ -992,7 +986,7 @@ async def _run_logs(
         found.extend(await asyncio.to_thread(store.notices))
     finally:
         await asyncio.to_thread(store.recorder.unlisten, listener)
-    notices = []
+    notices = old_records.logs_notices(store, [view])
     names = await asyncio.to_thread(_names, store)
     summary = _summary(view, session.theatre, notices, names)
     return m.LogsResult(
@@ -1097,7 +1091,8 @@ async def _performance_logs(
                     m.Started(
                         run_id=current.run_id,
                         performance_id=performance,
-                        step=int(started.get("step", index + 1)),
+                        step=visits.step_name(started),
+                        seq=visits.seq_of(started),
                         steps=recorded_steps,
                         **(
                             {"tool": current.name}
@@ -1116,7 +1111,7 @@ async def _performance_logs(
             found.extend(await asyncio.to_thread(store.notices))
         finally:
             await asyncio.to_thread(store.recorder.unlisten, listener)
-    notices: list[Notice] = []
+    notices: list[Notice] = old_records.logs_notices(store, views)
     names = await asyncio.to_thread(_names, store)
     summaries = [_summary(view, theatre, notices, names) for view in views]
     return m.LogsResult(

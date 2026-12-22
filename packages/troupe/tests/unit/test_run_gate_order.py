@@ -41,7 +41,8 @@ def ended() -> Run:
         workspace=WORKTREE,
         on_context_full={"value": "fail", "source": "default"},
         limits=DEFAULT_LIMITS,
-        step=1,
+        step="tester",
+        seq=1,
         approvers={"value": ["troupe", "director"], "source": "default"},
     )
     run.end(outcome("succeeded"), None, {"diff": DIFF, "added": 1, "modified": 0, "deleted": 0})
@@ -166,7 +167,8 @@ def before_end() -> Run:
         workspace=WORKTREE,
         on_context_full=run.on_context_full,
         limits=run.limits,
-        step=1,
+        step=str(run.actor),
+        seq=1,
         approvers=run.approvers,
     )
     fresh.collect_events()

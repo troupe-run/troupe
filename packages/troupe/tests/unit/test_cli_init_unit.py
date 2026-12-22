@@ -88,8 +88,8 @@ WORKTREE_NOTE = (
 
 
 STEPS: list[dict[str, Any]] = [
-    {"actor": "lead", "approvers": ["troupe", "director"]},
-    {"actor": "reviewer", "approvers": ["director"]},
+    {"step": "lead", "performer": "lead", "approvers": ["troupe", "director"]},
+    {"step": "reviewer", "performer": "reviewer", "approvers": ["director"]},
 ]
 """The audition's flow steps as the result names them, approvers included."""
 
@@ -132,7 +132,7 @@ def _audition(
         "actors": [{"name": "lead", "runner": runner}, {"name": "reviewer", "runner": runner}],
     }
     if flow:
-        data["flow"] = {"name": "review", "steps": STEPS}
+        data["flow"] = {"name": "review", "start": "lead", "steps": STEPS}
     return InitResult.from_data(data if rehearsed else {**data, "change": CHANGE})
 
 
@@ -454,7 +454,11 @@ def test_ctrl_c_during_init_asks_the_core_to_cancel_and_prints_nothing_more(
 
 
 def test_a_one_step_flow_is_described_as_one_run_waiting_for_you() -> None:
-    flow = {"name": "solo", "steps": [{"actor": "lead", "approvers": ["director"]}]}
+    flow = {
+        "name": "solo",
+        "start": "lead",
+        "steps": [{"step": "lead", "performer": "lead", "approvers": ["director"]}],
+    }
     assert init_cli._flow_notes(flow, "solo") == [
         "The flow solo runs lead, in its own worktree. At its gates, lead's work waits for you: "
         "see the flow's work with troupe diff, then keep it with troupe approve, or throw it away "
@@ -466,9 +470,10 @@ def test_a_one_step_flow_is_described_as_one_run_waiting_for_you() -> None:
 def test_an_earlier_step_that_waits_for_a_person_is_not_said_to_be_passed_on() -> None:
     flow = {
         "name": "review",
+        "start": "lead",
         "steps": [
-            {"actor": "lead", "approvers": ["director"]},
-            {"actor": "reviewer", "approvers": ["director"]},
+            {"step": "lead", "performer": "lead", "approvers": ["director"]},
+            {"step": "reviewer", "performer": "reviewer", "approvers": ["director"]},
         ],
     }
     (note, _) = init_cli._flow_notes(flow, "review")
@@ -479,9 +484,10 @@ def test_an_earlier_step_that_waits_for_a_person_is_not_said_to_be_passed_on() -
 def test_a_flow_whose_every_gate_troupe_tries_first_names_no_answer_to_give() -> None:
     flow = {
         "name": "review",
+        "start": "lead",
         "steps": [
-            {"actor": "lead", "approvers": ["troupe", "director"]},
-            {"actor": "reviewer", "approvers": ["troupe", "director"]},
+            {"step": "lead", "performer": "lead", "approvers": ["troupe", "director"]},
+            {"step": "reviewer", "performer": "reviewer", "approvers": ["troupe", "director"]},
         ],
     }
     (note, _) = init_cli._flow_notes(flow, "review")

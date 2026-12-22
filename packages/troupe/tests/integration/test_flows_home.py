@@ -34,15 +34,9 @@ def repo(tmp_path: Path) -> Repo:
 
 def _waiting(made: Harness) -> m.RunSummary:
     three_steps(made)
-    flow(
-        made,
-        "review",
-        [
-            {"actor": "writer", "approvers": ["director"]},
-            {"actor": "reviewer"},
-            {"actor": "tester"},
-        ],
-    )
+    # A step's gate uses its actor's approvers (flow-steps-map: step approvers are gone).
+    actor(made, "writer", INIT, write("src/a.txt", "from the writer\n"), OK, approvers=["director"])
+    flow(made, "review", [{"actor": "writer"}, {"actor": "reviewer"}, {"actor": "tester"}])
     waiting = run_flow(made, "review")
     assert waiting.changes is not None
     assert waiting.changes.state == "waiting"
@@ -153,14 +147,11 @@ def test_a_performance_ended_differently_on_two_branches_is_split_and_stops_noth
 
 def _two_steps(repo: Repo, second: dict[str, Any]) -> tuple[Harness, str]:
     made = Harness(repo)
-    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK, approvers=["director"])
     actor(made, "breaker", INIT, write("src/b.txt", "broken\n"), FAIL)
     actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK)
     actor(made, "tester", INIT, write("src/c.txt", "tested\n"), OK)
-    steps = [{"actor": "writer", "approvers": ["director"]}, second]
-    if second.get("approvers"):
-        steps.append({"actor": "tester"})
-    flow(made, "f", steps)
+    flow(made, "f", [{"actor": "writer"}, second])
     return made, run_flow(made, "f").performance_id
 
 
@@ -195,8 +186,8 @@ def _forked_run(repo: Repo) -> tuple[str, str]:
     """A one-step flow's run waiting at its gate, approved on one branch and rejected on another,
     then merged: the run's own stream forks, not only its performance (#572)."""
     made = Harness(repo)
-    actor(made, "solo", INIT, write("src/solo.txt", "solo\n"), OK)
-    flow(made, "one", [{"actor": "solo", "approvers": ["director"]}])
+    actor(made, "solo", INIT, write("src/solo.txt", "solo\n"), OK, approvers=["director"])
+    flow(made, "one", [{"actor": "solo"}])
     waiting = run_flow(made, "one")
     assert waiting.changes is not None
     assert waiting.changes.state == "waiting"

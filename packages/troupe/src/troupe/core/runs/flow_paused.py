@@ -25,9 +25,10 @@ from troupe.core.runs.flow import (
     _state_of,
     settled_whole_refusal,
     split_refusal,
+    step_name,
     step_of,
-    stopped_fix,
 )
+from troupe.core.runs.flow_stopped import stopped_fix
 from troupe.core.runs.projections import RunView
 from troupe.core.sources.observe import CheckFailed, Observation
 from troupe.core.tools import read_inputs, running, wait_for
@@ -90,7 +91,7 @@ def _until_details(view: RunView) -> dict[str, str]:
 def _paused_said(state: FlowState) -> str:
     paused = state.latest
     return (
-        f"Performance {state.performance} is paused at step {step_of(paused)}, "
+        f"Performance {state.performance} is paused at step {step_name(paused)}, "
         f"{paused.name}, {_waits(paused)}"
     )
 
@@ -257,7 +258,7 @@ def _resume_event(state: FlowState, paused: RunView, resume: Resume) -> Allowed 
     seen = observed.state
     return Refusal(
         "performance.still-waiting",
-        f"Performance {state.performance} is paused at step {step_of(paused)}, {paused.name}: "
+        f"Performance {state.performance} is paused at step {step_name(paused)}, {paused.name}: "
         f"still waiting for {wait_for.subject_text(event.number, None)} "
         f"{wait_for.PHRASES[event.transition]} ({seen['status']}, checked "
         f"{_utc(str(seen['observedAt']))}).",
@@ -315,7 +316,7 @@ def _timed_out(
     notice = Notice(
         WAIT_FOR_TIMED_OUT,
         problem=f"{subject} didn't {_verb(event.transition)} by {until}, the deadline of step "
-        f"{step_of(paused)}'s wait-for ({observed.source} saw it {observed.state['status']}): "
+        f"{step_name(paused)}'s wait-for ({observed.source} saw it {observed.state['status']}): "
         "its time limit fails the step, and the performance with it.",
         fix=f"Keep the work so far with troupe accept {short}, or throw it away with troupe "
         f"discard {short}.",

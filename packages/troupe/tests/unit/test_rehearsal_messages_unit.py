@@ -1,6 +1,6 @@
-"""What a rehearsed tool step would resolve as it starts, on the wire: its id, an ask's role and
-time limit, a wait-for's source and time limit, accepted and refused alike by perform-result's
-schema and by the client message (rehearse-every-cue design D5)."""
+"""What a rehearsed tool step would resolve as it starts, on the wire: its step id, an ask's role
+and time limit, a wait-for's source and time limit, accepted and refused alike by perform-result's
+schema and by the client message (rehearse-every-cue design D5; flow-steps-map design D5)."""
 
 from typing import Any
 
@@ -52,9 +52,22 @@ ACTOR: dict[str, Any] = {
     "workspace": {"kind": "theatre"},
 }
 
+ENDS: dict[str, Any] = {"ends": "failed"}
+LANDS: dict[str, Any] = {"done": {"lands": True}, "failed": ENDS, "timeout": ENDS}
+"""A last step's exits, as its rehearsal names them with its id (flow-steps-map design D5)."""
+
+
+def goes_on(to: str) -> dict[str, Any]:
+    """A step's exits when its done exit goes on to the step ``to``."""
+    return {**LANDS, "done": {"step": to}}
+
+
 ACCEPTED: list[tuple[dict[str, Any], str]] = [
     ({"tool": ASK, "to": TO}, "an ask with its role"),
-    ({"tool": ASK, "to": TO, "timeout": LIMIT, "id": "check"}, "an ask with a limit and an id"),
+    (
+        {"tool": ASK, "to": TO, "timeout": LIMIT, "step": "check", "exits": LANDS},
+        "an ask with a limit and an id",
+    ),
     (
         {"tool": ASK, "to": {"role": "director", "source": "theatre"}, "timeout": LIMIT},
         "an ask's role from the theatre",
@@ -85,12 +98,28 @@ ACCEPTED: list[tuple[dict[str, Any], str]] = [
         },
         "a credential from a login alone",
     ),
-    ({"tool": {"name": "wait", "inputs": {}}, "id": "pause"}, "a wait with its id"),
+    (
+        {"tool": {"name": "wait", "inputs": {}}, "step": "pause", "exits": LANDS},
+        "a wait with its id",
+    ),
+    (
+        {
+            "tool": {"name": "wait", "inputs": {}},
+            "step": "pause",
+            "next": "write",
+            "exits": goes_on("write"),
+        },
+        "a wait with its id and the step it goes on to",
+    ),
     (
         {"tool": WAIT_FOR, "source": {}},
         "a wait-for whose source an earlier step's output names, so nothing else is shown",
     ),
     (ACTOR, "an actor's step"),
+    (
+        {**ACTOR, "step": "write", "next": "review", "exits": goes_on("review")},
+        "an actor's step with its id and next",
+    ),
 ]
 
 REFUSED: list[tuple[dict[str, Any], str]] = [
@@ -101,7 +130,9 @@ REFUSED: list[tuple[dict[str, Any], str]] = [
     ({"tool": {"name": "wait", "inputs": {}}, "timeout": LIMIT}, "a limit on a wait"),
     ({"tool": ASK, "to": TO, "source": SOURCE}, "a source on an ask"),
     ({"tool": WAIT_FOR, "source": SOURCE, "to": TO}, "a role on a wait-for"),
-    ({**ACTOR, "id": "first"}, "an id on an actor's step"),
+    ({"tool": {"name": "wait", "inputs": {}}, "id": "pause"}, "an id, which step replaced"),
+    ({"tool": {"name": "wait", "inputs": {}}, "step": "pause"}, "a step's id without its exits"),
+    ({"tool": {"name": "wait", "inputs": {}}, "exits": LANDS}, "exits without the step's id"),
     ({**ACTOR, "timeout": LIMIT}, "a limit on an actor's step"),
     ({"tool": ASK, "to": {"role": "director", "source": "call"}}, "a role from a call"),
     ({"tool": ASK, "to": TO, "timeout": {**LIMIT, "timeout": 0}}, "a limit of no time"),
@@ -199,12 +230,10 @@ SAYS: dict[str, str] = {
     "a limit on a wait": "rehearsal: has timeout only when its tool is ask or wait-for",
     "a source on an ask": "rehearsal: has source exactly when its tool is wait-for",
     "a role on a wait-for": "rehearsal: has to exactly when its tool is ask",
-    "an id on an actor's step": (
-        "rehearsal: only a tool's rehearsal has id, to, timeout and source"
-    ),
-    "a limit on an actor's step": (
-        "rehearsal: only a tool's rehearsal has id, to, timeout and source"
-    ),
+    "an id, which step replaced": "rehearsal: unknown field(s) 'id'",
+    "a step's id without its exits": "rehearsal: a step's id and its exits are present together",
+    "exits without the step's id": "rehearsal: a step's id and its exits are present together",
+    "a limit on an actor's step": "rehearsal: only a tool's rehearsal has to, timeout and source",
     "a role from a call": "rehearsal.to.source: must be one of",
     "a limit of no time": "rehearsal.timeout.timeout: must be at least 1",
     "a limit with a deadline": "rehearsal.timeout: unknown field(s) 'until'",

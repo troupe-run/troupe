@@ -132,7 +132,8 @@ def _result(**extra: Any) -> dict[str, Any]:  # noqa: ANN401
         "performance": PERFORMANCE,
         "run": RUN,
         "performed": {"kind": "flow", "name": "release"},
-        "step": 1,
+        "step": "write",
+        "seq": 1,
         "steps": 2,
         "holders": [],
         "yours": True,
@@ -146,7 +147,9 @@ def test_an_agents_question_result_names_its_actor_and_says_it_asked() -> None:
     check(data, "question-result.schema.json")
     assert m.QuestionResult.from_data(data).to_data() == data
     lines = question_lines(data)
-    assert any(line.startswith("Asked by: writer, at step 1/2 of flow release, ") for line in lines)
+    assert any(
+        line.startswith("Asked by: writer, at step write of flow release, ") for line in lines
+    )
 
 
 def test_a_flow_ask_steps_question_result_has_no_actor_and_reads_as_before() -> None:
@@ -154,7 +157,7 @@ def test_a_flow_ask_steps_question_result_has_no_actor_and_reads_as_before() -> 
     check(data, "question-result.schema.json")
     assert m.QuestionResult.from_data(data).actor is None
     lines = question_lines(data)
-    assert any(line.startswith("Asked by: flow release, step 1/2, at ") for line in lines)
+    assert any(line.startswith("Asked by: flow release, step write, at ") for line in lines)
 
 
 @pytest.mark.parametrize(
@@ -173,7 +176,8 @@ def test_an_open_question_and_a_waiting_cue_name_the_actor() -> None:
         "performance": PERFORMANCE,
         "run": RUN,
         "performed": {"kind": "flow", "name": "release"},
-        "step": 1,
+        "step": "write",
+        "seq": 1,
         "steps": 2,
         "to": "director",
         "holders": [],
@@ -184,7 +188,14 @@ def test_an_open_question_and_a_waiting_cue_name_the_actor() -> None:
     }
     check(open_question, "status-result.schema.json#/$defs/question")
     assert m.OpenQuestion.from_data(open_question).to_data() == open_question
-    cue = {"step": 1, "actor": "writer", "tool": "ask", "kind": "answer", "to": "director"}
+    cue = {
+        "step": "write",
+        "seq": 1,
+        "actor": "writer",
+        "tool": "ask",
+        "kind": "answer",
+        "to": "director",
+    }
     cue["headline"] = HEADLINE
     check(cue, "status-result.schema.json#/$defs/performance/properties/cue")
     assert m.PerformanceQuestion.from_data(cue).to_data() == cue

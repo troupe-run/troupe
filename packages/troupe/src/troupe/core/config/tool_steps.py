@@ -9,7 +9,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from troupe.core import tools
-from troupe.core.config.kinds import TOOLS, Problem
+from troupe.core.config.kinds import TOOLS, Problem, Typed
+from troupe.core.config_paths import shown
 
 TOOL_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,63}\Z")
 """A tool's name, as the flow schema's pattern has it: only a name of this shape is repeated in a
@@ -17,89 +18,245 @@ refusal, as it may then be one (spec: config-commands, "A refused config value i
 nowhere")."""
 
 
-def step_shape_problems(base: tuple[str, ...], steps: object) -> list[Problem]:
-    """Each step that names both an actor and a tool, or neither, or a tool step that gives a
-    direction or approvers (spec: tools, "A step names an actor or a tool"): read as rules, before
-    the schema's alternatives would."""
-    if not isinstance(steps, list):
+PERFORMER = "performer"
+STEPS = "steps"
+
+
+def steps_of(flow: Mapping[str, Any]) -> Mapping[str, Mapping[str, Any]]:
+    """A flow's steps, by id, once its shape has been checked: each step a group of values."""
+    steps = flow.get(STEPS)
+    if not isinstance(steps, Mapping):
+        return {}
+    return {sid: step for sid, step in steps.items() if isinstance(step, Mapping)}
+
+
+def step_shape_problems(base: tuple[str, ...], steps: object, typed: Typed = None) -> list[Problem]:
+    """The rules a flow's steps break before the schema's alternatives would (spec: flows, "The
+    list form and a step's approvers, id and actor are refused"; tools, "A step names an actor or
+    a tool"; flow-steps-map design D2, D10): today's list form, with the map that replaces it; a
+    step id that isn't a name; a step's ``actor``, ``id`` or ``approvers``; a step naming both a
+    performer and a tool, or neither; a tool step with what only an actor step takes; an actor
+    step's ``runs.timeout``; and its mid-step tools and run limits. Each is at the step's path."""
+    at = (*base, STEPS)
+    if isinstance(steps, list):
+        return [_list_form(at, steps)]
+    if not isinstance(steps, Mapping):
         return []
-    at = (*base, "steps")
+    from troupe.core.config.names import RESERVED_NAMES, reserved_problem
+
     found: list[Problem] = []
-    for index, step in enumerate(steps, start=1):
-        if not isinstance(step, Mapping):
+    for sid, step in steps.items():
+        if not TOOL_NAME.match(sid):
+            found.append(
+                Problem(
+                    at,
+                    "a step's id isn't a name: lowercase letters, digits and -, starting with a "
+                    "letter, at most 64",
+                    f"Rename the step under {shown(at)} to an id that fits.",
+                )
+            )
             continue
-        if "actor" in step and "tool" in step:
-            found.append(
-                Problem(
-                    at,
-                    f"step {index} names both an actor and a tool: a step names exactly one of "
-                    "actor or tool",
-                    "Keep one of them, and make the other its own step.",
-                )
-            )
-        elif "actor" not in step and "tool" not in step:
-            found.append(
-                Problem(
-                    at,
-                    f"step {index} names neither an actor nor a tool: a step names exactly one of "
-                    "actor or tool",
-                    "Give the step an actor, or a tool with its inputs in with.",
-                )
-            )
-        elif "tool" in step:
-            why = {
-                "direction": "a tool step is told nothing: its inputs go in with",
-                "approvers": "a tool step changes no files, so it reaches no gate",
-                "tools": "a tool step takes no tools: an actor step's tools are what its agent "
-                "can call mid-step",
-                "runs": "a tool step starts no runner, so no run limit applies to it: only an "
-                "actor step takes runs",
-            }
-            for key, rule in why.items():
-                if key in step:
-                    found.append(
-                        Problem(
-                            at,
-                            f"step {index}{_named(step['tool'])} is a tool step with {key}: {rule}",
-                            f"Take {key} off step {index}.",
-                        )
-                    )
-        elif isinstance(step.get(TOOLS), list):
-            where = f"step {index}{_named(step['actor'])}'s tools"
-            can = ", ".join(tools.mid_step())
-            found.extend(
-                Problem(
-                    at,
-                    f"{where}: {rule}",
-                    f"Give step {index}'s tools only tools from {can}, each once.",
-                )
-                for rule in tools.mid_step_problems(step[TOOLS])
-            )
-    found.extend(_run_limit_problems(at, steps))
+        if sid in RESERVED_NAMES:
+            found.append(reserved_problem("step", (*at, sid), typed))
+            continue
+        if isinstance(step, Mapping):
+            found += _step_problems((*at, sid), sid, step)
     return found
 
 
-def _run_limit_problems(at: tuple[str, ...], steps: list[object]) -> list[Problem]:
-    """Each actor step's ``runs``, checked as an actor's are, named by the step (run-limits
-    design D1)."""
+def _step_problems(at: tuple[str, ...], sid: str, step: Mapping[str, Any]) -> list[Problem]:
+    """One step's shape problems, ``at`` its path."""
+    found: list[Problem] = []
+    performer = step.get(PERFORMER, step.get("actor"))
+    actor = performer if isinstance(performer, str) and TOOL_NAME.match(performer) else "<actor>"
+    approvers = (
+        (
+            "a tool step changes no files, so it reaches no gate",
+            f"Unset {shown((*at, 'approvers'))}.",
+        )
+        if "tool" in step and PERFORMER not in step and "actor" not in step
+        else (
+            "a step's gate tries its actor's approvers, else troupe then director",
+            f"Unset {shown((*at, 'approvers'))}, and set the approvers on its actor: troupe "
+            f"config set {shown(('actors', actor, 'approvers'))} ...",
+        )
+    )
+    refused = {
+        "actor": (
+            "a step names its actor as its performer",
+            f"Set {shown((*at, PERFORMER))} to the actor, and unset {shown((*at, 'actor'))}.",
+        ),
+        "id": (
+            "a step's id is its key in the flow's steps, so it has no id field",
+            f"Unset {shown((*at, 'id'))}: the step is named {sid}.",
+        ),
+        "approvers": approvers,
+    }
+    for key, (rule, fix) in refused.items():
+        if key in step:
+            found.append(Problem((*at, key), f"step {sid}'s {key}: {rule}", fix))
+    if isinstance(step.get("next"), list):
+        found.append(
+            Problem(
+                (*at, "next"),
+                f"step {sid}'s next is a list: next names one step, the one its done exit goes on "
+                "to",
+                f"Set {shown((*at, 'next'))} to one step's id.",
+            )
+        )
+    if PERFORMER in step and "tool" in step:
+        found.append(
+            Problem(
+                at,
+                f"step {sid} names both a performer and a tool: a step names exactly one of "
+                "performer or tool",
+                "Keep one of them, and make the other its own step.",
+            )
+        )
+    elif PERFORMER not in step and "tool" not in step and "actor" not in step:
+        found.append(
+            Problem(
+                at,
+                f"step {sid} names neither a performer nor a tool: a step names exactly one of "
+                "performer or tool",
+                f"Give step {sid} a performer, or a tool with its inputs in with.",
+            )
+        )
+    elif "tool" in step:
+        why = {
+            "direction": "a tool step is told nothing: its inputs go in with",
+            "tools": "a tool step takes no tools: an actor step's tools are what its agent can "
+            "call mid-step",
+            "runs": "a tool step starts no runner, so no run limit applies to it: only an actor "
+            "step takes runs",
+        }
+        for key, rule in why.items():
+            if key in step:
+                found.append(
+                    Problem(
+                        (*at, key),
+                        f"{step_label(sid, step['tool'])} is a tool step with {key}: {rule}",
+                        f"Unset {shown((*at, key))}.",
+                    )
+                )
+    else:
+        found += _actor_step_problems(at, sid, step)
+    return found
+
+
+def _actor_step_problems(at: tuple[str, ...], sid: str, step: Mapping[str, Any]) -> list[Problem]:
+    """An actor step's mid-step tools, its ``timeout`` and its run limits, checked as an actor's
+    are (run-limits design D1; flow-steps-map design D2)."""
     from troupe.core.config.run_limit_checks import runs_problems
+    from troupe.core.runners import limit_settings
 
     found: list[Problem] = []
-    for index, step in enumerate(steps, start=1):
-        if isinstance(step, Mapping) and "actor" in step and "tool" not in step:
-            runs = step.get("runs")
-            if isinstance(runs, Mapping):
-                found += runs_problems(at, runs, step=index)[0]
+    if isinstance(step.get(TOOLS), list):
+        can = ", ".join(tools.mid_step())
+        found.extend(
+            Problem(
+                (*at, TOOLS),
+                f"step {sid}'s tools: {rule}",
+                f"Give step {sid}'s tools only tools from {can}, each once.",
+            )
+            for rule in tools.mid_step_problems(step[TOOLS])
+        )
+    if "timeout" in step:
+        setting = limit_settings.BY_NAME["timeout"]
+        try:
+            limit_settings.parse(setting, step["timeout"])
+        except limit_settings.Malformed as malformed:
+            found.append(
+                Problem(
+                    (*at, "timeout"),
+                    f"step {sid}'s timeout {malformed.problem}: it takes {malformed.valid}",
+                    f"Set {shown((*at, 'timeout'))} to {malformed.valid}, or unset it for its "
+                    "actor's.",
+                )
+            )
+    runs = step.get("runs")
+    if isinstance(runs, Mapping):
+        if "timeout" in runs:
+            # The value is repeated only when it's a duration, so nothing else typed is shown
+            # (spec: config-commands, "A refused config value is repeated nowhere").
+            setting = limit_settings.BY_NAME["timeout"]
+            try:
+                limit_settings.parse(setting, runs["timeout"])
+                given = str(runs["timeout"])
+            except limit_settings.Malformed:
+                given = "<duration>"
+            found.append(
+                Problem(
+                    (*at, "runs", "timeout"),
+                    f"step {sid}'s runs.timeout: a step's run timeout is its timeout",
+                    f"troupe config set {shown((*at, 'timeout'))} {given}, and unset "
+                    f"{shown((*at, 'runs', 'timeout'))}",
+                )
+            )
+        rest = {key: value for key, value in runs.items() if key != "timeout"}
+        found += runs_problems((*at, "runs"), rest)[0]
     return found
+
+
+def _list_form(at: tuple[str, ...], steps: list[object]) -> Problem:
+    """Today's list of steps, refused with the map that replaces it: each step under its ``id``,
+    else its actor's or tool's name, numbered on a clash, the first as ``start``, each going on to
+    the next. Only names are repeated; every other field is said to carry over as it was (spec:
+    config-commands, "A refused config value is repeated nowhere")."""
+    import json
+
+    ids = list_ids(steps)
+    mapped: dict[str, dict[str, str]] = {}
+    for index, (sid, step) in enumerate(zip(ids, steps, strict=True)):
+        shaped: dict[str, str] = {}
+        if isinstance(step, Mapping):
+            actor, tool = step.get("actor"), step.get("tool")
+            if isinstance(actor, str) and TOOL_NAME.match(actor):
+                shaped[PERFORMER] = actor
+            elif isinstance(tool, str) and TOOL_NAME.match(tool):
+                shaped["tool"] = tool
+        if index + 1 < len(ids):
+            shaped["next"] = ids[index + 1]
+        mapped[sid] = shaped
+    written = {"start": ids[0], STEPS: mapped} if len(ids) > 1 else {STEPS: mapped}
+    return Problem(
+        at,
+        "steps is a map of steps by id, each going on to the one its next names, not a list",
+        f"Write the steps as a map, with each step's other fields (direction, with, tools, runs) "
+        f"as they were, its approvers on its actor, and runs.timeout as its timeout: "
+        f"{json.dumps(written)}",
+    )
+
+
+def list_ids(steps: Sequence[object]) -> list[str]:
+    """The id each step of a list would have as a map: its ``id``, else its actor's or tool's
+    name, else ``step``, with ``-2``, ``-3`` and on for a name already taken."""
+    taken: set[str] = set()
+    ids: list[str] = []
+    for step in steps:
+        named = "step"
+        if isinstance(step, Mapping):
+            for key in ("id", "actor", "tool"):
+                value = step.get(key)
+                if isinstance(value, str) and TOOL_NAME.match(value):
+                    named = value
+                    break
+        sid, n = named, 1
+        while sid in taken:
+            n += 1
+            sid = f"{named}-{n}"
+        taken.add(sid)
+        ids.append(sid)
+    return ids
 
 
 def for_the_schema(flow: Mapping[str, Any]) -> dict[str, Any]:
-    """``flow`` with each ask step's ``with`` left out, and each actor step's list of tools, for
-    the schema's check: the question is checked whole by ``tool_step_problems``, in the question's
-    own words (questions design D3), and the tools by ``step_shape_problems``, naming each tool
-    (runner-resume design D3)."""
-    steps = flow.get("steps")
-    if not isinstance(steps, list):
+    """``flow`` with each ask step's ``with`` left out, and each actor step's list of tools and
+    ``timeout``, for the schema's check: the question is checked whole by ``tool_step_problems``,
+    in the question's own words (questions design D3), the tools by ``step_shape_problems``,
+    naming each tool (runner-resume design D3), and the timeout by its setting's form."""
+    steps = flow.get(STEPS)
+    if not isinstance(steps, Mapping):
         return dict(flow)
 
     def checked(step: object) -> object:
@@ -109,11 +266,11 @@ def for_the_schema(flow: Mapping[str, Any]) -> dict[str, Any]:
             return {k: v for k, v in step.items() if k != "with"}
         if step.get("tool") == "wait-for" and step.get("onTimeout") == "recommendation":
             return {k: v for k, v in step.items() if k != "onTimeout"}
-        if "actor" in step and "tool" not in step and isinstance(step.get(TOOLS), list):
-            return {k: v for k, v in step.items() if k != TOOLS}
+        if PERFORMER in step and "tool" not in step:
+            return {k: v for k, v in step.items() if k not in (TOOLS, "timeout")}
         return step
 
-    return {**flow, "steps": [checked(step) for step in steps]}
+    return {**flow, STEPS: {sid: checked(step) for sid, step in steps.items()}}
 
 
 _LIMIT_FIELDS = ("with.timeout", "with.onTimeout")
@@ -124,7 +281,7 @@ _LIMIT_HINT = (
 can't set it, and the refusal says where it goes (question-timeouts design D1)."""
 
 
-def limit_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any]) -> list[Problem]:
+def limit_problems(at: tuple[str, ...], sid: str, step: Mapping[str, Any]) -> list[Problem]:
     """An ask or wait-for step's ``timeout`` that isn't a duration longer than zero or ``never``
     (spec: question-limits, "A question's time limit is set only in config"), and a wait-for's
     ``onTimeout: recommendation``, which it has none to take (wait-for design D9). ``onTimeout``'s
@@ -136,10 +293,10 @@ def limit_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any]) -> 
     if tool == "wait-for" and step.get("onTimeout") == "recommendation":
         found.append(
             Problem(
-                at,
-                f"step {index} (wait-for)'s onTimeout is recommendation: a wait-for has no "
+                (*at, "onTimeout"),
+                f"{step_label(sid, 'wait-for')}'s onTimeout is recommendation: a wait-for has no "
                 "recommendation to take; onTimeout takes only fail",
-                f"Set step {index}'s onTimeout to fail, or take it off.",
+                f"Set {shown((*at, 'onTimeout'))} to fail, or unset it.",
             )
         )
     if "timeout" not in step:
@@ -150,17 +307,20 @@ def limit_problems(at: tuple[str, ...], index: int, step: Mapping[str, Any]) -> 
         otherwise = "the theatre's limit" if tool == "ask" else "no limit"
         found.append(
             Problem(
-                at,
-                f"step {index} ({tool})'s timeout {malformed.problem}: it takes {malformed.valid}",
-                f"Set step {index}'s timeout to {malformed.valid}, or take it off for {otherwise}.",
+                (*at, "timeout"),
+                f"{step_label(sid, tool)}'s timeout {malformed.problem}: it takes "
+                f"{malformed.valid}",
+                f"Set {shown((*at, 'timeout'))} to {malformed.valid}, or unset it for {otherwise}.",
             )
         )
     return found
 
 
-def _named(tool: object) -> str:
-    """`` (wait)`` for a tool named as names are; nothing for a value that isn't one."""
-    return f" ({tool})" if isinstance(tool, str) and TOOL_NAME.match(tool) else ""
+def step_label(sid: str, tool: object) -> str:
+    """How a problem names a tool step: ``step pause (wait)``, or ``step wait`` when its id is its
+    tool's name; the tool is left out when it isn't shaped as a name (flow-steps-map design D5)."""
+    named = isinstance(tool, str) and TOOL_NAME.match(tool) is not None and tool != sid
+    return f"step {sid} ({tool})" if named else f"step {sid}"
 
 
 def _role(given: Mapping[str, Any]) -> tuple[tuple[str, ...], ...]:
@@ -173,7 +333,7 @@ def _role(given: Mapping[str, Any]) -> tuple[tuple[str, ...], ...]:
 
 
 def tool_step_problems(
-    at: tuple[str, ...], index: int, step: Mapping[str, Any], roles: Sequence[str]
+    at: tuple[str, ...], sid: str, step: Mapping[str, Any], roles: Sequence[str]
 ) -> list[Problem]:
     """Every way a tool step breaks its tool's declaration (spec: tools, "A tool step's inputs are
     checked when the flow is set or swept"). A refused value is named by its field and what's
@@ -187,7 +347,7 @@ def tool_step_problems(
     from troupe_plugin_sdk import value_lists, values
 
     name = str(step["tool"])
-    where = f"step {index} ({name})"
+    where = step_label(sid, name)
     refused = tools.problem(name)
     if refused is not None:
         return [
@@ -205,12 +365,12 @@ def tool_step_problems(
     recording = running.recording(name, given, utc_now(), lambda: zoneinfo.ZoneInfo("UTC"))
     whole = tools.checker(name)
     if whole is not None:
-        return limit_problems(at, index, step) + [
+        return limit_problems(at, sid, step) + [
             Problem(
                 at,
                 f"{where}'s {found.field} {found.problem}: it takes {found.valid}"
                 f"{_LIMIT_HINT if found.field in _LIMIT_FIELDS else ''}",
-                f"Set step {index}'s {found.field} to {found.valid}.",
+                f"Set step {sid}'s {found.field} to {found.valid}.",
                 related=_role(given) if found.field == "with.to" else (),
             )
             for found in whole(given, recording, roles)
@@ -223,7 +383,7 @@ def tool_step_problems(
                 Problem(
                     at,
                     f"{where}'s with.{key}: {name} doesn't take {key} (it takes {takes})",
-                    f"Take with.{key} off step {index}.",
+                    f"Take with.{key} off step {sid}.",
                 )
             )
     for key, field in declared.inputs.items():
@@ -233,7 +393,7 @@ def tool_step_problems(
                     Problem(
                         at,
                         f"{where}'s with.{key} is required: {field.description}",
-                        f"Give step {index} with.{key}.",
+                        f"Give step {sid} with.{key}.",
                     )
                 )
             continue
@@ -245,7 +405,7 @@ def tool_step_problems(
                     Problem(
                         at,
                         f"{where}'s with.{key} isn't valid: it takes {field.description}",
-                        f"Set step {index}'s with.{key} as {name}'s declaration describes.",
+                        f"Set step {sid}'s with.{key} as {name}'s declaration describes.",
                     )
                 )
             continue
@@ -260,14 +420,14 @@ def tool_step_problems(
                 Problem(
                     at,
                     f"{where}'s with.{key} {refusal.problem}: it takes {refusal.valid}",
-                    f"Set step {index}'s with.{key} to {refusal.valid}.",
+                    f"Set step {sid}'s with.{key} to {refusal.valid}.",
                 )
             )
     # A wait-for's time limit is beside tool:, as an ask's is (wait-for design D9).
-    limited = limit_problems(at, index, step) if name == "wait-for" else []
+    limited = limit_problems(at, sid, step) if name == "wait-for" else []
     if found:
         return limited + found
     return limited + [
-        Problem(at, f"{where}'s with.{rule.field} {rule.problem}", f"Step {index}: {rule.fix}")
+        Problem(at, f"{where}'s with.{rule.field} {rule.problem}", f"Step {sid}: {rule.fix}")
         for rule in running.problems(name, given)
     ]

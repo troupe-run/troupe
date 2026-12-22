@@ -9,14 +9,14 @@ auditions' config is checked in test_init_unit.py."""
 import asyncio
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 from storetesting import ADA, files_service
 from troupe.core import defaults
 from troupe.core import init as init_module
-from troupe.core.audition import DIRECTION
+from troupe.core.audition import DIRECTION, REVIEWER_DIRECTION
 from troupe.core.client import messages as m
 from troupe.core.client.session import Session
 from troupe.core.config import aggregate
@@ -233,9 +233,10 @@ SCRIPTED_ACTORS = [
 ]
 FLOW = m.InitFlow(
     name="review",
+    start="lead",
     steps=[
-        m.InitFlowStep(actor="lead", approvers=["troupe", "director"]),
-        m.InitFlowStep(actor="reviewer", approvers=["director"]),
+        m.InitFlowStep(step="lead", performer="lead", approvers=["director"]),
+        m.InitFlowStep(step="reviewer", performer="reviewer", approvers=["director"]),
     ],
 )
 
@@ -265,13 +266,24 @@ def test_an_audition_records_its_actors_and_flow_as_config_set_would(
     assert [e["path"] for e in result.entries] == [
         *(["actors", "lead", *path] for path in paths),
         *(["actors", "reviewer", *path] for path in paths),
-        ["flows", "review", "steps"],
+        ["flows", "review", "start"],
+        ["flows", "review", "steps", "lead", "next"],
+        ["flows", "review", "steps", "lead", "performer"],
+        ["flows", "review", "steps", "reviewer", "direction"],
+        ["flows", "review", "steps", "reviewer", "performer"],
     ]
     assert result.entries[4]["after"] == "scripted"
     assert result.entries[9]["after"] == "scripted"
-    steps = result.entries[-1]["after"]
-    assert isinstance(steps, list)
-    assert [step["actor"] for step in steps] == ["lead", "reviewer"]
+    # Each step its own group, by id (flow-steps-map design D7, D10).
+    paths_of = [(cast("list[str]", e["path"]), e["after"]) for e in result.entries]
+    flow = {tuple(path[2:]): after for path, after in paths_of if path[0] == "flows"}
+    assert flow == {
+        ("start",): "lead",
+        ("steps", "lead", "next"): "reviewer",
+        ("steps", "lead", "performer"): "lead",
+        ("steps", "reviewer", "direction"): REVIEWER_DIRECTION,
+        ("steps", "reviewer", "performer"): "reviewer",
+    }
     assert result.notices == []
     events = files_service(repo).history(aggregate.STREAM)
     assert result.change is not None
@@ -325,7 +337,7 @@ def test_a_rehearsed_audition_reports_what_it_would_write_and_makes_nothing(
     assert result.flow == FLOW
     assert result.change is None
     assert result.notices == []
-    assert len(result.entries) == 11
+    assert len(result.entries) == 15
     assert [type(s) for s in result.steps] == [m.CommitStep, m.AllowLocalStageStep, m.PerformStep]
     assert _made(repo) == []
     assert sent == []

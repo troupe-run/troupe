@@ -16,6 +16,7 @@ import pytest
 
 from configrecording import record_change
 from configtesting import TESTER
+from flowmaps import recorded
 from resumetesting import Theatre, files_theatre, wait
 from runtesting import PERFORMANCE, STAGE, outcome
 from storetesting import files_service
@@ -52,6 +53,7 @@ def _recorded_with(theatre: Theatre, performance_id: str, timeout: float) -> str
     performance = Performance(
         performance_id=copied,
         performed=started["performed"],
+        start=started["start"],
         steps=started["steps"],
         direction=started["direction"],
         config=started["config"],
@@ -164,7 +166,7 @@ def test_a_run_s_start_records_the_limits_its_recorder_was_given(tmp_path: Path)
 def test_a_first_step_s_start_records_its_performance_s_timeout(tmp_path: Path) -> None:
     store = files_service(tmp_path)
     start = PerformanceStart(
-        PERFORMANCE, Performed("actor", "tester"), [{"actor": "tester"}], timeout=5400.0
+        PERFORMANCE, Performed("actor", "tester"), **recorded([{"actor": "tester"}]), timeout=5400.0
     )
     _recording(store, str(uuid4()), start=start)
     assert _recorded(store, PERFORMANCE, PERFORMANCE_STARTED)["timeout"] == 5400.0

@@ -70,9 +70,7 @@ def test_writer_asks_keep_or_drop_and_ada_answers_drop(repo: Repo) -> None:
 
     performed = _troupe(repo, "perform", "release")
     assert performed.returncode == 4, performed.stderr
-    assert "troupe: step 1/1 writer called ask: waiting for an answer from director" in (
-        performed.stderr
-    )
+    assert "troupe: writer called ask: waiting for an answer from director" in (performed.stderr)
     performance = performed.stdout.split()[1].rstrip(":")
     short = performance[:8]
     assert HEADLINE in performed.stdout
@@ -80,9 +78,7 @@ def test_writer_asks_keep_or_drop_and_ada_answers_drop(repo: Repo) -> None:
 
     status = _troupe(repo, "status")
     assert status.returncode == 0, status.stderr
-    assert (
-        status.stdout.splitlines()[0] == f'{short}  release  step 1/1 asks director: "{HEADLINE}"'
-    )
+    assert status.stdout.splitlines()[0] == f'{short}  release  writer asks director: "{HEADLINE}"'
     listed = json.loads(_troupe(repo, "status", "--json").stdout)
     [open_question] = listed["questions"]
     assert open_question["actor"] == "writer"
@@ -99,7 +95,9 @@ def test_writer_asks_keep_or_drop_and_ada_answers_drop(repo: Repo) -> None:
     lines = shown.stdout.splitlines()
     assert lines[0] == HEADLINE
     assert "For: director (default)" in lines
-    assert any(line.startswith("Asked by: writer, at step 1/1 of flow release, ") for line in lines)
+    assert any(
+        line.startswith("Asked by: writer, at step writer of flow release, ") for line in lines
+    )
     assert any("drop" in line and "nobody passes it" in line for line in lines)
 
     answered = _troupe(repo, "answer", short, "drop", "--reason", "nobody uses it")
@@ -187,9 +185,7 @@ def test_an_answer_that_carries_writer_on_to_a_second_question_exits_4(repo: Rep
     answered = _troupe(repo, "answer", short, "drop", "--reason", "nobody uses it")
     assert answered.returncode == 4, answered.stderr
     assert "cancelled" not in answered.stderr
-    assert "troupe: step 1/1 writer called ask: waiting for an answer from director" in (
-        answered.stderr
-    )
+    assert "troupe: writer called ask: waiting for an answer from director" in (answered.stderr)
     assert "Drop the v1 docs too?" in answered.stdout
     [writer] = json.loads(_troupe(repo, "status", short, "--json").stdout)["runs"]
     assert writer["state"] == "waiting"

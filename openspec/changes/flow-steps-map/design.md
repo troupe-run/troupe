@@ -22,7 +22,7 @@ requires=config)`), not through the flow decider; its rehearsal checks nothing o
 - The map, `start`, `performer`, `next` and the graph checks, located at each step's own path, so a merge and a
   conflict are step by step.
 - Steps named by id everywhere a person or a later step reads them; `seq` for the order things happened.
-- `Run.Exited` on every run that ends on its own; `from` on every run after the first.
+- `Run.Exited` on every run that ends on its own; `came_from` on every run after the first.
 - perform's start decided by the flow decider and checked by the store before any effect (#591).
 - troupe keeps working: today's gates at each step's end, and the landing, unchanged.
 
@@ -76,18 +76,19 @@ is derived in one place, `runs/exits.py`'s `exit_of(outcome) -> Exit | None`:
 | `cancelled` | none recorded | |
 
 and the ask/wait-for deadline case of D3, which `flow_paused` and `flow_asking` give explicitly. The aggregate refuses
-an exit before the end, a second exit, and an exit on a cancelled run (`run.out-of-sequence`). Its lineage is the
-end's: troupe's for `failed` and `timeout`, the run's agent for `done`. Today's gate then runs on a `done` step as it
+an exit before the end and a second exit (`run.out-of-sequence`), and records none for a cancelled run. Its lineage
+is the end's, whoever recorded the end. Today's gate then runs on a `done` step as it
 does now: the gate's events come after the exit.
 
 ### D5. A step is named by its id; `seq` is the order it ran (owner, Q5: A)
 
 - `Run.Started.step` is the step id (a string). `Run.Started.seq` is the run's place in the order the performance's
-  runs started, from 1. `Run.Started.from` is `{run, exit}`: the run before it on the path and the exit it took
+  runs started, from 1. `Run.Started.came_from` is `{run, exit}`: the run before it on the path and the exit it took
   (`done` in S2); absent on the first step.
 - `Performance.Started` records `start` and `steps` as a map by id, each `{performer | tool, next?, exits}`, with
   `approvers` and their source as today for a worktree actor step (the gate is still today's until S5). `exits` is
-  each exit the step can take and where it goes: `{done: <next> | "lands", failed: "ends", timeout: "ends"}`.
+  each exit the step can take and where it goes, a route: `done` is `{step: <next>}`, or `{lands: true}` on the
+  last step; `failed` and `timeout` are `{ends: failed}`.
 - `step.json` holds `step` (id), `seq`, `kind`, `performer` (an actor step) or `tool`, `inputs`, `outputs`,
   `status` and `exit` (absent when its run recorded none). Its `id` and `name` go.
 - History folders are `.troupe/performance/<seq>-<step>/`; the SDK's `Steps` tool takes the step id or `#<seq>`.
@@ -101,12 +102,13 @@ does now: the gate's events come after the exit.
 `troupe perform writer` plans one step whose id is `writer`. Its history is `1-writer/`, and stderr keeps today's
 line with no step prefix.
 
-### D7. The audition's flow (owner, Q7: A)
+### D7. The audition's flow (owner, 2026-12-22: Q7 option B)
 
-`troupe init --audition` writes `actors.lead.approvers: [troupe, director]` and `actors.reviewer.approvers:
-[director]`, and the flow `review`: `start: lead`, `lead: {performer: lead, next: reviewer}`, `reviewer: {performer:
-reviewer, direction: <today's>}`. `troupe perform review` behaves as today. Side effect, for S5 to revisit: `troupe
-perform lead` on its own now lets clean work through by troupe instead of asking director. The PR body says so too.
+`troupe init --audition` keeps both actors at `approvers: [director]`, as today, and writes the flow `review`:
+`start: lead`, `lead: {performer: lead, next: reviewer}`, `reviewer: {performer: reviewer, direction: <today's>}`.
+No step names approvers, so each step's gate is its actor's. Until S5 moves approvals onto exits, `troupe perform
+review` waits for director after `lead` as well as after `reviewer`; `troupe perform lead` on its own is unchanged.
+S5 (#660) revisits this, to let the first step's clean work pass on by itself again. The PR body says so too.
 
 ### D8. Records from before this change: the 0.8.0 rule (owner, Q8: A)
 
@@ -118,6 +120,7 @@ The owner made this the rule for every 0.8.0 slice that changes what's recorded:
   resume, answer, accept, diff) with `performance.recorded-before`: `<id> was recorded by troupe before 0.8.0, which
   this troupe can't carry on`, fix `troupe discard <id>`. Status lists it with that fix.
 - **`troupe discard` still works on it**: it needs only its runs and worktrees, read in record order.
+- **`troupe logs` says so with a notice**, `performance.older-record`, naming `troupe discard <id>` while it's open.
 - **One small reader for the old shape**, `runs/old_records.py`, used only by history (status, logs) and discard,
   stays until 1.0. Nothing new is ever written in the old shape, and no other code path reads it.
 
@@ -133,8 +136,8 @@ the path) and gains `step` (the id) and `next` (the next id or None). In S2 a st
 `seq`, and the decider's and drive's index arithmetic stays valid over the path; the places that read "the next step"
 take it from the recorded `next` (`FlowState` gains the resolved steps, and `next_of(step)` is the one reader), so
 S4 changes those rows, not their callers. Carrying a flow on (`carry_on.remaining`, `resume`) plans the path from
-the step after the one that ended, by id, instead of `after=int`. Runs are ordered by `seq` wherever they were sorted
-by `step`.
+the step after the one that ended, by its place on the path, which is its run's `seq` in this slice. Runs are
+ordered by `seq` wherever they were sorted by `step`.
 
 Rejected: a general graph position in `FlowState` now. Nothing in S2 can reach a step twice or branch, so it would be
 untested code S4 would redo with visits.
@@ -172,9 +175,11 @@ once, naming its edges in order: `write → review → write`). The step-id rese
 
 ### D12. perform's start is a decider row (#591)
 
-`flow.decide_start(Start) -> Allowed | Refusal` is pure: given the plan (performed, the resolved steps and exits,
-direction reference, inputs, timeout), the config version and the first run's start, it gives the emits for
-`Performance.Started` and the first `Run.Started`, in one batch, with the config version as the batch's `requires`.
+`starting.decide_start(Start) -> Allowed` (`runs/starting.py`) is pure: given the plan (performed, the resolved
+steps and exits, direction reference, inputs, timeout), the config version and the first run's start, it gives the
+emits for `Performance.Started` and the first `Run.Started`, in one batch, with the config version as the batch's
+`requires`. A later run's start is decided the same way, without the performance's. The emits start new streams
+(`Emit.new`).
 The clone-local facts it needs (the performance lease, the home) are checks that run before it, as for every other
 command. `recordable` is extended to plan a batch that starts streams (`BatchPlan.starts` and version 1 for a new
 stream, where `plan_for` today requires the stream to exist), and runs before the first effect, the worktree; the
@@ -187,11 +192,13 @@ test asserts no error's fix names a settle command twice.
 
 ### D13. Protocol
 
-New `events/run-exited.schema.json`. `run-started`: `step` a string id, required `seq`, optional `from`.
+New `events/run-exited.schema.json`. `run-started`: `step` a string id, required `seq`, optional `came_from` (not
+`from`, a Python keyword, which an event attribute can't be).
 `performance-started`: `start` (required), `steps` an object. `performance/step.schema.json` as D5. Client messages:
 perform updates' `step` becomes the id with `seq`; `steps` stays the count; status and question results name the step
 id where they carried an integer; errors' `details.step` is the id. Every change is required where it appears; no
-"absent: older record" forms (D8 aside). A minor protocol bump, with the CHANGELOG entry.
+"absent: older record" forms (D8 aside). A minor protocol bump: the feat commit's `BREAKING CHANGE:` footer writes
+the protocol CHANGELOG's entry (release-please).
 
 ## Risks / Trade-offs
 
@@ -205,8 +212,7 @@ id where they carried an integer; errors' `details.step` is the id. Every change
   SDK's tests; runners don't parse folder names.
 - [S1 isn't merged yet] → The reserved check is its own task; if S1 hasn't merged when the rest is ready, the
   orchestrator holds this PR until it lands, then it's rebased and the task done.
-- [The audition's lead now passes clean work by troupe when performed alone] → Interim until S5; in D7 and the PR
-  body.
+- [The audition's flow now waits for director after lead too] → Interim until S5; in D7 and the PR body.
 
 ## Migration Plan
 

@@ -1,0 +1,243 @@
+"""The exit a step's run took: ``exit_of``'s table, the run aggregate's guards on recording it, and
+that every end's batch holds the exit ``exit_of`` gives (spec: flows, "Every step's run records
+the exit it took"; question-limits, "A question's deadline that fails its step exits timeout";
+flow-steps-map design D3, D4)."""
+
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from recorded_limits import DEFAULT_LIMITS
+from runtesting import STAGE, outcome
+from troupe.core.errors import TroupeError
+from troupe.core.notices import QUESTION_TIMED_OUT
+from troupe.core.runs.aggregate import Run
+from troupe.core.runs.exits import Exited, exit_of
+
+OUTCOMES = ["succeeded", "failed", "crashed", "could-not-start", "timed-out", "cancelled"]
+CODES = ["run.error-result", "runner.crashed", "run.reference-refused"]
+ANSWER_CUE: dict[str, Any] = {"kind": "answer", "role": "director"}
+
+
+def _actor_run() -> Run:
+    run = Run(
+        run_id=str(uuid4()),
+        actor="writer",
+        runner_requested="scripted",
+        stage=STAGE,
+        effect_check={"kind": "none"},
+        direction="sha256:" + "a" * 64,
+        config=["sha256:" + "b" * 64],
+        workspace={"kind": "theatre"},
+        on_context_full={"value": "fail", "source": "default"},
+        limits=DEFAULT_LIMITS,
+        step="write",
+        seq=1,
+    )
+    run.collect_events()
+    return run
+
+
+def _tool_run(tool: str = "ask") -> Run:
+    run = Run(
+        run_id=str(uuid4()),
+        config=["sha256:" + "b" * 64],
+        step="confirm",
+        seq=2,
+        tool={"name": tool, "inputs": {}},
+    )
+    run.collect_events()
+    return run
+
+
+def _failed(kind: str, code: str | None) -> dict[str, Any]:
+    ended = outcome(kind)
+    if code is not None:
+        ended["error"] = {"code": code, "problem": "It went wrong.", "fix": "Try again."}
+    return ended
+
+
+def _batch(run: Run) -> list[tuple[str, dict[str, Any]]]:
+    """The events the run's last command collected, as one batch records them: each one's name
+    and the fields it adds."""
+    skip = {"originator_id", "originator_version", "timestamp"}
+    return [
+        (type(e).__qualname__, {k: v for k, v in vars(e).items() if k not in skip})
+        for e in run.collect_events()
+    ]
+
+
+# exit_of: design D4's table
+
+
+def test_a_succeeded_end_exits_done_with_no_reason() -> None:
+    assert exit_of({"outcome": "succeeded"}) == Exited("done")
+    assert Exited("done").to_data() == {"exit": "done"}
+
+
+def test_a_timed_out_end_exits_timeout_with_no_reason() -> None:
+    assert exit_of({"outcome": "timed-out"}) == Exited("timeout")
+    assert Exited("timeout").to_data() == {"exit": "timeout"}
+
+
+@pytest.mark.parametrize("kind", ["failed", "crashed", "could-not-start"])
+def test_any_other_end_exits_failed_with_its_errors_code_as_the_reason(kind: str) -> None:
+    exited = exit_of(_failed(kind, "run.error-result"))
+    assert exited == Exited("failed", "run.error-result")
+    assert exited is not None
+    assert exited.to_data() == {"exit": "failed", "reason": "run.error-result"}
+
+
+@pytest.mark.parametrize("kind", ["failed", "crashed", "could-not-start"])
+def test_an_end_with_no_error_exits_failed_with_its_outcome_as_the_reason(kind: str) -> None:
+    assert exit_of({"outcome": kind}) == Exited("failed", kind)
+
+
+def test_a_cancelled_end_takes_no_exit() -> None:
+    assert exit_of({"outcome": "cancelled"}) is None
+    assert exit_of({"outcome": "cancelled"}, deadline_failed=True) is None
+
+
+def test_a_deadline_that_failed_the_step_exits_timeout() -> None:
+    # question-timeouts D8 and wait-for D9: resume fails the step, and its run ends failed.
+    assert exit_of({"outcome": "failed"}, deadline_failed=True) == Exited("timeout")
+
+
+def test_a_recommendation_taken_at_the_deadline_exits_done() -> None:
+    assert exit_of({"outcome": "succeeded"}, deadline_failed=True) == Exited("done")
+
+
+# The aggregate's guards
+
+
+def test_an_end_records_its_exit_in_the_same_batch() -> None:
+    run = _actor_run()
+    run.end(_failed("failed", "run.error-result"), None)
+    assert _batch(run) == [
+        (
+            "Run.Ended",
+            {
+                "outcome": _failed("failed", "run.error-result"),
+                "recording": None,
+                "changes": None,
+                "output": None,
+            },
+        ),
+        ("Run.Exited", {"exit": "failed", "reason": "run.error-result"}),
+    ]
+    assert run.exited == "failed"
+
+
+def test_a_second_exit_is_refused() -> None:
+    run = _actor_run()
+    run.end(outcome("succeeded"), None)
+    run.collect_events()
+    with pytest.raises(TroupeError) as refused:
+        run._exit(outcome("succeeded"), deadline_failed=False)
+    assert refused.value.code == "run.out-of-sequence"
+    assert "its exit is already recorded" in refused.value.problem
+    assert _batch(run) == []
+    assert run.exited == "done"
+
+
+def test_an_exit_before_the_end_is_refused() -> None:
+    # Design D4: "The aggregate refuses an exit before the end".
+    run = _actor_run()
+    with pytest.raises(TroupeError) as refused:
+        run._exit(outcome("succeeded"), deadline_failed=False)
+    assert refused.value.code == "run.out-of-sequence"
+    assert _batch(run) == []
+    assert run.exited is None
+
+
+def test_a_cancelled_actor_run_records_its_end_and_no_exit() -> None:
+    run = _actor_run()
+    run.end(outcome("cancelled"), None)
+    assert [name for name, _ in _batch(run)] == ["Run.Ended"]
+    assert run.exited is None
+
+
+def test_a_cancelled_tool_run_records_its_end_and_no_exit() -> None:
+    run = _tool_run()
+    run.pause(ANSWER_CUE)
+    run.collect_events()
+    run.end_tool({"outcome": "cancelled"}, None)
+    assert [name for name, _ in _batch(run)] == ["Run.Ended"]
+    assert run.exited is None
+
+
+def test_a_second_end_is_refused_before_a_second_exit_is_recorded() -> None:
+    run = _tool_run("wait")
+    run.end_tool({"outcome": "succeeded"}, {"at": {"type": "datetime", "value": "x"}})
+    run.collect_events()
+    with pytest.raises(TroupeError) as refused:
+        run.end_tool({"outcome": "failed"}, None)
+    assert refused.value.code == "run.out-of-sequence"
+    assert _batch(run) == []
+    assert run.exited == "done"
+
+
+def test_a_question_timed_out_and_failed_exits_timeout() -> None:
+    run = _tool_run()
+    run.pause(ANSWER_CUE)
+    run.notice({"code": QUESTION_TIMED_OUT, "problem": "No answer.", "fix": "Resume."})
+    run.collect_events()
+    run.end_tool({"outcome": "failed"}, None)
+    assert _batch(run)[-1] == ("Run.Exited", {"exit": "timeout", "reason": None})
+
+
+def test_a_recommendation_troupe_took_at_the_deadline_exits_done() -> None:
+    run = _tool_run()
+    run.pause(ANSWER_CUE)
+    run.answer({"type": "yes-no", "value": "yes"}, "director", holder=None, recommended=True)
+    run.collect_events()
+    run.end_tool({"outcome": "succeeded"}, {"answer": {"type": "yes-no", "value": "yes"}})
+    assert _batch(run)[-1] == ("Run.Exited", {"exit": "done", "reason": None})
+
+
+# Property: the batch of every end holds the exit exit_of gives
+
+
+@st.composite
+def _ends(draw: st.DrawFn) -> tuple[bool, dict[str, Any]]:
+    """An end: whether its question's deadline passed first (only a failed or cancelled end
+    follows one), and the outcome."""
+    deadline = draw(st.booleans())
+    kinds = ["failed", "cancelled"] if deadline else OUTCOMES
+    kind = draw(st.sampled_from(kinds))
+    code = draw(st.none() | st.sampled_from(CODES)) if kind != "succeeded" else None
+    return deadline, _failed(kind, code)
+
+
+@settings(max_examples=60, deadline=None)
+@given(end=_ends(), tool=st.booleans())
+def test_every_ends_batch_holds_the_exit_exit_of_gives(
+    end: tuple[bool, dict[str, Any]], tool: bool
+) -> None:
+    deadline, ended = end
+    if deadline or tool:
+        run = _tool_run()
+        ended = {k: v for k, v in ended.items() if k in ("outcome", "error")}
+        if deadline:
+            run.pause(ANSWER_CUE)
+            run.notice({"code": QUESTION_TIMED_OUT, "problem": "No answer.", "fix": "Resume."})
+        run.collect_events()
+        succeeded = ended["outcome"] == "succeeded"
+        run.end_tool(ended, {"answer": {"type": "yes-no", "value": "yes"}} if succeeded else None)
+    else:
+        run = _actor_run()
+        run.end(ended, None)
+    batch = _batch(run)
+    expected = exit_of(ended, deadline_failed=deadline)
+    assert batch[0][0] == "Run.Ended"
+    exited = [fields for name, fields in batch if name == "Run.Exited"]
+    if expected is None:
+        assert exited == []
+        assert run.exited is None
+    else:
+        assert exited == [{"exit": expected.exit, "reason": expected.reason}]
+        assert [name for name, _ in batch] == ["Run.Ended", "Run.Exited"]
+        assert run.exited == expected.exit

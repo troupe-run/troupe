@@ -43,7 +43,8 @@ def new_run(workspace: dict[str, Any] = WORKTREE) -> Run:
         workspace=workspace,
         on_context_full={"value": "fail", "source": "default"},
         limits=DEFAULT_LIMITS,
-        step=1,
+        step="tester",
+        seq=1,
         approvers=(
             {"value": ["troupe", "director"], "source": "default"}
             if workspace.get("kind") == "worktree"
@@ -102,7 +103,7 @@ def test_settling_events_validate_and_read_back_in_the_runs_stream(store: EventS
     run.accept_changes(DIFF, ["out/hello.txt", "src/a.txt"])
     record(store, run)  # the protocol guard checks each payload against its topic's schema
     topics = [event.topic.split(":")[1] for event in store.history(UUID(run.run_id))]
-    assert topics == ["Run.Started", "Run.Ended", "Run.ChangesAccepted"]
+    assert topics == ["Run.Started", "Run.Ended", "Run.Exited", "Run.ChangesAccepted"]
 
 
 # Requirement: A run's changes have a state

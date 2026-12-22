@@ -94,6 +94,7 @@
       "required": [
         "run",
         "step",
+        "seq",
         "state"
       ],
       "properties": {
@@ -101,6 +102,11 @@
           "$ref": "#/$defs/runId"
         },
         "step": {
+          "description": "The open run's step: its id in its flow, or its actor's name when an actor is performed alone.",
+          "$ref": "#/$defs/stepId"
+        },
+        "seq": {
+          "description": "The open run's place in the order its performance's runs started, counting from 1.",
           "type": "integer",
           "minimum": 1
         },
@@ -176,6 +182,12 @@
     "actorName": {
       "title": "Actor name",
       "description": "The actor's name. It becomes the agent's id in lineage.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "stepId": {
+      "title": "Step id",
+      "description": "A step's id in its performance: its key in its flow's steps, or for an actor's performance the actor's name.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,63}$"
     },
@@ -269,6 +281,7 @@
         "runId",
         "performanceId",
         "step",
+        "seq",
         "startedBy",
         "state",
         "events",
@@ -283,7 +296,11 @@
           "$ref": "../lineage.schema.json#/$defs/performanceId"
         },
         "step": {
-          "description": "The run's step in its performance, counting from 1.",
+          "description": "The run's step: its id in its flow, or its actor's name when an actor is performed alone.",
+          "$ref": "#/$defs/stepId"
+        },
+        "seq": {
+          "description": "The run's place in the order its performance's runs started, counting from 1.",
           "type": "integer",
           "minimum": 1
         },
@@ -608,7 +625,7 @@
     },
     "approvers": {
       "title": "Approvers",
-      "description": "A worktree run's approvers, in the order its gate tries them, and where they came from: step when a flow's step sets them, actor when the actor's approvers set them, default when they're troupe's built-in troupe, director.",
+      "description": "A worktree run's approvers, in the order its gate tries them, and where they came from: actor when the actor's approvers set them, default when they're troupe's built-in troupe, director.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -625,7 +642,6 @@
         },
         "source": {
           "enum": [
-            "step",
             "actor",
             "default"
           ]

@@ -1129,6 +1129,29 @@
     {
       "properties": {
         "code": {
+          "const": "performance.older-record"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "performance"
+          ],
+          "properties": {
+            "performance": {
+              "description": "The performance an older troupe recorded.",
+              "$ref": "lineage.schema.json#/$defs/performanceId"
+            }
+          }
+        }
+      },
+      "required": [
+        "details"
+      ]
+    },
+    {
+      "properties": {
+        "code": {
           "const": "performance.split"
         },
         "details": {

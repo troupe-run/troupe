@@ -3,6 +3,7 @@ both naming it, and its end in the same batch as whatever settles it (spec: perf
 performances design D2 to D4)."""
 
 import asyncio
+import dataclasses
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -10,18 +11,21 @@ from uuid import UUID
 import pytest
 
 from event_service_shared import recorded_lines
+from flowmaps import recorded
 from gitrepo import Repo
 from run_workspaces_shared import Recording, configured, write
 from runtesting import INIT, OK, Harness, committed, request, script, theatre, turn
 from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore
+from troupe.core.events.port import BatchPlan
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runs import gate
 from troupe.core.runs.changes import accept, discard
 from troupe.core.runs.perform import perform
 from troupe.core.runs.performance import ENDED, STARTED
 from troupe.core.runs.queries import read_runs
+from troupe.core.workspaces import worktrees_dir
 
 FAIL = {"event": {"type": "result", "status": "error", "reason": "other", "message": "no"}}
 EVERYWHERE = {"write": ["**"]}
@@ -74,11 +78,12 @@ def test_a_performs_performance_starts_in_its_runs_start_batch_naming_one_step(
     assert started["batch"]["id"] == run_started["batch"]["id"]
     state = started["state"]
     assert state["performed"] == {"kind": "actor", "name": "tester"}
-    assert state["steps"] == [{"actor": "tester"}]
+    assert {key: state[key] for key in ("start", "steps")} == recorded([{"actor": "tester"}])
     assert state["direction"] == run_started["state"]["direction"]
     assert state["config"] == run_started["state"]["config"]
-    assert run_started["state"]["step"] == 1
-    assert run.step == 1
+    assert (run_started["state"]["step"], run_started["state"]["seq"]) == ("tester", 1)
+    assert "came_from" not in run_started["state"]
+    assert (run.step, run.seq) == ("tester", 1)
     assert ended["state"]["outcome"] == "completed"
 
 
@@ -95,9 +100,11 @@ def test_a_worktree_steps_approvers_are_in_the_performances_start(repo: Repo) ->
     made = Harness(repo)
     run = gated(made, write("src/a.txt", "two\n"), OK)
     [(_, started), *_] = performance_events(made, run.performance_id)
-    assert started["state"]["steps"] == [
-        {"actor": "tester", "approvers": {"value": ["troupe", "director"], "source": "default"}}
-    ]
+    approvers = {"value": ["troupe", "director"], "source": "default"}
+    assert (
+        started["state"]["steps"]
+        == recorded([{"actor": "tester", "approvers": approvers}])["steps"]
+    )
 
 
 def _requiring_a_missing_event(store: EventStore) -> EventStore:
@@ -125,6 +132,53 @@ def test_a_start_that_cant_be_recorded_records_neither_the_performance_nor_the_r
     assert not any(topic.startswith(("troupe.core.runs.",)) for topic in topics)
 
 
+MISSING = "sha256:" + "f" * 64
+
+
+def _refusing_a_start(store: EventStore) -> EventStore:
+    """A store whose check of a batch that starts a performance refuses it, as a config version
+    dropped since the sync would (#591): the check runs before any effect, and a rehearsal's
+    check is the same."""
+    original = store.check_record
+
+    def check(plan: BatchPlan, lineages: Any) -> None:  # noqa: ANN401
+        if plan.starts:
+            plan = dataclasses.replace(plan, requires=(*plan.requires, MISSING))
+        original(plan, lineages)
+
+    store.check_record = check  # type: ignore[method-assign]
+    return store
+
+
+def _runs_recorded(made: Harness) -> bool:
+    topics = {line["topic"] for line in recorded_lines(made.repo.path)}
+    return any(topic.startswith("troupe.core.runs.") for topic in topics)
+
+
+def test_a_start_the_store_would_refuse_is_refused_before_any_worktree_is_made(
+    repo: Repo,
+) -> None:
+    made = Harness(repo, store_wrapper=_refusing_a_start)
+    asked = configured(made, INIT, write("src/a.txt", "two\n"), OK, effects=EVERYWHERE)
+    with pytest.raises(TroupeError) as caught:
+        made.perform(asked)
+    assert caught.value.code == "events.required-missing"
+    assert caught.value.details["missing"] == [MISSING]
+    assert not _runs_recorded(made)
+    worktrees = worktrees_dir(repo.path)
+    assert not worktrees.exists() or not any(worktrees.iterdir())
+
+
+def test_a_rehearsal_the_store_would_refuse_is_refused_with_the_same_error(repo: Repo) -> None:
+    made = Harness(repo, store_wrapper=_refusing_a_start)
+    asked = configured(made, INIT, write("src/a.txt", "two\n"), OK, effects=EVERYWHERE)
+    with pytest.raises(TroupeError) as caught:
+        made.perform_result({**asked, "rehearse": True})
+    assert caught.value.code == "events.required-missing"
+    assert caught.value.details["missing"] == [MISSING]
+    assert not _runs_recorded(made)
+
+
 def test_a_rehearsed_perform_records_no_performance(tmp_path: Path) -> None:
     made = Harness(theatre(tmp_path))
     made.perform_result({**request(script(INIT, OK)), "rehearse": True})
@@ -139,9 +193,17 @@ def _ends_with_the_runs_end(made: Harness, run: m.RunSummary, outcome: str) -> N
     [*_, (topic, ended)] = performance_events(made, run.performance_id)
     assert topic == ENDED
     assert ended["state"]["outcome"] == outcome
-    run_end = run_lines(made, run.run_id)[-1]
-    assert run_end["topic"].endswith("Run.Ended")
+    lines = run_lines(made, run.run_id)
+    [run_end] = [line for line in lines if line["topic"].endswith("Run.Ended")]
     assert ended["batch"]["id"] == run_end["batch"]["id"]
+    # The run's exit is recorded in its end's batch, last; a cancelled run takes none (D3).
+    exited = [line for line in lines if line["topic"].endswith("Run.Exited")]
+    if outcome == "cancelled":
+        assert exited == []
+        assert lines[-1] is run_end
+    else:
+        assert exited == [lines[-1]]
+        assert exited[0]["batch"]["id"] == run_end["batch"]["id"]
     assert ended["state"]["lineage"]["actor"]["kind"] == "human"
     assert ended["state"]["lineage"]["approvals"] == []
 

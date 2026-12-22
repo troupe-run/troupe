@@ -136,6 +136,10 @@
         "director"
       ]
     },
+    "came_from": {
+      "exit": "done",
+      "run": "<came-from>"
+    },
     "config": [
       "<config>"
     ],
@@ -194,6 +198,7 @@
     },
     "run_id": "<run>",
     "runner_requested": "scripted",
+    "seq": 2,
     "stage": {
       "allowedBy": {
         "setting": "allow_unenforced_local_stage",
@@ -202,7 +207,7 @@
       "effects": "unenforced",
       "name": "local"
     },
-    "step": 2,
+    "step": "writer",
     "workspace": {
       "base": "<base>",
       "dirty": false,

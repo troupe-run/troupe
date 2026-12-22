@@ -39,14 +39,15 @@ def _shown(limit: ResolvedLimit) -> tuple[object, str, str | None]:
     return (limit.value, limit.source, limit.set_by)
 
 
-def test_a_flow_step_s_own_runs_beat_its_actor_s_and_the_theatre_s(theatre: Theatre) -> None:
+def test_a_flow_step_s_own_timeout_beats_its_actor_s_and_the_theatre_s(theatre: Theatre) -> None:
+    # A step's timeout is its run's timeout (flow-steps-map D2).
     theatre.configure(["theatre", "runs"], {"timeout": "4h"})
     theatre.configure(["actors", "writer", "runs"], {"timeout": "3h"})
-    theatre.flow("release", [wait(5), {"actor": "writer", "runs": {"timeout": "2h"}}])
+    theatre.flow("release", [wait(5), {"actor": "writer", "timeout": "2h"}])
     assert _shown(_run_timeout(theatre, "release")) == (
         7200.0,
         "step",
-        "step 2's runs.timeout in flows.release.steps",
+        "flows.release.steps.writer.timeout",
     )
 
 

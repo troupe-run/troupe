@@ -85,7 +85,7 @@ def test_logs_follow_a_flow_from_another_process_step_by_step_to_its_end(
     flow(made, "slow", [{"actor": "writer"}, {"actor": "tester"}])
     troupe = Process(repo, "perform", "slow")
     performance = troupe.wait_for("troupe: performance ").split()[2]
-    troupe.wait_for("troupe: step 1/2 writer: run ")
+    troupe.wait_for("troupe: step writer: run ")
     follow = subprocess.run(
         [*TROUPE, "logs", performance[:8], "--follow"],
         cwd=repo.path,
@@ -99,7 +99,7 @@ def test_logs_follow_a_flow_from_another_process_step_by_step_to_its_end(
     assert follow.returncode == 0, follow.stderr
     lines = follow.stdout.splitlines()
     starts = [line for line in lines if line.startswith("step ")]
-    assert [line.split(":")[0] for line in starts] == ["step 1 writer", "step 2 tester"]
+    assert [line.split(":")[0] for line in starts] == ["step writer", "step tester"]
     endings = [line for line in lines if line.startswith("run ") and line.endswith(": succeeded")]
     assert len(endings) == 2
 
@@ -121,7 +121,7 @@ def test_logs_follow_a_flow_on_past_a_tool_step_to_its_end(
     )
     troupe = Process(repo, "perform", "slow")
     performance = troupe.wait_for("troupe: performance ").split()[2]
-    troupe.wait_for("troupe: step 1/3 writer: run ")
+    troupe.wait_for("troupe: step writer: run ")
     follow = subprocess.run(
         [*TROUPE, "logs", performance[:8], "--follow"],
         cwd=repo.path,
@@ -135,7 +135,7 @@ def test_logs_follow_a_flow_on_past_a_tool_step_to_its_end(
     assert follow.returncode == 0, follow.stderr
     starts = [line for line in follow.stdout.splitlines() if line.startswith("step ")]
     assert [line.split(":")[0] for line in starts] == [
-        "step 1 writer",
-        "step 2 wait",
-        "step 3 tester",
+        "step writer",
+        "step wait",
+        "step tester",
     ]

@@ -22,16 +22,21 @@ from troupe.core.runs.queries import performance_runs, read_runs
 
 PAUSE_TWICE = {
     "inputs": {"delay": {"type": "duration"}},
-    "steps": [
-        {"id": "first", "tool": "wait", "with": {"for": {"input": "delay"}}},
-        {"tool": "wait", "with": {"for": {"step": "first", "output": "for"}}},
-        {"actor": "reader"},
-    ],
+    "start": "first",
+    "steps": {
+        "first": {"tool": "wait", "with": {"for": {"input": "delay"}}, "next": "second"},
+        "second": {
+            "tool": "wait",
+            "with": {"for": {"step": "first", "output": "for"}},
+            "next": "reader",
+        },
+        "reader": {"performer": "reader"},
+    },
 }
 READ = (
     ".troupe/performance/inputs.json",
-    ".troupe/performance/1-wait/step.json",
-    ".troupe/performance/2-wait/step.json",
+    ".troupe/performance/1-first/step.json",
+    ".troupe/performance/2-second/step.json",
 )
 
 

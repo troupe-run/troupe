@@ -15,7 +15,15 @@ from runtesting import PERFORMANCE, STAGE, outcome, performance_store
 from storetesting import snapshot
 from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore
-from troupe.core.runs.aggregate import ENDED, NOTICED, REPORTED, STARTED, WORKTREE_MADE, Run
+from troupe.core.runs.aggregate import (
+    ENDED,
+    EXITED,
+    NOTICED,
+    REPORTED,
+    STARTED,
+    WORKTREE_MADE,
+    Run,
+)
 
 WORKTREE = {
     "kind": "worktree",
@@ -37,7 +45,8 @@ def new_run(run_id: str | None = None, workspace: dict[str, Any] | None = None) 
         workspace=workspace or {"kind": "theatre"},
         on_context_full={"value": "fail", "source": "default"},
         limits=DEFAULT_LIMITS,
-        step=1,
+        step="tester",
+        seq=1,
         approvers=(
             {"value": ["troupe", "director"], "source": "default"}
             if (workspace or {}).get("kind") == "worktree"
@@ -121,7 +130,7 @@ def test_a_notice_between_the_start_and_the_end_is_recorded_and_the_next_seq_is_
     run.end(outcome("succeeded"), None)
     store.command(via="runner", performance=PERFORMANCE).record(run.collect_events())
     topics = [recording.topic for recording in store.history(UUID(run.run_id))]
-    assert topics == [STARTED, REPORTED, REPORTED, NOTICED, REPORTED, ENDED]
+    assert topics == [STARTED, REPORTED, REPORTED, NOTICED, REPORTED, ENDED, EXITED]
 
 
 def test_a_notice_after_the_end_is_refused_and_nothing_is_written(tmp_path: Path) -> None:
@@ -167,7 +176,8 @@ def test_any_gap_free_sequence_is_accepted_and_reads_back_in_order(
         run.end(outcome("succeeded"), None)
         store.command(via="runner", performance=PERFORMANCE).record(run.collect_events())
     history = store.history(UUID(run.run_id))
-    assert [r.topic for r in history] == [STARTED, *[REPORTED] * count, *([ENDED] if end else [])]
+    ended = [ENDED, EXITED] if end else []
+    assert [r.topic for r in history] == [STARTED, *[REPORTED] * count, *ended]
     assert [r.version for r in history] == list(range(1, len(history) + 1))
     loaded = store.load(UUID(run.run_id))
     assert isinstance(loaded, Run)

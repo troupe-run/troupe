@@ -54,22 +54,27 @@ def _hand_written(theatre: Theatre, name: str, text: str) -> None:
 
 HAND_WRITTEN = {
     "an output its step doesn't have": (
+        "start: pause\n"
         "steps:\n"
-        "  - id: pause\n    tool: wait\n    with:\n      for: 1m\n"
-        "  - tool: wait\n    with:\n      for: {step: pause, output: nope}\n"
+        "  pause:\n    tool: wait\n    next: settle\n    with:\n      for: 1m\n"
+        "  settle:\n    tool: wait\n    with:\n      for: {step: pause, output: nope}\n"
     ),
-    "an input its tool refuses": "steps:\n  - tool: wait\n    with:\n      for: ten minutes\n",
+    "an input its tool refuses": (
+        "steps:\n  wait:\n    tool: wait\n    with:\n      for: ten minutes\n"
+    ),
     "a source troupe doesn't know": (
-        "steps:\n  - tool: wait-for\n    with:\n      source: gitlab\n      pr: 12\n"
+        "steps:\n  merged:\n    tool: wait-for\n    with:\n      source: gitlab\n      pr: 12\n"
         "      transition: merged\n"
     ),
 }
 
 
 SAYS = {
-    "an output its step doesn't have": "step 2 (wait)'s with.for: wait has no output nope",
-    "an input its tool refuses": "step 1 (wait)'s with.for isn't a duration",
-    "a source troupe doesn't know": "step 1 (wait-for)'s with.source isn't a source troupe knows",
+    "an output its step doesn't have": "step settle (wait)'s with.for: wait has no output nope",
+    "an input its tool refuses": "step wait's with.for isn't a duration",
+    "a source troupe doesn't know": (
+        "step merged (wait-for)'s with.source isn't a source troupe knows"
+    ),
 }
 """What each refusal names, so each is refused for its own fault."""
 
@@ -91,12 +96,12 @@ def test_a_missing_input_is_refused_by_perform_and_its_rehearsal_alike(theatre: 
         ["flows", "pr-wait"],
         {
             "inputs": {"pr": {"type": "number"}},
-            "steps": [
-                {
+            "steps": {
+                "merged": {
                     "tool": "wait-for",
                     "with": {"source": "github", "pr": {"input": "pr"}, "transition": "merged"},
                 }
-            ],
+            },
         },
     )
     rehearsed, real = _both(theatre, {"actor": "pr-wait"})
@@ -109,18 +114,18 @@ def test_an_input_out_of_its_tool_inputs_bounds_is_refused_alike(theatre: Theatr
         ["flows", "pr-wait"],
         {
             "inputs": {"pr": {"type": "number"}},
-            "steps": [
-                {
+            "steps": {
+                "merged": {
                     "tool": "wait-for",
                     "with": {"source": "github", "pr": {"input": "pr"}, "transition": "merged"},
                 }
-            ],
+            },
         },
     )
     rehearsed, real = _both(theatre, {"actor": "pr-wait", "inputs": {"pr": "0"}})
     assert rehearsed.code == real.code == "performance.input-refused"
     assert rehearsed.details == real.details
-    assert "step 1 (wait-for)'s with.pr" in rehearsed.problem
+    assert "step merged (wait-for)'s with.pr" in rehearsed.problem
 
 
 def test_a_flow_with_a_wait_step_isnt_refused_for_it(theatre: Theatre) -> None:

@@ -162,11 +162,13 @@ def test_a_second_approve_that_waited_for_the_claim_is_refused_for_the_step_it_m
     # it doesn't approve step 2 unseen, land its work, or start a second step 2 (#553 review r1,
     # R1-1).
     made = Harness(repo)
-    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
-    actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK)
-    actor(made, "tester", INIT, OK)
+    # Each step's gate is its actor's, which asks director.
+    director = {"approvers": ["director"]}
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK, **director)
+    actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK, **director)
+    actor(made, "tester", INIT, OK, **director)
     names = ["writer", "reviewer", "tester"][:steps]
-    flow(made, "f", [{"actor": name, "approvers": ["director"]} for name in names])
+    flow(made, "f", [{"actor": name} for name in names])
     waiting = run_flow(made, "f")
     perf = waiting.performance_id
     b = Harness(repo)
@@ -197,8 +199,8 @@ def test_a_flow_holding_progress_from_elsewhere_still_shows_its_work(repo: Repo)
 
     made = Harness(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
-    actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK)
-    flow(made, "f", [{"actor": "writer"}, {"actor": "reviewer", "approvers": ["director"]}])
+    actor(made, "reviewer", INIT, write("src/b.txt", "reviewed\n"), OK, approvers=["director"])
+    flow(made, "f", [{"actor": "writer"}, {"actor": "reviewer"}])
     waiting = run_flow(made, "f")
     (lease_dir(repo.path, waiting.run_id) / PERFORM_PID_FILE).unlink()  # step 2 "started elsewhere"
     with pytest.raises(TroupeError) as refused:

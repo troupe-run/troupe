@@ -40,18 +40,18 @@ def cant_resume(monkeypatch: pytest.MonkeyPatch) -> None:
     [
         (None, {"actor": "reviewer", "runner": "claude-code", "tools": ["wait", "wait-until"]}),
         (
-            2,
+            "review",
             {
                 "actor": "reviewer",
                 "runner": "claude-code",
                 "tools": ["wait", "wait-until"],
-                "step": 2,
+                "step": "review",
             },
         ),
     ],
 )
 def test_an_actor_offered_tools_on_a_runner_that_cant_resume_is_refused_with_its_details(
-    step: int | None, details: dict[str, object]
+    step: str | None, details: dict[str, object]
 ) -> None:
     with pytest.raises(TroupeError) as caught:
         plan._refuse_cannot_pause(_what("claude-code", ("wait", "wait-until")), step, "review")

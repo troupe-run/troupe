@@ -43,7 +43,8 @@ def waiting_actor(step: int, *, resumed: bool = False) -> RunView:
     return RunView(
         run_id,
         started={
-            "step": step,
+            "step": f"tester{step}",
+            "seq": step,
             "actor": "tester",
             "workspace": {
                 "kind": "worktree",
@@ -153,7 +154,7 @@ def test_discard_while_an_actor_run_waits_removes_the_scratch_directory_it_kept(
 def test_discarding_a_paused_tool_step_removes_no_scratch_directory() -> None:
     wait = RunView(
         "00000001-2222-4222-8222-222222222222",
-        started={"step": 1, "tool": {"name": "wait", "inputs": {"for": DURATION}}},
+        started={"step": "wait", "seq": 1, "tool": {"name": "wait", "inputs": {"for": DURATION}}},
         pauses=[{"cue": {"kind": "time", "until": UNTIL}, "pausedAt": AT}],
         performance=PERF,
     )

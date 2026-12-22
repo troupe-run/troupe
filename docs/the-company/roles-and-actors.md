@@ -58,7 +58,7 @@ tools: [wait]
 ```
 
 A tester that has started a slow build can then call `wait` with `for: 15m`. Its run pauses: `troupe perform` stops
-with exit 4, and `troupe status` shows `step 1/1 tester called wait: waiting until 14:32`. Once the wait is due,
+with exit 4, and `troupe status` shows `tester called wait: waiting until 14:32`. Once the wait is due,
 `troupe resume <performance>` carries the same run on, with the agent's whole conversation, and the call's result is
 the wait's outputs (`for`, `due`, `resumed` and `early`). `troupe resume <performance> --now --reason TEXT` cuts it
 short, and `troupe discard <performance>` ends it, removing the work so far. While it waits, its worktree and scratch

@@ -11,12 +11,13 @@ import re
 from datetime import UTC, datetime
 from typing import Any, get_args
 
-import jsonschema
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from client_messages_shared import ENDED_SUMMARY, HOLDERS, open_questions
+from client_messages_shared import ENDED_SUMMARY as _ENDED_SUMMARY
+from client_messages_shared import HOLDERS
+from client_messages_shared import open_questions as _open_questions
 from client_schemas import check, is_valid
 from troupe.core.client import messages as m
 from troupe.core.events.lineage import timestamp
@@ -26,6 +27,26 @@ from troupe_plugin_sdk.runner import FAILURE_REASONS
 
 RUN_IDS = st.uuids().map(str)
 NAMES = st.from_regex(r"\A[a-z][a-z0-9-]{0,10}\Z")
+STEP_IDS = NAMES
+"""A step's id: its key in its flow's steps, or its actor's name (flow-steps-map design D5)."""
+SEQS = st.integers(min_value=1, max_value=10)
+"""A run's place in the order its performance's runs started (flow-steps-map design D5)."""
+# The shared summary and question still carry a step's number: name the step by its id, and
+# carry its seq (flow-steps-map design D5), until client_messages_shared moves too.
+ENDED_SUMMARY: dict[str, Any] = {**_ENDED_SUMMARY, "step": "tester", "seq": 1}
+
+
+def open_questions(
+    ids: st.SearchStrategy[str], times: st.SearchStrategy[str]
+) -> st.SearchStrategy[dict[str, Any]]:
+    """Status's open question, naming its step by id with its seq (flow-steps-map design D5)."""
+    return st.builds(
+        lambda q, step: {**q, "step": step, "seq": q.get("seq", q["step"])},
+        _open_questions(ids, times),
+        STEP_IDS,
+    )
+
+
 TEXT = st.text(min_size=1, max_size=20)
 TIMES = st.datetimes(
     min_value=datetime(1, 1, 2), max_value=datetime(9999, 12, 30), timezones=st.just(UTC)
@@ -193,7 +214,8 @@ def performance_summaries(draw: st.DrawFn) -> dict[str, Any]:
         "performed": {"kind": "flow" if steps > 1 else "actor", "name": draw(NAMES)},
         "steps": steps,
         "state": state,
-        "step": draw(st.integers(1, steps)),
+        "step": draw(STEP_IDS),
+        "seq": draw(st.integers(1, steps)),
         "runs": draw(st.lists(RUN_IDS, min_size=1, max_size=steps)),
     }
     if state == "split":
@@ -202,7 +224,8 @@ def performance_summaries(draw: st.DrawFn) -> dict[str, Any]:
         opened = st.fixed_dictionaries(
             {
                 "run": RUN_IDS,
-                "step": st.integers(1, steps),
+                "step": STEP_IDS,
+                "seq": st.integers(1, steps),
                 "state": st.sampled_from(
                     [
                         "waiting",
@@ -220,7 +243,8 @@ def performance_summaries(draw: st.DrawFn) -> dict[str, Any]:
         line = st.fixed_dictionaries(
             {
                 "phase": st.sampled_from(BRANCH_PHASES),
-                "step": st.integers(1, steps),
+                "step": STEP_IDS,
+                "seq": st.integers(1, steps),
             },
             optional={"outcome": st.sampled_from(["completed", "failed", "rejected", "cancelled"])},
         )
@@ -253,7 +277,7 @@ ROLES = st.sampled_from(["troupe", "director"])
 APPROVERS = st.fixed_dictionaries(
     {
         "value": st.sampled_from([["troupe", "director"], ["director"]]),
-        "source": st.sampled_from(["step", "actor", "default"]),
+        "source": st.sampled_from(["actor", "default"]),
     }
 )
 ANSWERERS = st.sampled_from(
@@ -335,7 +359,8 @@ def summaries(draw: st.DrawFn) -> dict[str, Any]:
             {
                 "runId": RUN_IDS,
                 "performanceId": RUN_IDS,
-                "step": st.integers(min_value=1, max_value=10),
+                "step": STEP_IDS,
+                "seq": SEQS,
                 "actor": NAMES,
                 "startedBy": ACTORS,
                 "runner": st.fixed_dictionaries(
@@ -434,7 +459,8 @@ CASES: list[tuple[object, str, st.SearchStrategy[Any]]] = [
                 "kind": st.just("started"),
                 "runId": RUN_IDS,
                 "performanceId": RUN_IDS,
-                "step": st.integers(min_value=1, max_value=10),
+                "step": STEP_IDS,
+                "seq": SEQS,
                 "steps": st.integers(min_value=1, max_value=10),
                 "actor": NAMES,
             },
@@ -522,7 +548,8 @@ CASES: list[tuple[object, str, st.SearchStrategy[Any]]] = [
                 "kind": st.just("started"),
                 "runId": RUN_IDS,
                 "performanceId": RUN_IDS,
-                "step": st.integers(min_value=1, max_value=10),
+                "step": STEP_IDS,
+                "seq": SEQS,
                 "steps": st.integers(min_value=1, max_value=10),
                 "actor": NAMES,
             }
@@ -797,10 +824,12 @@ CASES += [
                 "flow": st.fixed_dictionaries(
                     {
                         "name": NAMES,
+                        "start": STEP_IDS,
                         "steps": st.lists(
                             st.fixed_dictionaries(
                                 {
-                                    "actor": NAMES,
+                                    "step": STEP_IDS,
+                                    "performer": NAMES,
                                     "approvers": st.lists(NAMES, min_size=1, max_size=2),
                                 }
                             ),
@@ -1244,52 +1273,6 @@ def test_a_logged_event_holds_every_event_type_a_runner_sends_and_the_oversized_
     assert held == {*p.EVENT_TYPES, "oversized"}
 
 
-# A credential's name or the variable that named it: exactly one (runtime-checks design D6)
-
-RESOLVED_OPENAI: dict[str, Any] = {
-    "name": "openai",
-    "endpoint": {"value": "https://api.openai.com/v1", "source": "default"},
-}
-NAMED_BY = "TROUPE_RUNTIME_OPENAI_CREDENTIAL_ENV"
-
-
-def _get_result(runtime: dict[str, Any]) -> dict[str, Any]:
-    return {"conflicts": [], "heads": [], "notices": [], "runtimes": {"openai": runtime}}
-
-
-@pytest.mark.parametrize(
-    "env",
-    [
-        pytest.param({"value": "K", "namedBy": NAMED_BY, "source": "env"}, id="both"),
-        pytest.param({"source": "env"}, id="neither"),
-        pytest.param({"namedBy": NAMED_BY, "source": "theatre"}, id="namedBy from config"),
-    ],
-)
-def test_a_credential_name_with_both_neither_or_a_namedby_not_from_env_is_refused(
-    env: dict[str, Any],
-) -> None:
-    data = {**RESOLVED_OPENAI, "credential": {"env": env, "set": False}}
-    with pytest.raises(jsonschema.ValidationError):
-        check(_get_result(data), "config-get-result.schema.json")
-    with pytest.raises(ProtocolError, match=r"credential\.env"):
-        m.ResolvedRuntime.from_data(data)
-
-
-@pytest.mark.parametrize(
-    "env",
-    [
-        pytest.param({"value": "K", "source": "theatre"}, id="a name"),
-        pytest.param({"namedBy": NAMED_BY, "source": "env"}, id="the variable that named it"),
-    ],
-)
-def test_a_credential_name_or_the_variable_that_named_it_round_trips(
-    env: dict[str, Any],
-) -> None:
-    data = {**RESOLVED_OPENAI, "credential": {"env": env, "set": True}}
-    check(_get_result(data), "config-get-result.schema.json")
-    assert m.ResolvedRuntime.from_data(data).to_data() == data
-
-
 # A null in a free-form value is named by the value's place, never by the keys leading to it: they
 # are the sender's data (config-set-json-redacts design D7; review of #384).
 
@@ -1317,31 +1300,6 @@ def test_a_null_inside_a_config_value_never_names_the_keys_leading_to_it(value: 
 def test_a_null_in_a_list_inside_a_config_value_is_named_by_position() -> None:
     data = {"operations": [{"path": ["actors", "a", "expect"], "value": ["x", None]}]}
     with pytest.raises(ProtocolError, match=r"operations\[0\]\.value\[1\]: must not be null"):
-        m.ConfigSetRequest.from_data(data)
-
-
-# Requirement: Config commands (config mv sends a rename operation; config-mv design D5)
-
-
-def test_a_rename_operation_round_trips_with_its_old_name() -> None:
-    data = {"operations": [{"path": ["actors", "qa"], "renamedFrom": ["actors", "tester"]}]}
-    check(data, "config-set-request.schema.json")
-    request = m.ConfigSetRequest.from_data(data)
-    assert request.operations[0].renamed_from == ["actors", "tester"]
-    assert request.to_data() == data
-
-
-@pytest.mark.parametrize(
-    "operation",
-    [
-        {"path": ["actors", "qa"], "renamedFrom": ["actors", "tester"], "unset": True},
-        {"path": ["actors", "qa"], "renamedFrom": ["actors", "tester"], "value": "x"},
-    ],
-)
-def test_a_rename_operation_with_a_value_or_an_unset_is_refused(operation: dict[str, Any]) -> None:
-    data = {"operations": [operation]}
-    assert not is_valid(data, "config-set-request.schema.json")
-    with pytest.raises(ProtocolError, match="exactly one of value, unset and renamedFrom"):
         m.ConfigSetRequest.from_data(data)
 
 

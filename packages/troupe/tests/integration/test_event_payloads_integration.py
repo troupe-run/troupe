@@ -33,6 +33,7 @@ from troupe.core.errors import TroupeError
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runs.aggregate import (
     ENDED,
+    EXITED,
     NOTICED,
     REPORTED,
     STARTED,
@@ -90,6 +91,7 @@ def test_every_line_a_succeeded_run_records_validates_by_topic(tmp_path: Path) -
         STARTED,
         *[REPORTED] * 5,
         ENDED,
+        EXITED,
     ]
     assert _problems(lines) == []
 
@@ -118,6 +120,7 @@ def test_every_line_a_worktree_run_records_validates_by_topic_with_its_worktree_
         REPORTED,
         REPORTED,
         ENDED,
+        EXITED,
     ]
     waiting = {line["state"]["notice"]["code"] for line in lines if line.get("topic") == NOTICED}
     assert waiting <= {"workspace.waiting"}
@@ -252,7 +255,11 @@ def test_a_run_whose_runner_never_started_records_no_null_and_validates_by_topic
     harness = Harness(theatre(tmp_path))
     result = harness.perform(request(script(INIT, OK)))
     lines = _lines(harness)
-    assert [line.get("topic") for line in lines if line.get("topic") in TOPICS] == [STARTED, ENDED]
+    assert [line.get("topic") for line in lines if line.get("topic") in TOPICS] == [
+        STARTED,
+        ENDED,
+        EXITED,
+    ]
     assert _nulls(lines) == []
     assert _problems(lines) == []
     ended = next(line for line in lines if line.get("topic") == ENDED)["state"]
@@ -335,7 +342,8 @@ def _run() -> Run:
         workspace={"kind": "theatre"},
         on_context_full={"value": "fail", "source": "default"},
         limits=DEFAULT_LIMITS,
-        step=1,
+        step="tester",
+        seq=1,
     )
 
 
@@ -378,7 +386,8 @@ def test_a_worktree_made_with_a_field_its_topic_does_not_define_fails_naming_the
         workspace={**WORKTREE, "dirty": False},
         on_context_full={"value": "fail", "source": "default"},
         limits=DEFAULT_LIMITS,
-        step=1,
+        step="tester",
+        seq=1,
         approvers={"value": ["troupe", "director"], "source": "default"},
     )
     run.made_worktree(["teleport"])
@@ -402,7 +411,8 @@ def _wait_run() -> Run:
     return Run(
         run_id="5e1c2a3b-0000-4000-8000-00000000000a",
         config=[HASH],
-        step=2,
+        step="wait",
+        seq=2,
         tool={"name": "wait", "inputs": {"for": DURATION}},
     )
 
@@ -431,6 +441,7 @@ def test_a_tool_run_paused_resumed_and_ended_validates_by_topic(tmp_path: Path) 
         "troupe.core.runs.aggregate:Run.Paused",
         "troupe.core.runs.aggregate:Run.Resumed",
         ENDED,
+        EXITED,
     ]
     assert _problems(lines) == []
 
@@ -458,7 +469,8 @@ def _ask_run() -> Run:
     return Run(
         run_id="5e1c2a3b-0000-4000-8000-00000000000b",
         config=[HASH],
-        step=1,
+        step="ask",
+        seq=1,
         tool={"name": "ask", "inputs": inputs},
     )
 
@@ -492,6 +504,7 @@ def test_an_ask_run_paused_on_its_question_answered_and_ended_validates_by_topic
         "troupe.core.runs.aggregate:Run.Paused",
         "troupe.core.runs.aggregate:Run.Answered",
         ENDED,
+        EXITED,
     ]
     assert _problems(lines) == []
 
@@ -540,7 +553,8 @@ def _tester() -> Run:
         workspace={**WORKTREE, "dirty": False},
         on_context_full={"value": "fail", "source": "default"},
         limits=DEFAULT_LIMITS,
-        step=1,
+        step="tester",
+        seq=1,
         approvers={"value": ["troupe", "director"], "source": "default"},
     )
 
@@ -579,7 +593,8 @@ def test_an_approval_to_keep_at_the_end_validates(tmp_path: Path) -> None:
         workspace={**WORKTREE, "dirty": False},
         on_context_full={"value": "fail", "source": "default"},
         limits=DEFAULT_LIMITS,
-        step=1,
+        step="tester",
+        seq=1,
         approvers={"value": ["troupe", "director"], "source": "default"},
     )
     run.end(
@@ -596,10 +611,10 @@ def test_an_approval_to_keep_at_the_end_validates(tmp_path: Path) -> None:
 
 REFERENCE_REFUSED = {
     "code": "run.reference-refused",
-    "problem": "Step 2 (wait)'s with.for resolved to a value that is out of range.",
+    "problem": "Step wait's with.for resolved to a value that is out of range.",
     "fix": "Change the step it names.",
     "details": {
-        "step": 2,
+        "step": "wait",
         "input": "for",
         "reference": {"step": "first", "output": "for"},
         "problem": "is out of range",

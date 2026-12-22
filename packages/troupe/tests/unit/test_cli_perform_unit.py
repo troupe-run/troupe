@@ -51,7 +51,8 @@ PENDING = {
 RUN: dict[str, Any] = {
     "runId": RUN_ID,
     "performanceId": PERFORMANCE,
-    "step": 1,
+    "step": "lead",
+    "seq": 1,
     "actor": "lead",
     "startedBy": {"kind": "human", "id": "ada@example.com", "source": "vcs"},
     "runner": {"requested": "scripted", "reported": {"name": "scripted", "version": "0.2.0"}},
@@ -142,6 +143,14 @@ WOULD = [
     f"  workspace: its own worktree, made at {BASE}",
     "Rehearsal: nothing was started or recorded.",
 ]
+ENDS = {"ends": "failed"}
+
+
+def _exits(done: dict[str, Any]) -> dict[str, Any]:
+    """A rehearsed step's exits: ``done`` going where it says, failed and timeout ending it."""
+    return {"done": done, "failed": ENDS, "timeout": ENDS}
+
+
 STARTING = (
     f"troupe: run {RUN_ID} starting; follow it from another terminal with "
     f"`troupe logs {SHORT} --follow`"
@@ -168,7 +177,8 @@ def _started(*, worktree: bool = True, steps: int = 1) -> Started:
         "kind": "started",
         "runId": RUN_ID,
         "performanceId": PERFORMANCE,
-        "step": 1,
+        "step": "lead",
+        "seq": 1,
         "steps": steps,
         "actor": "lead",
     }
@@ -340,23 +350,34 @@ def test_a_rehearsal_says_what_would_run_and_would_change(core: StandIn) -> None
 
 
 def test_a_flows_rehearsal_shows_every_step_as_its_run_would_start(core: StandIn) -> None:
+    first = {
+        **REHEARSAL,
+        "step": "lead",
+        "next": "reviewer",
+        "exits": _exits({"step": "reviewer"}),
+    }
     second = {
         **REHEARSAL,
+        "step": "reviewer",
+        "exits": _exits({"lands": True}),
         "actor": "reviewer",
-        "approvers": {"value": ["director"], "source": "step"},
+        "approvers": {"value": ["director"], "source": "actor"},
     }
-    rehearsal = {**REHEARSAL, "flow": "review", "steps": [REHEARSAL, second]}
+    rehearsal = {**first, "flow": "review", "start": "lead", "steps": [first, second]}
     core.reply("perform", PerformResult.from_data({"rehearsal": rehearsal}))
     ran = core.run("perform", "review", "--rehearse")
     assert ran.code == ExitCode.WOULD_CHANGE
     block = WOULD[1:-1]
     assert ran.out == [
         "would perform the flow review, 2 steps",
-        "step 1/2: would perform lead",
+        "start: lead",
+        "step lead: would perform lead",
         *["  " + line for line in block],
-        "step 2/2: would perform reviewer",
+        "  exits: done → reviewer, failed → ends failed, timeout → ends failed",
+        "step reviewer: would perform reviewer",
         *["  " + line for line in block],
-        "    approvers: director (step)",
+        "    approvers: director (actor)",
+        "  exits: done → lands, failed → ends failed, timeout → ends failed",
         "Rehearsal: nothing was started or recorded.",
     ]
 
@@ -365,19 +386,29 @@ def test_a_rehearsed_tool_step_shows_a_step_output_reference_as_what_it_names(
     core: StandIn,
 ) -> None:
     # spec: step-references, "A reference is resolved when its step starts" (design D7)
-    first = {"tool": {"name": "wait", "inputs": {"for": {"type": "duration", "value": 600}}}}
+    first = {
+        "step": "first",
+        "next": "wait",
+        "exits": _exits({"step": "wait"}),
+        "tool": {"name": "wait", "inputs": {"for": {"type": "duration", "value": 600}}},
+    }
     second = {
+        "step": "wait",
+        "exits": _exits({"lands": True}),
         "tool": {"name": "wait", "inputs": {}},
         "references": {"for": {"step": "first", "output": "for"}},
     }
-    rehearsal = {**first, "flow": "release", "steps": [first, second]}
+    rehearsal = {**first, "flow": "release", "start": "first", "steps": [first, second]}
     core.reply("perform", PerformResult.from_data({"rehearsal": rehearsal}))
     ran = core.run("perform", "release", "--rehearse")
     assert ran.code == ExitCode.WOULD_CHANGE
     assert ran.out == [
         "would perform the flow release, 2 steps",
-        "step 1/2: would run the tool wait (for 10m)",
-        "step 2/2: would run the tool wait (for from step first's for)",
+        "start: first",
+        "step first: would run the tool wait (for 10m)",
+        "  exits: done → wait, failed → ends failed, timeout → ends failed",
+        "step wait: would run the tool wait (for from step first's for)",
+        "  exits: done → lands, failed → ends failed, timeout → ends failed",
         "Rehearsal: nothing was started or recorded.",
     ]
 
@@ -645,7 +676,8 @@ def test_a_flows_performance_names_its_steps_and_each_step_its_place_and_actor(
             "kind": "started",
             "runId": RUN_ID,
             "performanceId": PERFORMANCE,
-            "step": 2,
+            "step": "review",
+            "seq": 2,
             "steps": 3,
             "actor": "reviewer",
         }
@@ -654,7 +686,7 @@ def test_a_flows_performance_names_its_steps_and_each_step_its_place_and_actor(
     ran = core.run("perform", "review")
     assert ran.err == [
         f"troupe: performance {PERFORMANCE} (review, 3 steps) starting",
-        f"troupe: step 2/3 reviewer: run {RUN_ID} starting; follow it from another terminal "
+        f"troupe: step review: run {RUN_ID} starting; follow it from another terminal "
         f"with `troupe logs {SHORT} --follow`",
     ]
 
@@ -678,7 +710,8 @@ def test_approving_a_waiting_step_shows_the_rest_of_the_flow_as_perform_does(
             "kind": "started",
             "runId": RUN_ID,
             "performanceId": PERFORMANCE,
-            "step": 2,
+            "step": "review",
+            "seq": 2,
             "steps": 2,
             "actor": "reviewer",
         }
@@ -693,7 +726,7 @@ def test_approving_a_waiting_step_shows_the_rest_of_the_flow_as_perform_does(
         f"performance {PERFORMANCE}: run {RUN_ID} succeeded",
     ]
     assert ran.err == [
-        f"troupe: step 2/2 reviewer: run {RUN_ID} starting; follow it from another terminal "
+        f"troupe: step review: run {RUN_ID} starting; follow it from another terminal "
         f"with `troupe logs {SHORT} --follow`",
     ]
 
@@ -707,7 +740,8 @@ def test_a_flow_that_waits_again_after_approve_exits_4(core: StandIn) -> None:
 
 
 def test_a_rehearsed_approve_of_a_waiting_step_shows_the_remaining_steps(core: StandIn) -> None:
-    rehearsal = {**REHEARSAL, "flow": "review", "steps": [REHEARSAL]}
+    second = {**REHEARSAL, "step": "review", "exits": _exits({"lands": True})}
+    rehearsal = {**second, "flow": "review", "start": "review", "steps": [second]}
     core.reply(
         "approve", _carried(PerformResult.from_data({"rehearsal": rehearsal}), rehearsed=True)
     )
@@ -754,7 +788,8 @@ def _failed_performance(steps: int) -> dict[str, Any]:
         "steps": steps,
         "state": "ended",
         "outcome": "failed",
-        "step": 1,
+        "step": "lead",
+        "seq": 1,
         "runs": [RUN_ID],
     }
 
@@ -790,8 +825,8 @@ def test_a_flow_cancelled_between_steps_exits_130_and_says_how_to_settle_it(core
     ran = core.run("perform", "review")
     assert ran.code == ExitCode.CANCELLED
     assert ran.err[-1] == (
-        f"troupe: performance {PERFORMANCE} was cancelled after step 1; its work so far waits for "
-        f"`troupe accept {PERFORMANCE[:8]}` or `troupe discard {PERFORMANCE[:8]}`."
+        f"troupe: performance {PERFORMANCE} was cancelled after step lead; its work so far waits "
+        f"for `troupe accept {PERFORMANCE[:8]}` or `troupe discard {PERFORMANCE[:8]}`."
     )
 
 

@@ -70,7 +70,7 @@ def test_performing_an_actor_that_waits_mid_step_records_its_pause_and_exits_4(
     code, out, err = cli("perform", "tester")
     assert code == ExitCode.WAITING, err
     [line] = [line for line in err.splitlines() if " called " in line]
-    assert line == "troupe: step 1/1 tester called wait: waiting until 06:15."
+    assert line == "troupe: tester called wait: waiting until 06:15."
     short = out.split()[1].rstrip(":")[:8]
     assert f"`troupe resume {short}` carries it on" in out
     topics = _topics(repo)
@@ -90,7 +90,7 @@ def test_a_mid_step_wait_ending_after_midnight_is_shown_with_its_date(
     code, _, err = cli("perform", "tester")
     assert code == ExitCode.WAITING, err
     [line] = [line for line in err.splitlines() if " called " in line]
-    assert line == "troupe: step 1/1 tester called wait: waiting until 2026-12-12 00:05."
+    assert line == "troupe: tester called wait: waiting until 2026-12-12 00:05."
 
 
 def test_tester_s_pause_holds_the_call_the_conversation_and_the_part(repo: Repo) -> None:
@@ -138,7 +138,7 @@ def test_a_malformed_call_doesn_t_pause_and_tester_goes_on(repo: Repo) -> None:
     assert code == ExitCode.OK, err
     topics = _topics(repo)
     assert "Run.Paused" not in topics
-    assert topics[-1] == "Run.Ended"
+    assert topics[-2:] == ["Run.Ended", "Run.Exited"]
 
 
 def test_a_zero_wait_is_paused_resumed_by_troupe_and_carried_on_in_the_same_command(

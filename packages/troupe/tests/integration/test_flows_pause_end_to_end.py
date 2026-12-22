@@ -47,7 +47,7 @@ def test_perform_pauses_resume_is_refused_before_due_and_now_lands_the_work(repo
 
     performed = _troupe(repo, "perform", "review")
     assert performed.returncode == 4, performed.stderr
-    assert "troupe: step 2/3 wait: waiting until " in performed.stderr
+    assert "troupe: step wait: waiting until " in performed.stderr
     performance = performed.stdout.split()[1].rstrip(":")
     short = performance[:8]
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") != "written\n"
@@ -55,7 +55,11 @@ def test_perform_pauses_resume_is_refused_before_due_and_now_lands_the_work(repo
     status = _troupe(repo, "status", short, "--json")
     assert status.returncode == 0, status.stderr
     shown = json.loads(status.stdout)["performances"][0]
-    assert (shown["state"], shown["cue"]["tool"], shown["cue"]["step"]) == ("waiting", "wait", 2)
+    assert (shown["state"], shown["cue"]["tool"], shown["cue"]["step"]) == (
+        "waiting",
+        "wait",
+        "wait",
+    )
 
     early = _troupe(repo, "resume", short)
     assert early.returncode == 1
@@ -68,7 +72,7 @@ def test_perform_pauses_resume_is_refused_before_due_and_now_lands_the_work(repo
 
     resumed = _troupe(repo, "resume", short, "--now", "--reason", "the build is green")
     assert resumed.returncode == 0, resumed.stderr
-    assert "troupe: step 3/3 reviewer: run " in resumed.stderr
+    assert "troupe: step reviewer: run " in resumed.stderr
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "written\n"
     assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") == "reviewed\n"
 
@@ -97,16 +101,16 @@ def test_perform_and_resume_rehearse_a_flow_with_tool_steps_on_the_command_line(
     rehearsed = _troupe(repo, "perform", "review", "--rehearse")
     assert rehearsed.returncode == 3, rehearsed.stderr
     lines = rehearsed.stdout.splitlines()
-    assert "step 1/3: would perform writer" in lines
-    assert "step 2/3: would run the tool wait (for 10m)" in lines
-    assert "step 3/3: would run the tool wait (for 5m)" in lines
+    assert "step writer: would perform writer" in lines
+    assert "step wait: would run the tool wait (for 10m)" in lines
+    assert "step wait-2: would run the tool wait (for 5m)" in lines
 
     performed = _troupe(repo, "perform", "review")
     assert performed.returncode == 4, performed.stderr
     short = performed.stdout.split()[1].rstrip(":")[:8]
     again = _troupe(repo, "resume", short, "--now", "--reason", "checking", "--rehearse")
     assert again.returncode == 3, again.stderr
-    assert "step 1/1: would run the tool wait (for 5m)" in again.stdout.splitlines()
+    assert "step wait-2: would run the tool wait (for 5m)" in again.stdout.splitlines()
 
 
 def test_perform_and_resume_say_what_landed_after_a_tool_step_or_why_it_waits(repo: Repo) -> None:
@@ -156,7 +160,7 @@ def test_perform_pauses_at_a_wait_until_in_the_zone_tz_names(repo: Repo) -> None
         check=False,
     )
     assert performed.returncode == 4, performed.stderr
-    assert "troupe: step 2/2 wait-until: waiting until " in performed.stderr
+    assert "troupe: step wait-until: waiting until " in performed.stderr
     short = performed.stdout.split()[1].rstrip(":")[:8]
     shown = json.loads(_troupe(repo, "status", short, "--json").stdout)["performances"][0]
     # A local timestamp is read in TZ's zone: 09:00 in London on 1 January is 09:00 UTC.
@@ -192,4 +196,4 @@ def test_perform_with_a_tz_that_isnt_a_zone_name_is_refused(repo: Repo) -> None:
 def test_perform_with_a_bad_tz_pauses_when_the_step_names_its_zone(repo: Repo) -> None:
     performed = _perform_with_tz(repo, {"until": "09:00", "zone": "Europe/London"}, "AEST-10AEDT")
     assert performed.returncode == 4, performed.stderr
-    assert "troupe: step 1/1 wait-until: waiting until " in performed.stderr
+    assert "troupe: step wait-until: waiting until " in performed.stderr

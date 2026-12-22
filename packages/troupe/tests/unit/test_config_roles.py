@@ -303,7 +303,7 @@ def test_every_role_in_the_wrong_is_named_not_only_the_last() -> None:
             id="role to actor",
         ),
         pytest.param(
-            {"flows": {"review": {"steps": [{"actor": "tester"}]}}},
+            {"flows": {"review": {"steps": {"tester": {"performer": "tester"}}}}},
             ("runtimes", "review"),
             ("flows", "review"),
             "flows.review is a flow and runtimes.review would be a runtime",
@@ -356,25 +356,37 @@ def test_a_roles_rename_sets_each_actors_approvers_that_name_it_in_place() -> No
     assert problems(after) == []
 
 
-def test_a_roles_rename_sets_a_flows_steps_whose_approvers_name_it() -> None:
-    steps = [{"actor": "writer"}, {"actor": "writer", "approvers": ["qa"]}]
-    whole = {
-        **_with_approvers(writer=["troupe", "director"]),
-        "flows": {"review": {"steps": steps}},
+def _asking(to: str) -> dict[str, Any]:
+    """A flow's steps: writer's, then an ask whose question goes to ``to``."""
+    question = {"headline": "Ship it?", "synopsis": "see the diff", "answer": {"type": "yes-no"}}
+    return {
+        "start": "writer",
+        "steps": {
+            "writer": {"performer": "writer", "next": "confirm"},
+            "confirm": {"tool": "ask", "with": {**question, "to": to}},
+        },
     }
+
+
+def test_a_roles_rename_sets_a_flows_ask_step_whose_to_names_it_at_the_steps_own_path() -> None:
+    # A step has no approvers of its own (flow-steps-map design D10): what a flow names a role by
+    # is an ask step's with.to, carried one entry per step.
+    whole = {**_with_approvers(writer=["troupe", "director"]), "flows": {"review": _asking("qa")}}
     entries = change(whole, [QUALITY])
-    renamed = [{"actor": "writer"}, {"actor": "writer", "approvers": ["quality"]}]
     assert _carried(entries) == [
-        {"path": ["flows", "review", "steps"], "before": value_hash(steps), "after": renamed}
+        {
+            "path": ["flows", "review", "steps", "confirm", "with", "to"],
+            "before": value_hash("qa"),
+            "after": "quality",
+        }
     ]
     assert problems(apply(whole, entries)) == []
 
 
 def test_a_roles_rename_sets_nothing_on_an_actor_or_flow_naming_another_role() -> None:
-    steps = [{"actor": "writer", "approvers": ["director"]}]
     whole = {
         **_with_approvers(writer=["troupe", "director"]),
-        "flows": {"review": {"steps": steps}},
+        "flows": {"review": _asking("director")},
     }
     [rename] = change(whole, [QUALITY])
     assert rename["renamedFrom"] == ["roles", "qa"]

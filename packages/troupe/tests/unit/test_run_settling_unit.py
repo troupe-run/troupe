@@ -225,7 +225,7 @@ def test_a_rehearsed_accept_checks_the_diff_and_changes_nothing(theatre: Theatre
         run=run.run_id, files=["a.txt", "b.txt"], rehearsed=True, notices=[]
     )
     assert theatre.git.calls == [("check_apply", PATCH)]
-    assert theatre.topics(run) == ["Run.Started", "Run.Ended"]
+    assert theatre.topics(run) == ["Run.Started", "Run.Ended", "Run.Exited"]
     assert not list(worktree_path(theatre.path, run.run_id).parent.glob("*.accept.diff"))
 
 
@@ -254,7 +254,7 @@ def test_a_diff_that_doesnt_apply_is_refused_changing_nothing(
     }
     # It isn't already in the files either, so nothing is recorded or applied (R5 [51]).
     assert theatre.git.calls == [("check_apply", PATCH), ("already_applied", PATCH)]
-    assert theatre.topics(run) == ["Run.Started", "Run.Ended"]
+    assert theatre.topics(run) == ["Run.Started", "Run.Ended", "Run.Exited"]
     assert not list(worktree_path(theatre.path, run.run_id).parent.glob("*.accept.diff"))
 
 
@@ -322,7 +322,12 @@ def test_accept_of_a_run_waiting_at_its_gate_is_refused_naming_director_and_appr
     assert error.details["role"] == "director"
     assert error.details["command"] == f"troupe approve {_ref(run)}"
     assert theatre.git.calls == []
-    assert theatre.topics(run) == ["Run.Started", "Run.Ended", "Run.CueRaised"]
+    assert theatre.topics(run) == [
+        "Run.Started",
+        "Run.Ended",
+        "Run.Exited",
+        "Run.CueRaised",
+    ]
 
 
 def test_accept_of_a_run_that_changed_nothing_is_refused(theatre: Theatre) -> None:
@@ -370,7 +375,7 @@ def test_accepting_a_run_in_another_clone_whose_diff_isnt_here_is_refused(
     error = _refusal(theatre, changes.accept, m.AcceptRequest(_ref(run)))
     assert error.code == "artifact.missing"
     assert "apply" not in [call for call, _ in theatre.git.calls]
-    assert theatre.topics(run) == ["Run.Started", "Run.Ended"]
+    assert theatre.topics(run) == ["Run.Started", "Run.Ended", "Run.Exited"]
 
 
 def test_accepting_after_a_discard_is_refused_naming_the_discard(theatre: Theatre) -> None:
@@ -422,7 +427,7 @@ def test_a_rehearsed_discard_changes_nothing(theatre: Theatre) -> None:
     assert result.rehearsed is True
     assert result.worktree == _worktree(run)
     assert theatre.git.calls == []
-    assert theatre.topics(run) == ["Run.Started", "Run.Ended"]
+    assert theatre.topics(run) == ["Run.Started", "Run.Ended", "Run.Exited"]
 
 
 def test_an_interrupted_run_can_be_discarded_ending_the_performance_its_perform_left_open(

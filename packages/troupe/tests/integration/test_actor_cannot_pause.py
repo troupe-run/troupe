@@ -99,7 +99,13 @@ def test_an_actor_on_a_runner_that_can_resume_is_rehearsed_with_its_tools(repo: 
 @pytest.mark.usefixtures("cant_resume")
 def test_the_same_actor_in_a_flow_step_that_lists_no_tools_isnt_refused(repo: Repo) -> None:
     _actors(repo)
-    _set('flows.review.steps=[{"actor": "tester"}, {"actor": "reviewer", "tools": []}]')
+    _set(
+        "flows.review.start=tester",
+        "flows.review.steps.tester.performer=tester",
+        "flows.review.steps.tester.next=reviewer",
+        "flows.review.steps.reviewer.performer=reviewer",
+        "flows.review.steps.reviewer.tools=[]",
+    )
     code, out, err = cli("perform", "review", "--rehearse")
     assert code == ExitCode.WOULD_CHANGE, err
     assert "reviewer" in out
@@ -112,12 +118,18 @@ def test_a_flow_step_that_offers_wait_to_a_claude_code_actor_is_refused_naming_t
     _actors(repo)
     code, _, err = cli("config", "unset", "actors.reviewer.tools")
     assert code == 0, err
-    _set('flows.review.steps=[{"actor": "tester"}, {"actor": "reviewer", "tools": ["wait"]}]')
+    _set(
+        "flows.review.start=tester",
+        "flows.review.steps.tester.performer=tester",
+        "flows.review.steps.tester.next=reviewer",
+        "flows.review.steps.reviewer.performer=reviewer",
+        'flows.review.steps.reviewer.tools=["wait"]',
+    )
     before = _recorded(repo)
     code, out, err = cli("perform", "review", "--rehearse")
     assert (code, out) == (ExitCode.FAILURE, "")
-    assert "step 2's actor 'reviewer' is offered wait mid-step" in err
-    assert "set step 2's tools to [] in flows.review.steps" in err
+    assert "step reviewer's actor 'reviewer' is offered wait mid-step" in err
+    assert "set flows.review.steps.reviewer.tools to []" in err
     assert _recorded(repo) == before
     assert _no_runs(repo)
 

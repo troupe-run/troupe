@@ -24,18 +24,19 @@ PR = {"pr": Output(values.Number(precision=0))}
 STEP_TOOLS_SCHEMA = SCHEMA_PATH.parent / "runner" / "step-tools.schema.json"
 
 WRITER = {
-    "step": 1,
-    "id": "write",
+    "step": "write",
+    "seq": 1,
     "kind": "actor",
-    "name": "writer",
+    "performer": "writer",
     "inputs": {},
     "outputs": {"pr": {"type": "number", "value": 12}},
     "status": {"outcome": "succeeded", "changes": "approved"},
 }
 PAUSE = {
-    "step": 2,
+    "step": "pause",
+    "seq": 2,
     "kind": "tool",
-    "name": "wait",
+    "tool": "wait",
     "inputs": {"for": {"type": "duration", "value": 5400}},
     "outputs": {"early": {"type": "yes-no", "value": "no"}},
     "status": {"outcome": "succeeded"},
@@ -46,7 +47,7 @@ def _history(
     tmp_path: Path, *records: dict[str, Any], extra: dict[str, bytes] | None = None
 ) -> Path:
     files = {
-        f"{HISTORY}/{record['step']}-{record['name']}/step.json": json.dumps(record).encode()
+        f"{HISTORY}/{record['seq']}-{record['step']}/step.json": json.dumps(record).encode()
         for record in records
     }
     return workspace(tmp_path, {**files, **(extra or {})})
@@ -60,11 +61,36 @@ def test_steps_lists_each_earlier_step_with_its_outcome_and_typed_values(tmp_pat
     step = call(tools, "Steps", {})
     assert not step.is_error
     assert step.output == (
-        "#1 write: actor writer, succeeded, changes approved\n"
+        "write (#1): performer writer, succeeded, changes approved\n"
         "  output pr (number): 12\n"
-        "#2: tool wait, succeeded\n"
+        "pause (#2): tool wait, succeeded\n"
         "  input for (duration): 1h30m\n"
         "  output early (yes-no): no"
+    )
+
+
+WRITTEN = {**WRITER, "exit": "done"}
+
+
+def test_steps_lists_an_earlier_steps_exit_after_its_outcome(tmp_path: Path) -> None:
+    # spec: step-tools, "A writer before a tester"
+    step = call(Tools(_history(tmp_path, WRITTEN), step_tools=True), "Steps", {})
+    assert not step.is_error
+    assert step.output == (
+        "write (#1): performer writer, succeeded, exit done, changes approved\n"
+        "  output pr (number): 12"
+    )
+
+
+def test_steps_reads_one_step_by_id_with_its_exit(tmp_path: Path) -> None:
+    # spec: step-tools, "By id"
+    root = _history(tmp_path, WRITTEN)
+    step = call(Tools(root, step_tools=True), "Steps", {"step": "write"})
+    assert not step.is_error
+    assert step.output == (
+        "write (#1): performer writer, succeeded, exit done, changes approved\n"
+        "  output pr (number): 12\n"
+        f"  files in {HISTORY}/1-write/: step.json"
     )
 
 
@@ -76,29 +102,32 @@ def test_steps_in_a_performances_first_step_says_there_are_none_and_isnt_an_erro
     assert step.output == "There are no earlier steps: this is the performance's first."
 
 
-def test_steps_orders_by_the_step_number_not_the_folders_text(tmp_path: Path) -> None:
-    records = [{**PAUSE, "step": n, "name": f"wait{n}"} for n in (10, 2, 1)]
+def test_steps_orders_by_the_step_seq_not_the_folders_text(tmp_path: Path) -> None:
+    records = [{**PAUSE, "seq": n, "step": f"wait{n}"} for n in (10, 2, 1)]
     output = call(Tools(_history(tmp_path, *records), step_tools=True), "Steps", {}).output
-    headings = [line for line in output.splitlines() if line.startswith("#")]
-    assert headings == [f"#{n}: tool wait{n}, succeeded" for n in (1, 2, 10)]
+    headings = [line for line in output.splitlines() if not line.startswith(" ")]
+    assert headings == [f"wait{n} (#{n}): tool wait, succeeded" for n in (1, 2, 10)]
 
 
 @pytest.mark.parametrize("wanted", ["write", "#1"])
-def test_steps_reads_one_step_in_full_by_id_or_number(tmp_path: Path, wanted: str) -> None:
-    root = _history(tmp_path, WRITER, extra={f"{HISTORY}/1-writer/diff.patch": b"diff\n"})
+def test_steps_reads_one_step_in_full_by_id_or_seq(tmp_path: Path, wanted: str) -> None:
+    root = _history(tmp_path, WRITER, extra={f"{HISTORY}/1-write/diff.patch": b"diff\n"})
     step = call(Tools(root, step_tools=True), "Steps", {"step": wanted})
     assert not step.is_error
     assert step.output == (
-        "#1 write: actor writer, succeeded, changes approved\n"
+        "write (#1): performer writer, succeeded, changes approved\n"
         "  output pr (number): 12\n"
-        f"  files in {HISTORY}/1-writer/: diff.patch, step.json"
+        f"  files in {HISTORY}/1-write/: diff.patch, step.json"
     )
 
 
 def test_a_step_that_isnt_earlier_is_an_error_listing_the_earlier_ones(tmp_path: Path) -> None:
     step = call(Tools(_history(tmp_path, WRITER, PAUSE), step_tools=True), "Steps", {"step": "#3"})
     assert step.is_error
-    assert step.output == "There's no earlier step '#3'. The earlier steps are: write (#1), #2."
+    assert (
+        step.output
+        == "There's no earlier step '#3'. The earlier steps are: write (#1), pause (#2)."
+    )
 
 
 def test_a_step_asked_for_in_the_first_step_is_an_error_saying_there_are_none(
@@ -115,7 +144,7 @@ def test_a_long_value_is_cut_naming_the_step_json_that_holds_it(tmp_path: Path) 
     tools = Tools(_history(tmp_path, record), step_tools=True)
     listed = call(tools, "Steps", {}).output
     assert (
-        f"{'x' * 200} [cut at 200 bytes: the whole value is in {HISTORY}/1-writer/step.json]"
+        f"{'x' * 200} [cut at 200 bytes: the whole value is in {HISTORY}/1-write/step.json]"
         in listed
     )
     assert summary in call(tools, "Steps", {"step": "write"}).output
@@ -130,9 +159,11 @@ def test_the_value_limits_are_the_named_ones_and_a_runner_can_lower_them(tmp_pat
 
 
 def test_the_whole_list_is_capped_saying_how_to_read_the_rest(tmp_path: Path) -> None:
-    records = [{**PAUSE, "step": n, "name": f"wait{n}"} for n in range(1, 6)]
+    records = [{**PAUSE, "seq": n, "step": f"wait{n}"} for n in range(1, 6)]
     first = len(
-        "#1: tool wait1, succeeded\n  input for (duration): 1h30m\n  output early (yes-no): no\n"
+        "wait1 (#1): tool wait, succeeded\n"
+        "  input for (duration): 1h30m\n"
+        "  output early (yes-no): no\n"
     )
     tools = Tools(
         _history(tmp_path, *records), limits=ToolLimits(steps_max_bytes=first * 2), step_tools=True
@@ -149,7 +180,7 @@ def test_an_unreadable_step_json_is_left_out_with_a_note(tmp_path: Path) -> None
     assert step.output.splitlines()[-1] == (
         f"[{HISTORY}/2-tester/step.json couldn't be read as a step, so it's left out.]"
     )
-    assert "#1 write" in step.output
+    assert "write (#1)" in step.output
 
 
 def test_steps_changes_nothing_and_needs_no_effect(tmp_path: Path) -> None:

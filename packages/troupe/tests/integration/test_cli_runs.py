@@ -202,7 +202,7 @@ def test_perform_as_a_real_process_records_the_run_in_the_theatre(repo: Repo) ->
     assert done.returncode == 0, done.stderr
     run_id = succeeded_run(done.stdout)
     topics = [r.topic.split(":")[1] for r in git_service(repo).history(UUID(run_id))]
-    assert topics == ["Run.Started", "Run.Reported", "Run.Reported", "Run.Ended"]
+    assert topics == ["Run.Started", "Run.Reported", "Run.Reported", "Run.Ended", "Run.Exited"]
 
 
 # 10.4: status and logs.
@@ -234,7 +234,7 @@ def test_status_of_one_real_run_as_text_and_json(repo: Repo, subtests: pytest.Su
         assert code == 0
         assert f"run {run_id}" in out
         assert "outcome: succeeded" in out
-        [performance] = re.findall(r"^  performance: (\S+) \(step 1\)$", out, re.M)
+        [performance] = re.findall(r"^  performance: (\S+) \(step tester\)$", out, re.M)
         code, listed, _ = cli("status")
         assert listed.startswith(f"{performance}  run {run_id[:8]}  succeeded")
 

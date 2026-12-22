@@ -454,7 +454,9 @@ def test_config_mv_resolving_a_rename_against_a_rename_and_removal_keeps_the_act
 def test_a_flow_on_one_line_and_its_actor_removed_on_another_conflict_on_both() -> None:
     # spec: flows, "A flow's steps must be performable": a merge that leaves a step naming a
     # missing actor is a conflict, spanning the flow and the actor.
-    flow: list[tuple[Any, object]] = [(("flows", "review"), {"steps": [{"actor": "tester"}]})]
+    flow: list[tuple[Any, object]] = [
+        (("flows", "review"), {"steps": {"tester": {"performer": "tester"}}})
+    ]
     removed: list[tuple[Any, object]] = [(("actors", "tester"), UNSET)]
     merged = in_every_order(two_lines([flow], [removed]))
     [conflict] = merged.conflicts
@@ -468,11 +470,11 @@ def test_an_input_removed_on_one_line_and_named_by_a_reference_on_another_confli
     records = base_records()
     flow = {
         "inputs": {"delay": {"type": "duration"}},
-        "steps": [{"tool": "wait", "with": {"for": "1m"}}],
+        "steps": {"wait": {"tool": "wait", "with": {"for": "1m"}}},
     }
     with_flow = step(records, 2, records[0].id, [(("flows", "release"), flow)])
     step(records, 3, with_flow, [(("flows", "release", "inputs", "delay"), UNSET)])
-    referring = [{"tool": "wait", "with": {"for": {"input": "delay"}}}]
+    referring = {"wait": {"tool": "wait", "with": {"for": {"input": "delay"}}}}
     step(records, 4, with_flow, [(("flows", "release", "steps"), referring)])
     merged = in_every_order(records)
     [conflict] = merged.conflicts

@@ -25,7 +25,8 @@ class QuestionResult(Message):
     performance: str = json_field("performance", pattern=p.RUN_ID_PATTERN)
     run: str = json_field("run", pattern=p.RUN_ID_PATTERN)
     performed: Performed = json_field("performed")
-    step: int = json_field("step", minimum=1)
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    seq: int = json_field("seq", minimum=1)
     steps: int = json_field("steps", minimum=1)
     holders: list[str] = json_field("holders", unique=True)
     """The handles of the holders of the role it's for (status-holders design D3)."""

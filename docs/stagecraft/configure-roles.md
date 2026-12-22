@@ -131,8 +131,8 @@ first, marked `→`. You hold a role when your identity is one of the `emails` o
 
 ```console
 $ troupe status
-→ 01JD6a2b  release  step 2/3 asks qa (held by you, ada): "Ship 2.1?"
-  01JD9c4d  review  step 1/2 asks director (held by ada): "Keep the v1 flag?"
+→ 01JD6a2b  release  step sign-off asks qa (held by you, ada): "Ship 2.1?"
+  01JD9c4d  review  step confirm asks director (held by ada): "Keep the v1 flag?"
 ```
 
 - **Nothing is hidden.** Roles are advisory, so every open question and cue is listed, whoever holds it.

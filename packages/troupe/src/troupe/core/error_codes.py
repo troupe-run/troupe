@@ -527,6 +527,12 @@ CODES: dict[str, ErrorCode] = {
         "A performance was run, or carried on, in another clone or worktree, so only that one can "
         "answer or settle it.",
     ),
+    # An open performance an older troupe recorded (flow-steps-map design D8).
+    "performance.recorded-before": ErrorCode(
+        ExitCode.FAILURE,
+        "A performance was recorded by troupe before 0.8.0, which can't carry it on or settle it: "
+        "only troupe discard ends it.",
+    ),
     # A paused performance (pause-and-resume D8). contributing/runs.md lists them.
     "performance.not-due": ErrorCode(
         ExitCode.FAILURE,

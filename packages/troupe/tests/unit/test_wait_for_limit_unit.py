@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from flowmaps import as_map
 from resumetesting import Theatre, files_theatre, wait
 from sourcetesting import FakeSource
 from troupe.core.client import messages as m
@@ -28,7 +29,7 @@ WRITER: dict[str, Any] = {
 }
 WITH = {"source": "github", "pr": 12, "transition": "merged"}
 RECOMMENDATION = (
-    "step 1 (wait-for)'s onTimeout is recommendation: a wait-for has no recommendation to take; "
+    "step wait-for's onTimeout is recommendation: a wait-for has no recommendation to take; "
     "onTimeout takes only fail"
 )
 
@@ -38,7 +39,7 @@ def step(**limit: str) -> dict[str, Any]:
 
 
 def config(*steps: dict[str, Any]) -> dict[str, Any]:
-    return {"actors": {"writer": WRITER}, "flows": {"release": {"steps": list(steps)}}}
+    return {"actors": {"writer": WRITER}, "flows": {"release": as_map(steps)}}
 
 
 def rules(*steps: dict[str, Any]) -> list[str]:
@@ -59,9 +60,9 @@ def test_on_timeout_recommendation_is_refused_once_saying_a_wait_for_has_none_to
     assert rules(step(onTimeout="recommendation")) == [RECOMMENDATION]
 
 
-def test_its_fix_says_set_fail_or_take_it_off() -> None:
+def test_its_fix_says_set_fail_or_unset_it() -> None:
     [refused] = problems(config(step(onTimeout="recommendation")))
-    assert refused.fix == "Set step 1's onTimeout to fail, or take it off."
+    assert refused.fix == "Set flows.release.steps.wait-for.onTimeout to fail, or unset it."
 
 
 @pytest.mark.parametrize("timeout", ["0s", "soon", "-5m"])
@@ -69,15 +70,16 @@ def test_a_timeout_that_isnt_a_duration_longer_than_zero_is_refused_naming_the_s
     timeout: str,
 ) -> None:
     [refused] = problems(config(step(timeout=timeout)))
-    assert refused.rule.startswith("step 1 (wait-for)'s timeout ")
+    assert refused.rule.startswith("step wait-for's timeout ")
+    assert refused.path == ("flows", "release", "steps", "wait-for", "timeout")
     assert f"timeout {timeout}" not in refused.rule  # never repeated
-    assert refused.fix.endswith("or take it off for no limit.")
+    assert refused.fix.endswith("or unset it for no limit.")
 
 
 def test_a_bad_timeout_and_a_recommendation_are_both_refused() -> None:
     found = rules(step(timeout="soon", onTimeout="recommendation"))
     assert found[0] == RECOMMENDATION
-    assert found[1].startswith("step 1 (wait-for)'s timeout ")
+    assert found[1].startswith("step wait-for's timeout ")
     assert len(found) == 2
 
 
@@ -88,7 +90,7 @@ def test_an_unknown_on_timeout_is_the_schemas_refusal_naming_fail_alone() -> Non
 def test_a_time_limit_inside_with_is_an_input_wait_for_doesnt_take() -> None:
     found = rules({"tool": "wait-for", "with": {**WITH, "timeout": "1h"}})
     assert found == [
-        "step 1 (wait-for)'s with.timeout: wait-for doesn't take timeout (it takes source, pr, "
+        "step wait-for's with.timeout: wait-for doesn't take timeout (it takes source, pr, "
         "transition, repo)"
     ]
 
@@ -188,6 +190,10 @@ def test_resume_past_the_deadline_fails_the_step_and_the_performance(
     theatre.resume(paused.run_id)
     ended = theatre.event(paused.run_id, "Run.Ended")
     assert ended["outcome"] == {"outcome": "failed"}
+    # spec: wait-for, "Still open after the deadline"
+    exited = theatre.event(paused.run_id, "Run.Exited")
+    assert (exited["exit"], "reason" in exited) == ("timeout", False)
+    assert theatre.event(paused.performance_id, "Performance.Ended")["outcome"] == "failed"
     assert "wait-for.timed-out" in theatre.notices()
     topics = theatre.topics(paused.run_id)
     assert topics.count("Run.Observed") == 2
@@ -202,6 +208,7 @@ def test_a_merge_seen_past_the_deadline_still_carries_on(
     github.merge(12, by="ada", at="2026-12-11T08:31:00Z")
     theatre.resume(paused.run_id)
     assert theatre.event(paused.run_id, "Run.Ended")["outcome"] == {"outcome": "succeeded"}
+    assert theatre.event(paused.run_id, "Run.Exited")["exit"] == "done"
 
 
 # Status: the limit ends the wait-for's line (design D10)

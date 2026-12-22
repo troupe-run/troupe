@@ -39,7 +39,8 @@ ADA = {"kind": "human", "id": "ada@example.com", "source": "env"}
 ASK_RUN: dict[str, Any] = {
     "runId": ASK_RUN_ID,
     "performanceId": ASKING,
-    "step": 1,
+    "step": "confirm",
+    "seq": 1,
     "state": "waiting",
     "startedBy": ADA,
     "startedAt": AT,
@@ -50,7 +51,8 @@ ASK_RUN: dict[str, Any] = {
 WAIT_RUN: dict[str, Any] = {
     "runId": WAIT_RUN_ID,
     "performanceId": PAUSED,
-    "step": 1,
+    "step": "pause",
+    "seq": 1,
     "state": "waiting",
     "startedBy": ADA,
     "startedAt": AT,
@@ -62,7 +64,8 @@ OPEN_QUESTION = {
     "performance": ASKING,
     "run": ASK_RUN_ID,
     "performed": {"kind": "flow", "name": "review"},
-    "step": 1,
+    "step": "confirm",
+    "seq": 1,
     "steps": 2,
     "to": "director",
     "holders": [],
@@ -100,9 +103,10 @@ def _performance(run: dict[str, Any], name: str, cue: dict[str, Any]) -> dict[st
         "performed": {"kind": "flow", "name": name},
         "steps": 2,
         "state": "waiting",
-        "step": 1,
+        "step": run["step"],
+        "seq": 1,
         "runs": [run["runId"]],
-        "cue": {"step": 1, "tool": run["tool"]["name"], **cue},
+        "cue": {"step": run["step"], "seq": 1, "tool": run["tool"]["name"], **cue},
     }
 
 
@@ -138,12 +142,12 @@ def test_status_lists_a_question_before_a_gates_cue_a_wait_and_the_runs(
     ran = core.run("status")
     assert ran.code == ExitCode.OK
     out = ran.out
-    assert out[0] == f'{ASKING[:8]}  review  step 1/2 asks director: "{HEADLINE}"'
+    assert out[0] == f'{ASKING[:8]}  review  step confirm asks director: "{HEADLINE}"'
     assert out[1].startswith(f"waiting: run {GATED[:8]} of writer for director")
     asking = next(line for line in out if line.startswith(ASKING))
-    assert asking.endswith("review  step 1/2 ask: waiting for an answer from director")
+    assert asking.endswith("review  step confirm (ask): waiting for an answer from director")
     paused = next(line for line in out if line.startswith(PAUSED))
-    assert "step 1/2 wait: waiting until " in paused
+    assert "step pause (wait): waiting until " in paused
     assert out.index(asking) > 1
     assert out.index(paused) > 1
 
@@ -157,7 +161,7 @@ def test_status_with_nothing_asked_lists_no_questions(core: StandIn) -> None:
 
 def test_an_open_questions_line_names_its_performance_flow_step_role_and_headline() -> None:
     assert render_question(OPEN_QUESTION) == (
-        f'{ASKING[:8]}  review  step 1/2 asks director: "{HEADLINE}"'
+        f'{ASKING[:8]}  review  step confirm asks director: "{HEADLINE}"'
     )
 
 
@@ -246,7 +250,7 @@ def _limited(on_timeout: str, *, overdue: bool) -> dict[str, Any]:
 def test_an_overdue_question_ends_its_line_with_what_resume_does() -> None:
     line = render_question(_limited("recommendation", overdue=True), SYDNEY_10)
     assert line.endswith(" (overdue since 09:00: resume takes the recommendation)")
-    assert line.startswith(f'{ASKING[:8]}  review  step 1/2 asks director: "{HEADLINE}" (')
+    assert line.startswith(f'{ASKING[:8]}  review  step confirm asks director: "{HEADLINE}" (')
 
 
 def test_a_question_before_its_deadline_ends_its_line_with_until_and_then() -> None:

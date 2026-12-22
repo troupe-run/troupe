@@ -111,7 +111,7 @@ projected to its own file"). A test checks it against the schema."""
 SOURCE_FIELD_ORDER = ("$schema", "endpoint", "credential")
 """The source file's keys, in its schema's order (spec: config-files, "Each source in config is
 projected to its own file"). A test checks it against the schema."""
-FLOW_FIELD_ORDER = ("$schema", "inputs", "steps")
+FLOW_FIELD_ORDER = ("$schema", "inputs", "start", "steps")
 """The flow file's keys, in its schema's order (spec: config-files, "Each flow is projected to its
 own file")."""
 THEATRE_FIELD_ORDER = ("$schema", "questions", "env", "waitFor", "runs")
@@ -240,8 +240,10 @@ def _render_fields(url: str, order: Sequence[str], group: Mapping[str, Any]) -> 
 
 
 def render_flow(flow: Mapping[str, Any]) -> bytes:
-    """A flow's file: its steps, in order, each with the fields config sets (spec: config-files,
-    "Each flow is projected to its own file")."""
+    """A flow's file: its inputs, its ``start`` and its steps by id, each with the fields config
+    sets, every group's keys sorted, so the steps' order comes from ``start`` and each ``next``,
+    never the file (spec: config-files, "Each flow is projected to its own file"; flow-steps-map
+    design D1)."""
     url = flow_schema_url()
     fields: dict[str, Any] = {"$schema": url}
     for key in FLOW_FIELD_ORDER[1:]:

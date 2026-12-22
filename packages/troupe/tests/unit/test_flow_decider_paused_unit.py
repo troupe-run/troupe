@@ -22,7 +22,7 @@ from flow_decider_shared import (
     state,
 )
 from troupe.core.events.decider import HOLDER, Continue
-from troupe.core.runs import flow
+from troupe.core.runs import flow, flow_stopped
 from troupe.core.runs.flow import (
     Accept,
     Approve,
@@ -43,7 +43,11 @@ def wait_run(step: int, *, paused: bool = True, ended: str | None = None) -> Run
     run_id = f"{step:08x}-2222-4222-8222-222222222222"
     return RunView(
         run_id,
-        started={"step": step, "tool": {"name": "wait", "inputs": {"for": DURATION}}},
+        started={
+            "step": f"wait{step}",
+            "seq": step,
+            "tool": {"name": "wait", "inputs": {"for": DURATION}},
+        },
         ended=None if ended is None else {"outcome": {"outcome": ended}},
         pauses=[{"cue": {"kind": "time", "until": UNTIL}, "pausedAt": AT}] if paused else [],
         performance=PERF,
@@ -90,7 +94,7 @@ def test_a_landing_never_recorded_folds_to_pending_last() -> None:
     writer = actor_run(1, settled="approved", at_end=True)
     folded = state([writer, wait_run(2, ended="succeeded")], steps=2)
     assert folded.phase == "pending-last"
-    assert "approved to be kept at the flow's end" in flow.stopped_fix(folded)
+    assert "approved to be kept at the flow's end" in flow_stopped.stopped_fix(folded)
 
 
 # Resume (D8)
@@ -224,7 +228,7 @@ def test_diff_naming_the_wait_says_a_tool_changes_no_files() -> None:
     folded, _, wait = paused_flow()
     refusal = refused(flow.decide(folded, Diff(named(wait))))
     assert refusal.code == "run.not-a-worktree"
-    assert "step 2's tool, wait" in refusal.problem
+    assert "step wait2's tool, wait" in refusal.problem
 
 
 # The landing (D13)

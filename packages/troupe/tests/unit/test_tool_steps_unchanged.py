@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from flowmaps import ids_of, recorded
 from instants import in_utc
 from resumetesting import QUESTION, Theatre, files_theatre
 
@@ -87,29 +88,55 @@ def record(theatre: Theatre) -> dict[str, Any]:
 
 
 def _runs(theatre: Theatre, performance: str) -> list[str]:
-    """The performance's runs, in the order their steps started, as perform and resume sent them."""
+    """The performance's runs, in the order they started (their seq), as perform and resume sent
+    them."""
     runs: list[tuple[int, str]] = []
     for message in theatre.sent:
         run = getattr(message, "run_id", None)
-        step = getattr(message, "step", None)
+        seq = getattr(message, "seq", None)
         if (
             getattr(message, "performance_id", None) == performance
             and isinstance(run, str)
-            and isinstance(step, int)
-            and (step, run) not in runs
+            and isinstance(seq, int)
+            and (seq, run) not in runs
         ):
-            runs.append((step, run))
+            runs.append((seq, run))
     return [run for _, run in sorted(runs)]
 
 
 def _since(captured: dict[str, Any]) -> dict[str, Any]:
     """The fixture with what later changes added on purpose: role-holders records whether the
     person who answered held the question's role (role-holders design D5), and Ada, with no
-    people configured, holds director."""
+    people configured, holds director. flow-steps-map (design D4, D5) records the steps as a map
+    by id with ``start`` and each step's exits, names each run's step by its id with its ``seq``
+    and, after the first, the run it came from and the exit it took, and records ``Run.Exited``
+    (``done``) with each ``Run.Ended``, in its lineage."""
+    order: list[str] = []
     for events in captured.values():
         for event in events:
+            payload = event["payload"]
+            if event["topic"] == "Performance.Started":
+                steps = payload.pop("steps")
+                order = ids_of(steps)
+                payload.update(recorded(steps))
+    previous: str | None = None
+    for events in captured.values():
+        exited: list[tuple[int, dict[str, Any]]] = []
+        for at, event in enumerate(events):
+            payload = event["payload"]
             if event["topic"] == "Run.Answered":
-                event["payload"]["holder"] = True
+                payload["holder"] = True
+            if event["topic"] == "Run.Started":
+                seq = payload.pop("step")
+                payload |= {"step": order[seq - 1], "seq": seq}
+                if previous is not None:
+                    payload["came_from"] = {"run": previous, "exit": "done"}
+                previous = payload["run_id"]
+            if event["topic"] == "Run.Ended":
+                ended = {"topic": "Run.Exited", "payload": {"exit": "done"}}
+                exited.append((at + 1, {**ended, "lineage": event["lineage"]}))
+        for at, event in reversed(exited):
+            events.insert(at, event)
     return captured
 
 

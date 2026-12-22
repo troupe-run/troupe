@@ -22,7 +22,7 @@ ROLE = {"description": "Checks behaviour before release"}
 
 
 def _flow(actor: str = "writer") -> dict[str, Any]:
-    return {"steps": [{"actor": actor}]}
+    return {"steps": {actor: {"performer": actor}}}
 
 
 def _only(config: dict[str, Any]) -> Problem:
@@ -98,6 +98,36 @@ def test_each_reserved_name_is_one_problem_for_each_kind(
     problem = _only(config(name))
     assert problem.path == (kind, name)
     assert problem.rule.startswith(f"{name} is reserved: it's {RESERVED_NAMES[name]}")
+
+
+@pytest.mark.parametrize("name", sorted(RESERVED_NAMES))
+def test_a_reserved_step_id_is_refused_naming_the_step_and_why(name: str) -> None:
+    # spec: flows, "A reserved step id" (flow-steps-map task 2.5).
+    flow = {"start": name, "steps": {name: {"performer": "writer"}}}
+    problem = _only({"actors": {"writer": ACTOR}, "flows": {"review": flow}})
+    assert problem.path == ("flows", "review", "steps", name)
+    assert problem.rule == (
+        f"{name} is reserved: it's {RESERVED_NAMES[name]}, so no actor, role, flow or step can "
+        "take it"
+    )
+    assert problem.fix == (
+        f"Give the step another name. To rename one config holds: troupe config mv "
+        f"flows.review.steps.{name} flows.review.steps.<name>"
+    )
+
+
+def test_a_reserved_step_id_typed_in_a_flow_is_named_by_the_steps_group() -> None:
+    flow = {"steps": {"stop": {"performer": "writer"}}}
+    [problem] = [
+        p
+        for p in problems(
+            {"actors": {"writer": ACTOR}, "flows": {"review": flow}}, typed=[("flows", "review")]
+        )
+        if p.path[:3] == ("flows", "review", "steps")
+    ]
+    assert problem.path == ("flows", "review", "steps")
+    assert problem.rule.startswith("it holds a step named stop, which is reserved")
+    assert problem.fix == "Set flows.review.steps without it, and give the step another name."
 
 
 def test_a_reserved_step_name_reads_as_a_step() -> None:

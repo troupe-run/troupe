@@ -26,9 +26,11 @@ prefix that matches both a run and a performance is refused, listing both.
 
 A performance is recorded as its own stream of events:
 
-- **`Performance.Started`:** what was performed (an actor or a flow, by name), its steps (each step's actor, and for
-  a run in its own worktree, its approvers and where they came from), the direction, by reference, and the config
-  version. It's recorded together with its first run's start, so neither is ever there without the other.
+- **`Performance.Started`:** what was performed (an actor or a flow, by name), the step it starts at, its steps by
+  id (each step's performer or tool, its `next`, where each of its exits goes, and for a run in its own worktree, its
+  approvers and where they came from), the direction, by reference, and the config version. A one-actor
+  performance's single step is named for its actor. It's recorded together with its first run's start, so neither
+  is ever there without the other.
 - **`Performance.Ended`:** how it ended, once nothing more will happen in it: `completed` when its last run succeeded
   and its work was kept, or there was none; `failed` when a run didn't succeed, or its changes couldn't be captured;
   `rejected` when its work was turned down at its gate or discarded; `cancelled` when you cancelled its run. It's
@@ -40,8 +42,14 @@ Every event of a performance and of its runs names the performance in its [linea
 
 `troupe status` lists the most recent performances, newest first. An actor's performance is one line: the
 performance's id, then its run's first 8 characters, then the run. A flow's line names it and where it is, such as
-`review  waiting at step 1/2`, with its runs listed under it. `troupe status <run>` shows the run's performance and its
-step, and `troupe status <performance>` shows a flow's line and every step.
+`review  waiting at step review`, with its runs listed under it. `troupe status <run>` shows the run's performance and
+its step, and `troupe status <performance>` shows a flow's line and every step.
+
+**Records from before 0.8.0.** A troupe before 0.8.0 numbered a performance's steps instead of naming them. Such a
+performance still reads as history: `troupe status` and `troupe logs` show it, its runs, outcome and logs as recorded,
+marked `recorded by an older troupe`. One still open can't be carried on: every command that would carry it on or
+settle it (`approve`, `reject`, `resume`, `answer`, `accept`, `diff`) refuses with `performance.recorded-before`, and
+only `troupe discard <performance>` ends it.
 
 **Records from before 0.5.0.** A troupe before 0.5.0 wrote its events in an older record format, which this troupe
 doesn't read: every command refuses with `events.unknown-format`. To go on, start a new history, which drops config's
@@ -136,11 +144,13 @@ step that `troupe approve` or `troupe resume` starts as a new run resolves its o
 
 A run is recorded as its own stream of [events](../prompt-book/events.md), all sharing one change id:
 
-- **`Run.Started`:** the actor, the runner you asked for, the stage and what allowed it, the effect check, a
-  reference to the direction, the config version the run used, so what the actor was then can always be worked out,
-  where it works, whether it may compact when its context fills, and why, and the runtime it talks to, as troupe
-  resolved it, with where each value came from: a credential is named by its variable, never its value. For an
-  actor's run, it also records the variables it [passes through](#what-a-runs-runner-gets), by name, where the list
+- **`Run.Started`:** its step, by id, with its `seq` (its place in the order the performance's runs started, from 1)
+  and, after the first, the run and exit it came from; the actor, the runner you asked for, the stage and what
+  allowed it, the effect check, a reference to the direction, the config version the run used, so what the actor
+  was then can always be worked out, where it works, whether it may compact when its context fills, and why, and
+  the runtime it talks to, as troupe resolved it, with where each value came from: a credential is named by its
+  variable, never its value. For an actor's run, it also records the variables it
+  [passes through](#what-a-runs-runner-gets), by name, where the list
   came from and which weren't set, never a value. It's
   recorded before anything else happens, so a run that stops early is still there. You started it, through the
   command line.
@@ -157,6 +167,8 @@ A run is recorded as its own stream of [events](../prompt-book/events.md), all s
   the transcript's lines are written, and the limits the run ran under. For a run in its own worktree, it also holds
   the changes: a reference to the diff, with how many files it adds, modifies and deletes, and any branches, tags,
   config or hooks that changed in git while it ran.
+- **`Run.Exited`:** the exit its step took, recorded with its end: `done` when it succeeded, `timeout` when its time
+  limit ran out, or `failed`. A cancelled run records none.
 - **`Run.GatePassed`:** at the run's gate, troupe couldn't keep its changes, because they conflict with your files,
   so it passed the gate to the next approver.
 - **`Run.CueRaised`:** the gate reached a role other than `troupe`, such as `director`, and the run waits for you to
@@ -256,7 +268,8 @@ and to stop. Each one has a default you can change, for every actor, for one act
 | Standard error | `stderrMax` | 1MiB | What's kept of the runner's standard error stops there; the run goes on | `runs.stderrMax`, `TROUPE_SETTING_RUN_STDERR_MAX` |
 | Fail fast on a refused credential | `failFastOnAuthRetry` | `true` | A runner retrying after its credential was refused is cancelled rather than left to retry | `runs.failFastOnAuthRetry`, `TROUPE_SETTING_RUN_FAIL_FAST_ON_AUTH_RETRY` |
 
-`runs` goes on the theatre, on an actor, or on one of a flow's actor steps:
+`runs` goes on the theatre, on an actor, or on one of a flow's actor steps. A step's run timeout is its own
+`timeout` field, such as `timeout: 30m` beside its `performer`, not `runs.timeout`, which a step refuses:
 
 ```yaml
 # .troupe/actors/coder.yaml

@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from flowmaps import as_map
 from gitrepo import AUTHOR, Repo
 from runtesting import ADA, theatre
 from storetesting import git_service
@@ -55,7 +56,7 @@ def _versions(repo: Repo) -> int:
 
 
 def _set_flow(steps: list[dict[str, Any]]) -> tuple[int, str, str]:
-    return cli("config", "set", f"flows.review.steps={json.dumps(steps)}")
+    return cli("config", "set", f"flows.review={json.dumps(as_map(steps))}")
 
 
 def test_setting_the_theatres_limit_records_it_and_writes_the_theatres_file(repo: Repo) -> None:

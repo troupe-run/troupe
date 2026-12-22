@@ -10,8 +10,8 @@ gate tries. A result with no audition SHALL name neither.
 #### Scenario: An audition's result
 - **WHEN** an `init` request with an audition on the `scripted` runner succeeds, or is rehearsed
 - **THEN** its result's `actors` are `lead` and `reviewer`, each with runner `scripted`, and its `flow` is `review`
-  with `start: lead` and the steps `lead` (performer `lead`, approvers `troupe`, `director`), then `reviewer`
-  (performer `reviewer`, approvers `director`)
+  with `start: lead` and the steps `lead` (performer `lead`, approvers `director`), then `reviewer` (performer
+  `reviewer`, approvers `director`)
 
 #### Scenario: Plain init names none
 - **WHEN** an `init` request with no audition succeeds
