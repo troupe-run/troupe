@@ -235,7 +235,7 @@ def test_an_input_with_no_equals_is_refused_by_position_without_repeating_it(
 
 def test_an_input_with_no_equals_is_a_usage_error_whose_details_hold_no_value() -> None:
     with pytest.raises(TroupeError) as caught:
-        commands._inputs("release", ["pr=12", "sk-secret"])
+        commands._inputs(["pr=12", "sk-secret"])
     data = caught.value.to_data()
     check_error(data)
     assert data["code"] == "usage.invalid-value"

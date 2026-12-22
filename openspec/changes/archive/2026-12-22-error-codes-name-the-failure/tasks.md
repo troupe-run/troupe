@@ -41,8 +41,8 @@
 
 - [x] 4.1 Regenerate `docs/prompt-book/error-codes.md` with `uv run scripts/docs_reference.py`. Verify: the diff shows
   the three code changes and nothing else.
-- [ ] 4.2 Run `uv run scripts/check.py` with the slot. Verify: it passes.
-- [ ] 4.3 Commit as one `fix(protocol)!:` commit, with the `BREAKING CHANGE:` footer in design D4, `Closes #815` and
+- [x] 4.2 Run `uv run scripts/check.py` with the slot. Verify: it passes.
+- [x] 4.3 Commit as one `fix(protocol)!:` commit, with the `BREAKING CHANGE:` footer in design D4, `Closes #815` and
   `Closes #817`, and `Refs #890`. Use `git commit -s`. Verify: `git log -1` shows the footer and the sign-off.
 
 ## Workflow follow-up
