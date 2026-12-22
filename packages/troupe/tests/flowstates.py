@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from flowmodel import HASH, SOFAR, UNDO, Line, Scripted, begin, command, merge
+from flowmodel import HASH, SOFAR, UNDO, Line, Scripted, begin, command, merge, perform_from
 from runtesting import ALLOW
 from settletesting import PATCH, Git
 from storetesting import ADA
@@ -30,6 +30,9 @@ from troupe.core.runs.queries import claim_performance
 from troupe_store_text.store import TextStore
 
 COMMANDS = ("accept", "discard", "diff")
+GO_ON = "go on"
+"""A branch's first draw when its perform carries on from the step after the latest: a perform
+that never stopped in that clone, which another clone saw stopped between steps."""
 HANDLERS: dict[str, tuple[Any, Any]] = {
     "accept": (changes.accept, m.AcceptRequest),
     "discard": (changes.discard, m.DiscardRequest),
@@ -176,8 +179,9 @@ def split(
     elsewhere: int | None = None,
 ) -> Built:
     """``prefix`` performed, then each branch carried on in a copy of the theatre, in its home,
-    by the commands its draws give, then all merged: a split performance. ``elsewhere``: the
-    branch whose latest run, with no end, loses its lease (started in another clone)."""
+    by the commands its draws give (its perform first going on, when they start with ``GO_ON``),
+    then all merged: a split performance. ``elsewhere``: the branch whose latest run, with no
+    end, loses its lease (started in another clone)."""
     base = line(root / "prefix", *prefix)
     copies: list[Line] = []
     for n, draws in enumerate(branches):
@@ -185,6 +189,10 @@ def split(
         shutil.copytree(base.path, path)
         branch = Line(path, base.performance, base.steps, base.work, leases=True)
         data = Scripted(*draws)
+        if data.values and data.values[0] == GO_ON:
+            data.values.pop(0)
+            latest = branch.fold().latest
+            perform_from(branch, data, flow.step_of(latest) + 1, latest.run_id)  # type: ignore[arg-type]
         while data.values:
             command(branch, data)  # type: ignore[arg-type]
         if n == elsewhere:
