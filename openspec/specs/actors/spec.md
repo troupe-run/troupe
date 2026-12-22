@@ -5,7 +5,7 @@
 Capability: `cap:actors`, `cap:config`
 
 Defines the actor, config's first kind: what an actor holds, how a change to one is checked when its runner
-isn't installed, what its runs do when their context fills, and which roles approve its runs, in order.
+isn't installed, and what its runs do when their context fills.
 
 ## Requirements
 
