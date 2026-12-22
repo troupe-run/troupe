@@ -6,21 +6,20 @@ LEGS is the matrix job's result, CHANGES the `changes` job's result, and SCOPE i
 (empty when it gave none). GitHub reports a skipped matrix job under its unexpanded name, so the
 legs can't be required themselves: this passes when every leg passed, or when they were all skipped
 because `changes` answered that nothing needs checking (only skipped paths changed, or on a push to
-main, the merge queue passed the commit: ci-once-per-commit design D1), and fails on anything else.
+main, the merge queue passed the commit: ci-once-per-commit design D1), and fails on anything else,
+in the words of the delivered `runner_capacity.py` beside it. That knows every result GitHub
+reports, `abandoned` among them, and refuses any other, naming it (check-knows-abandoned-legs D1).
 
 Standard library only: CI runs it with `uv run --no-config --no-project`, which installs nothing.
 """
 
 import sys
 
-RESULTS = ("success", "failure", "cancelled", "skipped")
-"""What GitHub reports as a job's result (`needs.<job>.result`)."""
+import runner_capacity
 
 
 def judge(legs: str, changes: str, scope: str) -> tuple[bool, str]:
     """Whether `check` passes, and one line saying why."""
-    if legs not in RESULTS:
-        return False, f"the legs' result `{legs}` isn't one of {', '.join(RESULTS)}."
     if legs == "success":
         return True, "every leg passed."
     if legs == "skipped":
@@ -33,7 +32,7 @@ def judge(legs: str, changes: str, scope: str) -> tuple[bool, str]:
             f"the legs were skipped without a reason to skip them (changes: `{changes}`, scope: "
             f"`{scope}`). Only a `changes` job that succeeded and answered `none` may skip them."
         )
-    return False, f"the legs' result is `{legs}`: see the failing leg's log."
+    return False, runner_capacity.result_problem("the legs'", legs) + "."
 
 
 def main(argv: list[str]) -> int:

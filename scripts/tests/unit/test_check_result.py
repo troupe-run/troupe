@@ -7,6 +7,7 @@ integration/test_check_result_integration.py."""
 import pytest
 
 import check_result
+import runner_capacity
 
 
 @pytest.mark.parametrize(("changes", "scope"), [("success", "full"), ("", ""), ("failure", "")])
@@ -39,16 +40,45 @@ def test_legs_skipped_without_a_none_answer_fail_naming_both(changes: str, scope
     assert f"scope: `{scope}`" in reason
 
 
-@pytest.mark.parametrize("legs", ["failure", "cancelled"])
-def test_legs_that_failed_or_were_cancelled_fail_naming_the_result(legs: str) -> None:
+@pytest.mark.parametrize("legs", ["abandoned", "cancelled"])
+def test_legs_that_never_got_a_runner_fail_naming_no_runner_not_an_unknown_value(legs: str) -> None:
     passed, reason = check_result.judge(legs, "success", "none")
     assert not passed
-    assert f"`{legs}`" in reason
+    assert f"the legs' result is {legs}" in reason
+    assert runner_capacity.NO_RUNNER in reason
+    assert "known to report" not in reason
 
 
-@pytest.mark.parametrize("legs", ["", "neutral", "Success"])
-def test_an_unknown_legs_result_fails_naming_it_and_what_is_valid(legs: str) -> None:
+def test_abandoned_legs_say_what_github_means_by_it() -> None:
+    _, reason = check_result.judge("abandoned", "success", "full")
+    assert runner_capacity.ABANDONED in reason
+
+
+def test_legs_that_failed_fail_pointing_at_their_own_checks() -> None:
+    passed, reason = check_result.judge("failure", "success", "full")
+    assert not passed
+    assert "the legs' result is failure" in reason
+    assert runner_capacity.NO_RUNNER not in reason
+
+
+@pytest.mark.parametrize("legs", ["timed_out", "neutral", "Success", "abandoned "])
+def test_a_legs_result_github_isnt_known_to_report_fails_naming_it_and_the_known_ones(
+    legs: str,
+) -> None:
     passed, reason = check_result.judge(legs, "success", "none")
     assert not passed
-    assert f"`{legs}`" in reason
-    assert "success, failure, cancelled, skipped" in reason
+    assert f"`{legs}` isn't one GitHub is known to report" in reason
+    assert ", ".join(runner_capacity.RESULTS) in reason
+    assert "abandoned" in runner_capacity.RESULTS
+
+
+def test_an_empty_legs_result_fails_saying_it_was_given_none() -> None:
+    passed, reason = check_result.judge("", "success", "none")
+    assert not passed
+    assert "the legs' result is empty" in reason
+
+
+@pytest.mark.parametrize("legs", ["abandoned", "cancelled", "failure", "timed_out", ""])
+def test_every_result_but_a_pass_fails_with_one_sentence(legs: str) -> None:
+    _, reason = check_result.judge(legs, "success", "none")
+    assert reason == runner_capacity.result_problem("the legs'", legs) + "."

@@ -32,3 +32,10 @@ def test_a_wrong_number_of_arguments_fails_naming_what_to_pass(args: tuple[str, 
     result = run(*args)
     assert result.returncode == 1
     assert f"expected 3 arguments (LEGS CHANGES SCOPE), got {len(args)}" in result.stderr
+
+
+def test_the_script_finds_the_delivered_runner_capacity_beside_it() -> None:
+    result = run("abandoned", "success", "full")
+    assert result.returncode == 1
+    assert result.stdout.startswith("check: failed, the legs' result is abandoned, ")
+    assert "no runner (GitHub capacity)" in result.stdout
