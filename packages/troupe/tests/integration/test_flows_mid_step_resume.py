@@ -107,7 +107,7 @@ def test_resume_carries_writer_on_in_its_own_worktree_and_its_changes_cover_both
     assert (changes["added"], changes["modified"], changes["deleted"]) == (0, 2, 0)
 
 
-def test_the_flow_goes_on_after_the_resumed_step_s_gate(repo: Repo) -> None:
+def test_the_flow_goes_on_after_the_resumed_step_s_exit(repo: Repo) -> None:
     made = _paused_writer(repo, then=[{"actor": "reviewer"}])
     paused = run_flow(made, "review")
     made.now = DUE

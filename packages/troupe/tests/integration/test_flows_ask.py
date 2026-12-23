@@ -140,7 +140,7 @@ def test_a_recommendation_that_no_longer_fits_fails_the_step_and_the_performance
 def test_a_stale_last_ask_after_an_actor_lands_nothing_and_leaves_the_work_unsettled(
     repo: Repo,
 ) -> None:
-    # The writer's work is approved to land at the end, after the ask; the ask fails, so the
+    # The writer's work goes on, to land at the flow's end, after the ask; the ask fails, so the
     # performance fails and the work waits for accept or discard instead (#687 review). perform
     # doesn't try to land it, and troupe's landing check refuses an ended performance too.
     stale = {

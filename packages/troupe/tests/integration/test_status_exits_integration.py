@@ -176,7 +176,6 @@ def test_the_same_step_s_exit_lands_the_work_or_takes_it_on_to_the_step_it_route
     assert (repo.path / "src" / "b.txt").read_text(encoding="utf-8") == "edited\n"
     shown = "\n".join(_status(short))
     assert ("rewrite" in shown) is rewrote
-    assert "troupe approve" not in shown
 
 
 def test_an_exit_that_discards_lands_nothing(repo: Repo) -> None:
