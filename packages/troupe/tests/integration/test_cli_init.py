@@ -83,7 +83,7 @@ def test_init_where_a_theatre_is_exits_1_naming_it(repo: Repo) -> None:
 
 DEFINED = (
     "Defined the actors lead and reviewer, with the {} runner, and the flow review: lead, then "
-    "reviewer."
+    "reviewer, then approve."
 )
 
 
@@ -145,15 +145,18 @@ def test_the_steps_are_commit_then_the_policy_variable_then_perform(repo: Repo) 
     assert numbered[2] == f"3. {perform}"
     assert "   # Claude Code must be installed and logged in." in lines
     notes = " ".join(lines[lines.index(numbered[2]) + 1 :])
+    # spec: init, "The perform step names the approval step".
     for named in (
-        "lead, then reviewer",
-        "When it ends, troupe keeps the flow's work in your files if it applies cleanly",
+        "runs lead first, and its work goes on to reviewer",
+        "It then waits at approve for you",
+        "troupe diff",
+        "troupe answer <performance> keep --reason TEXT",
+        "throw-away",
+        "troupe perform lead runs lead alone, and lands its work in your files at once",
     ):
         assert named in notes
-    for command in ("troupe diff", "troupe accept", "troupe discard"):
-        assert command in notes
-    assert "troupe approve" not in notes
-    assert "   # troupe perform lead runs lead alone." in lines
+    for command in ("troupe approve", "troupe reject"):
+        assert command not in notes
 
 
 def _allow_step(out: str) -> list[str]:
@@ -440,14 +443,18 @@ def test_the_printed_steps_of_a_scripted_audition_perform_the_flow_to_its_landin
     argv = shlex.split(perform)
     assert argv[:3] == ["troupe", "perform", "review"]
     code, out, err = cli(*argv[1:])
-    # lead runs, reviewer runs on its work with no wait between them, and the flow lands by the
-    # landing check (spec: init, "Init prints the next steps for its audition"; remove-gates
-    # design D2).
-    assert code == ExitCode.OK, err
-    assert "step lead: run" in err
-    assert "step reviewer: run" in err
+    # lead runs, reviewer runs on its work with no wait between them, and the flow waits at
+    # approve for director (spec: init, "The printed steps work in an empty repository";
+    # remove-gates design D2, D8).
+    assert code == ExitCode.WAITING, err
+    assert err.index("step lead: run") < err.index("step reviewer: run")
+    assert "step approve (ask): waiting for an answer from director." in err
     assert "gate" not in err
     performance = out.split()[1].removesuffix(":")
+    assert not (repo.path / auditions.FILE).exists()
+    # Answering keep lands the flow's work through the landing check.
+    code, out, err = cli("answer", performance[:8], "keep", "--reason", "it reads well")
+    assert code == ExitCode.OK, err
     landed = (repo.path / auditions.FILE).read_bytes()
     assert landed == auditions.SCRIPTED_REVIEWED_CONTENT.encode()
     code, out, _ = cli("status", performance[:8])
@@ -459,9 +466,46 @@ def test_the_printed_steps_of_a_scripted_audition_perform_the_flow_to_its_landin
     assert [block.split("\n", 2)[1] for block in blocks] == [
         f"  performance: {performance} (step lead)",
         f"  performance: {performance} (step reviewer)",
+        f"  performance: {performance} (step approve)",
     ]
     assert "  changes: went on (1 added, 0 modified, 0 deleted)" in blocks[0]
     assert "  changes: accepted (0 added, 1 modified, 0 deleted) at " in blocks[1]
+    assert "  landing: clean, kept by troupe at " in blocks[1]
+    # spec: auditions, "Keeping the work lands it": approve's exit keep, answered as director.
+    assert '  exit: keep ("it reads well") to land' in blocks[2]
+    assert ", as director, at " in blocks[2]
+
+
+def test_throwing_the_scripted_auditions_work_away_leaves_the_files_unchanged(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # spec: auditions, "Throwing the work away".
+    code, _, err = cli("init", "--audition", "--runner", "scripted")
+    assert code == ExitCode.OK, err
+    _git(repo, "add", ".troupe")
+    _git(repo, "commit", "-m", "Add a troupe theatre")
+    monkeypatch.setenv(ALLOW_VARIABLE, "true")
+    before = _tree(repo.path)
+    code, out, err = cli("perform", "review", "--direction", auditions.DIRECTION)
+    assert code == ExitCode.WAITING, err
+    performance = out.split()[1].removesuffix(":")
+    code, out, err = cli("answer", performance[:8], "throw-away", "--reason", "not this one")
+    # spec: performances, "A discarding exit".
+    assert code == ExitCode.FAILURE, err
+    assert "its exit throw-away discarded the work" in out
+    code, out, _ = cli("status", performance[:8])
+    assert out.splitlines()[0].endswith(
+        "review  rejected at step approve's exit throw-away, with nothing to do"
+    )
+    worktrees = repo.path / ".troupe" / "local" / "worktrees"
+    assert not worktrees.exists() or not any(worktrees.iterdir())
+
+    # The person's files, outside the theatre's own records, are as they were.
+    def yours(tree: dict[str, bytes]) -> dict[str, bytes]:
+        return {path: data for path, data in tree.items() if not path.startswith(".troupe/")}
+
+    assert yours(_tree(repo.path)) == yours(before)
+    assert not (repo.path / auditions.FILE).exists()
 
 
 def test_the_flow_can_be_rehearsed_once_a_scripted_auditions_theatre_is_committed(
@@ -476,15 +520,22 @@ def test_the_flow_can_be_rehearsed_once_a_scripted_auditions_theatre_is_committe
     before = _tree(repo.path)
     code, out, err = cli("perform", "review", "--rehearse")
     assert code == ExitCode.WOULD_CHANGE, err
-    # Each step's block names its actor and its exits, and no step has approvers: lead goes on
-    # to reviewer, and reviewer lands (remove-gates design D1, D2).
+    # Each step's block names its actor or tool and its exits, and no step has approvers: lead
+    # goes on to reviewer, reviewer to approve, and approve's keep lands and throw-away discards
+    # (spec: init, "The flow can be rehearsed once the theatre is committed"; remove-gates
+    # design D1, D8).
     lines = out.splitlines()
     assert not any("approvers" in line for line in lines)
     lead = next(n for n, line in enumerate(lines) if "lead" in line and "would" in line)
     reviewer = next(n for n, line in enumerate(lines) if "reviewer" in line and "would" in line)
-    assert lead < reviewer
+    approve = next(n for n, line in enumerate(lines) if "approve" in line and "would" in line)
+    assert lead < reviewer < approve
     assert any(line.strip().startswith("exits: done → reviewer") for line in lines[lead:reviewer])
-    assert any(line.strip().startswith("exits: done → land,") for line in lines[reviewer:])
+    assert any(line.strip().startswith("exits: done → approve") for line in lines[reviewer:approve])
+    assert any(
+        line.strip().startswith("exits: keep → land, throw-away → discard")
+        for line in lines[approve:]
+    )
     assert _tree(repo.path) == before
 
 
@@ -519,10 +570,14 @@ def test_the_printed_steps_of_an_ollama_audition_give_a_successful_run_with_a_st
             variable, value = allow.removeprefix("export ").split("=")
             monkeypatch.setenv(variable, value)
         code, out, err = cli(*shlex.split(perform)[1:])
-        # Neither step changed anything, so the landing has nothing to apply and the flow completes.
+        # Both steps ran, and the flow waits at approve for the person.
+        assert code == ExitCode.WAITING, err
+        assert [chat["model"] for chat in server.chats()] == [OLLAMA_MODEL, OLLAMA_MODEL]
+        # Neither step changed anything, so keeping the work has nothing to apply: it completes.
+        performance = out.split()[1].removesuffix(":")
+        code, out, err = cli("answer", performance[:8], "keep", "--reason", "fine")
         assert code == ExitCode.OK, err
         assert out.strip().endswith("succeeded")
-        assert [chat["model"] for chat in server.chats()] == [OLLAMA_MODEL, OLLAMA_MODEL]
     finally:
         server.stop()
 

@@ -56,33 +56,72 @@ def test_no_auditions_actor_has_approvers(runner: str) -> None:
     assert all("approvers" not in actor for actor in actors.values())
 
 
-# Requirement: The audition defines a review flow (spec: auditions; audition-flow design D1, D4;
-# flow-steps-map design D7)
+# Requirement: The audition's review flow ends in an approval step (spec: auditions; audition-flow
+# design D1, D4; flow-steps-map design D7; remove-gates design D8)
+
+SYNOPSIS = "lead and reviewer changed your files in their worktrees."
+OPTIONS = [
+    {"label": "keep", "consequence": "applied to your files, unstaged"},
+    {"label": "throw-away", "consequence": "worktrees removed, your files unchanged"},
+]
+APPROVE = {
+    "tool": "ask",
+    "with": {
+        "to": "director",
+        "headline": "Keep the flow's work?",
+        "synopsis": SYNOPSIS,
+        "detail": [{"ref": "diff"}],
+        "answer": {"type": "choice", "options": OPTIONS},
+    },
+    "next": {"keep": "land", "throw-away": "discard"},
+}
 
 
 @pytest.mark.parametrize("runner", sorted(interim.RUNNERS))
-def test_every_auditions_flow_starts_at_lead_and_goes_on_to_reviewer(
+def test_every_auditions_flow_runs_lead_then_reviewer_then_asks_director_to_keep_it(
     runner: str,
 ) -> None:
-    # No actor has approvers: lead's work goes on to reviewer with no wait (remove-gates D2).
+    # spec: auditions, "The flow's file": no actor has approvers, so lead's work goes on to
+    # reviewer with no wait, and the flow waits once, at approve (remove-gates D2, D8).
     chosen = auditions.audition(runner)
     assert chosen.start == "lead"
     assert chosen.steps == {
         "lead": {"performer": "lead", "next": "reviewer"},
-        "reviewer": {"performer": "reviewer", "direction": auditions.REVIEWER_DIRECTION},
+        "reviewer": {
+            "performer": "reviewer",
+            "direction": auditions.REVIEWER_DIRECTION,
+            "next": "approve",
+        },
+        "approve": APPROVE,
     }
+
+
+def test_the_approve_step_routes_no_timeout() -> None:
+    # With no theatre-wide question limit, it waits until answered (remove-gates design D8).
+    assert set(auditions.audition("scripted").steps["approve"]["next"]) == {"keep", "throw-away"}
 
 
 def test_the_flow_is_its_start_then_each_steps_values_on_their_own() -> None:
     # Each step its own group (flow-steps-map design D10), so a merge is step by step.
     operations = auditions.audition("scripted").operations()
     flows = [(path, value) for path, value in operations if path[0] == "flows"]
+    approve = ("flows", "review", "steps", "approve")
     assert flows == [
         (("flows", "review", "start"), "lead"),
         (("flows", "review", "steps", "lead", "performer"), "lead"),
         (("flows", "review", "steps", "lead", "next"), "reviewer"),
         (("flows", "review", "steps", "reviewer", "performer"), "reviewer"),
         (("flows", "review", "steps", "reviewer", "direction"), auditions.REVIEWER_DIRECTION),
+        (("flows", "review", "steps", "reviewer", "next"), "approve"),
+        ((*approve, "tool"), "ask"),
+        ((*approve, "with", "to"), "director"),
+        ((*approve, "with", "headline"), "Keep the flow's work?"),
+        ((*approve, "with", "synopsis"), SYNOPSIS),
+        ((*approve, "with", "detail"), [{"ref": "diff"}]),
+        ((*approve, "with", "answer", "type"), "choice"),
+        ((*approve, "with", "answer", "options"), OPTIONS),
+        ((*approve, "next", "keep"), "land"),
+        ((*approve, "next", "throw-away"), "discard"),
     ]
 
 

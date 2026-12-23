@@ -65,6 +65,9 @@ NOTES = "my-app is an app."
 """What a stand-in model's lead writes to NOTES.md, with no newline, so it's the same bytes on
 every platform."""
 PERFORM_FLOW = f'troupe perform review --direction "{DIRECTION}"'
+DIFF = "troupe diff <performance>"
+KEEP = 'troupe answer <performance> keep --reason "it reads right"'
+UNASKED = "Write CHANGES.md: what changed lately, in a few lines"
 EXAMPLE_COUNT = "1 path(s)"
 EXAMPLE_COMMIT = "3f9c2a1b7d4e"
 """The count and commit the page's copy of the uncommitted-changes notice names, each read as the
@@ -79,9 +82,15 @@ WALKTHROUGH = [
     PERFORM_FLOW,
     "troupe status",
     "troupe logs <performance> --follow",
+    DIFF,
+    KEEP,
     "troupe status <performance>",
     "troupe logs <performance>",
     f'troupe perform lead --direction "{ALONE}"',
+    "troupe config unset flows.review.steps.approve flows.review.steps.reviewer.next",
+    "git add .troupe",
+    "git commit -m 'Let review land without asking'",
+    f'troupe perform review --direction "{UNASKED}"',
 ]
 OFFLINE_WALKTHROUGH = [
     "mkdir troupe-offline",
@@ -91,6 +100,8 @@ OFFLINE_WALKTHROUGH = [
     "git add .troupe",
     "git commit -m 'Add a troupe theatre'",
     "troupe perform review",
+    DIFF,
+    KEEP,
 ]
 LOCAL_WALKTHROUGH = [
     "ollama pull qwen3.5:4b",
@@ -101,6 +112,8 @@ LOCAL_WALKTHROUGH = [
     "git add .troupe",
     "git commit -m 'Add a troupe theatre'",
     PERFORM_FLOW,
+    DIFF,
+    KEEP,
 ]
 OPENAI_WALKTHROUGH = [
     "mkdir troupe-openai",
@@ -110,6 +123,8 @@ OPENAI_WALKTHROUGH = [
     "git add .troupe",
     "git commit -m 'Add a troupe theatre'",
     PERFORM_FLOW,
+    DIFF,
+    KEEP,
 ]
 ANTHROPIC_WALKTHROUGH = [
     "mkdir troupe-anthropic",
@@ -119,6 +134,8 @@ ANTHROPIC_WALKTHROUGH = [
     "git add .troupe",
     "git commit -m 'Add a troupe theatre'",
     PERFORM_FLOW,
+    DIFF,
+    KEEP,
 ]
 MISTRALRS_MODEL = "Qwen3-0.6B-Q8_0.gguf"
 MISTRALRS_WALKTHROUGH = [
@@ -131,6 +148,8 @@ MISTRALRS_WALKTHROUGH = [
     "git add .troupe",
     "git commit -m 'Add a troupe theatre'",
     PERFORM_FLOW,
+    DIFF,
+    KEEP,
 ]
 OWN_ACTOR = [
     "troupe config set actors.critic.runner=claude-code actors.critic.options=@claude.json "
@@ -215,14 +234,27 @@ def performance_of(out: str) -> str:
     return out.split()[1].removesuffix(":")
 
 
-def lands(code: int, out: str, err: str) -> str:
-    """The flow ran lead, then reviewer on its work with no wait between them, and landed by the
-    landing check (remove-gates design D2): its performance id."""
-    assert code == ExitCode.OK, err
-    assert "step lead: run" in err
-    assert "step reviewer: run" in err
+def waits(code: int, out: str, err: str) -> str:
+    """The flow ran lead, then reviewer on its work with no wait between them, and waits at
+    approve for director (remove-gates design D8): its performance id."""
+    assert code == ExitCode.WAITING, err
+    assert err.index("step lead: run") < err.index("step reviewer: run")
+    assert "step approve (ask): waiting for an answer from director." in err
     assert "gate" not in err
-    return performance_of(out)
+    return out.split()[1].removesuffix(":")
+
+
+def keeps(performance: str, lines: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    """The page's diff and answer for ``performance``, as a reader runs them: the diff shows the
+    flow's work, and keep lands it through the landing check."""
+    assert lines == [DIFF, KEEP]
+    diff, keep = (line.replace("<performance>", performance[:8]) for line in lines)
+    code, out, err = run_line(diff, monkeypatch)
+    assert code == ExitCode.OK, err
+    assert out.startswith("diff --git ")
+    code, out, err = run_line(keep, monkeypatch)
+    assert code == ExitCode.OK, err
+    succeeded_run(out)
 
 
 def perform_walkthrough(monkeypatch: pytest.MonkeyPatch, lines: list[str]) -> tuple[int, str, str]:
@@ -247,37 +279,63 @@ def test_the_claude_code_walkthrough_runs_as_written_with_a_stand_in_claude(
     # own, and the flow lands lead's work (spec: landing-check, "A flow that lands applies its whole
     # work, all or nothing").
     stand_in_claude(tmp_path, monkeypatch, write="NOTES.md=my-app is an app.")
-    performance = lands(*perform_walkthrough(monkeypatch, lines))
+    performance = waits(*perform_walkthrough(monkeypatch, lines))
     code, out, _ = cli("config", "get", "actors.lead.character")
     assert out.removesuffix("\n") == titled(walkthrough(), LEAD)
-    assert (project.path / "NOTES.md").read_bytes() == b"my-app is an app."
+    # Nothing is yours while it waits (spec: user-docs, "The walkthrough keeps "you see it before
+    # it's yours"").
+    assert not (project.path / "NOTES.md").exists()
 
     # Where it is (spec: user-docs, "The first run follows the flow and reads its lineage").
     code, out, err = run_line(lines[6], monkeypatch)
     assert code == 0, err
-    assert f"{performance}  review  completed" in out
+    assert performance in out
+    assert "approve" in out
     code, out, err = run_line(lines[7].replace("<performance>", performance[:8]), monkeypatch)
     assert code == 0, err
     assert "step lead: run " in out
     assert "step reviewer: run " in out
 
-    # The lineage: lead's work went on to reviewer, and troupe's landing check kept it.
-    code, out, err = run_line(lines[8].replace("<performance>", performance[:8]), monkeypatch)
+    # Keep it: the one answer lands the flow's work.
+    keeps(performance, lines[8:10], monkeypatch)
+    assert (project.path / "NOTES.md").read_bytes() == b"my-app is an app."
+
+    # The lineage: lead's work went on to reviewer, the person kept it at approve as director,
+    # and troupe's landing check kept it clean.
+    code, out, err = run_line(lines[10].replace("<performance>", performance[:8]), monkeypatch)
     assert code == 0, err
     assert out.startswith(f"{performance}  review  completed\n")
     assert "approvers" not in out
+    assert out.count("\nrun ") == 3
     assert "  changes: went on " in out
     assert "  landing: clean, kept by troupe at " in out
-    code, out, err = run_line(lines[9].replace("<performance>", performance[:8]), monkeypatch)
+    code, out, err = run_line(lines[11].replace("<performance>", performance[:8]), monkeypatch)
     assert code == 0, err
+    assert "  exit: done on to reviewer" in out
+    assert "  exit: done on to approve" in out
+    assert '  exit: keep ("it reads right") to land' in out
+    assert ", as director, at " in out
     assert "gate" not in out
 
     # One actor alone lands at once, by the same check.
     stand_in_claude(tmp_path / "alone", monkeypatch, write="TODO.md=look at the tests")
-    code, out, err = run_line(lines[10], monkeypatch)
+    code, out, err = run_line(lines[12], monkeypatch)
     assert code == ExitCode.OK, err
     succeeded_run(out)
     assert (project.path / "TODO.md").read_bytes() == b"look at the tests"
+
+    # Let it land without asking (spec: user-docs, "Letting the flow land runs as written").
+    stand_in_claude(tmp_path / "unasked", monkeypatch, write="CHANGES.md=nothing yet")
+    for line in lines[13:16]:
+        code, _, err = run_line(line, monkeypatch)
+        assert code == 0, (line, err)
+    code, out, err = run_line(lines[16], monkeypatch)
+    assert code == ExitCode.OK, err
+    assert "step approve" not in err
+    unasked = performance_of(out)
+    assert (project.path / "CHANGES.md").read_bytes() == b"nothing yet"
+    code, out, _ = cli("status", unasked[:8])
+    assert out.startswith(f"{unasked}  review  completed\n")
 
 
 def test_the_walkthroughs_commit_and_allow_lines_are_the_ones_init_prints(
@@ -314,8 +372,8 @@ def test_the_uncommitted_changes_notice_the_page_shows_is_the_one_perform_writes
     (project.path / "README.md").write_text("# my-app, changed\n", encoding="utf-8")
     (project.path / "TODO.md").write_text("- more\n", encoding="utf-8")
     code, _, err = perform_walkthrough(monkeypatch, sh_lines(walkthrough()))
-    # The reader's own changes don't touch NOTES.md, so the flow still lands cleanly.
-    assert code == ExitCode.OK, err
+    # The reader's own changes don't touch NOTES.md: the flow runs both steps and waits at approve.
+    assert code == ExitCode.WAITING, err
     assert "troupe: 2 path(s) differ from HEAD" in err
     assert re.search(pattern, err), err
 
@@ -362,11 +420,11 @@ def test_the_offline_walkthrough_runs_as_written_with_no_claude(
     assert lines == OFFLINE_WALKTHROUGH
     (Path.cwd() / lines[0].split()[1]).mkdir()
     monkeypatch.chdir(Path.cwd() / lines[1].split()[1])
-    for line in lines[2:-1]:
+    for line in lines[2:-3]:
         code, _, err = run_line(line, monkeypatch)
         assert code == 0, (line, err)
-    # lead writes the file, reviewer adds to it, and the flow lands.
-    lands(*run_line(lines[-1], monkeypatch))
+    # lead writes the file, reviewer adds to it, the flow waits at approve, and keep lands it.
+    keeps(waits(*run_line(lines[-3], monkeypatch)), lines[-2:], monkeypatch)
     landed = (Path.cwd() / FILE).read_bytes()
     assert landed == SCRIPTED_REVIEWED_CONTENT.encode()
 
@@ -400,10 +458,10 @@ def test_the_local_model_walkthrough_runs_as_written_with_a_stand_in_ollama(
     ).start()
     monkeypatch.setenv("TROUPE_RUNTIME_OLLAMA_ENDPOINT", server.url)
     try:
-        for line in rest[:-1]:
+        for line in rest[:-3]:
             code, _, err = run_line(line, monkeypatch)
             assert code == 0, (line, err)
-        lands(*run_line(rest[-1], monkeypatch))
+        keeps(waits(*run_line(rest[-3], monkeypatch)), rest[-2:], monkeypatch)
     finally:
         server.stop()
     assert (Path.cwd() / "NOTES.md").read_bytes() == NOTES.encode()
@@ -435,10 +493,10 @@ def test_the_openai_walkthrough_runs_as_written_with_a_stand_in_service(
     ]
     with openai_stand_in.serving(replies) as fake:
         monkeypatch.setenv("TROUPE_RUNTIME_OPENAI_ENDPOINT", fake.endpoint)
-        for line in rest[:-1]:
+        for line in rest[:-3]:
             code, _, err = run_line(line, monkeypatch)
             assert code == 0, (line, err)
-        lands(*run_line(rest[-1], monkeypatch))
+        keeps(waits(*run_line(rest[-3], monkeypatch)), rest[-2:], monkeypatch)
         assert [r.headers["authorization"] for r in fake.requests] == [
             "Bearer sk-docs-walkthrough-0123456789"
         ] * 3
@@ -448,7 +506,7 @@ def test_the_openai_walkthrough_runs_as_written_with_a_stand_in_service(
 def test_the_anthropic_walkthrough_runs_as_written_with_a_stand_in_service(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Spec: user-docs, "The first run has a path for every runner". The reader's key is in
+    # Spec: user-docs, "Every runner has a first-run path that waits once". The reader's key is in
     # ANTHROPIC_API_KEY and their runs go to Claude's API. Here the key is made up, and
     # TROUPE_RUNTIME_ANTHROPIC_ENDPOINT, the reader's own override, points the built-in runtime at
     # a stand-in Messages API service, so nothing reaches Claude's API.
@@ -472,10 +530,10 @@ def test_the_anthropic_walkthrough_runs_as_written_with_a_stand_in_service(
     ]
     with anthropic_stand_in.serving(replies) as fake:
         monkeypatch.setenv("TROUPE_RUNTIME_ANTHROPIC_ENDPOINT", fake.endpoint)
-        for line in rest[:-1]:
+        for line in rest[:-3]:
             code, _, err = run_line(line, monkeypatch)
             assert code == 0, (line, err)
-        lands(*run_line(rest[-1], monkeypatch))
+        keeps(waits(*run_line(rest[-3], monkeypatch)), rest[-2:], monkeypatch)
         assert len(fake.requests) == 3
     assert (Path.cwd() / "NOTES.md").read_bytes() == NOTES.encode()
 
@@ -496,8 +554,8 @@ def _engine_answer(message: dict[str, object], finish: str) -> dict[str, object]
 def test_the_mistralrs_walkthrough_runs_as_written_with_the_engine_stand_in(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Spec: user-docs, "The first run has a path for every runner". The reader downloads a model
-    # and runs it in-process. Here the download is a file with the GGUF signature, and the
+    # Spec: user-docs, "Every runner has a first-run path that waits once". The reader downloads a
+    # model and runs it in-process. Here the download is a file with the GGUF signature, and the
     # mistralrs runner runs through its test-only entry point with the engine stand-in, as the
     # conformance test runs it (docs-0-2-0 design D2): the warm-up and the run both reach it. Only
     # on macOS does the warm-up have work to do (the runner answers that there's nothing to warm
@@ -531,7 +589,7 @@ def test_the_mistralrs_walkthrough_runs_as_written_with_the_engine_stand_in(
     (Path.cwd() / mkdir.split()[1]).mkdir()
     monkeypatch.chdir(Path.cwd() / cd.split()[1])
     warmed = ""
-    for line in rest[:-1]:
+    for line in rest[:-3]:
         code, _, err = run_line(line, monkeypatch)
         assert code == 0, (line, err)
         if line.startswith("troupe init"):
@@ -548,7 +606,7 @@ def test_the_mistralrs_walkthrough_runs_as_written_with_the_engine_stand_in(
     done = _engine_answer({"role": "assistant", "content": "Done."}, "stop")
     script.write_text(json.dumps({"responses": [write, done]}), encoding="utf-8")
     monkeypatch.setenv("TROUPE_MISTRALRS_STAND_IN", str(script))
-    lands(*run_line(rest[-1], monkeypatch))
+    keeps(waits(*run_line(rest[-3], monkeypatch)), rest[-2:], monkeypatch)
     assert (Path.cwd() / "NOTES.md").read_bytes() == NOTES.encode()
 
 
