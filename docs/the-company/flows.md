@@ -54,6 +54,42 @@ troupe: step write: run 5e1f… starting; …
   --rehearse` shows every step as its run would start, a tool's step with what it would work out as it starts, and
   records, asks and calls nothing ([Rehearse a flow](../stagecraft/build-a-flow.md#rehearse-a-flow)).
 
+## Loops
+
+An exit can lead back to an earlier step, so a review can send the work back to its writer until it approves:
+
+```yaml
+flows:
+  post:
+    start: write
+    steps:
+      write: {performer: writer, next: review}
+      review:
+        performer: editor
+        next: {approve: land, amend: write}
+```
+
+- **Each run of a step is a visit.** From a step's second run, troupe names its visit: `troupe: step write (visit 2):
+  run 7a2c… starting`, and status and logs show `(step write, visit 2)`.
+- **The step looped back to builds on the work so far**, and is told the brief of the step that sent it back, as any
+  step is. Every visit has its own history folder, `.troupe/performance/<seq>-<step>/`, numbered in the order the
+  runs ran, and its `step.json` says which visit it was.
+- **The landing lists every exit on the path, each with its visit**, so a loop's history reads back in order: in
+  the event that lands the work, its lineage's `approvals` name `review` visit 1 `amend`, then visit 2 `approve`.
+- **A reference to a step that ran more than once** reads its latest visit's output.
+- **A loop needs a way out**: an exit, other than `failed` and `timeout`, to a step outside the loop or to an end.
+  `review: {performer: editor, next: write}` is refused, naming the loop and the fix.
+- **Every step has a visit limit**, so two agents can't loop for ever. `TROUPE_SETTING_STEP_VISITS` sets it, 10 by
+  default, and a step can lower it with `visits: N`; the lower of the two wins. `troupe perform <flow> --rehearse`
+  shows each step's limit and what set it (`visits: at most 3 runs in one performance (set by the step's visits)`), and the performance's start records
+  them: it keeps them, whatever the setting is later.
+- **The visit past the limit doesn't run.** The step whose exit routed there exits `failed` instead, with the reason
+  `visit-limit`, naming the step, its limit and the exit it chose. Where that step routes `failed`, the flow goes on
+  there; unrouted, or routed to a step past its limit too, the performance ends `failed` with its work held, for you
+  to settle with `troupe accept` or `troupe discard` ([When a flow stops](#when-a-flow-stops)).
+
+[Loop until approved](../stagecraft/loop-until-approved.md) builds such a flow and runs it round the loop.
+
 ## When a flow waits
 
 A flow waits only where a step waits: a [tool step](#tool-steps) that pauses or asks, an agent waiting mid-step, or a
@@ -210,6 +246,7 @@ whatever your merge kept.
 
 ## Not decided yet
 
-Forking and joining ([#145](https://github.com/troupe-run/troupe/issues/145)), looping
-([#146](https://github.com/troupe-run/troupe/issues/146)) and swarming
-([#147](https://github.com/troupe-run/troupe/issues/147)) come later, and each decides then what it means.
+Forking and joining ([#145](https://github.com/troupe-run/troupe/issues/145)) and swarming
+([#147](https://github.com/troupe-run/troupe/issues/147)) come later, and each decides then what it means. A loop
+that ends on a check troupe makes itself, such as tests passing, and a loop's cost limit, come later too
+([#894](https://github.com/troupe-run/troupe/issues/894)).

@@ -115,8 +115,9 @@ landing check lands it; after `amend`, it goes on to `rewrite`, which builds on 
 each run took, where it went, and its reason.
 
 A map that routes only `failed` and `timeout`, such as `next: {failed: fix}`, leaves the step its one exit `done`,
-which lands the work. Looping back to a step that already ran isn't possible yet: every step must be reached from
-`start`, and none may reach itself ([#899](https://github.com/troupe-run/troupe/issues/899)).
+which lands the work. An exit may also lead back to a step that already ran, such as `amend: write`, as long as the
+loop has a way out: some exit, other than `failed` and `timeout`, that leaves it. [Loop until
+approved](loop-until-approved.md) builds one.
 
 ### Let the agent choose: the Finish tool
 
@@ -748,9 +749,12 @@ and what's wrong:
   for a choice of one option or yes-no.
 - **`failed` and `timeout` never go to `land`**: a step that failed or timed out never lands its work.
 - **An ask or wait-for step takes no `onTimeout`**: its deadline takes its `timeout` exit, which `next` routes.
-- **Every step is reached from `start`** by following its exits, and **no step reaches itself**: `write → review →
-  write` is refused, naming the cycle. A merge whose sides each keep the flow whole, but together leave a step
-  unreached or a cycle, is a conflict.
+- **Every step is reached from `start`** by following its exits, and **every loop has a way out**: an exit may lead
+  back to an earlier step, but `write → review → write` with no other exit is refused, naming the loop and the fix
+  ([Loop until approved](loop-until-approved.md)). A merge whose sides each keep the flow whole, but together leave a
+  step unreached or a loop with no way out, is a conflict.
+- **A step's `visits`, when it sets one, is a whole number from 1**: its visit limit, which it can only lower from
+  `TROUPE_SETTING_STEP_VISITS`.
 - **Each step names a performer or a tool, not both.** A tool step takes no `direction`, `runs` or `tools`.
 - **No step has `approvers`**, and no actor has them either: an approval is a step of its own.
 - **No step has `runs.timeout`.** A step's run timeout is its `timeout`, and the refusal gives the command that sets

@@ -93,7 +93,7 @@
 
 ## 9. Check
 
-- [ ] 9.1 Full check, with the slot.
+- [x] 9.1 Full check, with the slot.
   Verify: `uv run scripts/check.py` passes.
 
 ## Workflow follow-up
