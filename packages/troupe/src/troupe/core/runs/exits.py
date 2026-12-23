@@ -13,6 +13,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from troupe.core.runs.visit_limits import VISIT_LIMIT, VisitStop
+
 Exit = str
 """An exit's name: ``done``, ``failed``, ``timeout``, or one a step's ``next`` names."""
 
@@ -24,13 +26,27 @@ NOT_CHOSEN = "exit-not-chosen"
 @dataclass(frozen=True)
 class Exited:
     """The exit a run took and why: Finish's or an answer's reason for one chosen, the error's
-    code or the outcome for ``failed``."""
+    code or the outcome for ``failed``; ``stop`` when the step its exit routed to was past its
+    visit limit, and it exits ``failed`` instead (step-loops design D2)."""
 
     exit: Exit
     reason: str | None = None
+    stop: VisitStop | None = None
 
     def to_data(self) -> dict[str, Any]:
-        return {"exit": self.exit, **({"reason": self.reason} if self.reason else {})}
+        return {
+            "exit": self.exit,
+            **({"reason": self.reason} if self.reason else {}),
+            **({"visitLimit": self.stop.to_data()} if self.stop is not None else {}),
+        }
+
+
+def limited(exited: Exited, stop: VisitStop | None) -> Exited:
+    """The exit recorded when ``exited``'s route met ``stop``: ``failed``, reason ``visit-limit``,
+    naming it; else ``exited`` unchanged (step-loops design D2)."""
+    if stop is None:
+        return exited
+    return Exited(FAILED, VISIT_LIMIT, stop)
 
 
 def chosen_in(outcome: Mapping[str, Any]) -> Mapping[str, Any] | None:

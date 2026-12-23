@@ -181,6 +181,7 @@ def test_rehearsing_a_flow_shows_its_tool_step_and_records_nothing(repo: Repo) -
             "failed": {"ends": "failed"},
             "timeout": {"ends": "timed-out"},
         },
+        "visits": {"limit": 10, "source": "default"},
     }
     assert data[0]["actor"] == "writer"
     assert not [u for u in made.updates if u.get("kind") in ("performance-started", "started")]

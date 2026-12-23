@@ -105,6 +105,7 @@ def test_a_rehearsal_of_every_cue_shows_each_step_and_changes_nothing(theatre: T
         "step": "pause",
         "next": "wait-until",
         "exits": {"done": {"step": "wait-until"}, "failed": FAILS, "timeout": TIMES_OUT},
+        "visits": {"limit": 10, "source": "default"},
     }
     assert steps[2]["tool"]["inputs"]["zone"] == {"type": "zone", "value": "Europe/London"}
     ask = steps[3]
@@ -131,6 +132,7 @@ def test_a_rehearsal_of_every_cue_shows_each_step_and_changes_nothing(theatre: T
         "references": {"for": {"step": "pause", "output": "for"}},
         "step": "wait",
         "exits": {"done": {"lands": True}, "failed": FAILS, "timeout": TIMES_OUT},
+        "visits": {"limit": 10, "source": "default"},
     }
     # Nothing recorded, no question open, no update about a run or a pause.
     assert _files(events) == before

@@ -71,6 +71,7 @@ def test_perform_reaching_a_wait_names_it_and_exits_4(core: StandIn) -> None:
             "performanceId": PERFORMANCE,
             "step": "pause",
             "seq": 2,
+            "visit": 1,
             "steps": 3,
             "tool": "wait",
         }

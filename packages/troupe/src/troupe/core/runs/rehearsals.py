@@ -82,6 +82,7 @@ def rehearsed(
                 name: m.Route.from_data(route)
                 for name, route in _routed(_position(ready))["exits"].items()
             },
+            visits=m.VisitLimitData.from_data(_routed(_position(ready))["visits"]),
         )
         for rehearsal, ready in zip(each, steps, strict=True)
     ]

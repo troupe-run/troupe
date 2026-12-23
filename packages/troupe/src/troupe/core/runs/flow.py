@@ -201,8 +201,9 @@ class FlowState:
 
     @property
     def multi(self) -> bool:
-        """A flow of more than one step: settled whole, through its performance."""
-        return self.steps > 1
+        """A flow of more than one step, or of one that has run more than once round a loop:
+        settled whole, through its performance (step-loops; #931 review)."""
+        return self.steps > 1 or len(self.runs) > 1
 
     @property
     def latest(self) -> RunView:
@@ -345,6 +346,7 @@ def _phase(
     outcome: str | None,
     runs: tuple[RunView, ...],
     holder: RunView | None,
+    routes: Routes | None,
     *,
     split: bool,
 ) -> Phase:
@@ -373,10 +375,22 @@ def _phase(
         return "waiting"  # its landing conflicts: accept or discard settles it (D3, D5)
     if held in FINAL:
         return "settled"
-    if len(runs) >= steps:
+    if _at_end(latest, routes, steps, len(runs)):
         # At the flow's end with its work unlanded: troupe's landing check was never recorded.
         return "pending-last"
     return "gone-on"
+
+
+def _at_end(latest: RunView, routes: Routes | None, steps: int, ran: int) -> bool:
+    """Whether the flow's latest run, ended, left it at its end: its recorded exit routes to no
+    step, by ``routes`` with each step's runs so far, so a loop stopped part-way reads gone on
+    (step-loops design D3; #931 review). An older troupe's record, or a run that took no exit,
+    is at its end once it has had a run for each of its ``steps``."""
+    exit_ = (latest.exited or {}).get("exit")
+    step = visits.step_id_of(latest.started)
+    if routes is None or not exit_ or step is None:
+        return ran >= steps
+    return routes.goes_on(step, str(exit_)) is None
 
 
 def _waiting_on(paused: RunView) -> Phase:
@@ -402,21 +416,28 @@ def fold(
     this clone can see; ``ends``: every end of one ended differently on more than one branch."""
     ordered = tuple(sorted(runs, key=step_of))
     holder, later = _holding(ordered, local)
+    # Each step's runs so far, so a route to a step at its visit limit reads as unrouted
+    # (step-loops design D2, D3).
+    had = (
+        routes.having(visits.visits_had(view.started for view in ordered))
+        if routes is not None
+        else None
+    )
     return FlowState(
         performance=performance,
         steps=steps,
         outcome=outcome,
         runs=ordered,
         local=local,
-        phase=_phase(steps, outcome, ordered, holder, split=split),
+        phase=_phase(steps, outcome, ordered, holder, had, split=split),
         holder=holder,
         later=later,
         kind=_kind(holder) if holder is not None else None,
         ends=ends,
         lines=lines,
         forked=forked,
-        routes=routes,
-        old=old_records.is_old(ordered),
+        routes=had,
+        old=old_records.is_old(ordered, routes),
     )
 
 

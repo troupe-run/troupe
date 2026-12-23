@@ -85,16 +85,27 @@ When a run's exit routes to a step whose recorded visits already equal its limit
 
 Its lineage actor is troupe (step-exits D4: troupe chooses `failed`), whoever chose `amend`.
 
-- **One place decides it.** `runs/visit_limits.py`'s `stop_of(chose, route, had, limits)`, where `had` is the number
-  of runs each step has had in the performance, gives the `VisitStop` when the exit's route is a step at its limit,
-  and `exits.limited(exited, stop)` the exit recorded. `exits.Exited` gains `stop: VisitStop | None`.
-- **Its callers.** The aggregate's `exit` takes the run's step, routes, limits and visits had, and records what
-  `limited` returns. `recording._end` and `perform._carry_out` stop recomputing the exit: they read the one the batch
-  recorded (`Run.exited`, and the drive's `_exit_taken`), so the three can't disagree.
-- **Said.** Perform's standard error, from the run's summary: `troupe: step review chose amend, but step write has had
-  its 10 visits (TROUPE_SETTING_STEP_VISITS): review exits failed (visit-limit)`. The source names `visits` on the
-  step, the variable, or "the default". Status and logs show the run's exit as `failed (visit-limit: write, 10 visits;
-  chose amend)`.
+- **One place decides it.** `Routes` carries `had`, the runs each step has had in the performance (`having(had)`).
+  `Routes.stop(step, exit)` gives the `VisitStop` when the exit's planned route is a step at its limit
+  (`visit_limits.stop_of`), and `Routes.taken(step, exit)` the exit the run takes: `failed` then, else the one chosen.
+  `Routes.route`, `goes_on` and `reach` read a route to a step at its limit as unrouted, so every caller routes the
+  exit taken the same way. The drive's `StepPosition` gets its routes with `had` from the runs before it and itself;
+  the flow decider's `FlowState.routes`, and resume's carry-on, with `had` from the performance's runs.
+- **Its callers.** Each place that records a run's end (`recording._end`, `tool_runs`' tool end, and the flow
+  decider's ends after an answer, a resume or a deadline) passes the stop to the aggregate's `end` or `end_tool`
+  (`stop`), and routes by the exit taken. The aggregate records `Run.Exited` `failed`, `visit-limit`, with the stop,
+  refusing one whose `chose` isn't the exit the run took. Lineage is troupe's (`exited_as`). The drive reads the exit
+  its end recorded (`_exit_taken`); `perform._carry_out` takes the same position's `taken`.
+- **Said.** When the drive, resume or answer sees the stop, perform's client is sent the notice `performance.visit-limit`
+  (not recorded: the exit is), its problem `Step review chose its exit amend, which goes to step write, but write
+  has already run 10 times in this performance, its visit limit (set by TROUPE_SETTING_STEP_VISITS). So write
+  doesn't run again, and review takes its failed exit instead (reason visit-limit).` Its fix gives the full command
+  that raises the limit (`troupe config set flows.post.steps.write.visits <n>` when the step's `visits` set it, else
+  `export TROUPE_SETTING_STEP_VISITS=<n>`), the one that routes `review`'s `failed` exit, and `troupe status <id>`.
+  The source is said as "set by write's visits in the flow post", "set by TROUPE_SETTING_STEP_VISITS" or "troupe's
+  default, 10", for someone who knows none of the design (owner, 2026-12-24, via #933). Status and logs show the
+  run's exit as `failed (it chose amend, but write had already run 10 times, its visit limit)`, routed as it was
+  then.
 - **The schema.** `events/run-exited` gains the optional `visitLimit`, present exactly when the reason is
   `visit-limit` (the schema's `if`/`then`).
 
@@ -106,8 +117,8 @@ allow an exit to be replaced, and every reader to take the last.
 After D2, the `failed` exit routes as the step routes it. When its route is a step at its limit too, `limited` gives
 the same `Run.Exited` (exit `failed`, `visit-limit`, naming the first step past its limit) and the drive takes the end
 for an unrouted `failed`: the performance ends `failed`, its work held, settled by `troupe accept` or `troupe
-discard`. Nothing more is routed. `Routes.after_limit(step, exit)` gives the route the drive takes: the `failed`
-route, or None when that's a step at its limit.
+discard`. Nothing more is routed: `Routes.route(step, "failed")` reads a `failed` route to a step at its limit as
+unrouted.
 
 Rejected: following `failed` routes on until one isn't at its limit (Q3 B).
 
@@ -119,10 +130,11 @@ exit but `failed` and `timeout` leaves the set (to a step outside it, or to `lan
 refused at the edge that closes the loop, as `_cycles` names it today, with every edge in the loop in `related`:
 
 ```
-flows.post.steps.review.next: steps write and review loop with no way out, write → review → write: a loop
-needs an exit, other than failed and timeout, to a step outside it or to an end.
-fix: Route one of their exits to a step outside the loop or to an end, such as troupe config set
-     flows.post.steps.review.next.approve land
+flows.post.steps.review.next: steps write and review loop with no way out, write → review → write: every exit
+they can choose leads back into the loop, so the performance would never end. A loop needs an exit, other than
+failed and timeout, that leads out of it, to another step or to an end such as land.
+fix: Give one of the loop's steps an exit that leaves it. For example, let review choose approve to land the
+     work: troupe config set 'flows.post.steps.review.next={"approve": "land", "amend": "write"}'
 ```
 
 `order` stays a depth-first order from `start` that ignores back edges, which is what rehearsal and the plan need.
@@ -144,7 +156,7 @@ which every run already records, and a recorded copy could disagree with them. I
 - `step.json`'s `visit` (`briefs.Earlier.visit`), and `protocol/schemas/performance/step.schema.json` requires it;
 - `landing_approvals` (D8);
 - the progress update `started` carries `visit`, and the CLI writes `step write (visit 2)` when it's above 1;
-- status and logs (`queries`, `projections`): `step` and `visit` in each run's summary, shown as `write (visit 2)`;
+- status and logs (`queries`): `visit` in each run's summary from its second visit, shown as `(step write, visit 2)`;
 - the rehearsal of a carry-on names the next step's visit.
 
 Rejected: recording `visit` in `Run.Started`. It says nothing `seq` and `step` don't, and adds a field the aggregate
@@ -163,8 +175,8 @@ must check against them.
 - **`Performance.Started`.** Each recorded step gains `visits: {limit, source}`, required. `Routes.of_recorded` reads
   them into `Routes.limits`. A carried-on performance (approve is gone; answer, resume, accept) checks the limits its
   start recorded, not the setting now.
-- **Rehearsal.** Each step shows `visits: 3 (step)`, `visits: 5 (TROUPE_SETTING_STEP_VISITS)` or `visits: 10
-  (default)`. The client protocol's rehearsed step gains `visits {limit, source}`.
+- **Rehearsal.** Each step shows its limit as the most runs it may have, and what set it: `visits: at most 3 runs
+  in one performance (set by the step's visits)`, `(set by TROUPE_SETTING_STEP_VISITS)` or `(troupe's default)`. The client protocol's rehearsed step gains `visits {limit, source}`.
 
 ### D8. The landing's approvals carry each run's visit
 
@@ -184,7 +196,8 @@ rewrote; the lineage schema and `_approvals_problem` already take any visit from
 - `events/performance-started` (each step's `visits`), `run-exited` (`visitLimit`);
 - `performance/step` (`visit`);
 - `client/` perform's progress update (`visit`), the rehearsal's step (`visits`), status's and logs' run summaries
-  (`visit`, and the exit's `visitLimit`).
+  (`visit`, and the exit's `visitLimit`);
+- `notice` (`performance.visit-limit`, its details the routing step, the stop and the limit's source).
 
 A minor protocol bump, with the feat commit's `BREAKING CHANGE:` footer (cycles allowed; records without visit limits
 read as old).

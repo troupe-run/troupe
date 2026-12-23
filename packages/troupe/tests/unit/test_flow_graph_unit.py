@@ -1,7 +1,8 @@
 """A flow's steps as a graph: its ``start``, each step's exits and their routes, every step reached
 and no cycle, checked through config's ``problems`` (spec: flows, "A flow of several steps names its
 first with start", "A step's next names the step its done exit goes on to", "Every step is reached
-from start, and no step reaches itself"; flow-steps-map design D1, D11; step-exits design D1)."""
+from start, and every loop has a way out"; flow-steps-map design D1, D11; step-exits design D1;
+step-loops design D4)."""
 
 from typing import Any
 
@@ -155,9 +156,9 @@ def test_a_step_nothing_reaches_is_refused_naming_it_and_the_start() -> None:
     ]
 
 
-def test_a_cycle_is_refused_naming_its_edges_in_order() -> None:
-    """spec: flows, "A cycle": named ``write → review → write``, from the step the walk from start
-    enters it at, and refused at the edge that routes back, ``review``'s next."""
+def test_a_loop_with_no_way_out_is_refused_naming_its_steps_edges_and_the_fix() -> None:
+    """spec: flows, "A loop with no way out": named ``write → review → write``, from the step the
+    walk from start enters it at, and refused at the edge that routes back, ``review``'s next."""
     flow = {
         "start": "write",
         "steps": {
@@ -168,12 +169,59 @@ def test_a_cycle_is_refused_naming_its_edges_in_order() -> None:
     assert _found(flow) == [
         (
             _step("review", "next"),
-            "the steps go round in a cycle, write → review → write: a flow's steps can't route "
-            "back yet",
-            "Unset or change one of the cycle's exits: flows.post.steps.review.next",
-            (_step("write", "next"), _step("review", "next")),
+            "steps write and review loop with no way out, write → review → write: every exit "
+            "they can choose leads back into the loop, so the performance would never end. A loop "
+            "needs an exit, other than failed and timeout, that leads out of it, to another step "
+            "or to an end such as land",
+            "Give one of the loop's steps an exit that leaves it. For example, let review choose "
+            "approve to land the work: troupe config set "
+            """'flows.post.steps.review.next={"approve": "land", "amend": "write"}'""",
+            (_step("review", "next"), _step("write", "next")),
         )
     ]
+
+
+def test_a_step_routing_to_itself_alone_is_a_loop_with_no_way_out() -> None:
+    flow = {"start": "write", "steps": {"write": {"performer": "writer", "next": "write"}}}
+    [problem] = problems(_config(flow))
+    assert problem.path == _step("write", "next")
+    assert problem.rule.startswith("step write loops with no way out, write → write:")
+
+
+def test_a_loop_left_only_by_failing_has_no_way_out() -> None:
+    """spec: flows, "A loop left only by failing"."""
+    flow = {
+        "start": "write",
+        "steps": {
+            "write": {"performer": "writer", "next": "review"},
+            "review": {"performer": "reviewer", "next": {"amend": "write", "failed": "discard"}},
+        },
+    }
+    [problem] = problems(_config(flow))
+    assert problem.path == _step("review", "next", "amend")
+    assert problem.rule.startswith(
+        "steps write and review loop with no way out, write → review → (amend) write:"
+    )
+    assert problem.fix.endswith(
+        "troupe config set 'flows.post.steps.review.next="
+        '{"approve": "land", "amend": "write", "failed": "discard"}\''
+    )
+
+
+def test_a_loop_reached_only_by_failing_into_it_is_still_named_alone() -> None:
+    """``failed`` doesn't join steps into one loop: write ⇄ review by chosen exits has no way out,
+    though review's ``failed`` leads to ``fix``, whose ``done`` lands."""
+    flow = {
+        "start": "write",
+        "steps": {
+            "write": {"performer": "writer", "next": "review"},
+            "review": {"performer": "reviewer", "next": {"amend": "write", "failed": "fix"}},
+            "fix": {"performer": "writer", "next": {"done": "land", "failed": "write"}},
+        },
+    }
+    [problem] = problems(_config(flow))
+    assert problem.rule.startswith("steps write and review loop with no way out")
+    assert flow_graph.trapped(flow) == [frozenset({"write", "review"})]
 
 
 # A property: any flow the checks accept is one walk from start through every step
@@ -299,7 +347,7 @@ def test_an_exit_naming_no_step_or_end_is_refused_at_its_key() -> None:
     assert problem.fix == "Set flows.post.steps.review.next.approve to one of its steps or ends."
 
 
-def test_a_cycle_through_a_named_exit_names_the_exit() -> None:
+def test_a_cycle_with_a_way_out_is_accepted_as_a_loop() -> None:
     """spec: flows, "A cycle"."""
     flow = {
         "start": "write",
@@ -308,10 +356,8 @@ def test_a_cycle_through_a_named_exit_names_the_exit() -> None:
             "review": {"performer": "reviewer", "next": {"approve": "land", "amend": "write"}},
         },
     }
-    [problem] = problems(_config(flow))
-    assert problem.path == _step("review", "next", "amend")
-    assert problem.rule.startswith("the steps go round in a cycle, write → review → (amend) write:")
-    assert problem.related == (_step("write", "next"), _step("review", "next", "amend"))
+    assert problems(_config(flow)) == []
+    assert order(flow) == ["write", "review"]
 
 
 def test_an_exit_routed_to_nothing_is_refused_naming_the_ends_and_the_steps() -> None:
@@ -387,17 +433,56 @@ def _paths(flow: dict[str, Any], to: str) -> list[list[str]]:
 
 @settings(max_examples=300)
 @given(branching())
-def test_an_accepted_branching_flow_reaches_every_step_and_no_walk_meets_one_twice(
+def test_an_accepted_branching_flow_reaches_every_step_and_orders_all_but_loops(
     flow: dict[str, Any],
 ) -> None:
     if problems(_config(flow)):
         return
-    assert flow_graph.reached(flow) == set(flow["steps"])
+    steps = flow["steps"]
+    assert flow_graph.reached(flow) == set(steps)
     ranked = order(flow)
-    assert sorted(ranked) == sorted(flow["steps"])
+    assert sorted(ranked) == sorted(steps)
     for sid in ranked:
-        for _, to in flow_graph.edges(flow["steps"][sid], flow["steps"]):
-            assert ranked.index(sid) < ranked.index(to)
+        for _, to in flow_graph.edges(steps[sid], steps):
+            # Forward, unless the exit loops back: ``to`` reaches ``sid``.
+            assert ranked.index(sid) < ranked.index(to) or sid in _reached_from(flow, to)
+
+
+def _reached_from(flow: dict[str, Any], at: str, *, chosen: bool = False) -> set[str]:
+    steps = flow["steps"]
+    seen = {at}
+    todo = [at]
+    while todo:
+        for _, to in flow_graph.edges(steps[todo.pop()], steps, chosen=chosen):
+            if to not in seen:
+                seen.add(to)
+                todo.append(to)
+    return seen
+
+
+def _ends_reached(flow: dict[str, Any], at: str) -> bool:
+    """Whether ``at`` reaches an end by chosen exits, by brute force over every step it reaches."""
+    steps = flow["steps"]
+    return any(
+        route in ("land", "discard", "stop")
+        for sid in _reached_from(flow, at, chosen=True)
+        for exit_, route in exits_of(steps[sid]).items()
+        if exit_ not in ("failed", "timeout")
+    )
+
+
+@settings(max_examples=500)
+@given(branching())
+def test_no_loop_is_trapped_exactly_when_every_step_reaches_an_end_by_chosen_exits(
+    flow: dict[str, Any],
+) -> None:
+    steps = {sid: step for sid, step in flow["steps"].items()}
+    for step in steps.values():
+        # A route to a step the flow lacks is refused on its own; leave it out here.
+        if isinstance(step.get("next"), dict):
+            step["next"] = {k: v for k, v in step["next"].items() if v != GHOST}
+    every = all(_ends_reached(flow, sid) for sid in steps)
+    assert (flow_graph.trapped(flow) == []) == every
 
 
 @settings(max_examples=300)

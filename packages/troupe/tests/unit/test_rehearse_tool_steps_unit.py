@@ -215,7 +215,7 @@ def test_a_wait_for_whose_pr_an_earlier_step_gives_shows_no_notice_it_cant_make(
 def test_a_tool_steps_id_is_shown(theatre: Theatre) -> None:
     shown = _one(theatre, {"id": "pause", "tool": "wait", "with": {"for": "1m"}})
     assert shown["step"] == "pause"
-    assert set(shown) == {"tool", "step", "exits"}
+    assert set(shown) == {"tool", "step", "exits", "visits"}
     fails, times_out = {"ends": "failed"}, {"ends": "timed-out"}
     assert shown["exits"] == {"done": {"lands": True}, "failed": fails, "timeout": times_out}
 
@@ -238,7 +238,7 @@ def test_a_wait_shows_no_time_limit_even_where_the_theatre_sets_one_for_question
     theatre.configure(["theatre", "questions"], {"timeout": "10m"})
     theatre.configure(["theatre", "waitFor"], {"timeout": "1h"})
     shown = _one(theatre, {"tool": "wait", "with": {"for": "1m"}})
-    assert set(shown) == {"tool", "step", "exits"}
+    assert set(shown) == {"tool", "step", "exits", "visits"}
 
 
 def test_a_repo_an_earlier_step_gives_isnt_taken_from_the_origin_remote(theatre: Theatre) -> None:

@@ -47,8 +47,9 @@ TIMES_OUT = {"ends": "timed-out"}
 def recorded(steps: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """``start`` and ``steps`` as ``Performance.Started`` records them for ``steps`` run in this
     order, each ``{actor | performer: name}`` or ``{tool: name}`` with anything else it records:
-    by id, each with where its exits go (flow-steps-map D5; step-exits design
-    D11, which no longer records ``next``, and ends an unrouted timeout ``timed-out``)."""
+    by id, each with where its exits go (flow-steps-map D5; step-exits design D11, which no
+    longer records ``next``, and ends an unrouted timeout ``timed-out``) and its visit limit, the
+    default's unless it records its own (step-loops design D7)."""
     ids = ids_of(steps)
     mapped: dict[str, Any] = {}
     for at, (sid, step) in enumerate(zip(ids, steps, strict=True)):
@@ -58,5 +59,6 @@ def recorded(steps: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         following = ids[at + 1] if at + 1 < len(ids) else None
         done = {"step": following} if following is not None else {"lands": True}
         shaped["exits"] = {"done": done, "failed": {"ends": "failed"}, "timeout": TIMES_OUT}
+        shaped.setdefault("visits", {"limit": 10, "source": "default"})
         mapped[sid] = shaped
     return {"start": ids[0], "steps": mapped}

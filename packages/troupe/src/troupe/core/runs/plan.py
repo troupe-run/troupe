@@ -32,6 +32,8 @@ from troupe.core.runs import inputs
 from troupe.core.runs.backends import Backends as Backends
 from troupe.core.runs.backends import lease_dir as lease_dir
 from troupe.core.runs.routes import DONE, FAILED, TIMEOUT, Reach, Route, Routes
+from troupe.core.runs.visit_limits import VisitLimit, VisitStop, visit_limit
+from troupe.core.settings import SettingCount
 from troupe.core.workspaces import (
     Kind,
 )
@@ -69,23 +71,40 @@ class StepPosition:
     """The step's id: its key in the flow's steps, or for an actor's performance the actor's."""
     routes: Routes | None = None
     """Where every step's exits go; None for an actor performed alone, whose done lands."""
+    visit: int = 1
+    """The run's visit of its step, from 1: more than 1 when a loop brought the work back to it
+    (step-loops design D6), given when the drive reaches it."""
+    had: Mapping[str, int] = field(default_factory=dict)
+    """The runs each step has had in the performance, this one included: a route to a step that
+    has had its limit's visits doesn't run it (step-loops design D2, D3)."""
 
     @property
     def first(self) -> bool:
         return self.index == 1
 
     def all_routes(self) -> Routes:
+        """Where every step's exits go, once each step has had the runs ``had``."""
         if self.routes is not None:
-            return self.routes
+            return self.routes.having(self.had)
         return Routes(
             self.step,
             {self.step: {DONE: LAND, FAILED: None, TIMEOUT: None}},
             frozenset({self.step}),
+            limits={self.step: VisitLimit(defaults.STEP_VISITS, "default")},
+            had=self.had,
         )
 
     def route(self, exit_: str) -> Route:
-        """Where the step's ``exit_`` goes."""
+        """Where the step's ``exit_`` goes: unrouted when that's a step past its visit limit."""
         return self.all_routes().route(self.step, exit_)
+
+    def stop(self, exit_: str) -> VisitStop | None:
+        """The visit limit the step's ``exit_`` meets, if any (step-loops design D2)."""
+        return self.all_routes().stop(self.step, exit_)
+
+    def taken(self, exit_: str) -> str:
+        """The exit the step's run takes, having chosen ``exit_``: ``failed`` at a visit limit."""
+        return self.all_routes().taken(self.step, exit_)
 
     def goes_on(self, exit_: str) -> str | None:
         """The step ``exit_`` goes on to; None when it ends the performance."""
@@ -114,9 +133,12 @@ class StepPosition:
         """The role its step's performer names; None for an actor or a tool (agent-roles D8)."""
         return self.all_routes().role(self.step)
 
-    def at(self, seq: int) -> StepPosition:
-        """The same step, reached as the performance's ``seq``th run."""
-        return dataclasses.replace(self, index=seq)
+    def at(self, seq: int, visit: int = 1, had: Mapping[str, int] | None = None) -> StepPosition:
+        """The same step, reached as the performance's ``seq``th run and its ``visit``th, with
+        the runs each step ``had`` (this one included; by default, this one alone)."""
+        return dataclasses.replace(
+            self, index=seq, visit=visit, had=dict(had) if had is not None else {self.step: visit}
+        )
 
 
 @dataclass
@@ -370,8 +392,13 @@ class _ToolStepPlan:
 
 def _routed(position: StepPosition) -> dict[str, Any]:
     """A step's ``exits`` as Performance.Started records them: where each goes (step-exits design
-    D11). ``next`` is no longer written: it's an older troupe's record."""
-    return {"exits": position.all_routes().recorded(position.step)}
+    D11), and its visit limit with what set it (step-loops design D7). ``next`` is no longer
+    written: it's an older troupe's record."""
+    routes = position.all_routes()
+    return {
+        "exits": routes.recorded(position.step),
+        "visits": routes.limits[position.step].to_data(),
+    }
 
 
 Step = _StepPlan | _ToolStepPlan
@@ -458,9 +485,10 @@ class Plan:
         return placed(self.steps[self.start], 1)
 
 
-def placed(step: Step, seq: int) -> Step:
-    """``step`` reached as the performance's ``seq``th run."""
-    return dataclasses.replace(step, position=step.position.at(seq))
+def placed(step: Step, seq: int, visit: int = 1, had: Mapping[str, int] | None = None) -> Step:
+    """``step`` reached as the performance's ``seq``th run, and its ``visit``th, with the runs
+    each step ``had``."""
+    return dataclasses.replace(step, position=step.position.at(seq, visit, had))
 
 
 def plan_steps(
@@ -469,6 +497,7 @@ def plan_steps(
     now: datetime,
     zone: Callable[[], zoneinfo.ZoneInfo],
     *,
+    visits: SettingCount | Mapping[str, VisitLimit],
     at: str | None = None,
 ) -> tuple[Performed, Plan]:
     """What performing ``name`` runs: a flow's steps reached from its start, when config has a flow
@@ -478,8 +507,10 @@ def plan_steps(
     one, is refused before either is picked. A tool step's inputs are typed at ``now``, in the
     machine's ``zone`` when the tool reads one (asked only then, wait-until design D8). Carrying a
     flow on plans only the steps reached from ``at``, the step it carries on at: the ones that ran
-    have their inputs recorded, so they're never typed again, and a tool step at ``at`` isn't
-    planned at all."""
+    have their inputs recorded, so they're never typed again, and a tool step at ``at`` is planned
+    only when a loop can bring it round again, for that later visit. ``visits`` is the setting
+    each step's visit limit is resolved from, or, carrying on, the limits the performance's start
+    recorded, which it keeps (step-loops design D1, D7)."""
     from troupe.core.config import flow_graph
     from troupe.core.config.agent_roles import agent_for
 
@@ -494,7 +525,14 @@ def plan_steps(
     if not isinstance(flow, dict):
         what = _from_config(merged, name, performed=True)
         _refuse_cannot_pause(what)
-        alone = Routes(name, {name: {DONE: LAND, FAILED: None, TIMEOUT: None}}, frozenset({name}))
+        alone = Routes(
+            name,
+            {name: {DONE: LAND, FAILED: None, TIMEOUT: None}},
+            frozenset({name}),
+            limits={
+                name: visit_limit({}, visits) if isinstance(visits, SettingCount) else visits[name]
+            },
+        )
         step = _StepPlan(what, StepPosition(0, 1, name, alone))
         return Performed("actor", name), Plan(name, {name: step}, alone)
     steps: dict[str, Any] = flow["steps"]
@@ -502,16 +540,20 @@ def plan_steps(
     if start is None:  # config's checks refuse a flow of several steps with no start
         raise ValueError(f"flow {name} has no start")
     roles = _step_roles(merged.config, steps)
-    routes = Routes.of_flow(flow, start, roles)
+    routes = Routes.of_flow(flow, start, visits, roles)
     reached = routes.reached_from(at if at is not None else start)
+    again = at is not None and any(
+        at in routes.reached_from(to) for to in routes.exits.get(at, {}).values() if to
+    )
     planned: dict[str, Step] = {}
     for sid in [sid for sid in flow_graph.order(flow) if sid in reached]:
         step = steps[sid]
         position = StepPosition(0, len(steps), sid, routes)
         if "tool" in step:
-            if sid == at:
+            if sid == at and not again:
                 # A paused tool step carries on from what its start recorded, never planned again,
-                # so carrying it on doesn't ask the machine's zone (wait-until design D8).
+                # so carrying it on doesn't ask the machine's zone (wait-until design D8). Round a
+                # loop it's planned, for its later visit (step-loops design D7).
                 continue
             from troupe.core import tools
 

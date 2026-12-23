@@ -7,10 +7,11 @@ from typing import Any
 import pytest
 
 from troupe.core.runs.routes import Routes
+from troupe.core.settings import read_step_visits
 
 
 def _routes(steps: dict[str, dict[str, Any]], start: str = "write") -> Routes:
-    return Routes.of_flow({"start": start, "steps": steps}, start)
+    return Routes.of_flow({"start": start, "steps": steps}, start, read_step_visits({}))
 
 
 # write → review → confirm (yes: land, no: fix) → fix, the flow #899 reported.

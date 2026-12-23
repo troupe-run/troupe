@@ -31,7 +31,7 @@
       "$ref": "#/$defs/exit"
     },
     "reason": {
-      "description": "Why the step took this exit: for an exit its agent chose, Finish's reason; for failed, the error code of the run's end, exit-not-chosen when its agent ended without choosing one of several exits, or its outcome when it has none. Absent: an exit that needs none.",
+      "description": "Why the step took this exit: for an exit its agent chose, Finish's reason; for failed, the error code of the run's end, exit-not-chosen when its agent ended without choosing one of several exits, its outcome when it has none, or visit-limit when the step its exit routed to had had its visit limit's runs. Absent: an exit that needs none.",
       "type": "string",
       "minLength": 1
     },
@@ -43,6 +43,34 @@
     "holder": {
       "description": "Whether the one who took the exit held the role: true for the agent that holds it, and for troupe when it took failed or timeout. Present exactly when role is.",
       "type": "boolean"
+    },
+    "visitLimit": {
+      "title": "Visit limit",
+      "description": "The stop when the step the run's exit routed to had had its visit limit's runs, so it didn't run again and the run exits failed instead: that step, the visit that didn't run, the limit, and the exit the run chose. Present exactly when the reason is visit-limit.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step",
+        "visit",
+        "limit",
+        "chose"
+      ],
+      "properties": {
+        "step": {
+          "$ref": "../client/run.schema.json#/$defs/stepId"
+        },
+        "visit": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "chose": {
+          "$ref": "#/$defs/exit"
+        }
+      }
     }
   },
   "$defs": {
@@ -60,5 +88,30 @@
     "holder": [
       "role"
     ]
+  },
+  "if": {
+    "required": [
+      "reason"
+    ],
+    "properties": {
+      "reason": {
+        "const": "visit-limit"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "visitLimit"
+    ],
+    "properties": {
+      "exit": {
+        "const": "failed"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "visitLimit": false
+    }
   }
 }

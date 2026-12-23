@@ -8,6 +8,7 @@
   "required": [
     "step",
     "seq",
+    "visit",
     "kind",
     "inputs",
     "outputs",
@@ -21,6 +22,11 @@
     },
     "seq": {
       "description": "The step's place in the order its performance's steps ran, from 1: its history folder's number.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "visit": {
+      "description": "The step's visit: which of its step's runs it was, from 1, counted in the order they ran. More than 1 when a loop brought the work back to it.",
       "type": "integer",
       "minimum": 1
     },

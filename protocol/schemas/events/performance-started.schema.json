@@ -149,6 +149,9 @@
           "additionalProperties": {
             "$ref": "#/$defs/route"
           }
+        },
+        "visits": {
+          "$ref": "#/$defs/visitLimit"
         }
       },
       "oneOf": [
@@ -172,7 +175,8 @@
         }
       ],
       "required": [
-        "exits"
+        "exits",
+        "visits"
       ],
       "dependentRequired": {
         "role": [
@@ -242,6 +246,29 @@
           }
         }
       ]
+    },
+    "visitLimit": {
+      "title": "Visit limit",
+      "description": "How many times the step may run in the performance, and what set it: step, its visits, when that's the lower or equal; env, TROUPE_SETTING_STEP_VISITS; default, troupe's built-in 10. The performance keeps it, whatever the setting is later.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "limit",
+        "source"
+      ],
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "source": {
+          "enum": [
+            "step",
+            "env",
+            "default"
+          ]
+        }
+      }
     }
   }
 }

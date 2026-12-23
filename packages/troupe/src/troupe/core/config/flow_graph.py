@@ -1,16 +1,17 @@
 """A flow's steps as a graph: its ``start``, and each step's exits, each routed by ``next`` to a
 step or a built-in end (spec: flows, "A flow of several steps names its first with start", "A
-step's next names the step its done exit goes on to", "Every step is reached from start, and no
-step reaches itself"; flow-steps-map design D1, D11; step-exits design D1).
+step's next names the step its done exit goes on to", "Every step is reached from start, and every
+loop has a way out"; flow-steps-map design D1, D11; step-exits design D1; step-loops design D4).
 
 ``exits_of`` is the one reader of a step's ``next``: config's checks, references and the plan read
-a step's exits and their routes from it. ``order`` lists the steps reached from ``start`` in an
-order that puts each step after every step that routes to it; ``dominates`` and ``reaches_by``
+a step's exits and their routes from it. ``order`` lists the steps reached from ``start``, each
+after the steps that route to it but for an exit that loops back; ``dominates`` and ``reaches_by``
 answer what a reference needs to know of the paths between two steps. ``graph_problems`` names
 what breaks the graph, each problem at the path it's about, with every path that could mend it in
 ``related``, so a merge that breaks it from either side is a conflict.
 """
 
+import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -86,9 +87,16 @@ def choosable(step: Mapping[str, Any]) -> list[str]:
     return [exit_ for exit_ in exits_of(step) if exit_ not in TROUPES]
 
 
-def edges(step: Mapping[str, Any], steps: Mapping[str, Any]) -> list[tuple[str, str]]:
-    """Each exit of a step that goes on to one of ``steps``, with the step it goes to."""
-    return [(exit_, to) for exit_, to in exits_of(step).items() if to is not None and to in steps]
+def edges(
+    step: Mapping[str, Any], steps: Mapping[str, Any], *, chosen: bool = False
+) -> list[tuple[str, str]]:
+    """Each exit of a step that goes on to one of ``steps``, with the step it goes to; with
+    ``chosen``, only the exits its run can choose, not ``failed`` and ``timeout``."""
+    return [
+        (exit_, to)
+        for exit_, to in exits_of(step).items()
+        if to is not None and to in steps and not (chosen and exit_ in TROUPES)
+    ]
 
 
 def edge_name(sid: str, exit_: str, to: str) -> str:
@@ -123,8 +131,8 @@ def reached(flow: Mapping[str, Any]) -> set[str]:
 
 def order(flow: Mapping[str, Any]) -> list[str]:
     """The steps reached from ``start``, each after every step that routes to it, ties in the
-    order exits are written: for an accepted flow, which has no cycle, the order its steps can run
-    in. A flow with a cycle is ordered as far as the cycle lets it."""
+    order exits are written, an exit that loops back to a step already met left out: the order a
+    rehearsal shows them in (step-loops design D4)."""
     steps = _steps(flow)
     begin = start_of(flow)
     if begin is None or begin not in steps:
@@ -191,7 +199,8 @@ def reaches_by(flow: Mapping[str, Any], earlier: str, later: str, exits: Sequenc
 def graph_problems(base: tuple[str, ...], flow: Mapping[str, Any]) -> list[Problem]:
     """Every way the flow at ``base`` breaks its graph: a missing ``start`` in a flow of several
     steps, a ``start`` or an exit naming no step or end, a step nothing reaches from ``start``, and
-    a cycle. The flow has passed its schema and its shape rules."""
+    a loop with no way out (step-loops design D4). The flow has passed its schema and its shape
+    rules."""
     steps = _steps(flow)
     if not steps:
         return []
@@ -234,30 +243,13 @@ def graph_problems(base: tuple[str, ...], flow: Mapping[str, Any]) -> list[Probl
                     else f"Set {shown(at)} to one of its steps or ends.",
                 )
             )
-    in_cycles: set[str] = set()
-    for cycle in _cycles(steps, start_of(flow)):
-        in_cycles.update(sid for sid, _ in cycle)
-        last, exit_ = cycle[-1]
-        shown_cycle = cycle[0][0] + "".join(
-            f" → ({e}) {to}" if e != DONE else f" → {to}"
-            for (_, e), to in zip(cycle, [*(sid for sid, _ in cycle[1:]), cycle[0][0]], strict=True)
-        )
-        found.append(
-            Problem(
-                _next_path(base, last, steps[last], exit_),
-                f"the steps go round in a cycle, {shown_cycle}: a flow's steps can't route back "
-                "yet",
-                "Unset or change one of the cycle's exits: "
-                f"{shown(_next_path(base, last, steps[last], exit_))}",
-                related=tuple(_next_path(base, sid, steps[sid], e) for sid, e in cycle),
-            )
-        )
+    found.extend(_trapped_problems(base, flow, steps))
     begin = start_of(flow)
     if begin is None or begin not in steps:
         return found
     seen = reached(flow)
     for sid in sorted(steps):
-        if sid in seen or sid in in_cycles:
+        if sid in seen:
             continue
         found.append(
             Problem(
@@ -271,12 +263,133 @@ def graph_problems(base: tuple[str, ...], flow: Mapping[str, Any]) -> list[Probl
     return found
 
 
+def _trapped_problems(
+    base: tuple[str, ...], flow: Mapping[str, Any], steps: Mapping[str, Mapping[str, Any]]
+) -> list[Problem]:
+    """A problem for each loop in the flow at ``base`` with no way out (step-loops design D4)."""
+    found: list[Problem] = []
+    cycles = _cycles(steps, start_of(flow), chosen=True)
+    for loop in trapped(flow):
+        cycle = next(c for c in cycles if {sid for sid, _ in c} <= loop)
+        last, exit_ = cycle[-1]
+        closing = _next_path(base, last, steps[last], exit_)
+        shown_cycle = cycle[0][0] + "".join(
+            f" → ({e}) {to}" if e != DONE else f" → {to}"
+            for (_, e), to in zip(cycle, [*(sid for sid, _ in cycle[1:]), cycle[0][0]], strict=True)
+        )
+        named = [sid for sid in _walk(steps, start_of(flow)) if sid in loop] + sorted(
+            loop - set(_walk(steps, start_of(flow)))
+        )
+        which = f"step {named[0]} loops" if len(named) == 1 else f"steps {_and(named)} loop"
+        they = "it" if len(named) == 1 else "they"
+        found.append(
+            Problem(
+                closing,
+                f"{which} with no way out, {shown_cycle}: every exit {they} can choose leads "
+                "back into the loop, so the performance would never end. A loop needs an exit, "
+                f"other than {FAILED} and {TIMEOUT}, that leads out of it, to another step or to "
+                "an end such as land",
+                _way_out_fix(base, last, steps[last]),
+                related=tuple(
+                    _next_path(base, sid, steps[sid], e)
+                    for sid in sorted(loop)
+                    for e, to in edges(steps[sid], steps, chosen=True)
+                    if to in loop
+                ),
+            )
+        )
+    return found
+
+
+def trapped(flow: Mapping[str, Any]) -> list[frozenset[str]]:
+    """Each loop no chosen exit leaves (spec: flows, "Every step is reached from start, and every
+    loop has a way out"; step-loops design D4): a set of steps that all reach each other by the
+    exits their runs choose, two or more or one routing to itself, none of whose chosen exits leads
+    to a step outside it or to an end. A flow has none exactly when every step can reach an end by
+    chosen exits alone. In the order a walk from ``start`` meets them."""
+    steps = _steps(flow)
+    found: list[frozenset[str]] = []
+    for part in _strongly_connected(steps, start_of(flow)):
+        if len(part) == 1:
+            [only] = part
+            if only not in {to for _, to in edges(steps[only], steps, chosen=True)}:
+                continue
+        leaves = any(
+            to is not None and to not in part
+            for sid in part
+            for exit_, to in exits_of(steps[sid]).items()
+            if exit_ not in TROUPES
+        )
+        if not leaves:
+            found.append(frozenset(part))
+    return found
+
+
+def _strongly_connected(
+    steps: Mapping[str, Mapping[str, Any]], start: str | None
+) -> list[set[str]]:
+    """The flow's steps in sets that all reach each other (Tarjan's), each set once, ordered by
+    where a walk from ``start`` first meets it, then the steps it doesn't meet by id. Only the exits
+    a run chooses join them: ``failed`` and ``timeout`` are no way round a loop."""
+    index: dict[str, int] = {}
+    low: dict[str, int] = {}
+    stack: list[str] = []
+    on: set[str] = set()
+    parts: list[set[str]] = []
+
+    def visit(sid: str) -> None:
+        index[sid] = low[sid] = len(index)
+        stack.append(sid)
+        on.add(sid)
+        for _, to in edges(steps[sid], steps, chosen=True):
+            if to not in index:
+                visit(to)
+                low[sid] = min(low[sid], low[to])
+            elif to in on:
+                low[sid] = min(low[sid], index[to])
+        if low[sid] == index[sid]:
+            part: set[str] = set()
+            while True:
+                top = stack.pop()
+                on.discard(top)
+                part.add(top)
+                if top == sid:
+                    break
+            parts.append(part)
+
+    walk = _walk(steps, start)
+    for sid in [*walk, *sorted(set(steps) - set(walk))]:
+        if sid not in index:
+            visit(sid)
+    rank = {sid: at for at, sid in enumerate([*walk, *sorted(set(steps) - set(walk))])}
+    return sorted(parts, key=lambda part: min(rank[sid] for sid in part))
+
+
+def _way_out_fix(base: tuple[str, ...], sid: str, step: Mapping[str, Any]) -> str:
+    """The fix for a loop with no way out, as the full command that gives ``sid`` one: its ``next``
+    with an exit that lands added, ``{"approve": "land", "amend": "write"}`` for ``next: write``,
+    its ``done`` named as a choice beside the way out."""
+    named = written(step)
+    if isinstance(step.get(NEXT), str):
+        named = {"amend": named[DONE]}
+    way = "approve" if "approve" not in named else "leave"
+    value = json.dumps({way: LAND, **named})
+    return (
+        f"Give one of the loop's steps an exit that leaves it. For example, let {sid} choose "
+        f"{way} to land the work: troupe config set '{shown((*base, STEPS, sid, NEXT))}={value}'"
+    )
+
+
+def _and(names: Sequence[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
 def _exit_said(step: Mapping[str, Any], exit_: str) -> str:
     return "next" if isinstance(step.get(NEXT), str) else f"exit {exit_}"
 
 
 def _cycles(
-    steps: Mapping[str, Mapping[str, Any]], start: str | None
+    steps: Mapping[str, Mapping[str, Any]], start: str | None, *, chosen: bool = False
 ) -> list[list[tuple[str, str]]]:
     """Each cycle of exits among ``steps``, once, as its steps each with the exit that leaves it
     for the next: from the step a walk from ``start`` enters it at, as a person reads the flow
@@ -291,7 +404,7 @@ def _cycles(
 
     def visit(sid: str, trail: list[tuple[str, str]], on: dict[str, int]) -> None:
         on[sid] = len(trail)
-        for exit_, to in edges(steps[sid], steps):
+        for exit_, to in edges(steps[sid], steps, chosen=chosen):
             trail.append((sid, exit_))
             if to in on:
                 cycle = trail[on[to] :]

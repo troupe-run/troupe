@@ -5,6 +5,8 @@ import json
 from typing import Any
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from client_schemas import CLIENT_SCHEMAS, is_valid
 from troupe.core import defaults
@@ -132,3 +134,54 @@ def test_a_malformed_run_limit_variables_fix_says_unsetting_it_uses_the_next_lay
         f"Set TROUPE_SETTING_RUN_STDERR_MAX to {SIZE_FORM}, or unset it to use the next layer's "
         "value."
     )
+
+
+# Requirement: The setting step_visits sets every step's visit limit
+
+STEP_VISITS = "TROUPE_SETTING_STEP_VISITS"
+
+
+def test_step_visits_set_from_the_environment_is_its_value_from_env() -> None:
+    from troupe.core.settings import SettingCount, read_step_visits
+
+    assert read_step_visits({STEP_VISITS: "4"}) == SettingCount("step_visits", 4, "env")
+
+
+@pytest.mark.parametrize("env", [{}, {STEP_VISITS: ""}], ids=["unset", "empty"])
+def test_step_visits_absent_is_ten_from_the_default(env: dict[str, str]) -> None:
+    from troupe.core.settings import SettingCount, read_step_visits
+
+    assert defaults.STEP_VISITS == 10
+    assert read_step_visits(env) == SettingCount("step_visits", 10, "default")
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["0", "-1", "1.5", "ten", " 4", "4 ", "+4", "٤", "00", "9" * 5000],
+    ids=["0", "-1", "1.5", "ten", "space-4", "4-space", "+4", "arabic-4", "00", "5000-nines"],
+)
+def test_step_visits_other_than_a_whole_number_from_1_is_invalid_naming_it(raw: str) -> None:
+    from troupe.core.settings import COUNT_FORM, read_step_visits
+
+    with pytest.raises(TroupeError) as raised:
+        read_step_visits({STEP_VISITS: raw})
+    error = raised.value
+    assert error.code == "settings.invalid-value"
+    assert error.details == {"variable": STEP_VISITS, "value": raw, "accepted": [COUNT_FORM]}
+    assert STEP_VISITS in error.problem
+
+
+@given(st.one_of(st.integers(-5, 10**6).map(str), st.text(max_size=8)))
+def test_step_visits_reads_any_decimal_whole_number_from_1_and_refuses_the_rest(raw: str) -> None:
+    from troupe.core.settings import read_step_visits
+
+    whole = raw.isascii() and raw.isdigit() and int(raw) >= 1
+    if raw == "":
+        assert read_step_visits({STEP_VISITS: raw}).source == "default"
+    elif whole:
+        found = read_step_visits({STEP_VISITS: raw})
+        assert (found.value, found.source) == (int(raw), "env")
+    else:
+        with pytest.raises(TroupeError) as raised:
+            read_step_visits({STEP_VISITS: raw})
+        assert raised.value.code == "settings.invalid-value"

@@ -7,20 +7,21 @@ remove-gates). An ended one reads as history: status and logs show it, marked as
 older troupe, with nothing to do. While one is open, every command that would carry it on or
 settle it is refused, but ``troupe discard``, which needs only its runs and worktrees. Nothing new
 is written in the old shape. This module stays until 1.0; a later 0.8.0 slice that changes what's
-recorded adds its own test for "old" here.
+recorded adds its own test for "old" here: step-loops', a start that records a step with no visit
+limit (design D9).
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from typing import Any
-from uuid import UUID
 
 from troupe.core.events import EventStore
 from troupe.core.events.decider import Refusal
 from troupe.core.notices import Notice
 from troupe.core.runs import visits
 from troupe.core.runs.projections import RunView
+from troupe.core.runs.routes import Routes
 
 RECORDED_BEFORE = "performance.recorded-before"
 OLDER_RECORD = "performance.older-record"
@@ -28,10 +29,13 @@ MARK = "recorded by an older troupe"
 """How status and logs mark an old performance."""
 
 
-def is_old(runs: Iterable[RunView]) -> bool:
+def is_old(runs: Iterable[RunView], routes: Routes | None = None) -> bool:
     """Whether an older troupe recorded any of a performance's runs: its start names its step by
     number (before flow-steps-map), or records approvers, or it holds a gate's event (before
-    remove-gates, design D10)."""
+    remove-gates, design D10); or its start, whose ``routes``, as recorded, give a step no visit
+    limit (before step-loops, design D9)."""
+    if routes is not None and set(routes.exits) - set(routes.limits):
+        return True
     return any(_older(view) for view in runs)
 
 
@@ -69,15 +73,16 @@ def logs_notices(store: EventStore, runs: Iterable[RunView]) -> list[Notice]:
     """What logs says of a performance an older troupe recorded: its logs are shown as recorded,
     and, while it's open, discard is the one command that ends it. Empty for a current one."""
     views = list(runs)
-    if not views or not is_old(views):
-        return []
-    performance = views[0].performance
+    performance = views[0].performance if views else None
     if performance is None:
         return []
-    from troupe.core.runs.performance import Performance
+    from troupe.core.runs.queries import read_performance
 
-    loaded = store.load(UUID(performance))
-    ended = isinstance(loaded, Performance) and loaded.outcome is not None
+    # Read as status reads it, so a performance whose stream forked has its start too (#572).
+    read = read_performance(store, performance)
+    if not is_old(views, read.routes if read is not None else None):
+        return []
+    ended = read is not None and read.outcome is not None
     return [
         Notice(
             OLDER_RECORD,

@@ -631,6 +631,7 @@ STARTED_STEP = "events/performance-started.schema.json#/$defs/step"
                     "failed": {"step": "rewrite"},
                     "timeout": {"ends": "timed-out"},
                 },
+                "visits": {"limit": 3, "source": "step"},
             },
             id="named exits to a step, the landing and each end",
         ),
@@ -643,8 +644,9 @@ STARTED_STEP = "events/performance-started.schema.json#/$defs/step"
                     "failed": {"ends": "failed"},
                     "timeout": {"ends": "failed"},
                 },
+                "visits": {"limit": 10, "source": "default"},
             },
-            id="a step as a troupe before named exits recorded it",
+            id="a step with next beside its exits, as a troupe before named exits recorded it",
         ),
     ],
 )
@@ -683,12 +685,87 @@ def test_a_performances_start_records_any_exit_with_its_route(step: dict[str, An
     ],
 )
 def test_a_performances_start_refuses_a_malformed_exit(exits: dict[str, Any]) -> None:
-    assert not is_valid({"performer": "editor", "exits": exits}, STARTED_STEP)
+    visits = {"limit": 10, "source": "default"}
+    assert not is_valid({"performer": "editor", "exits": exits, "visits": visits}, STARTED_STEP)
 
 
 @pytest.mark.parametrize("outcome", ["timed-out", "stopped"])
 def test_a_performances_end_takes_the_new_outcomes(outcome: str) -> None:
     assert is_valid(outcome, "events/performance-ended.schema.json#/properties/outcome")
+
+
+# Requirement: Every step has a visit limit (spec: flows; step-loops design D7)
+
+EXITS = {"done": {"lands": True}, "failed": {"ends": "failed"}, "timeout": {"ends": "timed-out"}}
+
+
+@pytest.mark.parametrize(
+    ("visits", "valid"),
+    [
+        ({"limit": 1, "source": "step"}, True),
+        ({"limit": 5, "source": "env"}, True),
+        ({"limit": 10, "source": "default"}, True),
+        ({"limit": 0, "source": "step"}, False),
+        ({"limit": 3, "source": "policy"}, False),
+        ({"limit": 3}, False),
+        (None, False),
+    ],
+    ids=["step", "env", "default", "zero", "unknown-source", "no-source", "absent"],
+)
+def test_a_performances_start_records_each_steps_visit_limit_and_its_source(
+    visits: dict[str, Any] | None, *, valid: bool
+) -> None:
+    step: dict[str, Any] = {"performer": "writer", "exits": EXITS}
+    if visits is not None:
+        step["visits"] = visits
+    assert is_valid(step, STARTED_STEP) is valid
+
+
+EXITED = "events/run-exited.schema.json"
+
+
+def _exited(payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "lineage": lineage(performance="6c1e2a3b-0000-4000-8000-000000000002"),
+        "timestamp": {"_type_": "datetime_iso", "_data_": "2026-12-23T03:04:05.678000+00:00"},
+        **payload,
+    }
+
+
+def test_a_visit_limit_stop_is_failed_with_its_reason_and_what_stopped_it() -> None:
+    """spec: flows, "Ten amends"."""
+    stop = {"step": "write", "visit": 11, "limit": 10, "chose": "amend"}
+    schema = f"{EXITED}#/properties/visitLimit"
+    assert is_valid(stop, schema)
+    assert not is_valid({**stop, "visit": 1}, schema)
+    assert not is_valid({k: v for k, v in stop.items() if k != "chose"}, schema)
+
+
+@pytest.mark.parametrize(
+    ("payload", "valid"),
+    [
+        ({"exit": "failed", "reason": "visit-limit", "visitLimit": "STOP"}, True),
+        ({"exit": "failed", "reason": "visit-limit"}, False),
+        ({"exit": "amend", "reason": "visit-limit", "visitLimit": "STOP"}, False),
+        ({"exit": "failed", "reason": "boom", "visitLimit": "STOP"}, False),
+        ({"exit": "failed", "visitLimit": "STOP"}, False),
+        ({"exit": "amend", "reason": "it repeats"}, True),
+    ],
+    ids=[
+        "stop",
+        "reason-without-stop",
+        "stop-not-failed",
+        "stop-other-reason",
+        "stop-no-reason",
+        "chosen",
+    ],
+)
+def test_a_stop_is_present_exactly_when_the_reason_is_visit_limit(
+    payload: dict[str, Any], *, valid: bool
+) -> None:
+    stop = {"step": "write", "visit": 11, "limit": 10, "chose": "amend"}
+    filled = {k: (stop if v == "STOP" else v) for k, v in payload.items()}
+    assert is_valid(_exited(filled), EXITED) is valid
 
 
 def test_an_exit_is_any_name() -> None:

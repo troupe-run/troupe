@@ -86,7 +86,7 @@ its worktree SHALL hold the history of every earlier run, each visit in its own 
 ### Requirement: Each run of a step is a visit, numbered from 1
 Each run of a step SHALL be a visit of it, numbered from 1 in the order the step's runs started. Its history folder
 SHALL be `.troupe/performance/<seq>-<step id>/`, `seq` counting every run of the performance. Status and logs SHALL
-name a run's step with its visit from the second, as `write (visit 2)`.
+name a run's step with its visit from the second, as `step write, visit 2`.
 
 #### Scenario: A second visit's folder
 - **WHEN** `review`'s second visit is the fourth run, after `write`, `review` and `write`
@@ -94,7 +94,7 @@ name a run's step with its visit from the second, as `write (visit 2)`.
 
 #### Scenario: Status names the visit
 - **WHEN** a person runs `troupe status` while `write`'s second visit runs
-- **THEN** it names the run's step as `write (visit 2)`
+- **THEN** it names the run's step as `step write, visit 2`
 
 ### Requirement: A step's read-back names its visit
 Each earlier step's `step.json` SHALL hold `visit`, the visit its run was of its step, from 1.
@@ -115,7 +115,7 @@ performance SHALL keep the limits its start recorded.
 
 #### Scenario: The default
 - **WHEN** a person rehearses the flow `post`, no step sets `visits`, and `TROUPE_SETTING_STEP_VISITS` is unset
-- **THEN** each step shows `visits: 10 (default)`
+- **THEN** each step shows `visits: at most 10 runs in one performance (troupe's default)`
 
 #### Scenario: A step tightens it
 - **WHEN** `review` sets `visits: 3`, and `TROUPE_SETTING_STEP_VISITS` is unset
@@ -157,5 +157,6 @@ the performance SHALL end `failed`, work held, with no further routing.
 
 #### Scenario: Said on standard error
 - **WHEN** the visit limit stops `review`'s `amend` to `write`
-- **THEN** standard error says `review` chose `amend`, `write` has had its 10 visits, and `review` exits `failed`
-  (`visit-limit`)
+- **THEN** standard error says `review` chose `amend`, which goes to `write`, that `write` has already run its limit
+  of 10 times and what set it, and that `review` takes its `failed` exit instead (`visit-limit`), with the full
+  command that raises the limit and the one that routes `review`'s `failed` exit

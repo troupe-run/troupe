@@ -426,6 +426,7 @@ CASES: list[tuple[object, str, st.SearchStrategy[Any]]] = [
                 "performanceId": RUN_IDS,
                 "step": STEP_IDS,
                 "seq": SEQS,
+                "visit": st.integers(min_value=1, max_value=10),
                 "steps": st.integers(min_value=1, max_value=10),
                 "actor": NAMES,
             },
@@ -517,6 +518,7 @@ CASES: list[tuple[object, str, st.SearchStrategy[Any]]] = [
                 "performanceId": RUN_IDS,
                 "step": STEP_IDS,
                 "seq": SEQS,
+                "visit": st.integers(min_value=1, max_value=10),
                 "steps": st.integers(min_value=1, max_value=10),
                 "actor": NAMES,
             }

@@ -171,9 +171,10 @@ class Earlier:
     none or didn't succeed; None when the actor declares none, or for a tool's step
     (agent-step-tools design D10)."""
 
-    def read_back(self) -> dict[str, Any]:
+    def read_back(self, visit: int = 1) -> dict[str, Any]:
         """Its ``step.json``: the shape every kind of step reads back in
-        (protocol/schemas/performance/step.schema.json; step-references design D8)."""
+        (protocol/schemas/performance/step.schema.json; step-references design D8), with
+        ``visit``, its run's visit of its step (step-loops design D6)."""
         status: dict[str, Any] = {"outcome": self.outcome}
         if self.tool is None and self.changes is not None:
             status["changes"] = self.changes
@@ -181,6 +182,7 @@ class Earlier:
         data: dict[str, Any] = {
             "step": self.named,
             "seq": self.index,
+            "visit": visit,
             "kind": kind,
             ("tool" if self.tool is not None else "performer"): self.actor,
             "inputs": dict(self.tool.inputs) if self.tool is not None else {},
@@ -376,15 +378,17 @@ def history_files(
     earlier: Sequence[Earlier], inputs: Mapping[str, Any] | None = None
 ) -> dict[str, bytes]:
     """The history files a step's worktree holds, by path relative to the theatre's place in
-    it: each earlier step's ``step.json``, brief, diff (when it had one), output (a tool's, or
-    an actor's that declares outputs),
+    it: each earlier step's ``step.json``, its visit counted in the order the runs ran, brief, diff
+    (when it had one), output (a tool's, or an actor's that declares outputs),
     question (an ask's: questions D12) and log, and the performance's ``inputs.json`` (its inputs
     as recorded) when it has any (step-references design D8)."""
     files: dict[str, bytes] = {}
     if inputs:
         files[f"{HISTORY}/inputs.json"] = _json(inputs)
-    for step in earlier:
-        files[f"{step.folder}/step.json"] = _json(step.read_back())
+    had: dict[str, int] = {}
+    for step in sorted(earlier, key=lambda step: step.index):
+        had[step.named] = visit = had.get(step.named, 0) + 1
+        files[f"{step.folder}/step.json"] = _json(step.read_back(visit))
         files[f"{step.folder}/brief.md"] = (step.brief() + "\n").encode("utf-8")
         if step.diff:
             files[f"{step.folder}/changes.diff"] = step.diff

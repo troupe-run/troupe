@@ -7,9 +7,9 @@ concept page and the glossary's *visit* SHALL link it.
 
 #### Scenario: What the page shows
 - **WHEN** a reader follows the page
-- **THEN** it shows a flow with `amend: write`, `troupe: step write (visit 2)` on standard error, `troupe logs` with
-  the landing's approvals `review#1 amend` and `review#2 approve`, and a rehearsal showing each step's visit limit and
-  its source
+- **THEN** it shows a flow with `amend: write`, `troupe: step write (visit 2)` on standard error, `troupe status`
+  naming `review (visit 2)` and each visit's exit, the landing's approvals in the event files listing `review` visit 1
+  `amend` and visit 2 `approve`, and a rehearsal showing each step's visit limit and its source
 
 #### Scenario: The limit
 - **WHEN** a reader reaches the page's section on the visit limit

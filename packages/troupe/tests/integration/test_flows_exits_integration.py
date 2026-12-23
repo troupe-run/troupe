@@ -132,10 +132,12 @@ def test_the_start_of_a_flows_performance(repo: Repo) -> None:
         "write": {
             "performer": "writer",
             "exits": {"done": {"step": "review"}, "failed": FAILS, "timeout": TIMES_OUT},
+            "visits": {"limit": 10, "source": "default"},
         },
         "review": {
             "performer": "reviewer",
             "exits": {"done": {"lands": True}, "failed": FAILS, "timeout": TIMES_OUT},
+            "visits": {"limit": 10, "source": "default"},
         },
     }
 

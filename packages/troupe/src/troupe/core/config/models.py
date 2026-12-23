@@ -45,6 +45,7 @@ from troupe.core.config.generated.flow import (
     FlowToolExits,
     FlowToolNext,
     FlowToolStep,
+    FlowVisits,
     FlowWaitForStep,
     FlowWithValue,
 )
@@ -87,6 +88,7 @@ __all__ = [
     "FlowToolExits",
     "FlowToolNext",
     "FlowToolStep",
+    "FlowVisits",
     "FlowWaitForStep",
     "FlowWithValue",
     "MoveItem",

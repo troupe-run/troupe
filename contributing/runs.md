@@ -309,6 +309,7 @@ errors and notices (`run.silent`, `run.retrying`, `run.estimate-dropped`) in
 | `wait-for.no-such-pr` | (notice) A `wait-for`'s source says the pull request or its repository isn't there, or the theatre has no `origin` and no `repo` was given, so the step failed; its details name the source, the pull request, the repository when given and the error codes, never the credential |
 | `wait-for.not-checked` | (notice) A `wait-for`'s source couldn't be asked or couldn't answer as the step started or the agent called it, so it waits unchecked, and the next `troupe resume` asks again; same details |
 | `wait-for.timed-out` | (notice) A `wait-for`'s deadline passed before troupe saw its transition, so `troupe resume` failed the step; its details name the deadline |
+| `performance.visit-limit` | (notice) A step's exit routed to a step that has had its visit limit's runs, so that step didn't run again and the routing step exits `failed` with reason `visit-limit`; its details name the routing step, the stop its `Run.Exited` records, and what set the limit |
 | `workspace.no-head` | A worktree run needs a commit to start from, and the theatre has none yet |
 | `workspace.diff-too-large` | A run's changes make a diff larger than `GIT_DIFF_MAX_BYTES`, so they weren't captured |
 | `workspace.waiting` | (notice) Making, filling, capturing or removing a run's worktree has taken longer than `WORKSPACE_ANNOUNCE_AFTER_SECONDS`; at most once per operation |

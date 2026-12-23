@@ -87,6 +87,7 @@ async def run_tool_step(
                 performance_id=performance_id,
                 step=step.step_id,
                 seq=step.position.index,
+                visit=step.position.visit,
                 steps=step.position.total,
                 tool=step.tool,
             )
@@ -213,15 +214,22 @@ def _tool_outcome(
     if isinstance(done, running.Failed):
         tool_failed.record_failed(store, troupe, loaded, performance_id, done.notice)
         return
-    loaded.end_tool({"outcome": "succeeded"}, running.output_data(done.output))
+    # Its done exit's route may meet a visit limit: it takes failed then (step-loops design D2).
+    stop = position.stop(routes.DONE)
+    exit_ = position.taken(routes.DONE)
+    loaded.end_tool(
+        {"outcome": "succeeded"},
+        running.output_data(done.output),
+        stop=stop.to_data() if stop is not None else None,
+    )
     events = list(loaded.collect_events())
     command = troupe.in_performance(performance_id)
-    # Its done exit ends the performance at an end, or goes on to the step it routes to (D2).
-    ending = routes.ending("done", position.route("done"))
+    # Its exit ends the performance at an end, or goes on to the step it routes to (D2).
+    ending = routes.ending(exit_, position.route(exit_))
     # discard's end is troupe's discard once this end is recorded (step-exits D7).
     over = (
         flow_over(store, theatre, performance_id, run_id, ending)
-        if position.ends("done") and ending != routes.DISCARDED
+        if position.ends(exit_) and ending != routes.DISCARDED
         else None
     )
     command.record([*events, *(over or [])])
@@ -229,7 +237,8 @@ def _tool_outcome(
 
 def _recorded_outputs(earlier: Sequence[Earlier]) -> dict[str, Mapping[str, Any]]:
     """Each earlier step's outputs as its run's end recorded them, by the step's id: a tool's, or
-    an actor's that declares outputs (agent-step-tools design D11)."""
+    an actor's that declares outputs (agent-step-tools design D11). ``earlier`` is in the order the
+    runs ran, so a step visited more than once gives its latest visit's (step-loops design D5)."""
     found: dict[str, Mapping[str, Any]] = {}
     for step in earlier:
         outputs = step.tool.output if step.tool is not None else step.outputs

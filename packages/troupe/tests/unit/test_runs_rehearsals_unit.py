@@ -24,6 +24,7 @@ from troupe.core.runs.plan import (
     _What,
 )
 from troupe.core.runs.routes import Routes
+from troupe.core.runs.visit_limits import VisitLimit
 from troupe.core.runtimes import Resolved, RunRuntime, Sourced
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk import values
@@ -36,6 +37,7 @@ EFFECTS = p.EffectsDeclaration(write=["out.txt"], delete=[], move=[])
 FAILS = {"ends": "failed"}
 TIMES_OUT = {"ends": "timed-out"}
 LANDS = {"done": {"lands": True}, "failed": FAILS, "timeout": TIMES_OUT}
+DEFAULT_VISITS = {"limit": 10, "source": "default"}
 """A last step's exits: done lands its work, failed and timeout end it (flow-steps-map D3, D5)."""
 
 
@@ -185,6 +187,7 @@ def test_a_flows_rehearsal_is_its_first_step_with_the_flow_and_every_step() -> N
             "check": {"done": "land", "failed": None, "timeout": None},
         },
         frozenset({"build", "check"}),
+        limits={"build": VisitLimit(10, "default"), "check": VisitLimit(2, "step")},
     )
     first = _ready("dev", position=StepPosition(1, 2, "build", routes))
     second = _ready("reviewer", workspace="theatre", position=StepPosition(2, 2, "check", routes))
@@ -204,6 +207,8 @@ def test_a_flows_rehearsal_is_its_first_step_with_the_flow_and_every_step() -> N
     assert [step["exits"]["done"] for step in steps] == [{"step": "check"}, {"lands": True}]
     assert all(step["exits"]["failed"] == FAILS for step in steps)
     assert all(step["exits"]["timeout"] == TIMES_OUT for step in steps)
+    # Each step's visit limit and what set it, as the start would record it (step-loops D7).
+    assert [step["visits"] for step in steps] == [DEFAULT_VISITS, {"limit": 2, "source": "step"}]
     assert data == steps[0]
     assert steps[1]["workspace"] == {"kind": "theatre"}
     assert steps[1]["direction"] == _summary("Ship.")
@@ -241,6 +246,7 @@ def test_a_flows_tool_step_shows_its_tool_and_inputs_with_input_references_resol
         "references": {"base": {"step": "build", "output": "commit"}},
         "step": "notify",
         "exits": LANDS,
+        "visits": DEFAULT_VISITS,
     }
 
 
@@ -264,6 +270,7 @@ def test_a_tool_step_with_no_step_output_references_shows_no_references() -> Non
             },
             "step": "notify",
             "exits": LANDS,
+            "visits": DEFAULT_VISITS,
         }
     ]
 

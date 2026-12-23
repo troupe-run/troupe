@@ -37,10 +37,12 @@ from troupe.core.runs.flow_paused import (
     diff_while_waiting,
     discard_paused,
     ends_with,
+    exit_taken,
     paused_fix,
     role_of,
     scratch_removed,
     state_said,
+    stopped,
 )
 from troupe.core.runs.projections import RunView
 from troupe.core.runs.routes import DONE, TIMEOUT
@@ -198,8 +200,15 @@ def _answered(state: FlowState, asked: RunView, answer: _Answered) -> Allowed:
     }
     if chosen is not None:
         ending |= {"choosable": choosable, "chosen": chosen}
+    # Its route may meet a visit limit: the step exits failed then (step-loops design D2).
+    exit_, stop = exit_taken(state, asked, exit_)
     result["exit"] = exit_
-    emits = [answered, Emit(run, "end_tool", ending), *ends_with(state, asked, exit_)]
+    emits = [
+        answered,
+        # Troupe's failed at a visit limit, whoever answered (step-loops design D2).
+        Emit(run, "end_tool", stopped(ending, stop), exited_as="troupe" if stop else None),
+        *ends_with(state, asked, exit_),
+    ]
     return Allowed(
         emits=tuple(emits), then=Continue("carry-on", {"run": asked.run_id}), result=result
     )
@@ -318,19 +327,22 @@ def _fails(
         Emit(
             run,
             "end_tool",
-            {"outcome": {"outcome": "failed"}, "output": None},
+            stopped({"outcome": {"outcome": "failed"}, "output": None}, route.stop),
             exited_as="troupe",
         )
         if asked.tool is not None
         else Emit(
             run,
             "end",
-            {
-                "outcome": {"outcome": "failed"},
-                "recording": None,
-                "changes": dict(changes) if changes is not None else None,
-                **role_of(state, asked),
-            },
+            stopped(
+                {
+                    "outcome": {"outcome": "failed"},
+                    "recording": None,
+                    "changes": dict(changes) if changes is not None else None,
+                    **role_of(state, asked),
+                },
+                route.stop,
+            ),
             exited_as="troupe",
         )
     )

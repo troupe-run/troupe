@@ -23,6 +23,7 @@ PASSING = {
 HASH = "sha256:" + "ab" * 32
 AT = "2026-10-12T03:04:05.678Z"
 ENDS: dict[str, Any] = {"ends": "failed"}
+VISITS = {"limit": 10, "source": "default"}
 LANDS: dict[str, Any] = {"done": {"lands": True}, "failed": ENDS, "timeout": ENDS}
 """A last step's exits, as a rehearsal naming its id shows them (flow-steps-map design D5)."""
 OUTSIDE: dict[str, Any] = {"path": "src/a.py", "change": "modified", "needs": "write"}
@@ -365,6 +366,7 @@ ACCEPTED = [
                 "step": "writer",
                 "next": "reviewer",
                 "exits": {**LANDS, "done": {"step": "reviewer"}},
+                "visits": VISITS,
                 "flow": "review",
                 "start": "writer",
                 "steps": [
@@ -373,8 +375,15 @@ ACCEPTED = [
                         "step": "writer",
                         "next": "reviewer",
                         "exits": {**LANDS, "done": {"step": "reviewer"}},
+                        "visits": VISITS,
                     },
-                    {**step, "actor": "reviewer", "step": "reviewer", "exits": LANDS},
+                    {
+                        **step,
+                        "actor": "reviewer",
+                        "step": "reviewer",
+                        "exits": LANDS,
+                        "visits": VISITS,
+                    },
                 ],
             }
         },
@@ -388,6 +397,7 @@ ACCEPTED = [
                 "references": {"for": {"step": "first", "output": "for"}},
                 "step": "second",
                 "exits": LANDS,
+                "visits": VISITS,
                 "flow": "release",
                 "start": "second",
                 "steps": [
@@ -396,6 +406,7 @@ ACCEPTED = [
                         "references": {"for": {"step": "first", "output": "for"}},
                         "step": "second",
                         "exits": LANDS,
+                        "visits": VISITS,
                     },
                 ],
             }
@@ -410,6 +421,7 @@ ACCEPTED = [
             "performanceId": RUN_ID,
             "step": "tester",
             "seq": 1,
+            "visit": 1,
             "steps": 1,
             "actor": "tester",
         },
@@ -782,6 +794,7 @@ REFUSED = [
                     "performanceId": RUN_ID,
                     "step": "tester",
                     "seq": 1,
+                    "visit": 1,
                     "steps": 2,
                     "actor": "tester",
                 }.items()
@@ -1064,6 +1077,7 @@ REFUSED = [
                 ),
                 "step": "writer",
                 "exits": LANDS,
+                "visits": VISITS,
                 "flow": "review",
                 "start": "writer",
                 "steps": [
@@ -1071,9 +1085,10 @@ REFUSED = [
                         **inner,
                         "step": "writer",
                         "exits": LANDS,
+                        "visits": VISITS,
                         "flow": "nested",
                         "start": "writer",
-                        "steps": [{**inner, "step": "writer", "exits": LANDS}],
+                        "steps": [{**inner, "step": "writer", "exits": LANDS, "visits": VISITS}],
                     }
                 ],
             }
@@ -1087,8 +1102,9 @@ REFUSED = [
                 **inner,
                 "step": "writer",
                 "exits": LANDS,
+                "visits": VISITS,
                 "flow": "review",
-                "steps": [{**inner, "step": "writer", "exits": LANDS}],
+                "steps": [{**inner, "step": "writer", "exits": LANDS, "visits": VISITS}],
             }
         },
         "a flow's rehearsal that doesn't name its start",

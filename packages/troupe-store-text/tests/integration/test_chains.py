@@ -31,7 +31,9 @@ def _performance(performance_id: str | None = None) -> Performance:
     return Performance(
         performance_id=performance_id or str(uuid4()),
         performed={"kind": "actor", "name": "a"},
-        steps={"a": {"performer": "a", "exits": EXITS}},
+        steps={
+            "a": {"performer": "a", "exits": EXITS, "visits": {"limit": 10, "source": "default"}}
+        },
         start="a",
         direction="sha256:" + "a" * 64,
         config=["sha256:" + "b" * 64],

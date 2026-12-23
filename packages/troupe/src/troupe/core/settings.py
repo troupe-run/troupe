@@ -22,6 +22,7 @@ from troupe.core.runners import limit_settings
 ENV_PREFIX = "TROUPE_SETTING_"
 MARK_MERGES_RESOLVED = "mark_merges_resolved"
 RUNNER_ENV = "runner_env"
+STEP_VISITS = "step_visits"
 
 SettingSource = Literal["default", "env"]
 BOOLEANS = {"true": True, "false": False}
@@ -89,6 +90,42 @@ def read_runner_env(env: Mapping[str, str]) -> SettingNames:
         same = "twice" if first == second else f"twice, as {first} and {second}"
         raise _names_invalid(name, shown, f"names {first} {same}")
     return SettingNames(RUNNER_ENV, tuple(items), "env")
+
+
+@dataclass(frozen=True)
+class SettingCount:
+    """A setting that's a whole number from 1: its value, and where it came from."""
+
+    setting: str
+    value: int
+    source: SettingSource
+
+
+COUNT_FORM = "a whole number from 1, in decimal digits"
+
+
+def read_step_visits(env: Mapping[str, str]) -> SettingCount:
+    """``step_visits``: every flow step's visit limit, which a step's ``visits`` may lower (spec:
+    settings, "The setting step_visits sets every step's visit limit"; step-loops design D1). Read
+    by every command that plans a flow, so a malformed one fails even when every step sets a lower
+    ``visits``. Raises settings.invalid-value for anything but a whole number from 1."""
+    name = env_name(STEP_VISITS)
+    raw = env.get(name, "")
+    if raw == "":
+        return SettingCount(STEP_VISITS, defaults.STEP_VISITS, "default")
+    try:
+        value = int(raw) if raw.isascii() and raw.isdigit() else 0
+    except ValueError:  # more digits than int() reads (sys.get_int_max_str_digits)
+        value = 0
+    if value < 1:
+        raise TroupeError(
+            "settings.invalid-value",
+            problem=f"The setting variable {name} is set to {raw!r}, which isn't {COUNT_FORM}.",
+            fix=f"Set {name} to {COUNT_FORM} (for example 5), or unset it to use the default "
+            f"({defaults.STEP_VISITS}).",
+            details={"variable": name, "value": raw, "accepted": [COUNT_FORM]},
+        )
+    return SettingCount(STEP_VISITS, value, "env")
 
 
 def _names_invalid(name: str, shown: str, why: str) -> TroupeError:

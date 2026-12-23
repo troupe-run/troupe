@@ -27,7 +27,13 @@ class Spy:
         self.calls.append(request)
         send(
             m.Started(
-                run_id=RUN_ID, performance_id=RUN_ID, step="tester", seq=1, steps=1, actor="tester"
+                run_id=RUN_ID,
+                performance_id=RUN_ID,
+                step="tester",
+                seq=1,
+                visit=1,
+                steps=1,
+                actor="tester",
             )
         )
         return m.StatusResult(runs=[], questions=[], cues=[], notices=[], performances=[])
@@ -79,6 +85,7 @@ def test_a_valid_request_reaches_its_handler_parsed_and_updates_and_result_retur
             "performanceId": RUN_ID,
             "step": "tester",
             "seq": 1,
+            "visit": 1,
             "steps": 1,
             "actor": "tester",
         }

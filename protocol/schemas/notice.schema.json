@@ -1372,6 +1372,39 @@
           }
         }
       }
+    },
+    {
+      "required": [
+        "details"
+      ],
+      "properties": {
+        "code": {
+          "const": "performance.visit-limit"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "routing",
+            "visitLimit",
+            "source"
+          ],
+          "properties": {
+            "routing": {
+              "description": "The step whose run chose the exit, which exits failed instead.",
+              "$ref": "client/run.schema.json#/$defs/stepId"
+            },
+            "visitLimit": {
+              "description": "The stop, as the routing step's Run.Exited records it: the step past its limit, the visit that didn't run, the limit, and the exit chosen.",
+              "$ref": "events/run-exited.schema.json#/properties/visitLimit"
+            },
+            "source": {
+              "description": "What set the limit: the step's visits, TROUPE_SETTING_STEP_VISITS, or troupe's default.",
+              "$ref": "events/performance-started.schema.json#/$defs/visitLimit/properties/source"
+            }
+          }
+        }
+      }
     }
   ],
   "$defs": {

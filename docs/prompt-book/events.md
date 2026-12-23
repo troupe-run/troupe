@@ -133,9 +133,10 @@ The payload of a run's exit (topic troupe.core.runs.aggregate:Run.Exited): the e
 | `lineage` | object (Lineage) | Yes | Where the event came from: who chose the exit, the run's agent, the person who answered its question, or troupe for failed and timeout. It names the performance the run is a step of. |
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
 | `exit` | string | Yes | An exit a step took, by its name: one its step declares, chosen by its agent with Finish or by the answer to its question, done when the step has that single exit, or failed or timeout, which every step has. |
-| `reason` | string | No | Why the step took this exit: for an exit its agent chose, Finish's reason; for failed, the error code of the run's end, exit-not-chosen when its agent ended without choosing one of several exits, or its outcome when it has none. Absent: an exit that needs none. |
+| `reason` | string | No | Why the step took this exit: for an exit its agent chose, Finish's reason; for failed, the error code of the run's end, exit-not-chosen when its agent ended without choosing one of several exits, its outcome when it has none, or visit-limit when the step its exit routed to had had its visit limit's runs. Absent: an exit that needs none. |
 | `role` | string | No | The role the step was taken as, when its performer is a role. Absent: its performer is an actor, or it runs a tool. |
 | `holder` | boolean | No | Whether the one who took the exit held the role: true for the agent that holds it, and for troupe when it took failed or timeout. Present exactly when role is. |
+| `visitLimit` | object (Visit limit) | No | The stop when the step the run's exit routed to had had its visit limit's runs, so it didn't run again and the run exits failed instead: that step, the visit that didn't run, the limit, and the exit the run chose. Present exactly when the reason is visit-limit. |
 
 ### Run.LandingConflicted
 

@@ -244,6 +244,10 @@
           "description": "Each exit the step can take and where it goes, as the performance's start would record them. Present exactly when the rehearsal names the step's id.",
           "$ref": "../events/performance-started.schema.json#/$defs/step/properties/exits"
         },
+        "visits": {
+          "description": "The step's visit limit and what set it, as the performance's start would record it. Present exactly when the rehearsal names the step's id.",
+          "$ref": "../events/performance-started.schema.json#/$defs/visitLimit"
+        },
         "to": {
           "description": "The role an ask step's question would go to, as it would resolve when the step starts, and where that came from. Present exactly when the step runs ask.",
           "$ref": "#/$defs/rehearsedTo"
@@ -259,7 +263,8 @@
       },
       "dependentRequired": {
         "step": [
-          "exits"
+          "exits",
+          "visits"
         ],
         "exits": [
           "step"
@@ -275,6 +280,9 @@
           "flow"
         ],
         "role": [
+          "step"
+        ],
+        "visits": [
           "step"
         ]
       },

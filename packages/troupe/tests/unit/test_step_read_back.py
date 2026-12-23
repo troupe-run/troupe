@@ -4,6 +4,7 @@ step reads back the same way, whatever its kind", "The performance's inputs are 
 step's worktree"; step-references design D8). Each written ``step.json`` is validated against
 protocol/schemas/performance/step.schema.json."""
 
+import dataclasses
 import json
 from typing import Any
 
@@ -66,6 +67,7 @@ def test_an_actor_step_reads_back_its_kind_empty_values_outcome_and_changes() ->
     assert _read(files, "1-writer/step.json") == {
         "step": "writer",
         "seq": 1,
+        "visit": 1,
         "kind": "actor",
         "performer": "writer",
         "inputs": {},
@@ -85,6 +87,7 @@ def test_a_tool_step_reads_back_its_id_tool_typed_inputs_outputs_and_outcome() -
     assert _read(files, "2-pause/step.json") == {
         "step": "pause",
         "seq": 2,
+        "visit": 1,
         "kind": "tool",
         "tool": "wait",
         "inputs": {"for": {"type": "duration", "value": 0}},
@@ -217,3 +220,14 @@ def test_no_inputs_no_file(inputs: dict[str, Any] | None) -> None:
 def test_a_read_back_breaking_its_form_does_not_validate(label: str, data: dict[str, Any]) -> None:
     del label
     assert not STEP.is_valid(data)
+
+
+def test_a_step_run_again_reads_back_its_second_visit() -> None:
+    """spec: flows, "A second visit read back", "A first visit read back"."""
+    again = dataclasses.replace(_writer(), index=3)
+    files = history_files([_writer(), _pause(), again])
+    assert _read(files, "1-writer/step.json")["visit"] == 1
+    assert (
+        _read(files, "3-writer/step.json")["seq"],
+        _read(files, "3-writer/step.json")["visit"],
+    ) == (3, 2)

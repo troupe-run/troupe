@@ -35,6 +35,12 @@ from troupe.core.zones import zone_of
 from troupe_plugin_sdk import values
 
 
+def _mapping(steps: object) -> Mapping[str, Mapping[str, Any]]:
+    """A performance's recorded steps by id: an older troupe's list, refused before it's carried
+    on, has none."""
+    return steps if isinstance(steps, Mapping) else {}
+
+
 def _performance(store: EventStore, performance_id: str) -> Performance:
     loaded = store.load(UUID(performance_id))
     if not isinstance(loaded, Performance):
@@ -90,7 +96,9 @@ async def remaining(
     at = visits.step_id_of(view.started)
     if at is None:  # an older troupe's open performance is refused before it's carried on
         raise TypeError(f"run {view.run_id}'s start names no step id")
-    _, planned = plan_steps(merged, name, session.clock(), zone_of(session), at=at)
+    # The visit limits its start recorded, which it keeps (step-loops design D7).
+    kept = Routes.of_recorded(performance.start or at, _mapping(performance.steps)).limits
+    _, planned = plan_steps(merged, name, session.clock(), zone_of(session), visits=kept, at=at)
     if performance.timeout is not None:
         # perform's --timeout holds for every step it carries on (run-limits design D4).
         prepared = dataclasses.replace(prepared, flag=Flag(performance.timeout))
@@ -100,7 +108,12 @@ async def remaining(
     }
     artifacts = prepared.backends.artifact_store(prepared.session)
     direction = (await asyncio.to_thread(artifacts.read, performance.direction)).decode("utf-8")
-    return Remaining(name, rest, at, planned.routes, direction, inputs.read(performance.inputs))
+    # Each step's runs so far, so a route to a step at its visit limit reads as unrouted (D3).
+    had = visits.visits_had(
+        other.started for other in read_runs(store).values() if other.performance == performance_id
+    )
+    routes = planned.routes.having(had)
+    return Remaining(name, rest, at, routes, direction, inputs.read(performance.inputs))
 
 
 def _steps_so_far(prepared: _Prepared, view: RunView, through: int) -> list[Earlier]:
