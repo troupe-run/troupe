@@ -98,17 +98,17 @@ def test_recording_on_a_forked_run_refuses_in_troupes_words_naming_the_run(
     # Defence in depth: no decision lets a record on a forked run through, but if one did, the
     # store's fix (record a settling event) would reach a person (#572, design D5).
     state = _forked_landing(tmp_path)
-    step_1 = state.runs()[-1]
+    landing_run = state.runs()[-1]
     store = state.store()
-    assert UUID(step_1) in store.forks()
-    emit = Emit(UUID(step_1), "discard_changes", {})
+    assert UUID(landing_run) in store.forks()
+    emit = Emit(UUID(landing_run), "discard_changes", {})
     with pytest.raises(TroupeError) as caught:
         handling.plan_for(store, [emit], lambda _: state.performance)
     assert caught.value.code == "events.stream-forked"
-    assert step_1 in caught.value.problem
+    assert landing_run in caught.value.problem
     assert "settling event" not in f"{caught.value.problem} {caught.value.fix}"
     with pytest.raises(TroupeError) as loaded:
-        forks.load_run(store, step_1)
+        forks.load_run(store, landing_run)
     assert loaded.value.fix == caught.value.fix
 
 
@@ -124,7 +124,7 @@ def test_a_forked_runs_notice_names_every_end_and_gives_its_performances_fix(
     # Its notice says each end, and what the performance's notice says can still be done (#572,
     # merge-fork-winner design D3).
     state = _forked_landing(tmp_path)
-    step_1 = state.runs()[-1]
+    landing_run = state.runs()[-1]
     status = state.status()
     [notice] = [n for n in status.notices if n.code == "run.forked"]
     [split_notice] = [n for n in status.notices if n.code == "performance.split"]
@@ -132,7 +132,7 @@ def test_a_forked_runs_notice_names_every_end_and_gives_its_performances_fix(
     assert state.summary().settle is None
     assert notice.fix == m.split_fix(state.performance[:8], False, [])
     assert notice.fix == split_notice.fix
-    start = f"Run {step_1}'s own history forked across branches whose histories were merged: "
+    start = f"Run {landing_run}'s own history forked across branches whose histories were merged: "
     assert notice.problem.startswith(start)
     said = notice.problem.removeprefix(start).removesuffix(". troupe picks none of them.")
     assert sorted(said.split("; ")) == ["accepted on one", "discarded on one"]
