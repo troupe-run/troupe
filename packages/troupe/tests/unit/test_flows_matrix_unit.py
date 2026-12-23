@@ -283,8 +283,8 @@ def test_the_matrix_fails_when_status_lists_a_cue_nobody_here_can_answer(
 def test_a_conflict_accepted_on_one_branch_and_discarded_on_another_reads_split(
     tmp_path: Path,
 ) -> None:
-    # R5-1, as it stands with no gates: a split performance's settles are refused but for
-    # discard, and it stays split, as its chain forked (owner, 2026-11-30, "B: exact chain").
+    # R5-1, as it stands with no gates: a split performance's settles are refused, and it stays
+    # split, as its chain forked (owner, 2026-11-30, "B: exact chain").
     state = STATES["split, a conflict accepted and discarded"](tmp_path)
     summary = state.summary()
     assert summary.state == "split"

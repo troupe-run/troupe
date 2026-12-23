@@ -117,6 +117,10 @@ def test_lineage_with_an_approval_and_a_reason_validates() -> None:
     assert lineage_problem(data) is None
 
 
+# Where an exit was chosen: an approval names it, so the cases below that break another rule
+# are refused for that rule, not for a gate's shape (remove-gates design D6).
+AT_EXIT = {"step": "write", "visit": 1, "exit": "done"}
+
 INVALID: list[dict[str, Any]] = [
     lineage(actor=None),
     without(LINEAGE, "actor"),
@@ -168,7 +172,8 @@ INVALID: list[dict[str, Any]] = [
     ),
     lineage(
         approvals=[
-            {
+            AT_EXIT
+            | {
                 "actor": {
                     "kind": "agent",
                     "id": "tester",
@@ -196,12 +201,19 @@ INVALID: list[dict[str, Any]] = [
     lineage(cause={"kind": "command", "id": HASH}),
     lineage(change="not-a-ulid"),
     lineage(
-        approvals=[{"actor": {"kind": "unknown"}, "role": "", "holder": True, "at": LINEAGE["at"]}]
+        approvals=[
+            AT_EXIT
+            | {"actor": {"kind": "unknown"}, "role": "", "holder": True, "at": LINEAGE["at"]}
+        ]
     ),
     # An approval says whether its actor held the role, as true or false (role-holders D5).
-    lineage(approvals=[{"actor": HUMAN, "role": "qa", "at": LINEAGE["at"]}]),
-    lineage(approvals=[{"actor": HUMAN, "role": "qa", "holder": None, "at": LINEAGE["at"]}]),
-    lineage(approvals=[{"actor": HUMAN, "role": "qa", "holder": "no", "at": LINEAGE["at"]}]),
+    lineage(approvals=[AT_EXIT | {"actor": HUMAN, "role": "qa", "at": LINEAGE["at"]}]),
+    lineage(
+        approvals=[AT_EXIT | {"actor": HUMAN, "role": "qa", "holder": None, "at": LINEAGE["at"]}]
+    ),
+    lineage(
+        approvals=[AT_EXIT | {"actor": HUMAN, "role": "qa", "holder": "no", "at": LINEAGE["at"]}]
+    ),
     lineage(vcs={"adapter": "git", "branch": ""}),
     lineage(vcs={"adapter": "git", "branch": None}),
     lineage(vcs={"adapter": "git", "head": None}),

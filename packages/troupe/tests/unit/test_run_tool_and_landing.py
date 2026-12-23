@@ -155,9 +155,9 @@ def test_an_actors_run_can_pause_neither_nor_end_as_a_tool() -> None:
     assert refused(lambda: run.end_tool(outcome("succeeded"), OUTPUT)) == "run.out-of-sequence"
 
 
-def test_a_landing_after_tool_steps_is_one_acceptance_with_no_approval_before_it() -> None:
+def test_a_clean_landing_is_one_acceptance_with_no_approval_event_before_it() -> None:
     # No atEnd approval and no second check (remove-gates design D2): the landing run's work is
-    # accepted once, at the flow's end.
+    # accepted once, as Run.ChangesAccepted alone.
     run = writer()
     run.accept_changes(DIFF, ["src/a.txt"])
     assert names(run) == ["Run.ChangesAccepted"]

@@ -253,8 +253,10 @@ def test_the_first_runs_keep_section_answers_approve_once_and_says_where_the_wor
     flat = " ".join(text.split())
     for said in ("`git status`", "`git diff`", "`throw-away`", "`troupe accept <performance>`"):
         assert said in flat
-    for gone in ("troupe approve", "troupe reject", "gate", "approvers"):
-        assert gone not in (DOCS / PAGE).read_text(encoding="utf-8")
+    page = (DOCS / PAGE).read_text(encoding="utf-8")
+    for gone in ("troupe approve", "troupe reject", "approvers"):
+        assert gone not in page
+    assert re.search(r"\bgates?\b", page) is None
 
 
 def test_the_first_runs_opening_says_it_waits_once_before_anything_is_yours() -> None:

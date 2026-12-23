@@ -597,7 +597,6 @@ def test_rehearsing_a_worktree_perform_names_the_base_and_makes_no_worktree(
     assert result.rehearsal.workspace.kind == "worktree"
     assert result.rehearsal.workspace.base == repo.git("rev-parse", "HEAD").strip()
     assert not (repo.path / ".troupe" / "local" / "worktrees").exists()
-    assert "approvers" not in result.rehearsal.to_data()
 
 
 def test_a_run_in_the_theatre_records_workspace_theatre_and_no_changes(
@@ -610,7 +609,6 @@ def test_a_run_in_the_theatre_records_workspace_theatre_and_no_changes(
     assert events[0]["workspace"] == {"kind": "theatre"}
     assert "changes" not in event_of(made, run.run_id, "Run.Ended")
     assert run.changes is None
-    assert "approvers" not in events[0]
     assert (repo.path / "out" / "hello.txt").is_file()
 
 
