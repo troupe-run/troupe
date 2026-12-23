@@ -36,7 +36,7 @@ from flowstates import (
 )
 from troupe.core.errors import TroupeError
 from troupe.core.events.decider import Allowed, Refusal
-from troupe.core.runs import flow
+from troupe.core.runs import flow, queries
 
 SUGGESTED = re.compile(r"troupe (accept|discard|diff) ([0-9a-f]{8})(?! there)")
 """A command a message names for this clone; one it names for "there" (the clone that ran it)
@@ -382,3 +382,22 @@ def test_the_models_capture_check_catches_a_capture_that_drifted() -> None:
     ]
     real[1] = dict(counts)
     assert capture_disagrees(real, ("work", "nothing", "work")) == []
+
+
+def test_a_split_performances_line_reads_a_step_whose_work_went_on_there_as_went_on(
+    tmp_path: Path,
+) -> None:
+    # A line's runs are folded together, so step 2's start on a line says step 1's work went on
+    # there; on the other, step 1's work was discarded (remove-gates design D7).
+    state = STATES["split, its step 2 unfinished elsewhere and discarded"](tmp_path)
+    every = queries.read_runs(state.store())
+    first, second = queries.performance_runs(state.performance, every)
+    read = {
+        tuple(view.run_id for view in line_runs): [
+            (view.changes() or {}).get("state") for view in line_runs
+        ]
+        for _, line_runs in queries.read_lines(
+            state.store(), state.performance, [every[first], every[second]]
+        )
+    }
+    assert read == {(first,): ["discarded"], (first, second): ["went-on", "uncaptured"]}
