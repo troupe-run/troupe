@@ -54,8 +54,8 @@ that letting agents hold roles later is an addition, not a change to roles.
 ### Requirement: director is built in
 `director` SHALL always be declared, with a built-in description, whether or not config sets anything under it.
 `roles.director.description` in config SHALL override the built-in description, and unsetting it SHALL bring the
-built-in description back. `director` SHALL stay the default role for questions and approvers, as before roles were
-declared.
+built-in description back. `director` SHALL stay the default role for questions, and SHALL be the role a landing
+conflict is recorded for (spec: landing-check), until it stops being built in.
 
 #### Scenario: No roles in config
 - **WHEN** config has no `roles`
@@ -68,6 +68,10 @@ declared.
 #### Scenario: Unsetting the override
 - **WHEN** config overrides director's description, and a person runs `troupe config unset roles.director`
 - **THEN** `director` is still declared, with its built-in description, and there's no `.troupe/roles/director.yaml`
+
+#### Scenario: A landing conflict is recorded for director
+- **WHEN** a flow's landing conflicts in `NOTES.md`, in a theatre that declares only `qa` besides `director`
+- **THEN** the landing run's `Run.LandingConflicted` names role `director`
 
 ### Requirement: The declared roles are director and every role config declares
 The roles a theatre declares SHALL be `director` and every role in config's `roles`, each with its name and the

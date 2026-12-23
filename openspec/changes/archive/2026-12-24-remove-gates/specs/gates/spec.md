@@ -70,4 +70,4 @@
 
 ### Requirement: An agent can't answer a cue
 **Reason**: Gates are removed in 0.8.0 (#898, #660; owner, 2026-12-22, #881 Q1 and Q2): an approval is an ordinary flow step whose exits are its outcomes, and troupe's automatic keep survives only as the built-in landing check.
-**Migration**: An agent can't answer a person's question (spec: questions), and accept and discard keep their identity checks.
+**Migration**: An agent can't answer a person's question (spec: questions). An agent identity may accept or discard, a landing conflict included (spec: landing-check; owner, 2026-12-24).

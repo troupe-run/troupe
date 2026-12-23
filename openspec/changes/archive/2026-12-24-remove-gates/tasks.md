@@ -98,10 +98,13 @@ it (safety copy first) and re-run the suites groups 1 to 6 touched.
 
 ## 8. Whole-change checks
 
-- [ ] 8.1 `grep -rn "approvers\|GatePassed\|CueRaised\|ChangesApproved\|ChangesRejected\|waiting-at-gate\|gate\.no-cue"
-  packages plugins protocol` finds only `old_records.py`, the removed-command stub, and tests asserting refusals.
-  Verify: the grep's output in the PR body.
-- [ ] 8.2 The full check passes with the slot (`uv run scripts/check.py`), mutation-tested lines of the new decider
+- [x] 8.1 `grep -rn "approvers\|GatePassed\|CueRaised\|ChangesApproved\|ChangesRejected\|waiting-at-gate\|gate\.no-cue"
+  packages plugins protocol` finds only what refuses or replays the old forms: `old_records.py`; the refusals of an
+  actor's or a step's `approvers` (`refused_keys.py`, `kind_checks.py`, `kinds.py`, `tool_steps.py`), the key's
+  place in the rendered actor file so the refusal's path shows (`projection.py`) and the note that no actor carries
+  them (`changes.py`); the gate events' replay in `runs/aggregate.py`; past releases' CHANGELOG lines; and tests that
+  assert refusals, replay or absence. Verify: the grep's output in the PR body.
+- [x] 8.2 The full check passes with the slot (`uv run scripts/check.py`), mutation-tested lines of the new decider
   rows included. Verify: its result.
 
 ## Workflow follow-up

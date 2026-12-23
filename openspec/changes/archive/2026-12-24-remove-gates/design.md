@@ -108,13 +108,14 @@ when they settled (`holder`), as two fields on the settle event, `role` and `hol
 settles a landing conflict:
 
 - accept applies the whole diff again; clean, it records `Run.ChangesAccepted {diff, files, role: director, holder}`,
-  the person as its actor, and the performance ends `completed`. Still conflicting, it's refused with
+  whoever ran it as its actor, and the performance ends `completed`. Still conflicting, it's refused with
   `run.changes-conflict`, naming the files, and nothing is recorded: the cue stays open.
 - discard records `Run.ChangesDiscarded {role: director, holder}`, removes the worktrees, and the performance ends
   `rejected`, as a whole discard does today.
 
-An agent identity is refused as any accept or discard is today (identity checks), not by a gate rule. S6 changes only
-the role the cue names.
+An agent identity may settle it too, as it may accept or discard anything else: nothing refuses an agent's accept or
+discard (owner, 2026-12-24, on #908's review; it's recorded with `holder` false unless the agent holds `director`).
+S6 changes only the role the cue names.
 
 ### D6. The approvals on the landing: exits, then troupe's outcome (owner, Q3 of #881; this change's Q3 a)
 
