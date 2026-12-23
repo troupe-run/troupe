@@ -38,15 +38,6 @@ reference `ref` (`performance` or `diff`).
 - **WHEN** a detail item has both `text` and `url`
 - **THEN** the schema refuses it
 
-### Requirement: The format expresses a gate with nothing gate-specific
-A gate's decision SHALL be expressible as a question using only the format's general parts.
-
-#### Scenario: The gate test case
-- **WHEN** a question has the headline "Keep writer's changes?", a detail of the changed files, the diff's reference
-  and the reason it came here as text, and a `choice` answer with the options "Keep" (consequence "applied to your
-  working tree") and "Discard" (consequence "worktree removed")
-- **THEN** it validates against the question schema, with no field that names a gate
-
 ### Requirement: An ask step is checked when the flow is set or swept
 A flow's `ask` step SHALL take its question in `with`: `headline`, `synopsis`, `detail`, `answer`, `recommendation`
 and `to`, of which `headline` and `answer` are required. When the flow is set, merged or swept, each `ask` step SHALL
@@ -257,8 +248,8 @@ without a declared zone, takes that zone. When the machine's zone can't be named
 Once an answer is accepted, `troupe answer` SHALL record it with the ask run's end: its output is the answer, its
 reason, who answered and in which role, and its exit is the option chosen when the step's choices are its exits, else
 `done`. It SHALL then go where that exit routes, running the steps after it in the foreground with config as at the
-performance's start, or ending it. It SHALL print and exit as `perform` does (0, 1, 4 or 130). An exit that lands
-SHALL land any work kept for the end.
+performance's start, or ending it, and print and exit as `perform` does (0, 1, 4 or 130). An exit that lands SHALL run the
+landing check.
 
 #### Scenario: The issue's flow
 - **WHEN** `troupe perform review` asked and exited 4, and a person runs `troupe answer 01JD6 yes --reason "looks
@@ -277,17 +268,20 @@ SHALL land any work kept for the end.
   `.troupe/performance/1-confirm/question.json` holds the recorded question
 
 #### Scenario: Answering the last step
-- **WHEN** a flow of writer then ask has writer's work approved to keep at the end, and the question is answered
-- **THEN** writer's work lands, the performance ends `completed`, and answer exits 0
+- **WHEN** the audition's flow asks at its step `approve`, after lead and reviewer changed `NOTES.md`, and a person runs
+  `troupe answer <performance> keep`
+- **THEN** the exit `keep` routes to `land`, the landing check applies the work, the performance ends `completed`, and
+  answer exits 0
 
 #### Scenario: An answer that discards
 - **WHEN** the ask step `confirm` has `next: {keep: land, throw-away: discard}` and director answers `throw-away`
-- **THEN** its run records exit `throw-away`, nothing lands, the performance ends `rejected`, and answer exits 1
+- **THEN** its run records exit `throw-away`, nothing lands, the performance ends `rejected`, its worktrees are gone,
+  the person's files are unchanged, and answer exits 1
 
 ### Requirement: A question is answered once, in its home, by its role's holder
 Answering SHALL be decided from the performance's recorded events, and decided again while holding its claim. It SHALL
 be refused with `performance.not-asking` when the performance has no open question, including one already answered;
-and outside the performance's home, or while something drives it, as approve is.
+and outside the performance's home, or while something drives it, as accept is.
 
 #### Scenario: Answered twice
 - **WHEN** a question was answered, and a person runs `troupe answer <performance> no --reason "changed my mind"`
@@ -299,21 +293,7 @@ and outside the performance's home, or while something drives it, as approve is.
 
 #### Scenario: Another clone
 - **WHEN** a flow asks in clone A, and a person in clone B, which pulled its events, runs `troupe answer`
-- **THEN** it is refused as approve is outside the performance's home
-
-### Requirement: The flow decider has an asking phase
-While a performance's latest run is paused on an answer cue, the performance SHALL be asking. `troupe answer` is
-decided as above. `troupe resume` SHALL be decided by the question's limit (spec: question-limits). Approve, reject
-and accept SHALL be refused, their fix naming `troupe answer <performance>` and `troupe discard <performance>`.
-
-#### Scenario: Resuming a question
-- **WHEN** a flow asks at step 1 with no limit, and a person runs `troupe resume <performance>`
-- **THEN** it is refused with `performance.asking`, naming `troupe question <performance>` and `troupe answer
-  <performance>`
-
-#### Scenario: Approving a question
-- **WHEN** a flow asks at step 2, and a person runs `troupe approve <performance>`
-- **THEN** it is refused, and its fix names `troupe answer <performance>` and `troupe discard <performance>`
+- **THEN** it is refused as accept is outside the performance's home
 
 ### Requirement: A performance that asks can be diffed and discarded
 While a performance asks, `troupe diff <performance>` SHALL show the work so far, and `troupe discard <performance>`
@@ -352,14 +332,14 @@ stay open, and `troupe answer` SHALL exit 130.
 ### Requirement: Status lists open questions first
 `troupe status` without a run SHALL list every open question that can be answered here, whatever the limit on runs
 listed, before the runs, each as `<performance> <performed> step <step> asks <role>: "<headline>"`, in the order
-status-and-logs gives what's the reader's and what isn't. A question whose performance's home is elsewhere SHALL NOT
-be listed.
+status-and-logs gives what's the reader's and what isn't, with the open landing conflicts among them. A question whose
+performance's home is elsewhere SHALL NOT be listed.
 
 #### Scenario: The issue's status
 - **WHEN** performance 01JD6… of the flow review asks "Ship the writer's change to reviewers?" at its step `confirm`,
   config declares no people, and a person runs `troupe status`
 - **THEN** it lists `01JD6  review  step confirm asks director: "Ship the writer's change to reviewers?"` first, before
-  any open cue or run
+  any landing conflict or run
 
 #### Scenario: Status as JSON
 - **WHEN** a person runs `troupe status --json` while a flow asks at its step `confirm`
@@ -380,8 +360,8 @@ be listed.
 - **THEN** the question for `qa` is listed first, and the one for `director` after it
 
 #### Scenario: Your cue before another's question
-- **WHEN** ada holds `qa`, a run waits at its gate for `qa`, a flow asks `director`, and ada runs `troupe status`
-- **THEN** the cue for `qa` is listed before the question for `director`
+- **WHEN** ada holds `director`, the flow `review`'s landing conflicts, a flow asks `qa`, and ada runs `troupe status`
+- **THEN** the landing conflict, `waiting for director`, is listed before the question for `qa`
 
 ### Requirement: A performance waiting on a question says so
 A performance waiting on a question SHALL be in state `waiting`, its status line saying `step <step> (ask): waiting for
@@ -553,3 +533,27 @@ SHALL exit by the answer. An ask step with a plain `next`, or none, MAY take any
 #### Scenario: A plain next
 - **WHEN** the ask step `notes` has `answer: {type: text}` and `next: review`, and is answered
 - **THEN** its run exits `done`, and `review` starts
+
+### Requirement: The format expresses keeping or discarding work as a plain choice
+Deciding whether to keep a flow's work SHALL be expressible as a question using only the format's general parts: a
+`choice` whose options are the step's exits.
+
+#### Scenario: The keep-or-discard test case
+- **WHEN** a question has the headline "Keep the flow's work?", a detail of the diff's reference and the changed
+  files, and a `choice` answer with the options `keep` (consequence "applied to your files, unstaged") and
+  `throw-away` (consequence "worktrees removed, your files unchanged")
+- **THEN** it validates against the question schema, with no field beyond the format's general parts
+
+### Requirement: A performance that asks is in the flow decider's asking phase
+While a performance's latest run is paused on an answer cue, the performance SHALL be asking. `troupe answer` is
+decided as above. `troupe resume` SHALL be decided by the question's limit (spec: question-limits). Accept SHALL be
+refused, its fix naming `troupe answer <performance>` and `troupe discard <performance>`.
+
+#### Scenario: Resuming a question
+- **WHEN** a flow asks at step 1 with no limit, and a person runs `troupe resume <performance>`
+- **THEN** it is refused with `performance.asking`, naming `troupe question <performance>` and `troupe answer
+  <performance>`
+
+#### Scenario: Accepting a question
+- **WHEN** a flow asks at step 2, and a person runs `troupe accept <performance>`
+- **THEN** it is refused, and its fix names `troupe answer <performance>` and `troupe discard <performance>`

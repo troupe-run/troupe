@@ -7,9 +7,7 @@ D10).
 Here, what needs a real perform: the work-so-far diff's contents beside a step's own, logs of each
 step, and following a flow from another process. Status of a flow, a performance id standing for
 its steps, the status limit and the stranded flow's diff are in unit/test_flows_reading_unit.py at
-the store layer (#587's test layers); approving a failed flow's performance with no cue is
-test_flow_decider_unit.py's
-test_answering_a_failed_step_holding_pending_work_names_the_performance_not_the_run."""
+the store layer (#587's test layers)."""
 
 import asyncio
 import os

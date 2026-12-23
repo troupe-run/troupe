@@ -62,55 +62,6 @@ troupe SHALL NOT make the repository itself.
 - **WHEN** a person runs `troupe init` inside a repository's `.git/` directory
 - **THEN** it fails with `vcs.not-a-repository`
 
-### Requirement: Init prints the next steps for its audition
-After an audition, `troupe init` SHALL print, in order: committing `.troupe/`, allowing the local stage when policy
-doesn't already allow it, and `troupe perform review` with an example `--direction`. For Claude Code it SHALL say that
-Claude Code must be installed and logged in. The allow step SHALL say to add its line to the shell profile once, naming
-the profile for the platform, so that it applies to every theatre the person runs.
-
-#### Scenario: Next steps when policy doesn't allow the local stage
-- **WHEN** a person runs `troupe init --audition` with `TROUPE_POLICY_ALLOW_UNENFORCED_LOCAL_STAGE` unset
-- **THEN** standard output shows a `git add .troupe` and `git commit` step, then the step that sets
-  `TROUPE_POLICY_ALLOW_UNENFORCED_LOCAL_STAGE=true`, then `troupe perform review --direction "..."`
-
-#### Scenario: Next steps when policy already allows it
-- **WHEN** a person runs `troupe init --audition` with `TROUPE_POLICY_ALLOW_UNENFORCED_LOCAL_STAGE=true`
-- **THEN** standard output shows the commit step and the perform step, and no policy step
-
-#### Scenario: The allow step says to set it once, in the shell profile
-- **WHEN** a person on Linux or macOS runs `troupe init --audition` with `TROUPE_POLICY_ALLOW_UNENFORCED_LOCAL_STAGE`
-  unset
-- **THEN** the allow step's note names `~/.zshrc` and `~/.bashrc`, says to add the line once, and that it then applies
-  to every theatre
-- **AND** it doesn't say to set it in each shell
-
-#### Scenario: The allow step on Windows names the PowerShell profile
-- **WHEN** a person on Windows runs `troupe init --audition` with `TROUPE_POLICY_ALLOW_UNENFORCED_LOCAL_STAGE` unset
-- **THEN** the allow step's line is the `$env:` form, and its note names the PowerShell profile (`$PROFILE`)
-
-#### Scenario: The printed steps work in an empty repository
-- **WHEN** a person runs `troupe init --audition --runner scripted` in an empty git repository, then each printed
-  step in order, offline
-- **THEN** the `troupe perform review` it printed runs `lead` then `reviewer`, both `succeeded`, waits at
-  `reviewer`'s gate for `director`, and exits 4
-- **AND** `troupe approve` on the performance then lands the flow's work in the theatre and exits 0
-
-#### Scenario: The printed steps work with Claude Code
-- **WHEN** a person with Claude Code installed and logged in runs `troupe init --audition` in an empty git
-  repository, then each printed step in order
-- **THEN** the `troupe perform review` it printed runs both steps, waits at `reviewer`'s gate for `director`, and
-  exits 4
-
-#### Scenario: The perform step names the gate
-- **WHEN** a person runs `troupe init --audition`
-- **THEN** the perform step's note says `lead` runs first and troupe passes its work on, that `reviewer` then waits
-  for the person, names `troupe diff`, `troupe approve` and `troupe reject` but not `troupe accept`, and says
-  `troupe perform lead` runs `lead` alone
-
-#### Scenario: The note says what each gate does, from the result
-- **WHEN** an `init` result's flow has one step, or an earlier step whose approvers start with a person
-- **THEN** the note says that step's work waits for the person, not that troupe passes it on
-
 ### Requirement: Init's audition runner is named with --runner
 `troupe init --audition --runner <runner>` SHALL define the example actors and flow for that runner. Claude Code SHALL be the
 runner when `--runner` is absent. A runner troupe doesn't know SHALL be refused with `runner.unknown`, naming the
@@ -230,8 +181,8 @@ their `.md` files in `.troupe/actors/`.
 - **WHEN** a person runs `troupe init --audition` in a fresh git repository
 - **THEN** `lead`'s and `reviewer`'s files in `.troupe/actors/` name the runner `claude-code` and hold their
   characters, and `.troupe/flows/review.yaml` holds the flow
-- **AND** standard output names `lead`, `reviewer`, `claude-code`, the flow `review` as `lead`, then `reviewer`, and
-  every file
+- **AND** standard output names `lead`, `reviewer`, `claude-code`, the flow `review` as `lead`, then `reviewer`, then
+  `approve`, and every file
 
 #### Scenario: Config shows the actor
 - **WHEN** a person runs `troupe init --audition` and then `troupe config get actors.lead.runner`
@@ -245,4 +196,54 @@ their `.md` files in `.troupe/actors/`.
 #### Scenario: The flow can be rehearsed once the theatre is committed
 - **WHEN** a person runs `troupe init --audition --runner scripted`, commits `.troupe`, then
   `troupe perform review --rehearse`
-- **THEN** the rehearsal shows both steps, `reviewer`'s approvers `director` from the step, and records nothing
+- **THEN** the rehearsal shows the three steps with their exits, `approve`'s `keep` going to `land` and `throw-away`
+  to `discard`, shows no approvers, and records nothing
+
+### Requirement: Init prints the next steps for its audition and its one wait
+After an audition, `troupe init` SHALL print, in order: committing `.troupe/`, allowing the local stage when policy
+doesn't already allow it, and `troupe perform review` with an example `--direction`. For Claude Code it SHALL say that
+Claude Code must be installed and logged in. The allow step SHALL say to add its line to the shell profile once, naming
+the profile for the platform, so that it applies to every theatre the person runs.
+
+#### Scenario: Next steps when policy doesn't allow the local stage
+- **WHEN** a person runs `troupe init --audition` with `TROUPE_POLICY_ALLOW_UNENFORCED_LOCAL_STAGE` unset
+- **THEN** standard output shows a `git add .troupe` and `git commit` step, then the step that sets
+  `TROUPE_POLICY_ALLOW_UNENFORCED_LOCAL_STAGE=true`, then `troupe perform review --direction "..."`
+
+#### Scenario: Next steps when policy already allows it
+- **WHEN** a person runs `troupe init --audition` with `TROUPE_POLICY_ALLOW_UNENFORCED_LOCAL_STAGE=true`
+- **THEN** standard output shows the commit step and the perform step, and no policy step
+
+#### Scenario: The allow step says to set it once, in the shell profile
+- **WHEN** a person on Linux or macOS runs `troupe init --audition` with `TROUPE_POLICY_ALLOW_UNENFORCED_LOCAL_STAGE`
+  unset
+- **THEN** the allow step's note names `~/.zshrc` and `~/.bashrc`, says to add the line once, and that it then applies
+  to every theatre
+- **AND** it doesn't say to set it in each shell
+
+#### Scenario: The allow step on Windows names the PowerShell profile
+- **WHEN** a person on Windows runs `troupe init --audition` with `TROUPE_POLICY_ALLOW_UNENFORCED_LOCAL_STAGE` unset
+- **THEN** the allow step's line is the `$env:` form, and its note names the PowerShell profile (`$PROFILE`)
+
+#### Scenario: The printed steps work in an empty repository
+- **WHEN** a person runs `troupe init --audition --runner scripted` in an empty git repository, then each printed
+  step in order, offline
+- **THEN** the `troupe perform review` it printed runs `lead` then `reviewer`, both `succeeded`, with no wait between
+  them, waits at `approve` for `director`, and exits 4
+- **AND** `troupe answer` on the performance with `keep` then lands the flow's work in the theatre and exits 0
+
+#### Scenario: The printed steps work with Claude Code
+- **WHEN** a person with Claude Code installed and logged in runs `troupe init --audition` in an empty git
+  repository, then each printed step in order
+- **THEN** the `troupe perform review` it printed runs both steps, waits at `approve` for `director`, and exits 4
+
+#### Scenario: The perform step names the approval step
+- **WHEN** a person runs `troupe init --audition`
+- **THEN** the perform step's note says `lead` runs first and its work goes on to `reviewer`, that the flow then waits
+  at `approve` for the person, names `troupe diff` and `troupe answer` with `keep` and `throw-away`, and names neither
+  `troupe approve` nor `troupe reject`
+- **AND** it says `troupe perform lead` runs `lead` alone and lands its work at once
+
+#### Scenario: The note follows the flow in the result
+- **WHEN** an `init` result's flow has no ask step, only actor steps
+- **THEN** the note says the flow's work lands when its last step ends, and names no answer

@@ -30,7 +30,7 @@ WRITER = {
     "performer": "writer",
     "inputs": {},
     "outputs": {"pr": {"type": "number", "value": 12}},
-    "status": {"outcome": "succeeded", "changes": "approved"},
+    "status": {"outcome": "succeeded", "changes": "went-on"},
 }
 PAUSE = {
     "step": "pause",
@@ -61,7 +61,7 @@ def test_steps_lists_each_earlier_step_with_its_outcome_and_typed_values(tmp_pat
     step = call(tools, "Steps", {})
     assert not step.is_error
     assert step.output == (
-        "write (#1): performer writer, succeeded, changes approved\n"
+        "write (#1): performer writer, succeeded, changes went-on\n"
         "  output pr (number): 12\n"
         "pause (#2): tool wait, succeeded\n"
         "  input for (duration): 1h30m\n"
@@ -77,7 +77,7 @@ def test_steps_lists_an_earlier_steps_exit_after_its_outcome(tmp_path: Path) -> 
     step = call(Tools(_history(tmp_path, WRITTEN), step_tools=True), "Steps", {})
     assert not step.is_error
     assert step.output == (
-        "write (#1): performer writer, succeeded, exit done, changes approved\n"
+        "write (#1): performer writer, succeeded, exit done, changes went-on\n"
         "  output pr (number): 12"
     )
 
@@ -88,7 +88,7 @@ def test_steps_reads_one_step_by_id_with_its_exit(tmp_path: Path) -> None:
     step = call(Tools(root, step_tools=True), "Steps", {"step": "write"})
     assert not step.is_error
     assert step.output == (
-        "write (#1): performer writer, succeeded, exit done, changes approved\n"
+        "write (#1): performer writer, succeeded, exit done, changes went-on\n"
         "  output pr (number): 12\n"
         f"  files in {HISTORY}/1-write/: step.json"
     )
@@ -115,7 +115,7 @@ def test_steps_reads_one_step_in_full_by_id_or_seq(tmp_path: Path, wanted: str) 
     step = call(Tools(root, step_tools=True), "Steps", {"step": wanted})
     assert not step.is_error
     assert step.output == (
-        "write (#1): performer writer, succeeded, changes approved\n"
+        "write (#1): performer writer, succeeded, changes went-on\n"
         "  output pr (number): 12\n"
         f"  files in {HISTORY}/1-write/: diff.patch, step.json"
     )

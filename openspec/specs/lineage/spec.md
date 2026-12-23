@@ -41,7 +41,7 @@ can be known (such as a hand edit to a file), and SHALL NOT be used when identit
 - **THEN** recording fails
 
 #### Scenario: troupe acting by itself
-- **WHEN** troupe approves a run's changes at a gate, on the host `build-01`
+- **WHEN** troupe lands a flow's work cleanly at its landing check, on the host `build-01`
 - **THEN** the acceptance's actor has kind `system` and the ID `core@build-01`, and no source
 
 #### Scenario: A system actor with a source
@@ -169,60 +169,6 @@ the policy setting, and its source, that allowed it, in `allowedBy`; an enforced
 - **WHEN** an event is recorded with lineage whose `stage` or `stage.allowedBy` is `null`
 - **THEN** recording fails with `events.lineage-invalid`, and nothing is written
 
-### Requirement: Approvals come only from a gate
-An event's `approvals` SHALL be empty unless the event lets a run's work through its gate (spec: gates): the run's
-acceptance at a gate, or `Run.ChangesApproved` between a flow's steps. Such an event SHALL hold the gate's approval,
-whose actor is the event's own, naming its actor, a non-empty role, whether the actor held it (`holder`, a boolean),
-and an RFC 3339 time in UTC. The event that lands a performance's work SHALL list its path's exits before it.
-
-#### Scenario: A config change
-- **WHEN** a person runs `troupe config set`
-- **THEN** the change's lineage has `approvals` empty
-
-#### Scenario: An accept without a gate
-- **WHEN** a person accepts a failed run's pending changes
-- **THEN** the acceptance's lineage has `approvals` empty
-
-#### Scenario: An approval at a gate
-- **WHEN** ada approves a single run's cue
-- **THEN** the acceptance's lineage lists the run's exit `done` by its agent, then one approval, with ada as actor,
-  role `director` and `holder` true, the same actor as the event's
-
-#### Scenario: An approval between steps
-- **WHEN** ada approves a flow's step waiting before its last
-- **THEN** the step's `Run.ChangesApproved` has one approval, with ada as actor and role `director`, and lists no
-  exits
-
-### Requirement: Lineage names an event's performance
-Lineage SHALL record `performance`, the id of the performance an event belongs to, on every event in a performance's
-stream or in a run's stream, whatever records it. Every other event SHALL have no `performance`. An event that breaks
-either rule SHALL be refused with `events.lineage-invalid`, naming the field, and nothing SHALL be written.
-
-#### Scenario: A run's events
-- **WHEN** a person performs `tester`
-- **THEN** every event in the performance's stream and in the run's stream names the performance in its lineage
-
-#### Scenario: Answering a gate
-- **WHEN** a person approves a run's cue
-- **THEN** the acceptance and the performance's end both name the run's performance in their lineage
-
-#### Scenario: A config change
-- **WHEN** a person runs `troupe config set`
-- **THEN** the change's lineage has no `performance` field
-
-#### Scenario: A run event without a performance is refused
-- **WHEN** an event in a run's stream is recorded with lineage that has no `performance`
-- **THEN** recording fails with `events.lineage-invalid`, naming `performance`, and nothing is written
-
-#### Scenario: A config event with a performance is refused
-- **WHEN** a config change is recorded with lineage that names a performance
-- **THEN** recording fails with `events.lineage-invalid`, naming `performance`, and nothing is written
-
-#### Scenario: A malformed performance is refused
-- **WHEN** an event is recorded with lineage whose `performance` is `null`, or isn't a UUID in canonical lowercase
-  form
-- **THEN** recording fails with `events.lineage-invalid`, and nothing is written
-
 ### Requirement: The event schemas say which events name a performance
 The protocol's schema for each run and performance event SHALL require `performance` in its lineage. The schema for
 every other event troupe defines SHALL refuse it.
@@ -264,8 +210,9 @@ that gives one a `person` SHALL be refused with `events.lineage-invalid`.
 - **THEN** its lineage actor has no `person`
 
 #### Scenario: An approval names the person
-- **WHEN** `ada` lists `ada@example.com`, and a person with that git `user.email` approves a run's cue
-- **THEN** the acceptance's lineage actor and its approval's actor both name the person `ada`
+- **WHEN** `ada` lists `ada@example.com`, and a person with that git `user.email` answers the audition's `approve`
+  step `keep`
+- **THEN** the answer's lineage actor, and the exit's entry in the landing's approvals, both name the person `ada`
 
 #### Scenario: An agent's events
 - **WHEN** people are configured, and an agent troupe runs records its run's events
@@ -290,8 +237,8 @@ before the command's own changes. A later config change SHALL NOT change the per
 status and logs SHALL show the recorded person, not the one config would map the identity to now.
 
 #### Scenario: An email moved to another person
-- **WHEN** `ada` lists `ada@example.com` and approves a run's cue, and then `ada@example.com` is moved from `ada` to
-  `sam`
+- **WHEN** `ada` lists `ada@example.com` and accepts a performance's conflicted landing, and then `ada@example.com` is
+  moved from `ada` to `sam`
 - **THEN** the acceptance's lineage still names the person `ada`, and `troupe status <run>` shows `ada`
 
 #### Scenario: A person added after an event
@@ -304,20 +251,80 @@ status and logs SHALL show the recorded person, not the one config would map the
 - **THEN** that change's lineage actor has no `person`, and the next command they run names the person `ada`
 
 ### Requirement: An approval says whether its actor held the role
-An approval without `holder`, or with one that isn't a boolean, SHALL be refused with `events.lineage-invalid`,
-naming the approval, and nothing SHALL be written.
+An exit's entry in `approvals` that names a role without `holder`, a `holder` without a role, or a `holder` that
+isn't a boolean, SHALL be refused with
+`events.lineage-invalid`, naming the approval, and nothing SHALL be written. troupe's landing entry SHALL have no
+`holder`, and one with a `holder` SHALL be refused the same way.
 
 #### Scenario: An approval without holder
-- **WHEN** an event is recorded whose lineage's approval has no `holder`, or one that isn't a boolean
+- **WHEN** an event is recorded whose lineage's exit entry names a role but has no `holder`, or one that isn't a
+  boolean
+- **THEN** recording fails with `events.lineage-invalid`, naming the approval, and nothing is written
+
+#### Scenario: troupe's entry with a holder
+- **WHEN** an event is recorded whose lineage's troupe landing entry has a `holder`
 - **THEN** recording fails with `events.lineage-invalid`, naming the approval, and nothing is written
 
 ### Requirement: The landing lists every exit on its path
-The event that lands a performance's work SHALL list, before the gate's approval, one entry for each step's run on
+The event that lands a performance's work SHALL list, before troupe's landing entry, one entry for each step's run on
 its path, in the order they ran, naming the step, its visit (from 1), the exit it took, who took it (the agent, the
 person who answered, or troupe) and when, and the role and `holder` when the step was taken as a role.
 
 #### Scenario: The landing of a flow with named exits
 - **WHEN** the flow `post` runs `write` (exit `done`), then `review` (its agent chooses `approve`, routed to `land`),
-  and troupe keeps the work at `review`'s gate
+  and the work applies cleanly
 - **THEN** the acceptance's approvals are `write` visit 1 `done` by writer's agent, `review` visit 1 `approve` by
-  editor's agent, then troupe's approval in role `troupe`
+  editor's agent, then troupe's landing entry in role `troupe`, `clean`
+
+### Requirement: Approvals come only from exits and the landing check
+An event's `approvals` SHALL be empty unless the event lands a flow's work: the landing run's acceptance (spec:
+landing-check). Its approvals SHALL list every exit chosen on the performance's path, in order, each naming who chose
+it, and then troupe's landing outcome as troupe's own entry. An exit's entry SHALL name its actor and an RFC 3339 time in UTC,
+and, when a person answered the step as a role, that role and `holder`.
+
+#### Scenario: A config change
+- **WHEN** a person runs `troupe config set`
+- **THEN** the change's lineage has `approvals` empty
+
+#### Scenario: An accept of held work
+- **WHEN** a person accepts a failed flow's held work
+- **THEN** the acceptance's lineage has `approvals` empty
+
+#### Scenario: A clean landing
+- **WHEN** ada answers the audition's `approve` step `keep`, and the landing is clean
+- **THEN** the acceptance's lineage has two approvals: the exit `keep` chosen by ada, role `director`, `holder` true,
+  then troupe's entry with its system actor, role `troupe` and outcome `clean`
+
+#### Scenario: Between steps
+- **WHEN** `lead` exits `done` and `reviewer` starts on its work
+- **THEN** no event on `lead`'s run has approvals
+
+### Requirement: Lineage names the performance of every event in it
+Lineage SHALL record `performance`, the id of the performance an event belongs to, on every event in a performance's
+stream or in a run's stream, whatever records it. Every other event SHALL have no `performance`. An event that breaks
+either rule SHALL be refused with `events.lineage-invalid`, naming the field, and nothing SHALL be written.
+
+#### Scenario: A run's events
+- **WHEN** a person performs `tester`
+- **THEN** every event in the performance's stream and in the run's stream names the performance in its lineage
+
+#### Scenario: Settling a landing conflict
+- **WHEN** a person accepts a performance whose landing conflicted
+- **THEN** the acceptance and the performance's end both name the run's performance in their lineage
+
+#### Scenario: A config change
+- **WHEN** a person runs `troupe config set`
+- **THEN** the change's lineage has no `performance` field
+
+#### Scenario: A run event without a performance is refused
+- **WHEN** an event in a run's stream is recorded with lineage that has no `performance`
+- **THEN** recording fails with `events.lineage-invalid`, naming `performance`, and nothing is written
+
+#### Scenario: A config event with a performance is refused
+- **WHEN** a config change is recorded with lineage that names a performance
+- **THEN** recording fails with `events.lineage-invalid`, naming `performance`, and nothing is written
+
+#### Scenario: A malformed performance is refused
+- **WHEN** an event is recorded with lineage whose `performance` is `null`, or isn't a UUID in canonical lowercase
+  form
+- **THEN** recording fails with `events.lineage-invalid`, and nothing is written

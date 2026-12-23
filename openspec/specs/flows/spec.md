@@ -27,7 +27,8 @@ Config commands SHALL set, get, unset and rename flows as they do actors, and a 
 
 #### Scenario: A step's approvers
 - **WHEN** a flow's step `review` sets `approvers: [director]`
-- **THEN** it is refused, naming the step and saying its gate tries its actor's approvers
+- **THEN** it is refused, naming the step and saying a step has no approvers: an approval is a step whose exits are
+  its outcomes
 
 #### Scenario: A tool step set by command
 - **WHEN** a person runs `troupe config set 'flows.review.steps.pause={"tool": "wait", "with": {"for": "10m"},
@@ -60,20 +61,19 @@ perform more than one step.
 ### Requirement: Performing a flow runs its steps in order
 `troupe perform <name>` SHALL perform the flow when `<name>` is a flow, recording one performance and running its
 steps from `start` as runs, one after another, each the step the exit before it routes to, until an exit reaches an
-end, a gate waits or a step pauses. A rehearsal SHALL check every step, show `start` and each step as its run would
-start, with its performer or tool and each exit's route, the built-in ends included, and run nothing; one refusal
-refuses the whole flow.
+end, a step pauses, or a landing conflicts. A rehearsal SHALL check every step, show `start` and each step as its run
+would start, with its performer or tool and each exit's route, the built-in ends included, and run nothing; one
+refusal refuses the whole flow.
 
 #### Scenario: A flow that runs to the end
-- **WHEN** a person performs the flow `review` (`write`, then `review`), each run succeeds and troupe approves each
-  gate
+- **WHEN** a person performs the flow `review` (`write`, then `review`), each run succeeds, and the work applies
+  cleanly at the landing
 - **THEN** one performance is recorded, writer's run is the step `write` and reviewer's is the step `review`, each
   exits `done`, and the performance ends `completed`
 
 #### Scenario: A rehearsal shows every step
-- **WHEN** a person rehearses the flow `review` (`write` by writer, then `review` by reviewer, whose approvers are
-  `[director]`)
-- **THEN** it shows `start: write`, and both steps, each with its performer, runner, effects, workspace and
+- **WHEN** a person rehearses the flow `review` (`write` by writer, then `review` by reviewer)
+- **THEN** it shows `start: write`, and both steps, each with its performer, runner, effects and workspace and no
   approvers, `write`'s exits `done → review`, `failed → ends failed` and `timeout → ends timed-out`, and `review`'s
   `done → land`, and nothing is recorded
 
@@ -98,7 +98,7 @@ refuses the whole flow.
 
 #### Scenario: A branch not taken
 - **WHEN** `review` in the flow `post` exits `approve`, routed to `land`
-- **THEN** `rewrite` doesn't run, and `review`'s gate lands the work
+- **THEN** `rewrite` doesn't run, and troupe's landing check lands the work
 
 ### Requirement: Perform names each step as it starts
 For a flow, `perform` SHALL send the performance's start once, naming the flow and its number of steps, then each
@@ -122,7 +122,7 @@ line SHALL name no step.
 ### Requirement: Each step works on the steps before it
 Each step SHALL work in its own worktree, made at the performance's base commit with the performance's changes so far
 applied to it, all or nothing. A step's diff SHALL hold only what that step changed, and its audit SHALL judge only
-those changes. The person's files SHALL NOT change until the last step's gate.
+those changes. The person's files SHALL NOT change until the flow lands (spec: landing-check).
 
 #### Scenario: The second step sees the first's work
 - **WHEN** step 1 writes `src/a.txt` and step 2's runner reads it
@@ -167,70 +167,11 @@ SHALL change them, and they SHALL NOT be part of any diff.
 - **WHEN** the step `review`, run after `write` and the wait `pause`, lists `.troupe/performance/2-pause/`
 - **THEN** it finds `brief.md`, `output.json` and `log.md`, and no `changes.diff`
 
-### Requirement: Before the last step, approving lets the work go on
-At a step whose exit routes on to a step from which another actor step can be reached, approving its gate SHALL record
-`Run.ChangesApproved` on the step's run, carrying the approval, and the step the exit routes to SHALL start. troupe
-SHALL approve such a gate when the step's changes apply to the performance's work so far. A step that changes nothing
-SHALL reach no gate, and the next step SHALL start. A tool step has no gate.
-
-#### Scenario: troupe lets a step through
-- **WHEN** step `write` of `write → review` succeeds with changes and its approvers are the default
-- **THEN** `write`'s run records `Run.ChangesApproved` with troupe's approval in role `troupe`, and `review` starts
-
-#### Scenario: A person first, mid-flow
-- **WHEN** step `write` of `write → review` succeeds with changes and its approvers are `[director]`
-- **THEN** a cue is raised for `director`, `review` doesn't start, `perform` exits 4, and the performance has no end
-
-#### Scenario: A gate before a tool step
-- **WHEN** `write` of writer, wait 10m, reviewer succeeds with changes and its approvers are `[director]`
-- **THEN** a cue is raised for `director` at writer's end, and the wait doesn't start until it's approved
-
-### Requirement: The last step's gate lands the whole flow
-An actor step's gate SHALL land the work when its run's exit routes to `land` or is the `done` of a step with no
-`next`, and SHALL be passed whenever the performance has changes, even if that step had none. Keeping the work SHALL
-apply the performance's whole diff to the person's files, all or nothing, as `Run.ChangesAccepted` on that step's
-run, and a conflict SHALL pass to `director`. An exit to `discard` or `stop`, or `failed` or `timeout`, SHALL reach
-no gate.
-
-#### Scenario: A flow landing
-- **WHEN** writer and reviewer both change files and troupe keeps the work at reviewer's gate
-- **THEN** the theatre's files hold both steps' changes, and the performance ends `completed`
-
-#### Scenario: A last step with no changes
-- **WHEN** writer changes `src/a.txt` and the last step, tester, changes nothing
-- **THEN** tester's gate is passed with the performance's diff, and `src/a.txt` lands
-
-#### Scenario: A landing after a wait
-- **WHEN** writer changes `src/a.txt` in the flow writer, wait 1h, and the wait is resumed once due
-- **THEN** `src/a.txt` lands when the wait ends, recorded as `Run.ChangesAccepted` on writer's run
-
-#### Scenario: An exit that lands
-- **WHEN** `review`'s run exits `approve`, routed to `land`, with the default approvers
-- **THEN** troupe keeps the performance's work at `review`'s gate, and the performance ends `completed`
-
-#### Scenario: An exit that discards reaches no gate
-- **WHEN** `review`'s run exits `reject`, routed to `discard`, and its actor's approvers are `[director]`
-- **THEN** no cue is raised, and the performance ends `rejected`
-
-### Requirement: Approving a waiting step carries the flow on
-`troupe approve` on a step waiting before the last SHALL record its approval and run the remaining steps in the
-foreground, sending perform's updates and exiting as `perform` does. The remaining steps SHALL use config as it was at
-the performance's start. `--rehearse` SHALL check the remaining steps and run nothing.
-
-#### Scenario: Carrying on after an approval
-- **WHEN** a flow waits after step 1 of 2, and a person runs `troupe approve <performance> --reason "looks right"`
-- **THEN** step 2 runs, its gate lands the work, and approve exits 0
-
-#### Scenario: Config edited while the flow waits
-- **WHEN** a person changes step 2's actor's options while the flow waits after step 1, then approves
-- **THEN** step 2 runs with the options the actor had when the performance started
-
 ### Requirement: A stopped flow stops whole
-Rejecting a step SHALL end the performance `rejected` and remove every worktree it made. A step whose exit is `failed`
-or `timeout` and unrouted, or routes to `stop`, SHALL end it with nothing after it run (`cancelled` for Ctrl-C), and
-its work so far SHALL be accepted or discarded only as a whole, through the performance: naming one of its runs SHALL
-be refused with `performance.settled-whole`, whose fix names what the flow's state allows. A waiting performance SHALL
-NOT time out.
+Discarding a flow's work before it ends SHALL end the performance `rejected` and remove its worktrees. An unrouted
+`failed` or `timeout` exit, or one routed to `stop`, SHALL end it with nothing after it run (`cancelled` for Ctrl-C),
+its work settled only whole, through the performance: naming one of its runs SHALL be refused with
+`performance.settled-whole`. A waiting performance SHALL NOT time out.
 
 #### Scenario: A failed second step
 - **WHEN** step `review` fails after step `write` changed files, and `review` routes no `failed`
@@ -246,12 +187,16 @@ NOT time out.
 - **WHEN** a person runs `troupe accept` with step 1's run id from a failed two-step performance
 - **THEN** it is refused with `performance.settled-whole`, naming the performance
 
+#### Scenario: Discarding a flow's work
+- **WHEN** step 1 of 2 changed files, step 2 failed, and a person runs `troupe discard <performance>`
+- **THEN** both steps' worktrees are gone, the person's files are unchanged, and the performance's outcome stays
+  `failed`
+
 ### Requirement: A stopped flow is settled from the run that holds its work
 `accept <performance>`, `discard <performance>` and `diff <performance>` SHALL act on the run holding the flow's work
 so far: walking back from the latest past runs that couldn't start, stopped with no end, or succeeded holding no work,
-never past a step that undid it. A step found that let its work go on SHALL be settled whole, with every run walked
-past discarded in the same batch. While anything holds the flow, all three SHALL be refused with
-`performance.running`.
+never past a step that undid it. A step found whose work went on SHALL be settled whole, with every run walked past
+discarded in the same batch. While anything holds the flow, all three SHALL be refused with `performance.running`.
 
 #### Scenario: A step that couldn't start
 - **WHEN** step 2's worktree can't be built on step 1's work, and a person runs `troupe accept <performance>`
@@ -270,54 +215,37 @@ past discarded in the same batch. While anything holds the flow, all three SHALL
 - **WHEN** a person runs `troupe discard <performance>` while perform is between step 1's end and step 2's start
 - **THEN** it is refused with `performance.running`, and the flow carries on
 
+#### Scenario: Ctrl-C after a step's work went on
+- **WHEN** step 1 exited `done` to step 2, a person pressed Ctrl-C before step 2 started, and then runs `troupe
+  accept <performance>`
+- **THEN** step 1's work is applied, and the flow's worktrees are gone
+
 ### Requirement: A flow's commands are decided by its decider
-approve, reject, accept, discard and diff on a flow, naming it or any of its runs, SHALL be decided from its recorded
-events and its runs': where it is, the run holding its work so far, and what that run holds. Each refusal's fix SHALL
-name only commands that state allows: the performance, not a run, and only discard when there's nothing to keep.
+accept, discard and diff on a flow, naming it or any of its runs, SHALL be decided from its recorded events and its
+runs': where it is, the run holding its work so far, and what that run holds. Each refusal's fix SHALL name only
+commands that state allows: the performance, not a run, and only discard when there's nothing to keep.
 
 #### Scenario: A failed step holding the work
-- **WHEN** step 2 of 3 fails after writing, and a person runs `troupe approve <performance>`
-- **THEN** it is refused with `gate.no-cue`, whose fix names `troupe accept <performance>` and `troupe discard
-  <performance>`, not step 2's run
+- **WHEN** step 2 of 3 fails after writing, and a person runs `troupe accept` naming step 2's run
+- **THEN** it is refused with `performance.settled-whole`, whose fix names `troupe accept <performance>` and `troupe
+  discard <performance>`, not step 2's run
 
 #### Scenario: A step that undid the work, then one that couldn't start
-- **WHEN** step 2 undoes step 1's work, step 3 can't start, and a person runs `troupe approve <performance>`
+- **WHEN** step 2 undoes step 1's work, step 3 can't start, and a person runs `troupe accept <performance>`
 - **THEN** it is refused, and its fix names only `troupe discard <performance>`
 
 #### Scenario: A step taken on by the next
-- **WHEN** step 2 waits at its gate, and a person runs `troupe approve` naming step 1's run
-- **THEN** it is refused, and its fix names `troupe approve <performance>` and `troupe reject <performance>`
+- **WHEN** step 1's work went on to step 2, step 2's landing conflicted, and a person runs `troupe accept` naming
+  step 1's run
+- **THEN** it is refused, and its fix names `troupe accept <performance>` and `troupe discard <performance>`
 
 #### Scenario: Answering a flow that's being carried on
-- **WHEN** this clone carries a flow on, and a person runs `troupe reject` naming any of its runs
+- **WHEN** this clone carries a flow on, and a person runs `troupe discard` naming any of its runs
 - **THEN** it is refused with `performance.running`, whose fix names `troupe logs <performance> --follow`
 
 #### Scenario: Following a refusal's fix
 - **WHEN** any command on a flow is refused, and the person runs a command its fix names
 - **THEN** that command succeeds, unless the first refusal said to wait while something holds the flow
-
-### Requirement: A flow's next move is decided over its positions
-What a step's end records with it, troupe's turn at the last gate, and whether the next step starts SHALL be decided by
-the flow's decider, over the step the flow is at and the step its exit routes to. A later kind of flow SHALL add
-places, phases and rows to that decider, not checks beside it. A step paused on a cue SHALL be one of its phases, and
-resume one of its commands.
-
-#### Scenario: A middle step troupe passes
-- **WHEN** the step `write` ends with changes, its `next` is `review`, and troupe is its first approver
-- **THEN** its end, its exit `done` and troupe's approval are recorded in one batch, and `review` starts on its work
-
-#### Scenario: Ctrl-C between steps
-- **WHEN** a person presses Ctrl-C after `write`'s end, before `review` starts
-- **THEN** `review` doesn't start, and the performance ends `cancelled`
-
-#### Scenario: perform leaving a flow with an error
-- **WHEN** `review`'s worktree can't be made, and perform fails with that error
-- **THEN** the error's fix also names `troupe accept <performance>` and `troupe discard <performance>`, which settle
-  `write`'s work, once each
-
-#### Scenario: A tool step's end lets the flow go on
-- **WHEN** the wait `pause` ends and its `next` is `review`
-- **THEN** `review` starts on the work so far, and no gate is recorded for the wait
 
 ### Requirement: Only a flow's actor steps are checked as actors
 The rules for a step's performer (an actor that exists, and doesn't work in the theatre) SHALL apply to actor steps
@@ -328,68 +256,12 @@ alone. A tool step SHALL be checked against its tool's declaration instead (spec
 - **THEN** config holds the flow
 
 ### Requirement: A tool step passes the work before it on
-A tool step SHALL change no files and SHALL reach no gate. The step after it SHALL be built on the performance's work
-so far, as it was before the tool step, and the work SHALL be held by the step that last had it.
+A tool step SHALL change no files. The step after it SHALL be built on the performance's work so far, as it was before
+the tool step, and the work SHALL be held by the step that last had it.
 
 #### Scenario: Building on the work across a wait
 - **WHEN** writer changes `src/a.txt`, a wait ends, and reviewer starts
 - **THEN** reviewer's worktree holds writer's change to `src/a.txt`
-
-### Requirement: A step's gate is part of the step
-Every step's gate, its approvers and any cue they raise, SHALL happen at the step's end, before the next step starts,
-whether the next step is an actor's or a tool's.
-
-#### Scenario: Approving before a wait starts
-- **WHEN** writer's approvers are `[director]` in the flow writer, wait-until Monday 09:00, performed on Friday
-- **THEN** director's cue is raised on Friday at writer's end, and the wait starts only once it's approved
-
-### Requirement: Approving the last actor step before tool steps keeps its work at the end
-When an actor step's exit routes on to steps from which no actor step can be reached, approving its gate SHALL record
-`Run.ChangesApproved` marked as kept at the end, carrying the approval, and the next step SHALL start. The person's
-files SHALL NOT change until an exit lands; troupe SHALL then apply the work as the landing, without asking again. A
-later exit to `discard` SHALL discard the work kept, and one to `stop`, or `failed` or `timeout` unrouted, SHALL
-hold it.
-
-#### Scenario: troupe's check before a wait
-- **WHEN** writer, the last actor step before a wait, ends with changes that apply cleanly, with the default approvers
-- **THEN** writer's run records `Run.ChangesApproved` kept at the end, by troupe, the wait pauses, and the files are
-  unchanged
-
-#### Scenario: A person approves on Friday
-- **WHEN** director approves writer's cue on Friday before a wait until Monday, and the wait is resumed on Monday
-- **THEN** writer's work lands on Monday without a second cue, and the performance ends `completed`
-
-#### Scenario: An ask after the work that discards it
-- **WHEN** writer's work was approved to keep at the end, and the ask step after it is answered `throw-away`, routed
-  to `discard`
-- **THEN** nothing lands, writer's worktree is removed, and the performance ends `rejected`
-
-### Requirement: The landing checks the work again at the flow's end
-At the flow's end, troupe SHALL check the work still applies to the person's files. If it doesn't, the gate SHALL pass
-to `director`, recorded with its files on the landing step's run, with a cue there: approving keeps it as a conflict's
-pass does today, and rejecting ends the performance `rejected` with nothing landed.
-
-#### Scenario: Main moved over the weekend
-- **WHEN** writer's work was approved on Friday, the person's files changed `src/a.txt` since, and the wait ends on
-  Monday
-- **THEN** the gate passes to `director` naming `src/a.txt`, a cue is raised on writer's run, and resume exits 4
-
-#### Scenario: Waiting at the landing
-- **WHEN** a flow waits at its landing's cue and a person runs `troupe approve <performance>`
-- **THEN** the work is kept and the performance ends `completed`
-
-### Requirement: A run approved to keep at the end is settled at the landing
-A run whose changes were approved to be kept at the flow's end SHALL NOT be settled by that approval: it SHALL then
-record its landing, an acceptance, or a pass and cue followed by an acceptance or a rejection, or a discard of the
-performance's work. A run approved to go on SHALL stay as settled as today.
-
-#### Scenario: A pass after an approval to keep at the end
-- **WHEN** writer's run was approved to keep at the end, and the work conflicts at the landing
-- **THEN** writer's run records the gate's pass to `director` and a cue, after its approval
-
-#### Scenario: A pass after an approval to go on
-- **WHEN** troupe would record a pass on a run approved to go on to the next step
-- **THEN** it is refused with `run.out-of-sequence`
 
 ### Requirement: A step is told the performance's inputs
 When a performance has inputs, every step's direction SHALL hold them, one line each with the input's name and its
@@ -412,9 +284,9 @@ its outputs SHALL be those its run recorded (spec: step-tools).
 
 #### Scenario: An actor step read back
 - **WHEN** the step `review` reads `.troupe/performance/1-write/step.json` after the step `write`, performed by writer,
-  which declares no outputs, succeeded with changes and was approved
+  which declares no outputs, succeeded with changes whose work went on to `review`
 - **THEN** it reads step `write`, seq 1, kind `actor`, performer `writer`, empty inputs and outputs, outcome
-  `succeeded`, changes `approved` and exit `done`
+  `succeeded`, changes `went-on` and exit `done`
 
 #### Scenario: A tool step read back
 - **WHEN** the step `review` reads `.troupe/performance/2-pause/step.json` after `pause`, a wait of 0s
@@ -494,7 +366,8 @@ naming none is.
 A step's `next` SHALL be one step id or built-in end, its single exit `done` routed there, or a map from exit names
 to routes, each exactly one step of the same flow or one of `land`, `discard` and `stop`. A list, an empty route, or
 a route naming nothing SHALL be refused, naming the flow, the step and the exit. A step with no `next`, or whose map
-routes only `failed` and `timeout`, SHALL have the single exit `done`, which lands the work.
+routes only `failed` and `timeout`, SHALL have the single exit `done`, which lands the work by the landing check
+(spec: landing-check).
 
 #### Scenario: A next naming no step
 - **WHEN** a person sets `flows.post.steps.write.next` to `reveiw`, and `post` has no step `reveiw`
@@ -515,7 +388,7 @@ routes only `failed` and `timeout`, SHALL have the single exit `done`, which lan
 
 #### Scenario: Only failed routed
 - **WHEN** the step `write` has `next: {failed: fix}`, and its run succeeds
-- **THEN** it exits `done`, and the work lands at `write`'s gate
+- **THEN** it exits `done`, and troupe's landing check lands the work
 
 ### Requirement: Every step is reached from start, and no step reaches itself
 Every step of a flow SHALL be reached from `start` by following its exits' routes. A step nothing reaches, and a cycle
@@ -545,8 +418,8 @@ either SHALL be a conflict.
 ### Requirement: The list form and a step's approvers, id and actor are refused
 A flow's `steps` given as a list SHALL be refused, with a fix that shows the same steps as a map with `start` and
 `next`. A step's `approvers`, `id` or `actor` SHALL be refused, each naming the step and the field: `approvers`
-saying the step's gate tries its actor's approvers, `id` that the step's key is its id, and `actor` that a step names
-its `performer`.
+saying a step has no approvers, since an approval is a step whose exits are its outcomes, `id` that the step's key is
+its id, and `actor` that a step names its `performer`.
 
 #### Scenario: A list of steps
 - **WHEN** a person writes `steps: [{actor: writer}, {actor: reviewer}]` into `.troupe/flows/post.yaml` and runs a
@@ -556,8 +429,8 @@ its `performer`.
 
 #### Scenario: A step's approvers
 - **WHEN** a person sets `flows.post.steps.review.approvers` to `[director]`
-- **THEN** it is refused, naming the step `review` and saying its gate tries its actor's approvers, set with `troupe
-  config set actors.<actor>.approvers`
+- **THEN** it is refused, naming the step `review` and saying a step has no approvers: an approval is a step whose
+  exits are its outcomes, such as an `ask` step whose choices route to `land` and `discard`
 
 #### Scenario: A step written with actor
 - **WHEN** a person sets the step `write` to `{actor: writer}`
@@ -658,24 +531,6 @@ Finish, and its run's success SHALL take that exit.
 - **WHEN** the step `check` has `next: {approve: land}` and its run succeeds
 - **THEN** it isn't offered Finish, and its run exits `approve`
 
-### Requirement: A step's gate follows the exit it took
-Whether an actor step's gate lands the work, lets it go on, or keeps it until the flow lands SHALL follow the exit its
-run took and where that exit routes, not the step's place in the flow. The rehearsal and a cue SHALL say which: a cue
-at a step whose exit lands says approving keeps the work, and one whose exit goes on names the step it goes on to. A
-`failed` or `timeout` exit SHALL NOT route to `land`, as it reaches no gate.
-
-#### Scenario: The same step, two exits
-- **WHEN** `review`'s `approve` routes to `land` and `amend` to `rewrite`, an actor step, and its actor's approvers
-  are `[director]`
-- **THEN** after `approve`, director's cue says approving keeps the flow's work; after `amend`, it says approving lets
-  the work go on to `rewrite`
-
-#### Scenario: A failed exit routed to land
-- **WHEN** a person sets `write`'s `next` to `{done: review, failed: land}`
-- **THEN** it is refused, naming `flows.post.steps.write.next.failed` and that a failed or timed-out step lands
-  nothing, as no gate approved it, with the fix `troupe config set flows.post.steps.write.next.failed <step, discard
-  or stop>`
-
 ### Requirement: An exit is named by the name rule, and a tool step has only troupe's exits
 An exit's name SHALL follow the name rule: lowercase letters, digits and `-`, starting with a letter, at most 64. A
 tool step other than ask SHALL take only `done`, `failed` and `timeout` as exits; another key in its `next` SHALL be
@@ -693,3 +548,106 @@ tools, SHALL be refused before anything is recorded, naming the step and the run
 - **WHEN** the step `review` has exits `approve` and `amend`, its actor's runner doesn't offer the step tools, and a
   person runs `troupe perform post --rehearse`
 - **THEN** it is refused, naming `review` and the runner, and nothing is recorded
+
+### Requirement: A step's work goes on by its exit
+A step's work SHALL go on to the next step when its run's exit routes to that step: the next step SHALL be built on
+it, with nothing asked and no approval recorded. Its run's `Run.Exited` and the next run's `Run.Started`, whose
+`came_from` names it, SHALL be the whole record that it went on. `troupe status` SHALL show such a step's changes as
+`went on`.
+
+#### Scenario: Two steps, no wait between them
+- **WHEN** the step `write` ends `succeeded` with changes, and its `next` is `review`
+- **THEN** its run records its end and `Run.Exited` `done` in one batch, and `review` starts at once on its work
+- **AND** no `Run.ChangesApproved` or cue is recorded, and `perform` doesn't stop between the steps
+
+#### Scenario: Status of a step whose work went on
+- **WHEN** `write`'s work went on to `review`, and `review` failed
+- **THEN** `troupe status <performance>` shows `write`'s changes as `went on` and `review`'s as `pending`
+
+#### Scenario: A step that changed nothing
+- **WHEN** the step `write` changes nothing and its `next` is `review`
+- **THEN** `review` starts on the work before `write`, and `write`'s changes are `none`
+
+#### Scenario: A route that lands through tool steps alone
+- **WHEN** `write` changes `src/a.txt`, `review` changes nothing and goes on to the `ask` step `confirm`, whose `yes`
+  routes to `land` and `no` to the actor step `fix`, and the person answers `yes`
+- **THEN** `write`'s change lands by the landing check, and the performance ends `completed`
+- **AND** answering `no` instead runs `fix` on that work, and the flow then lands both
+
+### Requirement: A flow lands by the landing check
+When a flow ends by landing, at a step with no `next` that exits `done` or at an exit routed to `land`, troupe SHALL
+apply the performance's whole diff to the person's files by the landing check (spec: landing-check). A flow that ends
+any other way, at `discard`, at `stop`, or at an unrouted `failed` or `timeout`, SHALL NOT reach the landing check.
+
+#### Scenario: A flow landing cleanly
+- **WHEN** writer and reviewer both change files, and reviewer, the last step, exits `done`
+- **THEN** the theatre's files hold both steps' changes, unstaged, recorded as `Run.ChangesAccepted` on reviewer's run
+  by troupe, and the performance ends `completed`
+
+#### Scenario: A last step with no changes
+- **WHEN** writer changes `src/a.txt` and the last step, tester, changes nothing
+- **THEN** the landing check applies the performance's diff, and `src/a.txt` lands
+
+#### Scenario: A landing that conflicts
+- **WHEN** a flow's work conflicts with the person's `NOTES.md` at the landing
+- **THEN** no file changes, the landing run records `Run.LandingConflicted` naming `NOTES.md`, `perform` exits 4, and
+  the performance has no end
+
+#### Scenario: A flow that stops
+- **WHEN** a step's exit routes to `stop`
+- **THEN** no landing check runs, and the performance's work is held for `troupe accept` or `troupe discard`
+
+### Requirement: Tool steps after the last actor step land the work at the flow's end
+When tool steps follow the flow's last actor step, the work SHALL go on through them, held by the last actor step's
+run, and the person's files SHALL NOT change until the flow ends by landing. troupe SHALL check and apply the work
+once, at the landing, with no approval kept for the end and no earlier check.
+
+#### Scenario: An approval step after the last actor step
+- **WHEN** the flow `review` runs `lead`, `reviewer`, then the ask step `approve`, whose `keep` routes to `land`, and
+  the person answers `keep`
+- **THEN** the work lands by the landing check, recorded as `Run.ChangesAccepted` on reviewer's run, and the
+  performance ends `completed`
+
+#### Scenario: A landing after a wait
+- **WHEN** writer changes `src/a.txt` in the flow writer, wait 1h, and the wait is resumed once due
+- **THEN** `src/a.txt` lands when the wait ends, recorded as `Run.ChangesAccepted` on writer's run
+- **AND** nothing was recorded on writer's run between its end and the landing
+
+#### Scenario: The person's files changed during a wait
+- **WHEN** writer's work waits behind a wait until Monday, and the person changes `src/a.txt` on Saturday so the work
+  no longer applies
+- **THEN** on Monday the landing check records `Run.LandingConflicted` naming `src/a.txt` on writer's run, and resume
+  exits 4
+
+### Requirement: A flow's next move is decided over its steps and exits
+What a step's end records with it, the landing check, and whether the next step starts SHALL be decided by the
+flow's decider, over the step the flow is at and the step its exit routes to. A later kind of flow SHALL add places,
+phases and rows to that decider, not checks beside it. A step paused on a cue SHALL be one of its phases, and resume
+one of its commands.
+
+#### Scenario: A middle step's work going on
+- **WHEN** the step `write` ends with changes and its `next` is `review`
+- **THEN** its end and its exit `done` are recorded in one batch, with no approval, and `review` starts on its work
+
+#### Scenario: Ctrl-C between steps
+- **WHEN** a person presses Ctrl-C after `write`'s end, before `review` starts
+- **THEN** `review` doesn't start, and the performance ends `cancelled`
+
+#### Scenario: perform leaving a flow with an error
+- **WHEN** `review`'s worktree can't be made, and perform fails with that error
+- **THEN** the error's fix also names `troupe accept <performance>` and `troupe discard <performance>`, which settle
+  `write`'s work, once each
+
+#### Scenario: A tool step's end lets the flow go on
+- **WHEN** the wait `pause` ends and its `next` is `review`
+- **THEN** `review` starts on the work so far, and nothing but the wait's end and exit is recorded for it
+
+### Requirement: A failed or timed-out exit never lands
+A `failed` or `timeout` exit SHALL NOT route to `land`: a step that failed or timed out didn't do what it was asked,
+so its work never lands. Setting one SHALL be refused, naming the exit, with the fix to route it to a step,
+`discard` or `stop`.
+
+#### Scenario: A failed exit routed to land
+- **WHEN** a person sets `write`'s `next` to `{done: review, failed: land}`
+- **THEN** it is refused, naming `flows.post.steps.write.next.failed` and that a failed or timed-out step's work
+  never lands, with the fix `troupe config set flows.post.steps.write.next.failed <step, discard or stop>`

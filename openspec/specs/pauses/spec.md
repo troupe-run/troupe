@@ -56,7 +56,7 @@ output that the performance waits and the command that carries it on.
 #### Scenario: Performing an actor that waits mid-step
 - **WHEN** a person performs tester, which calls `wait` for 15m halfway through
 - **THEN** perform writes `troupe: tester called wait: waiting until 14:47`, says to run `troupe resume
-  <performance>`, and exits 4, and tester's run has no end and reaches no gate
+  <performance>`, and exits 4, and tester's run has no end and nothing has landed
 
 #### Scenario: A flow's step that waits mid-step
 - **WHEN** a person performs a flow whose step `write`'s writer calls `wait` for 15m
@@ -120,37 +120,6 @@ on a cue already due SHALL resume it as on time. Without `--now`, `--reason` is 
   PR 12 to merge
 - **THEN** it is refused with `performance.cannot-cut-short`, and nothing is recorded
 
-### Requirement: Resume is decided by the flow's decider
-Resume SHALL be decided from the performance's recorded events, as the flow's other commands are. Resuming a
-performance that isn't paused on a time SHALL be refused: one that asks a question as the question-limits spec says, and
-otherwise with `performance.not-paused`, whose fix names only commands its state allows. While a performance is paused
-on a time, approve, reject and accept SHALL be refused, their fix naming `troupe resume` and `troupe discard`, and diff
-SHALL show the work so far.
-
-#### Scenario: Resuming a flow waiting at a gate
-- **WHEN** a flow waits at step 1's gate for director, and a person runs `troupe resume <performance>`
-- **THEN** it is refused with `performance.not-paused`, whose fix names `troupe approve <performance>` and
-  `troupe reject <performance>`
-
-#### Scenario: Resuming a flow that asks
-- **WHEN** a flow asks a question at step 1, with no limit or before its deadline, and a person runs
-  `troupe resume <performance>`
-- **THEN** it is refused with `performance.asking`, whose fix names `troupe question <performance>` and
-  `troupe answer <performance>`
-
-#### Scenario: Approving a paused flow
-- **WHEN** a flow is paused at step 2, and a person runs `troupe approve <performance>`
-- **THEN** it is refused, and its fix names `troupe resume <performance>` and `troupe discard <performance>`
-
-#### Scenario: Diff while paused
-- **WHEN** a flow is paused at step 2 after step 1 changed `src/a.txt`, and a person runs `troupe diff <performance>`
-- **THEN** it shows step 1's change to `src/a.txt`
-
-#### Scenario: Diff while paused before any work
-- **WHEN** a flow's first step is a wait, it's paused there, and a person runs `troupe diff <performance>`
-- **THEN** it is refused with `run.not-a-worktree`, saying no step has changed files yet, and its fix names
-  `troupe resume <performance>` and `troupe discard <performance>`
-
 ### Requirement: Discarding a paused performance throws its work away
 `troupe discard <performance>` on a paused performance SHALL discard the work so far, removing its worktrees, end the
 paused run `cancelled` and end the performance `rejected`, in one batch. Naming one of a multi-step flow's runs SHALL
@@ -166,7 +135,7 @@ be refused as for any flow, naming the performance.
 - **THEN** the wait's run ends `cancelled`, and the performance ends `rejected`
 
 ### Requirement: A paused performance is resumed only in its home
-Resume SHALL be refused outside the performance's home, and while something drives the performance, as approve is.
+Resume SHALL be refused outside the performance's home, and while something drives the performance, as accept is.
 
 #### Scenario: Resuming while it's being resumed
 - **WHEN** this clone is carrying a flow on after a resume, and a person runs `troupe resume <performance>` again
@@ -291,30 +260,6 @@ the run before it used: its transcript, standard error, result, active time, aud
 #### Scenario: A malformed call doesn't pause
 - **WHEN** tester calls `wait-until` with `{"until": "09:00"}`
 - **THEN** the call's result is an error naming the form, tester goes on, and nothing is paused
-
-### Requirement: Resume carries an agent's run on as the same run
-Resuming a performance paused mid-step SHALL record the resume, then start the actor's runner again for the same run,
-with config as it was at the performance's start, the conversation, and the call's result: the tool's outputs. The
-run's events SHALL carry on its numbering. When the run ends, its gate and the flow's later steps SHALL follow as if it
-had never paused. Rehearsing the resume SHALL show the step it carries on, then the steps after it, and record nothing.
-
-#### Scenario: tester carries on
-- **WHEN** a person runs `troupe resume <performance>` once tester's 15-minute wait is due
-- **THEN** the resume is recorded by that person, tester's runner gets its conversation and the wait's output as the
-  call's result, tester carries on, and its run ends with its own outcome
-
-#### Scenario: Cut short
-- **WHEN** a person runs `troupe resume <performance> --now --reason "build is green"` five minutes into tester's wait
-- **THEN** the resume is recorded as early, with that reason, and the call's result says `early` `yes`
-
-#### Scenario: The gate after the run
-- **WHEN** tester's resumed run ends having changed `src/a.txt`, and tester's approvers are `[director]`
-- **THEN** the run waits at its gate for director, with every change tester made before and after the pause
-
-#### Scenario: Rehearsing the resume
-- **WHEN** a person runs `troupe resume <performance> --rehearse` once tester's wait is due, and tester is a flow's
-  last step
-- **THEN** the rehearsal shows tester's step, not that nothing more runs, and nothing is recorded
 
 ### Requirement: Time paused doesn't count against a run's timeout
 A run carried on after a pause SHALL have, as its time limit, the run's timeout less the active time its earlier parts
@@ -448,3 +393,60 @@ the bounds, and record no question.
 - **WHEN** an agent's question's answer is a date from today, recommending today, and the day changes between the
   runner's check and troupe's
 - **THEN** the run ends `failed` with `question.no-longer-fits`, and no question is recorded
+
+### Requirement: A resumed agent's run carries on as the same run
+Resuming a performance paused mid-step SHALL record the resume, then start the actor's runner again for the same run,
+with config as it was at the performance's start, the conversation, and the call's result: the tool's outputs. The
+run's events SHALL carry on its numbering. When the run ends, its exit and the flow's later steps, or its landing,
+SHALL follow as if it had never paused. Rehearsing the resume SHALL show the step it carries on, then the steps after
+it, and record nothing.
+
+#### Scenario: tester carries on
+- **WHEN** a person runs `troupe resume <performance>` once tester's 15-minute wait is due
+- **THEN** the resume is recorded by that person, tester's runner gets its conversation and the wait's output as the
+  call's result, tester carries on, and its run ends with its own outcome
+
+#### Scenario: Cut short
+- **WHEN** a person runs `troupe resume <performance> --now --reason "build is green"` five minutes into tester's wait
+- **THEN** the resume is recorded as early, with that reason, and the call's result says `early` `yes`
+
+#### Scenario: The landing after the run
+- **WHEN** a one-actor performance of tester is resumed, and tester's run ends having changed `src/a.txt` before and
+  after the pause
+- **THEN** the landing check applies every change tester made, and the performance ends `completed`
+
+#### Scenario: Rehearsing the resume
+- **WHEN** a person runs `troupe resume <performance> --rehearse` once tester's wait is due, and tester is a flow's
+  last step
+- **THEN** the rehearsal shows tester's step, not that nothing more runs, and nothing is recorded
+
+### Requirement: Resume is decided by the flow's decider over its recorded events
+Resume SHALL be decided from the performance's recorded events, as the flow's other commands are. Resuming a
+performance that isn't paused on a time SHALL be refused: one that asks a question as the question-limits spec says, and
+otherwise with `performance.not-paused`, whose fix names only commands its state allows. While a performance is paused
+on a time, accept SHALL be refused, its fix naming `troupe resume` and `troupe discard`, and diff SHALL show the work
+so far.
+
+#### Scenario: Resuming a flow whose landing conflicts
+- **WHEN** a flow's landing conflicted in `NOTES.md`, and a person runs `troupe resume <performance>`
+- **THEN** it is refused with `performance.not-paused`, whose fix names `troupe accept <performance>` and
+  `troupe discard <performance>`
+
+#### Scenario: Resuming a flow that asks
+- **WHEN** a flow asks a question at step 1, with no limit or before its deadline, and a person runs
+  `troupe resume <performance>`
+- **THEN** it is refused with `performance.asking`, whose fix names `troupe question <performance>` and
+  `troupe answer <performance>`
+
+#### Scenario: Accepting a paused flow
+- **WHEN** a flow is paused at step 2, and a person runs `troupe accept <performance>`
+- **THEN** it is refused, and its fix names `troupe resume <performance>` and `troupe discard <performance>`
+
+#### Scenario: Diff while paused
+- **WHEN** a flow is paused at step 2 after step 1 changed `src/a.txt`, and a person runs `troupe diff <performance>`
+- **THEN** it shows step 1's change to `src/a.txt`
+
+#### Scenario: Diff while paused before any work
+- **WHEN** a flow's first step is a wait, it's paused there, and a person runs `troupe diff <performance>`
+- **THEN** it is refused with `run.not-a-worktree`, saying no step has changed files yet, and its fix names
+  `troupe resume <performance>` and `troupe discard <performance>`

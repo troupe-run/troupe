@@ -260,27 +260,3 @@ with the new name in place, each as an ordinary entry, in handle order.
   roles.quality`
 - **THEN** one change holds the rename entry and entries setting `people.ada.roles` to `[director, quality]` and
   `people.sam.roles` to `[quality]`
-
-### Requirement: A role's rename carries the approvers that name it
-When a role is renamed, the same change SHALL set `approvers` on every actor whose `approvers` name the old name, replacing the old name with the new one in place, each as an ordinary entry. A
-list's order and every other name in it SHALL be kept.
-
-#### Scenario: An actor's approvers
-- **WHEN** `tester`'s approvers are `[troupe, qa]`, and a person runs `troupe config mv roles.qa roles.quality`
-- **THEN** one change holds the rename and an entry setting `actors.tester.approvers` to `[troupe, quality]`
-
-#### Scenario: A flow step's approvers
-- **WHEN** the flow `review`'s step `review` is performed by `reviewer`, whose approvers are `[qa]`, and a person runs
-  `troupe config mv roles.qa roles.quality`
-- **THEN** one change holds the rename and an entry setting `actors.reviewer.approvers` to `[quality]`, and nothing
-  on the flow, whose steps have no approvers
-
-#### Scenario: An actor that names another role
-- **WHEN** `writer`'s approvers are `[troupe, director]`, and a person renames `roles.qa`
-- **THEN** the change sets nothing on `writer`
-
-#### Scenario: A flow that asks and approves the same role
-- **WHEN** the flow `release` has an `ask` step `sign-off` with `to: qa`, and its step `ship` is performed by `shipper`,
-  whose approvers are `[qa]`, and a person runs `troupe config mv roles.qa roles.quality`
-- **THEN** one change holds the rename, an entry setting `flows.release.steps.sign-off.with.to` to `quality`, and one
-  setting `actors.shipper.approvers` to `[quality]`

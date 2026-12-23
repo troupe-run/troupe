@@ -119,10 +119,10 @@ changing nothing in the working tree, and recording the discard, by the person. 
   is `rejected`
 
 ### Requirement: Anyone may settle a landing conflict, recorded for director
-Until `director` is dropped (#900), a landing conflict SHALL be recorded for the role `director`. Any person SHALL be
-able to accept or discard it, with no `--override`. The acceptance or discard that settles it SHALL record the role
-`director` and whether the person held it by config when they settled (`holder`). No other acceptance or discard
-SHALL record a role or `holder`.
+Until `director` is dropped (#900), a landing conflict SHALL be recorded for the role `director`. Anyone, a person
+or an agent, SHALL be able to accept or discard it, with no `--override`. The acceptance or discard that settles it
+SHALL record the role `director` and whether its actor held it by config when they settled (`holder`). No other
+acceptance or discard SHALL record a role or `holder`.
 
 #### Scenario: A holder settles it
 - **WHEN** ada holds `director` and accepts performance `p2`'s conflicted landing
@@ -131,6 +131,12 @@ SHALL record a role or `holder`.
 #### Scenario: Someone who doesn't hold director settles it
 - **WHEN** `director` is held by ada, and sam runs `troupe discard p2` on its conflicted landing, with no `--override`
 - **THEN** the discard is recorded, with sam as its actor, role `director` and `holder` false
+
+#### Scenario: An agent settles it
+- **WHEN** `TROUPE_ACTOR` is `agent:bot`, which doesn't hold `director`, and it runs `troupe accept p2` on its
+  conflicted landing, which now applies
+- **THEN** the acceptance is recorded, with `agent:bot` as its actor, role `director` and `holder` false, and `p2` is
+  `completed`
 
 #### Scenario: An ordinary accept
 - **WHEN** a person accepts a failed flow's held work

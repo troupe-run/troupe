@@ -17,7 +17,8 @@ each runner's options schema before it is recorded. Plain `troupe init` SHALL re
 #### Scenario: One change for the actor
 - **WHEN** a person runs `troupe init --audition`
 - **THEN** the config stream holds one `Config.Changed`, whose entries set `actors.lead`'s and `actors.reviewer`'s
-  runner, options, effects, `expect`, approvers and, for Claude Code, character, and `flows.review.steps`
+  runner, options, effects, `expect` and, for Claude Code, character, and `flows.review`'s `start` and `steps`
+- **AND** no entry sets an actor's `approvers`
 - **AND** its lineage names who ran it, via `cli`, with a command cause whose id is its change id
 
 #### Scenario: Plain init records nothing
@@ -140,33 +141,6 @@ GGUF file the person points `TROUPE_RUNTIME_MISTRALRS_MODEL` at, options with `m
   inside the runner on this machine, and that on macOS troupe is installed on a uv-managed Python
   (`uv tool install --managed-python`)
 
-### Requirement: Every audition's actor waits for a person
-Every example actor that `troupe init --audition` defines, for each runner, SHALL set `approvers` to `["director"]`,
-so performing it alone waits at a gate for whoever runs troupe.
-
-#### Scenario: The audition's approvers
-- **WHEN** a person runs `troupe init --audition` with any `--runner`
-- **THEN** config's `actors.lead` and `actors.reviewer` each have approvers `director`, and `.troupe/actors/lead.yaml`
-  and `.troupe/actors/reviewer.yaml` each hold `approvers`
-
-### Requirement: The audition defines a review flow
-`troupe init --audition` SHALL define the flow `review` with `start: lead` and two steps: `lead`, performed by `lead`,
-whose `next` is `reviewer`, then `reviewer`, performed by `reviewer`, with a direction asking it to review the work
-before it and no `next`. Neither step sets approvers, so each step's gate is its actor's, `director`: until approvals
-move onto a step's exits, the flow waits for the person after each step.
-
-#### Scenario: The flow's file
-- **WHEN** a person runs `troupe init --audition` with any `--runner`
-- **THEN** `.troupe/flows/review.yaml` holds `start: lead`, the step `lead` with performer `lead` and `next:
-  reviewer`, and the step `reviewer` with performer `reviewer`, a non-empty direction and no `next`, and neither step
-  sets approvers
-
-#### Scenario: The flow stops at the reviewer's gate
-- **WHEN** a person performs the scripted audition's flow `review` offline, after committing and allowing the
-  local stage, and approves the performance once `lead`'s run waits at its gate for `director`
-- **THEN** perform exits 4 at `lead`'s gate, and after the approval `reviewer`'s run succeeds on `lead`'s work and
-  waits at its gate for `director`
-
 ### Requirement: Each runner's audition has a reviewer like its lead
 For every runner troupe has except `scripted`, the example actor `reviewer` SHALL have the same runner, runtime, model,
 options, effects and `expect` as that runner's `lead`, and a short character of its own that asks it to review the
@@ -190,3 +164,38 @@ naming it too. It SHALL have no character and leave `workspace` unset.
 - **WHEN** a person performs the scripted audition's flow `review`
 - **THEN** `troupe status` on the performance shows `lead`'s run adding one file and `reviewer`'s run modifying it,
   and `troupe diff` on the performance adds that file with `reviewer`'s content
+
+### Requirement: The audition's review flow ends in an approval step
+`troupe init --audition` SHALL define the flow `review`: `start: lead`, then `lead → reviewer → approve`. `approve` is
+an `ask` step for `director` whose choices `keep` and `throw-away` route to the ends `land` and `discard`. No actor has
+approvers, so the flow waits for the person once, at `approve`.
+
+#### Scenario: The flow's file
+- **WHEN** a person runs `troupe init --audition` with any `--runner`
+- **THEN** `.troupe/flows/review.yaml` holds `start: lead`, the step `lead` with performer `lead` and `next:
+  reviewer`, the step `reviewer` with performer `reviewer`, a non-empty direction and `next: approve`, and the step
+  `approve` with tool `ask`, `to: director`, the headline "Keep the flow's work?", a detail naming the diff, and the
+  choices `keep` (consequence "applied to your files, unstaged") and `throw-away` (consequence "worktrees removed,
+  your files unchanged")
+- **AND** `approve`'s `next` routes `keep` to `land` and `throw-away` to `discard`
+
+#### Scenario: The flow waits once, at approve
+- **WHEN** a person performs the scripted audition's flow `review` offline, after committing and allowing the local
+  stage
+- **THEN** `lead`'s run and then `reviewer`'s run succeed with no wait between them, and perform exits 4 with the
+  performance waiting at `approve` for `director`
+
+#### Scenario: Keeping the work lands it
+- **WHEN** the scripted audition's flow waits at `approve`, and the person runs `troupe answer <performance> keep`
+- **THEN** the flow's work lands through the landing check: the file both steps changed is beside the person's files,
+  unstaged, and the performance ends `completed`
+- **AND** the landing's approvals list `approve`'s exit `keep` by the person in role `director`, and troupe's outcome
+  `clean`
+
+#### Scenario: Throwing the work away
+- **WHEN** the scripted audition's flow waits at `approve`, and the person answers `throw-away`
+- **THEN** the performance ends `rejected`, its worktrees are gone, and the person's files are unchanged
+
+#### Scenario: Performing lead alone lands at once
+- **WHEN** a person performs the scripted audition's actor `lead` alone, after committing and allowing the local stage
+- **THEN** its run succeeds, its work lands through the landing check with no wait, and perform exits 0

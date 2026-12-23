@@ -145,19 +145,6 @@ claim the actor made them, only that they changed during the run.
 - **WHEN** a worktree run changes only files in its worktree
 - **THEN** its end records no shared changes, and no `workspace.shared-git-changed` notice is sent
 
-### Requirement: The worktree is kept until the changes are accepted or discarded
-A run's worktree SHALL stay in place after the run ends, including the files git ignores, until its changes are
-accepted, discarded or rejected, whether by a person or at a gate (spec: gates). It SHALL stay in place when the run
-was interrupted, and while a cue for it is open. troupe SHALL NOT remove a worktree for any other reason.
-
-#### Scenario: Ignored output survives the run
-- **WHEN** a worktree run writes `build/out.bin`, which git ignores, and ends
-- **THEN** `build/out.bin` is still in the run's worktree, and `status <run>` names the worktree's path
-
-#### Scenario: A run waiting at a gate
-- **WHEN** a worktree run ends with a cue open for `director`
-- **THEN** its worktree is still there, and `status <run>` names its path
-
 ### Requirement: A run's changes can be shown
 `diff` SHALL return a run's captured diff, read from the artifact store and verified against its reference, together
 with its base commit and counts. A run with no changes SHALL return no diff and state `none`. A run that isn't ended
@@ -254,33 +241,6 @@ rehearsed discard SHALL make every check a discard makes and name the worktree i
 - **WHEN** a person rehearses accepting a run whose diff applies cleanly
 - **THEN** it reports the files it would change, and no file or event changes
 
-### Requirement: A run's changes have a state
-A run summary SHALL give a worktree run's changes a state: `waiting` while a cue for them is open, `pending` when
-the run's end recorded a diff and nothing has settled it or raised a cue, `accepted`, `discarded` or `rejected` once
-that is recorded, `none` when the run changed nothing, and `uncaptured` when its end, or no end, holds no diff because
-capturing failed or the run was interrupted. A run that didn't use a worktree SHALL have no changes state.
-
-#### Scenario: After a run
-- **WHEN** a worktree run that changed one file has ended `failed`
-- **THEN** `status <run>` shows its changes as `pending`, with the diff's reference and the worktree's path
-
-#### Scenario: A run in place
-- **WHEN** a run's actor has workspace `theatre`
-- **THEN** its summary has workspace `theatre` and no changes
-
-#### Scenario: An interrupted run
-- **WHEN** a worktree run's `perform` is killed
-- **THEN** `status <run>` shows its changes as `uncaptured`, with the worktree's path
-
-#### Scenario: Waiting at a gate
-- **WHEN** a worktree run with approvers `[director]` changed one file and ended `succeeded`
-- **THEN** `status <run>` shows its changes as `waiting`, for `director`, with the diff's reference and the
-  worktree's path
-
-#### Scenario: Rejected
-- **WHEN** a person rejects a run's cue
-- **THEN** `status <run>` shows its changes as `rejected`, with when, and no worktree
-
 ### Requirement: A capture that fails keeps the worktree and is recorded
 When capturing a run's changes fails, the run's end SHALL still be recorded, with the capture's error in place of a
 diff, and the worktree SHALL be kept. Accepting such a run, or an interrupted one, SHALL be refused with
@@ -319,27 +279,15 @@ run's worktree, whole or partly made, SHALL always belong to a run that `status`
 - **WHEN** a worktree run's `perform` is killed after its start is recorded and before git begins making its worktree
 - **THEN** `status` shows the run as `interrupted`, and discarding it succeeds and records the discard
 
-### Requirement: Accept and discard leave an open cue to its answer
-While a run has an open cue, `accept` and `discard` SHALL be refused with `run.waiting-at-gate`, naming the role the
-cue is for and the `troupe approve` or `troupe reject` command for the run, and SHALL change no file and record
-nothing. A rehearsal SHALL be refused the same way.
-
-#### Scenario: Accepting a waiting run
-- **WHEN** a person runs `troupe accept <run>` on a run whose cue for `director` is open
-- **THEN** it is refused with `run.waiting-at-gate`, naming `director` and `troupe approve <run>`
-- **AND** no file changes, nothing is recorded, and the cue stays open
-
-#### Scenario: Discarding a waiting run
-- **WHEN** a person runs `troupe discard <run>` on a run whose cue is open
-- **THEN** it is refused with `run.waiting-at-gate`, naming `troupe reject <run>`, and the worktree is still there
-
-### Requirement: A run settled at a gate can't be settled again
-Once a run's changes are `rejected`, a later `accept`, `discard`, `approve` or `reject` SHALL be refused with
-`run.changes-settled`, naming the rejection and when, as for an acceptance or a discard.
+### Requirement: A run's settled changes can't be settled again
+Once a run's changes are `accepted` or `discarded`, a later `accept` or `discard` SHALL be refused with
+`run.changes-settled`, naming what was done and when. A run whose work went on SHALL be settled only with its
+performance, whole.
 
 #### Scenario: Accepting a rejected run
-- **WHEN** a person rejects a run's cue and then accepts the run
-- **THEN** the accept is refused with `run.changes-settled`, naming the rejection
+- **WHEN** a person discards a performance's conflicted landing, so it ends `rejected`, and then accepts its landing
+  run
+- **THEN** the accept is refused with `run.changes-settled`, naming the discard
 
 ### Requirement: A run's changes are shown and settled only in its performance's home
 diff, accept and discard SHALL be refused with `performance.elsewhere` outside the home of the run's performance,
@@ -350,10 +298,64 @@ where its worktree and diffs aren't. Nothing ends it from there (spec: performan
 - **THEN** it is refused with `performance.elsewhere`, and nothing is removed or recorded
 
 ### Requirement: Work already in the working tree is kept, not applied twice
-When a run's work doesn't apply because it's already in the working tree, accept, approve and troupe's keep SHALL
-record it kept without applying it again.
+When a run's work doesn't apply because it's already in the working tree, accept and the landing check SHALL record
+it kept without applying it again.
 
 #### Scenario: troupe's keep applied it, then failed to record
-- **WHEN** troupe's keep at a flow's last gate applied its work and then failed to record, and a person runs `troupe
+- **WHEN** troupe's landing check applied a flow's work and then failed to record, and a person runs `troupe
   accept <performance>`
 - **THEN** the acceptance is recorded, the files are unchanged, and the performance ends `completed`
+
+### Requirement: A run's worktree stays until its changes are settled
+A run's worktree SHALL stay in place after the run ends, including the files git ignores, until its changes are
+accepted or discarded, by a person, by the landing check (spec: landing-check), or by a flow's `discard` end. It SHALL
+stay while the run is interrupted, its flow waits, or its landing conflict is open. troupe SHALL NOT remove a worktree
+for any other reason.
+
+#### Scenario: Ignored output survives the run
+- **WHEN** a worktree run writes `build/out.bin`, which git ignores, and ends
+- **THEN** `build/out.bin` is still in the run's worktree, and `status <run>` names the worktree's path
+
+#### Scenario: A run whose landing conflicted
+- **WHEN** a flow's landing run's work conflicts with `NOTES.md` in the working tree
+- **THEN** its worktree is still there, and `status <run>` names its path
+
+#### Scenario: A flow waiting on a question
+- **WHEN** the audition's flow waits at its `approve` step for `director`
+- **THEN** `reviewer`'s worktree is still there, and `status <run>` names its path
+
+### Requirement: A worktree run's changes have a state
+A run summary SHALL give a worktree run's changes a state: `pending` (a diff nothing has settled), `went-on` (its
+work went on to a step that started on it), `conflicted` (its landing conflict is open), `accepted` or `discarded`
+(once recorded), `none` (it changed nothing), or `uncaptured` (capturing failed, or the run was interrupted). A run
+that didn't use a worktree SHALL have no changes state.
+
+#### Scenario: After a run
+- **WHEN** a worktree run that changed one file has ended `failed`
+- **THEN** `status <run>` shows its changes as `pending`, with the diff's reference and the worktree's path
+
+#### Scenario: A run in place
+- **WHEN** a run's actor has workspace `theatre`
+- **THEN** its summary has workspace `theatre` and no changes
+
+#### Scenario: An interrupted run
+- **WHEN** a worktree run's `perform` is killed
+- **THEN** `status <run>` shows its changes as `uncaptured`, with the worktree's path
+
+#### Scenario: Work that went on
+- **WHEN** `lead` changed one file and exited `done`, and `reviewer` started on its work
+- **THEN** `status <lead's run>` shows its changes as `went on`
+
+#### Scenario: A step whose next step never started
+- **WHEN** `lead` exited `done`, and the performance was cancelled before `reviewer` started
+- **THEN** `status <lead's run>` shows its changes as `pending`, and `troupe accept <performance>` or
+  `troupe discard <performance>` settles them whole
+
+#### Scenario: A conflicted landing
+- **WHEN** a flow's landing conflicts in `NOTES.md`
+- **THEN** `status <run>` shows the landing run's changes as `conflicted: NOTES.md`, with the diff's reference and the
+  worktree's path
+
+#### Scenario: Thrown away
+- **WHEN** a person answers the audition's `approve` step `throw-away`
+- **THEN** `status <run>` shows `reviewer`'s changes as `discarded`, with when, and no worktree
