@@ -244,14 +244,17 @@ def waits(code: int, out: str, err: str) -> str:
     return out.split()[1].removesuffix(":")
 
 
-def keeps(performance: str, lines: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+def keeps(
+    performance: str, lines: list[str], monkeypatch: pytest.MonkeyPatch, *, shown: str
+) -> None:
     """The page's diff and answer for ``performance``, as a reader runs them: the diff shows the
-    flow's work, and keep lands it through the landing check."""
+    flow's work (``shown``, a line of it), and keep lands it through the landing check."""
     assert lines == [DIFF, KEEP]
     diff, keep = (line.replace("<performance>", performance[:8]) for line in lines)
     code, out, err = run_line(diff, monkeypatch)
     assert code == ExitCode.OK, err
     assert out.startswith("diff --git ")
+    assert shown in out
     code, out, err = run_line(keep, monkeypatch)
     assert code == ExitCode.OK, err
     succeeded_run(out)
@@ -297,7 +300,7 @@ def test_the_claude_code_walkthrough_runs_as_written_with_a_stand_in_claude(
     assert "step reviewer: run " in out
 
     # Keep it: the one answer lands the flow's work.
-    keeps(performance, lines[8:10], monkeypatch)
+    keeps(performance, lines[8:10], monkeypatch, shown="+my-app is an app.")
     assert (project.path / "NOTES.md").read_bytes() == b"my-app is an app."
 
     # The lineage: lead's work went on to reviewer, the person kept it at approve as director,
@@ -424,7 +427,7 @@ def test_the_offline_walkthrough_runs_as_written_with_no_claude(
         code, _, err = run_line(line, monkeypatch)
         assert code == 0, (line, err)
     # lead writes the file, reviewer adds to it, the flow waits at approve, and keep lands it.
-    keeps(waits(*run_line(lines[-3], monkeypatch)), lines[-2:], monkeypatch)
+    keeps(waits(*run_line(lines[-3], monkeypatch)), lines[-2:], monkeypatch, shown=f"+++ b/{FILE}")
     landed = (Path.cwd() / FILE).read_bytes()
     assert landed == SCRIPTED_REVIEWED_CONTENT.encode()
 
@@ -461,7 +464,7 @@ def test_the_local_model_walkthrough_runs_as_written_with_a_stand_in_ollama(
         for line in rest[:-3]:
             code, _, err = run_line(line, monkeypatch)
             assert code == 0, (line, err)
-        keeps(waits(*run_line(rest[-3], monkeypatch)), rest[-2:], monkeypatch)
+        keeps(waits(*run_line(rest[-3], monkeypatch)), rest[-2:], monkeypatch, shown="+" + NOTES)
     finally:
         server.stop()
     assert (Path.cwd() / "NOTES.md").read_bytes() == NOTES.encode()
@@ -496,7 +499,7 @@ def test_the_openai_walkthrough_runs_as_written_with_a_stand_in_service(
         for line in rest[:-3]:
             code, _, err = run_line(line, monkeypatch)
             assert code == 0, (line, err)
-        keeps(waits(*run_line(rest[-3], monkeypatch)), rest[-2:], monkeypatch)
+        keeps(waits(*run_line(rest[-3], monkeypatch)), rest[-2:], monkeypatch, shown="+" + NOTES)
         assert [r.headers["authorization"] for r in fake.requests] == [
             "Bearer sk-docs-walkthrough-0123456789"
         ] * 3
@@ -533,7 +536,7 @@ def test_the_anthropic_walkthrough_runs_as_written_with_a_stand_in_service(
         for line in rest[:-3]:
             code, _, err = run_line(line, monkeypatch)
             assert code == 0, (line, err)
-        keeps(waits(*run_line(rest[-3], monkeypatch)), rest[-2:], monkeypatch)
+        keeps(waits(*run_line(rest[-3], monkeypatch)), rest[-2:], monkeypatch, shown="+" + NOTES)
         assert len(fake.requests) == 3
     assert (Path.cwd() / "NOTES.md").read_bytes() == NOTES.encode()
 
@@ -606,7 +609,7 @@ def test_the_mistralrs_walkthrough_runs_as_written_with_the_engine_stand_in(
     done = _engine_answer({"role": "assistant", "content": "Done."}, "stop")
     script.write_text(json.dumps({"responses": [write, done]}), encoding="utf-8")
     monkeypatch.setenv("TROUPE_MISTRALRS_STAND_IN", str(script))
-    keeps(waits(*run_line(rest[-3], monkeypatch)), rest[-2:], monkeypatch)
+    keeps(waits(*run_line(rest[-3], monkeypatch)), rest[-2:], monkeypatch, shown="+" + NOTES)
     assert (Path.cwd() / "NOTES.md").read_bytes() == NOTES.encode()
 
 
