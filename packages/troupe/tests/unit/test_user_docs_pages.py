@@ -241,17 +241,42 @@ def test_the_runtimes_page_gives_the_shortest_key_as_the_code_does() -> None:
     ).read_text(encoding="utf-8")
 
 
-# Requirement: The first run says its work landed and how to undo it (spec: user-docs)
+# The first run waits once, at approve, and keep lands it (spec: user-docs; remove-gates design D8)
 
 
-def test_the_first_runs_keep_section_says_the_work_landed_and_how_to_undo_it_with_git() -> None:
-    # The first run lands by the landing check with no wait (remove-gates design D2).
+def test_the_first_runs_keep_section_answers_approve_once_and_says_where_the_work_lands() -> None:
     text = section(PAGE, "Keep it, or not")
-    assert sh_lines(text) == []
-    for said in ("`git status`", "`git diff`", "`git clean -f NOTES.md`", "`git restore <file>`"):
-        assert said in text
-    assert "troupe approve" not in text
-    assert "troupe reject" not in text
+    assert sh_lines(text) == [
+        "troupe diff <performance>",
+        'troupe answer <performance> keep --reason "it reads right"',
+    ]
+    flat = " ".join(text.split())
+    for said in ("`git status`", "`git diff`", "`throw-away`", "`troupe accept <performance>`"):
+        assert said in flat
+    for gone in ("troupe approve", "troupe reject", "gate", "approvers"):
+        assert gone not in (DOCS / PAGE).read_text(encoding="utf-8")
+
+
+def test_the_first_runs_opening_says_it_waits_once_before_anything_is_yours() -> None:
+    # spec: user-docs, "The walkthrough keeps "you see it before it's yours"".
+    text = (DOCS / PAGE).read_text(encoding="utf-8")
+    opening = " ".join(text.split("\n## ", 1)[0].split())
+    assert (
+        "the flow waits for you once, at its step `approve`, before anything reaches your files"
+        in (opening)
+    )
+    perform = " ".join(section(PAGE, "Perform").split())
+    assert "Your files still haven't changed while it waits." in perform
+
+
+def test_the_first_run_has_its_section_to_let_the_work_land_without_asking() -> None:
+    # spec: user-docs, "The first run lets the work land without asking".
+    text = section(PAGE, "Let it land without asking")
+    assert sh_lines(text)[0] == (
+        "troupe config unset flows.review.steps.approve flows.review.steps.reviewer.next"
+    )
+    assert "still waits, for `director`" in " ".join(text.split())
+    assert "Keep clean work without asking" not in (DOCS / PAGE).read_text(encoding="utf-8")
 
 
 def test_the_first_run_says_a_flow_runs_and_not_that_flows_come_later() -> None:
@@ -265,15 +290,23 @@ def test_the_first_run_says_a_flow_runs_and_not_that_flows_come_later() -> None:
 
 def test_the_first_run_says_one_actor_lands_at_once_and_how_to_undo_it() -> None:
     text = " ".join(section(PAGE, "Perform one actor").split())
-    assert "it lands the same way" in text
-    assert "`git clean -f TODO.md`" in text
+    assert "its work lands at once, by the landing check" in text
+    for undo in (
+        "`git clean -f TODO.md`",
+        "`git restore <file>`",
+        "`git stash --include-untracked`",
+    ):
+        assert undo in text
     assert "approvers" not in (DOCS / PAGE).read_text(encoding="utf-8")
 
 
 def test_the_first_run_says_exit_4_is_a_success_waiting_for_you_not_a_failure() -> None:
     # spec: user-docs, "The first run says exit 4 is waiting, not failure".
     text = " ".join(section(PAGE, "Perform").split())
-    plainly = "Exit 4 isn't a failure: it means the run succeeded and its work is waiting for you."
+    plainly = (
+        "Exit 4 isn't a failure: both steps succeeded, and the flow waits for your answer at "
+        "`approve`."
+    )
     assert plainly in text
     table = (DOCS / "prompt-book" / "cli.md").read_text(encoding="utf-8")
     row = next(line for line in table.splitlines() if line.startswith("| 4 |"))
