@@ -61,6 +61,22 @@ def test_logs_of_a_flow_give_every_steps_log_in_step_order(repo: Repo) -> None:
     assert set(owners) == {first, second}
 
 
+def test_logs_read_a_step_whose_work_went_on_as_status_does(repo: Repo) -> None:
+    # The step's own stream can't say its work went on: the next step's start does, so logs
+    # reads it from every run, as status does (spec: flows, remove-gates design D7).
+    made = Harness(repo)
+    stopped = _failed(made)
+    first, _ = runs_of(made, stopped.performance_id)
+    [listed] = call(made, queries.status, m.StatusRequest(run=first)).runs
+    alone = call(made, queries.logs, m.LogsRequest.from_data({"run": first})).run
+    whole = call(made, queries.logs, m.LogsRequest.from_data({"run": stopped.performance_id}))
+    assert whole.steps is not None
+    for read in (listed, alone, whole.steps[0]):
+        assert read.changes is not None
+        assert read.changes.state == "went-on"
+    assert alone.changes == listed.changes == whole.steps[0].changes
+
+
 def test_diffing_a_flow_failed_at_step_two_shows_its_work_so_far(repo: Repo) -> None:
     made = Harness(repo)
     stopped = _failed(made)
