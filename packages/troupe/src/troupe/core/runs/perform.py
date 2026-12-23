@@ -34,7 +34,7 @@ import shutil
 from collections.abc import Awaitable, Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 from uuid import UUID, uuid4
 
 from troupe.core import artifacts, defaults, runtimes, tools
@@ -89,6 +89,7 @@ from troupe.core.runs.inputs import data as inputs_data
 from troupe.core.runs.inputs import machine_recording
 from troupe.core.runs.passthrough import NONE, Passthrough, for_carried, for_step
 from troupe.core.runs.performance import Performance
+from troupe.core.runs.placing import came_from, exit_taken, placed, say_stop, visiting
 from troupe.core.runs.plan import ContextFull as ContextFull
 from troupe.core.runs.plan import (
     PerformanceStart,
@@ -114,6 +115,7 @@ from troupe.core.runs.rehearsals import rehearsed
 from troupe.core.runs.starting import Start, check_start
 from troupe.core.runs.tool_runs import run_tool_step, tool_starting
 from troupe.core.runtimes import RunRuntime
+from troupe.core.settings import read_step_visits
 from troupe.core.sources.observe import Checked
 from troupe.core.stages import load_stage
 from troupe.core.tools import Recorded, running
@@ -243,8 +245,10 @@ async def perform(
     synced = await asyncio.to_thread(
         functools.partial(sync_files, session, store, quiet, rehearse=True)
     )
+    # Read for every flow perform plans, so a malformed one always fails (step-loops design D1).
+    step_visits = read_step_visits(session.env)
     performing, rehearsing = plan_steps(
-        synced.merged, request.actor, session.clock(), zone_of(session)
+        synced.merged, request.actor, session.clock(), zone_of(session), visits=step_visits
     )
 
     def recording() -> values.Recording:
@@ -259,14 +263,14 @@ async def perform(
     if request.rehearse:
         rehearsal = rehearsed(prepared, performing, list(steps.values()), direction, base, given)
         begun = _performance_start(str(uuid4()), performing, rehearsing, direction, given, flag)
-        first = _placed(steps[rehearsing.start], 1)
+        first = placed(steps[rehearsing.start], 1)
         await asyncio.to_thread(_rehearse_start, prepared, first, begun)
         return m.PerformResult(rehearsal=rehearsal)
     # Now for real, just before the run: hand edits recorded, files written. The run uses the
     # config this leaves, and records its version.
     synced = await asyncio.to_thread(functools.partial(sync_files, session, store, send))
     performed, planning = plan_steps(
-        synced.merged, request.actor, session.clock(), zone_of(session)
+        synced.merged, request.actor, session.clock(), zone_of(session), visits=step_visits
     )
     given = performance_inputs(synced.merged, request.actor, request.inputs, recording)
     refuse_inputs_out_of_bounds(request.actor, list(planning.steps.values()), given, recording)
@@ -433,7 +437,7 @@ async def _drive(
     taken = came_by
     entering = True
     while following is not None:
-        ready = _placed(steps[following], seq)
+        ready = visiting(steps[following], following, seq, done)
         reentering, entering = entering and reenter is not None, False
         if summary is not None and prepared.session.cancel.requested:
             # Cancelled between two steps: the engine ends the performance cancelled, and the next
@@ -450,13 +454,20 @@ async def _drive(
                 start=start if first else None,
                 given=inputs or {},
                 earlier=done,
-                came_from=_came_from(summary, taken),
+                came_from=came_from(summary, taken),
             )
             if view.paused:
                 # Paused on its cue: perform stops here, and resume carries it on (D7).
                 return view.summary("waiting")
             summary = view.summary("ended")
-            exit_ = _exit_taken(view)
+            say_stop(
+                prepared.store,
+                prepared.send,
+                ready.position.all_routes(),
+                ready.position.step,
+                view,
+            )
+            exit_ = exit_taken(view)
             await asyncio.to_thread(
                 at_end, prepared, performance_id, view.run_id, ready.position.route(exit_)
             )
@@ -501,7 +512,7 @@ async def _drive(
                     start=start if ready.step.position.first else None,
                     built_on=built_on,
                     history=history_files(done, inputs_data(inputs or {})),
-                    came_from=_came_from(summary, taken),
+                    came_from=came_from(summary, taken),
                 )
             )
         except _NotStarted as stopped:
@@ -514,8 +525,15 @@ async def _drive(
             # Its agent's call paused it mid-step: perform stops here (D8).
             return view.summary("waiting")
         summary = view.summary("ended")
+        say_stop(
+            prepared.store,
+            prepared.send,
+            ready.step.position.all_routes(),
+            ready.step.position.step,
+            view,
+        )
         changes = summary.changes.to_data() if summary.changes is not None else {}
-        exit_ = _exit_taken(view)
+        exit_ = exit_taken(view)
         if ready.step.position.route(exit_) == DISCARD:
             await asyncio.to_thread(discard_at_end, prepared, performance_id)
         move = flow_turns.decide_advance(
@@ -551,27 +569,6 @@ async def _drive(
     if summary is None:
         raise RuntimeError("a performance has at least one step")
     return summary
-
-
-def _came_from(before: m.RunSummary | None, exit_: str | None) -> dict[str, str] | None:
-    """The run before the next step and the exit that routed here (flow-steps-map design D5;
-    step-exits design D2)."""
-    if before is None or exit_ is None:
-        return None
-    return {"run": before.run_id, "exit": exit_}
-
-
-def _exit_taken(view: RunView) -> str:
-    """The exit a run's end recorded; ``""`` for a run that took none (a cancelled one)."""
-    exited = view.exited or {}
-    return str(exited.get("exit") or "")
-
-
-def _placed(ready: Ready, seq: int) -> Ready:
-    """``ready`` reached as the performance's ``seq``th run."""
-    if isinstance(ready, _ToolStepPlan):
-        return cast("_ToolStepPlan", plan.placed(ready, seq))
-    return replace(ready, step=cast("_StepPlan", plan.placed(ready.step, seq)))
 
 
 class _NotStarted(Exception):  # noqa: N818 - control flow, never shown
@@ -856,6 +853,7 @@ async def _run_step(
                     performance_id=performance_id,
                     step=step.step_id,
                     seq=step.position.index,
+                    visit=step.position.visit,
                     steps=step.position.total,
                     actor=what.actor,
                     worktree=recorded_workspace["path"] if planned is not None else None,
@@ -971,7 +969,8 @@ async def _carry_out(
         exited = exits.exit_of(data, choosable=ready.step.position.choosable)
         await _troupes_turn(
             ready.step,
-            exited.exit if exited is not None else "",
+            # As its end recorded it: failed when its route met a visit limit (step-loops D2).
+            ready.step.position.taken(exited.exit) if exited is not None else "",
             str(data.get("outcome")),
             changes,
             artifacts,

@@ -58,6 +58,7 @@ from troupe.core.runs.perform import (
     prepare,
     stopped_says,
 )
+from troupe.core.runs.placing import say_stop
 from troupe.core.runs.plan import Performed
 from troupe.core.runs.projections import RunView
 from troupe.core.runs.queries import claim_performance, landing_summary, summarise_performance
@@ -258,6 +259,7 @@ async def carry_on_paused(
                 # or ends the performance with the work so far waiting for accept or discard
                 # (question-timeouts D7; step-exits D9).
                 _send_notice(prepared, again.result["notice"])
+            say_stop(prepared.store, prepared.send, left.routes, left.at, carried_on)
             following, exit_ = left.after(carried_on)
             if following is None:
                 # Its exit ends the performance: land what waits to be kept at the end (D13), or

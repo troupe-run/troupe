@@ -1,6 +1,7 @@
 """The approvals the event that lands a performance's work lists: every exit on its path, in the
-order its runs ran, before troupe's landing entry (spec: lineage, "The landing lists every exit on
-its path"; step-exits design D12; remove-gates design D6).
+order its runs ran, each numbered by its visit of its step, before troupe's landing entry (spec:
+lineage, "The landing lists every exit on its path"; step-exits design D12; remove-gates design
+D6; step-loops design D8).
 
 Each exit is read from its run's ``Run.Exited``: the step, the exit, and who chose it and when, as
 that event's lineage recorded them. A role's step's exit names its role, with holder: true; an ask
@@ -13,6 +14,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from troupe.core.events.lineage import ExitApproval
+from troupe.core.runs import visits
 from troupe.core.runs.projections import RunView
 
 
@@ -23,13 +25,15 @@ def _role(run: RunView) -> str | None:
 
 def landing_approvals(runs: Iterable[RunView]) -> tuple[ExitApproval, ...]:
     """The exits on the path of a performance's work, one for each of ``runs`` that took one, in
-    the order they ran. A step runs at most once in this slice, so each is its step's visit 1; a
-    run an older troupe recorded, with no ``Run.Exited``, names none."""
-    taken = [run for run in runs if run.exited is not None and run.exited_by is not None]
+    the order they ran, each with its visit of its step, counted from ``runs`` (step-loops design
+    D8); a run an older troupe recorded, with no ``Run.Exited``, names none."""
+    every = list(runs)
+    starts = [run.started for run in every]
+    taken = [run for run in every if run.exited is not None and run.exited_by is not None]
     return tuple(
         ExitApproval(
             step=str((run.started or {}).get("step")),
-            visit=1,
+            visit=visits.visit_of(run.started, starts),
             exit=str((run.exited or {})["exit"]),
             actor=dict(run.exited_by or {}),
             at=str(run.exited_at),

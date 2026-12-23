@@ -257,6 +257,7 @@ STEP_STARTED = {
     "performanceId": PERFORMANCE,
     "step": "wait",
     "seq": 2,
+    "visit": 1,
     "steps": 3,
     "tool": "wait",
 }

@@ -190,6 +190,7 @@ came from (`env` or `default`). Nothing else reads a setting, and no request car
 |---|---|---|
 | `mark_merges_resolved` | `false` | Marks a config file troupe rewrote from a conflicted merge of its own versions resolved in git's index |
 | `runner_env` | none | The pass-through list for an actor whose own `env` and the theatre's `env` are absent: comma-separated names, spaces trimmed; `settings.invalid-value` for an empty item, a malformed name (shown by its place, never its text) or a name twice ignoring case (env-passthrough design D2) |
+| `step_visits` | `10` | Every flow step's visit limit, which a step's `visits` may only lower: a whole number from 1 (step-loops design D1) |
 
 **Setting one, for now.** Until policy files and house config bring levels (#71, #2), the only source above the
 default is the environment: `TROUPE_SETTING_` and the setting's name in capitals. The value must be exactly `true` or
@@ -201,6 +202,7 @@ Its default, in `troupe.core.defaults`:
 | Setting | Default | What it is |
 |---|---|---|
 | `MARK_MERGES_RESOLVED` | false | The setting `mark_merges_resolved`, when nothing sets it |
+| `STEP_VISITS` | 10 | The setting `step_visits`, when nothing sets it |
 
 ## Runtimes
 

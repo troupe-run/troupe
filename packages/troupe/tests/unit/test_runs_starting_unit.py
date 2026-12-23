@@ -44,7 +44,13 @@ def began(performance: str) -> dict[str, Any]:
     return {
         "performance_id": performance,
         "performed": {"kind": "actor", "name": "tester"},
-        "steps": {"tester": {"performer": "tester", "exits": exits}},
+        "steps": {
+            "tester": {
+                "performer": "tester",
+                "exits": exits,
+                "visits": {"limit": 10, "source": "default"},
+            }
+        },
         "start": "tester",
         "direction": "sha256:" + "a" * 64,
         "config": ["sha256:" + "b" * 64],

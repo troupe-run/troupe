@@ -78,6 +78,7 @@ from eventsourcing.domain import Aggregate, event
 from troupe.core.errors import TroupeError
 from troupe.core.notices import QUESTION_TIMED_OUT, WAIT_FOR_NO_SUCH_PR, WAIT_FOR_TIMED_OUT
 from troupe.core.runs import exits
+from troupe.core.runs.visit_limits import VISIT_LIMIT
 
 
 def _out_of_sequence(run_id: str, problem: str, **details: object) -> TroupeError:
@@ -273,12 +274,14 @@ class Run(Aggregate):
         choosable: list[str] | None = None,
         chosen: dict[str, Any] | None = None,
         role: str | None = None,
+        stop: dict[str, Any] | None = None,
     ) -> None:
         """Record how the run ended, with a worktree run's changes, and the exit it took: of
         ``choosable``, its step's exits a run can choose (``done`` when not given), the one
-        ``chosen``, else its agent's Finish (step-exits design D4). A role's step's exit records
-        its ``role``, with ``holder: true`` whoever took it (agent-roles design D2). Refused if it
-        already has."""
+        ``chosen``, else its agent's Finish (step-exits design D4); ``failed``, reason
+        ``visit-limit``, when that exit's route met the visit limit ``stop`` (step-loops design
+        D2). A role's step's exit records its ``role``, with ``holder: true`` whoever took it
+        (agent-roles design D2). Refused if it already has."""
         if self.ended:
             raise _out_of_sequence(self.run_id, "the run's end is already recorded.")
         if self.tool is not None:
@@ -294,7 +297,12 @@ class Run(Aggregate):
             )
         self._ended(outcome=outcome, recording=recording, changes=changes)
         self._exit(
-            outcome, deadline_failed=timed_out, choosable=choosable, chosen=chosen, role=role
+            outcome,
+            deadline_failed=timed_out,
+            choosable=choosable,
+            chosen=chosen,
+            role=role,
+            stop=stop,
         )
 
     def end_tool(
@@ -303,13 +311,14 @@ class Run(Aggregate):
         output: dict[str, Any] | None,
         choosable: list[str] | None = None,
         chosen: dict[str, Any] | None = None,
+        stop: dict[str, Any] | None = None,
     ) -> None:
-        """Record how a tool's run ended, with its output. Refused for an actor's run, a second
-        time, and while it's paused with no resume or answer, but for a ``cancelled`` end, with no
-        output, when its performance is discarded (pause-and-resume D6, D8; questions D6). Only a
-        ``succeeded`` end has output: a ``failed`` one (questions D5) and a ``could-not-start`` one,
-        when a reference resolved to a value its tool input refuses (step-references D6), have
-        none."""
+        """Record how a tool's run ended, with its output, and its exit as ``end`` records it.
+        Refused for an actor's run, a second time, and while it's paused with no resume or
+        answer, but for a ``cancelled`` end, with no output, when its performance is discarded
+        (pause-and-resume D6, D8; questions D6). Only a ``succeeded`` end has output: a
+        ``failed`` one (questions D5) and a ``could-not-start`` one, when a reference resolved to
+        a value its tool input refuses (step-references D6), have none."""
         if self.tool is None:
             raise _out_of_sequence(self.run_id, "an actor's run ended as a tool's run does.")
         if self.ended:
@@ -328,7 +337,9 @@ class Run(Aggregate):
                 self.run_id, "a tool's end carries its output exactly when it succeeded."
             )
         self._ended(outcome=outcome, output=output)
-        self._exit(outcome, deadline_failed=timed_out, choosable=choosable, chosen=chosen)
+        self._exit(
+            outcome, deadline_failed=timed_out, choosable=choosable, chosen=chosen, stop=stop
+        )
 
     def _exit(
         self,
@@ -338,6 +349,7 @@ class Run(Aggregate):
         choosable: list[str] | None,
         chosen: dict[str, Any] | None,
         role: str | None = None,
+        stop: dict[str, Any] | None = None,
     ) -> None:
         # In the same batch as its end, so no run ends without its exit (flow-steps-map D4).
         if not self.ended:
@@ -352,13 +364,21 @@ class Run(Aggregate):
             outcome, choosable=offered, chosen=chosen, deadline_failed=deadline_failed
         )
         if exited is None:
+            if stop is not None:
+                raise _out_of_sequence(self.run_id, "a run that took no exit met a visit limit.")
             return
         if self.exited is not None:
             raise _out_of_sequence(self.run_id, "its exit is already recorded.")
-        if role is None:
-            self._exited(**exited.to_data())
-        else:
-            self._exited(**exited.to_data(), role=role, holder=True)
+        held = {"role": role, "holder": True} if role is not None else {}
+        if stop is not None:
+            # Its route met a visit limit: troupe's failed, naming it (step-loops design D2).
+            if stop.get("chose") != exited.exit:
+                raise _out_of_sequence(
+                    self.run_id, "its visit limit names an exit other than the one it took."
+                )
+            self._exited(exit=exits.FAILED, reason=VISIT_LIMIT, visitLimit=dict(stop), **held)
+            return
+        self._exited(**exited.to_data(), **held)
 
     @event("Exited")
     def _exited(
@@ -367,6 +387,7 @@ class Run(Aggregate):
         reason: str | None = None,
         role: str | None = None,
         holder: bool | None = None,
+        visitLimit: dict[str, Any] | None = None,  # noqa: N803 - the event's field
     ) -> None:
         self.exited = exit
 

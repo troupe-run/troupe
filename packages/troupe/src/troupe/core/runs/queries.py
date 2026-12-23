@@ -612,7 +612,7 @@ def performance_summary(
             }
             for run in flow.open_runs(runs)
         ]
-    if old_records.is_old(runs):
+    if old_records.is_old(runs, view.routes):
         return m.PerformanceSummary.from_data(old_records.marked(data, open_=view.outcome is None))
     settle = _settle_by(store, view, runs, theatre) if store is not None else []
     if settle:
@@ -655,7 +655,26 @@ def _summary(
 
 
 def _routed(store: EventStore, summaries: list[m.RunSummary]) -> list[m.RunSummary]:
-    return exit_routes.routed(summaries, exit_routes.routes_of(store))
+    if not summaries:
+        return summaries
+    starts: dict[str, list[Mapping[str, Any] | None]] = {}
+    for view in read_runs(store).values():
+        if view.performance is not None:
+            starts.setdefault(view.performance, []).append(view.started)
+    routed = exit_routes.routed(summaries, exit_routes.routes_of(store), starts)
+    return _visited(routed, starts)
+
+
+def _visited(summaries: list[m.RunSummary], starts: exit_routes.Starts) -> list[m.RunSummary]:
+    """``summaries`` with each run's visit of its step, from its second, counted from its
+    performance's runs, ``starts`` (step-loops design D6)."""
+    found = []
+    for summary in summaries:
+        mine = starts.get(summary.performance_id, [])
+        seen = [s for s in mine if visits.seq_of(s) == summary.seq]
+        visit = visits.visit_of(seen[0], mine) if seen else 1
+        found.append(dataclasses.replace(summary, visit=visit) if visit > 1 else summary)
+    return found
 
 
 def _names(store: EventStore) -> Names | None:
@@ -907,9 +926,19 @@ async def logs(
         return await _run_logs(request, session, send, store, named)
     recorded = await asyncio.to_thread(read_performances, store)
     ids = performance_runs(named, runs)
-    if named not in recorded or recorded[named].steps == 1:
+    # One run alone reads as a run's logs; a one-step flow that can loop back to its step reads
+    # every visit, so following it goes on to the next (#931 review).
+    if named not in recorded or (
+        recorded[named].steps == 1 and len(ids) == 1 and not _loops_alone(recorded[named])
+    ):
         return await _run_logs(request, session, send, store, ids[-1])
     return await _performance_logs(request, session, send, store, named)
+
+
+def _loops_alone(view: PerformanceView) -> bool:
+    """Whether a performance's start step has an exit routed back to itself (step-loops D3)."""
+    routes = view.routes
+    return routes is not None and routes.start in routes.exits.get(routes.start, {}).values()
 
 
 async def _run_logs(
@@ -1049,6 +1078,7 @@ async def _performance_logs(
                         performance_id=performance,
                         step=visits.step_name(started),
                         seq=visits.seq_of(started),
+                        visit=visits.visit_of(started, [view.started for view in views]),
                         steps=recorded_steps,
                         **(
                             {"tool": current.name}

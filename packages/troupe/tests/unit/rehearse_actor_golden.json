@@ -37,6 +37,10 @@
           "ends": "timed-out"
         }
       },
+      "visits": {
+        "limit": 10,
+        "source": "default"
+      },
       "flow": "pair",
       "next": "checker",
       "passthrough": {
@@ -95,6 +99,10 @@
               "ends": "timed-out"
             }
           },
+          "visits": {
+            "limit": 10,
+            "source": "default"
+          },
           "next": "checker",
           "passthrough": {
             "names": [],
@@ -148,6 +156,10 @@
               "ends": "timed-out"
             }
           },
+          "visits": {
+            "limit": 10,
+            "source": "default"
+          },
           "passthrough": {
             "names": [],
             "runner": [],
@@ -190,6 +202,7 @@
       "    workspace: its own worktree, made at ba5e000000000000000000000000000000000000",
       "    env: none passed through",
       "  exits: done → checker, failed → ends failed, timeout → ends timed-out",
+      "  visits: at most 10 runs in one performance (troupe's default)",
       "step checker: would perform checker",
       "    runner: scripted",
       "    stage: local, effects unenforced",
@@ -201,6 +214,7 @@
       "    workspace: its own worktree, made at ba5e000000000000000000000000000000000000",
       "    env: none passed through",
       "  exits: done → land, failed → ends failed, timeout → ends timed-out",
+      "  visits: at most 10 runs in one performance (troupe's default)",
       "Rehearsal: nothing was started or recorded."
     ]
   },

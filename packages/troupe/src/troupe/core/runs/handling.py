@@ -135,7 +135,10 @@ def read_state(
     home = first.run_id in pids
     local = Local(
         home=home,
-        fault=home and steps > 1 and outcome is None and _made_elsewhere(mine, pids),
+        fault=home
+        and (steps > 1 or len(mine) > 1)
+        and outcome is None
+        and _made_elsewhere(mine, pids),
         driven=performance_driven(theatre, performance),
         run_states={view.run_id: run_state(view, theatre) for view in mine if view.ended is None},
         worktrees_here=frozenset(

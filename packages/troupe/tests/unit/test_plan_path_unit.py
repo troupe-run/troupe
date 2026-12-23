@@ -12,6 +12,7 @@ from runtesting import INIT, OK, script
 from troupe.core.config.stream import read as read_config
 from troupe.core.runs import run_limits
 from troupe.core.runs.plan import _StepPlan, _ToolStepPlan, plan_steps
+from troupe.core.settings import read_step_visits
 
 PATH = ["settle", "pause", "hold", "rest"]
 """The path from start: each step's next is the one after it."""
@@ -39,7 +40,13 @@ def test_the_plan_walks_the_path_from_start_whatever_the_maps_key_order(
     theatre.configure(
         ["flows", "rests"], {"start": PATH[0], "steps": {sid: steps[sid] for sid in order}}
     )
-    _, plan = plan_steps(read_config(theatre.store()), "rests", theatre.now, lambda: SYDNEY)
+    _, plan = plan_steps(
+        read_config(theatre.store()),
+        "rests",
+        theatre.now,
+        lambda: SYDNEY,
+        visits=read_step_visits({}),
+    )
     planned = list(plan.steps.values())
     assert all(isinstance(step, _ToolStepPlan) for step in planned)
     assert [step.position.step for step in planned] == PATH
@@ -75,7 +82,13 @@ def test_the_last_actor_step_keeps_its_work_for_the_flows_end_when_tool_steps_fo
         "write": {"performer": "writer", "next": "review"},
     }
     theatre.configure(["flows", "post"], {"start": "write", "steps": steps})
-    _, plan = plan_steps(read_config(theatre.store()), "post", theatre.now, lambda: SYDNEY)
+    _, plan = plan_steps(
+        read_config(theatre.store()),
+        "post",
+        theatre.now,
+        lambda: SYDNEY,
+        visits=read_step_visits({}),
+    )
     planned = list(plan.steps.values())
     assert [step.position.step for step in planned] == ["write", "review", "rest"]
     # review's exit keeps the work for the flow's end, which rest's done exit lands (D8).
@@ -93,7 +106,13 @@ def test_the_last_step_lands_when_it_is_an_actors(
         "review": {"performer": "reviewer"},
     }
     theatre.configure(["flows", "post"], {"start": "write", "steps": steps})
-    _, plan = plan_steps(read_config(theatre.store()), "post", theatre.now, lambda: SYDNEY)
+    _, plan = plan_steps(
+        read_config(theatre.store()),
+        "post",
+        theatre.now,
+        lambda: SYDNEY,
+        visits=read_step_visits({}),
+    )
     planned = list(plan.steps.values())
     assert [(step.position.step, step.position.reach("done")) for step in planned] == [
         ("write", "goes-on"),
@@ -109,7 +128,11 @@ def test_a_one_actor_plan_is_one_step_named_for_its_actor(
     theatre = files_theatre(tmp_path, monkeypatch)
     _actors(theatre, "writer")
     performed, plan = plan_steps(
-        read_config(theatre.store()), "writer", theatre.now, lambda: SYDNEY
+        read_config(theatre.store()),
+        "writer",
+        theatre.now,
+        lambda: SYDNEY,
+        visits=read_step_visits({}),
     )
     assert performed.to_data() == {"kind": "actor", "name": "writer"}
     [step] = plan.steps.values()
@@ -133,7 +156,13 @@ def _write_limits(
         "review": {"performer": "reviewer"},
     }
     theatre.configure(["flows", "post"], {"start": "write", "steps": steps})
-    _, plan = plan_steps(read_config(theatre.store()), "post", theatre.now, lambda: SYDNEY)
+    _, plan = plan_steps(
+        read_config(theatre.store()),
+        "post",
+        theatre.now,
+        lambda: SYDNEY,
+        visits=read_step_visits({}),
+    )
     write = plan.steps["write"]
     assert isinstance(write, _StepPlan)
     resolved = run_limits.resolved_for(

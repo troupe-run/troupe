@@ -19,7 +19,7 @@ is. Two agents that disagree could loop for ever, so every step has a visit limi
   step nothing reaches from `start` is still refused, and so is a loop that no exit but `failed` and `timeout` leaves.
 - **Visits:** each run of a step is a visit, numbered from 1. From a step's second run its visit is named:
   - standard error reads `troupe: step write (visit 2): run <id> starting`;
-  - status and logs name the step `write (visit 2)`;
+  - status and logs name the step `step write, visit 2`;
   - each visit gets its own history folder, `.troupe/performance/<seq>-<step>/`, as each run does today;
   - `step.json` gains `visit`;
   - the landing's approvals give each exit its step's visit: `review#1 amend`, `review#2 approve`.
@@ -31,7 +31,7 @@ is. Two agents that disagree could loop for ever, so every step has a visit limi
   - The visit past the limit doesn't run. The step whose exit routed there takes its `failed` exit instead, with
     reason `visit-limit`, naming the step and its limit. Unrouted, the flow ends `failed` with its work held.
   - `Performance.Started` records each step's limit and its source (`step`, `env` or `default`). The rehearsal shows
-    them: `visits: 3 (step)`, `visits: 10 (default)`.
+    them: `visits: at most 3 runs in one performance (set by the step's visits)`.
 - **References:** a reference to a step that ran more than once reads its latest visit.
 - **Docs:** the flows page, the glossary's *visit*, the config and settings reference, and a stagecraft page on looping
   until approved.

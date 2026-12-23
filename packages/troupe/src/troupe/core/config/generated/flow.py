@@ -94,6 +94,13 @@ class FlowToolExits(StrictModel):
     """
 
 
+class FlowVisits(RootModel[int]):
+    root: Annotated[int, Field(ge=1, title="Visits")]
+    """
+    How many times this step may run in one performance, its visit limit: a whole number from 1. The lower of this and TROUPE_SETTING_STEP_VISITS wins, so a step can only tighten the setting. The visit past the limit doesn't run: the step whose exit routed there exits failed, with reason visit-limit. Absent: TROUPE_SETTING_STEP_VISITS, else 10.
+    """
+
+
 class FlowWithValue(RootModel[str | float | FlowInputReference | FlowStepReference]):
     root: Annotated[str | float | FlowInputReference | FlowStepReference, Field(title="With value")]
     """
@@ -135,6 +142,10 @@ class FlowActorStep(StrictModel):
     """
     Where the step goes when it ends: one step's id or a built-in end, for its done exit, or a map of its exits. Absent: the step ends the flow, its done exit landing the work, and its failed or timeout exit ending the performance failed or timed-out.
     """
+    visits: FlowVisits | None = None
+    """
+    How many times this step may run in one performance, its visit limit: a whole number from 1. The lower of this and TROUPE_SETTING_STEP_VISITS wins, so a step can only tighten the setting. The visit past the limit doesn't run: the step whose exit routed there exits failed, with reason visit-limit. Absent: TROUPE_SETTING_STEP_VISITS, else 10.
+    """
     timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
     """
     How long this step's run may go on before it's cancelled and exits timeout: a duration such as 90s, 10m, 1h30m or 2d, longer than zero. It wins over its actor's and the theatre's runs.timeout, and troupe perform --timeout wins over it. Absent: the actor's, else the theatre's, else the environment's, else troupe's built-in default.
@@ -166,6 +177,10 @@ class FlowToolStep(StrictModel):
     """
     Where the step goes when it ends: one step's id or a built-in end, for its done exit, or a map of its exits. Absent: the step ends the flow, its done exit landing the work, and its failed or timeout exit ending the performance failed or timed-out.
     """
+    visits: FlowVisits | None = None
+    """
+    How many times this step may run in one performance, its visit limit: a whole number from 1. The lower of this and TROUPE_SETTING_STEP_VISITS wins, so a step can only tighten the setting. The visit past the limit doesn't run: the step whose exit routed there exits failed, with reason visit-limit. Absent: TROUPE_SETTING_STEP_VISITS, else 10.
+    """
     with_: Annotated[
         dict[
             Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,63}$")],
@@ -195,6 +210,10 @@ class FlowAskStep(StrictModel):
     """
     Where this step goes once answered. A map naming exits other than failed and timeout makes the question's choices its exits: its answer is then a choice of one option, with no other, whose labels are exactly those exits, or yes-no, whose exits are yes and no.
     """
+    visits: FlowVisits | None = None
+    """
+    How many times this step may run in one performance, its visit limit: a whole number from 1. The lower of this and TROUPE_SETTING_STEP_VISITS wins, so a step can only tighten the setting. The visit past the limit doesn't run: the step whose exit routed there exits failed, with reason visit-limit. Absent: TROUPE_SETTING_STEP_VISITS, else 10.
+    """
     timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
     """
     How long the question waits for an answer before troupe resume takes the step's timeout exit: a duration such as 90s, 10m, 1h30m or 2d, longer than zero, or never for no limit whatever the theatre sets. An agent's call can't set it. Absent: the theatre's questions.timeout, else no limit.
@@ -220,6 +239,10 @@ class FlowWaitForStep(StrictModel):
     next: FlowToolNext | None = None
     """
     Where the step goes when it ends: one step's id or a built-in end, for its done exit, or a map of its exits. Absent: the step ends the flow, its done exit landing the work, and its failed or timeout exit ending the performance failed or timed-out.
+    """
+    visits: FlowVisits | None = None
+    """
+    How many times this step may run in one performance, its visit limit: a whole number from 1. The lower of this and TROUPE_SETTING_STEP_VISITS wins, so a step can only tighten the setting. The visit past the limit doesn't run: the step whose exit routed there exits failed, with reason visit-limit. Absent: TROUPE_SETTING_STEP_VISITS, else 10.
     """
     timeout: Annotated[str | None, Field(min_length=1, title="Timeout")] = None
     """
@@ -286,5 +309,5 @@ class Flow(StrictModel):
         Field(min_length=1, title="Steps"),
     ]
     """
-    The flow's steps, by id: each an actor's step, which names its performer, or a tool's. Every step is reached from start by following its exits, and no step reaches itself. The same actor or tool may appear in more than one step.
+    The flow's steps, by id: each an actor's step, which names its performer, or a tool's. Every step is reached from start by following its exits. An exit may lead back to an earlier step, making a loop, but every loop needs an exit, other than failed and timeout, that leads out of it. The same actor or tool may appear in more than one step.
     """

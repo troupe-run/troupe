@@ -20,6 +20,11 @@ WAIT_FOR_NO_SUCH_PR = "wait-for.no-such-pr"
 """The notice recorded when a wait-for's source says its pull request, or its repository, isn't
 there: the step fails, or an agent's call is carried on with the error (wait-for design D7)."""
 
+PERFORMANCE_VISIT_LIMIT = "performance.visit-limit"
+"""The notice perform sends when a step's chosen exit routes to a step that has had its visit
+limit's runs, so that step doesn't run again and the routing step exits failed (step-loops
+design D2)."""
+
 CODES: dict[str, str] = {
     "run.silent": "A run has sent no event for the silence threshold.",
     "run.retrying": "A runner reported that its engine is retrying.",
@@ -55,6 +60,8 @@ CODES: dict[str, str] = {
     "waits, unchecked, and troupe resume asks again.",
     WAIT_FOR_TIMED_OUT: "A wait-for's deadline passed before troupe saw its transition: troupe "
     "resume failed the step.",
+    PERFORMANCE_VISIT_LIMIT: "A step's exit routed to a step that has had its visit limit's "
+    "runs, so it didn't run again, and the step exits failed (visit-limit) instead.",
     "performance.older-record": "A performance was recorded by troupe before 0.8.0: status and "
     "logs show it as recorded, and only troupe discard ends it while it's open.",
     "performance.split": "A performance's history isn't one line: branches that each carried "

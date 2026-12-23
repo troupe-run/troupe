@@ -156,19 +156,28 @@ def test_discarding_an_open_old_performance_ends_it_in_this_troupes_shape(repo: 
 PATCH = "diff --git a/NOTES.md b/NOTES.md\nnew file mode 100644\n"
 
 
-def _gated(made: Harness, *, ended: bool, gate: str, approvers: bool = True) -> tuple[str, str]:
+def _gated(
+    made: Harness, *, ended: bool, gate: str, approvers: bool = True, visits: bool = True
+) -> tuple[str, str]:
     """A one-step performance of ``lead`` as troupe recorded it before remove-gates: its run's
     start with the step's approvers (unless not ``approvers``), its end with changes, and then
     ``gate``: ``waiting`` (a cue for director, open), ``approved`` (director kept the work, and
     the performance ended completed), ``passed`` (troupe's gate passed it), ``rejected``
     (director threw the work away), or ``none`` (no gate event, so the run's start's approvers
-    are all that tells it from today's shape)."""
+    are all that tells it from today's shape). Not ``visits``: its start records no visit limit,
+    as troupe before step-loops wrote it."""
     performance, run_id = str(uuid4()), str(uuid4())
     begun = Performance(
         performance_id=performance,
         performed={"kind": "actor", "name": "lead"},
         start="lead",
-        steps={"lead": {"performer": "lead", "exits": {"done": {"lands": True}}}},
+        steps={
+            "lead": {
+                "performer": "lead",
+                "exits": {"done": {"lands": True}},
+                **({"visits": {"limit": 10, "source": "default"}} if visits else {}),
+            }
+        },
         direction=DIRECTION,
         config=[CONFIG],
         inputs={},
@@ -314,3 +323,151 @@ def test_no_module_but_the_old_record_readers_names_a_gate_topic() -> None:
         or "OLD_TOPICS" in path.read_text(encoding="utf-8")
     )
     assert set(naming) <= readers, naming
+
+
+# Records from before step-loops: a start whose steps record no visit limit (step-loops D9)
+
+
+def test_an_open_performance_whose_start_records_no_visit_limits_is_old(repo: Repo) -> None:
+    made = Harness(repo)
+    performance, run_id = _gated(made, ended=False, gate="none", approvers=False, visits=False)
+    [listed] = [p for p in made.status().performances or [] if p.performance_id == performance]
+    assert listed.recorded_before is True
+    assert listed.settle == ["discard"]
+    with pytest.raises(TroupeError) as caught:
+        _call(made, changes.accept, m.AcceptRequest.from_data({"run": run_id}))
+    assert caught.value.code == "performance.recorded-before"
+    assert caught.value.fix.startswith(f"troupe discard {performance[:8]}")
+
+
+def test_an_ended_performance_with_no_visit_limits_reads_as_history(repo: Repo) -> None:
+    made = Harness(repo)
+    performance, _ = _gated(made, ended=True, gate="none", approvers=False, visits=False)
+    [listed] = [p for p in made.status().performances or [] if p.performance_id == performance]
+    assert listed.recorded_before is True
+    assert listed.outcome == "completed"
+    assert not listed.settle
+
+
+def test_a_start_with_visit_limits_and_no_gate_is_todays(repo: Repo) -> None:
+    made = Harness(repo)
+    performance, _ = _gated(made, ended=True, gate="none", approvers=False)
+    [listed] = [p for p in made.status().performances or [] if p.performance_id == performance]
+    assert not listed.recorded_before
+
+
+ASK_INPUTS = {
+    "headline": {
+        "shape": "https://troupe.run/protocol/question.schema.json#/$defs/headline",
+        "data": "Ship it?",
+    },
+    "synopsis": {
+        "shape": "https://troupe.run/protocol/question.schema.json#/$defs/synopsis",
+        "data": "See the diff.",
+    },
+    "answer": {
+        "shape": "https://troupe.run/protocol/value.schema.json#/$defs/declaration",
+        "data": {"type": "yes-no"},
+    },
+}
+QUESTION = {
+    "headline": "Ship it?",
+    "synopsis": "See the diff.",
+    "answer": {"type": "yes-no"},
+    "to": "director",
+    "toSource": "default",
+}
+
+
+def _waiting(made: Harness, tool: str, *, visits: bool = False) -> tuple[str, str]:
+    """A one-step flow, open and waiting at its tool step, as troupe recorded it before
+    step-loops: its start's step records no visit limit. ``tool``: ``wait``, paused until a time
+    already past, or ``ask``, waiting for director's answer. With ``visits``, as this troupe
+    records it."""
+    performance, run_id = str(uuid4()), str(uuid4())
+    begun = Performance(
+        performance_id=performance,
+        performed={"kind": "flow", "name": "post"},
+        start=tool,
+        steps={
+            tool: {
+                "tool": tool,
+                "exits": {"done": {"lands": True}},
+                **({"visits": {"limit": 10, "source": "default"}} if visits else {}),
+            }
+        },
+        direction=DIRECTION,
+        config=[CONFIG],
+        inputs={},
+    )
+    inputs = {"for": {"type": "duration", "value": 60}} if tool == "wait" else ASK_INPUTS
+    run = Run(
+        run_id=run_id, config=[CONFIG], step=tool, seq=1, tool={"name": tool, "inputs": inputs}
+    )
+    if tool == "wait":
+        run.pause({"kind": "time", "until": "2026-01-01T00:00:00+00:00"})
+    else:
+        run.pause({"kind": "answer", "question": QUESTION})
+    store = made.backends().event_store(made.session())
+    with unchecked():
+        store.command(via="cli", performance=performance).record(
+            [*begun.collect_events(), *run.collect_events()]
+        )
+    lease = lease_dir(made.repo.path, run_id)
+    lease.mkdir(parents=True)
+    (lease / PERFORM_PID_FILE).write_bytes(b"1\nended\n")
+    return performance, run_id
+
+
+def test_an_open_performance_with_no_visit_limits_is_refused_to_resume(repo: Repo) -> None:
+    from troupe.core.runs.resume import resume
+
+    made = Harness(repo)
+    performance, run_id = _waiting(made, "wait")
+    recorded = _recorded(made, performance, run_id)
+    request = m.ResumeRequest.from_data({"run": performance, "reason": "carry on"})
+    with pytest.raises(TroupeError) as caught:
+        _call(made, resume, request)
+    assert caught.value.code == "performance.recorded-before"
+    assert caught.value.fix.startswith(f"troupe discard {performance[:8]}")
+    assert _recorded(made, performance, run_id) == recorded
+
+
+def test_an_open_performance_with_no_visit_limits_is_refused_an_answer(repo: Repo) -> None:
+    from troupe.core.runs.answer import answer
+
+    made = Harness(repo)
+    performance, run_id = _waiting(made, "ask")
+    recorded = _recorded(made, performance, run_id)
+    request = m.AnswerRequest.from_data({"run": performance, "value": "yes", "reason": "ship"})
+    with pytest.raises(TroupeError) as caught:
+        _call(made, answer, request)
+    assert caught.value.code == "performance.recorded-before"
+    assert _recorded(made, performance, run_id) == recorded
+
+
+@pytest.mark.parametrize("tool", ["wait", "ask"])
+def test_the_same_performance_with_visit_limits_gets_past_the_old_record_check(
+    repo: Repo, tool: str
+) -> None:
+    """The control: with its visit limits recorded, it isn't old, and carrying it on goes on
+    to read its config, which these hand-made records don't hold."""
+    from troupe.core.runs.answer import answer
+    from troupe.core.runs.resume import resume
+
+    made = Harness(repo)
+    performance, _ = _waiting(made, tool, visits=True)
+    [listed] = [p for p in made.status().performances or [] if p.performance_id == performance]
+    assert not listed.recorded_before
+    handler, request = (
+        (resume, m.ResumeRequest.from_data({"run": performance, "reason": "on"}))
+        if tool == "wait"
+        else (
+            answer,
+            m.AnswerRequest.from_data({"run": performance, "value": "yes", "reason": "ok"}),
+        )
+    )
+    with pytest.raises(TroupeError) as caught:
+        _call(made, handler, request)
+    assert caught.value.code != "performance.recorded-before"
+    assert CONFIG in caught.value.problem

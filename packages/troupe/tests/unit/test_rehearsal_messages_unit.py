@@ -53,6 +53,10 @@ LANDS: dict[str, Any] = {"done": {"lands": True}, "failed": ENDS, "timeout": END
 """A last step's exits, as its rehearsal names them with its id (flow-steps-map design D5)."""
 
 
+VISITS: dict[str, Any] = {"limit": 10, "source": "default"}
+"""A step's visit limit, as its rehearsal names it with its id (step-loops design D7)."""
+
+
 def goes_on(to: str) -> dict[str, Any]:
     """A step's exits when its done exit goes on to the step ``to``."""
     return {**LANDS, "done": {"step": to}}
@@ -61,7 +65,14 @@ def goes_on(to: str) -> dict[str, Any]:
 ACCEPTED: list[tuple[dict[str, Any], str]] = [
     ({"tool": ASK, "to": TO}, "an ask with its role"),
     (
-        {"tool": ASK, "to": TO, "timeout": LIMIT, "step": "check", "exits": LANDS},
+        {
+            "tool": ASK,
+            "to": TO,
+            "timeout": LIMIT,
+            "step": "check",
+            "exits": LANDS,
+            "visits": VISITS,
+        },
         "an ask with a limit and an id",
     ),
     (
@@ -95,7 +106,7 @@ ACCEPTED: list[tuple[dict[str, Any], str]] = [
         "a credential from a login alone",
     ),
     (
-        {"tool": {"name": "wait", "inputs": {}}, "step": "pause", "exits": LANDS},
+        {"tool": {"name": "wait", "inputs": {}}, "step": "pause", "exits": LANDS, "visits": VISITS},
         "a wait with its id",
     ),
     (
@@ -104,6 +115,7 @@ ACCEPTED: list[tuple[dict[str, Any], str]] = [
             "step": "pause",
             "next": "write",
             "exits": goes_on("write"),
+            "visits": VISITS,
         },
         "a wait with its id and the step it goes on to",
     ),
@@ -113,7 +125,7 @@ ACCEPTED: list[tuple[dict[str, Any], str]] = [
     ),
     (ACTOR, "an actor's step"),
     (
-        {**ACTOR, "step": "write", "next": "review", "exits": goes_on("review")},
+        {**ACTOR, "step": "write", "next": "review", "exits": goes_on("review"), "visits": VISITS},
         "an actor's step with its id and next",
     ),
 ]
@@ -129,6 +141,14 @@ REFUSED: list[tuple[dict[str, Any], str]] = [
     ({"tool": {"name": "wait", "inputs": {}}, "id": "pause"}, "an id, which step replaced"),
     ({"tool": {"name": "wait", "inputs": {}}, "step": "pause"}, "a step's id without its exits"),
     ({"tool": {"name": "wait", "inputs": {}}, "exits": LANDS}, "exits without the step's id"),
+    (
+        {"tool": {"name": "wait", "inputs": {}}, "step": "pause", "exits": LANDS},
+        "a step's id and exits without its visit limit",
+    ),
+    (
+        {"tool": {"name": "wait", "inputs": {}}, "visits": VISITS},
+        "a visit limit without the step's id",
+    ),
     ({**ACTOR, "timeout": LIMIT}, "a limit on an actor's step"),
     ({"tool": ASK, "to": {"role": "director", "source": "call"}}, "a role from a call"),
     ({"tool": ASK, "to": TO, "timeout": {**LIMIT, "timeout": 0}}, "a limit of no time"),
@@ -233,6 +253,12 @@ SAYS: dict[str, str] = {
     "an id, which step replaced": "rehearsal: unknown field(s) 'id'",
     "a step's id without its exits": "rehearsal: a step's id and its exits are present together",
     "exits without the step's id": "rehearsal: a step's id and its exits are present together",
+    "a step's id and exits without its visit limit": (
+        "rehearsal: a step's id and its visit limit are present together"
+    ),
+    "a visit limit without the step's id": (
+        "rehearsal: a step's id and its visit limit are present together"
+    ),
     "a limit on an actor's step": "rehearsal: only a tool's rehearsal has to, timeout and source",
     "a role from a call": "rehearsal.to.source: must be one of",
     "a limit of no time": "rehearsal.timeout.timeout: must be at least 1",

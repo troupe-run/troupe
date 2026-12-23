@@ -360,7 +360,7 @@ def _tool_run(run: Mapping[str, Any]) -> list[str]:
     started_by = run["startedBy"]
     lines = [
         f"run {run['runId']}",
-        f"  performance: {run['performanceId']} (step {run['step']})",
+        f"  performance: {run['performanceId']} (step {step_and_visit(run)})",
         f"  tool: {tool['name']}" + (f" ({given})" if given else ""),
         f"  started by: {actor_said(started_by)} at {run['startedAt']}",
         f"  state: {run['state']}",
@@ -517,7 +517,7 @@ def render_run(run: Mapping[str, Any]) -> list[str]:
     started_by = run["startedBy"]
     lines = [
         f"run {run['runId']}",
-        f"  performance: {run['performanceId']} (step {run['step']})",
+        f"  performance: {run['performanceId']} (step {step_and_visit(run)})",
         f"  actor: {actor_shown(run)}",
         f"  started by: {actor_said(started_by)} at {run['startedAt']}",
         f"  runner: {run['runner']['requested']}"
@@ -672,6 +672,13 @@ def _changes(changes: Mapping[str, Any]) -> list[str]:
     return lines
 
 
+def counted_steps(performance: Mapping[str, Any]) -> int:
+    """How many steps a line counts a performance as having, to say whether it names them: its
+    steps, or its runs once a one-step flow has gone round its own loop (step-loops; #931
+    review)."""
+    return max(int(performance.get("steps", 1)), len(performance.get("runs") or ()))
+
+
 def step_said(step: str, *, steps: int, tool: str | None = None, actor: str | None = None) -> str:
     """How a line names a step (flow-steps-map design D5, owner Q9): ``step <id>``; a tool's step
     ``step <id> (<tool>)``, with no brackets when its id is its tool's name; an agent's call
@@ -702,7 +709,10 @@ def render_performance_line(
         where = f"waiting for {cue['role']}: the landing conflicts in {', '.join(cue['files'])}"
     elif cue is not None:
         named = step_said(
-            cue["step"], steps=performance["steps"], tool=cue["tool"], actor=cue.get("actor")
+            cue["step"],
+            steps=counted_steps(performance),
+            tool=cue["tool"],
+            actor=cue.get("actor"),
         )
         where = f"{named}: {cue_said(cue, now)}"
     elif state == "ended":
@@ -765,6 +775,13 @@ def _ended_at_exit(performance: Mapping[str, Any], outcome: str, taken: str) -> 
     return f"{outcome} at step {step} (exit {taken}){held}{then}"
 
 
+def step_and_visit(run: Mapping[str, Any]) -> str:
+    """A run's step as status and logs name it in a run's ``performance:`` line: ``write``, or
+    ``write, visit 2`` from its second visit (step-loops design D6)."""
+    visit = run.get("visit")
+    return f"{run['step']}, visit {visit}" if visit else str(run["step"])
+
+
 def exit_lines(run: Mapping[str, Any]) -> list[str]:
     """A run's exit, its reason, and where it went: ``exit: amend ("the intro repeats itself")
     on to rewrite`` (spec: status-and-logs)."""
@@ -772,7 +789,15 @@ def exit_lines(run: Mapping[str, Any]) -> list[str]:
     if taken is None:
         return []
     said = f"  exit: {taken['exit']}"
-    if "reason" in taken:
+    stop = taken.get("visitLimit")
+    if stop is not None:
+        # Its chosen exit met a visit limit (step-loops design D2).
+        times = "time" if stop["limit"] == 1 else "times"
+        said += (
+            f" (it chose {stop['chose']}, but {stop['step']} had already run {stop['limit']} "
+            f"{times}, its visit limit)"
+        )
+    elif "reason" in taken:
         said += f' ("{taken["reason"]}")'
     sep = ""
     if "by" in taken:

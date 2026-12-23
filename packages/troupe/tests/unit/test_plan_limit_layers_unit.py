@@ -15,6 +15,7 @@ from troupe.core.errors import TroupeError
 from troupe.core.runners.limit_layers import ResolvedLimit
 from troupe.core.runs.perform import _ready, prepare
 from troupe.core.runs.plan import _from_config, _StepPlan, plan_steps
+from troupe.core.settings import read_step_visits
 
 
 @pytest.fixture
@@ -27,7 +28,9 @@ def theatre(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Theatre:
 def _run_timeout(theatre: Theatre, performed: str, index: int = 0) -> ResolvedLimit:
     """The run timeout ``performed``'s actor step ``index`` resolves to, with no flag."""
     merged = read_config(theatre.store())
-    _, plan = plan_steps(merged, performed, theatre.now, lambda: SYDNEY)
+    _, plan = plan_steps(
+        merged, performed, theatre.now, lambda: SYDNEY, visits=read_step_visits({})
+    )
     actors = [step for step in plan.steps.values() if isinstance(step, _StepPlan)]
     prepared = asyncio.run(prepare(theatre.session(), theatre.sent.append, theatre.backends))
     ready = _ready(prepared, actors[index], merged)

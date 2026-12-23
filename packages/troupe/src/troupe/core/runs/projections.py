@@ -534,12 +534,16 @@ class RunView:
         self.exited_at = _at(recording)
 
     def exit_taken(self) -> dict[str, Any] | None:
-        """The exit its step took and why, ``{exit, reason?}``, as a summary shows it, with the
-        agent that took it and its role, ``by`` and ``role``, when it's a role's step's agent's
-        (agent-roles design D5)."""
+        """The exit its step took and why, ``{exit, reason?, visitLimit?}``, as a summary shows
+        it, with the agent that took it and its role, ``by`` and ``role``, when it's a role's
+        step's agent's (agent-roles design D5)."""
         if self.exited is None:
             return None
-        taken = {key: self.exited[key] for key in ("exit", "reason") if self.exited.get(key)}
+        taken = {
+            key: self.exited[key]
+            for key in ("exit", "reason", "visitLimit")
+            if self.exited.get(key)
+        }
         by = self.exited_by or {}
         if self.exited.get("role") and by.get("kind") == "agent":
             taken |= {"by": by["id"], "role": self.exited["role"]}

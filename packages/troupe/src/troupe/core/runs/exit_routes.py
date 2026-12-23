@@ -3,11 +3,16 @@ status-and-logs, "Status and logs show each step's exit and where it went")."""
 
 import dataclasses
 import functools
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
 
 from troupe.core.client import messages as m
 from troupe.core.events import EventStore
+from troupe.core.runs import visits
 from troupe.core.runs.routes import Routes, route_data
+
+Starts = Mapping[str, Sequence[Mapping[str, Any] | None]]
+"""Every run's ``Run.Started`` by its performance's id, its own runs among them."""
 
 RoutesOf = Callable[[str], Routes | None]
 """Where each step's exits go in a performance, by its id; None for one an older troupe recorded,
@@ -27,9 +32,14 @@ def routes_of(store: EventStore) -> RoutesOf:
     return routes
 
 
-def routed(summaries: list[m.RunSummary], routes_of: RoutesOf) -> list[m.RunSummary]:
+def routed(
+    summaries: list[m.RunSummary], routes_of: RoutesOf, starts: Starts
+) -> list[m.RunSummary]:
     """``summaries`` with where each exit went, as its performance's start recorded its step's
-    routes. A performance an older troupe recorded leaves its exits as they are."""
+    routes, a step past its visit limit by its performance's runs, ``starts``, reading as
+    unrouted: counted from every run, not only those listed, so one run's status reads its route
+    as its performance's does. A performance an older troupe recorded leaves its exits as they
+    are."""
     known: dict[str, Routes | None] = {}
     found = []
     for summary in summaries:
@@ -43,7 +53,13 @@ def routed(summaries: list[m.RunSummary], routes_of: RoutesOf) -> list[m.RunSumm
         if routes is None or summary.step not in routes.exits:
             found.append(summary)
             continue
-        to = route_data(exit_.exit, routes.route(summary.step, exit_.exit))
+        # As it routed then: each step's runs up to this one's (step-loops design D3).
+        had = visits.visits_had(
+            started
+            for started in starts.get(summary.performance_id, ())
+            if visits.seq_of(started) <= summary.seq
+        )
+        to = route_data(exit_.exit, routes.having(had).route(summary.step, exit_.exit))
         taken = dataclasses.replace(exit_, route=m.Route.from_data(to))
         found.append(dataclasses.replace(summary, exit=taken))
     return found

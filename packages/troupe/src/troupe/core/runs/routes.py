@@ -12,11 +12,16 @@ or ``timed-out``.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from troupe.core.config.names import DISCARD, LAND, STOP
+from troupe.core.runs import exits
+from troupe.core.runs.exits import Exited
+from troupe.core.runs.visit_limits import VisitLimit, VisitStop, past, stop_of, visit_limit
+from troupe.core.settings import SettingCount
 
 DONE, FAILED, TIMEOUT = "done", "failed", "timeout"
 TROUPES = (FAILED, TIMEOUT)
@@ -49,13 +54,27 @@ class Routes:
     roles: Mapping[str, str] = field(default_factory=dict)
     """The role each step whose performer is a role names, by step id (agent-roles design D8):
     its exits record it."""
+    limits: Mapping[str, VisitLimit] = field(default_factory=dict)
+    """Each step's visit limit, and what set it (step-loops design D1)."""
+    had: Mapping[str, int] = field(default_factory=dict)
+    """The runs each step has had in the performance so far: a route to a step that has had its
+    limit's visits reads as unrouted (step-loops design D2, D3). Empty before any has run."""
+
+    def having(self, had: Mapping[str, int]) -> Routes:
+        """The same routes, once each step has had ``had`` runs."""
+        return dataclasses.replace(self, had=dict(had))
 
     @staticmethod
     def of_flow(
-        flow: Mapping[str, Any], start: str, roles: Mapping[str, str] | None = None
+        flow: Mapping[str, Any],
+        start: str,
+        visits: SettingCount | Mapping[str, VisitLimit],
+        roles: Mapping[str, str] | None = None,
     ) -> Routes:
-        """The routes of a flow as config holds it (``flow_graph.exits_of``), with ``roles``, the
-        role of each step whose performer is one, as the plan resolved them."""
+        """The routes of a flow as config holds it (``flow_graph.exits_of``): each step's visit
+        limit resolved from the setting ``visits``, or taken from limits a performance's start
+        recorded, which it keeps (step-loops design D1, D7), and ``roles``, the role of each step
+        whose performer is one, as the plan resolved them."""
         from troupe.core.config.flow_graph import exits_of
 
         steps: Mapping[str, Mapping[str, Any]] = flow.get("steps") or {}
@@ -63,7 +82,12 @@ class Routes:
             start,
             {sid: exits_of(step) for sid, step in steps.items()},
             frozenset(sid for sid, step in steps.items() if "performer" in step),
-            dict(roles or {}),
+            roles=dict(roles or {}),
+            limits={
+                sid: visit_limit(step, visits) if isinstance(visits, SettingCount) else visits[sid]
+                for sid, step in steps.items()
+                if isinstance(visits, SettingCount) or sid in visits
+            },
         )
 
     @staticmethod
@@ -83,15 +107,42 @@ class Routes:
             sid for sid, step in steps.items() if "performer" in step or "actor" in step
         )
         roles = {sid: str(step["role"]) for sid, step in steps.items() if "role" in step}
-        return Routes(start, exits, actors, roles)
+        limits = {
+            sid: VisitLimit.of_data(step["visits"])
+            for sid, step in steps.items()
+            if isinstance(step.get("visits"), Mapping)
+        }
+        return Routes(start, exits, actors, roles=roles, limits=limits)
 
     def role(self, step: str) -> str | None:
         """The role ``step``'s performer names; None when it's an actor or a tool."""
         return self.roles.get(step)
 
-    def route(self, step: str, exit_: str) -> Route:
-        """Where ``step``'s ``exit_`` goes."""
+    def planned(self, step: str, exit_: str) -> Route:
+        """Where ``step``'s ``exit_`` goes, as the flow routes it, whatever the visits had."""
         return self.exits.get(step, {}).get(exit_)
+
+    def route(self, step: str, exit_: str) -> Route:
+        """Where ``step``'s ``exit_`` goes: None, as unrouted, when the flow routes it to a step
+        that has had its limit's visits (step-loops design D3)."""
+        to = self.planned(step, exit_)
+        return None if past(to, self.had, self.limits) else to
+
+    def stop(self, step: str, exit_: str) -> VisitStop | None:
+        """The stop ``step``'s exit ``exit_`` meets: the flow routes it to a step that has had
+        its limit's visits (step-loops design D2); None when that has a visit to spare, or it
+        routes to an end."""
+        return stop_of(exit_, lambda chose: self.planned(step, chose), self.had, self.limits)
+
+    def limited(self, step: str, exited: Exited) -> Exited:
+        """The exit ``step``'s run records, having taken ``exited``: ``failed``, reason
+        ``visit-limit``, when its route met a visit limit (D2), else ``exited`` unchanged."""
+        return exits.limited(exited, self.stop(step, exited.exit))
+
+    def taken(self, step: str, exit_: str) -> str:
+        """The exit ``step``'s run takes, having chosen ``exit_``: ``failed`` when its route met
+        a visit limit (D2), else ``exit_``."""
+        return FAILED if exit_ and self.stop(step, exit_) is not None else exit_
 
     def goes_on(self, step: str, exit_: str) -> str | None:
         """The step ``exit_`` goes on to; None when it ends the performance."""

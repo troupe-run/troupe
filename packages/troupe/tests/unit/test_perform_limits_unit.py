@@ -24,6 +24,7 @@ from troupe.core.runs import perform as perform_module
 from troupe.core.runs.backends import Backends
 from troupe.core.runs.perform import _Prepared, _Ready, _ready, prepare
 from troupe.core.runs.plan import ContextFull, _StepPlan, plan_steps
+from troupe.core.settings import read_step_visits
 from troupe.core.stages import load_stage
 from troupe.core.zones import machine_zone
 
@@ -46,7 +47,9 @@ def _prepared(theatre: Theatre, flag: Flag | None, limits: RunLimits | None = No
 
 def _step(theatre: Theatre, actor: str = "writer") -> tuple[_StepPlan, Any]:
     merged = read_config(theatre.store())
-    [step] = plan_steps(merged, actor, theatre.now, lambda: SYDNEY)[1].steps.values()
+    [step] = plan_steps(merged, actor, theatre.now, lambda: SYDNEY, visits=read_step_visits({}))[
+        1
+    ].steps.values()
     assert isinstance(step, _StepPlan)
     return step, merged
 

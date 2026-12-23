@@ -16,6 +16,10 @@
       "$ref": "../events/run-exited.schema.json#/properties/reason",
       "description": "Why the run took its exit, as its Run.Exited recorded it. Absent: no reason was given."
     },
+    "visitLimit": {
+      "$ref": "../events/run-exited.schema.json#/properties/visitLimit",
+      "description": "The visit limit the run's chosen exit met, so it exited failed instead, as its Run.Exited recorded it. Absent: its exit met none."
+    },
     "route": {
       "description": "Where the exit went: on to a step, to the landing, or to an end, as the performance's start recorded the step's routes. Absent when they couldn't be read, as for a run an older troupe recorded.",
       "$ref": "../events/performance-started.schema.json#/$defs/route"

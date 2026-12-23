@@ -305,6 +305,11 @@
           "type": "integer",
           "minimum": 1
         },
+        "visit": {
+          "description": "The run's visit of its step, counted from its performance's runs: 2 or more when a loop brought the work back to the step. Absent: its first visit.",
+          "type": "integer",
+          "minimum": 2
+        },
         "actor": {
           "description": "The actor the run is of. Absent: the run is a tool's.",
           "$ref": "#/$defs/actorName"

@@ -525,7 +525,9 @@ class _Recorder:
         recording = self.failure.to_data() if self.failure is not None else None
         position = self.step.position
         exited = exits.exit_of(outcome, choosable=position.choosable)
-        exit_ = exited.exit if exited is not None else ""
+        # Its route may meet a visit limit: it takes failed then (step-loops design D2).
+        stop = position.stop(exited.exit) if exited is not None else None
+        exit_ = position.taken(exited.exit) if exited is not None else ""
         changes = _own(changes, outcome.get("outcome"), position, exit_)
         # Built on earlier work: a flow's first actor step isn't, even after a tool step (D5).
         built = bool(self.workspace.get("builtOn"))
@@ -546,6 +548,7 @@ class _Recorder:
                 role=position.role,
                 reach=position.reach(exit_) if exited is not None else "none",
                 ending=routes.ending(exit_, position.route(exit_)),
+                stop=stop.to_data() if stop is not None else None,
             )
         )
         record(

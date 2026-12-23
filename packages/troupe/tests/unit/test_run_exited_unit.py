@@ -130,7 +130,7 @@ def test_an_end_records_its_exit_in_the_same_batch() -> None:
                 "output": None,
             },
         ),
-        ("Run.Exited", {"exit": "failed", "reason": "run.error-result"}),
+        ("Run.Exited", {"exit": "failed", "reason": "run.error-result", "visitLimit": None}),
     ]
     assert run.exited == "failed"
 
@@ -190,7 +190,10 @@ def test_a_question_timed_out_and_failed_exits_timeout() -> None:
     run.notice({"code": QUESTION_TIMED_OUT, "problem": "No answer.", "fix": "Resume."})
     run.collect_events()
     run.end_tool({"outcome": "failed"}, None)
-    assert _batch(run)[-1] == ("Run.Exited", {"exit": "timeout", "reason": None})
+    assert _batch(run)[-1] == (
+        "Run.Exited",
+        {"exit": "timeout", "reason": None, "visitLimit": None},
+    )
 
 
 def test_a_recommendation_troupe_took_at_the_deadline_exits_done() -> None:
@@ -199,7 +202,7 @@ def test_a_recommendation_troupe_took_at_the_deadline_exits_done() -> None:
     run.answer({"type": "yes-no", "value": "yes"}, "director", holder=None, recommended=True)
     run.collect_events()
     run.end_tool({"outcome": "succeeded"}, {"answer": {"type": "yes-no", "value": "yes"}})
-    assert _batch(run)[-1] == ("Run.Exited", {"exit": "done", "reason": None})
+    assert _batch(run)[-1] == ("Run.Exited", {"exit": "done", "reason": None, "visitLimit": None})
 
 
 # Property: the batch of every end holds the exit exit_of gives
@@ -242,7 +245,7 @@ def test_every_ends_batch_holds_the_exit_exit_of_gives(
         assert exited == []
         assert run.exited is None
     else:
-        assert exited == [{"exit": expected.exit, "reason": expected.reason}]
+        assert exited == [{"exit": expected.exit, "reason": expected.reason, "visitLimit": None}]
         assert [name for name, _ in batch] == ["Run.Ended", "Run.Exited"]
         assert run.exited == expected.exit
 
@@ -299,7 +302,7 @@ def test_the_aggregate_records_the_exit_chosen_with_its_reason() -> None:
     ended = outcome("succeeded") | {"result": {"exit": {"exit": "reject", "reason": "it breaks"}}}
     run.end(ended, None, choosable=THREE)
     exited = [fields for name, fields in _batch(run) if name == "Run.Exited"]
-    assert exited == [{"exit": "reject", "reason": "it breaks"}]
+    assert exited == [{"exit": "reject", "reason": "it breaks", "visitLimit": None}]
 
 
 # Property: exit_of gives a recorded exit or none, and a choosable one only when it was chosen
@@ -349,3 +352,32 @@ def test_a_roles_steps_exit_records_its_role_with_holder_true_whoever_took_it(
         assert "holder" not in exited[0]
     else:
         assert (exited[0]["role"], exited[0]["holder"]) == ("editor", True)
+
+
+# step-loops design D2: an exit whose route met a visit limit
+
+
+STOP = {"step": "write", "visit": 11, "limit": 10, "chose": "reject"}
+
+
+def test_an_exit_that_met_a_visit_limit_is_recorded_failed_naming_it() -> None:
+    run = _actor_run()
+    ended = outcome("succeeded") | {"result": {"exit": {"exit": "reject", "reason": "it breaks"}}}
+    run.end(ended, None, choosable=THREE, stop=STOP)
+    exited = [fields for name, fields in _batch(run) if name == "Run.Exited"]
+    assert exited == [{"exit": "failed", "reason": "visit-limit", "visitLimit": STOP}]
+    assert run.exited == "failed"
+
+
+def test_a_visit_limit_naming_another_exit_is_refused() -> None:
+    run = _actor_run()
+    ended = outcome("succeeded") | {"result": {"exit": {"exit": "amend", "reason": "fine"}}}
+    with pytest.raises(TroupeError) as refused:
+        run.end(ended, None, choosable=THREE, stop=STOP)
+    assert "visit limit names an exit other" in refused.value.problem
+
+
+def test_a_run_that_took_no_exit_meets_no_visit_limit() -> None:
+    run = _actor_run()
+    with pytest.raises(TroupeError):
+        run.end(outcome("cancelled"), None, stop=STOP)

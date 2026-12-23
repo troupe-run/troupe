@@ -336,6 +336,7 @@ def test_a_three_step_flow_performed_once(repo: Repo, subtests: pytest.Subtests)
         assert read_back == {
             "step": "writer",
             "seq": 1,
+            "visit": 1,
             "kind": "actor",
             "performer": "writer",
             "inputs": {},
@@ -634,6 +635,7 @@ def test_each_step_reads_the_inputs_and_a_tool_steps_read_back(
         assert read_back == {
             "step": "pause",
             "seq": 2,
+            "visit": 1,
             "kind": "tool",
             "tool": "wait",
             "inputs": {"for": {"type": "duration", "value": 0}},

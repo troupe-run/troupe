@@ -172,13 +172,14 @@ def _run(**fields: Any) -> PerformResult:  # noqa: ANN401
     return PerformResult.from_data({"run": run})
 
 
-def _started(*, worktree: bool = True, steps: int = 1) -> Started:
+def _started(*, worktree: bool = True, steps: int = 1, visit: int = 1) -> Started:
     data = {
         "kind": "started",
         "runId": RUN_ID,
         "performanceId": PERFORMANCE,
         "step": "lead",
-        "seq": 1,
+        "seq": visit,
+        "visit": visit,
         "steps": steps,
         "actor": "lead",
     }
@@ -283,6 +284,53 @@ def test_a_notice_sent_while_the_run_goes_is_shown_on_standard_error(core: Stand
     assert ran.err[:3] == [f"troupe: {UNSEEN['problem']}", f"  fix: {UNSEEN['fix']}", STARTING]
 
 
+def test_a_steps_second_visit_is_named_in_its_progress_line(core: StandIn) -> None:
+    # spec: flows, "Progress round a loop" (step-loops design D6)
+    core.reply("perform", _in_theatre(), _started(worktree=False, steps=2, visit=2))
+    ran = core.run("perform", "lead")
+    assert ran.err[0] == (
+        f"troupe: step lead (visit 2): run {RUN_ID} starting; follow it from another terminal "
+        f"with `troupe logs {SHORT} --follow`"
+    )
+
+
+def test_a_one_step_flows_second_visit_is_named_too(core: StandIn) -> None:
+    # A one-step flow round its own loop names its step and visit from its second run (#931).
+    core.reply("perform", _in_theatre(), _started(worktree=False, steps=1, visit=2))
+    ran = core.run("perform", "lead")
+    assert ran.err[0].startswith(f"troupe: step lead (visit 2): run {RUN_ID} starting")
+
+
+def test_a_first_visit_names_no_visit(core: StandIn) -> None:
+    core.reply("perform", _in_theatre(), _started(worktree=False, steps=2))
+    ran = core.run("perform", "lead")
+    assert ran.err[0].startswith(f"troupe: step lead: run {RUN_ID} starting")
+
+
+def test_a_visit_limit_stop_is_said_on_standard_error(core: StandIn) -> None:
+    # spec: flows, "Said on standard error" (step-loops design D2)
+    from troupe.core.runs.visit_limits import VisitLimit, VisitStop
+
+    stop = VisitStop("write", 11, VisitLimit(10, "env"), "amend").notice(
+        "review", "post", PERFORMANCE
+    )
+    notice = NoticeUpdate.from_data({"kind": "notice", "notice": stop.to_data()})
+    core.reply("perform", _in_theatre(), notice)
+    ran = core.run("perform", "lead")
+    assert ran.err[:2] == [
+        "troupe: Step review chose its exit amend, which goes to step write, but write has already "
+        "run 10 times in this performance, its visit limit (set by TROUPE_SETTING_STEP_VISITS). "
+        "So write doesn't run again, and review takes its failed exit instead (reason "
+        "visit-limit).",
+        "  fix: To let write run more times, raise TROUPE_SETTING_STEP_VISITS, the most times any "
+        "step may run in one performance, where you run troupe perform: for example, export "
+        "TROUPE_SETTING_STEP_VISITS=20. To send the work somewhere else when the limit stops the "
+        "loop, route review's failed exit: troupe config set flows.post.steps.review.next.failed "
+        f"<step, discard or stop>. troupe status {PERFORMANCE[:8]} shows where the performance "
+        "is now.",
+    ]
+
+
 def test_a_run_that_changed_nothing_says_discarding_removes_its_worktree(core: StandIn) -> None:
     changes = {"state": "none", "worktree": WORKTREE}
     core.reply("perform", _run(changes=changes))
@@ -355,11 +403,13 @@ def test_a_flows_rehearsal_shows_every_step_as_its_run_would_start(core: StandIn
         "step": "lead",
         "next": "reviewer",
         "exits": _exits({"step": "reviewer"}),
+        "visits": {"limit": 3, "source": "step"},
     }
     second = {
         **REHEARSAL,
         "step": "reviewer",
         "exits": _exits({"lands": True}),
+        "visits": {"limit": 5, "source": "env"},
         "actor": "reviewer",
     }
     rehearsal = {**first, "flow": "review", "start": "lead", "steps": [first, second]}
@@ -373,9 +423,11 @@ def test_a_flows_rehearsal_shows_every_step_as_its_run_would_start(core: StandIn
         "step lead: would perform lead",
         *["  " + line for line in block],
         "  exits: done → reviewer, failed → ends failed, timeout → ends timed-out",
+        "  visits: at most 3 runs in one performance (set by the step's visits)",
         "step reviewer: would perform reviewer",
         *["  " + line for line in block],
         "  exits: done → land, failed → ends failed, timeout → ends timed-out",
+        "  visits: at most 5 runs in one performance (set by TROUPE_SETTING_STEP_VISITS)",
         "Rehearsal: nothing was started or recorded.",
     ]
 
@@ -388,11 +440,13 @@ def test_a_rehearsed_tool_step_shows_a_step_output_reference_as_what_it_names(
         "step": "first",
         "next": "wait",
         "exits": _exits({"step": "wait"}),
+        "visits": {"limit": 10, "source": "default"},
         "tool": {"name": "wait", "inputs": {"for": {"type": "duration", "value": 600}}},
     }
     second = {
         "step": "wait",
         "exits": _exits({"lands": True}),
+        "visits": {"limit": 10, "source": "default"},
         "tool": {"name": "wait", "inputs": {}},
         "references": {"for": {"step": "first", "output": "for"}},
     }
@@ -405,8 +459,10 @@ def test_a_rehearsed_tool_step_shows_a_step_output_reference_as_what_it_names(
         "start: first",
         "step first: would run the tool wait (for 10m)",
         "  exits: done → wait, failed → ends failed, timeout → ends timed-out",
+        "  visits: at most 10 runs in one performance (troupe's default)",
         "step wait: would run the tool wait (for from step first's for)",
         "  exits: done → land, failed → ends failed, timeout → ends timed-out",
+        "  visits: at most 10 runs in one performance (troupe's default)",
         "Rehearsal: nothing was started or recorded.",
     ]
 
@@ -659,6 +715,7 @@ def test_a_flows_performance_names_its_steps_and_each_step_by_its_id(
             "performanceId": PERFORMANCE,
             "step": "check",
             "seq": 2,
+            "visit": 1,
             "steps": 3,
             "actor": "reviewer",
         }

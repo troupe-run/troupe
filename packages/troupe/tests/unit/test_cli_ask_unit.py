@@ -73,6 +73,7 @@ def test_perform_reaching_an_ask_names_question_and_answer_and_exits_4(core: Sta
             "performanceId": PERFORMANCE,
             "step": "confirm",
             "seq": 1,
+            "visit": 1,
             "steps": 2,
             "tool": "ask",
         }

@@ -56,6 +56,7 @@
         "performanceId",
         "step",
         "seq",
+        "visit",
         "steps"
       ],
       "properties": {
@@ -75,6 +76,11 @@
         },
         "seq": {
           "description": "The run's place in the order its performance's runs started, counting from 1.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "visit": {
+          "description": "The run's visit of its step, from 1: more than 1 when a loop brought the work back to the step. Perform's line names it from the second.",
           "type": "integer",
           "minimum": 1
         },

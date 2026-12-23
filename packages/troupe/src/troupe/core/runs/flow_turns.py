@@ -59,6 +59,9 @@ class StepEnded:
     ending: str | None = None
     """The performance's outcome when its exit ends it at an end (``routes.ending``); None for the
     outcome of how the run ended (``performance.outcome_of``)."""
+    stop: Mapping[str, Any] | None = None
+    """The visit limit its chosen exit's route met (``VisitStop.to_data``): its end records exit
+    ``failed``, reason ``visit-limit``, and ``exit`` is ``failed`` (step-loops design D2)."""
 
 
 def lands(outcome: str | None, changes: Mapping[str, Any] | None, *, built: bool) -> bool:
@@ -99,6 +102,7 @@ def _ended(step: StepEnded, changes: dict[str, Any] | None) -> Emit:
             "changes": changes,
             **({"choosable": list(step.choosable)} if step.choosable != ("done",) else {}),
             **({"role": step.role} if step.role is not None else {}),
+            **({"stop": dict(step.stop)} if step.stop is not None else {}),
         },
         lineage="agent",
         exited_as="troupe" if step.exit in TROUPES else None,

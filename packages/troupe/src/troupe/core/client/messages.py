@@ -597,11 +597,33 @@ Exits = dict[str, Route]
 
 
 @dataclass(frozen=True)
+class VisitLimitData(Message):
+    """A step's visit limit, and what set it: its ``visits``, the setting from the environment,
+    or troupe's default (step-loops design D1, D7)."""
+
+    limit: int = json_field("limit", minimum=1)
+    source: Literal["step", "env", "default"] = json_field("source")
+
+
+@dataclass(frozen=True)
+class VisitStopData(Message):
+    """The visit limit a run's chosen exit met: the step past it, the visit that didn't run, the
+    limit, and the exit chosen (step-loops design D2)."""
+
+    step: str = json_field("step", pattern=ACTOR_NAME)
+    visit: int = json_field("visit", minimum=2)
+    limit: int = json_field("limit", minimum=1)
+    chose: str = json_field("chose", pattern=ACTOR_NAME)
+
+
+@dataclass(frozen=True)
 class ExitTaken(Message):
     """The exit a run's step took, and why (step-exits design D4)."""
 
     exit: str = json_field("exit", pattern=ACTOR_NAME)
     reason: str | None = json_field("reason", default=None, min_length=1)
+    visit_limit: VisitStopData | None = json_field("visitLimit", default=None)
+    """The visit limit its chosen exit met, so it exited failed instead (step-loops D2)."""
     route: Route | None = json_field("route", default=None)
     """Where it went, as the performance's start recorded its step's routes; None when status or
     logs couldn't read them, as for a run an older troupe recorded (spec: status-and-logs)."""
@@ -630,6 +652,9 @@ class RunSummary(Message):
     (flow-steps-map design D5, D6)."""
     seq: int = json_field("seq", minimum=1)
     """The run's place in the order its performance's runs started, counting from 1."""
+    visit: int | None = json_field("visit", default=None, minimum=2)
+    """Its visit of its step, from its second: a loop brought the work back to the step; None for
+    its first (step-loops design D6)."""
     actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
     """The actor; None for a tool's run, which names its ``tool`` instead."""
     tool: ToolData | None = json_field("tool", default=None)
@@ -819,6 +844,8 @@ class Started(Tagged):
     performance_id: str = json_field("performanceId", pattern=p.RUN_ID_PATTERN)
     step: str = json_field("step", pattern=ACTOR_NAME)
     seq: int = json_field("seq", minimum=1)
+    visit: int = json_field("visit", minimum=1)
+    """The run's visit of its step, from 1 (step-loops design D6)."""
     steps: int = json_field("steps", minimum=1)
     """How many steps the performance's path has, so its last step is told from the others."""
     actor: str | None = json_field("actor", default=None, pattern=ACTOR_NAME)
@@ -902,6 +929,9 @@ class Rehearsal(Message):
     exits: Exits | None = json_field("exits", default=None)
     """Each exit the step can take and where it goes, as the performance's start would record
     them (flow-steps-map design D5); None when an actor would be performed alone."""
+    visits: VisitLimitData | None = json_field("visits", default=None)
+    """The step's visit limit and what set it, as the performance's start would record it
+    (step-loops design D7); None when an actor would be performed alone."""
     to: RehearsedTo | None = json_field("to", default=None)
     timeout: RehearsedLimit | None = json_field("timeout", default=None)
     source: RehearsedSource | None = json_field("source", default=None)
@@ -953,6 +983,8 @@ class Rehearsal(Message):
         check_tool_parts(name, self.to, self.timeout, self.source, where)
         if (self.step_id is None) != (self.exits is None):
             raise fail(where, "a step's id and its exits are present together")
+        if (self.step_id is None) != (self.visits is None):
+            raise fail(where, "a step's id and its visit limit are present together")
         if not (self.flow is None) == (self.start is None) == (self.steps is None):
             raise fail(where, "flow, start and steps are present together")
         for step in self.steps or ():

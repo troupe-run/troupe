@@ -19,6 +19,7 @@ from typing import Any, TextIO
 
 from troupe.cli.render import (
     actor_shown,
+    counted_steps,
     cue_said,
     exit_lines,
     is_marked,
@@ -109,6 +110,19 @@ def _exits_said(exits: dict[str, Any]) -> str:
     return ", ".join(f"{name} → {route(to)}" for name, to in exits.items())
 
 
+def _visits_said(visits: dict[str, Any]) -> str:
+    """A rehearsed step's visit limit, the most times it may run in one performance, and what set
+    it: ``at most 3 runs (set by the step's visits)``, ``(set by TROUPE_SETTING_STEP_VISITS)`` or
+    ``(troupe's default)`` (step-loops design D7)."""
+    said = {
+        "step": "set by the step's visits",
+        "env": "set by TROUPE_SETTING_STEP_VISITS",
+        "default": "troupe's default",
+    }
+    runs = "run" if visits["limit"] == 1 else "runs"
+    return f"at most {visits['limit']} {runs} in one performance ({said[visits['source']]})"
+
+
 def _render_rehearsal(rehearsal: dict[str, Any], stdout: TextIO) -> None:
     if "steps" in rehearsal:
         # A flow: every step, each as its run would start (spec: flows, "Performing a flow runs
@@ -127,6 +141,7 @@ def _render_rehearsal(rehearsal: dict[str, Any], stdout: TextIO) -> None:
                 lines.append(f"  performer: {step['role']} (held by agent {step['actor']})")
             lines += ["  " + line for line in block[1:]]
             lines.append(f"  exits: {_exits_said(step['exits'])}")
+            lines.append(f"  visits: {_visits_said(step['visits'])}")
     else:
         lines = _rehearsal_lines(rehearsal)
     lines.append("Rehearsal: nothing was started or recorded.")
@@ -283,7 +298,7 @@ def _tool_waits(
     Exit 4 for either (pause-and-resume D11; runner-resume D12); None when it isn't
     waiting."""
     short = run["performanceId"][:8]
-    at = _paused_name(run, int(performance.get("steps", 1)))
+    at = _paused_name(run, counted_steps(performance))
     if run["state"] == "waiting" and run["pause"]["cue"]["kind"] == "answer":
         question = run["pause"]["cue"]["question"]
         print(
@@ -406,7 +421,11 @@ def _perform_updates(stderr: TextIO, steps: dict[str, int]) -> Update:
             # starts"), resume's and answer's carrying a flow on too; a single run's line names
             # no step.
             steps["total"] = update["steps"]
-            step = f"step {update['step']}: " if update["steps"] > 1 else ""
+            # From its second visit, its visit too: "step write (visit 2): " (step-loops D6).
+            visit = f" (visit {update['visit']})" if update["visit"] > 1 else ""
+            # A one-step flow round its own loop names it from its second run too (#931 review).
+            named = update["steps"] > 1 or update["seq"] > 1
+            step = f"step {update['step']}{visit}: " if named else ""
             # A role's step names its agent and the role (agent-roles design D5).
             held = f" ({update['actor']}, as {update['role']})" if "role" in update else ""
             print(
@@ -427,7 +446,7 @@ def _perform_updates(stderr: TextIO, steps: dict[str, int]) -> Update:
             # (pause-and-resume D11; runner-resume D12).
             name = step_said(
                 update["step"],
-                steps=update["steps"],
+                steps=max(update["steps"], update["seq"]),
                 tool=update["tool"],
                 actor=update.get("actor"),
             )
@@ -615,9 +634,7 @@ def _performed(
     if run.get("error") is None and "tool" in run:
         # A tool's step that failed, such as an ask whose recommendation no longer fits, carries
         # no error: the notice already printed says why (questions design D5).
-        name = step_said(
-            run["step"], steps=int(performance.get("steps", 1)), tool=run["tool"]["name"]
-        )
+        name = step_said(run["step"], steps=counted_steps(performance), tool=run["tool"]["name"])
         print(
             f"troupe: {name} failed: performance {run['performanceId']} failed; the notice "
             "above says why.",
@@ -680,7 +697,7 @@ def _shown_as_a_flow(performance: dict[str, Any]) -> bool:
     """Whether a performance gets a flow's line: a flow of more than one step, or one paused on a
     tool's cue, whose line says what it waits for (spec: pauses, "Status shows what a waiting
     performance waits for")."""
-    return performance["steps"] > 1 or "tool" in (performance.get("cue") or {})
+    return counted_steps(performance) > 1 or "tool" in (performance.get("cue") or {})
 
 
 def _names_a_flow(ref: str, result: dict[str, Any]) -> bool:
