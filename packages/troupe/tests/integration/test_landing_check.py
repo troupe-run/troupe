@@ -130,6 +130,10 @@ def test_a_clean_landing_applies_the_work_as_troupes_own_and_ends_the_performanc
     assert lineage["change"] == started["_lineage"]["change"]
     assert performance_end(made, run.performance_id) == "completed"
     assert call(made, status, m.StatusRequest()).cues == []
+    # Folded back from the store, the run reads troupe's clean landing (remove-gates design D2).
+    landed = summary(made, run.run_id).landing
+    assert landed is not None
+    assert landed.to_data() == {"outcome": "clean", "at": accepted["_lineage"]["at"]}
 
 
 def test_a_run_that_changed_nothing_lands_nothing_and_ends_completed(repo: Repo) -> None:

@@ -143,6 +143,8 @@ class Harness:
             "runtime",
             "model",
             "onContextFull",
+            # Only to record an actor as an older troupe did, which perform refuses
+            # (test_config_approvers; remove-gates design D1).
             "approvers",
             "outputs",
             "tools",
