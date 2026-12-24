@@ -35,7 +35,8 @@ PR body. Helpers run single-process pytest, one file at a time.
 ## 4. A scripted-runner step: wait for a file (design D6)
 
 - [x] 4.1 `waitForFile` in `script.py`, the runner and the options schema; a relative path is refused. The runner's
-  docs say it's for tests (specs/scripted-runner). Verify: the scripted runner's tests, with new ones for both scenarios
+  docs say it's for tests (specs/scripted-runner). So is `writeTime`, for N11. Verify: the scripted runner's tests,
+  with new ones for each scenario
 - [x] 4.2 R10: the Ctrl-C test uses the step with the grace at the allowance, and loses its marker. Verify: with
   6 s between the presses, the old test fails (3 s still passed it) and the new one passes; with the second press's text
   removed, it fails
