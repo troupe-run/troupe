@@ -1292,3 +1292,42 @@ def test_a_summary_whose_usage_has_a_counter_the_result_doesnt_define_is_refused
     data = {**copy.deepcopy(ENDED_SUMMARY), "usage": {"inputTokens": 1, "totalTokens": 2}}
     assert "usage" in _refused(m.RunSummary, data)
     assert not is_valid({"run": data}, "perform-result.schema.json")
+
+
+ACTOR_REHEARSAL: dict[str, Any] = {
+    "actor": "writer",
+    "runner": "scripted",
+    "stage": {
+        "name": "local",
+        "effects": "unenforced",
+        "allowedBy": {"setting": "allow_unenforced_local_stage", "source": "env"},
+    },
+    "effectCheck": {"kind": "none"},
+    "effects": {"write": [], "delete": [], "move": []},
+    "config": ["sha256:" + "0" * 64],
+    "workspace": {"kind": "theatre"},
+}
+EXITS = {"done": {"lands": True}, "failed": {"ends": "failed"}, "timeout": {"ends": "failed"}}
+
+
+@pytest.mark.parametrize(
+    ("rehearsal", "said"),
+    [
+        pytest.param(
+            {"tool": {"name": "wait", "inputs": {}}, "step": "pause", "exits": EXITS, "role": "qa"},
+            "a tool's rehearsal has only its tool",
+            id="a tool's step",
+        ),
+        pytest.param(
+            {**ACTOR_REHEARSAL, "role": "editor"},
+            "a rehearsal with a role names its step",
+            id="no step",
+        ),
+    ],
+)
+def test_a_rehearsal_names_a_role_only_for_a_flow_step_an_actor_does(
+    rehearsal: dict[str, Any], said: str
+) -> None:
+    # As perform-result's schema refuses them (#910 review).
+    assert not is_valid({"rehearsal": rehearsal}, "perform-result.schema.json")
+    assert said in _refused(m.PerformResult, {"rehearsal": rehearsal})

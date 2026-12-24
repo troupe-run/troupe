@@ -16,6 +16,7 @@ from storetesting import ADA, git_service
 from troupe.core.client.dispatch import call
 from troupe.core.client.session import Session
 from troupe.core.config import aggregate
+from troupe.core.config.changes import UNSET
 from troupe.core.errors import TroupeError
 
 ACTOR: dict[str, Any] = {"runner": "scripted", "options": script(INIT, OK), "expect": []}
@@ -132,3 +133,17 @@ def test_naming_a_role_and_giving_it_a_second_agent_on_two_branches_conflict(
     [conflict] = merged.conflicts
     assert conflict.rule is not None
     assert "must be held by exactly one agent and no person" in conflict.rule
+
+
+def test_naming_a_role_while_its_only_agent_is_removed_on_another_branch_conflicts(
+    branches: Repo,
+) -> None:
+    # The removed actor isn't in merged config, so the conflict can't hang on its roles alone
+    # (#910 review).
+    on(branches, "feature", [(["flows", "publish"], FLOW)])
+    on(branches, "main", [(["actors", "claude-editor"], UNSET)])
+    merged = merged_feature(branches)
+    [conflict] = merged.conflicts
+    assert conflict.rule is not None
+    assert "names the role editor as its performer, but no agent holds it" in conflict.rule
+    assert len(conflict.changes) == 2
