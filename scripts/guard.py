@@ -53,6 +53,7 @@ from guard_claude import first_refusal as first_refusal
 from guard_claude import grant_override as grant_override
 from guard_claude import grantable as grantable
 from guard_claude import grantable_push as grantable_push
+from guard_claude import granted_key as granted_key
 from guard_claude import shell_decisions as shell_decisions
 from guard_commits import AUTOSQUASH_PREFIXES as AUTOSQUASH_PREFIXES
 from guard_commits import BREAKING_FOOTER as BREAKING_FOOTER
@@ -161,21 +162,29 @@ from guard_gh import gh_decision as gh_decision
 from guard_gh import gh_help_request as gh_help_request
 from guard_gh import guard_tamper as guard_tamper
 from guard_gh import removed_labels as removed_labels
+from guard_gh import unread_flag as unread_flag
 from guard_gh_words import GH_API_VALUE_FLAGS as GH_API_VALUE_FLAGS
+from guard_gh_words import GH_CODESPACE_VALUE_FLAGS as GH_CODESPACE_VALUE_FLAGS
+from guard_gh_words import GH_GROUP_ON_OFF_FLAGS as GH_GROUP_ON_OFF_FLAGS
+from guard_gh_words import GH_GROUP_VALUE_FLAGS as GH_GROUP_VALUE_FLAGS
+from guard_gh_words import GH_LEAF_COMMANDS as GH_LEAF_COMMANDS
 from guard_gh_words import GH_PR_CREATE_BOOLEAN_SHORT_FLAGS as GH_PR_CREATE_BOOLEAN_SHORT_FLAGS
 from guard_gh_words import GH_PR_CREATE_VALUE_FLAGS as GH_PR_CREATE_VALUE_FLAGS
 from guard_gh_words import GH_REPO_GROUPS as GH_REPO_GROUPS
 from guard_gh_words import GH_REPO_VALUE_FLAGS as GH_REPO_VALUE_FLAGS
+from guard_gh_words import GH_ROOT_ON_OFF_FLAGS as GH_ROOT_ON_OFF_FLAGS
 from guard_gh_words import REPO_PART as REPO_PART
 from guard_gh_words import REPO_SCP as REPO_SCP
 from guard_gh_words import REPO_URL as REPO_URL
 from guard_gh_words import THROWAWAY_DELETABLE as THROWAWAY_DELETABLE
 from guard_gh_words import THROWAWAY_KEPT as THROWAWAY_KEPT
 from guard_gh_words import THROWAWAY_OWNER as THROWAWAY_OWNER
+from guard_gh_words import GhWords as GhWords
 from guard_gh_words import graphql_mutations as graphql_mutations
 from guard_gh_words import normalise_repository as normalise_repository
 from guard_gh_words import pr_create_flags as pr_create_flags
 from guard_gh_words import pr_target as pr_target
+from guard_gh_words import read_gh as read_gh
 from guard_gh_words import remote_urls as remote_urls
 from guard_gh_words import targets_this_repository as targets_this_repository
 from guard_gh_words import throwaway_kind as throwaway_kind
@@ -309,6 +318,9 @@ from guard_shell import CASE_STATEMENT as CASE_STATEMENT
 from guard_shell import COMMAND_START as COMMAND_START
 from guard_shell import DATA_PROGRAMS as DATA_PROGRAMS
 from guard_shell import DOUBLE_QUOTED_SHELL_SYNTAX as DOUBLE_QUOTED_SHELL_SYNTAX
+from guard_shell import GIT_FLAG_OPTIONS as GIT_FLAG_OPTIONS
+from guard_shell import GIT_INLINE_VALUE_PREFIXES as GIT_INLINE_VALUE_PREFIXES
+from guard_shell import GIT_VALUE_OPTIONS as GIT_VALUE_OPTIONS
 from guard_shell import HEREDOC_MARK as HEREDOC_MARK
 from guard_shell import HEREDOC_OPERATOR as HEREDOC_OPERATOR
 from guard_shell import MARKED as MARKED
@@ -330,6 +342,7 @@ from guard_shell import UNQUOTED_SHELL_SYNTAX as UNQUOTED_SHELL_SYNTAX
 from guard_shell import ShellReading as ShellReading
 from guard_shell import _program as _program
 from guard_shell import commands_run as commands_run
+from guard_shell import git_unread_option as git_unread_option
 from guard_shell import read_shell as read_shell
 from guard_shell import skip_hooks as skip_hooks
 from guard_shell import split_command as split_command
@@ -737,14 +750,19 @@ def run_claude_pre_tool_use(payload: dict[str, object], stdout: TextIO | None = 
     # A grant comes only after every refusal, never for an override-excused command (grantable
     # re-reads the rules), and only from the reviewed guard (design D4).
     command = str(tool_input.get("command", ""))
-    if tool == "Bash" and grantable(command, cwd, root) and guard_is_reviewed(root):
-        words = shlex.split(command, posix=True)
+    if (
+        tool == "Bash"
+        and grantable(command, cwd, root)
+        and guard_is_reviewed(root)
+        and (key := granted_key(shlex.split(command, posix=True))) is not None
+    ):
+        group, sub = key
         allow = {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
                 "permissionDecision": "allow",
                 "permissionDecisionReason": (
-                    f"guard: gh {words[1]} {words[2]} is on the guard's allow-list (granted)."
+                    f"guard: gh {group} {sub} is on the guard's allow-list (granted)."
                 ),
             }
         }
