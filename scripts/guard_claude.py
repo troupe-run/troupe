@@ -30,9 +30,16 @@ from guard_facts import (
     matching_change,
 )
 from guard_gh import GH_GRANTED, TAMPER, gh_decision, gh_help_request, guard_tamper
+from guard_gh_words import read_gh
 from guard_pr import pr_closes_issue
 from guard_push import force_push, judge_force_push
-from guard_shell import _plain_shell_text, read_shell, skip_hooks, strip_heredocs
+from guard_shell import (
+    _plain_shell_text,
+    git_unread_option,
+    read_shell,
+    skip_hooks,
+    strip_heredocs,
+)
 
 
 def grantable_push(command: str, cwd: Path) -> bool:
@@ -77,6 +84,7 @@ def shell_decisions(command: str, cwd: Path, tool: str = "Bash") -> list[Decisio
         if tamper.refused:
             return [tamper]
         decisions.append(skip_hooks(words))
+        decisions.append(git_unread_option(words))
         if gh_help_request(words):
             continue  # it only prints help, whatever the command would be refused for
         decisions.append(pr_closes_issue(words, cwd))
@@ -99,6 +107,18 @@ def shell_decisions(command: str, cwd: Path, tool: str = "Bash") -> list[Decisio
 # is updated, look for new ones: a StringVarP whose help names a `file`, or attachments.AddFlag
 # (refuse-substituted-pr-body design D6).
 GH_FILE_FLAGS = ("--body-file", "-F", "--input", "--attach")
+
+
+def granted_key(words: Sequence[str]) -> tuple[str, str] | None:
+    """The group and subcommand of a plain gh command on the granted list, read as gh reads them,
+    -R before the group included (read-command-flag-values design D4); None otherwise."""
+    if not words or words[0] != "gh":
+        return None
+    read = read_gh(words[1:])
+    if read.unread is not None or read.group is None or read.sub is None:
+        return None
+    key = (read.group, read.sub)
+    return key if key in GH_GRANTED else None
 
 
 def _files_read(words: Sequence[str]) -> list[str] | None:
@@ -136,13 +156,12 @@ def grantable(command: str, cwd: Path, root: Path) -> bool:
         words = shlex.split(command, posix=True)
     except ValueError:
         return False
-    if len(words) < 3 or words[0] != "gh" or words[1].startswith("-") or words[2].startswith("-"):
-        return False
-    if (words[1], words[2]) not in GH_GRANTED:
+    key = granted_key(words)
+    if key is None:
         return False
     if any(decision.refused for decision in shell_decisions(command, cwd)):
         return False
-    files = _files_read(words[3:])
+    files = _files_read(read_gh(words[1:]).rest)
     if files is None:
         return False
     temp = Path(tempfile.gettempdir())
