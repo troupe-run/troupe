@@ -1,7 +1,7 @@
 # Source: troupe-run/infrastructure. Change it there; copies in other repositories are delivered.
 """Reading a gh command: the repository it names or runs in, its flags, gh pr create's
 target, gh api's method, endpoint and fields, its GraphQL queries and mutations, and the throwaway
-repositories (spec: development-workflow).
+repositories (spec: development-workflow; the words before a subcommand, spec: guard-commands).
 
 Part of the guard, split from scripts/guard.py to keep each file short enough to review in one read
 (#350; split-guard-modules design D1). scripts/guard.py is the entry point the hooks and workflows
@@ -14,6 +14,7 @@ import json
 import os
 import re
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from guard_facts import Decision, git
@@ -155,11 +156,100 @@ GH_REPO_GROUPS = frozenset(
      "ruleset", "cache"}
 )  # fmt: skip
 
+# Where gh finds a command's group and subcommand (read-command-flag-values design D1, D2; #601).
+# From gh 2.108.0, built on cobra 1.10.2: cobra's Find steps over a flag word at each level, takes
+# the next word as its value when the word is `--name` or `-x` without `=` and that level doesn't
+# know it as on/off, and hands every other word, in order, to the subcommand it finds. When gh is
+# updated, look for new PersistentFlags() on the root or a group (pkg/cmd/root/root.go,
+# pkg/cmdutil/repo_override.go, pkg/cmd/codespace/codespace_selector.go).
+GH_CODESPACE_VALUE_FLAGS = frozenset({"-c", "--codespace", "--repo-owner"})
+"""codespace's own group flags (pkg/cmd/codespace/codespace_selector.go). Before any other group
+they're refused: gh hands them to the subcommand, where -c may be on/off (`pr view -c` is
+--comments), so their value would become the subcommand's argument."""
+GH_GROUP_VALUE_FLAGS = frozenset({"-R", "--repo"}) | GH_CODESPACE_VALUE_FLAGS
+"""The flags gh's groups define, each taking the next word as its value: -R/--repo
+(cmdutil.EnableRepoOverride) and codespace's."""
+GH_ROOT_ON_OFF_FLAGS = frozenset({"--help", "--version"})
+"""The root's on/off flags: --help (persistent, with no -h shorthand) and --version (local)."""
+GH_GROUP_ON_OFF_FLAGS = frozenset({"--help"})
+"""The on/off flags between a group and its subcommand: --help only. No group defines one."""
+GH_LEAF_COMMANDS = frozenset(
+    {"api", "browse", "status", "completion", "copilot", "credits", "licenses", "send-telemetry",
+     "version", "actions", "accessibility", "help", "mintty", "environment", "telemetry",
+     "reference", "formatting", "exit-codes"}
+)  # fmt: skip
+"""gh's top-level commands with no subcommands (pkg/cmd/root/root.go and help_topic.go): every
+word after one is its own argument, so no subcommand is looked for. A leaf missing here only
+makes its flags refused, never another command allowed."""
+
 GH_API_VALUE_FLAGS = frozenset(
     {"-X", "--method", "-f", "--raw-field", "-F", "--field", "-H", "--header", "--input", "-q",
      "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview"}
-)  # fmt: skip
+) | {"-R", "--repo"}  # fmt: skip
+"""gh api's flags that take a value, and -R/--repo, which may be written before `api`: gh refuses
+it there, but the guard mustn't read its value as the endpoint (design D3). codespace's flags
+never reach here: before any group but codespace they're refused."""
 GH_REPO_VALUE_FLAGS = GH_PR_CREATE_VALUE_FLAGS | GH_API_VALUE_FLAGS
+
+
+@dataclass(frozen=True)
+class GhWords:
+    """A gh command as gh reads it: its group and subcommand, if any, and `rest`, every other
+    word in order, which is what gh hands the subcommand. `help` is --help before the group, and
+    `unread` the first flag before the subcommand that the guard can't step over."""
+
+    group: str | None
+    sub: str | None
+    rest: tuple[str, ...]
+    help: bool = False
+    unread: str | None = None
+
+
+def _carries_its_value(word: str) -> bool:
+    """A flag word cobra never takes the next word for: `--name=value`, or a short flag longer
+    than two characters (`-Rvalue`, `-abc`)."""
+    if word.startswith("--"):
+        return "=" in word
+    return len(word) > 2
+
+
+def read_gh(args: Sequence[str]) -> GhWords:
+    """gh's arguments read as gh finds its command (design D1, D2). An unlisted flag that is the
+    last word has no next word to take, so it's kept in `rest` like any other."""
+    found: list[str] = []
+    rest: list[str] = []
+    asks_help = False
+    index = 0
+    while index < len(args) and len(found) < _words_named(found):
+        word = args[index]
+        index += 1
+        if not word.startswith("-"):
+            found.append(word)
+            continue
+        rest.append(word)
+        if word in GH_GROUP_VALUE_FLAGS:
+            rest.extend(args[index : index + 1])
+            index += 1
+        elif word in (GH_GROUP_ON_OFF_FLAGS if found else GH_ROOT_ON_OFF_FLAGS):
+            asks_help = asks_help or (word == "--help" and not found)
+        elif not _carries_its_value(word) and index < len(args):
+            return GhWords(*_padded(found), tuple(rest), asks_help, word)
+    if found[:1] != ["codespace"]:
+        unread = next((word for word in rest if word in GH_CODESPACE_VALUE_FLAGS), None)
+        if unread is not None:
+            return GhWords(*_padded(found), tuple(rest), asks_help, unread)
+    rest.extend(args[index:])
+    return GhWords(*_padded(found), tuple(rest), asks_help)
+
+
+def _words_named(found: Sequence[str]) -> int:
+    """How many words name the command: a group and its subcommand, or a leaf alone."""
+    return 1 if found and found[0] in GH_LEAF_COMMANDS else 2
+
+
+def _padded(found: Sequence[str]) -> tuple[str | None, str | None]:
+    group = found[0] if found else None
+    return group, (found[1] if len(found) > 1 else None)
 
 
 def _flag_value(rest: Sequence[str], index: int, word: str) -> tuple[str, bool]:
