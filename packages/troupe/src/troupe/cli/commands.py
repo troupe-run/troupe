@@ -122,6 +122,9 @@ def _render_rehearsal(rehearsal: dict[str, Any], stdout: TextIO) -> None:
         for step in steps:
             block = _rehearsal_lines(step)
             lines.append(f"step {step['step']}: {block[0]}")
+            if "role" in step:
+                # A role's step names the role and the agent that holds it (agent-roles D5).
+                lines.append(f"  performer: {step['role']} (held by agent {step['actor']})")
             lines += ["  " + line for line in block[1:]]
             lines.append(f"  exits: {_exits_said(step['exits'])}")
     else:
@@ -404,8 +407,10 @@ def _perform_updates(stderr: TextIO, steps: dict[str, int]) -> Update:
             # no step.
             steps["total"] = update["steps"]
             step = f"step {update['step']}: " if update["steps"] > 1 else ""
+            # A role's step names its agent and the role (agent-roles design D5).
+            held = f" ({update['actor']}, as {update['role']})" if "role" in update else ""
             print(
-                f"troupe: {step}run {run_id} starting; follow it from another terminal with "
+                f"troupe: {step}run {run_id} starting{held}; follow it from another terminal with "
                 f"`troupe logs {run_id[:8]} --follow`",
                 file=stderr,
                 flush=True,

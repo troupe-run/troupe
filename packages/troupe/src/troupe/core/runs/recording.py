@@ -543,6 +543,7 @@ class _Recorder:
                 ends_flow=position.ends(exit_),
                 exit=exit_,
                 choosable=tuple(position.choosable),
+                role=position.role,
                 reach=position.reach(exit_) if exited is not None else "none",
                 ending=routes.ending(exit_, position.route(exit_)),
             )

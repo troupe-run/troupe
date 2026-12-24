@@ -272,10 +272,13 @@ class Run(Aggregate):
         changes: dict[str, Any] | None = None,
         choosable: list[str] | None = None,
         chosen: dict[str, Any] | None = None,
+        role: str | None = None,
     ) -> None:
         """Record how the run ended, with a worktree run's changes, and the exit it took: of
         ``choosable``, its step's exits a run can choose (``done`` when not given), the one
-        ``chosen``, else its agent's Finish (step-exits design D4). Refused if it already has."""
+        ``chosen``, else its agent's Finish (step-exits design D4). A role's step's exit records
+        its ``role``, with ``holder: true`` whoever took it (agent-roles design D2). Refused if it
+        already has."""
         if self.ended:
             raise _out_of_sequence(self.run_id, "the run's end is already recorded.")
         if self.tool is not None:
@@ -290,7 +293,9 @@ class Run(Aggregate):
                 self.run_id, "it ended while still paused, with no resume or answer."
             )
         self._ended(outcome=outcome, recording=recording, changes=changes)
-        self._exit(outcome, deadline_failed=timed_out, choosable=choosable, chosen=chosen)
+        self._exit(
+            outcome, deadline_failed=timed_out, choosable=choosable, chosen=chosen, role=role
+        )
 
     def end_tool(
         self,
@@ -332,6 +337,7 @@ class Run(Aggregate):
         deadline_failed: bool,
         choosable: list[str] | None,
         chosen: dict[str, Any] | None,
+        role: str | None = None,
     ) -> None:
         # In the same batch as its end, so no run ends without its exit (flow-steps-map D4).
         if not self.ended:
@@ -349,10 +355,19 @@ class Run(Aggregate):
             return
         if self.exited is not None:
             raise _out_of_sequence(self.run_id, "its exit is already recorded.")
-        self._exited(**exited.to_data())
+        if role is None:
+            self._exited(**exited.to_data())
+        else:
+            self._exited(**exited.to_data(), role=role, holder=True)
 
     @event("Exited")
-    def _exited(self, exit: str, reason: str | None = None) -> None:
+    def _exited(
+        self,
+        exit: str,
+        reason: str | None = None,
+        role: str | None = None,
+        holder: bool | None = None,
+    ) -> None:
         self.exited = exit
 
     @event("Ended")

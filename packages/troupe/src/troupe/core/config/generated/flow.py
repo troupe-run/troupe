@@ -125,7 +125,7 @@ class FlowActorStep(StrictModel):
     )
     performer: Annotated[str, Field(pattern="^[a-z][a-z0-9-]{0,63}$", title="Performer")]
     """
-    The actor this step runs, by its name in config.
+    Who does this step: an actor, by its name in config, or a role that exactly one agent holds and no person does, which runs that agent.
     """
     direction: Annotated[str | None, Field(min_length=1, title="Direction")] = None
     """

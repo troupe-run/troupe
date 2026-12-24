@@ -14,6 +14,7 @@ from troupe.core.config.kinds import (
     FLOW_SCHEMA,
     FLOWS,
     QUESTIONS,
+    ROLES,
     RUNS,
     SOURCE_SCHEMA,
     SOURCES,
@@ -99,7 +100,7 @@ def flow_problems(
         if "tool" in step:
             found += tool_step_problems(at, sid, step, roles)
             continue
-        found += _performer_problems(at, sid, str(step["performer"]), actors)
+        found += _performer_problems(at, sid, str(step["performer"]), actors, roles)
     found += references.reference_problems(
         base, fields, actor_outputs=references.actor_outputs(actors)
     )
@@ -107,18 +108,23 @@ def flow_problems(
 
 
 def _performer_problems(
-    at: tuple[str, ...], sid: str, actor: str, actors: Mapping[str, Any]
+    at: tuple[str, ...], sid: str, actor: str, actors: Mapping[str, Any], roles: Sequence[str]
 ) -> list[Problem]:
-    """An actor step's performer: an actor config has, which works in a worktree (spec: flows, "A
-    flow's steps must be performable"). ``at``: the step's path."""
+    """An actor step's performer: an actor config has, which works in a worktree, or a declared
+    role, whose holders ``agent_roles.holder_problems`` checks (spec: flows, "A flow's steps must
+    be performable"; agent-roles design D4). ``at``: the step's path."""
     where = f"step {sid}'s performer {actor}"
+    if actor in roles and actor not in actors:
+        return []
     if actor not in actors:
         return [
             Problem(
                 (*at, "performer"),
-                f"{where} isn't an actor config has",
-                f"Set the actor first, or name one that exists: troupe config get {ACTORS}",
-                related=((ACTORS, actor),),
+                f"{where} isn't an actor or a role config has",
+                f"Name an actor or a role that exists (troupe config get {ACTORS} and troupe "
+                f"config get {ROLES} list them), or declare the role first: troupe config set "
+                f'{ROLES}.{actor}.description="<what it\'s for>"',
+                related=((ACTORS, actor), (ROLES, actor)),
             )
         ]
     defined = actors[actor] if isinstance(actors[actor], Mapping) else {}

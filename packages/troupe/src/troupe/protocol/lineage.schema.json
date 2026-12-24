@@ -420,12 +420,12 @@
           "$ref": "#/$defs/actor"
         },
         "role": {
-          "description": "The role the step was taken as. Absent: its performer is an actor, not a role.",
+          "description": "The role the step was taken as: its performer's role, held by the agent the start resolved it to. Absent: its performer is an actor, not a role.",
           "type": "string",
           "minLength": 1
         },
         "holder": {
-          "description": "Whether the actor held the role. Present exactly when role is.",
+          "description": "Whether the actor held the role: true for the agent that holds it, and for troupe when it took failed or timeout at the role's step. Present exactly when role is.",
           "type": "boolean"
         },
         "at": {

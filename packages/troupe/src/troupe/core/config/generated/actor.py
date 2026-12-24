@@ -207,6 +207,13 @@ class ActorRunLimits(StrictModel):
     """
 
 
+class ActorHeldRole(RootModel[str]):
+    root: Annotated[str, Field(min_length=1, title="Held role")]
+    """
+    The name of a declared role this actor holds.
+    """
+
+
 class Actor(StrictModel):
     """
     One actor's config file, .troupe/actors/<name>.yaml. The file's name is the actor's name: lowercase letters, digits and -, starting with a letter, at most 64. Actors, roles and flows share one set of names, the built-in director included, and troupe, discard and stop are reserved. Its character, when it has one, is the whole of .troupe/actors/<name>.md. troupe writes this file from the theatre's config events, and every field is set with troupe config set.
@@ -257,6 +264,10 @@ class Actor(StrictModel):
     workspace: Annotated[Literal["worktree", "theatre"] | None, Field(title="Workspace")] = None
     """
     Where a run works. worktree, the default when absent: the run's own git worktree at HEAD, under .troupe/local/worktrees/, whose changes reach the theatre only when its flow lands them, through troupe's landing check, or when they're accepted. theatre: the theatre itself, so what the run writes lands among your files at once.
+    """
+    roles: Annotated[list[ActorHeldRole] | None, Field(title="Roles")] = None
+    """
+    The roles this actor holds, each a role the theatre declares, named once. A built-in role, such as director, is the theatre's to give people, never an agent's. A step whose performer is a role runs the one agent that holds it: a role a step names must be held by exactly one agent and no person, and config refuses any change that leaves it otherwise. A role no step names may be held by any number of agents and people. Absent, or empty: the actor holds no role.
     """
     onContextFull: Annotated[
         Literal["fail", "compact"] | None, Field(title="When the context fills")

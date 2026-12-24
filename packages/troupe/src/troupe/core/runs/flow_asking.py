@@ -38,6 +38,7 @@ from troupe.core.runs.flow_paused import (
     discard_paused,
     ends_with,
     paused_fix,
+    role_of,
     scratch_removed,
     state_said,
 )
@@ -328,6 +329,7 @@ def _fails(
                 "outcome": {"outcome": "failed"},
                 "recording": None,
                 "changes": dict(changes) if changes is not None else None,
+                **role_of(state, asked),
             },
             exited_as="troupe",
         )

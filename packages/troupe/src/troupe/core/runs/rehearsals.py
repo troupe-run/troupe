@@ -76,6 +76,7 @@ def rehearsed(
         replace(
             rehearsal,
             step_id=_position(ready).step,
+            role=_position(ready).role,
             next=_position(ready).goes_on("done") if "done" in _position(ready).choosable else None,
             exits={
                 name: m.Route.from_data(route)

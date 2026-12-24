@@ -212,10 +212,10 @@ def problems(
         named = actors if isinstance(actors, Mapping) else {}
         for name, flow in sorted(flows.items()):
             found += flow_problems(name, flow, named, typed, _theatre_of(config), roles=declared)
-    from troupe.core.config import question_roles
+    from troupe.core.config import agent_roles, question_roles
     from troupe.core.config.names import shared_problems
 
-    found += question_roles.problems(config)
+    found += question_roles.problems(config) + agent_roles.problems(config)
     found += shared_problems(config)
     return sorted(found, key=lambda problem: problem.path)
 

@@ -32,8 +32,9 @@ theatre's history can answer: who did this, through what, when, why, as part of 
 - **`approvals`:** who approved it, and in which role. Approvals come only from exits and the landing check: only
   the event that lands a [flow](flows.md)'s work has them. They list every exit taken on its path, in order: the step,
   its visit, the exit, and who chose it (the agent, with Finish or by succeeding, the person who answered an ask, or
-  troupe for `failed` and `timeout`) and when. Then troupe's own landing outcome, `clean`, or `conflict` with the
-  files when a person settled it, with no `holder`
+  troupe for `failed` and `timeout`) and when. A step whose performer is a role also names the role and
+  `holder: true`: its agent holds it, and troupe's own `failed` or `timeout` there is in the role too. Then troupe's
+  own landing outcome, `clean`, or `conflict` with the files when a person settled it, with no `holder`
   ([Approvals and decisions](approvals-and-decisions.md#the-decision-is-recorded)). A question's answer records its
   role and whether its actor held the role (`holder`: `false` for an answer given with `--override`) beside it,
   except troupe's own answer after a question's deadline, which records none. `holder` says whether the actor held

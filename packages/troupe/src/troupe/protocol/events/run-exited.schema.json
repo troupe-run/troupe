@@ -34,6 +34,15 @@
       "description": "Why the step took this exit: for an exit its agent chose, Finish's reason; for failed, the error code of the run's end, exit-not-chosen when its agent ended without choosing one of several exits, or its outcome when it has none. Absent: an exit that needs none.",
       "type": "string",
       "minLength": 1
+    },
+    "role": {
+      "description": "The role the step was taken as, when its performer is a role. Absent: its performer is an actor, or it runs a tool.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "holder": {
+      "description": "Whether the one who took the exit held the role: true for the agent that holds it, and for troupe when it took failed or timeout. Present exactly when role is.",
+      "type": "boolean"
     }
   },
   "$defs": {
@@ -43,5 +52,13 @@
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,63}$"
     }
+  },
+  "dependentRequired": {
+    "role": [
+      "holder"
+    ],
+    "holder": [
+      "role"
+    ]
   }
 }

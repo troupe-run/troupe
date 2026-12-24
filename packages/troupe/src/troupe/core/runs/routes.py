@@ -13,7 +13,7 @@ or ``timed-out``.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from troupe.core.config.names import DISCARD, LAND, STOP
@@ -46,10 +46,16 @@ class Routes:
     """Each step's exits in the order written, each with its route."""
     actors: frozenset[str]
     """The steps that run an actor."""
+    roles: Mapping[str, str] = field(default_factory=dict)
+    """The role each step whose performer is a role names, by step id (agent-roles design D8):
+    its exits record it."""
 
     @staticmethod
-    def of_flow(flow: Mapping[str, Any], start: str) -> Routes:
-        """The routes of a flow as config holds it (``flow_graph.exits_of``)."""
+    def of_flow(
+        flow: Mapping[str, Any], start: str, roles: Mapping[str, str] | None = None
+    ) -> Routes:
+        """The routes of a flow as config holds it (``flow_graph.exits_of``), with ``roles``, the
+        role of each step whose performer is one, as the plan resolved them."""
         from troupe.core.config.flow_graph import exits_of
 
         steps: Mapping[str, Mapping[str, Any]] = flow.get("steps") or {}
@@ -57,6 +63,7 @@ class Routes:
             start,
             {sid: exits_of(step) for sid, step in steps.items()},
             frozenset(sid for sid, step in steps.items() if "performer" in step),
+            dict(roles or {}),
         )
 
     @staticmethod
@@ -75,7 +82,12 @@ class Routes:
         actors = frozenset(
             sid for sid, step in steps.items() if "performer" in step or "actor" in step
         )
-        return Routes(start, exits, actors)
+        roles = {sid: str(step["role"]) for sid, step in steps.items() if "role" in step}
+        return Routes(start, exits, actors, roles)
+
+    def role(self, step: str) -> str | None:
+        """The role ``step``'s performer names; None when it's an actor or a tool."""
+        return self.roles.get(step)
 
     def route(self, step: str, exit_: str) -> Route:
         """Where ``step``'s ``exit_`` goes."""

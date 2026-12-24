@@ -774,15 +774,20 @@ def exit_lines(run: Mapping[str, Any]) -> list[str]:
     said = f"  exit: {taken['exit']}"
     if "reason" in taken:
         said += f' ("{taken["reason"]}")'
+    sep = ""
+    if "by" in taken:
+        # A role's step's agent took it: who, and as what (agent-roles design D5).
+        said += f" by {taken['by']}, as {taken['role']}"
+        sep = ","
     to = taken.get("route")
     if to is None:
         return [said]
     if "step" in to:
-        return [f"{said} on to {to['step']}"]
+        return [f"{said}{sep} on to {to['step']}"]
     if to.get("lands"):
-        return [f"{said} to land"]
+        return [f"{said}{sep} to land"]
     if "end" in to:
-        return [f"{said} to {to['end']}"]
+        return [f"{said}{sep} to {to['end']}"]
     return [f"{said}, ending the performance {to['ends']}"]
 
 

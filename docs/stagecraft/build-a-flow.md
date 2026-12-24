@@ -45,7 +45,7 @@ Each actor's step has:
 
 | Field | Required | What it is |
 |---|---|---|
-| `performer` | Yes | The actor the step runs, by its name in your config |
+| `performer` | Yes | Who does the step: an actor, by its name in your config, or a role one agent holds ([below](#name-a-role-not-an-agent)) |
 | `next` | No | Where the step goes when it's done: a step's id, or `land`, `discard` or `stop`. Or a map of its [exits](#how-a-step-ends-its-exit), each to a step or an end. Without it, this step ends the flow, and the work lands through troupe's [landing check](../the-company/approvals-and-decisions.md#the-landing-check) |
 | `direction` | No | What this step is asked to do, on top of the direction you give the whole flow |
 | `timeout` | No | How long the step's run may go on, such as `30m`. It wins over its actor's and the theatre's `runs.timeout`, and `troupe perform --timeout` wins over it. See [A run's limits](../the-company/performances-and-runs.md#a-runs-limits) |
@@ -132,6 +132,32 @@ agent as who chose it, with its reason.
 
 Every runner troupe ships offers Finish. A step of several exits whose actor's runner doesn't offer the step tools
 is refused before anything is recorded, naming the step and the runner, whether you perform it or rehearse it.
+
+### Name a role, not an agent
+
+A step's `performer` can be a role an agent holds, so a flow says what the step needs rather than which agent does it:
+
+```yaml
+start: write
+steps:
+  write:
+    performer: writer
+    next: review
+  review:
+    performer: editor        # held by the agent claude-editor
+    next:
+      approve: land
+      reject: discard
+```
+
+The step runs the agent that holds the role, exactly as if it named it: its runner, effects and outputs, and the
+step's exits on its Finish tool. The role must be held by exactly one agent and no person, and the agent must work in a
+worktree ([Configure roles](configure-roles.md#give-a-role-to-an-agent)). troupe settles which agent when the
+performance starts, so changing who holds the role later doesn't change a performance already going.
+
+Rehearsing shows it, `performer: editor (held by agent claude-editor)`, and perform says
+`troupe: step review: run <id> starting (claude-editor, as editor)`. Its [lineage](../the-company/lineage.md) records
+the exit the step took with the role, and `holder: true` because the agent holds it. Status and logs read `exit: approve ("reads well") by claude-editor, as editor, to land`.
 
 ## Wait between steps
 

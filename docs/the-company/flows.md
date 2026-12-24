@@ -12,8 +12,9 @@ that rejects throws the work away.
 
 ## Steps and their exits
 
-A flow in your config is a map of steps by id. Each actor's step names its *performer*, the actor that runs it, and
-its `next`, where it goes when it's done, or a map of its exits and where each goes; `start` names the step the flow
+A flow in your config is a map of steps by id. Each actor's step names its *performer*, the actor that runs it or a
+role one agent holds, which runs that agent ([Build a flow](../stagecraft/build-a-flow.md#name-a-role-not-an-agent)),
+and its `next`, where it goes when it's done, or a map of its exits and where each goes; `start` names the step the flow
 starts at.
 [Build a flow](../stagecraft/build-a-flow.md) shows how to write one. `troupe perform <flow>` runs its steps from
 `start`, one after another, as one [performance](performances-and-runs.md), each step a run, and names each by its
@@ -199,7 +200,8 @@ whatever your merge kept.
   runs under it. Every open question
   is listed first, before anything else, with who holds its role, and the ones for roles you hold before the rest.
   `troupe status <performance>` shows every step, with the exit its run took, why, and where it went, such as
-  `exit: amend ("the tests are thin") on to rewrite`.
+  `exit: amend ("the tests are thin") on to rewrite`. An exit a role's agent chose names it and the role:
+  `exit: approve ("reads well") by claude-editor, as editor, to land`.
 - **`troupe logs <performance>`** shows every step's log in order, each headed by its step, and a tool's step's
   pause and resume: who resumed it, and why when it was cut short, or the question it asked and the answer, who gave
   it, in which role and why. With `--follow`, it goes on from step to step

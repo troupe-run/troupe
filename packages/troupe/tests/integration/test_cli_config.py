@@ -82,7 +82,9 @@ def test_an_actors_file_holds_every_field_config_sets_in_the_schemas_order(repo:
     # Every field of the actor schema: a field added to the schema and not to the file fails here
     # (spec: config-files, "Each actor is projected to its own files").
     code, _, err = _tester(
+        "roles.qa.description=Checks behaviour",
         "actors.tester.workspace=worktree",
+        'actors.tester.roles=["qa"]',
         "actors.tester.onContextFull=compact",
         'actors.tester.env=["VIRTUAL_ENV"]',
         'actors.tester.tools=["wait"]',
@@ -100,6 +102,7 @@ def test_an_actors_file_holds_every_field_config_sets_in_the_schemas_order(repo:
     assert list(data) == list(schema["properties"])
     assert data["effects"] == {"write": ["out/**"]}
     assert data["workspace"] == "worktree"
+    assert data["roles"] == ["qa"]
     assert data["onContextFull"] == "compact"
     assert data["runtime"] == "ollama"
     assert data["model"] == "llama3.2"

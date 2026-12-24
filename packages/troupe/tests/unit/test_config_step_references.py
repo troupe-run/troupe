@@ -249,7 +249,9 @@ def test_an_actor_steps_output_of_the_wrong_type_is_refused_naming_both_types() 
 def test_a_reference_to_an_actor_config_doesnt_have_is_refused_once_as_a_missing_actor() -> None:
     steps = [{"actor": "ghost", "id": "write"}, wait({"step": "write", "output": "pr"})]
     found = problems({"actors": {"writer": WRITER}, "flows": {"release": as_map(steps)}})
-    assert [p.rule for p in found] == ["step write's performer ghost isn't an actor config has"]
+    assert [p.rule for p in found] == [
+        "step write's performer ghost isn't an actor or a role config has"
+    ]
 
 
 def test_changing_the_actors_output_type_leaves_the_flow_invalid() -> None:

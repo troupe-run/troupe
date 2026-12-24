@@ -98,7 +98,9 @@ def test_a_step_naming_a_missing_actor_is_refused_naming_flow_step_and_rule() ->
         check(config({"actor": "writer"}, {"actor": "nobody"}))
     assert caught.value.code == "config.invalid"
     assert caught.value.details["path"] == ["flows", "review", "steps", "nobody", "performer"]
-    assert "step nobody's performer nobody isn't an actor config has" in caught.value.problem
+    assert (
+        "step nobody's performer nobody isn't an actor or a role config has" in caught.value.problem
+    )
 
 
 def test_removing_an_actor_a_flow_uses_leaves_config_invalid_naming_the_flow() -> None:
@@ -106,7 +108,7 @@ def test_removing_an_actor_a_flow_uses_leaves_config_invalid_naming_the_flow() -
     del whole["actors"]["writer"]
     [found] = problems(whole)
     assert found.path == ("flows", "review", "steps", "writer", "performer")
-    assert found.related == (("actors", "writer"),)
+    assert found.related == (("actors", "writer"), ("roles", "writer"))
 
 
 def test_a_step_whose_actor_works_in_the_theatre_is_refused() -> None:

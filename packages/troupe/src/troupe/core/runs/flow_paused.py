@@ -189,6 +189,13 @@ class DeadlineRoute:
     goes_on: str | None
 
 
+def role_of(state: FlowState, view: RunView) -> dict[str, str]:
+    """The ``role`` an end at ``view``'s step passes when its performer names a role, so the exit
+    records it with ``holder: true`` (agent-roles design D8); empty for an actor's step."""
+    role = state.routes.role(step_name(view)) if state.routes is not None else None
+    return {"role": role} if role is not None else {}
+
+
 def deadline_route(state: FlowState, paused: RunView) -> DeadlineRoute:
     """The route the ``timeout`` exit of ``paused``'s step takes: on to a step, discard, stop,
     or, unrouted, the performance's end ``timed-out``. An older troupe's record, which has no
@@ -403,6 +410,7 @@ def _timed_out(
                 "outcome": {"outcome": "failed"},
                 "recording": None,
                 "changes": dict(resume.changes) if resume.changes is not None else None,
+                **role_of(state, paused),
             },
             exited_as="troupe",
         )

@@ -115,7 +115,16 @@
       "additionalProperties": false,
       "properties": {
         "performer": {
-          "description": "The step's performer, an actor by its name then. Absent: the step runs a tool.",
+          "description": "The step's performer, as config named it then: an actor, or a role (see role). Absent: the step runs a tool.",
+          "$ref": "../client/run.schema.json#/$defs/actorName"
+        },
+        "role": {
+          "description": "The role the step's performer names, when it names a role. Absent: its performer is an actor, or it runs a tool.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "actor": {
+          "description": "The agent that held the step's role when the performance started, by its actor's name: the rest of the performance runs it, whatever config says later. Present exactly when role is.",
           "$ref": "../client/run.schema.json#/$defs/actorName"
         },
         "tool": {
@@ -156,13 +165,23 @@
             "tool"
           ],
           "properties": {
-            "performer": false
+            "performer": false,
+            "role": false,
+            "actor": false
           }
         }
       ],
       "required": [
         "exits"
-      ]
+      ],
+      "dependentRequired": {
+        "role": [
+          "actor"
+        ],
+        "actor": [
+          "role"
+        ]
+      }
     },
     "route": {
       "title": "Route",

@@ -49,7 +49,7 @@ def test_a_flow_naming_an_actor_another_line_renamed_conflicts_with_the_rename()
         [conflict] = merged.conflicts
         assert conflict.paths == (("flows", "review"),)
         assert _made(conflict) == [("actors", "author"), ("flows", "review")]
-        assert conflict.rule == "step tester's performer tester isn't an actor config has"
+        assert conflict.rule == "step tester's performer tester isn't an actor or a role config has"
         assert merged.config["actors"]["author"] == TESTER
 
 

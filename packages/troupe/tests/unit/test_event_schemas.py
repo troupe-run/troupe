@@ -695,3 +695,62 @@ def test_an_exit_is_any_name() -> None:
     exit_ = "events/run-exited.schema.json#/$defs/exit"
     assert is_valid("amend", exit_)
     assert not is_valid("Amend", exit_)
+
+
+ROUTES = {"done": {"lands": True}, "failed": {"ends": "failed"}, "timeout": {"ends": "timed-out"}}
+"""A step's exits as the performance's start records them, for the role-step tests."""
+
+
+def test_a_performances_start_records_a_role_steps_agent() -> None:
+    step = {"performer": "editor", "role": "editor", "actor": "claude-editor", "exits": ROUTES}
+    assert is_valid(step, STARTED_STEP)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        pytest.param({"performer": "editor", "role": "editor"}, id="a role with no agent"),
+        pytest.param({"performer": "editor", "actor": "claude-editor"}, id="an agent with no role"),
+        pytest.param(
+            {"tool": "wait", "role": "editor", "actor": "claude-editor"}, id="a tool step's role"
+        ),
+    ],
+)
+def test_a_performances_start_refuses_a_role_without_its_agent(fields: dict[str, Any]) -> None:
+    assert not is_valid({**fields, "exits": ROUTES}, STARTED_STEP)
+
+
+def _exited(actor: dict[str, Any], **fields: object) -> dict[str, Any]:
+    return {
+        "lineage": lineage(actor=actor, performance=PERFORMANCE),
+        "timestamp": EVENT["state"]["timestamp"],
+        **fields,
+    }
+
+
+@pytest.mark.parametrize(
+    "exited",
+    [
+        pytest.param(
+            _exited(AGENT, exit="approve", reason="reads well", role="editor", holder=True),
+            id="its agent chose it",
+        ),
+        pytest.param(
+            _exited(TROUPE, exit="timeout", role="editor", holder=True), id="troupe took timeout"
+        ),
+        pytest.param(_exited(AGENT, exit="done"), id="an actor step's, with no role"),
+    ],
+)
+def test_a_runs_exit_records_its_role_and_holder(exited: dict[str, Any]) -> None:
+    assert is_valid(exited, "events/run-exited.schema.json")
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        pytest.param({"role": "editor"}, id="a role with no holder"),
+        pytest.param({"holder": True}, id="a holder with no role"),
+    ],
+)
+def test_a_runs_exit_refuses_a_role_without_its_holder(fields: dict[str, Any]) -> None:
+    assert not is_valid(_exited(AGENT, exit="approve", **fields), "events/run-exited.schema.json")
