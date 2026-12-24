@@ -5,7 +5,14 @@ from pathlib import Path
 import pytest
 
 from troupe.core.errors import TroupeError
-from troupe.core.vcs import Applicability, Marked, MergeSides, Resolve, is_committed, load_vcs
+from troupe.core.vcs import (
+    Applicability,
+    Marked,
+    MergeSides,
+    Resolve,
+    is_committed,
+    load_vcs,
+)
 
 
 def test_it_reports_no_branch_no_head_and_no_identity(tmp_path: Path) -> None:
@@ -75,6 +82,16 @@ WORKTREE_CALLS: dict[str, tuple[object, ...]] = {
     "apply_in_worktree": (Path("wt"), Path("out.diff")),
     "remove_worktree": (Path("wt"),),
     "has_tree": ("4b825dc642cb6eb9a060e54bf8d69288fbee4904",),
+    # A person step's branch (spec: vcs, "The VCS port can make and read a person step's branch").
+    "add_branch_worktree": (Path("wt"), "troupe/p1/review-1", "HEAD"),
+    "uncommitted_in": (Path("wt"),),
+    "commit_worktree": (Path("wt"), "troupe: the work so far"),
+    "resolve_commit": ("main",),
+    "descends": ("HEAD", "HEAD"),
+    "commits_since": ("HEAD", "HEAD"),
+    "capture_commits": ("HEAD", "HEAD", (".troupe",), Path("out.diff")),
+    "branch_tip": ("troupe/p1/review-1",),
+    "delete_branch": ("troupe/p1/review-1", "HEAD"),
 }
 
 
