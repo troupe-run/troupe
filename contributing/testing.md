@@ -49,6 +49,29 @@ So a test that waits on a pipe, a thread or a process bounds the wait itself, wi
 saying the limit ran out. `INPUT_OPEN_LIMIT` in `plugins/runner-scripted/tests/unit/test_scripted_runner_unit.py` is
 one.
 
+## The shared allowance
+
+A test allows a step it doesn't control (a process starting, a thread being scheduled, a fake answering) one shared
+allowance, `TROUPE_TEST_ALLOWANCE`, in seconds: 30 when it's unset. Every hang guard and every wait for an event comes
+from it: `core_allowance.WITHIN` in core's tests (which `storetesting.WITHIN` re-exports), `TIMEOUT` in each runner
+plugin's harness, and `allowance_shared.ALLOWANCE` in the scripts' tests. A bound that is the test's subject, such as a
+latency the spec promises or a grace troupe applies, is not the allowance and doesn't change with it
+(load-bound-flakes-sweep design D1). Two such bounds are small enough that load can fail them, and stay fixed because
+an allowance-sized one couldn't detect what they test for: the 5 ms median in `test_platform_processes.py` and the
+slack in its deadlines test (design D12).
+
+- **Wait on the event, not on time.** Use the allowance only for what can't become an event the test waits for. Don't
+  copy 30 into a new constant: take it from the reader your suite has.
+- **Raise it on a loaded machine, by hand.** `TROUPE_TEST_ALLOWANCE=120 uv run scripts/check.py` gives every wait
+  120 s, and a hung test still fails, just later. The check never raises it by itself, so its result doesn't depend
+  on how loaded the machine was when it started. The machine-load rules (the 1-minute load, the full-check slot) are
+  in [working on a pull request](working-on-a-pr.md) and [hunting flaky tests](flake-hunt.md#on-a-shared-machine).
+- **A value that isn't a positive, finite number fails collection**, naming the variable, so a typo never turns into
+  a default.
+- **Each self-contained suite has its own copy of the reader**, `read_allowance`, because a plugin's tests import no
+  troupe code. The copies are identical, and `scripts/tests/workspace/unit/test_test_allowance.py` checks them. A new
+  suite that needs it gets a copy and an entry in that test's `COPIES`.
+
 ## Timing-sensitive tests
 
 A test whose result can change with the machine's load alone, with no change to the code, carries
