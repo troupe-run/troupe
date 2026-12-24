@@ -146,6 +146,7 @@ def test_no_inputs_no_file(inputs: dict[str, Any] | None) -> None:
             {
                 "step": "pause",
                 "seq": 2,
+                "visit": 1,
                 "kind": "tool",
                 "tool": "wait",
                 "inputs": {},
@@ -158,6 +159,7 @@ def test_no_inputs_no_file(inputs: dict[str, Any] | None) -> None:
             {
                 "step": "writer",
                 "seq": 1,
+                "visit": 1,
                 "kind": "actor",
                 "performer": "writer",
                 "inputs": {"for": {"type": "duration", "value": 0}},
@@ -170,6 +172,7 @@ def test_no_inputs_no_file(inputs: dict[str, Any] | None) -> None:
             {
                 "step": "pause",
                 "seq": 2,
+                "visit": 1,
                 "kind": "tool",
                 "tool": "wait",
                 "inputs": {"for": "0s"},
@@ -182,6 +185,7 @@ def test_no_inputs_no_file(inputs: dict[str, Any] | None) -> None:
             {
                 "step": 1,
                 "seq": 1,
+                "visit": 1,
                 "kind": "actor",
                 "performer": "writer",
                 "inputs": {},
@@ -194,6 +198,7 @@ def test_no_inputs_no_file(inputs: dict[str, Any] | None) -> None:
             {
                 "step": "pause",
                 "seq": 2,
+                "visit": 1,
                 "kind": "tool",
                 "tool": "wait",
                 "performer": "writer",
@@ -207,12 +212,38 @@ def test_no_inputs_no_file(inputs: dict[str, Any] | None) -> None:
             {
                 "step": "writer",
                 "seq": 1,
+                "visit": 1,
                 "kind": "actor",
                 "performer": "writer",
                 "inputs": {},
                 "outputs": {},
                 "status": {"outcome": "succeeded"},
                 "diff": "x",
+            },
+        ),
+        (
+            "no visit",
+            {
+                "step": "writer",
+                "seq": 1,
+                "kind": "actor",
+                "performer": "writer",
+                "inputs": {},
+                "outputs": {},
+                "status": {"outcome": "succeeded"},
+            },
+        ),
+        (
+            "a visit 0",
+            {
+                "step": "writer",
+                "seq": 1,
+                "visit": 0,
+                "kind": "actor",
+                "performer": "writer",
+                "inputs": {},
+                "outputs": {},
+                "status": {"outcome": "succeeded"},
             },
         ),
     ],
