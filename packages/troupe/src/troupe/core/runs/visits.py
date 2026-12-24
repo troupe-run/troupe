@@ -67,9 +67,3 @@ def visits_had(runs: Iterable[Mapping[str, Any] | None]) -> dict[str, int]:
         if name is not None:
             had[name] = had.get(name, 0) + 1
     return had
-
-
-def named(step: str, visit: int) -> str:
-    """A step as status, logs and perform's lines name it: ``write``, or ``write (visit 2)`` from
-    its second visit (spec: flows, "Perform names each step as it starts")."""
-    return step if visit <= 1 else f"{step} (visit {visit})"

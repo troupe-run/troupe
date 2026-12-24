@@ -59,9 +59,10 @@ class Performed:
 @dataclass(frozen=True)
 class StepPosition:
     """Where a run is in its performance: its run's seq, counting from 1, the count of its flow's
-    steps, its step's id, and where each of its step's exits goes (step-exits design D2). A step
-    runs at most once in this slice, so the seq is the order runs ran in, given when the drive
-    reaches the step: a plan's steps carry 0 until then."""
+    steps, its step's id, and where each of its step's exits goes (step-exits design D2). The seq
+    counts every run of the performance in the order they ran, a step's again round a loop
+    included (step-loops design D6), given when the drive reaches the step: a plan's steps carry 0
+    until then."""
 
     index: int
     """The run's seq: 1 for the performance's first run, else one after the run before it."""

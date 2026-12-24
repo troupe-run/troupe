@@ -63,9 +63,9 @@ def path_of(
     """A performance's recorded steps in the order they can run, each with its id: from
     ``start``, each step and then the steps its exits go on to, its ``done`` exit's first
     (flow-steps-map design D5; step-exits design D11, whose start records each step's exits and no
-    ``next``). A step runs at most once, so this is every step reached from ``start``. A start of
-    flow-steps-map's records ``next`` too, which it follows; a list an older troupe recorded is
-    already in order, its steps named by their id or actor (design D8)."""
+    ``next``). Each step is listed once, however often a loop runs it, so this is every step reached
+    from ``start``. A start of flow-steps-map's records ``next`` too, which it follows; a list an
+    older troupe recorded is already in order, its steps named by their id or actor (design D8)."""
     if not isinstance(steps, Mapping):
         return [
             (str(step.get("id") or step.get("actor") or at), step)
