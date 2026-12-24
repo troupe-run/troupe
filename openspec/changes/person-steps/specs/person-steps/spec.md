@@ -40,18 +40,9 @@ commit it starts from. The worktree SHALL hold the earlier steps' history, uncom
 - **THEN** the step's run ends `could-not-start`, naming the hook and its output, and no branch or worktree is left
 
 #### Scenario: The work so far changes a hook
-- **WHEN** the work so far changes `.husky/pre-commit`, or a file under the repository's `core.hooksPath`
-- **THEN** troupe makes no commit and runs no hook, and the step's run pauses, naming the changed hook files, asking
-  for them to be reviewed with the full `troupe diff` command, and giving the full `troupe resume` command to carry on
-
-#### Scenario: Carrying on after the review
-- **WHEN** someone runs `troupe resume <run>` on a step paused for its changed hooks
-- **THEN** troupe commits the work so far, running the hooks, makes the step's branch and worktree, and the step waits
-  for the person
-
-#### Scenario: Done before the review
-- **WHEN** someone runs `troupe done` while the step waits for its changed hooks to be reviewed
-- **THEN** it is refused with `step.not-waiting`, naming the review and the full `troupe resume` command
+- **WHEN** the work so far changes `.husky/pre-commit`, a file under the repository's `core.hooksPath`, or hook config
+  such as `.pre-commit-config.yaml`
+- **THEN** troupe pauses for nothing: it commits the work so far as the person, and their hooks run on it as changed
 
 #### Scenario: Signing can't prompt
 - **WHEN** the person's signing key needs a passphrase that no agent holds
