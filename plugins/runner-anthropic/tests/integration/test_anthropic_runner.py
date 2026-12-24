@@ -535,7 +535,7 @@ def _abandoned_in_flight(session: Session) -> None:
     assert runner_module.NOT_STOPPED.encode() not in stderr, stderr
 
 
-def test_cancel_during_a_held_reply_closes_it_and_exits_within_the_grace_without_a_result(
+def test_cancel_during_a_held_reply_closes_it_and_ends_the_process_without_a_result(
     sessions: list[Session], workspace: Path
 ) -> None:
     with FakeEndpoint([HELD]) as fake:
@@ -552,7 +552,7 @@ def test_cancel_during_a_held_reply_closes_it_and_exits_within_the_grace_without
     session.validate_all()
 
 
-def test_end_of_input_during_a_held_reply_closes_it_and_exits_within_the_grace(
+def test_end_of_input_during_a_held_reply_closes_it_and_ends_the_process(
     sessions: list[Session], workspace: Path
 ) -> None:
     with FakeEndpoint([HELD]) as fake:

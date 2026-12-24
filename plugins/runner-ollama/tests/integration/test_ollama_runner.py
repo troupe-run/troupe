@@ -89,6 +89,14 @@ def _free_port() -> int:
         return port
 
 
+def _wait_for_the_request(fake: FakeOllama) -> None:
+    """Return once the runner has sent its chat request; fail naming it within the allowance."""
+    deadline = time.monotonic() + TIMEOUT
+    while not fake.chats():
+        assert time.monotonic() < deadline, f"the runner never sent its request within {TIMEOUT} s"
+        time.sleep(0.02)
+
+
 def _run(fake: FakeOllama, model: str = "fake", **options: Any) -> dict[str, Any]:  # noqa: ANN401
     """Session.start's keywords for a run on ``fake``: its runtime, and ``options``."""
     return {"options": options, "runtime": runtime(fake.url, model)}
@@ -448,8 +456,7 @@ def test_cancel_in_the_runners_own_process_closes_the_request_and_the_process_ex
     # the allowance's.
     with serving([Answer([Line(b"{}", delay=math.inf)])]) as fake:
         session.start(**_run(fake))
-        while not fake.chats():
-            time.sleep(0.02)
+        _wait_for_the_request(fake)
         session.send("run/cancel", {"runId": session.run_id})
         session.rest()
         assert session.wait(TIMEOUT) == 0
@@ -461,15 +468,14 @@ def test_end_of_input_while_a_request_waits_closes_it_and_the_runner_exits(
 ) -> None:
     with serving([Answer([Line(b"{}", delay=math.inf)])]) as fake:
         session.start(**_run(fake))
-        while not fake.chats():
-            time.sleep(0.02)
+        _wait_for_the_request(fake)
         session.close_stdin()
         session.rest()
         assert session.wait() == 0
         assert fake.closed_by_client.wait(CLOSE_SEEN_WITHIN)
 
 
-def test_cancel_while_ollama_has_sent_nothing_stops_the_conversation_within_the_grace(
+def test_cancel_while_ollama_has_sent_nothing_stops_the_conversation_on_its_own(
     in_process: Session,
 ) -> None:
     # Ollama sends not even a status while it loads a model: the request in flight is closed, and
@@ -478,8 +484,7 @@ def test_cancel_while_ollama_has_sent_nothing_stops_the_conversation_within_the_
     session = in_process
     with serving([Answer(before_headers=True)]) as fake:
         session.start(**_run(fake))
-        while not fake.chats():
-            time.sleep(0.02)
+        _wait_for_the_request(fake)
         session.send("run/cancel", {"runId": session.run_id})
         session.rest()
         assert session.wait(TIMEOUT) == 0

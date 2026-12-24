@@ -80,7 +80,7 @@ one; the planted bug fails the new one.
 
 ## 7. Finish
 
-- [ ] 7.1 #888's body is updated: each row fixed or dropped, with the reason, and the new rows added.
+- [x] 7.1 #888's body is updated: each row fixed or dropped, with the reason, and the new rows added.
   Verify: `gh issue view 888`
-- [ ] 7.2 A flake hunt over the changed modules at `--load 2`, under the slot. Verify: no failure, reported in the
+- [x] 7.2 A flake hunt over the changed modules at `--load 2`, under the slot. Verify: no failure, reported in the
   PR body
