@@ -36,6 +36,8 @@ from troupe.core.client.runtime_messages import RuntimeSource as RuntimeSource
 from troupe.core.client.runtime_messages import SourcedEngine as SourcedEngine
 from troupe.core.client.runtime_messages import SourcedPrice as SourcedPrice
 from troupe.core.client.runtime_messages import SourcedValue as SourcedValue
+from troupe.core.client.visit_messages import VisitLimitData as VisitLimitData
+from troupe.core.client.visit_messages import VisitStopData as VisitStopData
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.messages import Message, decode, fail, json_field
 
@@ -594,26 +596,6 @@ class Route(Message):
 
 Exits = dict[str, Route]
 """Each exit a step can take, by name, and where it goes (step-exits design D11)."""
-
-
-@dataclass(frozen=True)
-class VisitLimitData(Message):
-    """A step's visit limit, and what set it: its ``visits``, the setting from the environment,
-    or troupe's default (step-loops design D1, D7)."""
-
-    limit: int = json_field("limit", minimum=1)
-    source: Literal["step", "env", "default"] = json_field("source")
-
-
-@dataclass(frozen=True)
-class VisitStopData(Message):
-    """The visit limit a run's chosen exit met: the step past it, the visit that didn't run, the
-    limit, and the exit chosen (step-loops design D2)."""
-
-    step: str = json_field("step", pattern=ACTOR_NAME)
-    visit: int = json_field("visit", minimum=2)
-    limit: int = json_field("limit", minimum=1)
-    chose: str = json_field("chose", pattern=ACTOR_NAME)
 
 
 @dataclass(frozen=True)

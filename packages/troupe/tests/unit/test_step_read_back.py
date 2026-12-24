@@ -254,7 +254,7 @@ def test_a_read_back_breaking_its_form_does_not_validate(label: str, data: dict[
 
 
 def test_a_step_run_again_reads_back_its_second_visit() -> None:
-    """spec: flows, "A second visit read back", "A first visit read back"."""
+    """spec: step-visits, "A second visit read back", "A first visit read back"."""
     again = dataclasses.replace(_writer(), index=3)
     files = history_files([_writer(), _pause(), again])
     assert _read(files, "1-writer/step.json")["visit"] == 1

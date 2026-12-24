@@ -308,7 +308,7 @@ def test_a_first_visit_names_no_visit(core: StandIn) -> None:
 
 
 def test_a_visit_limit_stop_is_said_on_standard_error(core: StandIn) -> None:
-    # spec: flows, "Said on standard error" (step-loops design D2)
+    # spec: step-visits, "Said on standard error" (step-loops design D2)
     from troupe.core.runs.visit_limits import VisitLimit, VisitStop
 
     stop = VisitStop("write", 11, VisitLimit(10, "env"), "amend").notice(

@@ -53,7 +53,7 @@ def recorded_by_older(started: Mapping[str, Any] | None) -> bool:
 def visit_of(started: Mapping[str, Any] | None, runs: Iterable[Mapping[str, Any] | None]) -> int:
     """The run's visit of its step, from 1: how many of its performance's runs, ``runs`` (their
     ``Run.Started``, its own among them), are of the same step with a ``seq`` no greater than its
-    own (spec: flows, "Each run of a step is a visit, numbered from 1"; step-loops design D6).
+    own (spec: step-visits, "Each run of a step is a visit, numbered from 1"; step-loops design D6).
     Counted, not recorded: it follows from ``step`` and ``seq``, which every run records."""
     step, seq = step_name(started), seq_of(started)
     return sum(1 for other in runs if step_name(other) == step and seq_of(other) <= seq) or 1

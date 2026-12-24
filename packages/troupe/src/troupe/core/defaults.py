@@ -230,8 +230,8 @@ policy can only forbid it."""
 
 STEP_VISITS = 10
 """How many times each step of a flow may run in one performance, its visit limit, when
-TROUPE_SETTING_STEP_VISITS doesn't say; a step's ``visits`` may only lower it (spec: flows, "Every
-step has a visit limit"; step-loops design D1)."""
+TROUPE_SETTING_STEP_VISITS doesn't say; a step's ``visits`` may only lower it (spec: step-visits,
+"Every step has a visit limit"; step-loops design D1)."""
 
 RUNNER_ENV_MAX_NAMES = 64
 """The most variables one pass-through list may name: the actor and theatre schemas' ``env``

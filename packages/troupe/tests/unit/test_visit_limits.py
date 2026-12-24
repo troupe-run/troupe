@@ -1,6 +1,6 @@
 """Each step's visit limit, the stop it makes, and a run's visit counted from its performance's runs
-(spec: flows, "Every step has a visit limit", "The visit past the limit doesn't run", "Each run of a
-step is a visit, numbered from 1"; step-loops design D1 to D3, D6)."""
+(spec: step-visits, "Every step has a visit limit", "The visit past the limit doesn't run", "Each
+run of a step is a visit, numbered from 1"; step-loops design D1 to D3, D6)."""
 
 from typing import Any
 
@@ -81,7 +81,7 @@ def test_an_exit_to_an_end_meets_no_stop() -> None:
 
 
 def test_ten_amends_stop_at_write_naming_visit_11_the_limit_and_the_choice() -> None:
-    """spec: flows, "Ten amends"."""
+    """spec: step-visits, "Ten amends"."""
     stop = stop_of("amend", _route(ROUTES), {"write": 10, "review": 10}, LIMITS)
     assert stop == VisitStop("write", 11, VisitLimit(10, "default"), "amend")
     exited = limited(Exited("amend", "the intro repeats itself"), stop)
@@ -107,7 +107,7 @@ def _routes(failed: str | None, had: dict[str, int]) -> Routes:
 
 
 def test_after_a_stop_the_failed_route_is_taken() -> None:
-    """spec: flows, "A failed exit routed on"."""
+    """spec: step-visits, "A failed exit routed on"."""
     routes = _routes("escalate", {"write": 10, "review": 10})
     assert routes.stop("review", "amend") == VisitStop("write", 11, LIMITS["write"], "amend")
     assert routes.taken("review", "amend") == FAILED
@@ -122,7 +122,7 @@ def test_after_a_stop_the_failed_route_is_taken() -> None:
 def test_after_a_stop_a_failed_route_unrouted_or_past_its_limit_ends_the_flow(
     failed: str | None, had: dict[str, int]
 ) -> None:
-    """spec: flows, "A failed exit routed past its limit too"."""
+    """spec: step-visits, "A failed exit routed past its limit too"."""
     routes = _routes(failed, {**had, "review": 10})
     assert routes.taken("review", "amend") == FAILED
     assert routes.route("review", FAILED) is None
@@ -155,7 +155,7 @@ def test_the_exit_taken_goes_only_to_an_end_or_a_step_with_a_visit_to_spare(
 
 
 def test_a_stop_is_said_naming_the_choice_the_step_its_limit_and_its_source() -> None:
-    """spec: flows, "Said on standard error"."""
+    """spec: step-visits, "Said on standard error"."""
     stop = VisitStop("write", 11, VisitLimit(10, "env"), "amend")
     assert stop.said("review", "post") == (
         "step review chose its exit amend, which goes to step write, but write has already run "

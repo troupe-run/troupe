@@ -694,7 +694,7 @@ def test_a_performances_end_takes_the_new_outcomes(outcome: str) -> None:
     assert is_valid(outcome, "events/performance-ended.schema.json#/properties/outcome")
 
 
-# Requirement: Every step has a visit limit (spec: flows; step-loops design D7)
+# Requirement: Every step has a visit limit (spec: step-visits; step-loops design D7)
 
 EXITS = {"done": {"lands": True}, "failed": {"ends": "failed"}, "timeout": {"ends": "timed-out"}}
 
@@ -724,7 +724,7 @@ def test_a_performances_start_records_each_steps_visit_limit_and_its_source(
 EXITED = "events/run-exited.schema.json"
 
 
-def _exited(payload: dict[str, Any]) -> dict[str, Any]:
+def _exit_record(payload: dict[str, Any]) -> dict[str, Any]:
     return {
         "lineage": lineage(performance="6c1e2a3b-0000-4000-8000-000000000002"),
         "timestamp": {"_type_": "datetime_iso", "_data_": "2026-12-23T03:04:05.678000+00:00"},
@@ -733,7 +733,7 @@ def _exited(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def test_a_visit_limit_stop_is_failed_with_its_reason_and_what_stopped_it() -> None:
-    """spec: flows, "Ten amends"."""
+    """spec: step-visits, "Ten amends"."""
     stop = {"step": "write", "visit": 11, "limit": 10, "chose": "amend"}
     schema = f"{EXITED}#/properties/visitLimit"
     assert is_valid(stop, schema)
@@ -765,7 +765,7 @@ def test_a_stop_is_present_exactly_when_the_reason_is_visit_limit(
 ) -> None:
     stop = {"step": "write", "visit": 11, "limit": 10, "chose": "amend"}
     filled = {k: (stop if v == "STOP" else v) for k, v in payload.items()}
-    assert is_valid(_exited(filled), EXITED) is valid
+    assert is_valid(_exit_record(filled), EXITED) is valid
 
 
 def test_an_exit_is_any_name() -> None:
@@ -776,10 +776,18 @@ def test_an_exit_is_any_name() -> None:
 
 ROUTES = {"done": {"lands": True}, "failed": {"ends": "failed"}, "timeout": {"ends": "timed-out"}}
 """A step's exits as the performance's start records them, for the role-step tests."""
+VISITS = {"limit": 10, "source": "default"}
+"""A step's visit limit as the start records it, which every step has (step-loops design D1)."""
 
 
 def test_a_performances_start_records_a_role_steps_agent() -> None:
-    step = {"performer": "editor", "role": "editor", "actor": "claude-editor", "exits": ROUTES}
+    step = {
+        "performer": "editor",
+        "role": "editor",
+        "actor": "claude-editor",
+        "exits": ROUTES,
+        "visits": VISITS,
+    }
     assert is_valid(step, STARTED_STEP)
 
 
@@ -794,7 +802,7 @@ def test_a_performances_start_records_a_role_steps_agent() -> None:
     ],
 )
 def test_a_performances_start_refuses_a_role_without_its_agent(fields: dict[str, Any]) -> None:
-    assert not is_valid({**fields, "exits": ROUTES}, STARTED_STEP)
+    assert not is_valid({**fields, "exits": ROUTES, "visits": VISITS}, STARTED_STEP)
 
 
 def _exited(actor: dict[str, Any], **fields: object) -> dict[str, Any]:

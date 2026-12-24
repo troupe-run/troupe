@@ -1,5 +1,5 @@
-"""Each step's visit limit, and the stop it makes (spec: flows, "Every step has a visit limit",
-"The visit past the limit doesn't run"; step-loops design D1 to D3).
+"""Each step's visit limit, and the stop it makes (spec: step-visits, "Every step has a visit
+limit", "The visit past the limit doesn't run"; step-loops design D1 to D3).
 
 A step's limit is the lower of the setting ``step_visits`` and the step's own ``visits``, with the
 source that gave it: ``step``, ``env`` or ``default``. ``Performance.Started`` records each, and a

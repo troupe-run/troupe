@@ -1,5 +1,5 @@
 """A step's ``visits``, the visit limit it tightens the setting to, checked when the flow is set
-(spec: flows, "Every step has a visit limit"; step-loops design D1)."""
+(spec: step-visits, "Every step has a visit limit"; step-loops design D1)."""
 
 from typing import Any
 
@@ -52,7 +52,7 @@ def test_a_whole_number_from_1_is_accepted_on_every_kind_of_step(step: dict[str,
 def test_anything_but_a_whole_number_from_1_is_refused_naming_its_path(
     visits: object, rule: str
 ) -> None:
-    """spec: flows, "A step's visits of 0"."""
+    """spec: step-visits, "A step's visits of 0"."""
     assert _problems({"performer": "writer", "visits": visits}) == [(VISITS, rule)]
 
 
