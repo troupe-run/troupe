@@ -89,20 +89,21 @@ PAUSING_INPUT = st.fixed_dictionaries(
         ),
     }
 )
+PAUSING_TOOLS: st.SearchStrategy[list[dict[str, Any]]] = st.lists(
+    st.fixed_dictionaries(
+        {
+            "name": st.sampled_from(["wait", "wait-until", "later"]),
+            "description": NAME,
+            "inputs": st.dictionaries(INPUT_NAMES, PAUSING_INPUT, max_size=2),
+        }
+    ),
+    min_size=1,
+    max_size=3,
+    unique_by=lambda tool: str(tool["name"]),
+)
 PAUSING = st.fixed_dictionaries(
     {
-        "tools": st.lists(
-            st.fixed_dictionaries(
-                {
-                    "name": st.sampled_from(["wait", "wait-until", "later"]),
-                    "description": NAME,
-                    "inputs": st.dictionaries(INPUT_NAMES, PAUSING_INPUT, max_size=2),
-                }
-            ),
-            min_size=1,
-            max_size=3,
-            unique_by=lambda tool: str(tool["name"]),  # type: ignore[index]
-        ),
+        "tools": PAUSING_TOOLS,
         "conversation": NAME,
     }
 )
