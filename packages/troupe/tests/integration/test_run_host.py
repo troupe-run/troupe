@@ -27,6 +27,7 @@ from troupe.core.runners.effects import (
     Change,
     DeclaredEffects,
     ExpectedFiles,
+    NoAudit,
 )
 from troupe.core.runners.limit_layers import config_layers, how_to_change, resolve
 from troupe.core.runners.limits import RunLimits
@@ -501,6 +502,72 @@ def test_a_quiet_runner_is_announced_as_silent(tmp_path: Path) -> None:
     )
     assert [n.code for n in ran.notices] == ["run.silent"]
     assert ran.outcome.outcome is Outcome.SUCCEEDED
+
+
+class _SlowAudit(NoAudit):
+    """An audit whose snapshot before the run takes ``seconds``, as a large workspace's does."""
+
+    def __init__(self, seconds: float) -> None:
+        self.seconds = seconds
+
+    def before(self) -> None:
+        time.sleep(self.seconds)
+
+
+def test_troupe_setting_up_a_run_slowly_isnt_the_runners_silence(tmp_path: Path) -> None:
+    # spec: actor-runners, "A slow start isn't the runner's silence" (#914, #820, #860). troupe
+    # takes twice the threshold before starting the runner, which then takes under a third of it
+    # before its first event: the run's silence is only that third.
+    ran = _run(
+        tmp_path,
+        {"steps": [{"wait": {"ms": 300}}, {"event": INIT}, {"event": OK}]},
+        audit=_SlowAudit(2.0),
+        limits=RunLimits(silence_announce=1.0, cancel_grace=2.0),
+    )
+    assert [n.code for n in ran.notices] == []
+    assert ran.outcome.outcome is Outcome.SUCCEEDED
+
+
+def test_troupe_handling_an_event_slowly_isnt_the_runners_silence(tmp_path: Path) -> None:
+    # spec: actor-runners, "Handling an event isn't the runner's silence". The runner sends both
+    # events at once; troupe takes half as long again as the threshold over each.
+    ran = _run(
+        tmp_path,
+        {"steps": [{"event": INIT}, {"event": OK}]},
+        handling=1.5,
+        limits=RunLimits(silence_announce=1.0, cancel_grace=2.0),
+    )
+    assert [n.code for n in ran.notices] == []
+    assert ran.outcome.outcome is Outcome.SUCCEEDED
+
+
+def test_a_runner_quiet_while_troupe_was_quick_is_silent_once_for_its_wait(
+    tmp_path: Path,
+) -> None:
+    # spec: actor-runners, "Only waiting since the last event counts". A guard that the change
+    # still announces a runner that is quiet; the two tests above are the ones main fails.
+    ran = _run(
+        tmp_path,
+        {"steps": [{"event": INIT}, {"wait": {"ms": 800}}, {"event": OK}]},
+        handling=0.1,
+        limits=RunLimits(silence_announce=0.3, cancel_grace=2.0),
+    )
+    [notice] = ran.notices
+    assert notice.code == "run.silent"
+    assert notice.details["seconds"] >= 0.3
+
+
+def test_a_runner_sending_only_transcript_records_is_still_silent(tmp_path: Path) -> None:
+    # spec: actor-runners, "A transcript record isn't an event" (design D2).
+    steps: list[dict[str, Any]] = [{"event": INIT}]
+    for _ in range(4):
+        steps += [{"transcript": "still thinking"}, {"wait": {"ms": 200}}]
+    ran = _run(
+        tmp_path,
+        {"steps": [*steps, {"event": OK}]},
+        limits=RunLimits(silence_announce=0.3, cancel_grace=2.0),
+    )
+    assert [n.code for n in ran.notices] == ["run.silent"]
 
 
 def test_a_retry_is_announced_with_its_attempt_and_reason(tmp_path: Path) -> None:

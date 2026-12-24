@@ -58,6 +58,7 @@ from troupe.core.runners.pausing import (
     start_fields,
 )
 from troupe.core.runners.scratch import make_scratch, remove_scratch
+from troupe.core.runners.silence import SilenceClock
 from troupe.platform import processes
 from troupe.platform.errors import CommandNotFoundError, LineTooLongError
 from troupe_plugin_sdk import runner as p
@@ -290,7 +291,7 @@ class _Run:
         self.violation: TroupeError | None = None
         self.stop: StopReason | None = None
         self.stopping = False
-        self.last_event = time.monotonic()
+        self.silence = SilenceClock()
         self.silence_announced = False
         self.mask = Masker(request.credential, request.passed)
         """Masks the run's credential and passed values in every message, record and byte of
@@ -324,7 +325,10 @@ class _Run:
     async def read(self) -> p.Incoming | None:
         """The next message from the runner, or None at end of output."""
         try:
-            line = await processes.read_line(self._child().stdout, self.limits.max_message_bytes)
+            with self.silence.waiting():
+                line = await processes.read_line(
+                    self._child().stdout, self.limits.max_message_bytes
+                )
         except LineTooLongError as error:
             raise _violation(
                 f"a message was longer than the limit of {error.limit} bytes",
@@ -451,7 +455,7 @@ class _Run:
         self.check_calls(event)
         self._check_outputs(event)
         self.next_seq += 1
-        self.last_event = time.monotonic()
+        self.silence.heard()
         self.silence_announced = False
         if isinstance(event, p.InitEvent):
             self.runner_name = event.runner.name
@@ -608,7 +612,7 @@ class _Run:
                 await self.request_stop(StopReason.CALLER)
             if now - started >= self.limits.run_timeout:
                 await self.request_stop(StopReason.RUN_TIMEOUT)
-            silent = now - self.last_event
+            silent = self.silence.seconds(now)
             if not self.silence_announced and silent >= self.limits.silence_announce:
                 self.silence_announced = True
                 self.notice(
@@ -1082,6 +1086,8 @@ def _run_start_params(run: _Run) -> p.RunStartParams:
 
 async def _supervise(run: _Run) -> None:
     """Read the run until the runner ends its output, sending shutdown after the result."""
+    # The handshake has its own limit, the start timeout, so the run's silence starts here.
+    run.silence.heard()
     watchdog = asyncio.get_running_loop().create_task(run.watchdog(time.monotonic()))
     shutdown_sent = False
     try:

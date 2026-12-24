@@ -23,11 +23,15 @@ run timeout passes"). The start timeout keeps covering the handshake. What reset
 
 ### D1. Silence is the time troupe has spent waiting to read from the runner since its last event
 
-`_Run` keeps `waited` (seconds spent waiting for lines since the last event, finished reads only) and
-`waiting_since` (when the current read began, or None while troupe isn't reading). `read()` sets `waiting_since`
-before awaiting `read_line` and, once it returns, adds the wait to `waited` and clears `waiting_since`, in a
-`finally` so a long-line violation or a cancel leaves no open wait. Taking an event sets `waited` to zero. The
-watchdog's silence is `waited + (now - waiting_since)` while a read is open, else `waited`.
+A `SilenceClock` (`core/runners/silence.py`, its own module so host.py stays under its size limit and the clock
+is unit-tested with a fake time) keeps the seconds waited in finished reads since the runner was last heard, and when
+the read under way began. `_Run.read()` wraps each `read_line` in `silence.waiting()`, which counts the wait however
+the read ends (a long-line violation, a cancel). Taking an event calls `silence.heard()`, before the caller's
+`on_event`. The watchdog's silence is `silence.seconds(now)`: finished waits plus the open one. `last_event` goes.
+
+Supervision calls `heard()` as it starts, once the handshake is done: the handshake's waits are bounded by the
+start timeout, and the run is going only once run/start is answered. Before this, the watchdog's first look counted
+the setup and the handshake both.
 
 A line that was already in the pipe while troupe was busy is read at once, so it adds almost nothing: the runner
 wasn't silent, troupe was.

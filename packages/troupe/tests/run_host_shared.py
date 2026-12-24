@@ -85,12 +85,14 @@ def _run(
     scratch: Path | None = None,
     run_id: str | None = None,
     exits: tuple[str, ...] = (),
+    handling: float = 0.0,
 ) -> Ran:
     """Run the scripted runner (or ``argv``) and check every message troupe sent against the
     contract, with the scripted runner's schemas bound. ``valid_options=False`` marks options the
     runner must refuse, which its options schema must refuse too. ``outputs``: the actor
     ``tester``'s declared outputs, sent with the zone Australia/Sydney. ``exits``: the step's,
-    which Finish chooses among."""
+    which Finish chooses among. ``handling``: seconds the caller takes over each event, as a
+    recorder writing it to a store does."""
     store = store if store is not None else MemoryArtifactStore()
     command = RunnerCommand(
         argv or [sys.executable, "-m", "troupe_runner_scripted"], cwd=tmp_path, env=env or {}
@@ -115,6 +117,8 @@ def _run(
     ran: dict[str, Any] = {"events": [], "notices": [], "sent": [], "received": [], "times": []}
 
     async def on_event(event: p.RunEvent) -> None:
+        if handling:
+            await asyncio.sleep(handling)
         ran["events"].append(event)
         ran["times"].append(time.monotonic())
 
