@@ -1,24 +1,35 @@
 """The roles agents hold, and the one-agent rule for a role a step names (spec: actors, "An actor
 declares the roles it holds", "An actor can't hold a built-in role"; roles, "A step names a role
 only when exactly one agent holds it", "The one-agent rule refuses whichever change breaks it";
-flows, "A role's agent works in a worktree"; agent-roles design D3, D4, D6).
+flows, "A role's agent works in a worktree"; agent-roles design D3, D4, D6; person-steps design
+D2, D8).
 
 An agent holds a role when its actor's ``roles`` lists it, checked as a person's list is. A step
-whose ``performer`` is a declared role runs the one agent that holds it: the role must be held by
-exactly one agent and no person. Each problem names every holder and the steps in ``related``, so a
-merge whose sides each add a holder, or name the role, is a conflict. ``problems`` is called once
-from ``kinds.problems`` over the whole config; ``agent_for`` is how the plan resolves a role.
+whose ``performer`` is a declared role runs the one agent that holds it, when one does and no
+person does; or, when no agent holds it, it's a person's step, done by whoever holds the role, or
+by anyone when no people are configured. With people configured, a role a step names and nobody
+holds is refused. Each problem names every holder and the steps in ``related``, so a merge whose
+sides each add a holder, take the last one away, or name the role, is a conflict. ``problems`` is
+called once from ``kinds.problems`` over the whole config; ``agent_for`` and ``performed_by`` are
+how the plan resolves a role.
 """
 
 import json
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Literal
 
 from troupe.core import people, roles
 from troupe.core.config.kinds import ACTORS, FLOWS, PEOPLE, Problem
 from troupe.core.config_paths import shown
 
-__all__ = ["actor_roles_problems", "agent_for", "agents_holding", "holder_problems", "problems"]
+__all__ = [
+    "actor_roles_problems",
+    "agent_for",
+    "agents_holding",
+    "holder_problems",
+    "performed_by",
+    "problems",
+]
 
 ROLES = "roles"
 """An actor's field: the roles it holds, as a person's field of the same name."""
@@ -49,6 +60,13 @@ def agent_for(config: Mapping[str, Any], role: str) -> str | None:
     if len(agents) != 1 or people.holders(config, role):
         return None
     return agents[0]
+
+
+def performed_by(config: Mapping[str, Any], role: str) -> Literal["agent", "people"]:
+    """Who does a step whose performer is ``role``: its one agent when an agent holds it, as
+    ``agent_for`` resolves it; otherwise people, those who hold it, or anyone when no people are
+    configured (person-steps design D8). Config's checks refuse every other case."""
+    return "agent" if agents_holding(config, role) else "people"
 
 
 def actor_roles_problems(
@@ -123,8 +141,10 @@ def _said(agents: tuple[str, ...], handles: tuple[str, ...]) -> str:
 
 
 def holder_problems(config: Mapping[str, Any]) -> list[Problem]:
-    """The one-agent rule for each role a step names (design D4): no agent holds it, more than one
-    does, or an agent and a person both do; and its one agent working in the theatre."""
+    """The holder rule for each role a step names (agent-roles design D4, person-steps design D2):
+    nobody holds it while people are configured, more than one agent does, or an agent and a
+    person both do; and its one agent working in the theatre. A role only people hold, or that no
+    one holds with no people configured, is a person's step, and fine."""
     found: list[Problem] = []
     for role, performers in sorted(_steps_naming(config, roles.names(config)).items()):
         agents = agents_holding(config, role)
@@ -132,24 +152,20 @@ def holder_problems(config: Mapping[str, Any]) -> list[Problem]:
         named = _named_by(performers)
         first = performers[0]
         if not agents:
-            held = f" ({_said((), handles)} holds it)" if handles else ""
-            found.append(
-                Problem(
-                    first,
-                    f"{named} names the role {role} as its performer, but no agent holds it{held}: "
-                    "a step is done by an actor, or by the one agent that holds the role it names",
-                    _no_agent_fix(config, role, handles, first),
-                    # Every actor: the change that took the role from its agent touched one, even
-                    # one it removed, which merged config no longer has, so a merge with it
-                    # conflicts.
-                    related=(
-                        *performers[1:],
-                        (roles.ROLES, role),
-                        (ACTORS,),
-                        *((PEOPLE, handle, ROLES) for handle in handles),
-                    ),
+            if not handles and people.declared(config):
+                found.append(
+                    Problem(
+                        first,
+                        f"{named[0].upper()}{named[1:]} names the role {role} as who does it, but "
+                        f"nobody holds {role}: a person who holds it does the step, or the one "
+                        "agent that holds it",
+                        _nobody_fix(role, first),
+                        # Every actor and every person: the change that took the role from its
+                        # last holder touched one of them, even one it removed, which merged
+                        # config no longer has, so a merge with it conflicts.
+                        related=(*performers[1:], (roles.ROLES, role), (ACTORS,), (PEOPLE,)),
+                    )
                 )
-            )
             continue
         holders: list[Path] = [(ACTORS, agent, ROLES) for agent in agents]
         holders += [(PEOPLE, handle, ROLES) for handle in handles]
@@ -187,24 +203,13 @@ def holder_problems(config: Mapping[str, Any]) -> list[Problem]:
     return found
 
 
-def _no_agent_fix(
-    config: Mapping[str, Any], role: str, handles: tuple[str, ...], first: Path
-) -> str:
-    """How to fix a step naming ``role`` when no agent holds it: name an actor; or, for a role an
-    agent may hold, give it to one, taking it from each person who holds it, as the step's role
-    must be one agent's alone."""
-    instead = f"name an actor as the step's performer: troupe config set {shown(first)}=<actor>"
-    if role in roles.BUILT_IN:
-        return f"{role} is built into troupe, and only people hold it, so {instead}"
-    taken = "".join(
-        f" {shown((PEOPLE, handle, ROLES))}="
-        f"'{_listed([r for r in _held_by(config, (PEOPLE, handle, ROLES)) if r != role])}'"
-        for handle in handles
-    )
-    also = f", taking it from {' and '.join(handles)} in the same change" if handles else ""
+def _nobody_fix(role: str, first: Path) -> str:
+    """How to fix a step naming ``role`` when nobody holds it: give it to a person first, or name
+    an actor for the step."""
     return (
-        f"Give the role to one agent{also}, listing the agent's other roles too: troupe config "
-        f"set --json actors.<agent>.{ROLES}='{_listed([role])}'{taken}. Or {instead}"
+        f"Give {role} to a person first (troupe config set --json people.<handle>.{ROLES}="
+        f"'{_listed([role])}', listing their other roles too), or name an actor for the step: "
+        f"troupe config set {shown(first)}=<actor>"
     )
 
 

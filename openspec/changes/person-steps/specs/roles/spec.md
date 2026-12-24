@@ -1,18 +1,15 @@
-## ADDED Requirements
+## MODIFIED Requirements
 
-<!-- Once this change is rebased onto agent-roles (S8, #910), this becomes a MODIFIED of S8's "A step names a role
-only when exactly one agent holds it" and "The one-agent rule refuses whichever change breaks it": its "no agent
-holds" row is replaced by the rows below (tasks 1.x). -->
+### Requirement: A step names a role only when exactly one agent holds it
+A step's `performer` MAY name a role that exactly one agent (an actor whose `roles` lists it) holds and no person
+does, or that no agent holds: then it's a person step (spec: person-steps). Config SHALL refuse a role that a step
+names and that more than one agent holds, that an agent and a person both hold, or that nobody holds while people are
+configured. A role that no step names MAY be held by any number of agents and people.
 
-### Requirement: A step's role may be held by people, and not by nobody
-A step's `performer` MAY name a role that one or more people hold and no agent does: the step is then a person step
-(spec: person-steps). With people configured, config SHALL refuse a role that a step names and nobody holds. With no
-people configured, a role no agent holds SHALL be a person step anyone does.
-
-#### Scenario: A role only people hold
-- **WHEN** `sam` and `ada` hold `[editor]`, no actor does, and a person sets the step `review` of `publish` to
+#### Scenario: A step names a role one agent holds
+- **WHEN** `claude-editor` holds `[editor]`, no person does, and a person sets the step `review` to
   `performer: editor`
-- **THEN** config holds it, and `review` is a person step
+- **THEN** config holds it
 
 #### Scenario: A role nobody holds
 - **WHEN** people are configured, nobody holds `editor`, and a person sets the step `review` to `performer: editor`
@@ -23,7 +20,57 @@ people configured, a role no agent holds SHALL be a person step anyone does.
 #### Scenario: No people configured
 - **WHEN** config declares no people and no actor holds `editor`, and a person sets the step `review` to
   `performer: editor`
+- **THEN** config holds it, and `review` is a person step anyone does
+
+### Requirement: The one-agent rule refuses whichever change breaks it
+A change that breaks the one-agent rule SHALL be refused, whether it sets the step's `performer`, an actor's `roles`
+or a person's `roles`, naming the flow and the step, the role and every holder, with a fix: name an agent as the
+step's performer, or take the role from the holder the refusal names, as a full command. A merge that leaves it
+broken SHALL be a conflict.
+
+#### Scenario: A second agent takes a role a step names
+- **WHEN** `claude-editor` holds `[editor]`, the step `review` of `publish` has `performer: editor`, and a person sets
+  `actors.gpt-editor.roles` to `[editor]`
+- **THEN** it is refused, naming `actors.gpt-editor.roles`, the step `review` of `publish`, the role `editor` and its
+  agents `claude-editor` and `gpt-editor`, with the fix of naming one of them as the step's performer, and nothing is
+  recorded
+
+#### Scenario: A step names a role two agents hold
+- **WHEN** `claude-editor` and `gpt-editor` both hold `[editor]`, and a person sets the step `review` to
+  `performer: editor`
+- **THEN** it is refused, naming the step's `performer`, the role and both agents
+
+#### Scenario: A person takes a role an agent performs
+- **WHEN** `claude-editor` holds `[editor]`, the step `review` has `performer: editor`, and a person sets
+  `people.sam.roles` to `[editor]`
+- **THEN** it is refused, naming `people.sam.roles`, the step, the role, the agent `claude-editor` and the person
+  `sam`
+
+#### Scenario: A role only people hold
+- **WHEN** `sam` and `ada` hold `[editor]`, no actor does, and a person sets the step `review` of `publish` to
+  `performer: editor`
 - **THEN** config holds it, and `review` is a person step
+
+#### Scenario: Taking the role from its one agent
+- **WHEN** people are configured and none holds `editor`, `claude-editor` holds `[editor]`, the step `review` has
+  `performer: editor`, and a person sets `actors.claude-editor.roles` to `[]`
+- **THEN** it is refused, naming the step's `performer` and that nobody holds `editor`, and nothing is recorded
+
+#### Scenario: Moving the role in one change
+- **WHEN** `claude-editor` holds `[editor]`, the step `review` has `performer: editor`, and a person sets
+  `actors.claude-editor.roles` to `[]` and `actors.gpt-editor.roles` to `[editor]` in one `troupe config set`
+- **THEN** config holds it, and the step's performer is held by `gpt-editor`
+
+#### Scenario: A role no step names
+- **WHEN** no step names `reviewer`, and `claude-editor`, `gpt-editor` and the person `sam` all hold it
+- **THEN** config holds it
+
+#### Scenario: Two branches give the role to two agents
+- **WHEN** `claude-editor` holds `[editor]` and no step names it, and one branch sets the step `review` to
+  `performer: editor` while another sets `actors.gpt-editor.roles` to `[editor]`
+- **THEN** merging them is a conflict naming the step, the role, its agents and both changes
+
+## ADDED Requirements
 
 ### Requirement: Taking a step's role from its last holder is refused
 A change that leaves a role a step names with no holder, with people configured, SHALL be refused, whether it sets a
