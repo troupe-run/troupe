@@ -19,10 +19,10 @@ name: dependabot-dispatch
 # directly, so the job is skipped there. scripts/tests/test_dependabot_dispatch_workflow.py pins the rest.
 #
 # It also starts infrastructure's auto-merge.yml when a pull request's state changes here: CI, guard
-# or the review completes, or a pull request's `hold` label changes (spec: dependency-updates, "The
-# dispatcher starts auto-merge when a pull request changes state"; auto-merge design D8). Each job
-# starts only its own workflow, and the only expressions that read the event are the jobs' `if:`s,
-# which choose between them.
+# or the review completes, DCO's check suite completes, or a pull request's `hold` label changes
+# (spec: dependency-updates, "The dispatcher starts auto-merge when a pull request changes state";
+# auto-merge design D8). Each job starts only its own workflow, and the only expressions that read
+# the event are the jobs' `if:`s, which choose between them.
 #
 # A label change reaches it as the completed run of hold-label.yml, "hold label", which succeeds for
 # `hold` and is skipped for any other label (hold-label-relay design D1, D2). Not as
@@ -42,6 +42,12 @@ name: dependabot-dispatch
 on:
   workflow_run:
     workflows: ["Dependabot Updates", "CI", "guard", "claude review", "hold label"]
+    types: [completed]
+  # DCO's check finishing, which starts no workflow_run (event-driven-backstops design D4). It runs
+  # this file from the default branch, which the environment admits; no job checks anything out,
+  # so a fork's pull request reaches the key through no code of its own. website requires no DCO,
+  # so there the condition never holds.
+  check_suite:
     types: [completed]
 
 permissions: {}
@@ -77,13 +83,15 @@ jobs:
   auto-merge:
     name: start auto-merge
     if: >-
-      github.repository != 'troupe-run/infrastructure' && github.event_name == 'workflow_run' &&
+      github.repository != 'troupe-run/infrastructure' &&
+      ((github.event_name == 'check_suite' && github.event.check_suite.app.slug == 'dco') ||
+      (github.event_name == 'workflow_run' &&
       github.event.workflow_run.path != 'dynamic/dependabot/dependabot-updates' &&
       github.event.workflow_run.conclusion != 'skipped' &&
       (github.event.workflow_run.conclusion != 'cancelled' ||
       github.event.workflow_run.event == 'merge_group') &&
       (github.event.workflow_run.conclusion != 'success' ||
-      github.event.workflow_run.event != 'merge_group')
+      github.event.workflow_run.event != 'merge_group')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # The same environment and App as dispatch: its token can start infrastructure's workflows and
