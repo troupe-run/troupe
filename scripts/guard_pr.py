@@ -23,6 +23,7 @@ from guard_gh_words import (
     graphql_mutations,
     pr_create_flags,
     pr_target,
+    read_gh,
     remote_urls,
     targets_this_repository,
 )
@@ -31,9 +32,10 @@ from guard_shell import _program
 
 def pr_closes_issue(words: Sequence[str], cwd: Path) -> Decision:
     program, args = _program(words)
-    if program != "gh" or args[:2] != ["pr", "create"]:
+    read = read_gh(args)  # gh's own reading, -R before the group included (#601)
+    if program != "gh" or (read.group, read.sub) != ("pr", "create"):
         return ALLOW
-    rest = args[2:]
+    rest = read.rest
     target = pr_target(words, rest)
     if not targets_this_repository(target, remote_urls(cwd) if target is not None else ()):
         return ALLOW
