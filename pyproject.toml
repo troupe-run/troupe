@@ -48,7 +48,7 @@ dev = [
     "troupe-vcs-files",
     "troupe-vcs-git",
     "ruff>=0.17.8",
-    "mypy>=2.4.1",
+    "mypy>=2.5.0",
     "pytest>=9.2.0",
     "hypothesis>=6.173.2",
     "import-linter>=2.17",
