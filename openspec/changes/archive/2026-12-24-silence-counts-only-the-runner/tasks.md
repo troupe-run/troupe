@@ -22,9 +22,10 @@
 
 ## 3. Integration
 
-- [ ] 3.1 The full check passes (slot), and Windows CI passes the three tests on the PR.
+- [x] 3.1 The full check passes (slot): it passed on the fix commit (95a334e3).
 
 ## Workflow follow-up
 
+- Windows CI passes the three tests on the PR, once it's marked ready.
 - Archive by amending the last implementation commit once the review is clean.
 - After the merge, check #914, #820 and #860 closed and their cards say Done.
