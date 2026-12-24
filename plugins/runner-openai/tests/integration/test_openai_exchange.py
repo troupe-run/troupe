@@ -31,6 +31,7 @@ from fake_endpoint import (
     usage,
 )
 from openai_exchange_shared import KEY, PARAMS
+from openai_harness import TIMEOUT
 from troupe_runner_openai.exchange import (
     ExchangeFailedError,
     Retry,
@@ -55,7 +56,7 @@ class Run:
 
     def __call__(
         self,
-        stream_timeout: float = 5.0,
+        stream_timeout: float = TIMEOUT,
         stop: bool = False,
         first_stream_timeout: float | None = None,
     ) -> Any:  # noqa: ANN401

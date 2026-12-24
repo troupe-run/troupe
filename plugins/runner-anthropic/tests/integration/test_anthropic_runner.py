@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from anthropic_harness import CANARY, TEST_LIMITS, InProcessSession, Session
+from anthropic_harness import CANARY, TEST_LIMITS, TIMEOUT, InProcessSession, Session
 from fake_messages import (
     FakeEndpoint,
     Gate,
@@ -29,17 +29,17 @@ from fake_messages import (
 )
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.tools import Tools
+from troupe_runner_anthropic import runner as runner_module
 
 MASKED_ECHO = "sk-ant-ca*********6789"
 """How a 401 may quote the canary with part of it hidden."""
 
-GRACE = 10.0
-"""troupe's cancel grace: the runner must have exited this long after a stop."""
+STOPPED_WITHIN = TIMEOUT
+"""Seconds from a stop to the held request's connection closing: the shared allowance. That the
+stop, not a wait for the worker, ended it is shown by the runner's own diagnosis
+(load-bound-flakes-sweep N7)."""
 
-STOPPED_WITHIN = 3.0
-"""Seconds from a stop to the held request's connection closing."""
-
-REQUEST_WITHIN = 30.0
+REQUEST_WITHIN = TIMEOUT
 """Seconds from run/start to its first request reaching the fake, on a slow machine. The stop
 tests wait for the request rather than sleeping, so they stop a request that's really in flight."""
 
@@ -526,38 +526,43 @@ def _held(sessions: list[Session], workspace: Path, fake: FakeEndpoint) -> Sessi
     return session
 
 
-@pytest.mark.timing_sensitive
+def _abandoned_in_flight(session: Session) -> None:
+    """The stop ended the process to abandon the request in flight, as design D9 says, rather
+    than waiting for its worker: the runner's own diagnosis says which, where a clock would also
+    count what load took (load-bound-flakes-sweep N7)."""
+    stderr = session.stderr()
+    assert runner_module.ABANDONING_IN_FLIGHT.encode() in stderr, stderr
+    assert runner_module.NOT_STOPPED.encode() not in stderr, stderr
+
+
 def test_cancel_during_a_held_reply_closes_it_and_exits_within_the_grace_without_a_result(
     sessions: list[Session], workspace: Path
 ) -> None:
     with FakeEndpoint([HELD]) as fake:
         session = _held(sessions, workspace, fake)
-        started = time.monotonic()
         answer = session.request("run/cancel", {"runId": session.run_id})
         assert fake.wait_for_client_to_close(STOPPED_WITHIN)
         rest = session.rest()
-        code = session.wait(GRACE)
+        code = session.wait(TIMEOUT)
         assert len(fake.requests) == 1
     assert answer["result"] == {}
-    assert time.monotonic() - started < GRACE
+    _abandoned_in_flight(session)
     assert all(e["type"] != "result" for e in _events([*session.received, *rest]))
     assert code == 0
     session.validate_all()
 
 
-@pytest.mark.timing_sensitive
 def test_end_of_input_during_a_held_reply_closes_it_and_exits_within_the_grace(
     sessions: list[Session], workspace: Path
 ) -> None:
     with FakeEndpoint([HELD]) as fake:
         session = _held(sessions, workspace, fake)
-        started = time.monotonic()
         session.close_stdin()
         assert fake.wait_for_client_to_close(STOPPED_WITHIN)
         rest = session.rest()
-        code = session.wait(GRACE)
+        code = session.wait(TIMEOUT)
         assert len(fake.requests) == 1
-    assert time.monotonic() - started < GRACE
+    _abandoned_in_flight(session)
     assert all(e["type"] != "result" for e in _events(rest))
     assert code == 0
     session.validate_all()
@@ -570,12 +575,14 @@ at a time, so the runner's other thread can take a cancel while it runs."""
 SLOW_PATTERN = "(x+x+)+y"
 
 
-@pytest.mark.timing_sensitive
 def test_a_cancel_while_a_replys_calls_are_carried_out_carries_out_none_after_it(
-    sessions: list[Session], workspace: Path
+    sessions: list[Session], workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Three calls: the first writes a.txt, which the test waits for; the second is a slow Grep, in
-    # progress when the cancel lands; the third would write b.txt, and mustn't.
+    # progress when the cancel lands; the third would write b.txt, and mustn't. Between requests the
+    # stop waits for the worker: its grace is twice the allowance here, so a worker that stops on
+    # its own does so within it however loaded the machine is (load-bound-flakes-sweep N7).
+    monkeypatch.setattr(runner_module, "STOP_GRACE_SECONDS", 2 * TIMEOUT)
     for name, text in SLOW_FILES.items():
         (workspace / name).write_text(text, encoding="utf-8")
     calls = [
@@ -595,13 +602,12 @@ def test_a_cancel_while_a_replys_calls_are_carried_out_carries_out_none_after_it
         while not (workspace / "a.txt").exists():
             assert time.monotonic() < deadline, "the first call was never carried out"
             time.sleep(0.005)
-        started = time.monotonic()
         answer = session.request("run/cancel", {"runId": session.run_id})
         rest = session.rest()
-        code = session.wait(GRACE)
+        code = session.wait(TIMEOUT)
         assert len(fake.requests) == 1
     assert answer["result"] == {}
-    assert time.monotonic() - started < GRACE
+    assert runner_module.NOT_STOPPED.encode() not in session.stderr()
     assert not (workspace / "b.txt").exists()
     assert all(e["type"] != "result" for e in _events([*session.received, *rest]))
     assert code == 0

@@ -2,16 +2,13 @@
 config, config-files, client-protocol; config-model design D9, D10)."""
 
 import asyncio
-import subprocess
-import sys
-import textwrap
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from client_schemas import MESSAGES, is_valid
-from configtesting import TESTER
+from configtesting import TESTER, held_config_lock
 from gitrepo import Repo
 from protocol_schemas import check_error
 from runtesting import ADA, theatre
@@ -206,32 +203,24 @@ def test_a_crash_after_recording_is_finished_by_the_next_sync(
     assert not (repo.path / ".troupe" / staged_name("actors/tester.yaml")).exists()
 
 
-@pytest.mark.timing_sensitive
 def test_a_wait_for_another_command_writing_config_is_announced(repo: Repo) -> None:
-    holder = textwrap.dedent(
-        f"""
-        import time
-        from pathlib import Path
-        from troupe.core.config.projection import locked
-        with locked(Path({str(repo.path / ".troupe")!r})):
-            print("held", flush=True)
-            time.sleep(2.5)
-        """
-    )
-    child = subprocess.Popen([sys.executable, "-c", holder], stdout=subprocess.PIPE, text=True)
-    updates: list[Any] = []
-    try:
-        assert child.stdout is not None
-        assert child.stdout.readline().strip() == "held"
-        _call(
-            repo,
-            "config-set",
-            {"operations": [{"path": TESTER_PATH, "value": TESTER}]},
-            updates,
-        )
-    finally:
-        child.wait(timeout=30)
-    assert any(u["notice"]["code"] == "config.waiting" for u in updates)
+    """The other command holds the lock until ``config set`` announces its wait, then lets it go, so
+    a slow load of the session and config before the lock can't find it free. Before, the holder
+    let go after a fixed 2.5 s (#888 row 8)."""
+    with held_config_lock(repo.path / ".troupe") as holder:
+
+        class Releasing(list[Any]):
+            """The command's updates, letting the lock go once one announces the wait."""
+
+            def append(self, update: Any) -> None:  # noqa: ANN401 - a client update
+                super().append(update)
+                if update.get("notice", {}).get("code") == "config.waiting":
+                    holder.release()
+
+        updates = Releasing()
+        _call(repo, "config-set", {"operations": [{"path": TESTER_PATH, "value": TESTER}]}, updates)
+    assert [u["notice"]["code"] for u in updates if "notice" in u].count("config.waiting") == 1
+    assert holder.released
 
 
 # config-get

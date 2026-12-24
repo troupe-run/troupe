@@ -4,6 +4,7 @@ import asyncio
 import sys
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -43,9 +44,21 @@ class Ran:
     store: ArtifactStore
     events: list[p.RunEvent] = field(default_factory=list)
     notices: list[Notice] = field(default_factory=list)
+    noticed_after: list[int] = field(default_factory=list)
+    """For each notice, how many events had reached the caller when it came."""
     sent: list[dict[str, Any]] = field(default_factory=list)
     received: list[dict[str, Any]] = field(default_factory=list)
     times: list[float] = field(default_factory=list)
+
+    def notices_after(self, events: int) -> list[str]:
+        """The codes of the notices that came once ``events`` events had reached the caller: a
+        silence before the first is the runner starting up, which load can stretch
+        (load-bound-flakes-sweep N2, design D10)."""
+        return [
+            n.code
+            for n, seen in zip(self.notices, self.noticed_after, strict=True)
+            if seen >= events
+        ]
 
     @property
     def types(self) -> list[str]:
@@ -71,6 +84,7 @@ def _run(
     store: ArtifactStore | None = None,
     env: dict[str, str] | None = None,
     cancel_after: float | None = None,
+    cancel_on: Callable[[p.RunEvent], bool] | None = None,
     options: dict[str, Any] | None = None,
     valid_options: bool = True,
     character: str | None = None,
@@ -92,7 +106,8 @@ def _run(
     runner must refuse, which its options schema must refuse too. ``outputs``: the actor
     ``tester``'s declared outputs, sent with the zone Australia/Sydney. ``exits``: the step's,
     which Finish chooses among. ``handling``: seconds the caller takes over each event, as a
-    recorder writing it to a store does."""
+    recorder writing it to a store does. ``cancel_on``: cancel the run once an event it says yes to
+    has reached the caller, rather than at a time load can move (load-bound-flakes-sweep N14)."""
     store = store if store is not None else MemoryArtifactStore()
     command = RunnerCommand(
         argv or [sys.executable, "-m", "troupe_runner_scripted"], cwd=tmp_path, env=env or {}
@@ -114,19 +129,33 @@ def _run(
         resume=resume,
         scratch=scratch,
     )
-    ran: dict[str, Any] = {"events": [], "notices": [], "sent": [], "received": [], "times": []}
+    ran: dict[str, Any] = {
+        "events": [],
+        "notices": [],
+        "noticed_after": [],
+        "sent": [],
+        "received": [],
+        "times": [],
+    }
+
+    def on_announce(notice: Notice) -> None:
+        ran["notices"].append(notice)
+        ran["noticed_after"].append(len(ran["events"]))
+
+    cancel = asyncio.Event()
 
     async def on_event(event: p.RunEvent) -> None:
         if handling:
             await asyncio.sleep(handling)
         ran["events"].append(event)
         ran["times"].append(time.monotonic())
+        if cancel_on is not None and cancel_on(event):
+            cancel.set()
 
     def on_message(direction: str, message: Any) -> None:  # noqa: ANN401
         ran["sent" if direction == "sent" else "received"].append(dict(message))
 
     async def main() -> RunOutcome:
-        cancel = asyncio.Event()
         if cancel_after is not None:
             asyncio.get_running_loop().call_later(cancel_after, cancel.set)
         return await run_actor(
@@ -137,7 +166,7 @@ def _run(
             audit=audit or NoAudit(),
             limits=limits,
             on_event=on_event,
-            on_announce=ran["notices"].append,
+            on_announce=on_announce,
             on_message=on_message,
             cancel=cancel,
             scratch_root=scratch_root,

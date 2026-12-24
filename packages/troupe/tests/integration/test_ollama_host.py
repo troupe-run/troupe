@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 import ollama_stand_in
+from core_allowance import WITHIN
 from runner_schemas import validate
 from troupe.core.artifacts import MemoryArtifactStore
 from troupe.core.interim import runner_command
@@ -158,14 +159,16 @@ def test_an_ollama_too_old_ends_the_run_could_not_start_naming_the_requirement(
     assert "runner.requirement-unmet" in f"{outcome.error.code} {outcome.error.details}"
 
 
-@pytest.mark.timing_sensitive
 def test_cancelling_an_ollama_run_mid_stream_ends_it_cancelled_within_the_grace(
     tmp_path: Path,
 ) -> None:
-    grace = 10.0
+    # The grace is the allowance: a runner that exits on the cancel ends "exited", and one that
+    # doesn't is killed at the grace and ends "killed", which no clock is needed to tell
+    # (load-bound-flakes-sweep N16).
+    grace = WITHIN
     workspace = _workspace(tmp_path, "slow")
 
-    async def scenario(endpoint: str, fake: Any) -> tuple[RunOutcome, float]:  # noqa: ANN401
+    async def scenario(endpoint: str, fake: Any) -> RunOutcome:  # noqa: ANN401
         loop = asyncio.get_running_loop()
         cancel = asyncio.Event()
         task = asyncio.ensure_future(
@@ -190,17 +193,14 @@ def test_cancelling_an_ollama_run_mid_stream_ends_it_cancelled_within_the_grace(
         while not fake.chats():
             await asyncio.sleep(0.02)
         await loop.run_in_executor(None, time.sleep, 0.2)
-        started = time.monotonic()
         cancel.set()
-        outcome = await task
-        return outcome, time.monotonic() - started
+        return await task
 
     with ollama_stand_in.slow() as fake:
-        outcome, took = asyncio.run(scenario(fake.url, fake))
-        assert fake.closed_by_client.wait(5)
+        outcome = asyncio.run(scenario(fake.url, fake))
+        assert fake.closed_by_client.wait(WITHIN)
     assert outcome.outcome == "cancelled"
     assert outcome.ending.value == "exited"
-    assert took < grace
 
 
 # The contract's amended requirements (spec: runner-protocol), through the host.

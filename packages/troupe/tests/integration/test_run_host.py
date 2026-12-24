@@ -2,6 +2,7 @@
 
 Its tests that stay in their own process are in unit/test_run_host_unit.py."""
 
+import asyncio
 import base64
 import dataclasses
 import json
@@ -17,7 +18,7 @@ import pytest
 from protocol_schemas import check_notice, validator_for
 from run_host_shared import FAST, STORED_RECORD, Ran, _audit, _code, _run, _states
 from runner_schemas import validate
-from storetesting import wait_until
+from storetesting import WITHIN, wait_until
 from troupe.core import defaults
 from troupe.core.artifacts import MemoryArtifactStore, load_store
 from troupe.core.errors import TroupeError
@@ -32,6 +33,7 @@ from troupe.core.runners.effects import (
 from troupe.core.runners.limit_layers import config_layers, how_to_change, resolve
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import Ending, Outcome, TranscriptFormat
+from troupe.core.runners.silence import SilenceClock
 from troupe.platform import processes
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.effects import Effects
@@ -465,17 +467,18 @@ def test_a_runner_that_refuses_run_start_could_not_start_with_its_reason(tmp_pat
 # Requirement: Cancelling is graceful, then hard, and always ends
 
 
-@pytest.mark.timing_sensitive
 def test_a_runner_ignoring_cancel_is_killed_with_the_process_it_started(tmp_path: Path) -> None:
+    # Cancelled once the runner has said which process it started, not at a time a slow start
+    # could pass first (load-bound-flakes-sweep N14). The grace is the kill this test is about.
     ran = _run(
         tmp_path,
         argv=_fake("ignore-cancel-with-child"),
-        cancel_after=1.0,
-        limits=RunLimits(cancel_grace=1.0),
+        cancel_on=lambda event: isinstance(event, p.LogEvent),
+        limits=dataclasses.replace(FAST, cancel_grace=1.0),
     )
     assert (ran.outcome.outcome, ran.outcome.ending) == (Outcome.CANCELLED, Ending.KILLED)
     grandchild = int(next(e for e in ran.events if isinstance(e, p.LogEvent)).message)
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + WITHIN
     while processes.is_running(grandchild) and time.monotonic() < deadline:
         time.sleep(0.05)
     assert not processes.is_running(grandchild)
@@ -498,10 +501,33 @@ def test_a_quiet_runner_is_announced_as_silent(tmp_path: Path) -> None:
     ran = _run(
         tmp_path,
         {"steps": [{"event": INIT}, {"wait": {"ms": 800}}, {"event": OK}]},
-        limits=RunLimits(silence_announce=0.3, cancel_grace=2.0),
+        limits=dataclasses.replace(FAST, silence_announce=0.3),
     )
-    assert [n.code for n in ran.notices] == ["run.silent"]
+    assert ran.notices_after(1) == ["run.silent"]
     assert ran.outcome.outcome is Outcome.SUCCEEDED
+
+
+class _CountedSilence:
+    """What the run's own silence clock counted (load-bound-flakes-sweep N11, design D3): the
+    longest silence it read. A ``run.silent`` notice is right only once the clock has counted the
+    threshold; troupe's own slowness never counts, but a loaded runner's can, so the tests below
+    check the notices against the clock rather than expect none."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.longest = 0.0
+        counted = self
+
+        class Recorded(SilenceClock):
+            def seconds(self, now: float) -> float:
+                silent = super().seconds(now)
+                counted.longest = max(counted.longest, silent)
+                return silent
+
+        monkeypatch.setattr(host_module, "SilenceClock", Recorded)
+
+    def check(self, ran: Ran, threshold: float) -> None:
+        silent = [n for n in ran.notices if n.code == "run.silent"]
+        assert not silent or self.longest >= threshold, (self.longest, silent)
 
 
 class _SlowAudit(NoAudit):
@@ -514,30 +540,36 @@ class _SlowAudit(NoAudit):
         time.sleep(self.seconds)
 
 
-def test_troupe_setting_up_a_run_slowly_isnt_the_runners_silence(tmp_path: Path) -> None:
+def test_troupe_setting_up_a_run_slowly_isnt_the_runners_silence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # spec: actor-runners, "A slow start isn't the runner's silence" (#914, #820, #860). troupe
     # takes twice the threshold before starting the runner, which then takes under a third of it
     # before its first event: the run's silence is only that third.
+    counted = _CountedSilence(monkeypatch)
     ran = _run(
         tmp_path,
         {"steps": [{"wait": {"ms": 300}}, {"event": INIT}, {"event": OK}]},
         audit=_SlowAudit(2.0),
-        limits=RunLimits(silence_announce=1.0, cancel_grace=2.0),
+        limits=dataclasses.replace(FAST, silence_announce=1.0),
     )
-    assert [n.code for n in ran.notices] == []
+    counted.check(ran, 1.0)
     assert ran.outcome.outcome is Outcome.SUCCEEDED
 
 
-def test_troupe_handling_an_event_slowly_isnt_the_runners_silence(tmp_path: Path) -> None:
+def test_troupe_handling_an_event_slowly_isnt_the_runners_silence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # spec: actor-runners, "Handling an event isn't the runner's silence". The runner sends both
     # events at once; troupe takes half as long again as the threshold over each.
+    counted = _CountedSilence(monkeypatch)
     ran = _run(
         tmp_path,
         {"steps": [{"event": INIT}, {"event": OK}]},
         handling=1.5,
-        limits=RunLimits(silence_announce=1.0, cancel_grace=2.0),
+        limits=dataclasses.replace(FAST, silence_announce=1.0),
     )
-    assert [n.code for n in ran.notices] == []
+    counted.check(ran, 1.0)
     assert ran.outcome.outcome is Outcome.SUCCEEDED
 
 
@@ -550,10 +582,10 @@ def test_a_runner_quiet_while_troupe_was_quick_is_silent_once_for_its_wait(
         tmp_path,
         {"steps": [{"event": INIT}, {"wait": {"ms": 800}}, {"event": OK}]},
         handling=0.1,
-        limits=RunLimits(silence_announce=0.3, cancel_grace=2.0),
+        limits=dataclasses.replace(FAST, silence_announce=0.3),
     )
-    [notice] = ran.notices
-    assert notice.code == "run.silent"
+    assert ran.notices_after(1) == ["run.silent"]
+    [notice] = [n for n, seen in zip(ran.notices, ran.noticed_after, strict=True) if seen >= 1]
     assert notice.details["seconds"] >= 0.3
 
 
@@ -565,9 +597,9 @@ def test_a_runner_sending_only_transcript_records_is_still_silent(tmp_path: Path
     ran = _run(
         tmp_path,
         {"steps": [*steps, {"event": OK}]},
-        limits=RunLimits(silence_announce=0.3, cancel_grace=2.0),
+        limits=dataclasses.replace(FAST, silence_announce=0.3),
     )
-    assert [n.code for n in ran.notices] == ["run.silent"]
+    assert ran.notices_after(1) == ["run.silent"]
 
 
 def test_a_retry_is_announced_with_its_attempt_and_reason(tmp_path: Path) -> None:
@@ -620,7 +652,7 @@ def test_with_fail_fast_off_an_authentication_retry_lets_the_run_carry_on(tmp_pa
                 {"event": OK},
             ]
         },
-        limits=RunLimits(fail_fast_on_auth_retry=False, cancel_grace=2.0),
+        limits=dataclasses.replace(FAST, fail_fast_on_auth_retry=False),
     )
     assert ran.outcome.outcome is Outcome.SUCCEEDED
 
@@ -686,7 +718,7 @@ def test_an_oversized_event_is_kept_whole_out_of_line_and_the_run_carries_on(
     ran = _run(
         tmp_path,
         {"steps": [{"event": INIT}, {"event": big}, {"event": OK}]},
-        limits=RunLimits(event_max_bytes=1024, cancel_grace=2.0),
+        limits=dataclasses.replace(FAST, event_max_bytes=1024),
     )
     assert ran.types == ["init", "oversized", "result"]
     oversized = ran.events[1]
@@ -707,7 +739,7 @@ def test_an_oversized_result_with_an_unpriced_estimate_is_stored_without_it(
     ran = _run(
         tmp_path,
         {"steps": [{"event": INIT}, {"event": big}]},
-        limits=RunLimits(event_max_bytes=1024, cancel_grace=2.0),
+        limits=dataclasses.replace(FAST, event_max_bytes=1024),
     )
     assert ran.outcome.outcome is Outcome.SUCCEEDED
     oversized = ran.events[1]
@@ -761,7 +793,7 @@ def test_an_oversized_context_event_is_kept_whole_out_of_line_and_the_run_carrie
     ran = _run(
         tmp_path,
         {"steps": [{"event": INIT}, {"event": big}, {"event": OK}]},
-        limits=RunLimits(event_max_bytes=1024, cancel_grace=2.0),
+        limits=dataclasses.replace(FAST, event_max_bytes=1024),
     )
     assert ran.types == ["init", "oversized", "result"]
     oversized = ran.events[1]
@@ -791,33 +823,59 @@ def test_standard_error_is_stored_and_kept_to_its_first_and_last_halves(tmp_path
     assert b"[troupe: 1000 bytes of standard error left out]" in kept
 
 
-@pytest.mark.timing_sensitive
-def test_standard_error_held_open_after_the_runner_exits_is_read_for_its_cancel_grace_only(
-    tmp_path: Path,
-) -> None:
-    """A process the runner started keeps its standard error open after the runner exits: what
-    it writes within the cancel grace is kept, and the run ends at the grace, not when the
-    process closes it (host's stderr drain, run-limits-runtime-tests design D6)."""
+def _held_open(
+    tmp_path: Path, late_after: float, held_for: float, grace: float
+) -> tuple[Ran, float]:
+    """A run whose runner starts a process that keeps standard error open after the runner exits:
+    it writes "late" after ``late_after`` seconds and lives ``held_for`` more (or until the test
+    ends it through a file). Returns the run and how long it took, the process ended."""
     release = tmp_path / "release"
     started = time.monotonic()
     ran = _run(
         tmp_path,
         argv=_fake("stderr-held-open"),
-        env={"FAKE_LATE_AFTER": "0.3", "FAKE_HELD_FOR": "30", "FAKE_RELEASE": str(release)},
-        limits=RunLimits(cancel_grace=3.0),
+        env={
+            "FAKE_LATE_AFTER": str(late_after),
+            "FAKE_HELD_FOR": str(held_for),
+            "FAKE_RELEASE": str(release),
+        },
+        limits=RunLimits(cancel_grace=grace),
     )
     took = time.monotonic() - started
     holder = int(next(e for e in ran.events if isinstance(e, p.LogEvent)).message)
-    try:
-        assert ran.outcome.outcome is Outcome.SUCCEEDED
-        assert b"late" in ran.stderr(), f"stderr kept: {ran.stderr()!r}; the run took {took:.1f}s"
-        assert took < 20, f"the run waited {took:.1f}s for standard error to close"
-    finally:
-        # Ended through the file, never by its id: on Windows the runner's job, closed as the run
-        # ended, is already ending it, and a kill then races that (#777, fix-queue-flakes D2).
-        release.touch()
-        if sys.platform != "win32":  # there, the job has ended it; elsewhere it ends on the file
-            wait_until(lambda: not processes.is_running(holder), f"process {holder} to end")
+    # Ended through the file, never by its id: on Windows the runner's job, closed as the run
+    # ended, is already ending it, and a kill then races that (#777, fix-queue-flakes D2).
+    release.touch()
+    if sys.platform != "win32":  # there, the job has ended it; elsewhere it ends on the file
+        wait_until(lambda: not processes.is_running(holder), f"process {holder} to end")
+    return ran, took
+
+
+# A process the runner started keeps its standard error open after the runner exits (host's
+# stderr drain, run-limits-runtime-tests design D6). Its two claims pulled one grace both ways, a
+# grace long enough for the process's Python to start and write, and short enough to show the run
+# ends at it, so they're two tests (#888 row 9; load-bound-flakes-sweep design D5).
+
+
+def test_standard_error_written_after_the_runner_exits_within_its_cancel_grace_is_kept(
+    tmp_path: Path,
+) -> None:
+    """What the process writes within the grace is kept. The grace is the allowance and the process
+    then exits, closing standard error, so the run ends as soon as it has written."""
+    ran, took = _held_open(tmp_path, late_after=0.3, held_for=0, grace=WITHIN)
+    assert ran.outcome.outcome is Outcome.SUCCEEDED
+    assert b"late" in ran.stderr(), f"stderr kept: {ran.stderr()!r}; the run took {took:.1f}s"
+
+
+def test_a_run_ends_at_its_cancel_grace_not_when_standard_error_held_open_closes(
+    tmp_path: Path,
+) -> None:
+    """The run ends at the grace (3 s, the subject), long before the process closes standard error,
+    which it holds for twice the allowance."""
+    held_for = 2 * WITHIN
+    ran, took = _held_open(tmp_path, late_after=0, held_for=held_for, grace=3.0)
+    assert ran.outcome.outcome is Outcome.SUCCEEDED
+    assert took < held_for, f"the run waited {took:.1f}s for standard error to close"
 
 
 def test_the_run_host_stores_its_transcript_in_any_store(tmp_path: Path) -> None:
@@ -1063,13 +1121,42 @@ def test_a_failed_run_that_stayed_inside_its_declaration_has_an_empty_audit(
     assert _outside(ran) == ()
 
 
-def test_a_runner_that_never_answers_the_handshake_is_audited(tmp_path: Path) -> None:
+class _StartTimedFromReady:
+    """A stand-in for host's ``asyncio`` whose first ``wait_for``, the start timeout, begins once
+    ``ready`` exists (up to the allowance), so the timeout counts from the runner having started,
+    not from its spawn, which load can stretch past it (load-bound-flakes-sweep N1, design D4).
+    Everything else is the real module."""
+
+    def __init__(self, ready: Path) -> None:
+        self._ready = ready
+        self._open = False
+        self.waited_for_ready = False
+
+    async def wait_for(self, awaitable: Any, timeout: float | None) -> Any:  # noqa: ANN401
+        if not self._open:
+            deadline = time.monotonic() + WITHIN
+            while not self._ready.exists() and time.monotonic() < deadline:
+                await asyncio.sleep(0.01)
+            self._open = True
+            self.waited_for_ready = self._ready.exists()
+        return await asyncio.wait_for(awaitable, timeout)
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(asyncio, name)
+
+
+def test_a_runner_that_never_answers_the_handshake_is_audited(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = _StartTimedFromReady(tmp_path / "stray.txt")
+    monkeypatch.setattr(host_module, "asyncio", gate)
     ran = _run(
         tmp_path,
         argv=_fake("write-then-silent"),
         audit=_audit(tmp_path),
         limits=RunLimits(start_timeout=1.0, cancel_grace=2.0),
     )
+    assert gate.waited_for_ready, "the runner never wrote stray.txt: the precondition"
     assert (ran.outcome.outcome, _code(ran)) == (Outcome.COULD_NOT_START, "runner.start-timeout")
     assert _outside(ran) == (Change("stray.txt", "added", "write"),)
 
@@ -1291,7 +1378,7 @@ def test_framing_that_passes_the_transcript_limit_stops_the_run(tmp_path: Path) 
     record = {"record": "x" * 40, "kind": "received"}
     steps = [{"event": INIT}] + [{"transcript": record}] * 10 + [{"hang": True}]
     # A short run timeout, so counting the wrong bytes fails quickly rather than at the default.
-    limits = RunLimits(transcript_max_bytes=500, run_timeout=20.0, cancel_grace=2.0)
+    limits = dataclasses.replace(FAST, transcript_max_bytes=500, run_timeout=20.0)
     native_steps = [{"event": INIT}] + [{"transcript": "x" * 40}] * 10 + [{"event": OK}]
     native = _run(tmp_path, {"steps": native_steps}, limits=limits)
     assert native.outcome.outcome is Outcome.SUCCEEDED

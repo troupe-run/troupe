@@ -30,7 +30,7 @@ from gitrepo import Repo
 from run_notices_shared import interrupted_with_a_notice
 from run_queries_shared import Child
 from runtesting import INIT, OK, Harness, request, script, succeeded_run, turn
-from storetesting import git_service
+from storetesting import WITHIN, git_service
 from troupe.cli import COMMANDS, commands
 from troupe.cli.parser import parse
 from troupe.core.config import aggregate
@@ -359,23 +359,26 @@ def test_one_ctrl_c_cancels_the_run_records_cancelled_and_exits_130(repo: Repo) 
     assert (run["state"], run["outcome"]) == ("ended", "cancelled")
 
 
-# The runner ignores the cancel, so the run is still cancelling when the second Ctrl-C lands, and
-# the real `troupe perform` process then waits out its runners' cancel grace before killing it. The
-# test starts it with a 3 s grace instead of the default 10 s (#587; owner, 2026-12-02): long enough
-# for the second press to land while it's still cancelling. test_run_host's
+# The runner ignores the cancel and is held at a waitForFile step, so the run is still cancelling
+# when the second Ctrl-C lands, however late it lands. The test lets it go once troupe has said
+# "already cancelling" (load-bound-flakes-sweep design D6). Before, a 3 s grace (#587; owner,
+# 2026-12-02) had to outlast the second press, which a loaded machine could miss. The grace is now
+# the allowance: a hang guard, which a runner held this way never reaches. test_run_host's
 # test_a_runner_ignoring_cancel_is_killed_with_the_process_it_started covers the kill after the
 # grace in process.
-@pytest.mark.timing_sensitive
-def test_ctrl_c_twice_shows_the_notice_twice_and_still_records_the_end(repo: Repo) -> None:
-    configure(repo, script(INIT, {"hang": True}, on_cancel="ignore"))
-    troupe = Process(repo, "perform", "tester", program=with_cancel_grace(3.0))
+def test_ctrl_c_twice_shows_the_notice_twice_and_still_records_the_end(
+    repo: Repo, tmp_path: Path
+) -> None:
+    go = tmp_path / "go"
+    configure(repo, script(INIT, {"waitForFile": str(go)}, {"exit": 0}, on_cancel="ignore"))
+    troupe = Process(repo, "perform", "tester", program=with_cancel_grace(WITHIN))
     run_id = troupe.wait_for("troupe: run ").split()[2]
     troupe.wait_for("init:")
     troupe.interrupt()
     troupe.wait_for("Cancelling the run")
-    time.sleep(0.5)
     troupe.interrupt()
     troupe.wait_for("already cancelling")
+    go.touch()
     code, _ = troupe.finish(timeout=120)
     assert code == 130
     [run] = json.loads(cli("status", run_id, "--json")[1])["runs"]
@@ -470,11 +473,13 @@ def _harnessed(repo: Repo, asked: dict[str, Any], harness: Harness | None = None
 # Requirement: Status and logs show a run's recorded notices
 
 QUICK_SILENCE = RunLimits(
-    start_timeout=10.0, cancel_grace=2.0, run_timeout=20.0, silence_announce=0.3
+    start_timeout=WITHIN, cancel_grace=WITHIN, run_timeout=2 * WITHIN, silence_announce=0.3
 )
 """As in test_run_notices.py: a 0.8 s wait is a silence, and so, on a loaded CI machine, can be a
 runner slow to send its init or a slow write (apart_from_silences), which these tests allow for
-rather than count on."""
+rather than count on. The start, the exit after shutdown and the run itself get the shared
+allowance: none of them is what these tests are about, and load can stretch each (load-bound-flakes-
+sweep N5)."""
 WAIT = {"wait": {"ms": 800}}
 RETRY = {"event": {"type": "retry", "attempt": 1, "delayMs": 10, "reason": "network"}}
 

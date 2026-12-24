@@ -24,6 +24,7 @@ from storetesting import (
     WITHIN,
     os_reports,
     os_silent,
+    watched_delays,
 )
 from troupe.platform import watching
 from troupe.platform.errors import WatchDirectoryMissingError, WatchUnavailableError
@@ -48,25 +49,57 @@ def test_a_wait_with_nothing_changing_returns_after_its_timeout_saying_nothing_c
         assert time.monotonic() - started >= 0.5
 
 
+class _Entered:
+    """A watch's backend, telling when a wait has entered it, so a close comes only once the
+    wait it should wake is under way."""
+
+    def __init__(self, backend: object, entered: threading.Event) -> None:
+        self._backend, self._entered = backend, entered
+
+    def wait(self, timeout: float | None) -> bool:
+        self._entered.set()
+        return bool(self._backend.wait(timeout))  # type: ignore[attr-defined]
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._backend, name)
+
+
 @pytest.mark.timing_sensitive
 def test_closing_a_watch_wakes_a_wait_in_another_thread_at_once(tmp_path: Path) -> None:
-    watched = settled(tmp_path)
-    closed_wait_returned: list[float] = []
+    """ "At once" is BOUND, the bound every watched wake is held to, met by the fastest of several
+    closes (watched_delays), so one scheduling stall can't fail it. Each close comes once the wait
+    is seen to have entered the platform's wait, rather than after a pause (#888 row 1)."""
+    made = iter(range(1_000))
 
-    def waiting() -> None:
-        while watched.wait(None):
-            pass  # a spurious change (allowed) isn't the close; wait again
-        closed_wait_returned.append(time.monotonic())
+    def measure() -> float:
+        directory = tmp_path / f"watched-{next(made)}"
+        directory.mkdir()
+        watched = settled(directory)  # its spurious first wakes would return the wait early
+        entered = threading.Event()
+        watched._backend = _Entered(watched._backend, entered)  # type: ignore[assignment]
+        returned: list[float] = []
 
-    waiter = threading.Thread(target=waiting, daemon=True)
-    waiter.start()
-    time.sleep(0.3)
-    closed = time.monotonic()
-    watched.close()
-    waiter.join(timeout=5)
-    assert len(closed_wait_returned) == 1, "the waiting thread never returned"
-    assert closed <= closed_wait_returned[0] < closed + BOUND
-    assert not watched.wait(0)  # a closed watch reports nothing, and doesn't block
+        def waiting() -> None:
+            while watched.wait(None):
+                pass  # a spurious change (allowed) isn't the close; wait again
+            returned.append(time.monotonic())
+
+        waiter = threading.Thread(target=waiting, daemon=True)
+        waiter.start()
+        assert entered.wait(WITHIN), "the wait never reached the platform's wait"
+        closed = time.monotonic()
+        closer = threading.Thread(target=watched.close, daemon=True)
+        closer.start()
+        closer.join(WITHIN)
+        waiter.join(WITHIN)
+        assert not closer.is_alive(), "the close never returned"
+        assert len(returned) == 1, "the waiting thread never returned"
+        assert not watched.wait(0)  # a closed watch reports nothing, and doesn't block
+        assert returned[0] >= closed
+        return returned[0] - closed
+
+    delays = watched_delays(measure)
+    assert min(delays) < BOUND, f"no close woke its wait within {BOUND} s: {delays}"
 
 
 @pytest.mark.timing_sensitive(issue=799)
@@ -185,18 +218,32 @@ def test_a_refused_watch_simulated_at_the_os_call_fails_naming_the_directory_and
     assert str(tmp_path) in str(raised.value)
 
 
-class _EarlyBackend(watching._Backend):
-    """A backend whose wait gives up early twice, as Windows' timer and Linux's empty poll can."""
+class _Clock:
+    """A clock for ``watching`` that moves only when the backend sleeps: the early returns take
+    no time on it, however long load makes them take on the real clock (load-bound-flakes-sweep
+    N12, design D9)."""
 
     def __init__(self) -> None:
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+
+class _EarlyBackend(watching._Backend):
+    """A backend whose wait gives up early twice, as Windows' timer and Linux's empty poll can,
+    then sleeps out what it was given on ``clock``."""
+
+    def __init__(self, clock: _Clock) -> None:
         self.asked: list[float | None] = []
+        self._clock = clock
 
     def wait(self, timeout: float | None) -> bool:
         self.asked.append(timeout)
         if len(self.asked) <= 2:
             return False  # "timed out", well before the timeout it was given
         if timeout is not None:
-            time.sleep(timeout)
+            self._clock.now += timeout
         return False
 
     def interrupt(self) -> None:
@@ -207,22 +254,20 @@ class _EarlyBackend(watching._Backend):
 
 
 def test_a_wait_returns_after_its_timeout_even_when_the_platform_gives_up_early(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Windows' WaitForMultipleObjects can time out a little before time.monotonic says the timeout
     # has passed (#100, CI run 38568514789), and Linux's poll can report ready with nothing to
-    # read. "Returns after its timeout" is DirectoryWatch's promise, kept on every platform.
-    backend = _EarlyBackend()
+    # read. "Returns after its timeout" is DirectoryWatch's promise, kept on every platform. On
+    # the fake clock the early returns take no time, so the wait asks again for all of it each time.
+    clock = _Clock()
+    monkeypatch.setattr(watching, "time", clock)
+    backend = _EarlyBackend(clock)
     watched = DirectoryWatch(tmp_path, backend)
-    started = time.monotonic()
+    started = clock.monotonic()
     assert not watched.wait(0.3)
-    assert time.monotonic() - started >= 0.3
-    # Asked again for what was left: at least past the two early returns, and more if the fake's
-    # own sleep for the remainder ends early too, as Windows' timer can (CI run 38734673892).
-    assert len(backend.asked) >= 3
-    # Never more than the timeout, give or take float rounding: (t + 0.3) - t can come out as
-    # 0.30000000000000004 when time.monotonic hasn't ticked between the two reads.
-    assert all(each is not None and 0 <= each <= 0.3 + 1e-9 for each in backend.asked)
+    assert clock.monotonic() - started >= 0.3
+    assert backend.asked == [0.3, 0.3, 0.3]
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="the FSEvents stream is macOS's own")

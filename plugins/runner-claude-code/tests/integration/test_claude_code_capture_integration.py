@@ -6,31 +6,52 @@ D3; compaction-opt-in design D10), and the wait stand-in searches, calls wait, t
 Its tests that stay in their own process are in unit/test_claude_code_capture.py."""
 
 import json
+import threading
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from claude_code_capture_shared import _pausing_tool, _tool
+from claude_harness import TIMEOUT
 
 
-def _recording_errors(server: Any) -> list[object]:  # noqa: ANN401 - the tool's server
-    """The errors the stand-in hits while handling a request, kept instead of printed."""
-    errors: list[object] = []
-    server.handle_error = lambda _request, address: errors.append(address)
-    return errors
+@dataclass
+class _Handling:
+    """What one stand-in's request threads did: the errors they hit, kept instead of printed,
+    and the threads themselves, so a test waits for its own and no other test's."""
+
+    errors: list[object] = field(default_factory=list)
+    threads: list[threading.Thread] = field(default_factory=list)
 
 
-def _all_handled(errors: list[object]) -> None:
-    """Every stand-in request thread has ended, and none hit an error. A thread still writing to a
-    connection the test closed prints its traceback during a later test, and that reads the tool's
-    source there, which the read guard charges to that test (#403's merge queue run)."""
-    import threading
+def _recording(server: Any) -> _Handling:  # noqa: ANN401 - the tool's server
+    """Record ``server``'s request threads and the errors they hit."""
+    handling = _Handling()
+    server.handle_error = lambda _request, address: handling.errors.append(address)
+    handle = server.process_request_thread
+
+    def recorded(request: Any, address: Any) -> None:  # noqa: ANN401 - socketserver's own
+        handling.threads.append(threading.current_thread())
+        handle(request, address)
+
+    server.process_request_thread = recorded
+    return handling
+
+
+def _all_handled(handling: _Handling) -> None:
+    """Every request thread of this test's stand-in has ended, within the shared allowance, and
+    none hit an error. A thread still writing to a connection the test closed prints its traceback
+    during a later test, and that reads the tool's source there, which the read guard charges to
+    that test (#403's merge queue run). Each thread started before the test had its answer, so
+    it's recorded by then (load-bound-flakes-sweep R22)."""
     import time
 
-    deadline = time.monotonic() + 5
-    while [t for t in threading.enumerate() if "process_request_thread" in t.name]:
-        assert time.monotonic() < deadline, "a stand-in request thread is still running"
-        time.sleep(0.01)
-    assert errors == []
+    assert handling.threads, "no request thread was recorded"
+    deadline = time.monotonic() + TIMEOUT
+    for thread in handling.threads:
+        thread.join(max(0.0, deadline - time.monotonic()))
+        assert not thread.is_alive(), f"a stand-in request thread is still running: {thread.name}"
+    assert handling.errors == []
 
 
 def test_the_compaction_stand_in_answers_read_then_summary_then_done(tmp_path: Path) -> None:
@@ -40,7 +61,7 @@ def test_the_compaction_stand_in_answers_read_then_summary_then_done(tmp_path: P
     server, requests, compactions, refusals = tool._compaction_api(
         990_000, tmp_path / "notes.txt", False
     )
-    errors = _recording_errors(server)
+    handling = _recording(server)
     port = server.server_address[1]
 
     def post(text: str) -> bytes:
@@ -59,7 +80,7 @@ def test_the_compaction_stand_in_answers_read_then_summary_then_done(tmp_path: P
     finally:
         server.shutdown()
         server.server_close()
-    _all_handled(errors)
+    _all_handled(handling)
     assert b'"name": "Read"' in first
     assert b'"input_tokens": 990000' in first
     assert json.dumps(tool.SUMMARY)[1:-1].encode() in summary
@@ -76,7 +97,7 @@ def test_the_reactive_stand_in_refuses_the_second_ordinary_request_and_counts_it
 
     tool = _tool()
     server, _, _, refusals = tool._compaction_api(185_000, tmp_path / "notes.txt", True)
-    errors = _recording_errors(server)
+    handling = _recording(server)
     port = server.server_address[1]
     statuses = []
     try:
@@ -94,7 +115,7 @@ def test_the_reactive_stand_in_refuses_the_second_ordinary_request_and_counts_it
     finally:
         server.shutdown()
         server.server_close()
-    _all_handled(errors)
+    _all_handled(handling)
     assert statuses == [200, 400]
     assert len(refusals) == 1
 
@@ -106,7 +127,7 @@ def test_the_wait_stand_in_searches_then_calls_wait_then_answers_once_wait_has_a
 
     tool = _pausing_tool()
     server, requests, waited = tool._pausing_api()
-    errors = _recording_errors(server)
+    handling = _recording(server)
     port = server.server_address[1]
     search = {"type": "tool_result", "tool_use_id": tool.SEARCH_ID, "content": []}
     wait = {"type": "tool_result", "tool_use_id": tool.WAIT_ID, "content": tool.WAIT_RESULT}
@@ -135,7 +156,7 @@ def test_the_wait_stand_in_searches_then_calls_wait_then_answers_once_wait_has_a
     finally:
         server.shutdown()
         server.server_close()
-    _all_handled(errors)
+    _all_handled(handling)
     assert b'"name": "ToolSearch"' in first
     assert b"select:mcp__troupe__wait" in first
     assert b'"name": "mcp__troupe__wait"' in second

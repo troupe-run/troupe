@@ -21,7 +21,7 @@ from perform_shared import configured
 from run_notices_shared import interrupted_with_a_notice
 from run_queries_shared import Child
 from runtesting import INIT, OK, Harness, committed, request, script, theatre
-from storetesting import git_service
+from storetesting import WITHIN, git_service
 from troupe.core.client import messages as m
 from troupe.core.errors import TroupeError
 from troupe.core.masking import MARKER
@@ -37,11 +37,13 @@ host_module = importlib.import_module("troupe.core.runners.host")
 workspaces_module = importlib.import_module("troupe.core.workspaces")
 
 QUICK_SILENCE = RunLimits(
-    start_timeout=10.0, cancel_grace=2.0, run_timeout=20.0, silence_announce=0.3
+    start_timeout=WITHIN, cancel_grace=WITHIN, run_timeout=2 * WITHIN, silence_announce=0.3
 )
 """Limits under which a 0.8 s wait is announced as a silence. So is a runner that takes longer than
 0.3 s to send its init, or troupe taking longer than that to record an event, as either can on a
-loaded CI machine: see apart_from_silences."""
+loaded CI machine: see apart_from_silences. The start, the exit after shutdown and the run itself
+get the shared allowance: none of them is what these tests are about, and load can stretch each
+(load-bound-flakes-sweep N5)."""
 WAIT = {"wait": {"ms": 800}}
 RETRY = {
     "event": {

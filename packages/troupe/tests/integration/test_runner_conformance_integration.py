@@ -16,6 +16,7 @@ import anthropic_stand_in
 import claude_stand_in
 import ollama_stand_in
 import openai_stand_in
+from core_allowance import WITHIN
 from runner_conformance_shared import (
     KEY,
     OPTIONS_VARIABLE,
@@ -47,9 +48,10 @@ INIT = {
     "tools": [],
 }
 OK = {"type": "result", "status": "ok", "message": "done"}
-LIMITS = RunLimits(start_timeout=10.0, cancel_grace=3.0, run_timeout=10.0)
+LIMITS = RunLimits(start_timeout=WITHIN, cancel_grace=WITHIN, run_timeout=2 * WITHIN)
 """Generous limits, for checks a runner must pass in time: a real Python runner has to exit within
-the grace on a loaded Windows worker (shorten-slow-tests design D1)."""
+the grace on a loaded Windows worker (shorten-slow-tests design D1). They're the shared allowance,
+which load can't exceed the way a fixed few seconds can (load-bound-flakes-sweep N10)."""
 
 EXPIRING = RunLimits(start_timeout=10.0, cancel_grace=1.0, run_timeout=1.0)
 """Short limits, for fake runners whose checks fail by waiting a limit out: a shorter wait can't

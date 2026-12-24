@@ -14,6 +14,7 @@ import pytest
 
 from processes_shared import Manual, listened, outcome, store_for
 from storetesting import (
+    WITHIN,
     event,
 )
 from troupe.platform.watching import DirectoryWatch
@@ -39,10 +40,12 @@ def test_an_unexpected_line_before_a_child_s_outcome_fails_naming_it() -> None:
         outcome("Traceback (most recent call last):\nrecorded\n")
 
 
-@pytest.mark.timing_sensitive
 def test_an_event_recorded_while_the_watch_is_being_set_up_reaches_the_listener_at_once(
     tmp_path: Path,
 ) -> None:
+    """ "At once" is the start-up look, not a poll or a check: both are set past the wait, so only
+    the start-up look can deliver within it. The wait is the allowance, so a slow thread start
+    (#781) can't fail it (#888 row 5)."""
     other = store_for(tmp_path)  # another session, as another process would be
     other.insert([event(uuid4(), 1)])
 
@@ -52,8 +55,9 @@ def test_an_event_recorded_while_the_watch_is_being_set_up_reaches_the_listener_
         # watch starts, which would hide a store that doesn't look again once it is watching.
         return DirectoryWatch(directory, Manual())
 
-    store = store_for(tmp_path, poll_seconds=60, check_seconds=60, watcher=recording_first)
+    later = 3 * WITHIN
+    store = store_for(tmp_path, poll_seconds=later, check_seconds=later, watcher=recording_first)
     with listened(store) as heard:
-        assert heard.wait(2)
+        assert heard.wait(WITHIN)
         assert store.max_notification_id() == 2
         assert "events.subscription-polling" not in [n.code for n in store.notices()]

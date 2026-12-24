@@ -7,6 +7,7 @@ bound.
 Its tests that stay in their own process are in unit/test_ollama_runner_unit.py."""
 
 import json
+import math
 import socket
 import sys
 import time
@@ -28,24 +29,22 @@ from fake_ollama import (
     serving,
     tool_call,
 )
-from ollama_harness import TIMEOUT, Session, runtime
+from ollama_harness import TIMEOUT, InProcessSession, Session, runtime
 from troupe_plugin_sdk import runner as p
+from troupe_runner_ollama import runner as runner_module
 from troupe_runner_ollama.defaults import (
     DEFAULT_CONTEXT_LENGTH,
     PREFLIGHT_TIMEOUT_SECONDS,
-    STOP_GRACE_SECONDS,
 )
 
 TOOLS: dict[str, Any] = {"capabilities": ["completion", "tools"]}
 """/api/show's answer for a model that can call tools."""
 
-MARGIN = 5.0
-"""Time allowed beyond the runner's own stop grace, for a loaded machine."""
-
-CLOSE_SEEN_WITHIN = 5.0
-"""Seconds from the runner's exit (its socket closed with it) to the fake seeing that close. The
-fake looks every POLL_SECONDS; this is room for a loaded machine. When it ran out on CI (#301,
-#353), there had been no connection to close: the test cancelled before the request was made."""
+CLOSE_SEEN_WITHIN = TIMEOUT
+"""Seconds from the runner's stop to the fake seeing its connection close: the shared allowance
+(load-bound-flakes-sweep N8). The fake looks every POLL_SECONDS; the rest is room for a loaded
+machine. When it ran out on CI (#301, #353), there had been no connection to close: the test
+cancelled before the request was made."""
 
 LINE_POLL_SECONDS = 0.01
 """How often a test looks at what the runner has written so far."""
@@ -56,6 +55,21 @@ def workspace(tmp_path: Path) -> Path:
     path = tmp_path / "workspace"
     path.mkdir()
     return path
+
+
+@pytest.fixture
+def in_process(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Session]:
+    """A session whose runner runs in this process, its stop grace twice the allowance: a stop
+    that ends on its own does so well within it however loaded the machine is, and one that waits
+    the grace out still fails (load-bound-flakes-sweep N8). The subprocess path is covered by
+    test_end_of_input_while_a_request_waits_closes_it_and_the_runner_exits."""
+    monkeypatch.setattr(runner_module, "STOP_GRACE_SECONDS", 2 * TIMEOUT)
+    running = InProcessSession(workspace)
+    try:
+        yield running
+    finally:
+        running.kill()
+        running.validate_all()
 
 
 @pytest.fixture
@@ -319,13 +333,14 @@ def test_nothing_listening_is_unreachable_naming_the_endpoint_and_the_fix(sessio
     assert "TROUPE_RUNTIME_LM_BOX_ENDPOINT" in data["fix"]
 
 
-@pytest.mark.timing_sensitive
 def test_a_silent_ollama_is_unreachable_within_the_preflight_limit(session: Session) -> None:
+    # The clock also counts the runner's start-up, so the time allowed beyond the limit is the
+    # shared allowance (load-bound-flakes-sweep N18).
     with serving(settings=Settings(silent_preflight=True)) as fake:
         started = time.monotonic()
         data = _error(session.start(**_run(fake)))
         assert data["code"] == "ollama.unreachable"
-        assert time.monotonic() - started < 10 + MARGIN
+        assert time.monotonic() - started < PREFLIGHT_TIMEOUT_SECONDS + TIMEOUT
 
 
 def test_an_ollama_too_old_is_refused_naming_the_requirement(session: Session) -> None:
@@ -404,11 +419,11 @@ def test_a_context_length_the_model_cant_hold_is_refused_naming_the_maximum(
 # Stopping (design D3)
 
 
-@pytest.mark.timing_sensitive
 def test_cancel_while_an_answer_streams_closes_it_and_nothing_follows_the_answer(
-    session: Session,
+    in_process: Session,
 ) -> None:
-    with serving([Answer([message("a"), Line(b"{}", delay=60)])]) as fake:
+    session = in_process
+    with serving([Answer([message("a"), Line(b"{}", delay=math.inf)])]) as fake:
         session.start(**_run(fake))
         # Until the answer's first line has come back, not just any transcript record: the runner
         # records its request as "sent" before making it, and a cancel landing between the two
@@ -417,19 +432,34 @@ def test_cancel_while_an_answer_streams_closes_it_and_nothing_follows_the_answer
             session.message()
         assert fake.chats(), "the answer streamed with no request"
         cancel = session.send("run/cancel", {"runId": session.run_id})
-        started = time.monotonic()
         after = session.rest()
-        assert session.wait() == 0
-        assert time.monotonic() - started < STOP_GRACE_SECONDS + MARGIN
+        assert session.wait(TIMEOUT) == 0
         assert fake.closed_by_client.wait(CLOSE_SEEN_WITHIN)
     answered = next(i for i, m in enumerate(after) if m.get("id") == cancel)
     assert after[answered + 1 :] == []
+    assert runner_module.NOT_STOPPED.encode() not in session.stderr()
+
+
+def test_cancel_in_the_runners_own_process_closes_the_request_and_the_process_exits(
+    session: Session,
+) -> None:
+    # The cancel tests above run in this process, to patch the stop grace: this one is the real
+    # process, which must exit and close its request (load-bound-flakes-sweep N8). Its waits are
+    # the allowance's.
+    with serving([Answer([Line(b"{}", delay=math.inf)])]) as fake:
+        session.start(**_run(fake))
+        while not fake.chats():
+            time.sleep(0.02)
+        session.send("run/cancel", {"runId": session.run_id})
+        session.rest()
+        assert session.wait(TIMEOUT) == 0
+        assert fake.closed_by_client.wait(CLOSE_SEEN_WITHIN)
 
 
 def test_end_of_input_while_a_request_waits_closes_it_and_the_runner_exits(
     session: Session,
 ) -> None:
-    with serving([Answer([Line(b"{}", delay=60)])]) as fake:
+    with serving([Answer([Line(b"{}", delay=math.inf)])]) as fake:
         session.start(**_run(fake))
         while not fake.chats():
             time.sleep(0.02)
@@ -439,24 +469,22 @@ def test_end_of_input_while_a_request_waits_closes_it_and_the_runner_exits(
         assert fake.closed_by_client.wait(CLOSE_SEEN_WITHIN)
 
 
-@pytest.mark.timing_sensitive
 def test_cancel_while_ollama_has_sent_nothing_stops_the_conversation_within_the_grace(
-    session: Session,
+    in_process: Session,
 ) -> None:
     # Ollama sends not even a status while it loads a model: the request in flight is closed, and
     # the conversation stops on its own, not abandoned when the grace runs out (ollama-library
     # design D4).
+    session = in_process
     with serving([Answer(before_headers=True)]) as fake:
         session.start(**_run(fake))
         while not fake.chats():
             time.sleep(0.02)
         session.send("run/cancel", {"runId": session.run_id})
-        started = time.monotonic()
         session.rest()
-        assert session.wait() == 0
-        assert time.monotonic() - started < STOP_GRACE_SECONDS + MARGIN
+        assert session.wait(TIMEOUT) == 0
         assert fake.closed_by_client.wait(CLOSE_SEEN_WITHIN)
-    assert b"didn't stop within" not in session.stderr()
+    assert runner_module.NOT_STOPPED.encode() not in session.stderr()
 
 
 def test_the_runner_takes_nothing_from_its_environment(workspace: Path) -> None:

@@ -6,8 +6,12 @@ import sys
 import time
 import typing
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
+
+from core_allowance import WITHIN
+from troupe.platform import processes
 
 WINDOWS = sys.platform == "win32"
 LIMIT = 8 * 1024 * 1024
@@ -107,3 +111,40 @@ else:
                 time.sleep(0.01)
 
         yield wait
+
+
+class GatedClock:
+    """A stand-in for the ``time`` module of ``troupe.platform.processes``, whose ``monotonic``
+    waits, up to the allowance, for ``ready`` to exist, and then reads the real clock. A timeout
+    processes measures then counts from the command being ready (its child Python started, and
+    its marker written), not from its start, which a loaded machine can stretch past the timeout
+    (#888 rows 11 and 20; load-bound-flakes-sweep design D4). Everything else is the real module."""
+
+    def __init__(self, ready: Path) -> None:
+        self._ready = ready
+        self._open = False
+        self.consulted = False
+        """Whether processes read the clock through the gate. A test asserts it, so processes
+        reading another clock (``from time import monotonic``) fails loudly."""
+        self.waited_for_ready = False
+        """Whether ``ready`` appeared within the allowance."""
+
+    def monotonic(self) -> float:
+        self.consulted = True
+        if not self._open:
+            deadline = time.monotonic() + WITHIN
+            while not self._ready.exists() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self._open = True
+            self.waited_for_ready = self._ready.exists()
+        return time.monotonic()
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(time, name)
+
+
+def gated_clock(monkeypatch: pytest.MonkeyPatch, ready: Path) -> GatedClock:
+    """Put a GatedClock on ``ready`` in place of processes' ``time`` module."""
+    clock = GatedClock(ready)
+    monkeypatch.setattr(processes, "time", clock)
+    return clock

@@ -15,6 +15,7 @@ from eventsourcing.domain import Aggregate
 from eventsourcing.domain import event as aggregate_event
 from eventsourcing.persistence import StoredEvent
 
+import core_allowance
 from gitrepo import Repo
 from troupe.core import strict_json
 from troupe.core.events import EventStore
@@ -94,9 +95,11 @@ SETTLE = 1.5
 before it is watched: measured locally in 26 of 30 fresh directories, up to 0.49 s after the watch
 started, and CI runners are slower (a 0.3 s settle failed there once)."""
 
-WITHIN = 30.0
+
+WITHIN = core_allowance.WITHIN
 """Seconds a test waits for a condition before failing: far past what a loaded machine takes, and
-bounded, since nothing else stops a test that waits (quiet-run-under-load design D3)."""
+bounded, since nothing else stops a test that waits (quiet-run-under-load design D3). The shared
+allowance, 30 unless TROUPE_TEST_ALLOWANCE says otherwise (load-bound-flakes-sweep design D1)."""
 
 OS_REPORT_WITHIN = 120.0
 """How long a test waits for the OS's own report of a change on a watch (#775, owner decision

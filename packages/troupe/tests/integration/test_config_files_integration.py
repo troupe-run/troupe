@@ -5,22 +5,19 @@ config-model design D7, D8, D9).
 
 Its tests that stay in their own process are in unit/test_config_files.py."""
 
-import subprocess
-import sys
-import textwrap
-import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from config_files_shared import CONFIG, _actor_file, _theatre
-from configtesting import TESTER
+from configtesting import TESTER, held_config_lock
 from gitrepo import make_repo
 from troupe.core.config.projection import (
     flush,
     render,
 )
+from troupe.core.defaults import LOCK_ANNOUNCE_AFTER_SECONDS
 from troupe.core.errors import TroupeError
 
 
@@ -65,32 +62,23 @@ def test_conflict_markers_typed_by_hand_outside_any_merge_are_refused_and_left_a
 # Requirement: Config writes queue
 
 
-@pytest.mark.timing_sensitive
 def test_a_flush_waits_for_another_process_writing_config_and_says_it_is_waiting(
     tmp_path: Path,
 ) -> None:
+    """The other process holds the lock until the flush announces its wait, and only then lets it
+    go, so the flush waits however long it takes to reach the lock. Before, the holder let go after
+    a fixed 2.5 s, which a slow start of the flush could outlast (#888 row 7)."""
     theatre = _theatre(tmp_path)
-    holder = textwrap.dedent(
-        f"""
-        import sys, time
-        from pathlib import Path
-        from troupe.core.config.projection import locked
-        with locked(Path({str(theatre / ".troupe")!r})):
-            print("held", flush=True)
-            time.sleep(2.5)
-        """
-    )
-    child = subprocess.Popen([sys.executable, "-c", holder], stdout=subprocess.PIPE, text=True)
-    try:
-        assert child.stdout is not None
-        assert child.stdout.readline().strip() == "held"
-        waits: list[float] = []
-        started = time.monotonic()
-        flush(theatre, CONFIG, {}, on_wait=lambda _path, waited: waits.append(waited))
-        assert time.monotonic() - started > 1.0
-        assert waits
-    finally:
-        child.wait(timeout=30)
+    waits: list[float] = []
+    with held_config_lock(theatre / ".troupe") as holder:
+
+        def announced(_path: Path, waited: float) -> None:
+            waits.append(waited)
+            holder.release()
+
+        flush(theatre, CONFIG, {}, on_wait=announced)
+    assert len(waits) == 1
+    assert waits[0] >= LOCK_ANNOUNCE_AFTER_SECONDS
     assert _actor_file(theatre).exists()
 
 

@@ -9,9 +9,13 @@ pytester writes, with the worker count pinned to 2 through xdist's own variable.
 Its tests that stay in their own process are in unit/test_check_parallel_unit.py."""
 
 import os
+import re
 import sys
+import time
+from pathlib import Path
 
 import pytest
+from allowance_shared import ALLOWANCE
 
 import check
 
@@ -105,7 +109,15 @@ def test_a_parallel_run_that_passes_prints_the_slowest_durations_across_the_work
 
     assert result.ret == pytest.ExitCode.OK
     result.stdout.fnmatch_lines(["created: 2/2 workers", "*slowest 25 durations*"])
-    result.stdout.fnmatch_lines(["0.[3-9]*s call *test_slow.py::test_slowest"])
+    # The duration is read, not matched: load can stretch the sleep, never shorten it
+    # (load-bound-flakes-sweep D10).
+    slowest = [
+        float(found[1])
+        for line in result.outlines
+        if (found := re.match(r"\s*(\d+\.\d+)s call +\S*test_slow\.py::test_slowest\b", line))
+    ]
+    assert slowest, result.outlines
+    assert slowest[0] >= 0.3, result.outlines
 
 
 def test_a_parallel_run_with_a_failing_test_still_prints_the_slowest_durations(
@@ -126,12 +138,27 @@ SLEEP_LINE = 5
 taken while the test was still sleeping, not after the test had finished."""
 
 
-def _stall_suite(pytester: pytest.Pytester, sleep: float) -> None:
+def _stall_suite(pytester: pytest.Pytester, sleep: float) -> Path:
+    """Write the suite, whose conftest records how long each test's run took (the span the stall
+    limit times) to the file returned, one line per test, from whichever worker ran it."""
     pytester.makeini(f"[pytest]\nfaulthandler_timeout = {STALL_LIMIT}\n")
     pytester.makepyfile(
         test_stall=f"import time\n\n\ndef test_stuck_here():\n    time.sleep({sleep})\n\n\n"
         "def test_quick():\n    pass\n"
     )
+    took = pytester.path / "took.txt"
+    pytester.makeconftest(
+        "import time\n\nimport pytest\n\n\n"
+        "@pytest.hookimpl(wrapper=True)\n"
+        "def pytest_runtest_protocol(item, nextitem):\n"
+        "    started = time.monotonic()\n"
+        "    try:\n"
+        "        return (yield)\n"
+        "    finally:\n"
+        f"        with open({str(took)!r}, 'a') as took:\n"
+        "            took.write(f'{time.monotonic() - started}\\n')\n"
+    )
+    return took
 
 
 def test_a_test_past_the_stall_limit_in_a_parallel_run_has_its_stack_in_the_output(
@@ -155,9 +182,23 @@ def test_a_parallel_run_with_no_test_past_the_stall_limit_dumps_no_stack(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("PYTEST_XDIST_AUTO_NUM_WORKERS", "2")
-    _stall_suite(pytester, sleep=0)
-    result = pytester.run(*gate_command())
-
-    output = "\n".join([*result.outlines, *result.errlines])
-    assert result.ret == pytest.ExitCode.OK, output
-    assert "Timeout (" not in output, output
+    took = _stall_suite(pytester, sleep=0)
+    # Load can make even a test that does nothing take past the limit, and then a dump is right.
+    # Such a run says nothing, so it's run again, for up to the allowance; a run whose every test
+    # took under half the limit decides, and fails at once if it dumped (load-bound-flakes-sweep
+    # R19, D10).
+    deadline = time.monotonic() + ALLOWANCE
+    while True:
+        took.unlink(missing_ok=True)
+        result = pytester.run(*gate_command())
+        output = "\n".join([*result.outlines, *result.errlines])
+        assert result.ret == pytest.ExitCode.OK, output
+        durations = [float(line) for line in took.read_text().split()]
+        assert len(durations) == 2, durations
+        if max(durations) < STALL_LIMIT / 2:
+            break
+        assert time.monotonic() < deadline, (
+            f"every run within {ALLOWANCE:g}s had a test take {STALL_LIMIT / 2:g}s or more: "
+            f"{durations}"
+        )
+    assert "Timeout (" not in output, (durations, output)
