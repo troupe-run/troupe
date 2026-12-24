@@ -29,6 +29,7 @@ MESSAGES = {
         "discard": ("request", "result"),
         "resume": ("request", "result"),
         "answer": ("request", "result"),
+        "done": ("request", "result"),
         "question": ("request", "result"),
         "init": ("request", "result"),
     }.items()

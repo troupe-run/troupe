@@ -117,7 +117,8 @@ def test_discard_removes_the_worktree_and_says_git_state_stays(repo: Repo) -> No
     code, out, err = cli("discard", run_id[:8])
     assert code == ExitCode.OK
     assert f"removed .troupe/local/worktrees/{run_id}" in out
-    assert "removes files, not git state" in err
+    assert "removes files, not git state: any branches" in err
+    assert "deleted branch" not in out  # an agent's run has no branch of troupe's to delete
     assert not (repo.path / ".troupe" / "local" / "worktrees" / run_id).exists()
 
 

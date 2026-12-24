@@ -45,10 +45,14 @@ def landing_approvals(runs: Iterable[RunView]) -> tuple[ExitApproval, ...]:
 
 
 def _held_as(run: RunView) -> dict[str, Any]:
-    """A role's step's exit is in its role, by its holder, whoever took it (agent-roles design
-    D2); any other step's, the role its answer recorded, if any."""
+    """A role's step's exit is in its role, and whether whoever took it holds the role, as its
+    ``Run.Exited`` recorded: its agent, or troupe, always does (agent-roles design D2); a person
+    who did a person's step with --override doesn't (person-steps design D2, D15). Any other
+    step's, the role its answer recorded, if any."""
     role = _role(run)
-    return {"role": role, "holder": True} if role is not None else _answered_as(run)
+    if role is None:
+        return _answered_as(run)
+    return {"role": role, "holder": bool((run.exited or {}).get("holder", True))}
 
 
 def _answered_as(run: RunView) -> dict[str, Any]:

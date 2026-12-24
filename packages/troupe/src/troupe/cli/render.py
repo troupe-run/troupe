@@ -288,6 +288,8 @@ def actor_shown(run: Mapping[str, Any]) -> str:
     (config-mv design D4); a tool's run, its tool (pause-and-resume D11)."""
     if "tool" in run:
         return str(run["tool"]["name"])
+    if "person" in run:
+        return f"a person ({run['person']['role']})"
     now = run.get("actorNow")
     return f"{run['actor']} (now {now})" if now else str(run["actor"])
 
@@ -315,6 +317,8 @@ def cue_said(cue: Mapping[str, Any], now: datetime | None = None) -> str:
         question = cue.get("question")
         role = cue.get("to") or (question.get("to") if isinstance(question, Mapping) else None)
         return f"waiting for an answer from {role}"
+    if cue.get("kind") == "step":
+        return f"waiting for {step_waits_said(cue)}"
     until = str(cue["until"])
     due = datetime.fromisoformat(until) <= _reader_now(now)
     return f"{'due since' if due else 'waiting until'} {when_text(until, now)}"
@@ -376,6 +380,57 @@ def _tool_run(run: Mapping[str, Any]) -> list[str]:
         lines.append(f"  ended: {run['endedAt']}")
     lines.extend(_notices(run))
     return lines
+
+
+def _person_run(run: Mapping[str, Any]) -> list[str]:
+    """A person's step's run's summary (person-steps design D15, D16): its role and branch, who
+    did it and the commit taken, and that a person's work isn't checked against declared
+    effects."""
+    person, workspace = run["person"], run["workspace"]
+    started_by = run["startedBy"]
+    base = f" (from {person['base'][:7]})" if "base" in person else ""
+    lines = [
+        f"run {run['runId']}",
+        f"  performance: {run['performanceId']} (step {run['step']})",
+        f"  person's step: for a person who holds {person['role']}, on the branch "
+        f"{workspace['branch']}{base}",
+        f"  started by: {actor_said(started_by)} at {run['startedAt']}",
+        f"  state: {run['state']}",
+        f"  outcome: {run.get('outcome', '-')}",
+        *exit_lines(run),
+    ]
+    lines += done_lines(run)
+    pause = run.get("pause")
+    if pause is not None and run["state"] == "waiting":
+        lines.append(f"  waiting since {pause['pausedAt']} for {step_waits_said(pause['cue'])}")
+    elif "changes" in run:
+        # Its changes are captured only when it's done (person-steps design D3).
+        lines.extend(_changes(run["changes"]))
+    if "endedAt" in run:
+        lines.append(f"  ended: {run['endedAt']}")
+    lines.extend(_notices(run))
+    return lines
+
+
+def done_lines(run: Mapping[str, Any]) -> list[str]:
+    """Who did a person's step, as its summary and logs say it (person-steps design D15, D16):
+    ``done by sam, as editor (holds it): commit 4e1f2a7``, and that a person's work isn't checked
+    against declared effects. Nothing until it's done, or for an end troupe recorded."""
+    person = run.get("person") or {}
+    if "doneBy" not in person:
+        return []
+    held = "holds it" if person["holder"] else "as an override: doesn't hold it"
+    commit = f": commit {person['commit'][:7]}" if "commit" in person else ": no commit"
+    return [
+        f"  done by {person['doneBy']}, as {person['role']} ({held}){commit}",
+        "  a person's work isn't checked against declared effects",
+    ]
+
+
+def step_waits_said(cue: Mapping[str, Any]) -> str:
+    """Who a person's step's cue waits for: ``a person who holds editor``, with its deadline."""
+    said = f"a person who holds {cue['role']}"
+    return said + (f", until {when_text(str(cue['until']))}" if "until" in cue else "")
 
 
 def render_observations(run: Mapping[str, Any]) -> list[str]:
@@ -508,11 +563,51 @@ def render_question(
     return line
 
 
+def render_step(
+    step: Mapping[str, Any], now: datetime | None = None, you: str | None = None
+) -> list[str]:
+    """A person's step waiting, as status lists it (person-steps design D7): ``<performance>
+    <performed>  step <id> waits for you to do it, as <role> (held by you, ada)`` for a holder,
+    else ``... waits for a person who holds <role> (held by ada)``, with its deadline; then where
+    to work on it, and the command that finishes it."""
+    short = str(step["performance"])[:8]
+    at = step_said(step["step"], steps=step["steps"])
+    held = holding_said(step["role"], step["holders"], yours=step["yours"], you=you)
+    if step["yours"] and step["holders"]:
+        waits = f"waits for you to do it, as {step['role']}"
+    else:
+        waits = f"waits for a person who holds {step['role']} to do it"
+    line = f"{short}  {step['performed']['name']}  {at} {waits}{' ' + held if held else ''}"
+    if "until" in step:
+        action = timeout_said(None, step.get("timeoutRoute"))
+        line += f" ({limit_said(str(step['until']), action, overdue=step['overdue'], now=now)})"
+    branch, exits = step["branch"], list(step["exits"])
+    chosen = f" --exit {'|'.join(exits)}" if len(exits) > 1 else ""
+    return [
+        line,
+        f"    {where_to_work(str(step['step']), branch, str(step['worktree']))}",
+        f'    finish:  troupe done {short}{chosen} --message "what you did" '
+        "[--commit <commit or branch>]",
+    ]
+
+
+def where_to_work(step: str, branch: str, worktree: str) -> str:
+    """Where a person does a step: troupe's worktree, which has its branch checked out, or their
+    own checkout on a branch of their own from it, since git checks a branch out in only one
+    place (person-steps design D7)."""
+    return (
+        f"work in {worktree}, on the branch {branch}, or in your checkout on a branch of your "
+        f"own from it: git switch -c {step} {branch}"
+    )
+
+
 def render_run(run: Mapping[str, Any]) -> list[str]:
     """A run's summary (run.schema.json#/$defs/summary data), one fact per line. A field the
     summary leaves out has nothing to say, so its line is left out too (or shows -)."""
     if "tool" in run:
         return _tool_run(run)
+    if "person" in run:
+        return _person_run(run)
     reported = run["runner"].get("reported")
     started_by = run["startedBy"]
     lines = [
@@ -711,7 +806,7 @@ def render_performance_line(
         named = step_said(
             cue["step"],
             steps=counted_steps(performance),
-            tool=cue["tool"],
+            tool=cue.get("tool"),
             actor=cue.get("actor"),
         )
         where = f"{named}: {cue_said(cue, now)}"

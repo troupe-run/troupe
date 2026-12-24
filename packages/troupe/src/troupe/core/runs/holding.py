@@ -57,6 +57,13 @@ class Reader:
         yours = people.holds(self.config, self.identity, role)
         return Holding(list(people.holders(self.config, role)), yours)
 
+    def step_holding(self, role: str) -> Holding:
+        """``holding`` for a person's step of ``role``: with no people configured, anyone may do
+        it, so it's the reader's, as ``troupe done`` lets them (person-steps design D2)."""
+        if not people.declared(self.config):
+            return Holding([], True)
+        return self.holding(role)
+
 
 def reader(store: EventStore) -> Reader:
     """The reader of a query on ``store``. Config that can't be read is read as empty, and an
@@ -91,10 +98,23 @@ def _waits_for(result: m.PerformResult) -> str | None:
     pause = run.pause
     if pause is not None and isinstance(pause.cue, m.AnswerCueData) and run.state == "waiting":
         return str(pause.cue.question["to"])
+    step = _step_role(result)
+    if step is not None:
+        return step
     for summary in (run, result.landing):
         changes = None if summary is None else summary.changes
         if changes is not None and changes.conflict is not None:
             return changes.conflict.role
+    return None
+
+
+def _step_role(result: m.PerformResult) -> str | None:
+    """The role of the person's step a perform result waits at; None when it waits at none
+    (person-steps design D7)."""
+    run = result.run
+    pause = None if run is None else run.pause
+    if run is not None and pause is not None and isinstance(pause.cue, m.StepCueData):
+        return pause.cue.role if run.state == "waiting" else None
     return None
 
 
@@ -106,7 +126,7 @@ def with_waits(result: m.PerformResult, store: EventStore) -> m.PerformResult:
     if role is None:
         return result
     who = reader(store)
-    holding = who.holding(role)
+    holding = who.step_holding(role) if _step_role(result) is not None else who.holding(role)
     waits = m.Waits(role=role, holders=holding.holders, yours=holding.yours)
     return replace(result, waits=waits, you=who.you)
 

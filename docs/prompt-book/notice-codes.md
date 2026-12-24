@@ -59,6 +59,8 @@ field's name and kind, marked optional when it can be absent; what each field me
 | `runner.warm-up-failed` | A runner couldn't prepare its engine outside any run, and says why. | `runner` (string); `code` (string, optional) |
 | `runner.warmed-up` | A runner's engine was prepared outside any run, so its first run starts quickly. | `runner` (string); `seconds` (number) |
 | `runner.warming-up` | A runner's engine is being prepared outside any run, which can take a while. | `runner` (string) |
+| `step.branch-kept` | troupe kept a person's step's branch once its work settled: it's checked out somewhere, or has moved on since the step was done. | `branch` (string) |
+| `step.uncommitted-left-out` | troupe done took a commit for a person's step while its worktree had changes that weren't committed, or was gone: they aren't in the step's work. | `step` (string); `files` (list of string, optional) |
 | `wait-for.no-such-pr` | A wait-for's source says the pull request or its repository isn't there, or there's no repository to take it from: the step failed. | `source` (string); `pr` (integer); `repo` (string, optional); `error` (string); `sourceError` (string, optional) |
 | `wait-for.not-checked` | A wait-for's source couldn't be asked, or couldn't answer: the step waits, unchecked, and troupe resume asks again. | `source` (string); `pr` (integer); `repo` (string, optional); `error` (string); `sourceError` (string, optional) |
 | `wait-for.timed-out` | A wait-for's deadline passed before troupe saw its transition: troupe resume failed the step. | `until` (string) |

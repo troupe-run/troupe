@@ -183,6 +183,65 @@ def test_an_unreadable_step_json_is_left_out_with_a_note(tmp_path: Path) -> None
     assert "write (#1)" in step.output
 
 
+REVIEW = {
+    "step": "review",
+    "seq": 2,
+    "kind": "person",
+    "performer": "editor",
+    "person": {"by": "sam", "holder": True},
+    "inputs": {},
+    "outputs": {},
+    "status": {"outcome": "succeeded", "changes": "went-on"},
+    "exit": "amend",
+}
+"""A person's step as troupe reads it back (person-steps design D20)."""
+
+
+@pytest.mark.parametrize(
+    ("person", "exit", "said"),
+    [
+        ({"by": "sam", "holder": True}, "amend", "role editor, done by sam"),
+        (
+            {"by": "bob", "holder": False},
+            "approve",
+            "role editor, done by bob, who doesn't hold it",
+        ),
+        (None, "timeout", "role editor, nobody did it by its deadline"),
+    ],
+    ids=["a holder", "someone else", "nobody by its deadline"],
+)
+def test_steps_lists_a_persons_step_with_its_role_and_who_did_it(
+    tmp_path: Path, person: dict[str, Any] | None, exit: str, said: str
+) -> None:
+    review = {k: v for k, v in REVIEW.items() if k != "person"} | {"exit": exit}
+    if person is not None:
+        review["person"] = person
+    step = call(Tools(_history(tmp_path, WRITTEN, review), step_tools=True), "Steps", {})
+    assert not step.is_error
+    assert step.output.splitlines()[2:] == [
+        f"review (#2): {said}, succeeded, exit {exit}, changes went-on",
+        "  no inputs or outputs",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("label", "record"),
+    [
+        ("an actor's step saying who did it", {**WRITER, "person": {"by": "sam", "holder": True}}),
+        ("a person's step whose person isn't one", {**REVIEW, "person": "sam"}),
+        ("a person's step with no holder", {**REVIEW, "person": {"by": "sam"}}),
+        ("a person's step with no role", {k: v for k, v in REVIEW.items() if k != "performer"}),
+    ],
+)
+def test_a_step_json_whose_person_doesnt_read_is_left_out(
+    tmp_path: Path, label: str, record: dict[str, Any]
+) -> None:
+    folder = f"{HISTORY}/{record['seq']}-{record['step']}"
+    step = call(Tools(_history(tmp_path, record), step_tools=True), "Steps", {})
+    note = f"[{folder}/step.json couldn't be read as a step, so it's left out.]"
+    assert step.output.splitlines()[-1] == note, label
+
+
 def test_steps_changes_nothing_and_needs_no_effect(tmp_path: Path) -> None:
     root = _history(tmp_path, WRITER)
     before = sorted((p.relative_to(root), p.read_bytes()) for p in root.rglob("*") if p.is_file())

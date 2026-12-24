@@ -448,6 +448,76 @@ GIT_STATE = (
 )
 
 
+BRANCH = "troupe/6ba7b810-9dad-11d1-80b4-00c04fd430c8/review-1"
+
+
+def test_a_discard_that_deleted_a_person_steps_branch_says_so_and_what_stays(
+    core: StandIn,
+) -> None:
+    # person-steps design D5: discard reports the branch it deleted, and says only what's left.
+    result = {
+        "run": RUN_ID,
+        "worktree": WORKTREE,
+        "rehearsed": False,
+        "notices": [],
+        "branches": [{"name": BRANCH, "deleted": True}],
+    }
+    core.reply("discard", DiscardResult.from_data(result))
+    ran = core.run("discard", SHORT)
+    assert ran.code == ExitCode.OK
+    assert ran.out == [f"run {RUN_ID} discarded: removed {WORKTREE}", f"deleted branch {BRANCH}"]
+    assert ran.err == [
+        "troupe: discarding removes files, and the person's step branch above, which troupe made, "
+        "but no other git state: any other branches, tags, stashes, config or hooks the run made "
+        "are still there (troupe status shows what it saw change)."
+    ]
+
+
+def test_a_discard_that_kept_a_person_steps_branch_leaves_it_to_its_notice(
+    core: StandIn,
+) -> None:
+    # A kept branch is still there, as the line says; its step.branch-kept notice says why.
+    result = {
+        "run": RUN_ID,
+        "worktree": WORKTREE,
+        "rehearsed": False,
+        "notices": [],
+        "branches": [{"name": BRANCH, "deleted": False}],
+    }
+    core.reply("discard", DiscardResult.from_data(result))
+    ran = core.run("discard", SHORT)
+    assert ran.out == [f"run {RUN_ID} discarded: removed {WORKTREE}"]
+    assert ran.err == [GIT_STATE]
+
+
+def test_a_discard_that_deleted_two_branches_names_both(core: StandIn) -> None:
+    other = BRANCH.replace("review-1", "edit-2")
+    branches = [{"name": BRANCH, "deleted": True}, {"name": other, "deleted": True}]
+    result = {"run": RUN_ID, "rehearsed": False, "notices": [], "branches": branches}
+    core.reply("discard", DiscardResult.from_data(result))
+    ran = core.run("discard", SHORT)
+    assert ran.out[1:] == [f"deleted branch {BRANCH}", f"deleted branch {other}"]
+    assert ran.err[0].startswith("troupe: discarding removes files, and the person's step branches")
+
+
+def test_a_rehearsed_discard_says_which_branches_it_would_delete_or_keep(core: StandIn) -> None:
+    other = BRANCH.replace("review-1", "review-2")
+    why = "it's checked out in /elsewhere"
+    branches = [
+        {"name": BRANCH, "deleted": True},
+        {"name": other, "deleted": False, "reason": why},
+    ]
+    result = {"run": RUN_ID, "worktree": WORKTREE, "rehearsed": True, "notices": []}
+    core.reply("discard", DiscardResult.from_data(result | {"branches": branches}))
+    ran = core.run("discard", SHORT, "--rehearse")
+    assert ran.code == ExitCode.WOULD_CHANGE
+    assert ran.out == [
+        f"discarding run {RUN_ID} would remove {WORKTREE}",
+        f"would delete branch {BRANCH}",
+        f"would keep branch {other}: {why}",
+    ]
+
+
 @pytest.mark.parametrize("rehearse", [False, True])
 def test_a_discard_that_found_no_worktree_says_so(core: StandIn, rehearse: bool) -> None:
     # #553 review r5: a flow's holder whose work went on has no worktree left; never "None".

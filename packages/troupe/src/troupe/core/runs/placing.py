@@ -14,7 +14,7 @@ from troupe.core.client.dispatch import Send
 from troupe.core.events import EventStore
 from troupe.core.runs import plan
 from troupe.core.runs.briefs import Earlier
-from troupe.core.runs.plan import _StepPlan, _ToolStepPlan
+from troupe.core.runs.plan import _PersonStepPlan, _StepPlan, _ToolStepPlan
 from troupe.core.runs.projections import RunView
 from troupe.core.runs.routes import Routes
 from troupe.core.runs.visit_limits import VisitStop
@@ -64,4 +64,6 @@ def placed(ready: Ready, seq: int, visit: int = 1, had: Mapping[str, int] | None
     runs each step ``had``, this one included."""
     if isinstance(ready, _ToolStepPlan):
         return cast("_ToolStepPlan", plan.placed(ready, seq, visit, had))
+    if isinstance(ready, _PersonStepPlan):
+        return cast("_PersonStepPlan", plan.placed(ready, seq, visit, had))
     return replace(ready, step=cast("_StepPlan", plan.placed(ready.step, seq, visit, had)))

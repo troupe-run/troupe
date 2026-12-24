@@ -143,3 +143,49 @@ def open_questions(
             )
         )
     return sorted(found, key=lambda open_: open_.asked_at, reverse=True)
+
+
+def open_steps(
+    store: EventStore, runs: dict[str, RunView], theatre: Path, now: datetime, who: Reader
+) -> list[m.OpenStep]:
+    """Every person's step waiting here for someone who holds its role, newest first, with its
+    role's holders as ``who`` reads them, where the person works, its exits, and its deadline as
+    of ``now`` when it has one (person-steps design D4, D7, D16). Beside the open questions, as
+    both are a performance waiting for a person."""
+    found: list[m.OpenStep] = []
+    for performance, view in read_performances(store).items():
+        if view.outcome is not None:
+            continue
+        mine = [runs[run_id] for run_id in performance_runs(performance, runs)]
+        if not mine:
+            continue
+        latest = max(mine, key=step_of)
+        cue = _cue(latest)
+        if cue.get("kind") != "step" or latest.ended is not None or latest.person is None:
+            continue
+        if not home_here(mine, theatre):
+            continue
+        until = cue.get("until")
+        holding = who.step_holding(str(cue["role"]))
+        workspace = latest.workspace
+        found.append(
+            m.OpenStep(
+                performance=performance,
+                run=latest.run_id,
+                performed=m.Performed.from_data(dict(view.performed)),
+                step=step_name(latest),
+                seq=step_of(latest),
+                steps=view.steps,
+                role=str(cue["role"]),
+                holders=holding.holders,
+                yours=holding.yours,
+                branch=str(workspace["branch"]),
+                worktree=str(workspace["path"]),
+                exits=list(cue["exits"]),
+                waiting_since=str((latest.pause or {})["pausedAt"]),
+                until=str(until) if until else None,
+                timeout_route=_routed(view.routes, step_name(latest), {}) if until else None,
+                overdue=datetime.fromisoformat(str(until)) <= now if until else None,
+            )
+        )
+    return sorted(found, key=lambda open_: open_.waiting_since, reverse=True)

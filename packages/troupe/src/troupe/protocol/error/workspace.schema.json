@@ -15,11 +15,26 @@
             "details": {
               "type": "object",
               "additionalProperties": false,
-              "required": [
-                "actor"
+              "oneOf": [
+                {
+                  "required": [
+                    "actor"
+                  ]
+                },
+                {
+                  "required": [
+                    "step"
+                  ]
+                }
               ],
               "properties": {
                 "actor": {
+                  "description": "The actor that works in its own worktree.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "step": {
+                  "description": "A person's step, done on a branch troupe makes at HEAD.",
                   "type": "string",
                   "minLength": 1
                 }

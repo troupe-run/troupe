@@ -202,8 +202,7 @@
               "additionalProperties": false,
               "required": [
                 "performance",
-                "run",
-                "until"
+                "run"
               ],
               "properties": {
                 "performance": {
@@ -217,7 +216,7 @@
                 },
                 "until": {
                   "type": "string",
-                  "description": "When its pause is due: its cue's instant, YYYY-MM-DDTHH:MM:SS±HH:MM.",
+                  "description": "When its pause is due: its cue's instant, YYYY-MM-DDTHH:MM:SS±HH:MM. Absent: a person's step with no deadline, which only troupe done or troupe discard ends.",
                   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$"
                 }
               }
@@ -326,11 +325,11 @@
                 "run": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "The run whose tool step waits: paused on a time, or asking a question."
+                  "description": "The run whose step waits: a tool step paused on a time or asking a question, or a person's step waiting for someone who holds its role."
                 },
                 "until": {
                   "type": "string",
-                  "description": "When its pause is due, for a pause on a time: its cue's instant, YYYY-MM-DDTHH:MM:SS±HH:MM. Absent when it asks a question.",
+                  "description": "When its wait is due, YYYY-MM-DDTHH:MM:SS±HH:MM: for a pause on a time, its cue's instant; for a person's step with a timeout, its deadline. Absent when it asks a question, or for a person's step with no timeout.",
                   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$"
                 }
               }

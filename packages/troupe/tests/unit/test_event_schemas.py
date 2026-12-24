@@ -791,17 +791,21 @@ def test_a_performances_start_records_a_role_steps_agent() -> None:
     assert is_valid(step, STARTED_STEP)
 
 
+def test_a_performances_start_records_a_person_step_as_its_role_with_no_agent() -> None:
+    step = {"performer": "editor", "role": "editor", "exits": ROUTES, "visits": VISITS}
+    assert is_valid(step, STARTED_STEP)
+
+
 @pytest.mark.parametrize(
     "fields",
     [
-        pytest.param({"performer": "editor", "role": "editor"}, id="a role with no agent"),
         pytest.param({"performer": "editor", "actor": "claude-editor"}, id="an agent with no role"),
         pytest.param(
             {"tool": "wait", "role": "editor", "actor": "claude-editor"}, id="a tool step's role"
         ),
     ],
 )
-def test_a_performances_start_refuses_a_role_without_its_agent(fields: dict[str, Any]) -> None:
+def test_a_performances_start_refuses_an_agent_without_its_role(fields: dict[str, Any]) -> None:
     assert not is_valid({**fields, "exits": ROUTES, "visits": VISITS}, STARTED_STEP)
 
 
@@ -839,3 +843,78 @@ def test_a_runs_exit_records_its_role_and_holder(exited: dict[str, Any]) -> None
 )
 def test_a_runs_exit_refuses_a_role_without_its_holder(fields: dict[str, Any]) -> None:
     assert not is_valid(_exited(AGENT, exit="approve", **fields), "events/run-exited.schema.json")
+
+
+# A person's step (person-steps design D9, D10)
+
+PERSON_RUN = "6c1e2a3b-0000-4000-8000-000000000007"
+PERSON_START: dict[str, Any] = {
+    "lineage": lineage(performance=PERFORMANCE),
+    "timestamp": {"_type_": "datetime_iso", "_data_": "2026-12-24T10:00:00+00:00"},
+    "originator_topic": "troupe.core.runs.aggregate:Run",
+    "run_id": PERSON_RUN,
+    "config": [HASH],
+    "step": "review",
+    "seq": 2,
+    "person": {"role": "editor"},
+    "direction": OTHER_HASH,
+    "workspace": {
+        "kind": "worktree",
+        "path": f".troupe/local/worktrees/{PERSON_RUN}",
+        "base": "a" * 40,
+        "dirty": False,
+        "branch": f"troupe/{PERFORMANCE}/review-1",
+    },
+}
+RUN_STARTED = "events/run-started.schema.json"
+
+
+def test_a_person_steps_start_validates() -> None:
+    assert is_valid(PERSON_START, RUN_STARTED)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        pytest.param({"actor": "claude-editor"}, id="an actor"),
+        pytest.param({"effect_check": "none"}, id="an effect check"),
+        pytest.param({"tool": {"name": "wait", "inputs": {}}}, id="a tool"),
+    ],
+)
+def test_a_person_steps_start_refuses_what_only_an_actors_or_tools_run_has(
+    extra: dict[str, Any],
+) -> None:
+    assert not is_valid({**PERSON_START, **extra}, RUN_STARTED)
+
+
+def test_a_person_steps_start_needs_its_branch() -> None:
+    workspace = without(PERSON_START["workspace"], "branch")
+    assert not is_valid({**PERSON_START, "workspace": workspace}, RUN_STARTED)
+
+
+@pytest.mark.parametrize(
+    "branch",
+    [
+        pytest.param(f"troupe/{PERFORMANCE}/review-0", id="visit 0"),
+        pytest.param("troupe/6c1e2a3b/review-1", id="a short performance id"),
+        pytest.param(f"main/{PERFORMANCE}/review-1", id="not under troupe/"),
+    ],
+)
+def test_a_person_steps_branch_has_its_one_form(branch: str) -> None:
+    workspace = {**PERSON_START["workspace"], "branch": branch}
+    assert not is_valid({**PERSON_START, "workspace": workspace}, RUN_STARTED)
+
+
+STEP_CUE = "events/run-paused.schema.json#/$defs/stepCue"
+
+
+def test_a_step_cue_names_its_role_and_exits_and_may_have_a_deadline() -> None:
+    cue = {"kind": "step", "role": "editor", "exits": ["approve", "reject"]}
+    assert is_valid(cue, STEP_CUE)
+    assert is_valid(cue | {"until": "2026-12-25T10:00:00+00:00"}, STEP_CUE)
+
+
+def test_a_step_cue_with_no_role_or_no_exits_is_refused() -> None:
+    assert not is_valid({"kind": "step", "exits": ["done"]}, STEP_CUE)
+    assert not is_valid({"kind": "step", "role": "editor"}, STEP_CUE)
+    assert not is_valid({"kind": "step", "role": "editor", "exits": []}, STEP_CUE)

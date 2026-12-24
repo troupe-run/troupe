@@ -22,13 +22,13 @@ def tool_lines(rehearsal: dict[str, Any]) -> list[str]:
     if "to" in rehearsal:
         lines.append(f"  to: {rehearsal['to']['role']} ({rehearsal['to']['source']})")
     if tool["name"] in ("ask", "wait-for"):
-        lines.append(f"  timeout: {_limit(rehearsal.get('timeout'))}")
+        lines.append(f"  timeout: {limit_text(rehearsal.get('timeout'))}")
     if "source" in rehearsal:
         lines += _source_lines(rehearsal["source"])
     return lines
 
 
-def _limit(limit: dict[str, Any] | None) -> str:
+def limit_text(limit: dict[str, Any] | None) -> str:
     if limit is None:
         return "none"
     # A tool step's deadline takes its timeout exit, which its exits show (step-exits D9).

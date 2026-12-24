@@ -92,6 +92,7 @@ WORKTREE_CALLS: dict[str, tuple[object, ...]] = {
     "capture_commits": ("HEAD", "HEAD", (".troupe",), Path("out.diff")),
     "branch_tip": ("troupe/p1/review-1",),
     "delete_branch": ("troupe/p1/review-1", "HEAD"),
+    "branch_kept": ("troupe/p1/review-1", "HEAD"),
 }
 
 
