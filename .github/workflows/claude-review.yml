@@ -302,8 +302,11 @@ jobs:
           import sys
 
           # What each changed file needs read, and the turns that takes (review-covers-the-diff design D2,
-          # D5). By file name: a lockfile or OpenTofu's state needs nothing read, wherever it is.
-          REVIEW_SKIP = {"uv.lock", "package-lock.json", ".terraform.lock.hcl", "terraform.tfstate"}
+          # D5). A lockfile or OpenTofu's state needs nothing read only beside the file that owns it, in its
+          # folder at the commit it's read from; elsewhere it's read like any other (limits-exclude-by-kind
+          # D3). The pairs are auto-merge.toml's [defaults.lockfiles]: a test holds the two to each other.
+          REVIEW_SKIP = {"uv.lock": "pyproject.toml", "package-lock.json": "package.json",
+                         ".terraform.lock.hcl": "*.tf", "terraform.tfstate": "*.tf"}
           # One Read with no limit stops at a token cap, about 22 to 41 KB in the probe; 20,000 bytes errs
           # towards more turns (Probe results).
           READ_CHUNK_BYTES = 20_000
@@ -321,15 +324,16 @@ jobs:
           # full, and the check needs it. Prose is asked for, and the check warns when it isn't read. Data
           # is listed and left to the code and tests that use it (decision #278), unless nothing names it
           # (D3). JSON that configures something has no test that uses it the way a fixture is used, so
-          # it's source and test (owner, 2026-11-11). Every kind this list doesn't name is source and test, so
-          # a gap here makes the check stricter, never looser. Beside the list, a file the base commit marks
-          # generated-by is data: the attribute claims a check proves the file (generated(); #542).
+          # it's source and test (owner, 2026-11-11). Every kind this list doesn't name is source and test,
+          # whatever its folder, so a gap here makes the check stricter, never looser. A folder or a name's
+          # start never makes code prose or data (owner, 2026-12-24; limits-exclude-by-kind D4). Beside the
+          # list, a file the base commit marks generated-by is data: the attribute claims a check proves the
+          # file (generated(); #542).
           KINDS = {
               "prose suffixes": (".md", ".mdx", ".txt", ".svg"),
-              "prose name prefixes": ("LICENSE",),
-              "prose top directories": ("openspec",),
+              "prose names": ("LICENSE", "LICENSE.md", "LICENSE.txt"),
+              "prose suffixes under openspec/": (".yaml",),
               "data suffixes": (".json", ".jsonl", ".ndjson", ".csv", ".tsv"),
-              "data directories, for files with no suffix": ("fixtures",),
               "configuration names": ("package.json", "deno.json", "composer.json", "tsconfig*.json"),
               "configuration top directories": (".github", "tofu"),
           }
@@ -397,13 +401,11 @@ jobs:
               """A path's kind by the list alone: prose, data or source and test (D2)."""
               *folders, name = path.split("/")
               top = folders[0] if folders else ""
-              if name.endswith(KINDS["prose suffixes"]) or name.startswith(KINDS["prose name prefixes"]):
+              if name.endswith(KINDS["prose suffixes"]) or name in KINDS["prose names"]:
                   return "prose"
-              if top in KINDS["prose top directories"]:
+              if top == "openspec" and name.endswith(KINDS["prose suffixes under openspec/"]):
                   return "prose"
-              suffixless = not os.path.splitext(name)[1]
-              data = name.endswith(KINDS["data suffixes"]) or (
-                  suffixless and set(folders) & set(KINDS["data directories, for files with no suffix"]))
+              data = name.endswith(KINDS["data suffixes"])
               configuration = top in KINDS["configuration top directories"] or any(
                   fnmatch.fnmatchcase(name, pattern) for pattern in KINDS["configuration names"])
               return "data" if data and not configuration else "source and test"
@@ -420,10 +422,26 @@ jobs:
                       fail(f"git grep exited with {done.returncode}")
                   for found in done.stdout.decode("utf-8", "surrogateescape").split("\0"):
                       found = found.partition(":")[2]
-                      if not found or found == path or found.split("/")[0] in KINDS["prose top directories"]:
+                      if not found or found == path or found.split("/")[0] == "openspec":
                           continue
                       if listed_kind(found) != "data":
                           return True
+              return False
+
+
+          def owned(rev, path):
+              """Whether a skip-listed file's owner is a file in its folder at rev
+              (limits-exclude-by-kind D3)."""
+              owner = REVIEW_SKIP.get(os.path.basename(path))
+              folder = os.path.dirname(path)
+              if owner is None:
+                  return False
+              listing = git("ls-tree", "-z", rev, "--", *([f"{folder}/"] if folder else []))
+              for line in listing.decode("utf-8", "surrogateescape").split("\0"):
+                  info, _, found = line.partition("\t")
+                  if info.split(" ")[1:2] == ["blob"] and fnmatch.fnmatchcase(
+                          os.path.basename(found), owner):
+                      return True
               return False
 
 
@@ -501,7 +519,7 @@ jobs:
               # text behind "Binary files differ" or a driver's rendering of it.
               diff = git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "-M",
                          "HEAD^1", "HEAD", "--", *dict.fromkeys((old, new)))
-              if os.path.basename(path) in REVIEW_SKIP:
+              if owned("HEAD^1" if kind == "deleted" else "HEAD", path):
                   entry["skipped"] = "on the skip list"
               elif binary("HEAD^1" if kind == "deleted" else "HEAD", path):
                   entry["skipped"] = "binary"
