@@ -43,9 +43,10 @@ See proposal.md for why. After S3 (`step-exits`), S5 (`remove-gates`), and S8 (`
 
 ## Decisions
 
-D1 to D7 are the owner's answers to this change's Q1 to Q7 (2026-12-24, through the orchestrator, each option A). The
-owner also asked (2026-12-24) that every new message be written for someone who has just installed troupe: what
-happened, what to do next and the full command, with no design-only name left unexplained (wording pass #933). D8 on
+D1 to D7 are the owner's answers to this change's Q1 to Q7 (2026-12-24, through the orchestrator, each option A), and
+D12 to D14 the owner's answers to Q8 (B, with Q8a: A with a guard, and Q8b: B), Q9 (A) and Q10 (A, for now) the same
+day. The owner also asked (2026-12-24) that every new message be written for someone who has just installed troupe: what
+happened, what to do next and the full command, with no design-only name left unexplained (wording pass #933). The rest
 are this design's.
 
 ### D1. No claim: the first holder's `done` does the step (owner, Q1: A)
@@ -207,7 +208,8 @@ The visit comes from `StepPosition.visit` (S4); until #931 merges, `person_steps
 
 ### D10. The cue and the decider
 
-`run-paused`'s `cue` gains `stepCue`: `{kind: "step", role, until?}`. The fold's phase reads it as waiting for a
+`run-paused`'s `cue` gains `stepCue`: `{kind: "step", role, until?}`, and `hooksCue`: `{kind: "hooks", files}`
+(D12). The fold's phase reads it as waiting for a
 person (`flow_paused`). The decider gains `flow.Done(ref, who, config, commit, exit, message, override)`:
 
 - refused unless the performance waits at a person step (`step.not-waiting`, naming what it waits for);
@@ -229,12 +231,16 @@ New operations, refused by an adapter that can't make worktrees with `vcs.worktr
 - `add_branch_worktree(path, branch, at) -> None`: a worktree on a new branch at `at`; refused, changing nothing, when
   the branch exists (git's own refusal, `vcs.failed`; the step checks `branch_tip` first, D14);
 - `uncommitted_in(path) -> tuple[str, ...]`: what differs from the worktree's own HEAD (D3);
-- `commit_worktree(path, message, author) -> str`: commit everything in the worktree on its branch. `Author(name,
-  email, hooks)` says who it's by and whether the repository's hooks run: with no hooks the git adapter uses plumbing
-  (`write-tree`, `commit-tree --no-gpg-sign`, `update-ref`), so no hook runs and the person's signing setting doesn't
-  apply; with hooks, `git commit`. Who the author is is D12's;
-- `resolve_commit(name) -> str | None`: a sha or branch to its commit, after `--end-of-options`;
-- `descends(commit, base) -> bool`, `commits_since(base, tip) -> int`;
+- `changed_hooks(path) -> tuple[str, ...]`: the files differing from the worktree's HEAD that git would run as a hook:
+  under `.husky/`, or under the hooks directory git resolves (`core.hooksPath`, else `.git/hooks`) when it lies inside
+  the worktree (D12);
+- `commit_worktree(path, message) -> str | None`: commit everything in the worktree on its branch with a plain `git
+  commit`, as the person (D12), or None, making no commit and running no hook, when nothing differs from its HEAD (so
+  with no work so far the branch stays at `HEAD`, D9);
+- `resolve_commit(name) -> str | None`: any revision naming a commit (a sha, branch, tag or `HEAD~1`) to its commit,
+  after `--end-of-options`, and never an option, tree or blob;
+- `descends(commit, base) -> bool`, `commits_since(base, tip) -> int`, on commit ids `resolve_commit` gave or events
+  recorded;
 - `capture_commits(base, commit, leave_out, out) -> Captured`: the diff between two commits, with the capture's options
   and size limit (the git adapter shares `diff_between` with `capture`);
 - `branch_tip(branch) -> str | None`;
@@ -245,18 +251,75 @@ New operations, refused by an adapter that can't make worktrees with `vcs.worktr
 The git adapter's are in `troupe_vcs_git/branches.py`. The vcs spec's "leave its refs alone" holds for every worktree
 but a person step's, which makes exactly its branch.
 
-### D12. troupe's commit of the work so far — open (Q8)
+### D12. troupe's commit of the work so far is the person's (owner, Q8: B)
 
-The commit's author and committer, and its message. See Open Questions.
+The commit holding the work so far on the step's branch is made as the person running the command that reached the
+step (`perform`, `answer`, `resume` or `done`) would make it: a plain `git commit` with their git identity, their
+signing configuration and their hooks, none overridden. troupe needs no git configuration of its own for identities
+or signed commits; it acts as the person running it (owner, 2026-12-24). The message says it's troupe's:
 
-### D13. Shared-state reports and the step's branch — open (Q9)
+```text
+troupe: the work so far of performance 3f2a9c1e…, before step review (visit 1)
+```
 
-Whether another performance's agent run, running while this branch is made or deleted, reports it as a shared change.
-See Open Questions.
+A hook or signing that fails refuses the commit (`vcs.failed`, with git's output), and the step's run ends
+`could-not-start`, naming the hook and its output, with the branch and worktree removed. No other code in troupe
+makes a commit (checked across the repository, 2026-12-24): `troupe init` only suggests a `git commit` for the person
+to run.
 
-### D14. The branch's performance id, and a branch that already exists — open (Q10)
+**The environment (owner, Q8a: A with a guard).** For this one commit git gets the person's whole environment except
+the repository-location variables (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, … and `GIT_CONFIG_KEY_*`/`VALUE_*`),
+as a `git commit` in their shell would, so their hooks and signing work as they do for them
+(`defaults.GIT_COMMIT_ENVIRONMENT`). Every other git call keeps the adapter's narrow policy.
 
-See Open Questions.
+**The guard.** The work so far is an agent's diff nobody has reviewed yet, and running agent-written hook code with
+the person's whole environment could leak their credentials. So before committing, troupe asks the port for
+`changed_hooks`: if the work so far changes any file git would run as a hook (anything under `core.hooksPath`,
+`.husky/`, `.git/hooks`, or wherever the repository's configuration points hooks), troupe makes no commit and makes
+no branch or worktree yet.
+
+**The review pause (owner, Q8b: B).** Instead the step's run pauses with a `hooksCue`, `{kind: "hooks", files}`, and
+perform exits 4. Its lines say what happened, what to do and the full command:
+
+```text
+performance 3f2a9c1e: step review waits for the work so far's hook files to be reviewed
+  The work so far changes files git runs as hooks: .husky/pre-commit
+  troupe hasn't committed it, so they haven't run. Review them: troupe diff 3f2a9c1e
+  Then carry on (troupe commits the work so far, running the hooks): troupe resume 01JD6…
+  Or drop the work: troupe discard 3f2a9c1e
+```
+
+`troupe resume <run>` on a `hooksCue` records `Run.Resumed` and carries on through `resume.carry_on_paused`: the same
+run makes the commit with the hooks run, then the branch and worktree, and pauses again on its `stepCue`. Anyone may
+resume it, as any `wait`; the work so far can't change while it waits, since it is the flow's recorded capture. A step
+deadline (D4) counts from the `stepCue`, not the review pause. `troupe done` on a `hooksCue` is refused with
+`step.not-waiting`, naming the review and the resume command. An unchanged tracked hook runs as usual, with no pause.
+
+**No terminal.** troupe's git runs without a terminal, so a passphrase prompt (a signing key's, say) can't be answered.
+The docs page says so, and when signing doesn't finish the `could-not-start` message says so and points at the
+person's agent (`gpg-agent`, `ssh-agent`) as the fix.
+
+### D13. Shared-state reports leave out troupe's own branches (owner, Q9: A)
+
+A worktree run's comparison of the shared repository's state from before its runner to after it leaves out the
+person-step branches troupe recorded making or deleting while it ran (read from the person steps' starts and
+clean-ups in the event store), as it already leaves out the run's own worktree registration. A branch under
+`troupe/` that troupe didn't record is still reported.
+
+### D14. The branch names the performance by its full id, for now (owner, Q10: A)
+
+The branch is `troupe/<performance id>/<step>-<visit>`, with the whole id
+(`troupe/3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b/review-1`), so two performances' branches can't clash. The name is made
+in one function, `person_steps.branch_name(performance, step, visit)`, so the wording pass (#933) can change the id's
+form in one place; this is for now, and #933 may revisit it.
+
+A branch of that name that already exists (kept by an earlier clean-up, or made by hand) ends the step's run
+`could-not-start` with `step.branch-exists`, and nothing else is made:
+
+```text
+troupe: Step review needs the branch troupe/3f2a9c1e-…/review-1 for the person who does it, and a branch of that name already exists.
+  fix: Look at what's on it (git log troupe/3f2a9c1e-…/review-1), delete it (git branch -D troupe/3f2a9c1e-…/review-1), then carry the performance on: troupe resume 3f2a9c1e
+```
 
 ### D15. Lineage and the audit
 
@@ -306,13 +369,4 @@ None: pre-1.0, and no old record holds a person step.
 
 ## Open Questions
 
-- **Q8 (D12): troupe's commit of the work so far.** Recommended: author and committer `troupe <troupe@localhost>`,
-  message `troupe: the work so far of performance <id>, before step <step> (visit <n>)`, committed with no hooks. The
-  alternative is the identity of the person who ran the command that reached the step, with their hooks.
-- **Q9 (D13): shared-state reports.** Recommended: an agent run's shared-state comparison leaves out the person-step
-  branches troupe made or deleted while it ran, as it leaves out its own worktree's registration. Alternative: report
-  them as any ref.
-- **Q10 (D14): the branch's name and a clash.** Recommended: the full performance id in the branch
-  (`troupe/3f2a9c1e-5b7d-…/review-1`), so it can't clash with another performance's; a branch that already exists
-  ends the step's run `could-not-start` with `step.branch-exists`, naming the branch and `git branch -D` as the fix.
-  Alternative: the id's first 8 characters (`troupe/3f2a9c1e/review-1`), as commands accept it.
+None: Q8a and Q8b were decided on 2026-12-24 (D12).
