@@ -7,7 +7,7 @@ answers to Q8 to Q10, and follow them.
 
 ## 1. The VCS port
 
-- [ ] 1.1 Port operations (D11): `add_branch_worktree`, `uncommitted_in`, `commit_worktree` (with `Author`),
+- [x] 1.1 Port operations (D11): `add_branch_worktree`, `uncommitted_in`, `commit_worktree` (with `Author`),
   `resolve_commit`, `descends`, `commits_since`, `capture_commits`, `branch_tip` and `delete_branch` (`BranchKept`) on `core/vcs.py`'s port, with
   docstrings; `troupe-vcs-files` refuses each with `vcs.worktrees-unsupported`. Verify: unit tests that the files
   adapter refuses each, naming the adapter.

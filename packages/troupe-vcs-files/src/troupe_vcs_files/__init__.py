@@ -4,8 +4,9 @@ For a theatre with no version control. There is no branch, no HEAD and no config
 every file counts as committed, so nothing is ever left out as being from another branch. It runs no
 commands, so it declares no environment policy (design D11).
 
-It can't make a worktree, so each worktree operation is refused with vcs.worktrees-unsupported, and
-with nothing shared between worktrees, its shared state is empty (worktree-stage design D4, D10).
+It can't make a worktree, so each worktree operation, a person step's branch's included, is refused
+with vcs.worktrees-unsupported, and with nothing shared between worktrees, its shared state is empty
+(worktree-stage design D4, D10; person-steps design D11).
 With no merges, it reports no merge sides (config-projection-conflicts design D2), and with no
 index it marks nothing resolved (mark-config-resolved design D4). Every directory counts as being in
 a repository, so troupe init can make a theatre anywhere (init-and-audition design D7).
@@ -20,6 +21,7 @@ from typing import NoReturn
 
 from troupe.core.vcs import (
     Applicability,
+    BranchKept,
     Captured,
     Clone,
     FileStates,
@@ -112,6 +114,35 @@ class FilesAdapter:
         self._unsupported()
 
     def has_tree(self, tree: str) -> bool:
+        self._unsupported()
+
+    def add_branch_worktree(self, path: Path, branch: str, at: str) -> None:
+        self._unsupported()
+
+    def uncommitted_in(self, path: Path) -> tuple[str, ...]:
+        self._unsupported()
+
+    def commit_worktree(self, path: Path, message: str) -> str | None:
+        self._unsupported()
+
+    def resolve_commit(self, name: str) -> str | None:
+        self._unsupported()
+
+    def descends(self, commit: str, base: str) -> bool:
+        self._unsupported()
+
+    def commits_since(self, base: str, tip: str) -> int:
+        self._unsupported()
+
+    def capture_commits(
+        self, base: str, commit: str, leave_out: tuple[str, ...], out: Path
+    ) -> Captured:
+        self._unsupported()
+
+    def branch_tip(self, branch: str) -> str | None:
+        self._unsupported()
+
+    def delete_branch(self, branch: str, expected: str) -> BranchKept | None:
         self._unsupported()
 
     def shared_state(self) -> SharedState:

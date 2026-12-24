@@ -105,9 +105,18 @@ class Worktrees:
     def theatre_prefix(self) -> str:
         return self._layout()[1]
 
+    def repository_top(self) -> Path:
+        """The top of the theatre's repository, which a theatre in a subdirectory sits under."""
+        return self._layout()[0]
+
     def differing_from_head(self) -> tuple[str, ...]:
         top, _ = self._layout()
-        out = self._git(top, "status", "--porcelain=v2", "-z", "--untracked-files=normal").stdout
+        return self.differing_in(top)
+
+    def differing_in(self, cwd: Path) -> tuple[str, ...]:
+        """The paths of the checkout at ``cwd`` that differ from its HEAD: staged, unstaged, and
+        untracked but not ignored, relative to its top level."""
+        out = self._git(cwd, "status", "--porcelain=v2", "-z", "--untracked-files=normal").stdout
         fields = iter(_nul_fields(out))
         paths: list[str] = []
         for record in fields:
@@ -171,6 +180,13 @@ class Worktrees:
     def capture(self, path: Path, baseline: str, leave_out: tuple[str, ...], out: Path) -> Captured:
         self._git(path, "add", "-A")
         tree = self._git(path, "write-tree").stdout.decode("ascii").strip()
+        return self.diff_between(path, baseline, tree, leave_out, out)
+
+    def diff_between(
+        self, path: Path, baseline: str, tree: str, leave_out: tuple[str, ...], out: Path
+    ) -> Captured:
+        """The diff from ``baseline`` to ``tree`` (trees or commits), run in ``path``, written to
+        ``out`` and counted, leaving out the paths under each of ``leave_out``."""
         spec = _pathspec(leave_out)
         self._git(path, "diff", *_DIFF_OPTIONS, f"--output={out}", baseline, tree, "--", *spec)
         if out.stat().st_size > self.adapter.diff_max_bytes:

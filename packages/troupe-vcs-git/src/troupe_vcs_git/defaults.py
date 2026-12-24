@@ -44,6 +44,16 @@ live (HOME, and USERPROFILE and APPDATA on Windows), PATH, the SSH agent, and th
 settings (GIT_SSH_COMMAND, GIT_ASKPASS, GIT_CONFIG_GLOBAL), but never the repository-location
 variables. Nothing else: no tokens, keys or locale."""
 
+GIT_COMMIT_ENVIRONMENT = EnvironmentPolicy(
+    prefixes=("",),
+    never=GIT_REPOSITORY_LOCATION_VARIABLES,
+    never_prefixes=("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"),
+)
+"""What git receives for the one commit troupe makes as the person, of a person step's work so far
+(owner, 2026-12-24, person-steps design D12): their whole environment, as a ``git commit`` in their
+shell would have it, so their hooks and signing work as they do for them; but never the
+repository-location variables, so it commits in the step's worktree. Only that commit gets it."""
+
 GIT_TIMEOUT_SECONDS = 60.0
 """How long one git command may run before it, and everything it started, is stopped. A guard
 against a hang (a hook or fsmonitor holding git's pipes), not a bound on speed: a git read takes

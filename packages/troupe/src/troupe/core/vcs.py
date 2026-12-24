@@ -79,6 +79,15 @@ class Applicability:
         return not self.failing
 
 
+@dataclass(frozen=True)
+class BranchKept:
+    """Why a branch wasn't deleted: its tip isn't the commit it was expected at, or it's checked out
+    in a worktree or checkout, each named (person-steps design D5)."""
+
+    tip: str
+    checked_out: tuple[Path, ...] = ()
+
+
 SharedKind = Literal["refs", "config", "hooks"]
 Change = Literal["added", "changed", "removed"]
 
@@ -329,6 +338,63 @@ class Vcs(Protocol):
     def remove_worktree(self, path: Path) -> None:
         """Remove the worktree at ``path`` and its registration, also when the directory is
         already gone."""
+        ...
+
+    # A person step's branch (person-steps design D11): its worktree is on a branch of its own,
+    # holding the performance's work so far as a commit, and the person's commit is read from it.
+
+    def add_branch_worktree(self, path: Path, branch: str, at: str) -> None:
+        """Register an empty worktree at ``path`` on the new branch ``branch``, made at commit
+        ``at``, writing no file. Refused, changing nothing, when ``branch`` already exists."""
+        ...
+
+    def uncommitted_in(self, path: Path) -> tuple[str, ...]:
+        """The paths in the worktree at ``path`` that differ from its HEAD commit: staged, unstaged,
+        and untracked but not ignored, relative to the repository's top level."""
+        ...
+
+    def commit_worktree(self, path: Path, message: str) -> str | None:
+        """Commit every file in the worktree at ``path`` that the VCS doesn't ignore as one commit
+        on its branch, as the person running troupe would commit it: their identity, their signing
+        and their hooks, with their whole environment but the repository's location (owner,
+        2026-12-24, person-steps design D12). Returns the commit; None, making no commit and
+        leaving the branch where it is, when nothing differs from its HEAD. Refused with vcs.failed
+        when the VCS refuses it, a hook's failure included. Nothing is paused for first, changed
+        hook files included: the person's hooks run on the work as committed (owner, 2026-12-25,
+        person-steps design D12)."""
+        ...
+
+    def resolve_commit(self, name: str) -> str | None:
+        """The commit ``name`` names in the repository, or None when it names none: any revision
+        that names a commit (its id or a prefix of it, a branch, a tag, ``HEAD~1``), never an
+        option, a tree or a blob."""
+        ...
+
+    def descends(self, commit: str, base: str) -> bool:
+        """Whether ``commit`` is ``base`` or has it among its ancestors: both commit ids as
+        ``resolve_commit`` gives them, never a name read from elsewhere."""
+        ...
+
+    def commits_since(self, base: str, tip: str) -> int:
+        """How many commits ``tip`` has that ``base`` hasn't: both commit ids, as for
+        ``descends``."""
+        ...
+
+    def capture_commits(
+        self, base: str, commit: str, leave_out: tuple[str, ...], out: Path
+    ) -> Captured:
+        """Write the changes from commit ``base`` to commit ``commit`` to ``out`` as a binary diff
+        of the same form as ``capture``'s, leaving out the paths under each of ``leave_out``. Both
+        are commit ids, as for ``descends``."""
+        ...
+
+    def branch_tip(self, branch: str) -> str | None:
+        """The commit the branch ``branch`` is at, or None when there's no such branch."""
+        ...
+
+    def delete_branch(self, branch: str, expected: str) -> BranchKept | None:
+        """Delete the branch ``branch`` when it's at commit ``expected`` and checked out nowhere;
+        otherwise leave it and say why. A branch that doesn't exist is nothing to delete."""
         ...
 
     def has_tree(self, tree: str) -> bool:
