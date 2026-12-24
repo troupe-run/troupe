@@ -57,7 +57,8 @@ at most 64. A role holds only its description. Nothing in it says whether a pers
 $ troupe config mv roles.qa roles.quality
 ```
 
-renames the role in one change, and its history follows it, as an actor's does. Moving its file by hand
+renames the role in one change, and its history follows it, as an actor's does. The same change sets the `roles` of
+every person and actor that holds it, and the `performer` of every step that names it. Moving its file by hand
 (`git mv .troupe/roles/qa.yaml .troupe/roles/quality.yaml`) is read as the same rename. `director` is never renamed
 to or from: `roles.director` only holds an override of the built-in description.
 
@@ -124,6 +125,38 @@ $ troupe config mv people.ada people.ada-l
 renames the person in one change, and their history follows. When someone's email changes, change only their
 `emails`: their handle and history stay. Renaming a role (`troupe config mv roles.qa roles.quality`) changes every
 person's `roles` that names it, in the same change.
+
+## Give a role to an agent
+
+An actor lists the roles it holds, as a person does:
+
+```console
+$ troupe config set --json actors.claude-editor.roles='["editor"]'
+```
+
+Each must be a declared role, named once. A built-in role, such as `director`, isn't an agent's: declare a role of
+your own and list that.
+
+A flow's step can then name the role rather than the agent, `performer: editor`, and the step runs the agent that
+holds it ([Build a flow](build-a-flow.md#name-a-role-not-an-agent)). Swapping your editor agent is then one change to
+the actors, and every flow follows. For that, a role a step names is held by **exactly one agent and no person**:
+
+- **A second agent, or a person, taking it is refused,** naming the step, the role and every holder. Its fix is the
+  full command that takes the role back from the second holder; or name one agent as the step's performer instead.
+- **Taking it from its only agent is refused** while a step names it. To move it from one agent to another (here to
+  `gpt-editor`, an actor you've already added), set both in one change:
+
+  ```console
+  $ troupe config set --json actors.claude-editor.roles='[]' actors.gpt-editor.roles='["editor"]'
+  ```
+
+- **A role only people hold, or nobody holds,** can't be a step's performer yet. Name an actor as the step's
+  performer, or give the role to one agent.
+- **A merge that leaves a role a step names with two holders,** say one branch names it while another gives it to a
+  second agent, is a conflict.
+
+A role no step names can be held by any number of agents and people. Agents answering a role's questions is still to
+come: questions and cues for a role go to the people who hold it, and `troupe status` lists only them.
 
 ## See what's yours
 

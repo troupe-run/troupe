@@ -64,8 +64,12 @@ def _batch(run: Run) -> list[tuple[str, dict[str, Any]]]:
     """The events the run's last command collected, as one batch records them: each one's name
     and the fields it adds."""
     skip = {"originator_id", "originator_version", "timestamp"}
+    unset = {"role", "holder"}  # an actor's step's exit records no role: left out when stored
     return [
-        (type(e).__qualname__, {k: v for k, v in vars(e).items() if k not in skip})
+        (
+            type(e).__qualname__,
+            {k: v for k, v in vars(e).items() if k not in skip and not (k in unset and v is None)},
+        )
         for e in run.collect_events()
     ]
 
@@ -326,3 +330,22 @@ def test_exit_of_gives_a_recorded_exit_or_none_and_never_one_unchosen_of_several
         assert (kind, exited.exit) == ("succeeded", chose)
     if kind != "succeeded":
         assert exited.exit in ("failed", "timeout")
+
+
+@settings(max_examples=60, deadline=None)
+@given(end=_ends(), role=st.none() | st.just("editor"))
+def test_a_roles_steps_exit_records_its_role_with_holder_true_whoever_took_it(
+    end: tuple[bool, dict[str, Any]], role: str | None
+) -> None:
+    # agent-roles design D2: the agent's exit and troupe's failed or timeout alike.
+    _, ended = end
+    run = _actor_run()
+    run.end(ended, None, role=role)
+    exited = [fields for name, fields in _batch(run) if name == "Run.Exited"]
+    if exit_of(ended) is None:
+        assert exited == []
+    elif role is None:
+        assert "role" not in exited[0]
+        assert "holder" not in exited[0]
+    else:
+        assert (exited[0]["role"], exited[0]["holder"]) == ("editor", True)

@@ -155,6 +155,9 @@ class Harness:
         ):
             if field_ in request:
                 actor[field_] = request[field_]
+        if "holds" in request:
+            # The roles the actor holds; ``roles`` declares roles (agent-roles design D6).
+            actor["roles"] = request["holds"]
         actor["workspace"] = request.get("workspace", "theatre")
         store = git_service(self.repo, env={**ADA, **self.env})
         merged = read_config(store)

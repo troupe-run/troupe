@@ -50,6 +50,9 @@ class StepEnded:
     None when its routes aren't known: a run that didn't succeed then goes on to no step."""
     choosable: tuple[str, ...] = ("done",)
     """The exits its step's run could choose, for the run's end to judge the exit by."""
+    role: str | None = None
+    """The role its step's performer names, which its exit records (agent-roles design D8); None
+    for an actor's step."""
     reach: Reach | None = None
     """Where its exit takes its work (step-exits D8); None means ``lands`` when ``last``, else
     ``goes-on``, as a step without named exits."""
@@ -95,6 +98,7 @@ def _ended(step: StepEnded, changes: dict[str, Any] | None) -> Emit:
             "recording": dict(step.recording) if step.recording is not None else None,
             "changes": changes,
             **({"choosable": list(step.choosable)} if step.choosable != ("done",) else {}),
+            **({"role": step.role} if step.role is not None else {}),
         },
         lineage="agent",
         exited_as="troupe" if step.exit in TROUPES else None,

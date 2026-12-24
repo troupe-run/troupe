@@ -117,7 +117,9 @@ actor, which records its landing check), `discard` and `stop` are reserved.
 
 Config also lists the **people** in the theatre, each by a handle, with the emails that are them and the roles they
 hold, such as `.troupe/people/sam.yaml` holding `emails: [sam@example.com]` and `roles: [qa]`. Only an email
-identifies a person, and every email listed is visible to anyone who can read the repository.
+identifies a person, and every email listed is visible to anyone who can read the repository. An agent holds a role
+the same way, by its actor's `roles`, such as `roles: [editor]`, and a flow's step whose performer is that role runs
+the agent. A role a step names is held by exactly one agent and no person.
 [Configure roles and people](../stagecraft/configure-roles.md) shows how.
 
 Declaring roles, listing who holds them, and answering for one are built. How troupe uses them
@@ -131,10 +133,11 @@ Declaring roles, listing who holds them, and answering for one are built. How tr
   may answer: its holders are asked first, and anyone else who answers says so with `--override`, and it's recorded
   ([Configure roles and people](../stagecraft/configure-roles.md#answer-for-a-role-you-dont-hold)). Anyone who can
   edit the repository can edit the people list, so enforcing who may answer comes later, with policies and verified
-  identity. A role's description says what it's for, never who may hold it, so agents can hold roles later without a
-  role or a person changing.
+  identity. A role's description says what it's for, never who may hold it, so agents and people hold roles the same
+  way.
 - **Lineage records who acted, in which role, and whether they held it.** An answer names the role and
-  says `holder: true` or `false`, beside the person the actor matched.
+  says `holder: true` or `false`, beside the person the actor matched. A step done by an agent for its role records
+  the exit as the agent's, in the role, with `holder: true`.
 - **troupe can act by itself,** recorded as an actor of kind `system`: that's how lineage shows a change troupe
   observed, such as a merge, by the source's own actor (`github@<host>`).
 

@@ -109,6 +109,11 @@ class StepPosition:
         """The exits its run can choose: two or more, and its agent chooses with Finish (D3)."""
         return self.all_routes().choosable(self.step)
 
+    @property
+    def role(self) -> str | None:
+        """The role its step's performer names; None for an actor or a tool (agent-roles D8)."""
+        return self.all_routes().role(self.step)
+
     def at(self, seq: int) -> StepPosition:
         """The same step, reached as the performance's ``seq``th run."""
         return dataclasses.replace(self, index=seq)
@@ -322,8 +327,11 @@ class _StepPlan:
         return tuple(choosable) if len(choosable) > 1 else ()
 
     def recorded(self) -> dict[str, Any]:
-        """The step as Performance.Started records it, by its id (flow-steps-map design D5)."""
-        return {"performer": self.what.actor, **_routed(self.position)}
+        """The step as Performance.Started records it, by its id (flow-steps-map design D5): a
+        role's step its role and the agent that held it (agent-roles design D1)."""
+        role = self.position.role
+        held = {"role": role, "actor": self.what.actor} if role is not None else {}
+        return {"performer": role or self.what.actor, **held, **_routed(self.position)}
 
 
 @dataclass(frozen=True)
@@ -473,6 +481,7 @@ def plan_steps(
     have their inputs recorded, so they're never typed again, and a tool step at ``at`` isn't
     planned at all."""
     from troupe.core.config import flow_graph
+    from troupe.core.config.agent_roles import agent_for
 
     if at is None:
         # Config recorded before the shared and reserved names can break them: perform mustn't
@@ -492,7 +501,8 @@ def plan_steps(
     start = flow_graph.start_of(flow)
     if start is None:  # config's checks refuse a flow of several steps with no start
         raise ValueError(f"flow {name} has no start")
-    routes = Routes.of_flow(flow, start)
+    roles = _step_roles(merged.config, steps)
+    routes = Routes.of_flow(flow, start, roles)
     reached = routes.reached_from(at if at is not None else start)
     planned: dict[str, Step] = {}
     for sid in [sid for sid in flow_graph.order(flow) if sid in reached]:
@@ -520,13 +530,37 @@ def plan_steps(
                 sources={"sources": merged.config.get("sources", {})},
             )
             continue
-        what = _from_config(merged, str(step["performer"]), step=(name, sid, step))
+        role = roles.get(sid)
+        performer = agent_for(merged.config, role) if role is not None else None
+        what = _from_config(merged, performer or str(step["performer"]), step=(name, sid, step))
         if "tools" in step:
             # A step's own list replaces its actor's, so [] offers nothing (#640 Q4).
             what = dataclasses.replace(what, tools=tuple(step["tools"]))
         _refuse_cannot_pause(what, sid, name)
         planned[sid] = _StepPlan(what, position, step.get("direction"))
     return Performed("flow", name), Plan(at if at is not None else start, planned, routes)
+
+
+def _step_roles(config: Mapping[str, Any], steps: Mapping[str, Any]) -> dict[str, str]:
+    """The role each step whose performer is a role names, by step id; ``agent_for`` then gives
+    the one agent that holds it now, at the performance's start (agent-roles design D7). Config's
+    checks guarantee one; a config recorded before them that has none is refused with config's
+    problem, before anything is recorded."""
+    from troupe.core.config.agent_roles import agent_for, holder_problems
+    from troupe.core.config.kinds import _refuse
+    from troupe.core.roles import names
+
+    actors = config.get("actors", {})
+    declared = names(config)
+    found: dict[str, str] = {}
+    for sid, step in steps.items():
+        performer = step.get("performer") if isinstance(step, Mapping) else None
+        if not isinstance(performer, str) or performer in actors or performer not in declared:
+            continue
+        if agent_for(config, performer) is None:
+            _refuse(holder_problems(config))
+        found[sid] = performer
+    return found
 
 
 def _step_limits(tool: str, step: Mapping[str, Any], config: Mapping[str, Any]) -> Layers:

@@ -123,10 +123,11 @@ def rename(tree: Mapping[str, Any], path: Sequence[str], source: Sequence[str]) 
     runtime, an entry setting ``runtime`` to the new name on each actor that names the old one, in
     name order; for an actor, an entry setting the performer of each flow step it performs (spec:
     config-renames, "An actor's rename carries the flows that name it"); for a role, an entry for
-    each ``to`` that names it (``_role_references``), and an entry
+    each ``to`` that names it (``_role_references``), an entry
     setting the roles of each person who holds it ("A role's rename carries the people who hold
-    it"). None when there's no group at ``source``; the caller
-    refuses that first."""
+    it"), and of each actor that holds it and each step it performs ("A role's rename carries the
+    agents that hold it and the steps it performs"). None when there's no group at ``source``; the
+    caller refuses that first."""
     from troupe.core.config.kinds import ACTORS, ROLES, RUNTIMES
 
     group = get(tree, source)
@@ -154,6 +155,12 @@ def rename(tree: Mapping[str, Any], path: Sequence[str], source: Sequence[str]) 
     if source[0] == ROLES:
         entries += _role_references(tree, source[1], path[1])
         entries += _carried_holders(tree, source[1], path[1])
+        entries += _carried_holders(tree, source[1], path[1], kind=ACTORS)
+        for held, step in _flow_steps(tree):
+            if step.get("performer") == source[1]:
+                entry = _entry((*held, "performer"), source[1], path[1])
+                if entry is not None:
+                    entries.append(entry)
     return entries
 
 
@@ -177,13 +184,17 @@ def _flow_steps(tree: Mapping[str, Any]) -> list[tuple[tuple[str, ...], Mapping[
     return steps
 
 
-def _carried_holders(tree: Mapping[str, Any], old: str, new: str) -> list[Entry]:
-    """An entry setting each person's roles that name ``old`` to name ``new`` in its place, in
-    handle order (people-config design D6)."""
+def _carried_holders(
+    tree: Mapping[str, Any], old: str, new: str, *, kind: str | None = None
+) -> list[Entry]:
+    """An entry setting each person's roles (or, with ``kind`` ``actors``, each actor's) that name
+    ``old`` to name ``new`` in its place, in name order (people-config design D6; agent-roles
+    design D9)."""
     from troupe.core.config.kinds import PEOPLE
     from troupe.core.people import ROLES as HELD
 
-    found = tree.get(PEOPLE)
+    group = PEOPLE if kind is None else kind
+    found = tree.get(group)
     people: Mapping[str, Any] = found if isinstance(found, Mapping) else {}
     entries: list[Entry] = []
     for handle in sorted(people):
@@ -191,9 +202,7 @@ def _carried_holders(tree: Mapping[str, Any], old: str, new: str) -> list[Entry]
         held = person.get(HELD) if isinstance(person, Mapping) else None
         if not isinstance(held, list) or old not in held:
             continue
-        entry = _entry(
-            (PEOPLE, handle, HELD), held, [new if role == old else role for role in held]
-        )
+        entry = _entry((group, handle, HELD), held, [new if role == old else role for role in held])
         if entry is not None:
             entries.append(entry)
     return entries

@@ -19,6 +19,23 @@
     "route": {
       "description": "Where the exit went: on to a step, to the landing, or to an end, as the performance's start recorded the step's routes. Absent when they couldn't be read, as for a run an older troupe recorded.",
       "$ref": "../events/performance-started.schema.json#/$defs/route"
+    },
+    "by": {
+      "description": "The agent that took the exit, by its actor's name, when its step's performer was a role it held. Absent: troupe took the exit, or the step's performer was an actor or a tool. Present exactly when role is.",
+      "$ref": "run.schema.json#/$defs/actorName"
+    },
+    "role": {
+      "description": "The role the agent named by by took the exit as. Present exactly when by is.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
     }
+  },
+  "dependentRequired": {
+    "by": [
+      "role"
+    ],
+    "role": [
+      "by"
+    ]
   }
 }

@@ -75,7 +75,7 @@
       "properties": {
         "performer": {
           "title": "Performer",
-          "description": "The actor this step runs, by its name in config.",
+          "description": "Who does this step: an actor, by its name in config, or a role that exactly one agent holds and no person does, which runs that agent.",
           "$ref": "../client/run.schema.json#/$defs/actorName"
         },
         "direction": {

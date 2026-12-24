@@ -86,6 +86,7 @@ FIELD_ORDER = (
     "effects",
     "outputs",
     "workspace",
+    "roles",
     "onContextFull",
     "env",
     "tools",

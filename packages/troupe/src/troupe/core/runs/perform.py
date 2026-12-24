@@ -859,6 +859,7 @@ async def _run_step(
                     steps=step.position.total,
                     actor=what.actor,
                     worktree=recorded_workspace["path"] if planned is not None else None,
+                    role=step.position.role,
                 )
             )
             worktree: Worktree | None = None

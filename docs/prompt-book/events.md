@@ -134,6 +134,8 @@ The payload of a run's exit (topic troupe.core.runs.aggregate:Run.Exited): the e
 | `timestamp` | object (Library timestamp) | Yes | When the event-sourcing library created the event, as its transcoder writes a datetime. |
 | `exit` | string | Yes | An exit a step took, by its name: one its step declares, chosen by its agent with Finish or by the answer to its question, done when the step has that single exit, or failed or timeout, which every step has. |
 | `reason` | string | No | Why the step took this exit: for an exit its agent chose, Finish's reason; for failed, the error code of the run's end, exit-not-chosen when its agent ended without choosing one of several exits, or its outcome when it has none. Absent: an exit that needs none. |
+| `role` | string | No | The role the step was taken as, when its performer is a role. Absent: its performer is an actor, or it runs a tool. |
+| `holder` | boolean | No | Whether the one who took the exit held the role: true for the agent that holds it, and for troupe when it took failed or timeout. Present exactly when role is. |
 
 ### Run.LandingConflicted
 

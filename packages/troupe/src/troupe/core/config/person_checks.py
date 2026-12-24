@@ -100,7 +100,7 @@ def person_problems(
         base, fields, schemas.validator(PERSON_SCHEMA), against="person", typed=typed
     )
     found += _email_problems(base, _texts(person, EMAILS))
-    found += _role_problems(base, _texts(person, ROLES), declared)
+    found += listed_role_problems(base, _texts(person, ROLES), declared)
     return found
 
 
@@ -132,10 +132,11 @@ def _email_problems(base: tuple[str, ...], emails: list[str]) -> list[Problem]:
     return found
 
 
-def _role_problems(
+def listed_role_problems(
     base: tuple[str, ...], held: list[str], declared: tuple[str, ...]
 ) -> list[Problem]:
-    """A role that isn't declared, and a role listed twice, in one person's ``roles``."""
+    """A role that isn't declared, and a role listed twice, in one person's or one actor's
+    ``roles``, at ``base``'s ``roles`` (agent-roles design D6)."""
     at = (*base, ROLES)
     found: list[Problem] = []
     seen: set[str] = set()

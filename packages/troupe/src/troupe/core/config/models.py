@@ -7,6 +7,7 @@ schema's module in troupe.core.config.generated, and re-exported here.
 
 from troupe.core.config.generated.actor import (
     Actor,
+    ActorHeldRole,
     ActorPassedName,
     ActorPassedVariable,
     ActorRunLimits,
@@ -56,6 +57,7 @@ from troupe.core.config.generated.theatre import Questions1, Theatre, WaitFor1
 
 __all__ = [
     "Actor",
+    "ActorHeldRole",
     "ActorPassedName",
     "ActorPassedVariable",
     "ActorRunLimits",

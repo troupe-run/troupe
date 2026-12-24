@@ -60,6 +60,14 @@
         "theatre"
       ]
     },
+    "roles": {
+      "title": "Roles",
+      "description": "The roles this actor holds, each a role the theatre declares, named once. A built-in role, such as director, is the theatre's to give people, never an agent's. A step whose performer is a role runs the one agent that holds it: a role a step names must be held by exactly one agent and no person, and config refuses any change that leaves it otherwise. A role no step names may be held by any number of agents and people. Absent, or empty: the actor holds no role.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/heldRole"
+      }
+    },
     "onContextFull": {
       "title": "When the context fills",
       "description": "What this actor's runs do when their engine's context fills. fail, the default when absent: the run ends with reason context-length, and nothing it was told is lost. compact: the run compacts its conversation and carries on, which changes what the model sees; each compaction is recorded with the run's events. Policy can turn compaction on for every actor that doesn't say fail (TROUPE_POLICY_COMPACTION=all), or forbid it (none).",
@@ -245,6 +253,12 @@
           "type": "boolean"
         }
       }
+    },
+    "heldRole": {
+      "title": "Held role",
+      "description": "The name of a declared role this actor holds.",
+      "type": "string",
+      "minLength": 1
     }
   }
 }

@@ -605,6 +605,15 @@ class ExitTaken(Message):
     route: Route | None = json_field("route", default=None)
     """Where it went, as the performance's start recorded its step's routes; None when status or
     logs couldn't read them, as for a run an older troupe recorded (spec: status-and-logs)."""
+    by: str | None = json_field("by", default=None, pattern=ACTOR_NAME)
+    """The agent that took it, when its step's performer was a role it held; None when troupe took
+    it, or for an actor's or a tool's step (agent-roles design D5)."""
+    role: str | None = json_field("role", default=None, pattern=ACTOR_NAME)
+    """The role ``by`` took it as; present exactly when ``by`` is."""
+
+    def _check(self, where: str) -> None:
+        if (self.by is None) != (self.role is None):
+            raise fail(where, "an exit taken names its agent and role together")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -817,6 +826,9 @@ class Started(Tagged):
     worktree: str | None = json_field("worktree", default=None, pattern=THEATRE_PATH)
     tool: str | None = json_field("tool", default=None, pattern=ACTOR_NAME)
     """The tool the step runs; None when it runs an actor (pause-and-resume D10)."""
+    role: str | None = json_field("role", default=None, pattern=ACTOR_NAME)
+    """The role the step's performer names, held by ``actor``; None for an actor's or a tool's step
+    (agent-roles design D5)."""
 
     @property
     def name(self) -> str:
@@ -826,8 +838,8 @@ class Started(Tagged):
     def _check(self, where: str) -> None:
         if (self.actor is None) == (self.tool is None):
             raise fail(where, "a step's start names exactly one of actor and tool")
-        if self.tool is not None and self.worktree is not None:
-            raise fail(where, "a tool's step has no worktree")
+        if self.tool is not None and (self.worktree is not None or self.role is not None):
+            raise fail(where, "a tool's step has no worktree or role")
 
 
 @dataclass(frozen=True)
@@ -882,6 +894,9 @@ class Rehearsal(Message):
     starts (step-references design D7); None when none does."""
     step_id: str | None = json_field("step", default=None, pattern=ACTOR_NAME)
     """The step's id in its flow; None when an actor would be performed alone."""
+    role: str | None = json_field("role", default=None, pattern=ACTOR_NAME)
+    """The role the step's performer names, which its ``actor`` holds; None for an actor's or a
+    tool's step (agent-roles design D5)."""
     next: str | None = json_field("next", default=None, pattern=ACTOR_NAME)
     """The step its done exit goes on to; None for a flow's last step, or an actor's."""
     exits: Exits | None = json_field("exits", default=None)
@@ -918,9 +933,11 @@ class Rehearsal(Message):
                 "an actor's rehearsal has its actor, runner, stage, effects, "
                 "effectCheck, config and workspace",
             )
-        extra = (self.character, self.direction, self.runtime)
+        extra = (self.character, self.direction, self.runtime, self.role)
         if self.tool is not None and any(value is not None for value in (*actors, *extra)):
             raise fail(where, "a tool's rehearsal has only its tool")
+        if self.role is not None and self.step_id is None:
+            raise fail(where, "a role is a flow step's, so a rehearsal with a role names its step")
         if self.references is not None:
             if self.tool is None:
                 raise fail(where, "only a tool's rehearsal has references")
