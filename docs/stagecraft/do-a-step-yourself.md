@@ -254,8 +254,12 @@ performance 3f2a9c1e…, before step review (visit 1)`.
   output.
 - **There's no terminal.** troupe's git can't ask for a passphrase, so signing that needs one fails. Let your agent
   hold the key (`gpg-agent` or `ssh-agent`), then perform the flow again.
-- **Changed hooks aren't run.** When the work so far changes a file git runs as a hook, troupe doesn't commit it
-  yet: an agent wrote it, and nobody has reviewed it.
+- **Your hooks run on the agent's work, as the agent left it.** troupe doesn't stop to check your hooks first.
+  If an agent changed a hook file (in your hooks directory, or under `.husky/`) or a file your hooks read
+  (such as `.pre-commit-config.yaml`, `lefthook.yml` or `package.json`), the changed version runs, with your whole
+  environment, when troupe commits the work so far. Guarding against that is yours: review a theatre's hooks before you
+  install them, or use hook rules of your own. You review the agent's work itself in your step, with
+  `troupe diff <performance>`.
 
 ## What happens to the branch
 

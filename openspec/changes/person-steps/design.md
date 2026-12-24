@@ -293,17 +293,24 @@ no branch or worktree yet.
 perform exits 4. Its lines say what happened, what to do and the full command:
 
 ```text
-performance 3f2a9c1e: step review waits for the work so far's hook files to be reviewed
+performance 3f2a9c1e-…: step review: waits for the work so far's hook files to be reviewed
   The work so far changes files git runs as hooks: .husky/pre-commit
   troupe hasn't committed it, so they haven't run. Review them: troupe diff 3f2a9c1e
-  Then carry on (troupe commits the work so far, running the hooks): troupe resume 01JD6…
+  Then carry on (troupe commits the work so far, running the hooks): troupe resume 3f2a9c1e
   Or drop the work: troupe discard 3f2a9c1e
 ```
+
+`troupe status` lists it as `step review: waiting for the work so far's hook files to be reviewed`, with the step,
+its role and the files (status's cue `kind: hooks`). `troupe diff <performance>` at a person's step, waiting for
+review or for the person, shows the work so far: the work before the step, which it is built on, since the step's own
+work is captured only once it's done.
 
 `troupe resume <run>` on a `hooksCue` records `Run.Resumed` and carries on through `resume.carry_on_paused`: the same
 run makes the commit with the hooks run, then the branch and worktree, and pauses again on its `stepCue`. Anyone may
 resume it, as any `wait`; the work so far can't change while it waits, since it is the flow's recorded capture. A step
-deadline (D4) counts from the `stepCue`, not the review pause. `troupe done` on a `hooksCue` is refused with
+deadline (D4) counts from the `stepCue`, not the review pause. The resume plans the worktree again at the commit
+the step's start recorded, builds it on the steps before, and commits; a hook that refuses the commit ends the run
+`could-not-start`, with the branch and worktree removed. `troupe done` on a `hooksCue` is refused with
 `step.not-waiting`, naming the review and the resume command. An unchanged tracked hook runs as usual, with no pause.
 
 **No terminal.** troupe's git runs without a terminal, so a passphrase prompt (a signing key's, say) can't be answered.
