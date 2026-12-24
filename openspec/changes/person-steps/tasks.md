@@ -35,7 +35,7 @@ gives 1 until S4 (#931) merges and `StepPosition.visit` after.
 
 ## 3. Config
 
-- [ ] 3.1 The role table (D2): `agent_roles.holder_problems`' "0 agents" row becomes the person step rows: people hold
+- [x] 3.1 The role table (D2): `agent_roles.holder_problems`' "0 agents" row becomes the person step rows: people hold
   it, none; nobody with people configured, the "nobody holds" problem on the first step's `performer`, relating the
   other steps, the role, every actor's and every person's `roles`; no people configured, none.
   `agent_roles.performed_by`. The `roles` delta becomes a MODIFIED of S8's requirements. Verify: unit tests for every
