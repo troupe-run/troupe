@@ -17,7 +17,7 @@ PR body. Helpers run single-process pytest, one file at a time.
 
 ## 2. #928: the install check's retry counts (design D2)
 
-- [ ] 2.1 `_uv_retries` and `_assert_uv_retried` in `test_install_check_integration.py`, used by the
+- [x] 2.1 `_uv_retries` and `_assert_uv_retried` in `test_install_check_integration.py`, used by the
   `UV_HTTP_RETRIES=1` and `=3` tests. Verify: both pass. With a lost first connection planted in `local_index`, the
   old tests fail (`1 == 2`, `3 == 4`) and the new ones pass. With the check ignoring the caller's `UV_HTTP_RETRIES`,
   the new ones fail ("uv made 6 retries, not 1")
