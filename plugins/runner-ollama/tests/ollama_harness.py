@@ -12,12 +12,13 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 from urllib.parse import urljoin
 
 import jsonschema
@@ -37,7 +38,61 @@ RESULTS = {
     "run/cancel": "run-cancel.schema.json#/$defs/result",
     "shutdown": "shutdown.schema.json#/$defs/result",
 }
-TIMEOUT = 30.0
+
+
+def read_allowance() -> float:
+    """Seconds a test allows a step it doesn't control (a process starting, a thread being
+    scheduled, a fake answering), and waits for an event before failing: TROUPE_TEST_ALLOWANCE, a
+    positive, finite number, or 30 when it's unset. Any other value fails here, so at collection
+    (load-bound-flakes-sweep design D1). Every copy of this function is the same, which
+    scripts/tests/workspace/unit/test_test_allowance.py checks."""
+    import math
+    import os
+
+    raw = os.environ.get("TROUPE_TEST_ALLOWANCE")
+    if raw is None:
+        return 30.0
+    try:
+        value = float(raw)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(
+            f"TROUPE_TEST_ALLOWANCE is {raw!r}, but it must be a positive, finite number of "
+            "seconds: how long a test allows a step it doesn't control (30 when it's unset)."
+        )
+    return value
+
+
+TIMEOUT = read_allowance()
+"""Seconds a test waits for the runner's next line, or any other step it doesn't control, before
+failing: the shared allowance (load-bound-flakes-sweep design D1)."""
+
+
+class NoLineError(AssertionError, queue.Empty):
+    """The runner wrote no line within the wait: an assertion naming what the wait was for, and
+    still a queue.Empty to a test that catches one (load-bound-flakes-sweep design D11)."""
+
+
+def no_line(
+    timeout: float, last: bytes | None, since: float, exit_code: int | None, stderr: bytes | None
+) -> NoLineError:
+    """What a wait that ran out was waiting for: the runner's last line and how long ago it came,
+    whether the runner is still running, and its standard error (None: not read while it runs)."""
+    said = (
+        f"its last line, {since:.1f}s ago, was {last[:500]!r}"
+        if last is not None
+        else f"it has written nothing in the {since:.1f}s since it started"
+    )
+    state = "it is still running" if exit_code is None else f"it exited with {exit_code}"
+    err = (
+        "its standard error is read once it exits"
+        if stderr is None
+        else f"its standard error: {stderr[-2000:].decode(errors='replace')!r}"
+    )
+    return NoLineError(f"the runner wrote no line within {timeout:g}s: {said}; {state}; {err}")
+
+
 EVENT_MAX_BYTES = 65536
 
 
@@ -111,14 +166,7 @@ class Session:
         environment = dict(env or {})
         if sys.platform == "win32" and "SYSTEMROOT" in os.environ:
             environment.setdefault("SYSTEMROOT", os.environ["SYSTEMROOT"])
-        self.process = subprocess.Popen(
-            [sys.executable, "-m", "troupe_runner_ollama"],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            cwd=workspace,
-            env=environment,
-        )
+        self.process = self._start(environment)
         self.sent: list[dict[str, Any]] = []
         self.refused: set[int] = set()
         """Ids of requests the test sent invalid on purpose: the schema must refuse them too."""
@@ -126,6 +174,8 @@ class Session:
         self.raw: list[bytes] = []
         """Every line the runner wrote, as it wrote it, whether or not a test has read it yet."""
         self._lines: queue.Queue[bytes] = queue.Queue()
+        self._last_at = time.monotonic()
+        """When the runner started, then when it last wrote a line."""
         self._passed: list[dict[str, Any]] = []
         """Messages request() read past while waiting for its answer, which until_result() takes
         first (request-keeps-notifications design D1)."""
@@ -136,10 +186,22 @@ class Session:
         self._stderr_reader = threading.Thread(target=self._read_stderr, daemon=True)
         self._stderr_reader.start()
 
+    def _start(self, environment: dict[str, str]) -> subprocess.Popen[bytes] | _InProcess:
+        """The runner, as a process of its own."""
+        return subprocess.Popen(
+            [sys.executable, "-m", "troupe_runner_ollama"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            cwd=self.workspace,
+            env=environment,
+        )
+
     def _read(self) -> None:
         assert self.process.stdout is not None
         for line in iter(self.process.stdout.readline, b""):
             self.raw.append(line)
+            self._last_at = time.monotonic()
             self._lines.put(line)
         self._lines.put(b"")
 
@@ -150,8 +212,14 @@ class Session:
             self._stderr += chunk
 
     def line(self, timeout: float = TIMEOUT) -> bytes:
-        """The next raw line from the runner, or b"" at end of output."""
-        return self._lines.get(timeout=timeout)
+        """The next raw line from the runner, or b"" at end of output. A wait that runs out fails
+        as NoLineError, naming what it was waiting for (load-bound-flakes-sweep design D11)."""
+        try:
+            return self._lines.get(timeout=timeout)
+        except queue.Empty:
+            last = self.raw[-1] if self.raw else None
+            since = time.monotonic() - self._last_at
+            raise no_line(timeout, last, since, self.process.poll(), self._stderr) from None
 
     def message(self, timeout: float = TIMEOUT) -> dict[str, Any]:
         line = self.line(timeout)
@@ -342,3 +410,60 @@ class Recorder:
         (result,) = self.of(p.ResultEvent)
         assert isinstance(result, p.ResultEvent)
         return result
+
+
+class _InProcess:
+    """A runner served on a thread of this process, over pipes, standing in for its process:
+    what Session reads and writes (stdin, stdout, stderr) and how it waits (#587's test layers).
+    ``serve`` runs the runner on the three streams and returns its exit code. It can't stand in
+    for what only a process has: its exit (os._exit with a request in flight), the environment
+    the library reads at import, or a fresh interpreter's modules. Every copy of this class is
+    the same, which scripts/tests/workspace/unit/test_test_allowance.py checks."""
+
+    def __init__(self, serve: Callable[[BinaryIO, BinaryIO, BinaryIO], int]) -> None:
+        in_read, in_write = os.pipe()
+        out_read, out_write = os.pipe()
+        err_read, err_write = os.pipe()
+        self.stdin = os.fdopen(in_write, "wb")
+        self.stdout = os.fdopen(out_read, "rb")
+        self.stderr = os.fdopen(err_read, "rb")
+        streams = (os.fdopen(in_read, "rb"), os.fdopen(out_write, "wb"), os.fdopen(err_write, "wb"))
+        self.returncode: int | None = None
+
+        def run() -> None:
+            runner_in, runner_out, runner_err = streams
+            try:
+                self.returncode = serve(runner_in, runner_out, runner_err)
+            finally:
+                # Its output ends with it, as a process's does: the readers see the end.
+                runner_out.close()
+                runner_err.close()
+
+        self._thread = threading.Thread(target=run, daemon=True)
+        self._thread.start()
+
+    def poll(self) -> int | None:
+        return None if self._thread.is_alive() else self.returncode
+
+    def wait(self, timeout: float | None = None) -> int:
+        self._thread.join(timeout)
+        if self._thread.is_alive():
+            raise subprocess.TimeoutExpired("in-process runner", timeout or 0)
+        assert self.returncode is not None
+        return self.returncode
+
+    def kill(self) -> None:
+        """Ends its input, as troupe closing standard input would: the runner stops."""
+        if not self.stdin.closed:
+            self.stdin.close()
+
+
+class InProcessSession(Session):
+    """A Session whose runner runs in this process (``_InProcess``), with the same messages, so a
+    test can patch what the runner module reads, such as its stop grace
+    (load-bound-flakes-sweep N8). The runner takes nothing from its environment (design D10)."""
+
+    def _start(self, environment: dict[str, str]) -> subprocess.Popen[bytes] | _InProcess:
+        from troupe_runner_ollama.runner import Runner
+
+        return _InProcess(lambda i, o, e: Runner(i, o, e).run())

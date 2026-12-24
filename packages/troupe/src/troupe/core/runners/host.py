@@ -821,8 +821,8 @@ async def _supervised(
             run, stop_now=start_error is not None or run.violation is not None
         )
         # Not mutated: only a runner process reaches it. test_run_host.py's
-        # test_standard_error_held_open_after_the_runner_exits_is_read_for_its_cancel_grace_only
-        # fails for it.
+        # test_standard_error_written_after_the_runner_exits_within_its_cancel_grace_is_kept and
+        # test_a_run_ends_at_its_cancel_grace_not_when_standard_error_held_open_closes fail for it.
         with contextlib.suppress(Exception):
             await asyncio.wait_for(stderr_task, held.cancel_grace)  # pragma: no mutate
         stderr_task.cancel()

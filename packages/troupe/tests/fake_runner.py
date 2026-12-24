@@ -264,7 +264,15 @@ def main(mode: str) -> None:
             elif mode == "unsent-id":
                 send({"jsonrpc": "2.0", "id": 99, "result": {}})
             elif mode == "ignore-cancel-with-child":
-                child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+                # Not on the runner's pipes, so a kill that misses it leaves it running after the
+                # run ends, rather than holding the run open until it ends itself
+                # (load-bound-flakes-sweep N14).
+                child = subprocess.Popen(
+                    [sys.executable, "-c", "import time; time.sleep(120)"],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
                 event(1, type="log", level="info", message=str(child.pid))
         elif method == "run/cancel":
             send({"jsonrpc": "2.0", "id": message["id"], "result": {}})

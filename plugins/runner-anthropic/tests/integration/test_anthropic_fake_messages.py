@@ -8,6 +8,7 @@ from typing import Any
 import anthropic
 import pytest
 
+from anthropic_harness import TIMEOUT
 from fake_messages import (
     FakeEndpoint,
     Gate,
@@ -137,7 +138,9 @@ def test_no_handler_thread_outlives_an_error_reply_to_a_pooled_client() -> None:
         client = client.with_options(base_url=fake.endpoint)
         with pytest.raises(anthropic.RateLimitError):
             client.messages.create(**PARAMS, stream=True)
-        deadline = time.monotonic() + 5
-        while set(_handlers()) - earlier and time.monotonic() < deadline:
-            time.sleep(0.01)
+        # Each of this fake's threads is joined, within the shared allowance: it ends once the fake
+        # closes the connection, so load only delays it (load-bound-flakes-sweep R22).
+        deadline = time.monotonic() + TIMEOUT
+        for thread in set(_handlers()) - earlier:
+            thread.join(max(0.0, deadline - time.monotonic()))
         assert set(_handlers()) - earlier == set()

@@ -7,12 +7,15 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from held_processes import ended_process
+from storetesting import WITHIN
 from troupe.core.errors import TroupeError
 from troupe.core.files import directory_lock
+from troupe.core.runs import queries
 from troupe.core.runs.backends import PERFORM_PID_FILE, performance_lease_dir, pid_file
 from troupe.core.runs.queries import claim_performance, performance_driven
 from troupe.platform import processes
@@ -93,24 +96,44 @@ def test_a_claim_waits_out_a_readers_probe(theatre: Path) -> None:
 # Probing (#553 deep review pass 4, P4-3)
 
 
-@pytest.mark.timing_sensitive
-def test_a_probe_racing_another_probe_doesnt_read_a_stopped_flow_as_running(theatre: Path) -> None:
+def test_a_probe_racing_another_probe_doesnt_read_a_stopped_flow_as_running(
+    theatre: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The other reader's probe lets go during the first reader's look again, on a clock that moves
+    only when the reader sleeps, so the race plays the same way every time. Before, the prober had
+    to be scheduled within PROBE_RETRY_SECONDS (0.25 s), which a stall could miss and read the flow
+    as running (#888 row 4; load-bound-flakes-sweep design D9; the product's own bound under load
+    is troupe#936)."""
     lease = performance_lease_dir(theatre, PERFORMANCE)
     lease.mkdir(parents=True)
-    ready = threading.Event()
+    ready, release, released = threading.Event(), threading.Event(), threading.Event()
+    now = [1000.0]
+    looked: list[float] = []
 
     def probe() -> None:
-        with directory_lock(lease, timeout=5):  # another reader's probe: no pid, a moment long
+        with directory_lock(lease, timeout=WITHIN):  # another reader's probe: no pid
             ready.set()
-            time.sleep(0.05)
+            release.wait(WITHIN)
+        released.set()
 
+    def look_again(seconds: float) -> None:
+        looked.append(seconds)
+        release.set()
+        assert released.wait(WITHIN), "the other probe never let go"
+        now[0] += seconds
+
+    monkeypatch.setattr(
+        queries, "time", SimpleNamespace(monotonic=lambda: now[0], sleep=look_again)
+    )
     prober = threading.Thread(target=probe)
     prober.start()
-    assert ready.wait(10)
+    assert ready.wait(WITHIN)
     try:
         assert not performance_driven(theatre, PERFORMANCE)
+        assert looked, "the reader didn't look again at a lease held with no pid"
     finally:
-        prober.join(10)
+        release.set()
+        prober.join(WITHIN)
 
 
 def test_performance_running_says_another_settle_may_hold_it(theatre: Path) -> None:

@@ -9,11 +9,13 @@ Its tests that stay in their own process are in unit/test_openai_service.py."""
 
 import contextlib
 import json
+import time
 from typing import Any
 
 import pytest
 
 from fake_endpoint import Cut, FakeEndpoint, Hold, Pause, Reply, error_reply, sse, text_reply
+from openai_harness import TIMEOUT
 from openai_service_shared import KEY, PARAMS
 from troupe_runner_openai.service import (
     SENT_HEADERS,
@@ -31,6 +33,22 @@ from troupe_runner_openai.service import (
 def _open(endpoint: str, credential: str | None = None, **settings: Any) -> Opened:  # noqa: ANN401
     """One request to ``endpoint`` through a Service of its own, with ``settings``."""
     return Service(parse_endpoint(endpoint), credential, **settings).stream(PARAMS)
+
+
+def _opened_in_time(endpoint: str, stream_timeout: float) -> Opened:
+    """A stream whose answer came within ``stream_timeout``, for a test about the silence after it.
+
+    The stream timeout is also the wait for the answer, so a fake slower than that under load ends
+    the open with the same error, before the part of the stream the test is about. Such a try is
+    made again, within the allowance (load-bound-flakes-sweep N3); the fake must answer every
+    request with the same reply."""
+    deadline = time.monotonic() + TIMEOUT
+    while True:
+        try:
+            return _open(endpoint, stream_timeout=stream_timeout)
+        except NetworkError:
+            if time.monotonic() > deadline:
+                raise
 
 
 def _drain(endpoint: str, credential: str | None = None, **settings: Any) -> list[Any]:  # noqa: ANN401
@@ -134,15 +152,17 @@ def test_a_refused_connection_is_a_network_error_naming_the_endpoint() -> None:
 
 
 def test_a_stream_silent_past_the_stream_timeout_is_a_network_error() -> None:
-    with FakeEndpoint([Reply(lines=sse([Pause(2)]))]) as fake:
-        opened = _open(fake.endpoint, stream_timeout=0.3)
+    reply = Reply(lines=sse([Pause(2)]))
+    with FakeEndpoint(choose=lambda _: reply) as fake:
+        opened = _opened_in_time(fake.endpoint, 0.3)
         with pytest.raises(NetworkError, match=r"sent nothing for 0\.3 seconds"):
             list(opened.events)
 
 
 def test_a_connection_held_with_nothing_sent_is_abandoned_at_the_stream_timeout() -> None:
-    with FakeEndpoint([Reply(lines=[Hold()])]) as fake:
-        opened = _open(fake.endpoint, stream_timeout=0.3)
+    reply = Reply(lines=[Hold()])
+    with FakeEndpoint(choose=lambda _: reply) as fake:
+        opened = _opened_in_time(fake.endpoint, 0.3)
         with pytest.raises(NetworkError, match=r"sent nothing for 0\.3 seconds"):
             list(opened.events)
 

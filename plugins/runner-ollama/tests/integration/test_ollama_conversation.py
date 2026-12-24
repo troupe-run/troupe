@@ -7,6 +7,7 @@ they were sent, and doesn't wait out retry delays.
 Its tests that stay in their own process are in unit/test_ollama_conversation_unit.py."""
 
 import json
+import math
 import re
 import threading
 import uuid
@@ -18,7 +19,7 @@ import pytest
 
 from fake_ollama import Answer, FakeOllama, Line, calls, done, final, message, serving, tool_call
 from ollama_conversation_shared import WINDOW
-from ollama_harness import Recorder
+from ollama_harness import TIMEOUT, Recorder
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.compaction import stub
 from troupe_plugin_sdk.defaults import (
@@ -869,7 +870,7 @@ def test_a_run_that_starts_stopping_sends_nothing_more(tmp_path: Path) -> None:
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     sink = Recorder()
-    slow = Answer([message("a"), Line(b"{}", delay=30)])
+    slow = Answer([message("a"), Line(b"{}", delay=math.inf)])  # only the close ends it
     with serving([slow]) as fake:
         client = Client(fake.url)
         conversation = Conversation(
@@ -888,9 +889,9 @@ def test_a_run_that_starts_stopping_sends_nothing_more(tmp_path: Path) -> None:
             threading.Event().wait(0.01)
         sink.stop.set()
         client.close()
-        worker.join(5)
+        worker.join(TIMEOUT)
         assert not worker.is_alive()
-        assert fake.closed_by_client.wait(5)
+        assert fake.closed_by_client.wait(TIMEOUT)
     assert sink.of(p.ResultEvent) == []
 
 

@@ -9,6 +9,7 @@ only, since that text is the library's.
 Its tests that stay in their own process are in unit/test_ollama_client_differential_unit.py."""
 
 import json
+import math
 import os
 import socket
 import ssl
@@ -23,6 +24,8 @@ import httpx2
 import pytest
 
 from fake_ollama import Answer, FakeOllama, Line, Settings, done, final, message, serving
+from ollama_harness import TIMEOUT
+from troupe_runner_ollama import client as client_module
 from troupe_runner_ollama.client import (
     Client,
     EngineError,
@@ -40,11 +43,11 @@ LIMIT = 1024
 IDLE = 0.3
 """The idle timeout the silence cases give the client: the silence each one is about."""
 
-ANSWERED_WITHIN = 30.0
+ANSWERED_WITHIN = TIMEOUT
 """The idle timeout every other case gives the client, and how long a case waits for the fake to
 record its requests: far past what a loaded machine takes, so slowness can't turn an answer into
 silence. With 0.3 s, a status, a redirect or a closed connection read as silence under load (#830,
-#861)."""
+#861). The shared allowance (load-bound-flakes-sweep design D1)."""
 
 
 @dataclass(frozen=True)
@@ -412,41 +415,61 @@ def test_proxy_and_netrc_settings_change_nothing_the_client_sends(
 
 # Closing from another thread (design D4)
 
-BOUND = 5.0
-"""The idle timeout the close tests give the client, so a close that doesn't wake the read fails
-in seconds rather than waiting out the runner's default."""
+
+@pytest.fixture
+def reading(monkeypatch: pytest.MonkeyPatch) -> threading.Event:
+    """Set each time the client starts a read from its connection, so a close can come once the
+    read it should wake is under way."""
+    started = threading.Event()
+    read = client_module._RecordedStream.read
+
+    def recorded(
+        self: client_module._RecordedStream, max_bytes: int, timeout: float | None = None
+    ) -> bytes:
+        started.set()
+        return read(self, max_bytes, timeout)
+
+    monkeypatch.setattr(client_module._RecordedStream, "read", recorded)
+    return started
 
 
-def _closed_within(client: Client, lines: Iterator[bytes], seconds: float) -> float:
-    """Close ``client`` from another thread after a moment, and how long ``lines`` took to stop."""
-    timer = threading.Timer(0.2, client.close)
-    timer.start()
-    started = time.monotonic()
-    with pytest.raises(StoppedError):
+def _stopped_by_the_close(client: Client, lines: Iterator[bytes], reading: threading.Event) -> None:
+    """Close ``client`` from another thread once a read is under way, and check that ``lines``
+    stopped because of the close, not its idle timeout: the StoppedError isn't caused by a timeout.
+    The client's idle timeout is the allowance, so a close that doesn't wake the read fails that way
+    rather than in time (#888 row 3). Before, the read had to stop within 1.2 s, which a stall
+    could miss."""
+
+    def close_once_reading() -> None:
+        reading.wait(ANSWERED_WITHIN)
+        client.close()
+
+    closer = threading.Thread(target=close_once_reading, daemon=True)
+    closer.start()
+    with pytest.raises(StoppedError) as stopped:
         next(lines)
-    took = time.monotonic() - started
-    timer.join()
-    assert took < seconds
-    return took
+    closer.join(ANSWERED_WITHIN)
+    assert reading.is_set(), "the client never read from its connection"
+    cause = stopped.value.__cause__
+    assert not isinstance(cause, httpx2.TimeoutException), "the timeout ended it, not the close"
 
 
-@pytest.mark.timing_sensitive
-def test_close_wakes_a_request_still_waiting_for_its_answer() -> None:
+def test_close_wakes_a_request_still_waiting_for_its_answer(reading: threading.Event) -> None:
     # Ollama sends nothing, not even a status, while it loads a model.
     with serving([Answer(before_headers=True)]) as fake:
-        client = Client(fake.url, idle_timeout=BOUND)
-        _closed_within(client, client.chat(BODY), 1.2)
-        assert fake.closed_by_client.wait(5)
+        client = Client(fake.url, idle_timeout=ANSWERED_WITHIN)
+        _stopped_by_the_close(client, client.chat(BODY), reading)
+        assert fake.closed_by_client.wait(ANSWERED_WITHIN)
 
 
-@pytest.mark.timing_sensitive
-def test_close_wakes_a_stream_held_open() -> None:
-    with serving([Answer([A, Line(b"{}", delay=30)])]) as fake:
-        client = Client(fake.url, idle_timeout=BOUND)
+def test_close_wakes_a_stream_held_open(reading: threading.Event) -> None:
+    with serving([Answer([A, Line(b"{}", delay=math.inf)])]) as fake:
+        client = Client(fake.url, idle_timeout=ANSWERED_WITHIN)
         lines = client.chat(BODY)
         assert next(lines) == A
-        _closed_within(client, lines, 1.2)
-        assert fake.closed_by_client.wait(5)
+        reading.clear()  # the reads that brought A
+        _stopped_by_the_close(client, lines, reading)
+        assert fake.closed_by_client.wait(ANSWERED_WITHIN)
 
 
 # TLS (design D3)

@@ -68,6 +68,7 @@ from troupe_store_text.store import TextStore
 
 theatre = Path({theatre!r})
 go = Path({go!r})
+go.with_name(go.name + "-ready-" + {who!r}).touch()  # imported: from here it only waits for go
 while not go.exists():
     time.sleep(0.005)
 store = TextStore(
@@ -119,7 +120,11 @@ def test_two_processes_racing_for_one_version_give_exactly_one_integrity_error(
     stream = str(uuid4())
     go = tmp_path / "go"
     racers = [child(tmp_path, go, stream, who=f"racer-{i}") for i in range(2)]
-    time.sleep(0.5)
+    # Both are racing only once both wait for go: waited for, not slept for (#888 N20).
+    wait_until(
+        lambda: all((tmp_path / f"go-ready-racer-{i}").exists() for i in range(2)),
+        "both racers waiting for go",
+    )
     go.touch()
     outcomes = sorted(outcome(racer.communicate(timeout=60)[0]) for racer in racers)
     assert outcomes == ["integrity-error", "recorded"]
@@ -561,7 +566,22 @@ def test_a_watch_that_never_reports_is_caught_by_the_check_then_the_store_polls(
 ) -> None:
     writer.record()
     writer.appended_at()
-    store = store_for(tmp_path, poll_seconds=0.2, check_seconds=1.0, watcher=silent)
+    watch_waits: list[float | None] = []
+
+    class Timed(Silent):
+        """The silent watch, recording each wait's timeout: the check's interval is its bound."""
+
+        def wait(self, timeout: float | None) -> bool:
+            watch_waits.append(timeout)
+            return super().wait(timeout)
+
+    check_seconds = 1.0
+    store = store_for(
+        tmp_path,
+        poll_seconds=0.2,
+        check_seconds=check_seconds,
+        watcher=lambda directory: DirectoryWatch(directory, Timed()),
+    )
     recording = recorded(store, monkeypatch)
     with listened(store) as heard:
         assert "events.subscription-polling" not in [n.code for n in store.notices()]
@@ -570,10 +590,23 @@ def test_a_watch_that_never_reports_is_caught_by_the_check_then_the_store_polls(
         assert recording.wait_for_looks(1, WITHIN), (
             "the subscription never made its start-up delivery"
         )
+        delivered = len(recording.deliveries())
         writer.record()
         appended = writer.appended_at()
         assert heard.wait(WITHIN)
-        assert time.time() - appended < 1.0 + STALL_SECONDS  # only the check can deliver it
+        # Only the check can deliver it (load-bound-flakes-sweep D8): the look that did was the
+        # first after the append, made by the watch's loop before any poll, and the watch never
+        # waited longer than the check's interval. Its looks show that, where a clock would also
+        # count the time load took.
+        assert recording.wait_for_deliveries(delivered + 1, WITHIN), recording.looks
+        delivering = recording.deliveries()[delivered]
+        assert delivering <= recording.first_look_after(appended), (appended, recording.looks)
+        assert all(looks_before > delivering for looks_before, _ in recording.waits), (
+            delivering,
+            recording.waits,
+        )
+        assert watch_waits, "the watch never waited"
+        assert all(t is not None and t <= check_seconds for t in watch_waits), watch_waits
         # The event is delivered at once; the store falls back once the watch has had a grace
         # period to report it late.
         deadline = time.monotonic() + WITHIN
@@ -598,9 +631,8 @@ def test_a_watch_that_never_reports_is_caught_by_the_check_then_the_store_polls(
         assert statistics.median(e.delay for e in events) < 0.2 + STALL_SECONDS, events
 
 
-@pytest.mark.timing_sensitive
 def test_a_watch_that_reports_an_event_just_after_a_check_found_it_isnt_counted_as_missing(
-    tmp_path: Path, writer: Writer
+    tmp_path: Path, writer: Writer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     writer.record()
     writer.appended_at()
@@ -611,12 +643,34 @@ def test_a_watch_that_reports_an_event_just_after_a_check_found_it_isnt_counted_
         check_seconds=0.5,
         watcher=lambda directory: DirectoryWatch(directory, manual),
     )
+    recording = recorded(store, monkeypatch)
+    # The grace is the product's to choose; the test gives the late report the allowance, so
+    # it's the order (found by the check, then reported) that decides, not how soon this
+    # thread runs again (load-bound-flakes-sweep R15).
+    monkeypatch.setattr(store_module, "_REPORT_GRACE_SECONDS", WITHIN)
+    grace_started = threading.Event()
+    graced: queue.Queue[bool] = queue.Queue()
+    reports_late = store_module._Subscription._reports_late
+
+    def watched_for_a_late_report(
+        self: store_module._Subscription, current: DirectoryWatch
+    ) -> bool:
+        grace_started.set()
+        late = reports_late(self, current)
+        graced.put(late)
+        return late
+
+    monkeypatch.setattr(store_module._Subscription, "_reports_late", watched_for_a_late_report)
     with listened(store) as heard:
-        time.sleep(0.2)
+        # The start-up delivery has the first event: what's heard next is the check's.
+        assert recording.wait_for_looks(1, WITHIN), (
+            "the subscription never made its start-up delivery"
+        )
         heard.clear()
         writer.record()
         writer.appended_at()
         assert heard.wait(WITHIN)  # the check found it before the watch reported it
+        assert grace_started.wait(WITHIN), "the check never waited for a late report"
         manual.reported.set()  # the notification arrives late, within the grace period
-        time.sleep(1.5)
+        assert graced.get(timeout=WITHIN), "the late report wasn't taken as the watch's"
         assert "events.subscription-polling" not in [n.code for n in store.notices()]

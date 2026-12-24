@@ -8,7 +8,6 @@ import base64
 import json
 import queue
 import threading
-import time
 from collections.abc import Iterator
 from importlib.metadata import version
 from pathlib import Path
@@ -35,6 +34,7 @@ from openai_harness import (
     Session,
 )
 from troupe_plugin_sdk import runner as p
+from troupe_runner_openai import runner as runner_module
 
 MASKED_ECHO = "sk-cana*********6789"
 
@@ -314,16 +314,26 @@ HELD = Reply(
 """A response the service has started, then holds open: a well-formed first event, then nothing,
 so the runner is still reading it when it's stopped."""
 
-STOPPED_WITHIN = 3.0
-"""Seconds from a stop to the held request's connection closing."""
+STOPPED_WITHIN = TIMEOUT
+"""Seconds from a stop to the held request's connection closing: the shared allowance. That the
+stop, not a wait for the worker, ended it is shown by the runner's own diagnosis
+(load-bound-flakes-sweep N7)."""
 
-REQUEST_WITHIN = 30.0
+REQUEST_WITHIN = TIMEOUT
 """Seconds from the runner's init to its first request reaching the fake, on a slow machine. The
 stop tests wait for the request rather than sleeping, so they stop a request that's really in
 flight however long it took to send (#359)."""
 
 
-@pytest.mark.timing_sensitive
+def _abandoned_in_flight(session: Session) -> None:
+    """The stop ended the process to abandon the request in flight, as design D8 says, rather
+    than waiting for its worker: the runner's own diagnosis says which, where a clock would also
+    count what load took (load-bound-flakes-sweep N7)."""
+    stderr = session.stderr()
+    assert runner_module.ABANDONING_IN_FLIGHT.encode() in stderr, stderr
+    assert runner_module.NOT_STOPPED.encode() not in stderr, stderr
+
+
 def test_cancel_during_a_held_response_closes_it_and_exits_without_a_result(
     sessions: list[Session], workspace: Path
 ) -> None:
@@ -334,20 +344,17 @@ def test_cancel_during_a_held_response_closes_it_and_exits_without_a_result(
         assert fake.wait_for_requests(1, REQUEST_WITHIN), "the runner never sent its request"
         assert len(fake.requests) == 1
         assert not fake.wait_for_client_to_close(0), "the request ended before the cancel"
-        started = time.monotonic()
         answer = session.request("run/cancel", {"runId": session.run_id})
-        # Closed by the cancel, not by the runner's exit: a runner that only exits takes longer.
         assert fake.wait_for_client_to_close(STOPPED_WITHIN)
         rest = session.rest()
         code = session.wait()
     assert answer["result"] == {}
-    assert time.monotonic() - started < 10
+    _abandoned_in_flight(session)
     assert all(e["type"] != "result" for e in _events(rest))
     assert code == 0
     session.validate_all()
 
 
-@pytest.mark.timing_sensitive
 def test_end_of_input_mid_run_stops_the_request_and_exits(
     sessions: list[Session], workspace: Path
 ) -> None:
@@ -361,6 +368,7 @@ def test_end_of_input_mid_run_stops_the_request_and_exits(
         session.close_stdin()
         assert fake.wait_for_client_to_close(STOPPED_WITHIN)
         assert session.wait() == 0
+    _abandoned_in_flight(session)
 
 
 # Requirement: A second initialize is refused (host-robustness design D4, #356)

@@ -4,7 +4,9 @@ its declaration", "A failed run's audit doesn't change its outcome" and "An audi
 the workspace says so"; spec: runs, "A run's end records its audit"; failed-run-audit design D1-D3).
 """
 
-from collections.abc import Mapping
+import importlib
+import time
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +18,8 @@ from troupe.core.errors import TroupeError
 from troupe.core.runners.limits import RunLimits
 from troupe.core.vcs import FileStates
 from troupe_vcs_git import GitAdapter
+
+host_module = importlib.import_module("troupe.core.runners.host")
 
 ERROR = {
     "event": {"type": "result", "status": "error", "reason": "other", "message": "it went wrong"}
@@ -50,11 +54,45 @@ def test_a_failed_worktree_run_keeps_its_error_and_records_the_change_outside(
     assert run["changes"]["state"] == "pending", "its changes are kept, to accept or discard"
 
 
-def test_a_timed_out_run_keeps_its_error_and_records_the_change_outside(tmp_path: Path) -> None:
+class _HeldUntil:
+    """A stand-in for host's ``time`` whose ``monotonic`` stands still until ``ready()``, then runs
+    on from there: the run's timeout counts from the runner having written what the test needs,
+    not from its start, which load can stretch past the timeout (load-bound-flakes-sweep N6,
+    design D4). It never blocks, so the run goes on while the clock is held. Everything else is
+    the real module."""
+
+    def __init__(self, ready: Callable[[], bool]) -> None:
+        self._ready = ready
+        self._held_at: float | None = None
+        self._behind: float | None = None
+        self.released = False
+        """Whether ``ready()`` came true while host read the clock."""
+
+    def monotonic(self) -> float:
+        now = time.monotonic()
+        if self._behind is None:
+            if self._held_at is None:
+                self._held_at = now
+            if not self._ready():
+                return self._held_at
+            self._behind = now - self._held_at
+            self.released = True
+        return now - self._behind
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(time, name)
+
+
+def test_a_timed_out_run_keeps_its_error_and_records_the_change_outside(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     harness = Harness(
         theatre(tmp_path), limits=RunLimits(start_timeout=10.0, cancel_grace=2.0, run_timeout=1.0)
     )
+    clock = _HeldUntil(lambda: any(tmp_path.rglob("notes.md")))
+    monkeypatch.setattr(host_module, "time", clock)
     run = _run(harness, request(script(INIT, _write("notes.md"), {"hang": True})))
+    assert clock.released, "the runner never wrote notes.md: the precondition"
     assert run["outcome"] == "timed-out"
     assert run["error"]["code"] == "run.timeout"
     assert run["audit"] == {"outside": [{"path": "notes.md", "change": "added", "needs": "write"}]}

@@ -2,7 +2,11 @@
 with its own options schema (config-model design D3, D4)."""
 
 import json
-from collections.abc import Sequence
+import subprocess
+import sys
+import textwrap
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +15,7 @@ import pytest
 from configrecording import record_change
 from gitrepo import Repo
 from runtesting import INIT, OK, script
-from storetesting import git_service
+from storetesting import WITHIN, git_service
 from troupe.core import interim
 from troupe.core.config.merge import Merged
 from troupe.core.config.stream import read
@@ -77,3 +81,50 @@ def other_runner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     }
     monkeypatch.setattr(interim, "RUNNERS", runners)
     return "modelled"
+
+
+class HeldConfigLock:
+    """Another process holding a theatre's config lock until the test lets it go, so a test can
+    release it on the event it's about (a wait being announced) rather than after a fixed hold
+    (#888 rows 7 and 8). Leaving ``held_config_lock`` lets it go too."""
+
+    def __init__(self, process: subprocess.Popen[str]) -> None:
+        self._process = process
+        self.released = False
+
+    def release(self) -> None:
+        """Let the lock go. Safe to call more than once, and from another thread."""
+        if self.released:
+            return
+        self.released = True
+        stdin = self._process.stdin
+        assert stdin is not None
+        stdin.write("go\n")
+        stdin.flush()
+
+
+@contextmanager
+def held_config_lock(troupe_directory: Path) -> Iterator[HeldConfigLock]:
+    """A process holding the config lock of ``troupe_directory`` (a theatre's .troupe), once it
+    has said so, until ``release`` or the end of the block."""
+    holder = textwrap.dedent(
+        f"""
+        import sys
+        from pathlib import Path
+        from troupe.core.config.projection import locked
+        with locked(Path({str(troupe_directory)!r})):
+            print("held", flush=True)
+            sys.stdin.readline()
+        """
+    )
+    child = subprocess.Popen(
+        [sys.executable, "-c", holder], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+    )
+    held = HeldConfigLock(child)
+    try:
+        assert child.stdout is not None
+        assert child.stdout.readline().strip() == "held", "the holder never took the lock"
+        yield held
+    finally:
+        held.release()
+        child.wait(timeout=WITHIN)

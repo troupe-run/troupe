@@ -9,6 +9,7 @@ behave.
 
 Its tests that stay in their own process are in unit/test_anthropic_service_unit.py."""
 
+import contextlib
 import json
 import os
 import socket
@@ -22,6 +23,7 @@ import anthropic
 import httpx2
 import pytest
 
+from anthropic_harness import TIMEOUT
 from anthropic_service_shared import (
     KEY,
     clean_environment_fixture,  # noqa: F401
@@ -45,6 +47,7 @@ from troupe_runner_anthropic.runtime import Runtime
 from troupe_runner_anthropic.service import (
     NetworkError,
     NotAStreamError,
+    Opened,
     Service,
     StatusError,
     UnreadableError,
@@ -309,30 +312,76 @@ def silent_server() -> Iterator[str]:
         server.close()
 
 
+def _sent(service: Service) -> list[httpx2.Request]:
+    """Each request ``service`` sends from now on, as it went out: its timeouts are in its
+    extensions, so a test can check the timeout it was sent with, which no clock load stretches
+    can show (load-bound-flakes-sweep N4)."""
+    sent: list[httpx2.Request] = []
+    send = service._http.send
+
+    def recorded(request: httpx2.Request, **kwargs: Any) -> httpx2.Response:  # noqa: ANN401
+        sent.append(request)
+        return send(request, **kwargs)
+
+    service._http.send = recorded  # type: ignore[method-assign]
+    return sent
+
+
+def _read_timeout(request: httpx2.Request) -> float:
+    timeout: dict[str, float] = request.extensions["timeout"]
+    return timeout["read"]
+
+
 def test_a_service_that_never_answers_is_abandoned_after_the_stream_timeout(
     silent_server: str,
 ) -> None:
     service = _service(silent_server, stream_timeout=0.5)
-    started = time.monotonic()
+    sent = _sent(service)
     with pytest.raises(NetworkError, match="Timeout"):
         service.stream(PARAMS)
     service.close()
-    assert time.monotonic() - started < 10
+    [request] = sent
+    assert _read_timeout(request) == 0.5
+
+
+@contextlib.contextmanager
+def _held_after_its_first_event(
+    stream_timeout: float,
+) -> Iterator[tuple[FakeEndpoint, Service, list[httpx2.Request], Opened]]:
+    """A stream held open after its first event, opened and that event read within
+    ``stream_timeout``, for a test about the silence after it.
+
+    The stream timeout is also the wait for the answer and the first event, so a fake slower than
+    that under load ends the try with the same error, before the part the test is about. Such a
+    try is made again, with a fake of its own so its close isn't the one the test waits for,
+    within the allowance (load-bound-flakes-sweep N4)."""
+    deadline = time.monotonic() + TIMEOUT
+    while True:
+        with FakeEndpoint([Reply(lines=sse([start(), Hold()]))]) as fake:
+            service = _service(fake.endpoint, stream_timeout=stream_timeout)
+            sent = _sent(service)
+            try:
+                opened = service.stream(PARAMS)
+                assert next(opened.events)["type"] == "message_start"
+            except NetworkError:
+                service.close()
+                if time.monotonic() > deadline:
+                    raise
+                continue
+            yield fake, service, sent, opened
+            return
 
 
 def test_a_stream_held_open_after_its_first_event_is_a_network_error_after_the_stream_timeout() -> (
     None
 ):
-    with FakeEndpoint([Reply(lines=sse([start(), Hold()]))]) as fake:
-        service = _service(fake.endpoint, stream_timeout=0.5)
-        opened = service.stream(PARAMS)
-        assert next(opened.events)["type"] == "message_start"
-        started = time.monotonic()
-        with pytest.raises(NetworkError):
+    with _held_after_its_first_event(0.5) as (fake, service, sent, opened):
+        with pytest.raises(NetworkError, match="Timeout"):
             list(opened.events)
-        assert time.monotonic() - started < 10
         service.close()
-        assert fake.wait_for_client_to_close(5)
+        assert fake.wait_for_client_to_close(TIMEOUT)
+    [request] = sent
+    assert _read_timeout(request) == 0.5
 
 
 # What the runner sees: one of a closed set of failures

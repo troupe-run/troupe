@@ -14,7 +14,7 @@ from flowtesting import actor, events, flow, run_flow, runs_of, settle
 from perform_shared import configured, nothing_written
 from run_workspaces_shared import write
 from runtesting import ADA, INIT, OK, Harness, committed, request, script, theatre
-from storetesting import git_service, snapshot
+from storetesting import WITHIN, git_service, snapshot
 from troupe.core.artifacts import ArtifactStore, load_store
 from troupe.core.client import messages as m
 from troupe.core.config.projection import flush
@@ -25,8 +25,10 @@ from troupe.core.runs.aggregate import ENDED, STARTED
 from troupe.core.runs.perform import perform
 from troupe.core.runs.resume import resume
 
-SHORT = RunLimits(start_timeout=10.0, cancel_grace=2.0, run_timeout=20.0)
-"""The harness's own limits, which stand below every layer (design D8)."""
+SHORT = RunLimits(start_timeout=WITHIN, cancel_grace=WITHIN, run_timeout=2 * WITHIN)
+"""The harness's own limits, which stand below every layer (design D8). The start, the exit after
+shutdown and the run itself get the shared allowance: none of them is what these tests are about,
+and load can stretch each (load-bound-flakes-sweep N5)."""
 
 
 def recorded(harness: Harness, stream: str, topic: str) -> dict[str, Any]:

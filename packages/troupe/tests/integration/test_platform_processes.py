@@ -24,7 +24,9 @@ from platform_processes_shared import (
     WINDOWS,
     _exit_of,
     _precondition,
+    gated_clock,
 )
+from storetesting import WITHIN
 from troupe.platform import processes
 from troupe.platform.errors import (
     LineTooLongError,
@@ -116,14 +118,14 @@ def test_killing_a_child_also_kills_the_grandchild_it_started() -> None:
         return child.pid, grandchild
 
     child_pid, grandchild_pid = asyncio.run(main())
-    assert _gone_within(child_pid, 10)
-    assert _gone_within(grandchild_pid, 10)
+    assert _gone_within(child_pid, WITHIN)
+    assert _gone_within(grandchild_pid, WITHIN)
 
 
-ESCAPE_WINDOW = 5.0
+ESCAPE_WINDOW = WITHIN
 """How long the hook holds the moment between starting a child and putting it in its job open,
-waiting for the child to start a grandchild. A child that runs in that moment does so well within
-it; a suspended one never does, and the hook gives up."""
+waiting for the child to start a grandchild: the allowance, since the child's Python has to start
+first (#888's second sweep, N13). A suspended child never does, and the hook gives up."""
 WAIT_LIMIT = 30.0
 """How long waiting for a killed child may take before the test fails instead of hanging (#187)."""
 
@@ -147,6 +149,8 @@ def _hold_the_job_assignment_open(marker: Path) -> Callable[[int], None]:
         deadline = time.monotonic() + ESCAPE_WINDOW
         while not marker.exists() and time.monotonic() < deadline:
             time.sleep(0.05)
+        if not marker.exists():  # the case wasn't set up: say so, rather than pass untested
+            _precondition(f"the child didn't start its grandchild within {ESCAPE_WINDOW:g} s")
 
     return hold
 
@@ -158,7 +162,6 @@ def _end_if_running(pid: int) -> None:
             os.kill(pid, 9)  # SIGKILL on POSIX; TerminateProcess with code 9 on Windows
 
 
-@pytest.mark.timing_sensitive
 def test_a_grandchild_started_before_the_child_could_be_put_in_its_job_is_killed_with_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -185,7 +188,7 @@ def test_a_grandchild_started_before_the_child_could_be_put_in_its_job_is_killed
         return grandchild
 
     grandchild = asyncio.run(main())
-    gone = _gone_within(grandchild, 10)
+    gone = _gone_within(grandchild, WITHIN)
     _end_if_running(grandchild)
     assert gone, f"grandchild {grandchild} outlived the kill: it escaped the child's job"
 
@@ -454,38 +457,42 @@ def test_input_is_given_to_the_command_on_standard_input() -> None:
     assert done.stdout == b"ABC"
 
 
-GRANDPARENT_THAT_TALKS = """
-import subprocess, sys, time
-grandchild = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
-print(grandchild.pid, flush=True)
-time.sleep(120)
-"""
+# The timeout (3 s) is the subject, but the command's Python has to start its grandchild inside it.
+# A gated clock starts the timeout once the grandchild's pid is written, so a slow start can't use
+# it up (#888 row 11; load-bound-flakes-sweep design D4).
 
 
-@pytest.mark.timing_sensitive
-def test_a_command_past_its_timeout_is_killed_with_its_children_and_keeps_its_output() -> None:
+def test_a_command_past_its_timeout_is_killed_with_its_children_and_keeps_its_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    marker = tmp_path / "grandchild.pid"
+    clock = gated_clock(monkeypatch, marker)
     with pytest.raises(ProcessTimeoutError) as caught:
-        _run(GRANDPARENT_THAT_TALKS, timeout=3.0)
+        _run(_early_grandparent(marker), timeout=3.0)
+    assert clock.consulted, "processes read another clock than the gated one"
+    assert clock.waited_for_ready, "the grandchild's pid wasn't written within the allowance"
     error = caught.value
     assert error.timeout == 3.0
     assert error.command == sys.executable
     grandchild = int(error.stdout)
-    assert _gone_within(grandchild, 10)
+    assert _gone_within(grandchild, WITHIN)
 
 
-@pytest.mark.timing_sensitive
 def test_a_command_whose_grandchild_starts_before_the_job_is_killed_with_it_at_its_timeout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     marker = tmp_path / "grandchild.pid"
     monkeypatch.setattr(processes, "_before_job_assignment", _hold_the_job_assignment_open(marker))
+    clock = gated_clock(monkeypatch, marker)
 
     with pytest.raises(ProcessTimeoutError) as caught:
         _run(_early_grandparent(marker), timeout=3.0)
 
+    assert clock.consulted, "processes read another clock than the gated one"
+    assert clock.waited_for_ready, "the grandchild's pid wasn't written within the allowance"
     assert caught.value.timeout == 3.0
     grandchild = int(marker.read_text())
-    gone = _gone_within(grandchild, 10)
+    gone = _gone_within(grandchild, WITHIN)
     _end_if_running(grandchild)
     assert gone, f"grandchild {grandchild} outlived the timeout's kill: it escaped the job"
 
@@ -538,6 +545,8 @@ class _Waits:
         self.announced_at: float | None = None
         self.bounded: list[tuple[float, float]] = []
         """(seconds asked for, monotonic time of the call), for each wait with a timeout."""
+        self.timed_out: list[float] = []
+        """The seconds asked for, for each bounded wait that ran out rather than being woken."""
         self._on_first_wait = on_first_wait
 
     def record(self, timeout: float | None) -> None:
@@ -567,7 +576,10 @@ def _record_the_waits(
     class RecordingEvent(threading.Event):
         def wait(self, timeout: float | None = None) -> bool:
             waits.record(timeout)
-            return super().wait(timeout)
+            woken = super().wait(timeout)
+            if not woken and timeout is not None:
+                waits.timed_out.append(timeout)
+            return woken
 
         def set(self) -> None:
             super().set()
@@ -577,7 +589,12 @@ def _record_the_waits(
     class RecordingPopen(subprocess.Popen):  # type: ignore[type-arg]
         def wait(self, timeout: float | None = None) -> int:
             waits.record(timeout)
-            return super().wait(timeout)
+            try:
+                return super().wait(timeout)
+            except subprocess.TimeoutExpired:
+                if timeout is not None:
+                    waits.timed_out.append(timeout)
+                raise
 
     def no_sleep(seconds: float) -> None:
         raise AssertionError(f"run_to_completion slept for a fixed {seconds} s")
@@ -596,7 +613,9 @@ def _record_the_waits(
 
 _SLACK = 0.05
 """How far a recorded wait may fall short of the time left to its deadline: the time between
-reading the clock and making the call, on a loaded machine."""
+reading the clock and making the call. A stall can't use it up: processes reads its clock before
+the call is recorded, and starts its own after the test's, so a stall only adds to the wait asked
+for compared with the time left (#888 row 6, checked and kept)."""
 
 _ENDS_AT_ONCE = "pass"
 _RUNS_ON = "import time; time.sleep(60)"
@@ -627,7 +646,6 @@ check, and the case would end without a wait to check (troupe-run/troupe#395). W
         pytest.param(_OVERFLOWS, 30.0, 30.0, OutputTooLargeError, id="passes its output limit"),
     ],
 )
-@pytest.mark.timing_sensitive
 def test_every_wait_runs_to_the_next_deadline_and_none_is_a_fixed_tick(
     monkeypatch: pytest.MonkeyPatch,
     request: pytest.FixtureRequest,
@@ -649,8 +667,6 @@ def test_every_wait_runs_to_the_next_deadline_and_none_is_a_fixed_tick(
             max_output_bytes=100_000,
             on_wait=waits.announced,
         )
-    ended = time.monotonic()
-
     assert waits.bounded, f"{case}: no bounded wait was made"
     for asked, at in waits.bounded:
         announcing = waits.announced_at is None or at < waits.announced_at
@@ -661,22 +677,28 @@ def test_every_wait_runs_to_the_next_deadline_and_none_is_a_fixed_tick(
         )
         assert asked <= deadline, f"{case}: waited {asked:.3f} s, past the {deadline} s deadline"
     if code in (_ENDS_AT_ONCE, _OVERFLOWS):
+        # Returned "at once" means every bounded wait was woken, none ran out: shown by what each
+        # wait returned rather than by the time the whole run took, which includes the command's
+        # Python starting (#888 row 6).
         assert waits.announced_at is None, f"{case}: announced a wait that never got long"
-        assert ended - waits.started < 10, f"{case}: took {ended - waits.started:.1f} s"
+        assert waits.timed_out == [], (
+            f"{case}: waits ran out rather than being woken: {waits.timed_out}"
+        )
 
 
-@pytest.mark.timing_sensitive
 def test_a_drain_thread_still_alive_after_its_last_signal_does_not_delay_the_result(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # The spike's loop asked whether the drain threads were alive after clearing its event; one
-    # still alive for a moment after its set made it wait to the announce time (design D1).
+    # still alive for a moment after its set made it wait to the announce time (design D1). That
+    # wait ran out rather than being woken, which the recorded waits show without timing the run,
+    # whose Python start-up a loaded machine stretches (#888 row 12). The announce time and the
+    # timeout are the allowance, so a slow start can't be announced either.
     waits = _record_the_waits(monkeypatch, hold_after_set=0.3)
     waits.started = time.monotonic()
-    _run(_ENDS_AT_ONCE, timeout=30.0, announce_after=5.0, on_wait=waits.announced)
-    took = time.monotonic() - waits.started
+    _run(_ENDS_AT_ONCE, timeout=WITHIN, announce_after=WITHIN, on_wait=waits.announced)
     assert waits.announced_at is None, "a finished command's wait was announced"
-    assert took < 3.0, f"returned {took:.1f} s after it started"
+    assert waits.timed_out == [], f"waits ran out rather than being woken: {waits.timed_out}"
 
 
 CLOSES_ITS_OUTPUT_THEN_RUNS_ON = """
@@ -687,23 +709,27 @@ time.sleep(1.5)
 """
 
 
-def test_a_command_that_closes_its_output_and_exits_after_the_announcement_returns_at_once() -> (
-    None
-):
-    waits = _Waits()
-    waits.started = time.monotonic()
+def test_a_command_that_closes_its_output_and_exits_after_the_announcement_returns_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Returning at once is shown by the waits, not by timing the run, whose Python start-up a
+    # loaded machine stretches (#888 N21): only a wait to the announce time may run out. A wait
+    # after the announcement that ran out would be one to the timeout, past the command's exit.
+    announce_after = 0.5
+    waits = _record_the_waits(monkeypatch)
     done = _run(
         CLOSES_ITS_OUTPUT_THEN_RUNS_ON,
-        timeout=30.0,
-        announce_after=0.5,
+        timeout=WITHIN,
+        announce_after=announce_after,
         on_wait=waits.announced,
     )
-    took = time.monotonic() - waits.started
     assert done.returncode == 0
     assert waits.announced_at is not None, (
         "a 1.5 s wait past a 0.5 s announce time wasn't announced"
     )
-    assert took < 10.0, f"returned {took:.1f} s after it started, for a command that ran 1.5 s"
+    assert all(seconds <= announce_after for seconds in waits.timed_out), (
+        f"a wait after the announcement ran out rather than being woken: {waits.timed_out}"
+    )
 
 
 _END_RUNS = 30
@@ -777,7 +803,8 @@ def test_a_command_returns_as_soon_after_it_ends_as_one_started_directly() -> No
     # A burst of load on a busy runner can push one batch past the bound; a tick that came back
     # is in the code, so it's in every batch. Pass at the first batch under the bound, and fail
     # only when every one is over (troupe-run/troupe#406). A tick passes a batch about 0.27% of
-    # the time, so it would pass this test in under 1% of runs, on each leg.
+    # the time, so it would pass this test in under 1% of runs, on each leg. The bound isn't scaled
+    # with the allowance: one that big couldn't tell a 20 ms tick (load-bound-flakes-sweep D12).
     batches: list[_AfterTheEnd] = []
     for _ in range(_END_BATCHES):
         batches.append(_time_after_the_end())
@@ -913,6 +940,7 @@ open_error = 0 if handle else ctypes.get_last_error()
 if handle:
     kernel32.CloseHandle(handle)
 
+from storetesting import WITHIN
 from troupe.platform import processes
 
 print(json.dumps({"open_error": open_error, "running": processes.is_running(pid)}))

@@ -6,6 +6,7 @@ Its tests that stay in their own process are in unit/test_ollama_fake_unit.py.""
 import contextlib
 import http.client
 import json
+import math
 import os
 import socket
 import struct
@@ -19,13 +20,16 @@ from typing import Any
 import pytest
 
 from fake_ollama import Answer, FakeOllama, Line, Settings, done, final, message, serving
+from ollama_harness import TIMEOUT
 
-HANDLER_DONE_WITHIN = 10.0
-"""Seconds for the fake's handler to reach its error handling after a client's request."""
+HANDLER_DONE_WITHIN = TIMEOUT
+"""Seconds for the fake's handler to reach its error handling after a client's request: the
+shared allowance (load-bound-flakes-sweep D1)."""
 
-CLOSE_SEEN_WITHIN = 5.0
+CLOSE_SEEN_WITHIN = TIMEOUT
 """Seconds for the fake to see a client close a connection it's holding: it looks every
-POLL_SECONDS, so this is room for a loaded machine, not the time it takes."""
+POLL_SECONDS, so this is the shared allowance for a loaded machine, not the time it takes. A held
+line's delay is unending, so only that look can see the close, never a later write failing."""
 
 FD_SETSIZE = 1024
 """select.select refuses a descriptor numbered this or higher on Linux and macOS."""
@@ -109,13 +113,13 @@ def test_a_close_part_way_ends_the_stream_without_its_last_chunk() -> None:
 
 
 def test_it_notices_a_client_that_closes_while_it_streams_slowly() -> None:
-    with serving([Answer([message("a"), Line(b"{}", delay=10)])]) as fake:
+    with serving([Answer([message("a"), Line(b"{}", delay=math.inf)])]) as fake:
         host, port = fake.url.removeprefix("http://").split(":")
         sock = socket.create_connection((host, int(port)))
         sock.sendall(b"POST /api/chat HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{}")
         sock.recv(4096)
         sock.close()
-        assert fake.closed_by_client.wait(5)
+        assert fake.closed_by_client.wait(CLOSE_SEEN_WITHIN)
 
 
 def test_a_silent_answer_waits_until_the_client_goes() -> None:
@@ -123,7 +127,7 @@ def test_a_silent_answer_waits_until_the_client_goes() -> None:
         response = _post(fake.url, "/api/chat", {})
         response.readline()
         response.close()
-        assert fake.closed_by_client.wait(5)
+        assert fake.closed_by_client.wait(CLOSE_SEEN_WITHIN)
 
 
 def test_preflight_can_be_made_silent() -> None:
@@ -143,7 +147,7 @@ def test_preflight_can_be_made_silent() -> None:
 def test_a_held_answer_sees_the_client_close_on_a_descriptor_past_fd_setsize() -> None:
     with (
         descriptors_past_fd_setsize(),
-        serving([Answer([message("a"), Line(b"{}", delay=60)])]) as fake,
+        serving([Answer([message("a"), Line(b"{}", delay=math.inf)])]) as fake,
     ):
         host, port = fake.url.removeprefix("http://").split(":")
         client = socket.create_connection((host, int(port)), timeout=10)

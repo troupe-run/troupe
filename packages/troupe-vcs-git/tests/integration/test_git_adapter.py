@@ -11,7 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from core_allowance import WITHIN
 from gitrepo import Repo, isolated_environment, make_repo, past_the_racy_window
+from platform_processes_shared import gated_clock
 from troupe.core.errors import TroupeError
 from troupe.core.vcs import is_committed, load_vcs
 from troupe.platform.processes import is_running
@@ -127,9 +129,10 @@ def test_git_missing_from_the_path_is_command_not_found(repo: Repo, tmp_path: Pa
 
 
 HUNG_GIT_TIMEOUT_SECONDS = 5.0
-"""Long enough for the stand-in git to start its child before the timeout kills it. On Windows that
-is git.cmd, cmd.exe, the venv's launcher, the interpreter, then the child: 1 s missed it in 4 of 65
-rounds of the owner's Windows hunt (#100), and the test then read a pid file that didn't exist."""
+"""The timeout the hung git is given: the subject. It counts from the stand-in git having started
+its child (a gated clock, #888 row 20; load-bound-flakes-sweep design D4), since on Windows starting
+is git.cmd, cmd.exe, the venv's launcher, the interpreter, then the child, which took over 1 s in 4
+of 65 rounds of the owner's Windows hunt (#100)."""
 
 
 def _hanging_git(directory: Path, pid_file: Path) -> None:
@@ -154,12 +157,14 @@ def _hanging_git(directory: Path, pid_file: Path) -> None:
         stub.chmod(0o755)
 
 
-@pytest.mark.timing_sensitive
-def test_a_hung_git_times_out_and_its_whole_tree_is_stopped(repo: Repo, tmp_path: Path) -> None:
+def test_a_hung_git_times_out_and_its_whole_tree_is_stopped(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     bin_dir = tmp_path / "hang-bin"
     bin_dir.mkdir()
     pid_file = tmp_path / "grandchild.pid"
     _hanging_git(bin_dir, pid_file)
+    clock = gated_clock(monkeypatch, pid_file)
     git = GitAdapter(
         repo.path, source={**repo.env, "PATH": str(bin_dir)}, timeout=HUNG_GIT_TIMEOUT_SECONDS
     )
@@ -168,12 +173,13 @@ def test_a_hung_git_times_out_and_its_whole_tree_is_stopped(repo: Repo, tmp_path
     assert caught.value.code == "command.timeout"
     # The first command branch() runs finds the files its token watches (cache-vcs-state D3).
     assert caught.value.details["command"].startswith("git rev-parse --git-common-dir")
-    assert pid_file.exists(), (
-        f"the stand-in git hadn't started its child within {HUNG_GIT_TIMEOUT_SECONDS} s, so "
-        "there was no tree to check: the precondition this test depends on"
+    assert clock.consulted, "the adapter's timeout was measured on another clock than the gated one"
+    assert clock.waited_for_ready, (
+        f"the stand-in git hadn't started its child within {WITHIN} s, so there was no tree to "
+        "check: the precondition this test depends on"
     )
     grandchild = int(pid_file.read_text(encoding="utf-8"))
-    deadline = time.monotonic() + 5.0
+    deadline = time.monotonic() + WITHIN
     while is_running(grandchild) and time.monotonic() < deadline:
         time.sleep(0.05)
     assert not is_running(grandchild)

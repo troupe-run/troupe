@@ -23,7 +23,7 @@ from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
 from shared_theatre_shared import ordered
-from storetesting import event, fresh_store
+from storetesting import WITHIN, event, fresh_store
 from troupe.core import defaults, strict_json
 from troupe.core.errors import TroupeError
 from troupe.core.files import replace_file
@@ -249,11 +249,14 @@ def test_a_live_subscription_across_a_rebuild_is_given_the_rebuilt_order(tmp_pat
     store = fresh_store(tmp_path, check_seconds=0.1, poll_seconds=0.1)
     streams = {store.event(event_id).stream for event_id in ids}  # type: ignore[union-attr]
     given: list[Notification] = []
+    three = threading.Event()  # the three before the rebuild
     seven = threading.Event()  # three before the rebuild, three again, and the new one
 
     def take(subscription: Iterator[Notification]) -> None:
         for notification in subscription:  # ends when the subscription is stopped
             given.append(notification)
+            if len(given) == 3:
+                three.set()
             if len(given) == 7:
                 seven.set()
 
@@ -261,20 +264,18 @@ def test_a_live_subscription_across_a_rebuild_is_given_the_rebuilt_order(tmp_pat
         taker = threading.Thread(target=take, args=(subscription,))
         taker.start()
         try:
-            for _ in range(1000):  # bounded: the first three come at once
-                if len(given) >= 3:
-                    break
-                threading.Event().wait(0.01)
+            # Waited for, not timed: the rebuild must come after the first three (#888).
+            assert three.wait(WITHIN)
             # Damaged as another process could leave it; this store finds it and rebuilds. Only this
             # store takes the lock: a second one in this process could meet its subscription thread
             # holding it (LockAlreadyHeldError, troupe-run/troupe#450).
             write_order(tmp_path, epoch, _conflicts(ids)["one id for two events"])
             new = uuid4()
             store.insert([event(new, 1)])
-            seven.wait(timeout=10)  # bounded: a subscription that skips never sends all seven
+            seven.wait(WITHIN)  # bounded: a subscription that skips never sends all seven
         finally:
             subscription.stop()
-            taker.join(timeout=10)
+            taker.join(WITHIN)
     assert [n.id for n in given[:3]] == [1, 2, 3]
     after = given[3:]
     assert [n.originator_id for n in after][-1:] == [new], [n.id for n in after]
