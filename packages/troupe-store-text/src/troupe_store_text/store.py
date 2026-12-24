@@ -891,12 +891,14 @@ class _Subscription:
         announced = False
         while self._thread.is_alive():
             now = time.monotonic()
-            if now >= deadline:
-                raise _not_stopped(store, now - started)
-            if not announced and now >= announce_at:
+            # Announced before the failure, so a first look that comes late (a stalled stopping
+            # thread) still never ends the wait silently (load-bound-flakes-sweep design D7).
+            if not announced and (now >= announce_at or now >= deadline):
                 announced = True
                 if store.on_wait is not None:
                     store.on_wait(store.events_dir, now - started)
+            if now >= deadline:
+                raise _not_stopped(store, now - started)
             self._thread.join((deadline if announced else min(deadline, announce_at)) - now)
 
     def _run(self) -> None:
