@@ -62,7 +62,7 @@ class FakeGh:
 
 def capacity_step() -> dict[str, Any]:
     workflow = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text("utf-8"))
-    steps = workflow["jobs"]["check"]["steps"]
+    steps: list[dict[str, Any]] = workflow["jobs"]["check"]["steps"]
     return next(step for step in steps if step.get("id") == "capacity")
 
 
