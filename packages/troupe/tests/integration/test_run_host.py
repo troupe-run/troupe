@@ -5,6 +5,7 @@ Its tests that stay in their own process are in unit/test_run_host_unit.py."""
 import asyncio
 import base64
 import dataclasses
+import itertools
 import json
 import shutil
 import sys
@@ -33,7 +34,6 @@ from troupe.core.runners.effects import (
 from troupe.core.runners.limit_layers import config_layers, how_to_change, resolve
 from troupe.core.runners.limits import RunLimits
 from troupe.core.runners.outcome import Ending, Outcome, TranscriptFormat
-from troupe.core.runners.silence import SilenceClock
 from troupe.platform import processes
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.effects import Effects
@@ -507,27 +507,42 @@ def test_a_quiet_runner_is_announced_as_silent(tmp_path: Path) -> None:
     assert ran.outcome.outcome is Outcome.SUCCEEDED
 
 
-class _CountedSilence:
-    """What the run's own silence clock counted (load-bound-flakes-sweep N11, design D3): the
-    longest silence it read. A ``run.silent`` notice is right only once the clock has counted the
-    threshold; troupe's own slowness never counts, but a loaded runner's can, so the tests below
-    check the notices against the clock rather than expect none."""
+class _RunnersOwnSilence:
+    """The runner's longest real silence, measured outside the host (load-bound-flakes-sweep N11,
+    design D3): from when the host's start of it returned to the runner's first stamp, and between
+    its stamps. The script stamps its own wall clock (``writeTime``) beside each event, so troupe's
+    slowness, which the host's clock must not count, can't move it. A ``run.silent`` notice is right
+    only once the runner itself was silent that long; a loaded runner can be, a loaded troupe
+    can't make it so."""
 
-    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.longest = 0.0
-        counted = self
+    STAMPS = "stamps"
 
-        class Recorded(SilenceClock):
-            def seconds(self, now: float) -> float:
-                silent = super().seconds(now)
-                counted.longest = max(counted.longest, silent)
-                return silent
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        self._stamps = tmp_path / self.STAMPS
+        self.spawned: int | None = None
+        start = processes.start
 
-        monkeypatch.setattr(host_module, "SilenceClock", Recorded)
+        async def recorded(*args: Any, **kwargs: Any) -> processes.ChildProcess:  # noqa: ANN401
+            child = await start(*args, **kwargs)
+            self.spawned = time.time_ns()
+            return child
 
-    def check(self, ran: Ran, threshold: float) -> None:
+        monkeypatch.setattr(processes, "start", recorded)
+
+    def stamp(self, name: str) -> dict[str, str]:
+        """A step that stamps the runner's own time, named ``name``."""
+        return {"writeTime": f"{self.STAMPS}/{name}"}
+
+    def longest(self, names: list[str]) -> float:
+        """Seconds of the longest gap, from the spawn through the stamps ``names`` in order."""
+        assert self.spawned is not None, "the runner was never started"
+        times = [self.spawned] + [int((self._stamps / n).read_text()) for n in names]
+        return max(later - earlier for earlier, later in itertools.pairwise(times)) / 1e9
+
+    def check(self, ran: Ran, threshold: float, names: list[str]) -> None:
         silent = [n for n in ran.notices if n.code == "run.silent"]
-        assert not silent or self.longest >= threshold, (self.longest, silent)
+        longest = self.longest(names)
+        assert not silent or longest >= threshold, (longest, silent)
 
 
 class _SlowAudit(NoAudit):
@@ -546,14 +561,15 @@ def test_troupe_setting_up_a_run_slowly_isnt_the_runners_silence(
     # spec: actor-runners, "A slow start isn't the runner's silence" (#914, #820, #860). troupe
     # takes twice the threshold before starting the runner, which then takes under a third of it
     # before its first event: the run's silence is only that third.
-    counted = _CountedSilence(monkeypatch)
+    runner = _RunnersOwnSilence(monkeypatch, tmp_path)
+    steps = [{"wait": {"ms": 300}}, runner.stamp("init"), {"event": INIT}]
     ran = _run(
         tmp_path,
-        {"steps": [{"wait": {"ms": 300}}, {"event": INIT}, {"event": OK}]},
+        {"steps": [*steps, runner.stamp("ok"), {"event": OK}]},
         audit=_SlowAudit(2.0),
         limits=dataclasses.replace(FAST, silence_announce=1.0),
     )
-    counted.check(ran, 1.0)
+    runner.check(ran, 1.0, ["init", "ok"])
     assert ran.outcome.outcome is Outcome.SUCCEEDED
 
 
@@ -562,14 +578,14 @@ def test_troupe_handling_an_event_slowly_isnt_the_runners_silence(
 ) -> None:
     # spec: actor-runners, "Handling an event isn't the runner's silence". The runner sends both
     # events at once; troupe takes half as long again as the threshold over each.
-    counted = _CountedSilence(monkeypatch)
+    runner = _RunnersOwnSilence(monkeypatch, tmp_path)
     ran = _run(
         tmp_path,
-        {"steps": [{"event": INIT}, {"event": OK}]},
+        {"steps": [runner.stamp("init"), {"event": INIT}, runner.stamp("ok"), {"event": OK}]},
         handling=1.5,
         limits=dataclasses.replace(FAST, silence_announce=1.0),
     )
-    counted.check(ran, 1.0)
+    runner.check(ran, 1.0, ["init", "ok"])
     assert ran.outcome.outcome is Outcome.SUCCEEDED
 
 

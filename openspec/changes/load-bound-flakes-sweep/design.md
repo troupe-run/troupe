@@ -112,6 +112,13 @@ cancelling" and the script then exits. The grace becomes the allowance, a hang g
 because the file belongs to the test, not the run's workspace, and the step only reads whether it exists. The runner's
 docs and its spec say the step is for tests (coordinator decision, 2026-12-24, R10 option B).
 
+A second step, `{"writeTime": "<path>"}`, writes the runner's wall clock (`time.time_ns()`) to a file under the
+workspace, with `writeFile`'s path rules. N11's two "isn't the runner's silence" tests stamp it beside each event and
+read the runner's real silence from the stamps and the time the host's start of it returned. A `run.silent` notice
+passes only if the runner itself was that silent, so a host that counted troupe's own delays still fails. The
+clock goes in the file's contents, not its mtime, whose resolution and update timing vary by platform (review of
+#941, coordinator decision, 2026-12-24, option A).
+
 ### D7. Stopping announces before it fails (R13, a product fix)
 
 `_Subscription.join` checked the deadline before the announcement. A first look at or past the deadline, which a
