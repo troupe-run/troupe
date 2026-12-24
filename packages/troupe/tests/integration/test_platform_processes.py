@@ -125,7 +125,8 @@ def test_killing_a_child_also_kills_the_grandchild_it_started() -> None:
 ESCAPE_WINDOW = WITHIN
 """How long the hook holds the moment between starting a child and putting it in its job open,
 waiting for the child to start a grandchild: the allowance, since the child's Python has to start
-first (#888's second sweep, N13). A suspended child never does, and the hook gives up."""
+first (#888's second sweep, N13). On Windows the child is suspended until it is in its job, so it
+can't start one in that moment, and the hook doesn't wait."""
 WAIT_LIMIT = 30.0
 """How long waiting for a killed child may take before the test fails instead of hanging (#187)."""
 
@@ -143,9 +144,16 @@ def _early_grandparent(marker: Path) -> str:
 
 
 def _hold_the_job_assignment_open(marker: Path) -> Callable[[int], None]:
-    """A hook that waits, before the job is assigned, for the child to report a grandchild."""
+    """A hook that waits, before the job is assigned, for the child to report a grandchild.
+
+    On POSIX the child runs at once, so the grandchild starts before the job: the race the tests
+    are named for. On Windows the child is suspended until it is in its job, so the hook returns
+    at once and the grandchild starts after the job is assigned; the tests still assert that it is
+    killed with the child, which is what the suspension is there to guarantee."""
 
     def hold(pid: int) -> None:
+        if WINDOWS:  # suspended until it's in its job: the race can't happen, nothing to wait for
+            return
         deadline = time.monotonic() + ESCAPE_WINDOW
         while not marker.exists() and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -165,6 +173,8 @@ def _end_if_running(pid: int) -> None:
 def test_a_grandchild_started_before_the_child_could_be_put_in_its_job_is_killed_with_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # On Windows the grandchild starts once the child is in its job (_hold_the_job_assignment_open)
+    # and the test asserts it is still killed with the child.
     marker = tmp_path / "grandchild.pid"
     monkeypatch.setattr(processes, "_before_job_assignment", _hold_the_job_assignment_open(marker))
 
@@ -481,6 +491,8 @@ def test_a_command_past_its_timeout_is_killed_with_its_children_and_keeps_its_ou
 def test_a_command_whose_grandchild_starts_before_the_job_is_killed_with_it_at_its_timeout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # On Windows the grandchild starts once the child is in its job (_hold_the_job_assignment_open)
+    # and the test asserts it is still killed at the timeout.
     marker = tmp_path / "grandchild.pid"
     monkeypatch.setattr(processes, "_before_job_assignment", _hold_the_job_assignment_open(marker))
     clock = gated_clock(monkeypatch, marker)
