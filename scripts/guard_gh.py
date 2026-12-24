@@ -29,6 +29,7 @@ from guard_gh_words import (
     _positionals,
     _read_named,
     graphql_mutations,
+    read_gh,
     throwaway_kind,
 )
 from guard_pr import review_resolve_decision
@@ -414,22 +415,25 @@ def gh_decision(words: Sequence[str], cwd: Path) -> Decision:
     program, args = _program(words)
     if program != "gh":
         return ALLOW
-    leading = 0
-    while leading < len(args) and args[leading].startswith("-"):
-        if args[leading] in ("--version", "-h", "--help"):
-            return ALLOW
-        leading += 1
-    if leading >= len(args):
+    read = read_gh(args)
+    if read.unread is not None:
+        return unread_flag(read.unread)
+    if read.help or read.group is None or read.group in ("help", "search"):
         return ALLOW
-    group = args[leading]
-    call_args = args[leading + 1 :]
-    if group == "help":
-        return ALLOW
-    if group == "search":
-        return ALLOW
-    if group == "api":
-        return _gh_api_decision(words, call_args, cwd)
-    return _gh_command_decision(words, group, call_args)
+    if read.group == "api":
+        return _gh_api_decision(words, read.rest, cwd)
+    return _gh_command_decision(words, read.group, read.sub, read.rest)
+
+
+def unread_flag(flag: str) -> Decision:
+    """A flag before the subcommand that the guard can't step over (read-command-flag-values
+    design D2): gh may read the next word as its value, so the command can't be told."""
+    return Decision(
+        "gh-allow-list",
+        f"gh reads `{flag}` before the subcommand as taking the next word as its value, so the "
+        "guard can't tell which command runs.",
+        f"Write `{flag}` after the subcommand, as in `gh <group> <subcommand> {flag} ...`.",
+    )
 
 
 def _gh_api_decision(words: Sequence[str], call_args: Sequence[str], cwd: Path) -> Decision:
@@ -472,10 +476,11 @@ def _gh_api_decision(words: Sequence[str], call_args: Sequence[str], cwd: Path) 
     return _judged_live(_not_listed(what), written)
 
 
-def _gh_command_decision(words: Sequence[str], group: str, call_args: Sequence[str]) -> Decision:
-    """gh_decision for any gh command but `gh api`: its group, and the arguments after it."""
-    sub = call_args[0] if call_args and not call_args[0].startswith("-") else None
-    rest = call_args[1:] if sub is not None else call_args
+def _gh_command_decision(
+    words: Sequence[str], group: str, sub: str | None, rest: Sequence[str]
+) -> Decision:
+    """gh_decision for any gh command but `gh api`: its group and subcommand, and every other
+    word, flags written before them included (design D3)."""
     key = (group, sub or "")
     if key == ("auth", "status") and any(
         word in ("-t", "--show-token") or word.startswith("--show-token=") for word in rest
