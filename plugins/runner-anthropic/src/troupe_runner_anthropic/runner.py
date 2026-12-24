@@ -49,6 +49,13 @@ if TYPE_CHECKING:
 ENGINE = "messages"
 """The engine the init event names: the API the runner speaks, whichever service serves it."""
 
+ABANDONING_IN_FLIGHT = "ending the process to abandon the request in flight"
+"""What the runner writes to standard error when a stop finds a request in flight: the process
+ends, which closes the request's connection (design D9). Tests read it from here."""
+NOT_STOPPED = "the run didn't stop within"
+"""What the runner writes to standard error, followed by its stop grace in seconds, when its
+worker hasn't ended within that grace. Tests read it from here."""
+
 _TROUPE = "troupe"
 _TROUPE_EOF = "troupe-eof"
 _WORKER_DONE = "worker-done"
@@ -469,12 +476,12 @@ class Runner:
             self._stop.set()
             in_flight = self._in_flight
         if in_flight:
-            self._diagnose("ending the process to abandon the request in flight")
+            self._diagnose(ABANDONING_IN_FLIGHT)
             return
         if self._worker is not None:
             self._worker.join(STOP_GRACE_SECONDS)
             if self._worker.is_alive():
-                self._diagnose(f"the run didn't stop within {STOP_GRACE_SECONDS:g}s")
+                self._diagnose(f"{NOT_STOPPED} {STOP_GRACE_SECONDS:g}s")
 
     def _end(self, id_: object, why: str | None) -> NoReturn:
         """Answer run/cancel or shutdown, stop, and exit."""

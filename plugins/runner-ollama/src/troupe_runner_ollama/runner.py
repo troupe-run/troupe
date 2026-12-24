@@ -38,6 +38,10 @@ from troupe_runner_ollama.options import Options, OptionsError, parse_options
 from troupe_runner_ollama.requirements import check, load
 from troupe_runner_ollama.runtime import Runtime, RuntimeRefusedError, from_run_start
 
+NOT_STOPPED = "the conversation didn't stop within"
+"""What the runner writes to standard error, followed by its stop grace in seconds, when its
+worker hasn't ended within that grace. Tests read it from here."""
+
 _TROUPE = "troupe"
 _TROUPE_EOF = "troupe-eof"
 _WORKER_DONE = "worker-done"
@@ -511,7 +515,7 @@ class Runner:
         if self._worker is not None:
             self._worker.join(STOP_GRACE_SECONDS)
             if self._worker.is_alive():
-                self._diagnose(f"the conversation didn't stop within {STOP_GRACE_SECONDS:g}s")
+                self._diagnose(f"{NOT_STOPPED} {STOP_GRACE_SECONDS:g}s")
 
     def _end(self, id_: object, why: str | None) -> NoReturn:
         """Answer run/cancel or shutdown, stop, and exit."""
