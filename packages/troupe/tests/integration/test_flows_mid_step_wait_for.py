@@ -103,6 +103,15 @@ def _all(made: Harness, stream: str, topic: str) -> list[dict[str, Any]]:
     return [state for name, state in events(made, stream) if name == topic]
 
 
+def _one_notice(made: Harness, stream: str) -> dict[str, Any]:
+    """The one Run.Noticed on ``stream``. A wrong count names every notice's code and problem,
+    so a failure says which notice came (#914, #820)."""
+    noticed = _all(made, stream, "Run.Noticed")
+    got = [(state["notice"]["code"], state["notice"]["problem"]) for state in noticed]
+    assert len(noticed) == 1, f"expected one notice, got {got}"
+    return noticed[0]
+
+
 def _after(topics: list[str], first: str) -> list[str]:
     return topics[topics.index(first) :]
 
@@ -294,7 +303,7 @@ def test_a_pr_that_isnt_there_is_an_error_result_and_the_agent_goes_on(repo: Rep
     after = _after(_topics(made, ran.run_id), "Run.Paused")
     assert after[:3] == ["Run.Paused", "Run.Noticed", "Run.Resumed"]
     assert "Run.Observed" not in after
-    [noticed] = _all(made, ran.run_id, "Run.Noticed")
+    noticed = _one_notice(made, ran.run_id)
     assert noticed["notice"]["code"] == "wait-for.no-such-pr"
     [resumed] = _all(made, ran.run_id, "Run.Resumed")
     assert resumed["_lineage"]["actor"] == gates.troupe_actor().to_data()
@@ -306,7 +315,7 @@ def test_a_source_troupe_doesnt_know_is_an_error_result_naming_github(repo: Repo
     ran = run_flow(made, "release")
     assert ran.state != "waiting"
     assert _ended(made, ran.run_id)["outcome"]["outcome"] == "succeeded"
-    [noticed] = _all(made, ran.run_id, "Run.Noticed")
+    noticed = _one_notice(made, ran.run_id)
     assert noticed["notice"]["details"]["error"] == "source.unknown"
 
 
@@ -359,14 +368,16 @@ def test_logs_show_each_observation_in_order_among_the_runs_events(repo: Repo) -
     _resume(made, paused.run_id)
     result = settle(made, logs, m.LogsRequest.from_data({"run": paused.run_id}))
     check(result.to_data(), "logs-result.schema.json")
-    kinds = [entry["kind"] for entry in result.to_data()["log"] if entry["kind"] != "event"]
+    entries = [entry for entry in result.to_data()["log"] if entry["kind"] != "event"]
+    kinds = [entry["kind"] for entry in entries]
+    # A wrong list names each entry, so a stray notice says which it was (#860).
     assert kinds == [
         "run-observed",
         "run-paused",
         "run-observed",
         "run-observed",
         "run-resumed",
-    ]
+    ], entries
     lines = [render_log_entry(entry) for entry in result.to_data()["log"]]
     github = gates.source_actor("github").id
     said = [line[line.index(github) :] for line in lines if github in line]
