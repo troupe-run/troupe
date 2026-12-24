@@ -43,7 +43,7 @@ jobs:
           permission-issues: write
       - name: Open or update the release pull request, or release a merged one
         id: release-please
-        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         with:
           token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
@@ -110,7 +110,7 @@ jobs:
           esac
       - name: Rebuild the release pull request without the bundle
         if: ${{ steps.gate.outputs.defer == 'true' }}
-        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         with:
           token: ${{ steps.app-token.outputs.token }}
           # release-please-config.json with the bundle's commits excluded, and nothing else
