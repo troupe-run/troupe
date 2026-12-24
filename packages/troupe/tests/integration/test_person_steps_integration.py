@@ -751,6 +751,77 @@ def test_the_landings_approvals_name_the_person_their_role_and_holder(repo: Repo
     assert [a["landing"] for a in approvals if "landing" in a] == [{"outcome": "clean"}]
 
 
+# Requirement: An agent step after a person step builds on the person's commit; a person step's
+# message is the next step's brief
+
+
+def test_an_agent_after_a_person_builds_on_their_commit_and_is_told_what_they_did(
+    repo: Repo,
+) -> None:
+    made = _Clocked(repo)
+    actor(made, "writer", INIT, write("post.md", "# post\n"), OK)
+    actor(made, "polisher", INIT, write("notes.md", "polished\n"), OK)
+    store = git_service(made.repo, env={**ADA, **made.env})
+    flow = {
+        "start": "write",
+        "steps": {
+            "write": {"performer": "writer", "next": "review"},
+            "review": {
+                "performer": "editor",
+                "next": {"approve": "polish", "reject": "discard"},
+            },
+            "polish": {"performer": "polisher", "next": "land"},
+        },
+    }
+    record_change(
+        store, [(["roles"], EDITOR), (["people", "sam"], SAM), (["flows", "publish"], flow)]
+    )
+    flush(made.repo.path, read_config(store).config, {})
+    made.repo.commit_all("config")
+    performance = run_flow(made, "publish").performance_id
+    _, review = runs_of(made, performance)
+    worktree = repo.path / _found(made, review, "Run.Started")["workspace"]["path"]
+    made.env = {**made.env, **SAM_ENV}
+    branch = f"troupe/{performance}/review-1"
+    _commit(repo, worktree, "post.md", "# post\n\nEdited by sam.\n")
+    _done(made, performance, exit="approve", commit=branch, message="Tightened the intro")
+    _, _, polish = runs_of(made, performance)
+    started = _found(made, polish, "Run.Started")
+    # polish is built on review's run, and told who did review, as which role, how, and why.
+    assert started["workspace"]["builtOn"] == review
+    told = made.backends().artifact_store(made.session()).read(started["direction"])
+    brief = told.decode("utf-8")
+    assert "Tightened the intro" in brief
+    assert "sam" in brief
+    assert "editor" in brief
+    assert "approve" in brief
+    assert "post.md" in brief
+    # The landing holds sam's commit and polish's work on it; later work settling deletes
+    # review's branch and worktree.
+    assert _found(made, performance, "Performance.Ended")["outcome"] == "completed"
+    assert (repo.path / "post.md").read_text("utf-8") == "# post\n\nEdited by sam.\n"
+    assert (repo.path / "notes.md").read_text("utf-8") == "polished\n"
+    assert not worktree.exists()
+    assert _branches(repo) == ""
+
+
+def test_an_exit_routed_to_discard_removes_the_steps_worktree_and_branch(repo: Repo) -> None:
+    made, performance, run, worktree = _waiting(repo)
+    _commit(repo, worktree, "post.md", "# post\n\nEdited.\n")
+    _done(
+        made,
+        performance,
+        exit="reject",
+        commit=f"troupe/{performance}/review-1",
+        message="Not this one",
+    )
+    assert _found(made, run, "Run.Exited")["exit"] == "reject"
+    assert _found(made, performance, "Performance.Ended")["outcome"] == "rejected"
+    assert not worktree.exists()
+    assert _branches(repo) == ""
+    assert not (repo.path / "post.md").exists()
+
+
 # Requirement: A person step's branch is cleaned up when its changes settle (more)
 
 
