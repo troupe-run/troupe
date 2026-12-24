@@ -10,13 +10,23 @@ name: rerun-capacity
 #           on its branch. A merge-queue run isn't re-run: the queue dropped its entry already,
 #           and the pull request gets a comment saying how to re-queue it. The job's summary
 #           says what it decided, and why.
+#   sweep   hourly, with scripts/runner_capacity_sweep.py (pace-capacity-retries design D2-D4,
+#           D7): re-runs any run whose latest attempt's only failures never got a runner, at least
+#           30 minutes after that attempt, while it's the newest and, for a pull request's run,
+#           still its open pull request's head, until 24 hours after attempt 1. Then it says to
+#           re-run by hand. A capacity outage outlasts the judge's three attempts (#655), and the
+#           sweep's token can re-run Dependabot's runs, which the judge's can't (owner,
+#           2026-12-24). A merge-queue run is auto-merge's, which re-queues it on the same pace.
 #
-# A workflow_run runs the default branch's copy of this file, so a pull request can't change what
-# it does. It checks out the default branch, for the script, and reads only the run's id and attempt
-# from the event, through env. "*" matches every workflow; a run of this one is skipped. So is a
-# run Dependabot started, or re-ran: GitHub gives this workflow a read-only token for one, so the
-# re-run would be refused, and that run is re-run by hand. Both actors are tested, since a person's
-# re-run changes only the triggering one (design, Risks). An auto-merge run is skipped, and so is a
+# A workflow_run or a schedule runs the default branch's copy of this file, so a pull request can't
+# change what it does. Each job checks out the default branch, for its scripts. The judge reads only
+# the run's id and attempt from the event, through env; the sweep reads nothing from an event, and
+# takes runs from the API as data, never into a command.
+#
+# For the judge, "*" matches every workflow; a run of this one is skipped. So is a run Dependabot
+# started, or re-ran: GitHub gives this workflow a read-only token for one, so the re-run would be
+# refused, and the sweep re-runs it. Both actors are tested, since a person's re-run changes only
+# the triggering one (design, Risks). An auto-merge run is skipped, and so is a
 # run that failed at startup: neither can hold a job that never got a runner (quiet-automation design
 # D1). GitHub cancels a waiting auto-merge run with no jobs when a newer one replaces it, which was
 # 1,052 of 1,462 runs judged in 12 days, and the next auto-merge run judges every pull request again.
@@ -28,6 +38,10 @@ on:
   workflow_run:
     workflows: ["*"]
     types: [completed]
+  # Hourly, off the quarter hour, when GitHub's load peaks. Watched by scripts/watched-schedules.json,
+  # since GitHub turns a schedule off after 60 days without activity.
+  schedule:
+    - cron: "41 * * * *"
 
 permissions: {}
 
@@ -35,6 +49,7 @@ jobs:
   judge:
     name: judge a run that didn't pass
     if: >-
+      github.event_name == 'workflow_run' &&
       github.event.workflow_run.name != github.workflow &&
       github.event.workflow_run.actor.login != 'dependabot[bot]' &&
       github.event.workflow_run.triggering_actor.login != 'dependabot[bot]' &&
@@ -68,3 +83,34 @@ jobs:
         run: >-
           uv run --no-config --no-project --python 3.15 scripts/runner_capacity.py rerun
           --repository "$GITHUB_REPOSITORY" --run-id "$RUN_ID" --attempt "$ATTEMPT"
+
+  sweep:
+    name: re-run runs that lost a job to capacity, hourly
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # Re-run the failed jobs, and list and read the runs and their jobs.
+      actions: write
+      # Read the jobs' annotations, which say whether a job never got a runner.
+      checks: read
+      contents: read
+      # Read whether a pull request's run is still its open pull request's head. It comments on
+      # nothing.
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/runner_capacity.py
+            scripts/runner_capacity_sweep.py
+          sparse-checkout-cone-mode: false
+      # The script runs on the supported Python, never the runner's own python3 (spec: python-pin).
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Re-run what's due
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          uv run --no-config --no-project --python 3.15 scripts/runner_capacity_sweep.py sweep
+          --repository "$GITHUB_REPOSITORY"
