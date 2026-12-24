@@ -1312,13 +1312,21 @@ ACTOR_REHEARSAL: dict[str, Any] = {
     "workspace": {"kind": "theatre"},
 }
 EXITS = {"done": {"lands": True}, "failed": {"ends": "failed"}, "timeout": {"ends": "failed"}}
+VISITS = {"limit": 10, "source": "default"}
+"""A flow step's visit limit, which its rehearsal carries with its step (step-loops design D1)."""
 
 
 @pytest.mark.parametrize(
     ("rehearsal", "said"),
     [
         pytest.param(
-            {"tool": {"name": "wait", "inputs": {}}, "step": "pause", "exits": EXITS, "role": "qa"},
+            {
+                "tool": {"name": "wait", "inputs": {}},
+                "step": "pause",
+                "exits": EXITS,
+                "visits": VISITS,
+                "role": "qa",
+            },
             "a tool's rehearsal has only its tool",
             id="a tool's step",
         ),

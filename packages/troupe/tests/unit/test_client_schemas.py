@@ -1142,6 +1142,7 @@ REFUSED = [
                 "tool": {"name": "wait", "inputs": {}},
                 "step": "pause",
                 "exits": LANDS,
+                "visits": VISITS,
                 "role": "editor",
             }
         },
