@@ -233,6 +233,12 @@ SPLIT_OPEN = {
 
 ACCEPTED = [
     ("perform-result.schema.json", {"run": WORKTREE_SUMMARY}, "a worktree run"),
+    # A step's second visit and on (spec: flows, "A step's read-back names its visit")
+    (
+        "perform-result.schema.json",
+        {"run": {**SUMMARY, "visit": 2}},
+        "a run summary's second visit",
+    ),
     # A flow's steps (spec: flows; actor-sequences design D3, D4; remove-gates design D7, D9)
     (
         "perform-result.schema.json",
@@ -783,6 +789,11 @@ REFUSED = [
         {"run": {**SUMMARY, "step": 1}},
         "a run summary naming its step by number",
     ),
+    (
+        "perform-result.schema.json",
+        {"run": {**SUMMARY, "visit": 1}},
+        "a run summary naming its first visit, which it leaves out",
+    ),
     *(
         (
             "perform-update.schema.json",
@@ -802,7 +813,7 @@ REFUSED = [
             },
             f"started without its {missing}",
         )
-        for missing in ("performanceId", "step", "seq", "steps", "actor")
+        for missing in ("performanceId", "step", "seq", "visit", "steps", "actor")
     ),
     (
         "perform-update.schema.json",

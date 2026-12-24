@@ -346,6 +346,8 @@ def summaries(draw: st.DrawFn) -> dict[str, Any]:
                 "notices": st.lists(
                     st.fixed_dictionaries({"at": TIMES, "notice": NOTICES}), min_size=1, max_size=2
                 ),
+                # From its second visit of its step (step-loops design D6).
+                "visit": st.integers(min_value=2, max_value=10),
             },
         )
     )
