@@ -54,6 +54,11 @@ RUNTIMES_PAGE = "stagecraft/runtimes.md"
 
 EVERY_CUE_PAGE = "stagecraft/walk-through-every-cue.md"
 
+
+# Do a step yourself (person-steps task 9.1).
+
+PERSON_STEP_PAGE = "stagecraft/do-a-step-yourself.md"
+
 _IDS = re.compile(r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\b")
 
 
