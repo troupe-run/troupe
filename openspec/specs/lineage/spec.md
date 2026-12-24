@@ -339,3 +339,13 @@ held the role, or troupe for `failed` and `timeout`. The entry of an actor's ste
   by `claude-editor`, which chooses `approve`, routed to `land`)
 - **THEN** the landing's approvals list `write` visit 1 `done` by writer's agent with no role, then `review` visit 1
   `approve` by the agent `claude-editor`, role `editor`, `holder: true`
+
+### Requirement: The landing's approvals number each step's visits
+Each exit in the approvals of the event that lands a performance's work SHALL name the visit its run was of its step,
+counted from 1 in the order that step's runs started, so a step on the path more than once is listed once per visit.
+
+#### Scenario: Amended once, then approved
+- **WHEN** the flow `post` runs `write`, `review` (chooses `amend`), `write`, then `review` (chooses `approve`, routed
+  to `land`), and the work lands
+- **THEN** the landing's approvals list `write` visit 1 `done`, `review` visit 1 `amend`, `write` visit 2 `done` and
+  `review` visit 2 `approve`, in that order, before troupe's landing outcome
