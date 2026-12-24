@@ -6,7 +6,9 @@ D2-D4, D7).
     uv run --no-config --no-project --python 3.15 scripts/runner_capacity_sweep.py sweep \\
         --repository R
 
-From .github/workflows/rerun-capacity.yml's hourly schedule. The completion judge
+From .github/workflows/rerun-capacity.yml: after each completion its judge takes, in the judge's
+job, and on an hourly schedule, the net for a quiet repository, since GitHub thins this org's
+hourly crons to a few runs a day (#664; event-driven-backstops design D2). The completion judge
 (runner_capacity.py rerun) re-runs such a run at once, up to attempt 3, but a capacity outage
 outlasts that (#655). This lists the runs created in the last HOURLY_FOR (and a little more, to say
 when one's hourly re-runs have ended) that failed or were cancelled, and re-runs a run's failed jobs
@@ -22,7 +24,9 @@ when:
 Any attempt counts, so this is also the backstop for a run the judge couldn't read, and it re-runs
 Dependabot's runs, which the judge is given a read-only token for (owner, 2026-12-24). It reads
 only GitHub's API and runs no pull request's code. Each run it judges gets one line in the job's
-summary. Exits 1 when the listing or a re-run failed, after judging the rest.
+summary. Exits 1 when the listing or a re-run failed, after judging the rest. A re-run GitHub
+refuses because the run is already running isn't a failure: another sweep, started by a completion
+seconds earlier, re-ran it first (design D3).
 
 Standard library and gh only, reading GitHub with the job's GITHUB_TOKEN.
 """
@@ -46,6 +50,9 @@ PAGES = 3
 # Listed a little past the bound, so a run whose hourly re-runs have just ended says so, twice.
 LISTED_FOR = HOURLY_FOR + timedelta(hours=2)
 OWN_WORKFLOW = ".github/workflows/rerun-capacity.yml"
+# GitHub's refusal of a re-run while the run's new attempt is queued or running, as gh reports it
+# (fixtures/runner-capacity/rerun-already-running.stderr; event-driven-backstops design D3).
+ALREADY_RUNNING = "This workflow is already running (HTTP 403)"
 AUTO_MERGE = ".github/workflows/auto-merge.yml"
 PULL_EVENTS = frozenset({"pull_request", "pull_request_target"})
 
@@ -190,6 +197,9 @@ def sweep(gh_: Gh, repository: str, now: datetime) -> int:
         try:
             gh_(["api", "-X", "POST", f"repos/{repository}/actions/runs/{ident}/rerun-failed-jobs"])
         except ReadError as error:
+            if ALREADY_RUNNING in str(error):
+                summarise(f"Run {ident} is already re-running: another sweep re-ran it first.")
+                continue
             summarise(f"Re-running run {ident} failed: {error}")
             status = 1
     summarise(f"Judged {judged} of {len(listed)} runs that failed or were cancelled.")
