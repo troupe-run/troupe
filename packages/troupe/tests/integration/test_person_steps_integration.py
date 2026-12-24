@@ -9,6 +9,7 @@ run-workspaces, "Where the person works"; person-steps design D1 to D3, D9, D10,
 import asyncio
 import dataclasses
 import re
+import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -29,11 +30,13 @@ from troupe.core.client.session import Session
 from troupe.core.config.projection import flush
 from troupe.core.config.stream import read as read_config
 from troupe.core.errors import TroupeError
+from troupe.core.events import EventStore
 from troupe.core.runs.changes import discard
 from troupe.core.runs.done import done
 from troupe.core.runs.perform import perform
 from troupe.core.runs.queries import status
 from troupe.core.runs.resume import resume
+from troupe.core.vcs import load_vcs
 
 EDITOR = {"editor": {"description": "Edits drafts"}}
 SAM = {"emails": ["sam@example.com"], "roles": ["editor"]}
@@ -115,6 +118,65 @@ def test_perform_stops_at_a_person_step_on_its_branch_with_the_work_so_far(repo:
     # Perform's result, the person's step's summary, matches its schema.
     assert last.to_data()["person"] == {"role": "editor", "base": made_["base"]}
     check({"run": last.to_data()}, "perform-result.schema.json")
+
+
+def test_following_a_flows_logs_names_a_person_steps_role_and_branch(repo: Repo) -> None:
+    made = Harness(repo)
+    _cast(made)
+    performance = run_flow(made, "publish").performance_id
+    _, review = runs_of(made, performance)
+    made.updates.clear()
+    timer = threading.Timer(20.0, made.cancel.request)  # a bound, should following never stop
+    timer.start()
+    try:
+        made.logs(run=performance, follow=True)
+    finally:
+        timer.cancel()
+    [started] = [u for u in made.updates if u.get("kind") == "started" and u["runId"] == review]
+    check(started, "logs-update.schema.json")
+    assert started["role"] == "editor"
+    assert started["branch"] == f"troupe/{performance}/review-1"
+    assert started["worktree"] == f".troupe/local/worktrees/{review}"
+    assert "actor" not in started
+
+
+def _files_vcs(store: EventStore) -> EventStore:
+    store.vcs = load_vcs("files", store.vcs.theatre if hasattr(store.vcs, "theatre") else Path())
+    return store
+
+
+@pytest.mark.parametrize("rehearse", [False, True], ids=["perform", "rehearsal"])
+def test_a_person_step_no_worktree_can_be_made_for_is_refused_before_any_step_runs(
+    repo: Repo, rehearse: bool
+) -> None:
+    made = Harness(repo)
+    store = git_service(made.repo, env={**ADA, **made.env})
+    flow = {
+        "start": "pause",
+        "steps": {
+            "pause": {"tool": "wait", "with": {"for": "0s"}, "next": "review"},
+            "review": {"performer": "editor", "next": {"approve": "land", "reject": "discard"}},
+        },
+    }
+    record_change(
+        store, [(["roles"], EDITOR), (["people", "sam"], SAM), (["flows", "publish"], flow)]
+    )
+    flush(made.repo.path, read_config(store).config, {})
+    made.repo.commit_all("config")
+    files = Harness(repo, store_wrapper=_files_vcs)
+    with pytest.raises(TroupeError) as refused:
+        asyncio.run(
+            perform(
+                m.PerformRequest.from_data({"actor": "publish", "rehearse": rehearse}),
+                files.session(),
+                files.send,
+                backends=files.backends(),
+            )
+        )
+    assert refused.value.code == "vcs.worktrees-unsupported"
+    # The wait never ran, and nothing started: the refusal came before any step.
+    assert [u for u in files.updates if u.get("kind") in ("started", "performance-started")] == []
+    assert files.updates == [] or all(u.get("kind") == "notice" for u in files.updates)
 
 
 def test_a_first_person_step_is_at_head(repo: Repo) -> None:
