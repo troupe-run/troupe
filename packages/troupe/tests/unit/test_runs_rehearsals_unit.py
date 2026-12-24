@@ -37,8 +37,9 @@ EFFECTS = p.EffectsDeclaration(write=["out.txt"], delete=[], move=[])
 FAILS = {"ends": "failed"}
 TIMES_OUT = {"ends": "timed-out"}
 LANDS = {"done": {"lands": True}, "failed": FAILS, "timeout": TIMES_OUT}
-DEFAULT_VISITS = {"limit": 10, "source": "default"}
 """A last step's exits: done lands its work, failed and timeout end it (flow-steps-map D3, D5)."""
+DEFAULT_VISITS = {"limit": 10, "source": "default"}
+"""A step's visit limit when neither it nor the environment sets one (step-loops design D1)."""
 
 
 @dataclass(frozen=True)

@@ -379,5 +379,8 @@ def test_a_visit_limit_naming_another_exit_is_refused() -> None:
 
 def test_a_run_that_took_no_exit_meets_no_visit_limit() -> None:
     run = _actor_run()
-    with pytest.raises(TroupeError):
+    with pytest.raises(TroupeError) as refused:
         run.end(outcome("cancelled"), None, stop=STOP)
+    assert refused.value.code == "run.out-of-sequence"
+    assert "took no exit met a visit limit" in refused.value.problem
+    assert not [name for name, _ in _batch(run) if name == "Run.Exited"]

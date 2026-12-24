@@ -1,8 +1,8 @@
 """A flow's steps as a graph: its ``start``, each step's exits and their routes, every step reached
-and no cycle, checked through config's ``problems`` (spec: flows, "A flow of several steps names its
-first with start", "A step's next names the step its done exit goes on to", "Every step is reached
-from start, and every loop has a way out"; flow-steps-map design D1, D11; step-exits design D1;
-step-loops design D4)."""
+and every loop with a way out, checked through config's ``problems`` (spec: flows, "A flow of
+several steps names its first with start", "A step's next names the step its done exit goes on
+to", "Every step is reached from start, and every loop has a way out"; flow-steps-map design D1,
+D11; step-exits design D1; step-loops design D4)."""
 
 from typing import Any
 
@@ -137,7 +137,7 @@ def test_a_list_in_next_is_refused_saying_an_exit_names_one_step_or_end() -> Non
     ]
 
 
-# Requirement: Every step is reached from start, and no step reaches itself
+# Requirement: Every step is reached from start, and every loop has a way out
 
 
 def test_a_step_nothing_reaches_is_refused_naming_it_and_the_start() -> None:
