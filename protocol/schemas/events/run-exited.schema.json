@@ -22,7 +22,7 @@
           ]
         }
       ],
-      "description": "Where the event came from: who chose the exit, the run's agent, the person who answered its question, or troupe for failed and timeout. It names the performance the run is a step of."
+      "description": "Where the event came from: who chose the exit, the run's agent, the person who answered its question, the person who did its step with troupe done, or troupe for failed and timeout. It names the performance the run is a step of."
     },
     "timestamp": {
       "$ref": "../event-record.schema.json#/$defs/libraryTimestamp"
@@ -36,12 +36,12 @@
       "minLength": 1
     },
     "role": {
-      "description": "The role the step was taken as, when its performer is a role. Absent: its performer is an actor, or it runs a tool.",
+      "description": "The role the step was taken as, when its performer is a role: one agent holds, or a person's step. Absent: its performer is an actor, or it runs a tool.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,63}$"
     },
     "holder": {
-      "description": "Whether the one who took the exit held the role: true for the agent that holds it, and for troupe when it took failed or timeout. Present exactly when role is.",
+      "description": "Whether the one who took the exit held the role: true for the agent that holds it, for a person who holds it, for anyone when no people are configured, and for troupe when it took failed or timeout; false for a person who did it with --override. Present exactly when role is.",
       "type": "boolean"
     },
     "visitLimit": {
@@ -76,7 +76,7 @@
   "$defs": {
     "exit": {
       "title": "Exit",
-      "description": "An exit a step took, by its name: one its step declares, chosen by its agent with Finish or by the answer to its question, done when the step has that single exit, or failed or timeout, which every step has.",
+      "description": "An exit a step took, by its name: one its step declares, chosen by its agent with Finish, by the person who did it with troupe done, or by the answer to its question, done when the step has that single exit, or failed or timeout, which every step has.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,63}$"
     }

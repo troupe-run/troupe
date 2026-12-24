@@ -291,8 +291,8 @@ CODES: dict[str, ErrorCode] = {
     ),
     "workspace.no-head": ErrorCode(
         ExitCode.FAILURE,
-        "An actor that works in its own worktree can't run because the theatre's repository has no "
-        "commit yet.",
+        "An actor that works in its own worktree, or a person's step, done on a branch troupe "
+        "makes at HEAD, can't run because the theatre's repository has no commit yet.",
     ),
     "workspace.diff-too-large": ErrorCode(
         ExitCode.FAILURE,
@@ -544,8 +544,8 @@ CODES: dict[str, ErrorCode] = {
     ),
     "performance.waiting": ErrorCode(
         ExitCode.FAILURE,
-        "A performance is paused or waiting for an answer, so its work can't be accepted until the "
-        "flow ends.",
+        "A performance is paused, waiting for an answer, or waiting for a person to do a step, so "
+        "its work can't be accepted until the flow ends.",
     ),
     # A flow's inputs and references (step-references D4, D6). contributing/runs.md lists them.
     "performance.input-refused": ErrorCode(
@@ -778,5 +778,58 @@ CODES: dict[str, ErrorCode] = {
         ExitCode.FAILURE,
         "Config files were moved by hand, and troupe can't tell which old name became which new "
         "one.",
+    ),
+    # A person's step: troupe done, and making its branch (person-steps design D17).
+    "step.not-waiting": ErrorCode(
+        ExitCode.FAILURE,
+        "troupe done named a performance that isn't waiting for a person to do a step.",
+    ),
+    "step.already-done": ErrorCode(
+        ExitCode.FAILURE,
+        "troupe done named a person's step that's already done, or already took its timeout exit.",
+    ),
+    "step.not-held": ErrorCode(
+        ExitCode.FAILURE,
+        "A person ran troupe done for a step whose role they don't hold, without --override.",
+    ),
+    "step.not-a-person": ErrorCode(
+        ExitCode.FAILURE,
+        "Someone other than a person, such as an agent, ran troupe done: only a person does a "
+        "person's step.",
+    ),
+    "step.exit-needed": ErrorCode(
+        ExitCode.FAILURE,
+        "troupe done gave no --exit for a step with more than one way out.",
+    ),
+    "step.no-such-exit": ErrorCode(
+        ExitCode.FAILURE,
+        "troupe done's --exit isn't one of the step's exits.",
+    ),
+    "step.no-commit": ErrorCode(
+        ExitCode.FAILURE,
+        "troupe done's --commit names no commit git has.",
+    ),
+    "step.not-descended": ErrorCode(
+        ExitCode.FAILURE,
+        "troupe done's --commit isn't built on the commit the step's branch started at.",
+    ),
+    "step.branch-moved": ErrorCode(
+        ExitCode.FAILURE,
+        "troupe done without --commit says the step changed nothing, and its branch has commits "
+        "since it started.",
+    ),
+    "step.uncommitted": ErrorCode(
+        ExitCode.FAILURE,
+        "troupe done without --commit says the step changed nothing, and its worktree has "
+        "changes that aren't committed.",
+    ),
+    "step.branch-exists": ErrorCode(
+        ExitCode.FAILURE,
+        "The branch troupe makes for a person's step already exists.",
+    ),
+    "step.visit-limit": ErrorCode(
+        ExitCode.FAILURE,
+        "A person's troupe done chose an exit to a step that has had its visit limit's runs, "
+        "without --override.",
     ),
 }

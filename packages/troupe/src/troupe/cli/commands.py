@@ -17,10 +17,12 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, TextIO
 
+from troupe.cli.discard_lines import discarded_branches, rehearsed_branches
 from troupe.cli.render import (
     actor_shown,
     counted_steps,
     cue_said,
+    done_lines,
     exit_lines,
     is_marked,
     render_audit,
@@ -37,8 +39,11 @@ from troupe.cli.render import (
     render_question,
     render_run,
     render_run_line,
+    render_step,
     role_held,
     step_said,
+    when_text,
+    where_to_work,
 )
 from troupe.cli.runtimes import runtime_lines
 from troupe.core.client.dispatch import call
@@ -134,6 +139,11 @@ def _render_rehearsal(rehearsal: dict[str, Any], stdout: TextIO) -> None:
             f"start: {rehearsal['start']}",
         ]
         for step in steps:
+            if "actor" not in step and "tool" not in step:
+                # A person's step: who does it, and how long it waits (person-steps design D8).
+                lines += person_rehearsal_lines(step)
+                lines.append(f"  exits: {_exits_said(step['exits'])}")
+                continue
             block = _rehearsal_lines(step)
             lines.append(f"step {step['step']}: {block[0]}")
             if "role" in step:
@@ -146,6 +156,24 @@ def _render_rehearsal(rehearsal: dict[str, Any], stdout: TextIO) -> None:
         lines = _rehearsal_lines(rehearsal)
     lines.append("Rehearsal: nothing was started or recorded.")
     print("\n".join(lines), file=stdout)
+
+
+def person_rehearsal_lines(step: Mapping[str, Any]) -> list[str]:
+    """A person's step as a flow's rehearsal shows it: ``would wait for a person``, its role and
+    who holds it, what it's told and its deadline (person-steps design D8)."""
+    from troupe.cli.rehearsal_lines import limit_text
+
+    holders = list(step.get("holders") or [])
+    held = f": {', '.join(holders)}" if holders else ", anyone, as no people are configured"
+    lines = [
+        f"step {step['step']}: would wait for a person to do it",
+        f"  performer: {step['role']} (done by a person who holds it{held})",
+        f"  direction: {_text(step.get('direction'))}",
+        f"  config: {', '.join(step['config'])}",
+    ]
+    if "timeout" in step:
+        lines.append(f"  timeout: {limit_text(step['timeout'])}")
+    return lines
 
 
 def _rehearsal_lines(rehearsal: dict[str, Any]) -> list[str]:
@@ -280,9 +308,35 @@ def _paused_name(run: dict[str, Any], steps: int) -> str:
     agent's call mid-step (runner-resume design D12; flow-steps-map design D5)."""
     if "tool" in run:
         return step_said(run["step"], steps=steps, tool=str(run["tool"]["name"]))
+    if "person" in run:
+        return step_said(run["step"], steps=steps)
     return step_said(
         run["step"], steps=steps, tool=str(run["pause"]["call"]["tool"]), actor=run["actor"]
     )
+
+
+def step_waits(cue: Mapping[str, Any], held: Callable[[str], str] = _as_is) -> str:
+    """What a person's step waits for, as perform's stop and status say it: ``step waits for a
+    person who holds editor (held by you, ada)``, with its deadline (person-steps design D7)."""
+    said = f"waits for a person who holds {held(str(cue['role']))} to do it"
+    if "until" in cue:
+        said += f", by {when_text(str(cue['until']))}"
+    return said
+
+
+def step_lines(
+    short: str, step: str, cue: Mapping[str, Any], workspace: Mapping[str, Any]
+) -> list[str]:
+    """Where a person works on a step, and how they finish it (person-steps design D7): its
+    branch, its worktree or their own checkout, and ``troupe done`` with its exits."""
+    branch = workspace["branch"]
+    exits = list(cue.get("exits") or [])
+    chosen = f" --exit {'|'.join(exits)}" if len(exits) > 1 else ""
+    return [
+        where_to_work(step, branch, str(workspace["path"])),
+        f'finish:  troupe done {short}{chosen} --message "what you did" '
+        "[--commit <commit or branch>]",
+    ]
 
 
 def _tool_waits(
@@ -312,6 +366,17 @@ def _tool_waits(
         print(
             f"troupe: exit 4 means the performance waits for an answer, not failed. "
             f"`troupe answer {short}` carries it on; `troupe discard {short}` ends it.",
+            file=stderr,
+        )
+        return ExitCode.WAITING
+    if run["state"] == "waiting" and run["pause"]["cue"]["kind"] == "step":
+        cue = run["pause"]["cue"]
+        print(f"performance {run['performanceId']}: {at}: {step_waits(cue, held)}", file=stdout)
+        for line in step_lines(short, str(run["step"]), cue, run["workspace"]):
+            print(f"  {line}", file=stdout)
+        print(
+            f"troupe: exit 4 means the performance waits for a person to do a step, not failed. "
+            f"`troupe done {short}` finishes it; `troupe discard {short}` ends it.",
             file=stderr,
         )
         return ExitCode.WAITING
@@ -426,11 +491,21 @@ def _perform_updates(stderr: TextIO, steps: dict[str, int]) -> Update:
             # A one-step flow round its own loop names it from its second run too (#931 review).
             named = update["steps"] > 1 or update["seq"] > 1
             step = f"step {update['step']}{visit}: " if named else ""
+            if "branch" in update:
+                # A person's step: made for a person who holds its role, on its branch
+                # (person-steps design D7); perform then stops, saying how to finish it.
+                print(
+                    f"troupe: {step}run {run_id} waits for a person who holds {update['role']}, "
+                    f"on the branch {update['branch']}",
+                    file=stderr,
+                    flush=True,
+                )
+                return
             # A role's step names its agent and the role (agent-roles design D5).
             held = f" ({update['actor']}, as {update['role']})" if "role" in update else ""
             print(
-                f"troupe: {step}run {run_id} starting{held}; follow it from another terminal with "
-                f"`troupe logs {run_id[:8]} --follow`",
+                f"troupe: {step}run {run_id} starting{held}; follow it from another terminal "
+                f"with `troupe logs {run_id[:8]} --follow`",
                 file=stderr,
                 flush=True,
             )
@@ -441,6 +516,8 @@ def _perform_updates(stderr: TextIO, steps: dict[str, int]) -> Update:
                     file=stderr,
                     flush=True,
                 )
+        elif update["kind"] == "paused" and update["cue"]["kind"] == "step":
+            pass  # a person's step: perform's stop says where to work and how to finish it
         elif update["kind"] == "paused":
             # A tool step, or an agent's call mid-step, paused on its cue: the drive stops here
             # (pause-and-resume D11; runner-resume D12).
@@ -681,6 +758,9 @@ def run_status(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
         # A flow's performance: its line, then every step in full, in step order.
         [performance] = result["performances"]
         blocks = [render_performance_line(performance, last=_last_run(performance, result))]
+        for step in result.get("steps", []):
+            # The person's step it waits at: where to work, and what it's told (person-steps D7).
+            blocks.append("\n".join(told_lines(step, you=result.get("you"))))
         for run in sorted(result["runs"], key=lambda run: run["seq"]):
             blocks.append("\n".join(render_run(run)))
         print("\n\n".join(blocks), file=stdout)
@@ -691,6 +771,20 @@ def run_status(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) ->
     else:
         print("No runs yet.", file=stdout)
     return ExitCode.OK
+
+
+def told_lines(step: Mapping[str, Any], you: str | None = None) -> list[str]:
+    """A person's step as ``status <performance>`` shows it: status's three lines, then what the
+    step is told, and where the earlier steps' briefs, diffs and logs are (person-steps D7)."""
+    lines = render_step(step, you=you)
+    if "told" in step:
+        history = f"{step['worktree']}/.troupe/performance/"
+        lines.append(
+            "    what the step is told (the earlier steps' briefs, diffs and logs are in "
+            f"{history}):"
+        )
+        lines += [f"      {line}".rstrip() for line in str(step["told"]).splitlines()]
+    return lines
 
 
 def _shown_as_a_flow(performance: dict[str, Any]) -> bool:
@@ -713,13 +807,20 @@ def _waiting_lines(result: dict[str, Any]) -> list[str]:
     """The open questions and cues, yours first: your questions, your cues, then the others'
     (status-holders design D4), each yours marked ``→`` when any is (design D5)."""
     you = result.get("you")
-    items = [(question, render_question(question, you=you)) for question in result["questions"]] + [
-        (cue, render_cue(cue, you=you)) for cue in result["cues"]
+    items: list[tuple[dict[str, Any], list[str]]] = [
+        (question, [render_question(question, you=you)]) for question in result["questions"]
     ]
+    # A person's step waits for a person, as a question does (person-steps design D7).
+    items += [(step, render_step(step, you=you)) for step in result.get("steps", [])]
+    items += [(cue, [render_cue(cue, you=you)]) for cue in result["cues"]]
     items.sort(key=lambda item: not item[0]["yours"])  # stable: questions before cues in each
     if not any(is_marked(item) for item, _ in items):
-        return [line for _, line in items]
-    return [("→ " if is_marked(item) else "  ") + line for item, line in items]
+        return [line for _, lines in items for line in lines]
+    return [
+        ("→ " if is_marked(item) and i == 0 else "  ") + line
+        for item, lines in items
+        for i, line in enumerate(lines)
+    ]
 
 
 def _status_lines(result: dict[str, Any]) -> list[str]:
@@ -788,7 +889,14 @@ def run_logs(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> E
         print(render_log_entry(entry), file=stdout)
     for run in result.get("steps", [result["run"]]):
         print(f"run {run['runId']}: {run.get('outcome', run['state'])}", file=stdout)
-        for line in exit_lines(run):
+        if "person" in run:
+            # A person's step: where it waited, then who did it (person-steps design D16).
+            print(
+                f"  step {run['step']} ({run['person']['role']}): for a person who holds "
+                f"{run['person']['role']}, on {run['workspace']['branch']}",
+                file=stdout,
+            )
+        for line in [*exit_lines(run), *done_lines(run)]:
             print(line, file=stdout)
         if "actorNow" in run:
             print(f"  actor: {actor_shown(run)}", file=stdout)
@@ -936,6 +1044,7 @@ def run_discard(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
                 said = f"removed {where}" if where is not None else "no worktree was left here"
                 print(f"run {each['run']} discarded: {said}", file=stdout)
         if result["rehearsed"]:
+            rehearsed_branches(result.get("branches") or [], stdout)
             return ExitCode.WOULD_CHANGE
     elif result["rehearsed"]:
         removes = result.get("worktree")
@@ -945,6 +1054,7 @@ def run_discard(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
             else f"discarding run {result['run']} would remove no worktree: none is left",
             file=stdout,
         )
+        rehearsed_branches(result.get("branches") or [], stdout)
         return ExitCode.WOULD_CHANGE
     else:
         removed = result.get("worktree")
@@ -954,9 +1064,5 @@ def run_discard(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
             else f"run {result['run']} discarded: no worktree was left to remove",
             file=stdout,
         )
-    print(
-        "troupe: discarding removes files, not git state: any branches, tags, stashes, config or "
-        "hooks the run made are still there (troupe status shows what it saw change).",
-        file=stderr,
-    )
+    print(discarded_branches(result.get("branches") or [], stdout), file=stderr)
     return ExitCode.OK

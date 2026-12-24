@@ -128,6 +128,7 @@ def test_an_end_records_its_exit_in_the_same_batch() -> None:
                 "recording": None,
                 "changes": None,
                 "output": None,
+                "commit": None,
             },
         ),
         ("Run.Exited", {"exit": "failed", "reason": "run.error-result", "visitLimit": None}),

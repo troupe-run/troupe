@@ -397,6 +397,14 @@ class Vcs(Protocol):
         otherwise leave it and say why. A branch that doesn't exist is nothing to delete."""
         ...
 
+    def branch_kept(
+        self, branch: str, expected: str, ignoring: Path | None = None
+    ) -> BranchKept | None:
+        """Why ``delete_branch`` would keep ``branch``, deleting nothing: the check it makes, with
+        ``ignoring``, a worktree about to be removed, not counted as checking it out. None when it
+        would delete it, or there's no such branch (person-steps design D5: a rehearsal)."""
+        ...
+
     def has_tree(self, tree: str) -> bool:
         """Whether the tree ``tree`` (a baseline from fill_worktree or apply_in_worktree) is still
         in the VCS's store: carrying a run on after a pause diffs against it (runner-resume design

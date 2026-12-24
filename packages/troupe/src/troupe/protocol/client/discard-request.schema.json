@@ -19,7 +19,7 @@
       "minLength": 1
     },
     "rehearse": {
-      "description": "Change nothing: report the worktree that would be removed. Absent means false.",
+      "description": "Change nothing: report the worktree that would be removed, and whether each person's step's branch it reaches would be deleted or kept, and why, by the check the discard makes. Absent means false.",
       "type": "boolean"
     }
   }

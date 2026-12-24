@@ -356,6 +356,23 @@ troupe answer <run> [<value>] [--choice <label>] [--other <text>] [--recommended
 | `--rehearse` | No | Check the answer, and show the steps that would run, recording nothing |
 | `--override` | No | Answer for the role though you don't hold it: anyone may, and it's recorded as an override |
 
+### `troupe done`
+
+Finish the step a performance waits for you to do, for a role you hold: name the commit holding your work (or none, when the step changed nothing), the exit it takes and what you did; then its remaining steps run.
+
+```text
+troupe done <run> [--commit <commit>] [--exit <exit>] --message <text> [--rehearse] [--override]
+```
+
+| Argument | Required | What it is |
+|---|---|---|
+| `<run>` | Yes | The performance, or one of its runs, by id or unique prefix |
+| `--commit <commit>` | No | The commit holding the step's work: a commit, or a branch such as the step's own; it must build on the step's branch. Leave it out when the step changed nothing |
+| `--exit <exit>` | No | The exit the step takes, one of those troupe status shows; needed when it has more than one |
+| `--message <text>` | Yes | What you did, recorded as the reason; it can't be blank |
+| `--rehearse` | No | Check it all, the branch included, and show the steps that would run, recording nothing |
+| `--override` | No | Do the step though you don't hold its role: anyone may, and it's recorded as an override |
+
 ### `troupe config set`
 
 Set config values, as one change.

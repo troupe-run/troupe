@@ -145,6 +145,11 @@ class FilesAdapter:
     def delete_branch(self, branch: str, expected: str) -> BranchKept | None:
         self._unsupported()
 
+    def branch_kept(
+        self, branch: str, expected: str, ignoring: Path | None = None
+    ) -> BranchKept | None:
+        self._unsupported()
+
     def shared_state(self) -> SharedState:
         return SharedState()
 

@@ -346,6 +346,25 @@ def test_a_branch_checked_out_in_the_main_checkout_is_kept(repo: Repo) -> None:
     assert [p.resolve() for p in kept.checked_out] == [repo.path.resolve()]
 
 
+def test_branch_kept_checks_as_delete_does_and_deletes_nothing(repo: Repo) -> None:
+    git, path, base = branch_worktree(repo)
+    # Checked out in its own worktree, which a rehearsal ignores as the discard removes it first.
+    assert git.branch_kept(BRANCH, base, path) is None
+    kept = git.branch_kept(BRANCH, base)
+    assert kept is not None
+    assert [p.resolve() for p in kept.checked_out] == [path.resolve()]
+    other = repo.path.parent / "other"
+    repo.git("worktree", "add", "--quiet", "--force", str(other), BRANCH)
+    elsewhere = git.branch_kept(BRANCH, base, path)
+    assert elsewhere is not None
+    assert [p.resolve() for p in elsewhere.checked_out] == [other.resolve()]
+    write(path, "one.txt", "1\n")
+    moved = commit_by_hand(repo, path, "after done")
+    assert git.branch_kept(BRANCH, base, path) == BranchKept(moved)
+    assert git.branch_kept("troupe/none/review-1", base) is None
+    assert git.branch_tip(BRANCH) == moved
+
+
 def test_a_branch_that_doesnt_exist_is_nothing_to_delete(repo: Repo) -> None:
     git = adapter(repo)
     head = git.head()

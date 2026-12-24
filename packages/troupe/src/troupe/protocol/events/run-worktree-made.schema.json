@@ -30,6 +30,10 @@
     "clones": {
       "description": "The clone mechanisms used for the files that matched HEAD, sorted. Empty: every file was checked out.",
       "$ref": "#/$defs/clones"
+    },
+    "base": {
+      "description": "A person's step's branch's first commit: the theatre's HEAD, or troupe's commit of the work so far on it. Absent: the worktree is an actor's run's, made at the start's base.",
+      "$ref": "run-started.schema.json#/$defs/commit"
     }
   },
   "$defs": {

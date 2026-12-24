@@ -96,6 +96,8 @@ class RunView:
     events: int = 0
     reported: dict[str, Any] | None = None
     clones: list[str] | None = None
+    branch_base: str | None = None
+    """A person's step's branch's first commit, from its Run.WorktreeMade (person-steps D9)."""
     usage: dict[str, Any] | None = None
     cost: dict[str, Any] | None = None
     turns: int | None = None
@@ -172,6 +174,7 @@ class RunView:
             self.performance = (recording.lineage or {}).get("performance")
         elif recording.topic == WORKTREE_MADE:
             self.clones = state["clones"]
+            self.branch_base = state.get("base")
         elif recording.topic == REPORTED:
             self.events += 1
             event = state["event"]
@@ -375,6 +378,12 @@ class RunView:
         return tool if isinstance(tool, dict) else None
 
     @property
+    def person(self) -> dict[str, Any] | None:
+        """A person's step's ``{role}``; None for an actor's or a tool's run (person-steps D9)."""
+        person = (self.started or {}).get("person")
+        return person if isinstance(person, dict) else None
+
+    @property
     def pause(self) -> dict[str, Any] | None:
         """The run's latest pause, as the summary's pause data; None when it never paused."""
         return self.pauses[-1] if self.pauses else None
@@ -411,10 +420,12 @@ class RunView:
 
     @property
     def name(self) -> str:
-        """The run's actor, or its tool's name."""
+        """The run's actor, its tool's name, or a person's step's role."""
         if self.started is None:
             raise ValueError(f"run {self.run_id} has no recorded start to name it from")
-        tool = self.tool
+        tool, person = self.tool, self.person
+        if person is not None:
+            return str(person["role"])
         return str(tool["name"] if tool is not None else self.started["actor"])
 
     def changes(self) -> dict[str, Any] | None:
@@ -487,6 +498,8 @@ class RunView:
         outcome: dict[str, Any] = (self.ended or {}).get("outcome") or {}
         if self.tool is not None:
             return m.RunSummary.from_data(_present(self._tool_summary(state, outcome)))
+        if self.person is not None:
+            return m.RunSummary.from_data(_present(self._person_summary(state, outcome)))
         summary = {
             "runId": self.run_id,
             "performanceId": self.performance,
@@ -556,6 +569,42 @@ class RunView:
             return None
         last = {key: outcome.get(key) for key in _PART_FILES}
         return [*self.parts, last] if last["transcript"] is not None else list(self.parts)
+
+    def _person_summary(self, state: m.State, outcome: dict[str, Any]) -> dict[str, Any]:
+        person = self.person or {}
+        return {
+            "runId": self.run_id,
+            "performanceId": self.performance,
+            "step": visits.step_name(self.started),
+            "seq": visits.seq_of(self.started),
+            "person": _present(
+                {"role": person.get("role"), "base": self.branch_base, **self._done()}
+            ),
+            "startedBy": self.started_by,
+            "workspace": self.workspace,
+            "state": state,
+            "outcome": outcome.get("outcome"),
+            "error": outcome.get("error"),
+            "exit": self.exit_taken(),
+            "events": self.events,
+            "startedAt": self.started_at,
+            "endedAt": self.ended_at,
+            "notices": [notice.to_data() for notice in self.notices] or None,
+            "changes": self.changes(),
+            "landing": self.landing,
+            "pause": self.pause_shown(),
+        }
+
+    def _done(self) -> dict[str, Any]:
+        """Who did a person's step, whether they held its role, and the commit taken: none until
+        it's done, nor for an end troupe recorded (person-steps design D16)."""
+        by = self.exited_by or {}
+        done: dict[str, Any] = {}
+        if self.exited is not None and by.get("kind") == "human":
+            handle = (by.get("person") or {}).get("handle")
+            done = {"doneBy": str(handle or by.get("id")), "holder": self.exited.get("holder")}
+        commit = (self.ended or {}).get("commit")
+        return done | ({"commit": commit} if commit else {})
 
     def _tool_summary(self, state: m.State, outcome: dict[str, Any]) -> dict[str, Any]:
         return {

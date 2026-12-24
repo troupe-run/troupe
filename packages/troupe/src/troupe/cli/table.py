@@ -264,6 +264,61 @@ ANSWER_HELP = (
 )
 
 
+def _not_blank(value: str) -> str:
+    """A text argument that says something: one of only spaces is refused as a usage error."""
+    if not value.strip():
+        raise argparse.ArgumentTypeError("blank")
+    return value
+
+
+def _configure_done(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("run", help="the performance, or one of its runs, by id or unique prefix")
+    parser.add_argument(
+        "--commit",
+        metavar="COMMIT",
+        help="the commit holding the step's work: a commit, or a branch such as the step's own; "
+        "it must build on the step's branch. Leave it out when the step changed nothing",
+    )
+    parser.add_argument(
+        "--exit",
+        metavar="EXIT",
+        help="the exit the step takes, one of those troupe status shows; needed when it has more "
+        "than one",
+    )
+    parser.add_argument(
+        "--message",
+        required=True,
+        metavar="TEXT",
+        type=_not_blank,
+        help="what you did, recorded as the reason; it can't be blank",
+    )
+    parser.add_argument(
+        "--rehearse",
+        action="store_true",
+        help="check it all, the branch included, and show the steps that would run, recording "
+        "nothing",
+    )
+    parser.add_argument(
+        "--override",
+        action="store_true",
+        help="do the step though you don't hold its role: anyone may, and it's recorded as an "
+        "override",
+    )
+
+
+def _run_done(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> ExitCode:
+    from troupe.cli import done  # loaded when the command runs (design D2)
+
+    return done.run_done(arguments, stdout, stderr)
+
+
+DONE_HELP = (
+    "Finish the step a performance waits for you to do, for a role you hold: name the commit "
+    "holding your work (or none, when the step changed nothing), the exit it takes and what you "
+    "did; then its remaining steps run."
+)
+
+
 RUN_COMMANDS: tuple[Command, ...] = (
     Command(
         "perform",
@@ -286,6 +341,7 @@ RUN_COMMANDS: tuple[Command, ...] = (
     Command("resume", RESUME_HELP, _configure_resume, _run_resume),
     Command("question", QUESTION_HELP, _configure_question, _run_question),
     Command("answer", ANSWER_HELP, _configure_answer_question, _run_answer),
+    Command("done", DONE_HELP, _configure_done, _run_done),
 )
 
 # config set and config unset

@@ -576,6 +576,11 @@ class GitAdapter:
     def delete_branch(self, branch: str, expected: str) -> BranchKept | None:
         return self._branches.delete_branch(branch, expected)
 
+    def branch_kept(
+        self, branch: str, expected: str, ignoring: Path | None = None
+    ) -> BranchKept | None:
+        return self._branches.branch_kept(branch, expected, ignoring)
+
     def shared_state(self) -> SharedState:
         return self._worktrees.shared_state()
 

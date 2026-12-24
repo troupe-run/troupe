@@ -86,7 +86,7 @@
     },
     "rehearsal": {
       "title": "Rehearsal",
-      "description": "What a perform would run, after every check it makes before starting the runner: an actor's run, or a tool's. For a flow, the fields are its first step's, start names it, and steps lists every step in the order they run.",
+      "description": "What a perform would run, after every check it makes before starting the runner: an actor's run, a tool's, or a person's step. For a flow, the fields are its first step's, start names it, and steps lists every step in the order they run.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -259,6 +259,14 @@
         "source": {
           "description": "What a wait-for step would ask, without asking it: the source, its endpoint, the repository and where its credential would come from, and the notice the step would carry when one of them can't be used. Present exactly when the step runs wait-for.",
           "$ref": "#/$defs/rehearsedSource"
+        },
+        "holders": {
+          "description": "A person's step's role's holders, by handle: who may do it with troupe done. Empty: nobody's named, as with no people configured, when anyone may. Absent: the step isn't a person's.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          }
         }
       },
       "dependentRequired": {
@@ -303,7 +311,8 @@
             "references": false,
             "to": false,
             "timeout": false,
-            "source": false
+            "source": false,
+            "holders": false
           }
         },
         {
@@ -322,7 +331,8 @@
             "workspace": false,
             "character": false,
             "direction": false,
-            "runtime": false
+            "runtime": false,
+            "holders": false
           },
           "oneOf": [
             {
@@ -361,6 +371,30 @@
               }
             }
           ]
+        },
+        {
+          "title": "A person's step",
+          "required": [
+            "role",
+            "holders",
+            "config",
+            "direction"
+          ],
+          "properties": {
+            "actor": false,
+            "runner": false,
+            "stage": false,
+            "effectCheck": false,
+            "effects": false,
+            "character": false,
+            "runtime": false,
+            "passthrough": false,
+            "tool": false,
+            "references": false,
+            "to": false,
+            "source": false,
+            "workspace": false
+          }
         }
       ]
     },

@@ -20,6 +20,7 @@ from troupe.core.runs.passthrough import Passthrough
 from troupe.core.runs.plan import (
     Performed,
     StepPosition,
+    _PersonStepPlan,
     _routed,
     _ToolStepPlan,
 )
@@ -30,6 +31,7 @@ from troupe_plugin_sdk import values
 
 if TYPE_CHECKING:
     from troupe.core.runs.perform import Ready, _Prepared, _Ready
+    from troupe.core.runs.plan import PerformanceStart
 
 
 def _summary(text: str | None) -> m.TextSummary | None:
@@ -52,12 +54,17 @@ def rehearsed(
     when it runs, from what they did)."""
     if performed.kind == "actor":
         first = steps[0]
-        if isinstance(first, _ToolStepPlan):
+        if isinstance(first, _ToolStepPlan | _PersonStepPlan):
             raise TypeError("an actor's performance has an actor's step")
         return _rehearsal(prepared, first, direction, base)
     each = [
         _tool_rehearsal(prepared, ready, given)
         if isinstance(ready, _ToolStepPlan)
+        else _person_rehearsal(
+            ready,
+            direction_for(direction, ready.own_direction, [], inputs_data(given)),
+        )
+        if isinstance(ready, _PersonStepPlan)
         else _rehearsal(
             prepared,
             ready,
@@ -91,7 +98,29 @@ def rehearsed(
 
 def _position(ready: Ready) -> StepPosition:
     """Where a step is on its flow's path."""
-    return ready.position if isinstance(ready, _ToolStepPlan) else ready.step.position
+    if isinstance(ready, _ToolStepPlan | _PersonStepPlan):
+        return ready.position
+    return ready.step.position
+
+
+def _person_rehearsal(step: _PersonStepPlan, told: str) -> m.Rehearsal:
+    """A person's step as a rehearsal shows it: its role and who holds it, and what it's told,
+    with no actor, runner or stage (person-steps design D8)."""
+    from troupe.core.questions import limits
+
+    seconds = limits.seconds(step.timeout, never=True) if step.timeout is not None else None
+    timeout = (
+        rm.RehearsedLimit.from_data({"timeout": seconds, "timeoutSource": "step"})
+        if seconds is not None
+        else None
+    )
+    return m.Rehearsal(
+        config=list(step.config),
+        direction=_summary(told),
+        role=step.role,
+        holders=list(step.holders),
+        timeout=timeout,
+    )
 
 
 def _tool_rehearsal(
@@ -240,3 +269,48 @@ def _passthrough(passing: Passthrough) -> m.RehearsedPassthrough:
         runner=list(passing.runner),
         unmasked=list(passing.unmasked),
     )
+
+
+def rehearse_start(prepared: _Prepared, first: Ready, begun: PerformanceStart) -> None:
+    """Refuse, recording nothing, what the store would refuse of the performance's start and its
+    first run's, as the decider gives them (#591; flow-steps-map design D12). The batch is built
+    as perform would build it, in the theatre (a rehearsal plans no worktree) and with artifact
+    references worked out, not stored: what the store refuses doesn't depend on either."""
+    from uuid import uuid4
+
+    from troupe.core import artifacts
+    from troupe.core.runs.recording import actor_run_started, performance_began
+    from troupe.core.runs.starting import Start, check_start
+    from troupe.core.runs.tool_runs import tool_starting
+
+    store = prepared.store
+    person = store.command(
+        via="cli", actor=prepared.person, stage=prepared.admission, performance=begun.performance_id
+    )
+    direction_ref = artifacts.reference(begun.direction.encode("utf-8"))
+    begun.direction_ref = direction_ref
+    run_id = str(uuid4())
+    if isinstance(first, _ToolStepPlan):
+        check_start(store, person, tool_starting(first, run_id, begun))
+        return
+    if isinstance(first, _PersonStepPlan):
+        from troupe.core.runs.person_steps import rehearsed_start
+
+        check_start(store, person, rehearsed_start(store, first, run_id, begun, direction_ref))
+        return
+    what = first.step.what
+    run = actor_run_started(
+        run_id=run_id,
+        what=what,
+        admission=prepared.admission.to_data(),
+        direction_ref=direction_ref,
+        workspace={"kind": "theatre"},
+        context_full=first.context_full,
+        passthrough=first.passthrough,
+        limits=first.limits,
+        step=first.step,
+        came_from=None,
+        runtime=first.runtime,
+    )
+    began = performance_began(begun, what.config, direction_ref)
+    check_start(store, person, Start(run, tuple(what.config), began))
