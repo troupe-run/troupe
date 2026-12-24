@@ -107,6 +107,15 @@ def _all(made: Harness, stream: str, topic: str) -> list[dict[str, Any]]:
     return [state for name, state in events(made, stream) if name == topic]
 
 
+def _one_notice(made: Harness, stream: str) -> dict[str, Any]:
+    """The one Run.Noticed on ``stream``. A wrong count names every notice's code and problem,
+    so a failure says which notice came (#914, #820)."""
+    noticed = _all(made, stream, "Run.Noticed")
+    got = [(state["notice"]["code"], state["notice"]["problem"]) for state in noticed]
+    assert len(noticed) == 1, f"expected one notice, got {got}"
+    return noticed[0]
+
+
 def _answer(made: Harness, run: str, **asked: Any) -> m.AnswerResult:  # noqa: ANN401
     data = {"run": run, "reason": "nobody uses it", **asked}
     check(data, "answer-request.schema.json")
@@ -339,7 +348,7 @@ def test_after_the_deadline_a_failing_limit_fails_the_step_and_removes_the_scrat
     _resume(made, paused.performance_id, reason="the hour is up")
     topics = _topics(made, paused.run_id)
     assert topics.index("Run.Noticed") < topics.index("Run.Ended")
-    [noticed] = _all(made, paused.run_id, "Run.Noticed")
+    noticed = _one_notice(made, paused.run_id)
     assert noticed["notice"]["code"] == "question.timed-out"
     assert "question writer asked at step writer" in noticed["notice"]["problem"]
     [ended] = _all(made, paused.run_id, "Run.Ended")
@@ -394,7 +403,7 @@ def test_after_the_deadline_a_recommendation_that_has_passed_exits_timeout_and_t
     made.now = datetime.now(UTC) + timedelta(days=3)
     _resume(made, paused.performance_id)
     assert _all(made, paused.run_id, "Run.Answered") == []
-    [noticed] = _all(made, paused.run_id, "Run.Noticed")
+    noticed = _one_notice(made, paused.run_id)
     assert noticed["notice"]["code"] == "question.timed-out"
     assert "the recommendation " in noticed["notice"]["problem"]
     [exited] = _all(made, paused.run_id, "Run.Exited")
@@ -405,7 +414,7 @@ def test_after_the_deadline_a_recommendation_that_has_passed_exits_timeout_and_t
 def test_the_work_a_failing_limit_left_can_be_accepted(repo: Repo) -> None:
     # The notice's fix names accept, so accept keeps the work (#740 review).
     made, paused = _failed_by_its_limit(repo)
-    [noticed] = _all(made, paused.run_id, "Run.Noticed")
+    noticed = _one_notice(made, paused.run_id)
     assert f"troupe accept {paused.performance_id[:8]}" in noticed["notice"]["fix"]
     settle(made, changes.accept, m.AcceptRequest.from_data({"run": paused.performance_id}))
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "before\n"
@@ -501,7 +510,7 @@ def test_a_recommendation_that_stops_fitting_between_the_runners_check_and_troup
     assert result.state == "ended"
     topics = _topics(made, result.run_id)
     assert "Run.Paused" not in topics
-    [noticed] = _all(made, result.run_id, "Run.Noticed")
+    noticed = _one_notice(made, result.run_id)
     notice = noticed["notice"]
     assert notice["code"] == "question.no-longer-fits"
     assert notice["details"]["field"] == "recommendation.answer"
