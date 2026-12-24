@@ -112,6 +112,9 @@ def test_perform_stops_at_a_person_step_on_its_branch_with_the_work_so_far(repo:
     [update] = [u for u in made.updates if u.get("kind") == "paused" and u["runId"] == review]
     assert update["branch"] == branch
     assert update["role"] == "editor"
+    # Perform's result, the person's step's summary, matches its schema.
+    assert last.to_data()["person"] == {"role": "editor", "base": made_["base"]}
+    check({"run": last.to_data()}, "perform-result.schema.json")
 
 
 def test_a_first_person_step_is_at_head(repo: Repo) -> None:
@@ -185,8 +188,12 @@ def _waiting(repo: Repo, **review: Any) -> tuple[_Clocked, str, str, Path]:  # n
 
 
 def _done(made: Harness, performance: str, **given: Any) -> Any:  # noqa: ANN401
+    """Do the step through the core, checking the request and its result against their schemas."""
     request = m.DoneRequest.from_data({"run": performance, "message": "Reads well", **given})
-    return settle(made, done, request)
+    check(request.to_data(), "done-request.schema.json")
+    result = settle(made, done, request)
+    check(result.to_data(), "done-result.schema.json")
+    return result
 
 
 def _refused(made: Harness, performance: str, **given: Any) -> TroupeError:  # noqa: ANN401
