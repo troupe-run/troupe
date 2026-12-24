@@ -1,0 +1,113 @@
+# Tasks: person-steps
+
+Group 1 is built on main as it is. Groups 2 on need S8 (#910) on main: before starting them, rebase onto it (safety
+copy first) and re-run group 1's suites. Where a task reads a step's visit, it uses `person_steps.visit_of`, which
+gives 1 until S4 (#931) merges and `StepPosition.visit` after. Tasks that depend on D12 to D14 wait for the owner's
+answers to Q8 to Q10, and follow them.
+
+## 1. The VCS port
+
+- [ ] 1.1 Port operations (D11): `add_branch_worktree`, `uncommitted_in`, `commit_worktree` (with `Author`),
+  `resolve_commit`, `descends`, `commits_since`, `capture_commits`, `branch_tip` and `delete_branch` (`BranchKept`) on `core/vcs.py`'s port, with
+  docstrings; `troupe-vcs-files` refuses each with `vcs.worktrees-unsupported`. Verify: unit tests that the files
+  adapter refuses each, naming the adapter.
+- [ ] 1.2 The git adapter (D11, D12): each operation in `troupe_vcs_git/branches.py`, bounded by the worktree
+  timeouts; `add_branch_worktree` refused, changing nothing, when the branch exists; `commit_worktree` by the `Author`
+  given, with no hooks or signing unless it asks for hooks (who it is, D12, is the caller's); `capture_commits` with
+  the capture's diff options and `.troupe/` left out; `delete_branch` with `git update-ref -d <ref> <expected>` after
+  checking `git worktree list --porcelain`. Verify: `test_git_branches.py` against real git for every `vcs` scenario
+  of this change (a branch added and nothing else, descent and the count, a moved branch kept, a checked-out branch
+  kept naming the worktree, a missing branch nothing to delete), passing on Linux, macOS and Windows in CI.
+
+## 2. Protocol
+
+- [ ] 2.1 Schemas (D9, D10, D16, D17): `events/run-started` gains the third shape "A person's step" (`person: {role}`,
+  `direction`, `workspace` with `branch`, no `actor`, `runner_requested`, `stage`, `effect_check`, `limits` or
+  `tool`); `run-paused`'s `stepCue` (`kind: step`, `role`, `until?`); `run-worktree-made`'s `base`;
+  `performance-started`'s step: `actor` requires `role`, `role` alone means people (D8); `client/` the done request and
+  result, status's waiting item kind `step`, the run summary's person fields; the new error and notice codes in
+  `docs/prompt-book/error-codes.md` and `notice-codes.md`; packaged copies and generated models regenerated; protocol
+  CHANGELOG minor bump. Verify: the strict protocol tests and the packaged-copy and model drift checks pass, and schema
+  tests refuse a person step's start with an `actor` or `effect_check`, and a `stepCue` with no role.
+
+## 3. Config
+
+- [ ] 3.1 The role table (D2): `agent_roles.holder_problems`' "0 agents" row becomes the person step rows: people
+  hold it, none; nobody with people configured, the "nobody holds" problem on the first step's `performer`, relating
+  the other steps, the role, every actor's and every person's `roles`; no people configured, none.
+  `agent_roles.performed_by`. The `roles` delta becomes a MODIFIED of S8's requirements. Verify: unit tests for every
+  `roles` scenario of this change and S8's table rows; an integration test that `troupe config set
+  people.sam.roles='[]'` is refused naming the step, and that handing the role over in one change is taken; a merge
+  test that the two-branch case conflicts; the hypothesis property of S8 extended so a step's role is accepted exactly
+  when the table says.
+
+## 4. Planning and starting a person step
+
+- [ ] 4.1 The plan (D8): `_PersonStepPlan`, `plan_steps` giving it for a people's role, `recorded()` with `role` and no
+  `actor`, `Routes.role` from it; the rehearsal's step lines. Verify: unit tests that a people's role plans a person
+  step with its exits and timeout, and the `flows` rehearsal scenario through the CLI.
+- [ ] 4.2 The run (D9, D13, D14): `runs/person_steps.run_person_step` from `_drive`: start, the branch and worktree
+  through the port with the work so far committed, `Run.WorktreeMade` with `base`, the history files, `Run.Paused` with
+  the `stepCue`; a failure before the pause ends it `could-not-start`, removing the worktree and branch; perform exits
+  4 with D7's lines. The shared-state comparison and the branch name follow D13 and D14. Verify: integration tests for
+  every `person-steps` scenario under "troupe prepares a person step's branch and worktree" and "A person step waits
+  for the person" (the branch's one commit holding the earlier step's change, a first step at `HEAD`, preparing that
+  fails leaving no branch), and the `run-workspaces` "Where the person works" scenario.
+
+## 5. Doing the step
+
+- [ ] 5.1 The decider (D1, D2, D10): `flow.Done`, its refusals (`step.not-waiting`, `step.already-done`,
+  `step.not-held`, `step.not-a-person`, `step.exit-needed`, `step.no-such-exit`) and its batch (`Run.Ended`,
+  `Run.Exited` with the person's lineage, role and `holder`), then the route. Verify: decider unit tests for each
+  refusal and for holder true, false and no people configured; a hypothesis property over flows with person and agent
+  steps and random exits that the runs recorded follow the routes and each person step's `Run.Exited` names its doer.
+- [ ] 5.2 The commit (D3): resolving, descent, the moved-branch and uncommitted checks, the capture of base..commit into
+  the artifact store, the `step.uncommitted-left-out` notice; the decision under the claim re-reads the tip. Verify:
+  integration tests against git for every scenario under "A commit must descend from the step's start", "Without
+  --commit, the step changed nothing" and "Uncommitted changes are left out".
+- [ ] 5.3 `troupe done` (D6, D16): the core command through `carry_on_paused`, the client request, the CLI parser
+  (`--commit`, `--exit`, `--message` required, `--override`, `--rehearse`), rendering and exit codes; the rehearsal's
+  lines. Verify: CLI integration tests for every scenario under "troupe done finishes a person step", "The first
+  holder's done does the step", the holder and agent requirements, and "troupe done can be rehearsed"; `troupe done
+  --help` names every flag.
+- [ ] 5.4 The brief and lineage (D15): the next step's brief from the person's run; `landing_approvals` reads the
+  person's entry; the run summary has no audit. Verify: the `flows` brief and "builds on the person's commit"
+  scenarios, the `lineage` scenarios through the event store, and the `effects` scenario.
+
+## 6. The deadline
+
+- [ ] 6.1 Resume at a person step (D4): before the deadline refused, after it `Run.Exited timeout` by troupe with role
+  and `holder: true` and the route; no `timeout` refused; a late done recorded; perform's `--timeout` ignored. Verify:
+  integration tests with a fixed clock for every scenario under "A person step's timeout is its deadline".
+
+## 7. Clean-up
+
+- [ ] 7.1 With the settle paths (D5): the landing, a `discard` end, `troupe discard` and later work settling remove a
+  person step's worktree and delete its branch, or keep it with `step.branch-kept`. Verify: integration tests for every
+  scenario under "A person step's branch is cleaned up when its changes settle" and the `run-workspaces` deletion
+  scenarios, checking `git branch --list` afterwards.
+
+## 8. Status and logs
+
+- [ ] 8.1 Status (D7, D16): the three lines, marked and ordered with questions and cues; the deadline and overdue
+  hint; `troupe status <performance>`'s direction and briefs; logs' start and done lines and the no-audit line; every
+  message read against the owner's wording request. Verify: CLI integration tests for every `status-and-logs` scenario
+  of this change, as sam, as ada, as bob and with no people configured.
+
+## 9. Docs
+
+- [ ] 9.1 A stagecraft page, "Do a step yourself": a flow with a person's `review`, where to work, committing, `troupe
+  done` with each exit, rehearsing it, the deadline, what happens to the branch. The CLI reference's `done`; flows,
+  roles-and-actors, configure-roles, events and lineage; the glossary's *step* (a person's step). Verify: the docs
+  build and link checks pass, and each command on the new page is run by a docs test or matches a CLI test's output.
+
+## 10. Integration
+
+- [ ] 10.1 The whole flow: `write` (scripted agent) → `review` (person) amend → `write` → `review` approve → land,
+  through the CLI against git, with lineage, logs and the branch cleaned up. Verify: one end-to-end test, and
+  `uv run scripts/check.py` passes.
+
+## Workflow follow-up
+
+- Archive (`/openspec-archive-change`) amended into the last implementation commit once the review is clean.
+- After the merge: comment on #901 with the PR and the archived change; check #901 closed and its card is Done.
