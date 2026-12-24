@@ -940,7 +940,6 @@ open_error = 0 if handle else ctypes.get_last_error()
 if handle:
     kernel32.CloseHandle(handle)
 
-from storetesting import WITHIN
 from troupe.platform import processes
 
 print(json.dumps({"open_error": open_error, "running": processes.is_running(pid)}))
