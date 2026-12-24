@@ -153,7 +153,8 @@ steps:
 
 The step runs the agent that holds the role, exactly as if it named it: its runner, effects and outputs, and the
 step's exits on its Finish tool. The role must be held by exactly one agent and no person, and the agent must work in a
-worktree ([Configure roles](configure-roles.md#give-a-role-to-an-agent)). troupe settles which agent when the
+worktree ([Configure roles](configure-roles.md#give-a-role-to-an-agent)). A role only people hold makes the step a
+person's: troupe stops at it, and whoever holds the role does it ([Do a step yourself](do-a-step-yourself.md)). troupe settles which agent when the
 performance starts, so changing who holds the role later doesn't change a performance already going.
 
 Rehearsing shows it, `performer: editor (held by agent claude-editor)`, and perform says

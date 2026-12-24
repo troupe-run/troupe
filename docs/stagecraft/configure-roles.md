@@ -213,13 +213,12 @@ override plainly:
 answered yes by ada@example.com (person ada), for qa, as an override, at 2026-12-18T10:42:00.000Z: tested it on staging
 ```
 
-## Not built yet
+## Do a step for a role
 
-Until the rest of roles lands in this release:
-
-- A person doing a flow's step for a role they hold, and picking its exit
-  ([#901](https://github.com/troupe-run/troupe/issues/901)), and an agent holding a role
-  ([#902](https://github.com/troupe-run/troupe/issues/902)).
+A flow's step whose `performer` is a role only people hold is a person's step: troupe stops at it, on a branch of its
+own, and tells the role's holders where to go. Whoever holds the role does the work and finishes it with
+`troupe done`, picking its exit; someone who doesn't hold it can, with `--override`, recorded as not holding it, as
+for an answer. [Do a step yourself](do-a-step-yourself.md) walks through one.
 
 ## Who you are, today
 

@@ -186,6 +186,11 @@ USES = (
         "a git repository, as git means it: where troupe init may make a theatre",
     ),
     Use(
+        "stagecraft/do-a-step-yourself.md",
+        "Start in a new git repository",
+        "a git repository, as git means it: where troupe init may make a theatre",
+    ),
+    Use(
         "stagecraft/loop-until-approved.md",
         "Start in a new git repository",
         "a git repository, as git means it: where troupe init may make a theatre",
