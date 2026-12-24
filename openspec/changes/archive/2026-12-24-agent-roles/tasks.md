@@ -59,7 +59,7 @@
 
 ## 4. Integration
 
-- [ ] 4.1 An end-to-end flow with an actor step and a role step, scripted runner: perform, rehearse, status, logs.
+- [x] 4.1 An end-to-end flow with an actor step and a role step, scripted runner: perform, rehearse, status, logs.
   Verify: the e2e test passes on the three OSes in CI; `uv run scripts/check.py` passes locally.
 
 ## Workflow follow-up
