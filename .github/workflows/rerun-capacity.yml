@@ -10,13 +10,19 @@ name: rerun-capacity
 #           on its branch. A merge-queue run isn't re-run: the queue dropped its entry already,
 #           and the pull request gets a comment saying how to re-queue it. The job's summary
 #           says what it decided, and why.
-#   sweep   hourly, with scripts/runner_capacity_sweep.py (pace-capacity-retries design D2-D4,
-#           D7): re-runs any run whose latest attempt's only failures never got a runner, at least
-#           30 minutes after that attempt, while it's the newest and, for a pull request's run,
-#           still its open pull request's head, until 24 hours after attempt 1. Then it says to
-#           re-run by hand. A capacity outage outlasts the judge's three attempts (#655), and the
-#           sweep's token can re-run Dependabot's runs, which the judge's can't (owner,
-#           2026-12-24). A merge-queue run is auto-merge's, which re-queues it on the same pace.
+#   sweep   after each judge, in its job, and hourly, with scripts/runner_capacity_sweep.py
+#           (pace-capacity-retries design D2-D4, D7; event-driven-backstops design D2): re-runs any
+#           run whose latest attempt's only failures never got a runner, at least 30 minutes after
+#           that attempt, while it's the newest and, for a pull request's run, still its open pull
+#           request's head, until 24 hours after attempt 1. Then it says to re-run by hand. A
+#           capacity outage outlasts the judge's three attempts (#655), and the sweep's token can
+#           re-run Dependabot's runs, which the judge's can't (owner, 2026-12-24). A merge-queue run
+#           is auto-merge's, which re-queues it on the same pace.
+#
+# GitHub starts this org's schedules hours late and drops most runs of an hourly cron (#664), so
+# the judge's completions are the sweep's main clock: a repository whose runs fail or are cancelled
+# sweeps after each one, on the judge's runner, asking for no other. The schedule is the net for a
+# quiet repository, and the schedule watch reports it if it thins below 2 runs a day.
 #
 # A workflow_run or a schedule runs the default branch's copy of this file, so a pull request can't
 # change what it does. Each job checks out the default branch, for its scripts. The judge reads only
@@ -38,8 +44,9 @@ on:
   workflow_run:
     workflows: ["*"]
     types: [completed]
-  # Hourly, off the quarter hour, when GitHub's load peaks. Watched by scripts/watched-schedules.json,
-  # since GitHub turns a schedule off after 60 days without activity.
+  # Hourly, off the quarter hour, when GitHub's load peaks: the sweep's net for a quiet repository.
+  # Watched by scripts/watched-schedules.json, for a schedule GitHub turns off after 60 days without
+  # activity, or thins below 2 runs a day.
   schedule:
     - cron: "41 * * * *"
 
@@ -58,20 +65,23 @@ jobs:
       github.event.workflow_run.path != '.github/workflows/auto-merge.yml' &&
       github.event.workflow_run.conclusion != 'startup_failure'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       # Re-run the failed jobs, and read the run's jobs.
       actions: write
       # Read the jobs' annotations, which say whether a job never got a runner.
       checks: read
       contents: read
-      # Comment on a pull request the merge queue dropped for runner capacity.
+      # Comment on a pull request the merge queue dropped for runner capacity. The sweep step only
+      # reads whether a run is still its open pull request's head.
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: scripts/runner_capacity.py
+          sparse-checkout: |
+            scripts/runner_capacity.py
+            scripts/runner_capacity_sweep.py
           sparse-checkout-cone-mode: false
       # The script runs on the supported Python, never the runner's own python3 (spec: python-pin).
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -83,6 +93,15 @@ jobs:
         run: >-
           uv run --no-config --no-project --python 3.15 scripts/runner_capacity.py rerun
           --repository "$GITHUB_REPOSITORY" --run-id "$RUN_ID" --attempt "$ATTEMPT"
+      # Whatever the judge decided, or if it failed: the sweep reads nothing from the event, and
+      # rests each run 30 minutes, so a sweep after every completion re-runs nothing twice.
+      - name: Re-run what's due
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          uv run --no-config --no-project --python 3.15 scripts/runner_capacity_sweep.py sweep
+          --repository "$GITHUB_REPOSITORY"
 
   sweep:
     name: re-run runs that lost a job to capacity, hourly
