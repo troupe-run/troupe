@@ -149,6 +149,21 @@ came, whether the runner is still running, and its standard error. Before, it ra
 today's failure couldn't say which step was slow. The wait itself is the allowance. The same change goes into each
 runner harness with that wait.
 
+### D12. Two bounds stay fixed, because scaling them would lose what they detect (R6, N9)
+
+A bound that is the test's subject, and small enough that the allowance would swallow it, stays as it is. There are
+two (coordinator decisions, 2026-12-24):
+
+- **R6's `_SLACK`** in `test_every_wait_runs_to_the_next_deadline_and_none_is_a_fixed_tick`. Load only adds to it,
+  so it can't be undercut; the test's `< 10` clock went instead.
+- **N9's 5 ms median** in `test_a_command_returns_as_soon_after_it_ends_as_one_started_directly` and
+  `..._tells_a_20_ms_tick_put_back` (test_platform_processes). It's already built to ride out load: interleaved runs,
+  medians and three batches (#398, #406, #463). Scaled with the allowance, `TROUPE_TEST_ALLOWANCE=120` would make it
+  20 ms, which can't tell a 20 ms tick put back. A stall that fails all three batches looks exactly like the tick the
+  test exists to catch. R6's event form (no bounded wait ran out) covers "returns once woken" without a clock.
+
+Whoever sees one of these fail under load should read this first: it's a known trade-off, not a missed row.
+
 ## Risks / Trade-offs
 
 - [Copies of one reader can drift] → D1's test fails on any difference in source or behaviour between the listed

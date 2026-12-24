@@ -204,7 +204,8 @@ Most flakes a hunt finds are tests that fail on a slow or loaded machine for tim
 
 - **Wait for the thing you check** (an event, a request, a process, a line of output) **with a bounded wait whose
   limit is a named setting.** Don't use a fixed sleep, or a wall-clock margin measured from before the work starts.
-  The setting's docstring says what it bounds and why it's that size.
+  The setting's docstring says what it bounds and why it's that size. A bound on a step the test doesn't control
+  comes from the [shared allowance](testing.md#the-shared-allowance), `TROUPE_TEST_ALLOWANCE`.
 - **Where the code under test has a limit of its own, bound the test by that limit plus a margin**, read from the
   code rather than copied (`flake_campaign.STOP_WAIT_SECONDS`). A test that gives up first fails exactly when the
   code would have coped.
