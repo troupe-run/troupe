@@ -309,11 +309,12 @@ in one function, `person_steps.branch_name(performance, step, visit)`, so the wo
 form in one place; this is for now, and #933 may revisit it.
 
 A branch of that name that already exists (kept by an earlier clean-up, or made by hand) ends the step's run
-`could-not-start` with `step.branch-exists`, and nothing else is made:
+`could-not-start` with `step.branch-exists`, and nothing else is made. Making the branch and worktree deletes the
+branch on a later failure only once troupe has made it, so one that appears after the check is left alone:
 
 ```text
-troupe: Step review needs the branch troupe/3f2a9c1e-…/review-1 for the person who does it, and a branch of that name already exists.
-  fix: Look at what's on it (git log troupe/3f2a9c1e-…/review-1), delete it (git branch -D troupe/3f2a9c1e-…/review-1), then carry the performance on: troupe resume 3f2a9c1e
+troupe: troupe makes the branch troupe/3f2a9c1e-…/review-1 for this step, and a branch of that name already exists, so troupe made nothing.
+  fix: Look at what's on it (git log troupe/3f2a9c1e-…/review-1), delete it if you don't need it (git branch -D troupe/3f2a9c1e-…/review-1), then perform the flow again.
 ```
 
 ### D15. Lineage and the audit
