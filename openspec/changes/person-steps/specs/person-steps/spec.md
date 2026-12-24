@@ -29,6 +29,35 @@ commit it starts from. The worktree SHALL hold the earlier steps' history, uncom
 - **THEN** the second visit's branch is `troupe/<performance>/review-2`, built on the work so far after `write`'s second
   run
 
+#### Scenario: The work so far is the person's commit
+- **WHEN** ada runs `troupe perform publish`, her git identity is `Ada <ada@example.com>`, and the flow reaches
+  `review` after `write` changed `post.md`
+- **THEN** the branch's commit holding `write`'s change is by `Ada <ada@example.com>`, signed if her configuration
+  signs, and its message says it's troupe's commit of the work so far before step `review`
+
+#### Scenario: A hook refuses the commit
+- **WHEN** the repository's `pre-commit` hook fails when troupe commits the work so far
+- **THEN** the step's run ends `could-not-start`, naming the hook and its output, and no branch or worktree is left
+
+#### Scenario: The work so far changes a hook
+- **WHEN** the work so far changes `.husky/pre-commit`, or a file under the repository's `core.hooksPath`
+- **THEN** troupe makes no commit and runs no hook, and the step's run pauses, naming the changed hook files, asking
+  for them to be reviewed with the full `troupe diff` command, and giving the full `troupe resume` command to carry on
+
+#### Scenario: Carrying on after the review
+- **WHEN** someone runs `troupe resume <run>` on a step paused for its changed hooks
+- **THEN** troupe commits the work so far, running the hooks, makes the step's branch and worktree, and the step waits
+  for the person
+
+#### Scenario: Done before the review
+- **WHEN** someone runs `troupe done` while the step waits for its changed hooks to be reviewed
+- **THEN** it is refused with `step.not-waiting`, naming the review and the full `troupe resume` command
+
+#### Scenario: Signing can't prompt
+- **WHEN** the person's signing key needs a passphrase that no agent holds
+- **THEN** the step's run ends `could-not-start`, saying troupe has no terminal to prompt for a passphrase and that the
+  person's signing agent must hold the key
+
 #### Scenario: Preparing fails
 - **WHEN** making the step's branch or worktree fails
 - **THEN** the step's run ends `could-not-start`, whatever part of the branch and worktree was made is removed, and
