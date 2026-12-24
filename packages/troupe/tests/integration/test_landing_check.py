@@ -269,6 +269,27 @@ def test_someone_who_doesnt_hold_director_settles_a_conflict_recorded_not_held(
     )
 
 
+def test_an_agent_settles_a_conflict_recorded_not_held_and_the_performance_completes(
+    repo: Repo,
+) -> None:
+    # spec: landing-check, "An agent settles it": nothing refuses an agent's accept (owner,
+    # 2026-12-24, on #908's review; remove-gates design D5).
+    _people(repo)
+    repo.commit_all("people")
+    made, run = conflicting(repo)
+    restore(repo)
+    bot = Harness(repo, env={"TROUPE_ACTOR": "agent:bot", **ALLOW})
+    result = call(bot, accept, m.AcceptRequest(run=run.performance_id))
+    assert result.files == ["src/a.txt"]
+    assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "two\n"
+    [*_, (topic, accepted)] = history(made, run.run_id)
+    assert topic == "Run.ChangesAccepted"
+    assert (accepted["role"], accepted["holder"]) == ("director", False)
+    actor = accepted["_lineage"]["actor"]
+    assert (actor["kind"], actor["id"]) == ("agent", "bot")
+    assert performance_end(made, run.performance_id) == "completed"
+
+
 def test_a_holder_settles_a_conflict_recorded_as_one(repo: Repo) -> None:
     _people(repo)
     repo.commit_all("people")
