@@ -44,10 +44,10 @@ See proposal.md for why. After S3 (`step-exits`), S5 (`remove-gates`), and S8 (`
 ## Decisions
 
 D1 to D7 are the owner's answers to this change's Q1 to Q7 (2026-12-24, through the orchestrator, each option A), and
-D12 to D14 the owner's answers to Q8 (B, with Q8a: A with a guard, and Q8b: B), Q9 (A) and Q10 (A, for now) the same
-day. The owner also asked (2026-12-24) that every new message be written for someone who has just installed troupe: what
-happened, what to do next and the full command, with no design-only name left unexplained (wording pass #933). The rest
-are this design's.
+D12 to D14 the owner's answers to Q8 (B, with Q8a: A), Q9 (A) and Q10 (A, for now) the same day, and on 2026-12-25
+to Q8b (reversed) and Q8c (A): no pause for hooks. The owner also asked (2026-12-24) that every new message be
+written for someone who has just installed troupe: what happened, what to do next and the full command, with no
+design-only name left unexplained (wording pass #933). The rest are this design's.
 
 ### D1. No claim: the first holder's `done` does the step (owner, Q1: A)
 
@@ -219,8 +219,7 @@ The visit comes from `StepPosition.visit` (S4); until #931 merges, `person_steps
 ### D10. The cue and the decider
 
 `run-paused`'s `cue` gains `stepCue`: `{kind: "step", role, exits, until?}`, its exits the ones a person picks
-from (`["done"]` for a step with one), and `hooksCue`: `{kind: "hooks", files}`
-(D12). The fold's phase reads it as waiting for a
+from (`["done"]` for a step with one). The fold's phase reads it as waiting for a
 person (`flow_paused`). The decider gains `flow.Done(ref, who, config, commit, exit, message, override)`:
 
 - refused unless the performance waits at a person step (`step.not-waiting`, naming what it waits for);
@@ -242,9 +241,6 @@ New operations, refused by an adapter that can't make worktrees with `vcs.worktr
 - `add_branch_worktree(path, branch, at) -> None`: a worktree on a new branch at `at`; refused, changing nothing, when
   the branch exists (git's own refusal, `vcs.failed`; the step checks `branch_tip` first, D14);
 - `uncommitted_in(path) -> tuple[str, ...]`: what differs from the worktree's own HEAD (D3);
-- `changed_hooks(path) -> tuple[str, ...]`: the files differing from the worktree's HEAD that git would run as a hook:
-  under `.husky/`, or under the hooks directory git resolves (`core.hooksPath`, else `.git/hooks`) when it lies inside
-  the worktree (D12);
 - `commit_worktree(path, message) -> str | None`: commit everything in the worktree on its branch with a plain `git
   commit`, as the person (D12), or None, making no commit and running no hook, when nothing differs from its HEAD (so
   with no work so far the branch stays at `HEAD`, D9);
@@ -278,40 +274,21 @@ A hook or signing that fails refuses the commit (`vcs.failed`, with git's output
 makes a commit (checked across the repository, 2026-12-24): `troupe init` only suggests a `git commit` for the person
 to run.
 
-**The environment (owner, Q8a: A with a guard).** For this one commit git gets the person's whole environment except
-the repository-location variables (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, … and `GIT_CONFIG_KEY_*`/`VALUE_*`),
-as a `git commit` in their shell would, so their hooks and signing work as they do for them
+**The environment (owner, Q8a: A).** For this one commit git gets the person's whole environment except the
+repository-location variables (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, … and `GIT_CONFIG_KEY_*`/`VALUE_*`), as a
+`git commit` in their shell would, so their hooks and signing work as they do for them
 (`defaults.GIT_COMMIT_ENVIRONMENT`). Every other git call keeps the adapter's narrow policy.
 
-**The guard.** The work so far is an agent's diff nobody has reviewed yet, and running agent-written hook code with
-the person's whole environment could leak their credentials. So before committing, troupe asks the port for
-`changed_hooks`: if the work so far changes any file git would run as a hook (anything under `core.hooksPath`,
-`.husky/`, `.git/hooks`, or wherever the repository's configuration points hooks), troupe makes no commit and makes
-no branch or worktree yet.
-
-**The review pause (owner, Q8b: B).** Instead the step's run pauses with a `hooksCue`, `{kind: "hooks", files}`, and
-perform exits 4. Its lines say what happened, what to do and the full command:
-
-```text
-performance 3f2a9c1e-…: step review: waits for the work so far's hook files to be reviewed
-  The work so far changes files git runs as hooks: .husky/pre-commit
-  troupe hasn't committed it, so they haven't run. Review them: troupe diff 3f2a9c1e
-  Then carry on (troupe commits the work so far, running the hooks): troupe resume 3f2a9c1e
-  Or drop the work: troupe discard 3f2a9c1e
-```
-
-`troupe status` lists it as `step review: waiting for the work so far's hook files to be reviewed`, with the step,
-its role and the files (status's cue `kind: hooks`). `troupe diff <performance>` at a person's step, waiting for
-review or for the person, shows the work so far: the work before the step, which it is built on, since the step's own
-work is captured only once it's done.
-
-`troupe resume <run>` on a `hooksCue` records `Run.Resumed` and carries on through `resume.carry_on_paused`: the same
-run makes the commit with the hooks run, then the branch and worktree, and pauses again on its `stepCue`. Anyone may
-resume it, as any `wait`; the work so far can't change while it waits, since it is the flow's recorded capture. A step
-deadline (D4) counts from the `stepCue`, not the review pause. The resume plans the worktree again at the commit
-the step's start recorded, builds it on the steps before, and commits; a hook that refuses the commit ends the run
-`could-not-start`, with the branch and worktree removed. `troupe done` on a `hooksCue` is refused with
-`step.not-waiting`, naming the review and the resume command. An unchanged tracked hook runs as usual, with no pause.
+**No pause for hooks (owner, 2026-12-25: Q8a without its guard, Q8b reversed, Q8c: A).** troupe pauses for nothing it
+would infer from the repository's configuration. The commit is made, and the person's hooks run on the work as
+committed, including any hook file (under `core.hooksPath`, `.husky/` or wherever the repository points hooks) or hook
+config (`.pre-commit-config.yaml`, `lefthook.yml`, `package.json`, a `Makefile` a hook calls) that an agent changed.
+Guarding against that is the person's: by reviewing a repository before installing its hooks, say, or with hook rules
+of their own. The person reviews the agent's work in their own step. The owner's reason: agents should work as
+autonomously as they can, and a person comes in only through documented tool use, such as their step or a question,
+not through gates troupe infers from a repository's config. An earlier build had a guard (`changed_hooks`) and a
+review pause (`hooksCue`) for changed hook files; both were removed. The docs page says plainly whose hooks run on
+what.
 
 **No terminal.** troupe's git runs without a terminal, so a passphrase prompt (a signing key's, say) can't be answered.
 The docs page says so, and when signing doesn't finish the `could-not-start` message says so and points at the
@@ -390,11 +367,9 @@ None: pre-1.0, and no old record holds a person step.
 
 ## Open Questions
 
-Q8a and Q8b were decided on 2026-12-24 (D12). Waiting for the owner, each built as its recommendation and kept small
-to change:
+Q8a, Q8b and Q8c were decided on 2026-12-24 and 2026-12-25 (D12). Waiting for the owner, each built as its
+recommendation and kept small to change:
 
-- **Q8c.** Whether the hook guard (D12) is enough, when hooks run code that tracked files name: the review pause
-  waits for the answer, and isn't built yet.
 - **Q11.** `troupe done` without `--commit` when the step's branch is gone: taken as "changed nothing" (A).
 - **Q12.** `troupe resume --now` at a person step before its deadline: refused, `performance.cannot-cut-short` (A).
 - **Q13.** What the timeout exit keeps: the work so far as the step started, not unfinished commits (A).

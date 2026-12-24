@@ -73,24 +73,11 @@ commit. A hook or signing that fails SHALL refuse the commit, leaving the branch
 
 #### Scenario: An unchanged tracked hook runs
 - **WHEN** the repository tracks its hooks under `core.hooksPath` and the worktree doesn't change them
-- **THEN** the port names no changed hook, and the hook runs on the commit
+- **THEN** the hook runs on the commit
 
-### Requirement: The VCS port names hook files a worktree changes
-The VCS port SHALL name each file differing from a worktree's HEAD that git would run as a hook: under `.husky/`, or
-under the hooks directory git resolves for the repository when it lies inside the worktree.
-
-#### Scenario: A changed tracked hook
-- **WHEN** the worktree changes `.githooks/pre-commit` and adds `.githooks/post-merge`, with `core.hooksPath` set to
-  `.githooks`
-- **THEN** the port names both
-
-#### Scenario: A husky hook
-- **WHEN** the worktree changes `.husky/pre-commit`
-- **THEN** the port names it
-
-#### Scenario: Not a hooks directory
-- **WHEN** the worktree changes `hooks/pre-commit`, which git doesn't run as a hook
-- **THEN** the port names nothing
+#### Scenario: A changed tracked hook runs as changed
+- **WHEN** the repository tracks its hooks under `core.hooksPath` and the worktree changes `pre-commit`
+- **THEN** the changed `pre-commit` runs on the commit, not the one the repository had
 
 ### Requirement: The VCS port deletes a branch only at the tip it expects
 The VCS port SHALL delete a branch only when its tip is the commit given and no worktree or checkout has it checked
