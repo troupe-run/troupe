@@ -48,7 +48,7 @@ def _until(session: Session, method: str, kind: str | None = None) -> None:
             return
 
 
-def _exits_within_grace(session: Session) -> float:
+def _exits_cleanly(session: Session) -> float:
     began = time.monotonic()
     code = session.process.wait(GRACE)
     took = time.monotonic() - began
@@ -67,7 +67,7 @@ def test_cancel_while_the_engine_holds_a_request_acknowledges_and_exits(
         session.send({"jsonrpc": "2.0", "id": 9, "method": "run/cancel", "params": {}})
         assert session.read() == {"jsonrpc": "2.0", "id": 9, "result": {}}
         assert session.read() is None  # no event follows the acknowledgement
-        _exits_within_grace(session)
+        _exits_cleanly(session)
     finally:
         session.kill()
 
@@ -82,7 +82,7 @@ def test_end_of_input_while_the_engine_holds_a_request_exits(
         _until(session, "run/transcript", "sent")
         session.close_input()
         assert session.read() is None
-        _exits_within_grace(session)
+        _exits_cleanly(session)
     finally:
         session.kill()
 
@@ -98,7 +98,7 @@ def test_end_of_input_during_the_load_exits_with_no_further_event(
         _until(session, "run/event")  # the log saying it loads
         session.close_input()
         assert session.read() is None
-        _exits_within_grace(session)
+        _exits_cleanly(session)
     finally:
         session.kill()
 
@@ -113,7 +113,7 @@ def test_shutdown_while_the_engine_holds_a_request_answers_and_exits(
         _until(session, "run/transcript", "sent")
         session.send({"jsonrpc": "2.0", "id": 9, "method": "shutdown", "params": {}})
         assert session.read() == {"jsonrpc": "2.0", "id": 9, "result": {}}
-        _exits_within_grace(session)
+        _exits_cleanly(session)
     finally:
         session.kill()
 
@@ -130,6 +130,6 @@ def test_the_real_engine_is_left_behind_on_cancel_or_end_of_input(
             session.send({"jsonrpc": "2.0", "id": 9, "method": "run/cancel", "params": {}})
         else:
             session.close_input()
-        _exits_within_grace(session)
+        _exits_cleanly(session)
     finally:
         session.kill()
