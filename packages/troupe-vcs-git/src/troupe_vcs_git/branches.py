@@ -133,13 +133,22 @@ class Branches:
                 found.append(Path(path))
         return tuple(found)
 
-    def delete_branch(self, branch: str, expected: str) -> BranchKept | None:
+    def branch_kept(
+        self, branch: str, expected: str, ignoring: Path | None = None
+    ) -> BranchKept | None:
         tip = self.branch_tip(branch)
         if tip is None:
             return None
         if tip != expected:
             return BranchKept(tip)
-        if at := self.checked_out(branch):
+        skip = ignoring.resolve() if ignoring is not None else None
+        if at := tuple(path for path in self.checked_out(branch) if path.resolve() != skip):
             return BranchKept(tip, at)
-        self._git(None, "update-ref", "-d", f"{_HEADS}{branch}", expected)
         return None
+
+    def delete_branch(self, branch: str, expected: str) -> BranchKept | None:
+        # The same check a rehearsal makes (branch_kept), then the delete, only at ``expected``.
+        kept = self.branch_kept(branch, expected)
+        if kept is None and self.branch_tip(branch) is not None:
+            self._git(None, "update-ref", "-d", f"{_HEADS}{branch}", expected)
+        return kept

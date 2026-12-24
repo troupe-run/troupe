@@ -171,6 +171,10 @@
         "clones": {
           "description": "The clone mechanisms used for the files that matched HEAD, sorted. Absent: the worktree isn't made yet.",
           "$ref": "../events/run-worktree-made.schema.json#/$defs/clones"
+        },
+        "branch": {
+          "description": "A person's step's branch, where the person works. Absent: the worktree is detached, as an actor's run's is.",
+          "$ref": "../events/run-started.schema.json#/$defs/branchWorkspace/properties/branch"
         }
       }
     },
@@ -321,6 +325,10 @@
         "tool": {
           "description": "A tool's run: the tool and its inputs. Absent: the run is an actor's.",
           "$ref": "../events/run-started.schema.json#/$defs/tool"
+        },
+        "person": {
+          "description": "A person's step: the role whose holders do it, and its branch's first commit once its worktree is made. Absent: the run is an actor's or a tool's.",
+          "$ref": "person-step.schema.json"
         },
         "startedBy": {
           "$ref": "../lineage.schema.json#/$defs/actor"
@@ -650,7 +658,8 @@
           ],
           "properties": {
             "tool": false,
-            "output": false
+            "output": false,
+            "person": false
           }
         },
         {
@@ -673,7 +682,8 @@
             "transcriptFormat": false,
             "stderr": false,
             "parts": false,
-            "recording": false
+            "recording": false,
+            "person": false
           },
           "if": {
             "required": [
@@ -694,6 +704,31 @@
             "properties": {
               "error": false
             }
+          }
+        },
+        {
+          "title": "A person's step",
+          "description": "A person's step has no runner, so nothing troupe takes from one. Its error is present exactly when it couldn't start.",
+          "required": [
+            "person",
+            "workspace"
+          ],
+          "properties": {
+            "actor": false,
+            "runner": false,
+            "stage": false,
+            "effectCheck": false,
+            "actorNow": false,
+            "usage": false,
+            "cost": false,
+            "audit": false,
+            "transcript": false,
+            "transcriptFormat": false,
+            "stderr": false,
+            "parts": false,
+            "recording": false,
+            "tool": false,
+            "output": false
           }
         }
       ]

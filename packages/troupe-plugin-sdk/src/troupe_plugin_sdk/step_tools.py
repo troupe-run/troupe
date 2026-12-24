@@ -38,7 +38,8 @@ FINISH = "Finish"
 
 STEPS_DESCRIPTION = (
     "Read back what the earlier steps of this performance did, in the order they ran: each "
-    "step's id and #<n>, its kind (actor or tool), its performer or tool, its outcome and exit, "
+    "step's id and #<n>, its kind (actor, tool or person), its performer, tool or role and who "
+    "did a person's step, its outcome and exit, "
     "and its inputs and outputs with their types and values. With step, one earlier step in "
     "full, by its id or as #<n>. Long values are cut, naming the step.json file that holds them "
     "whole."
@@ -174,13 +175,38 @@ def _well_formed(record: object) -> bool:
         isinstance(record.get("step"), str)
         and isinstance(record.get("seq"), int)
         and not isinstance(record.get("seq"), bool)
-        and record.get("kind") in ("actor", "tool")
-        and isinstance(record.get("performer" if record.get("kind") == "actor" else "tool"), str)
+        and record.get("kind") in ("actor", "tool", "person")
+        and isinstance(record.get("tool" if record.get("kind") == "tool" else "performer"), str)
+        and _person_well_formed(record)
         and isinstance(record.get("inputs"), Mapping)
         and isinstance(record.get("outputs"), Mapping)
         and isinstance(status, Mapping)
         and isinstance(status.get("outcome"), str)
     )
+
+
+def _person_well_formed(record: Mapping[str, Any]) -> bool:
+    """A person's step's ``person``, when it has one: who did it and whether they hold its role.
+    No other kind of step has one (person-steps design D20)."""
+    person = record.get("person")
+    if person is None:
+        return True
+    return (
+        record.get("kind") == "person"
+        and isinstance(person, Mapping)
+        and isinstance(person.get("by"), str)
+        and isinstance(person.get("holder"), bool)
+    )
+
+
+def _done_by(record: Mapping[str, Any]) -> str:
+    """Who did a person's step: by them, saying when they don't hold its role, or nobody, when
+    troupe took its timeout exit (person-steps design D20)."""
+    person = record.get("person")
+    if not isinstance(person, Mapping):
+        return "nobody did it by its deadline"
+    held = "" if person["holder"] else ", who doesn't hold it"
+    return f"done by {person['by']}{held}"
 
 
 def _earlier(workspace: Workspace, limits: ToolLimits) -> tuple[list[_Step], list[str]]:
@@ -240,8 +266,11 @@ def _block(step: _Step, cap: int, files: list[str] | None = None) -> str:
     """One step: a heading line, then a line for each input and output."""
     record = step.record
     status = record["status"]
-    by = "performer" if record["kind"] == "actor" else "tool"
-    heading = f"{step.id} (#{step.number}): {by} {step.by}, {status['outcome']}"
+    if record["kind"] == "person":
+        said = f"role {step.by}, {_done_by(record)}"
+    else:
+        said = f"{'performer' if record['kind'] == 'actor' else 'tool'} {step.by}"
+    heading = f"{step.id} (#{step.number}): {said}, {status['outcome']}"
     if isinstance(record.get("exit"), str):
         heading += f", exit {record['exit']}"
     if isinstance(status.get("changes"), str):

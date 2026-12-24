@@ -40,6 +40,14 @@
         "$ref": "#/$defs/cue"
       }
     },
+    "steps": {
+      "description": "Every person's step waiting for a person who holds its role to do it and run troupe done, whatever the limit on runs: the ones for roles you hold first, then the rest, each newest first. Absent: no person's step waits.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/step"
+      }
+    },
     "notices": {
       "type": "array",
       "items": {
@@ -92,6 +100,95 @@
         },
         "observedAt": {
           "$ref": "../source/shapes.schema.json#/$defs/instant"
+        }
+      }
+    },
+    "step": {
+      "title": "A person's step waiting",
+      "description": "A performance waiting at a person's step, as status lists it: who does it, where they work and how they finish it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "performance",
+        "run",
+        "performed",
+        "step",
+        "seq",
+        "steps",
+        "role",
+        "holders",
+        "yours",
+        "branch",
+        "worktree",
+        "exits",
+        "waitingSince"
+      ],
+      "properties": {
+        "performance": {
+          "$ref": "run.schema.json#/$defs/runId"
+        },
+        "run": {
+          "description": "The person's step's run.",
+          "$ref": "run.schema.json#/$defs/runId"
+        },
+        "performed": {
+          "$ref": "#/$defs/performance/properties/performed"
+        },
+        "step": {
+          "description": "The step: its id.",
+          "$ref": "run.schema.json#/$defs/stepId"
+        },
+        "seq": {
+          "description": "Its run's place in the order its performance's runs started, counting from 1.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "role": {
+          "description": "The role whose holders do the step.",
+          "$ref": "../question.schema.json#/$defs/role"
+        },
+        "holders": {
+          "$ref": "#/$defs/holders"
+        },
+        "yours": {
+          "$ref": "#/$defs/yours"
+        },
+        "branch": {
+          "description": "The step's branch, where the person works and commits.",
+          "$ref": "../events/run-started.schema.json#/$defs/branchWorkspace/properties/branch"
+        },
+        "worktree": {
+          "description": "The step's worktree, relative to the theatre: one place to work on the branch.",
+          "$ref": "run.schema.json#/$defs/theatrePath"
+        },
+        "exits": {
+          "description": "The exits the person may choose with troupe done.",
+          "$ref": "../events/run-paused.schema.json#/$defs/stepCue/properties/exits"
+        },
+        "waitingSince": {
+          "description": "When the step began to wait.",
+          "$ref": "run.schema.json#/$defs/timestamp"
+        },
+        "until": {
+          "description": "The step's deadline, after which troupe resume takes its timeout exit. Absent: it has none.",
+          "$ref": "../events/run-paused.schema.json#/$defs/stepCue/properties/until"
+        },
+        "timeoutRoute": {
+          "description": "Where the step's timeout exit goes, as the performance's start recorded it. Present exactly with until.",
+          "$ref": "../events/performance-started.schema.json#/$defs/route"
+        },
+        "overdue": {
+          "description": "Whether the deadline had passed when status was asked. Present exactly with until.",
+          "type": "boolean"
+        },
+        "told": {
+          "description": "For status of one performance: what the step is told, as an agent's step would be: the flow's direction, the step's own, and the earlier steps' briefs.",
+          "type": "string",
+          "minLength": 1
         }
       }
     },
@@ -430,7 +527,7 @@
           }
         },
         "cue": {
-          "description": "What a performance waits for: a paused step's cue (the step and its tool, with the actor that called it for a pause mid-step, with the instant a time is due, the role and headline of a question, or the pull request a wait-for waits on and its last check), or its landing conflict (the landing step, the role and the files). Present exactly when it waits.",
+          "description": "What a performance waits for: a paused step's cue (the step and its tool, with the actor that called it for a pause mid-step, with the instant a time is due, the role and headline of a question, or the pull request a wait-for waits on and its last check), a person's step (its role, branch and worktree, and its deadline), or its landing conflict (the landing step, the role and the files). Present exactly when it waits.",
           "oneOf": [
             {
               "type": "object",
@@ -599,6 +696,56 @@
                   "items": {
                     "$ref": "run.schema.json#/$defs/theatrePath"
                   }
+                }
+              }
+            },
+            {
+              "title": "Waiting for a person",
+              "description": "A person's step, waiting for a person who holds its role to do it on its branch and run troupe done.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "step",
+                "seq",
+                "kind",
+                "role",
+                "branch",
+                "worktree",
+                "exits"
+              ],
+              "properties": {
+                "step": {
+                  "description": "The landing run's step: its id.",
+                  "$ref": "run.schema.json#/$defs/stepId"
+                },
+                "seq": {
+                  "description": "Its run's place in the order the performance's runs started, counting from 1.",
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "kind": {
+                  "const": "step"
+                },
+                "role": {
+                  "description": "The role whose holders do the step.",
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,63}$"
+                },
+                "branch": {
+                  "description": "The step's branch, where the person works and commits.",
+                  "$ref": "../events/run-started.schema.json#/$defs/branchWorkspace/properties/branch"
+                },
+                "worktree": {
+                  "description": "The step's worktree, relative to the theatre: one place to work on the branch.",
+                  "$ref": "run.schema.json#/$defs/theatrePath"
+                },
+                "exits": {
+                  "description": "The exits the person may choose with troupe done.",
+                  "$ref": "../events/run-paused.schema.json#/$defs/stepCue/properties/exits"
+                },
+                "until": {
+                  "description": "The step's deadline, after which troupe resume takes its timeout exit. Absent: it has none.",
+                  "$ref": "../events/run-paused.schema.json#/$defs/stepCue/properties/until"
                 }
               }
             }

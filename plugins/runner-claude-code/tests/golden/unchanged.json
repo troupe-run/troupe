@@ -451,7 +451,7 @@
      },
      {
       "name": "Steps",
-      "description": "Read back what the earlier steps of this performance did, in the order they ran: each step's id and #<n>, its kind (actor or tool), its performer or tool, its outcome and exit, and its inputs and outputs with their types and values. With step, one earlier step in full, by its id or as #<n>. Long values are cut, naming the step.json file that holds them whole.",
+      "description": "Read back what the earlier steps of this performance did, in the order they ran: each step's id and #<n>, its kind (actor, tool or person), its performer, tool or role and who did a person's step, its outcome and exit, and its inputs and outputs with their types and values. With step, one earlier step in full, by its id or as #<n>. Long values are cut, naming the step.json file that holds them whole.",
       "inputSchema": {
        "type": "object",
        "additionalProperties": false,
@@ -480,7 +480,7 @@
     "tools": [
      {
       "name": "Steps",
-      "description": "Read back what the earlier steps of this performance did, in the order they ran: each step's id and #<n>, its kind (actor or tool), its performer or tool, its outcome and exit, and its inputs and outputs with their types and values. With step, one earlier step in full, by its id or as #<n>. Long values are cut, naming the step.json file that holds them whole.",
+      "description": "Read back what the earlier steps of this performance did, in the order they ran: each step's id and #<n>, its kind (actor, tool or person), its performer, tool or role and who did a person's step, its outcome and exit, and its inputs and outputs with their types and values. With step, one earlier step in full, by its id or as #<n>. Long values are cut, naming the step.json file that holds them whole.",
       "inputSchema": {
        "type": "object",
        "additionalProperties": false,
@@ -510,7 +510,7 @@
     "tools": [
      {
       "name": "Steps",
-      "description": "Read back what the earlier steps of this performance did, in the order they ran: each step's id and #<n>, its kind (actor or tool), its performer or tool, its outcome and exit, and its inputs and outputs with their types and values. With step, one earlier step in full, by its id or as #<n>. Long values are cut, naming the step.json file that holds them whole.",
+      "description": "Read back what the earlier steps of this performance did, in the order they ran: each step's id and #<n>, its kind (actor, tool or person), its performer, tool or role and who did a person's step, its outcome and exit, and its inputs and outputs with their types and values. With step, one earlier step in full, by its id or as #<n>. Long values are cut, naming the step.json file that holds them whole.",
       "inputSchema": {
        "type": "object",
        "additionalProperties": false,

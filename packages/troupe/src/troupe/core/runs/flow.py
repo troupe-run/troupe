@@ -163,7 +163,44 @@ class Answer:
     override: bool
 
 
-Command = Accept | Discard | Diff | Resume | Answer
+@dataclass(frozen=True)
+class Work:
+    """What ``troupe done`` read of a person's step's branch and worktree before deciding
+    (person-steps design D3, D10), so deciding stays pure. ``named``: the ``--commit`` as given;
+    ``commit``: the commit it names, None when it names none (or with no ``--commit``);
+    ``descends``: whether that commit descends from the branch's first commit; ``tip``: the
+    branch's commit now, None when the branch is gone, and ``ahead`` how many commits it has
+    past its first; ``uncommitted``: the worktree's uncommitted files, None when the worktree is
+    gone; ``changes``: the step's changes as its end records them, captured once the rest
+    allows it."""
+
+    named: str | None
+    commit: str | None
+    descends: bool
+    tip: str | None
+    ahead: int
+    uncommitted: tuple[str, ...] | None
+    changes: Mapping[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class Done:
+    """Do a person's step (person-steps design D1, D2, D10): ``holder`` is who runs it, with
+    ``config`` as it stood when they were found, which says who holds the step's role;
+    ``exit_`` the exit chosen (None: the step's one exit); ``message`` what they did, the exit's
+    reason; ``override``: do it though they don't hold the role; ``work``: what was read of the
+    branch and worktree, None before the performance was found waiting at a person's step."""
+
+    ref: Ref
+    holder: Identity
+    config: Mapping[str, Any]
+    exit_: str | None
+    message: str
+    override: bool
+    work: Work | None
+
+
+Command = Accept | Discard | Diff | Resume | Answer | Done
 
 
 @dataclass(frozen=True)
@@ -300,6 +337,15 @@ def holder_before(state: FlowState, run_id: str) -> RunView | None:
     if index == 0:
         return None
     holder, _ = _holding(state.runs[:index], state.local)
+    return holder
+
+
+def holder_through(state: FlowState, run_id: str) -> RunView | None:
+    """The run holding the work so far once ``run_id``'s step has ended, walked back from it as
+    if nothing after it had started: a person's step done holds its own work, or passes on the
+    work before it when it changed nothing (person-steps design D10)."""
+    index = next(i for i, view in enumerate(state.runs) if view.run_id == run_id)
+    holder, _ = _holding(state.runs[: index + 1], state.local)
     return holder
 
 
@@ -635,6 +681,10 @@ def decide(state: FlowState, command: Command) -> Allowed | Refusal:
     discard (flow-steps-map design D8)."""
     if state.old and state.outcome is None and not isinstance(command, Discard):
         return old_records.refusal(state.performance)
+    if isinstance(command, Done):
+        from troupe.core.runs import flow_person  # builds on this module (person-steps D10)
+
+        return flow_person.done(state, command)
     if state.phase == "asking" or isinstance(command, Answer):
         from troupe.core.runs import flow_asking  # builds on this module (questions D9)
 

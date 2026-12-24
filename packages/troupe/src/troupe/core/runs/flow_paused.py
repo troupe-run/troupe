@@ -24,8 +24,11 @@ from troupe.core.runs.flow import (
     _diff,
     _discard,
     _named,
+    built_on_earlier,
     conflict_fix,
     conflict_said,
+    holder_before,
+    landing,
     settled_whole_refusal,
     split_refusal,
     step_name,
@@ -43,8 +46,13 @@ from troupe_plugin_sdk import values
 
 def paused_fix(state: FlowState) -> str:
     """What a paused performance allows: resume it, when due or cut short, or discard it; for a
-    wait-for, resume checks it again (wait-for design D8)."""
+    wait-for, resume checks it again (wait-for design D8); at a person's step, done, and resume
+    only past its deadline (person-steps D4)."""
     short = state.short
+    if state.latest.person is not None:
+        from troupe.core.runs import flow_person  # builds on this module (person-steps D4)
+
+        return flow_person.waiting_fix(state, state.latest)
     if _event(state.latest) is not None:
         return (
             f"troupe resume {short} checks it again and carries it on once it has happened; "
@@ -88,11 +96,19 @@ def _utc(instant: str) -> str:
 
 
 def _until_details(view: RunView) -> dict[str, str]:
+    if view.person is not None:
+        # A person's step's deadline, when it has one (person-steps D4).
+        until = ((view.pause or {}).get("cue") or {}).get("until")
+        return {"until": str(until)} if until is not None else {}
     return {} if _event(view) is not None else {"until": _until(view)}
 
 
 def _paused_said(state: FlowState) -> str:
     paused = state.latest
+    if paused.person is not None:
+        from troupe.core.runs import flow_person  # builds on this module (person-steps D4)
+
+        return flow_person.waiting_said(state, paused)
     return (
         f"Performance {state.performance} is paused at step {step_name(paused)}, "
         f"{paused.name}, {_waits(paused)}"
@@ -105,6 +121,10 @@ def paused(state: FlowState, command: Command) -> Allowed | Refusal:
     paused = state.latest
     match command:
         case Resume() as resume:
+            if paused.person is not None:
+                from troupe.core.runs import flow_person  # builds on this module (person-steps D4)
+
+                return flow_person.resume(state, paused, resume)
             if _event(paused) is not None:
                 return _resume_event(state, paused, resume)
             return _resume(state, paused, resume.at, now=resume.now)
@@ -133,12 +153,19 @@ def diff_while_waiting(state: FlowState, ref: Ref, said: str, fix: str) -> Allow
     questions D9). ``said``: what the performance is waiting at; ``fix``: what it allows. An
     actor's run paused mid-step has no end, so it has no changes to show yet (runner-resume
     D10; review of 4d7cbb0d)."""
+    before = _before_person(state, ref)
+    if before is not None:
+        return before
     shown = state.run(ref.run) if ref.kind == "run" and ref.run is not None else state.holder
     if shown is not None and shown.tool is None and shown.paused and shown.ended is None:
+        how = (
+            "is the person's step, and its changes are captured only when troupe done ends it"
+            if shown.person is not None
+            else "paused mid-step, and its changes are captured only when it ends"
+        )
         return Refusal(
             "run.not-ended",
-            f"{said}: run {shown.run_id} paused mid-step, and its changes are captured only when "
-            "it ends.",
+            f"{said}: run {shown.run_id} {how}.",
             fix,
             {"run": shown.run_id, "state": "paused"},
         )
@@ -151,6 +178,24 @@ def diff_while_waiting(state: FlowState, ref: Ref, said: str, fix: str) -> Allow
         f"{said}, before any step changed files: there's no work so far to show.",
         fix,
         {"run": state.latest.run_id},
+    )
+
+
+def _before_person(state: FlowState, ref: Ref) -> Allowed | None:
+    """The work so far at a person's step that waits: the work before it, which it was, or will
+    be, built on. Its own work is captured only once it's done (person-steps design D16). None for
+    any other wait, or when nothing before it holds work."""
+    latest = state.latest
+    if ref.kind == "run" or latest.person is None or latest.ended is not None:
+        return None
+    before = holder_before(state, latest.run_id)
+    changes = before.changes() if before is not None else None
+    if before is None or changes is None or before.ended is None:
+        return None
+    if changes["state"] in ("uncaptured", "discarded"):
+        return None
+    return Allowed(
+        result={"run": before.run_id, "diff": landing(changes, built=built_on_earlier(before))}
     )
 
 
@@ -513,7 +558,11 @@ def discard_paused(state: FlowState, paused: RunView) -> Allowed:
     discards it, the paused run ended cancelled with no resume, the performance rejected. An
     actor's run waiting mid-step ends with the runner end ``cancelled`` (runner-resume D12)."""
     cancel = (
-        Emit(UUID(paused.run_id), "end", {"outcome": {"outcome": "cancelled"}, "recording": None})
+        Emit(UUID(paused.run_id), "end_person", {"outcome": {"outcome": "cancelled"}})
+        if paused.person is not None
+        else Emit(
+            UUID(paused.run_id), "end", {"outcome": {"outcome": "cancelled"}, "recording": None}
+        )
         if paused.tool is None
         else Emit(
             UUID(paused.run_id), "end_tool", {"outcome": {"outcome": "cancelled"}, "output": None}

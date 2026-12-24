@@ -16,6 +16,7 @@ from troupe.core.runs.flow import (
     FlowState,
     built_on_earlier,
     holder_before,
+    holder_through,
     landing,
 )
 from troupe.core.runs.projections import RunView
@@ -150,7 +151,12 @@ def landing_holder(state: FlowState, at: str) -> RunView | None:
     when there's nothing to land (remove-gates design D2). The one reader, for the end as it's
     decided and for the landing that follows it, so the two can't pick different runs (#899's
     report against remove-gates)."""
-    holder = holder_before(state, at)
+    view = state.run(at)
+    if view.person is not None and view.ended is not None:
+        # A person's step, done: its run holds the work it was done with (person-steps D10).
+        holder = holder_through(state, at)
+    else:
+        holder = holder_before(state, at)
     return holder if landing_waits(holder) else None
 
 

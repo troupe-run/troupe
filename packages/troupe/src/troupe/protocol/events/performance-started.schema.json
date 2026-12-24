@@ -110,7 +110,7 @@
   "$defs": {
     "step": {
       "title": "Step",
-      "description": "One step of a performance: an actor's, or a tool's.",
+      "description": "One step of a performance: an actor's, a tool's, or a person's (a role with no actor).",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -124,7 +124,7 @@
           "pattern": "^[a-z][a-z0-9-]{0,63}$"
         },
         "actor": {
-          "description": "The agent that held the step's role when the performance started, by its actor's name: the rest of the performance runs it, whatever config says later. Present exactly when role is.",
+          "description": "The agent that held the step's role when the performance started, by its actor's name: the rest of the performance runs it, whatever config says later. Absent with a role: people hold the role, and a person does the step.",
           "$ref": "../client/run.schema.json#/$defs/actorName"
         },
         "tool": {
@@ -179,9 +179,6 @@
         "visits"
       ],
       "dependentRequired": {
-        "role": [
-          "actor"
-        ],
         "actor": [
           "role"
         ]

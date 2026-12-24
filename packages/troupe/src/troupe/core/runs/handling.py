@@ -42,10 +42,16 @@ from troupe.core.identity import Identity
 from troupe.core.notices import Notice
 from troupe.core.runs import acting, flow
 from troupe.core.runs.backends import PERFORM_PID_FILE, Backends, lease_dir
-from troupe.core.runs.changes import conflict_error, not_removed, settle_lock, sweep_worktrees
+from troupe.core.runs.changes import (
+    conflict_error,
+    not_removed,
+    rehearsed_branches,
+    settle_lock,
+    sweep_worktrees,
+)
 from troupe.core.runs.flow import FlowState, Local, Ref
 from troupe.core.runs.forks import load_stream
-from troupe.core.runs.projections import RunView
+from troupe.core.runs.projections import RunView, fold_runs
 from troupe.core.runs.queries import (
     claim_performance,
     performance_driven,
@@ -57,6 +63,7 @@ from troupe.core.runs.queries import (
     resolve_ref,
     run_state,
 )
+from troupe.core.runs.step_branches import StepBranch
 from troupe.core.workspaces import remove_worktree, worktree_path
 
 Announce = Callable[[Notice], None]
@@ -470,6 +477,8 @@ class Effects:
         self.work = dict(work or {})
         """The bytes of a diff the caller has already read, by its artifact reference."""
         self.notices: list[m.NoticeData] = []
+        self.branches: list[m.DiscardedBranch] = []
+        """Every person's step's branch removing a worktree deleted or kept, in order."""
 
     def _read(self, diff: str) -> bytes:
         if diff in self.work:
@@ -489,15 +498,17 @@ class Effects:
                 path = worktree_path(self.theatre, str(arguments["run"]))
                 there = path.exists()
                 remove_worktree(self.store.vcs, self.theatre, str(arguments["run"]), self.announce)
+                self._step_branch(str(arguments["run"]))
                 return path.relative_to(self.theatre).as_posix() if there else None
             case "sweep":
-                sweep_worktrees(
+                swept = sweep_worktrees(
                     self.store,
                     self.theatre,
                     self.state.performance,
                     self.announce,
                     skip=set(arguments.get("skip", ())),
                 )
+                self.branches.extend(_branch(each) for each in swept)
                 return None
             case "remove-scratch":
                 # An actor's run discarded while it waited mid-step: its kept scratch directory,
@@ -511,6 +522,19 @@ class Effects:
                     self.announce(notice)
                 return None
         raise TypeError(f"no such effect: {effect.kind}")
+
+    def _step_branch(self, run_id: str) -> None:
+        """A person's step's branch, deleted with its worktree, read as the run is now: its end
+        may be recorded in the same batch (person-steps design D5)."""
+        from troupe.core.runs.step_branches import delete_step_branch
+
+        if not any(view.run_id == run_id and view.person for view in self.state.runs):
+            return
+        recorded = self.store.history(UUID(run_id))
+        [view] = fold_runs(recorded).values()
+        branch = delete_step_branch(self.store.vcs, view, self.announce)
+        if branch is not None:
+            self.branches.append(_branch(branch))
 
     def apply(self, run_id: str, diff: str, *, rehearse: bool = False) -> tuple[str, ...]:
         """Apply ``run_id``'s work (``diff``) to the working tree, all or nothing: refused with
@@ -548,6 +572,10 @@ class Effects:
         raise error
 
 
+def _branch(branch: StepBranch) -> m.DiscardedBranch:
+    return m.DiscardedBranch(name=branch.name, deleted=branch.deleted, reason=branch.reason)
+
+
 # The handlers
 
 
@@ -581,9 +609,11 @@ def _discarded(
     notices: list[m.NoticeData],
     *,
     rehearsed: bool = False,
+    branches: Sequence[m.DiscardedBranch] = (),
 ) -> m.DiscardResult:
     """discard's result: the run it names, the worktree removed with it, and, when it settled
-    more than one run, every run and the worktree removed with each (#553 review r6, R6-3)."""
+    more than one run, every run and the worktree removed with each (#553 review r6, R6-3); and
+    every person's step's branch it deleted or kept (person-steps design D5)."""
     run = str(result["run"])
     runs = [str(other) for other in result.get("runs", (run,))]
     every = (
@@ -592,7 +622,12 @@ def _discarded(
         else None
     )
     return m.DiscardResult(
-        run=run, worktree=removed(run), rehearsed=rehearsed, notices=notices, discarded=every
+        run=run,
+        worktree=removed(run),
+        rehearsed=rehearsed,
+        notices=notices,
+        discarded=every,
+        branches=list(branches) or None,
     )
 
 
@@ -633,7 +668,12 @@ def settle(
                 rehearsed=False,
                 notices=effects.notices,
             )
-        return _discarded(result, lambda run: results.get(f"removed:{run}"), effects.notices)
+        return _discarded(
+            result,
+            lambda run: results.get(f"removed:{run}"),
+            effects.notices,
+            branches=effects.branches,
+        )
 
     def rehearsed(state: FlowState, decided: Allowed) -> m.AcceptResult | m.DiscardResult:
         recordable(store, decided.emits, command_for(state))
@@ -652,7 +692,11 @@ def settle(
             path = worktree_path(theatre, run)
             return path.relative_to(theatre).as_posix() if path.exists() else None
 
-        return _discarded(result, there, [], rehearsed=True)
+        # What the discard would do with each person's step's branch, by its own check (D5).
+        settles = [str(run) for run in result.get("runs", (result["run"],))]
+        would = rehearsed_branches(store, theatre, state.performance, decided.effects, settles)
+        branches = [_branch(branch) for branch in would]
+        return _discarded(result, there, [], rehearsed=True, branches=branches)
 
     handler: Handler[FlowState, Local, m.AcceptResult | m.DiscardResult] = Handler(
         read=first_then_fresh(

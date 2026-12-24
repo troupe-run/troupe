@@ -262,3 +262,100 @@ def test_a_step_run_again_reads_back_its_second_visit() -> None:
         _read(files, "3-writer/step.json")["seq"],
         _read(files, "3-writer/step.json")["visit"],
     ) == (3, 2)
+
+
+def _reviewer(person: dict[str, Any], exit: str = "amend") -> Earlier:
+    return Earlier(
+        2,
+        "editor",
+        "succeeded",
+        ("post.md",),
+        "Too long",
+        b"diff --git a/post.md b/post.md\n",
+        (),
+        step_id="review",
+        exit=exit,
+        changes="went-on",
+        person=person,
+    )
+
+
+@pytest.mark.parametrize(
+    ("person", "exit"),
+    [
+        ({"by": "sam", "holder": True}, "amend"),
+        ({"by": "bob", "holder": False}, "approve"),
+        ({"by": None, "holder": True}, "timeout"),
+    ],
+    ids=["a holder", "someone else", "nobody by its deadline"],
+)
+def test_a_persons_step_reads_back_as_a_person_for_its_role(
+    person: dict[str, Any], exit: str
+) -> None:
+    """spec: person-steps, a person's step reads back with who did it."""
+    files = history_files([_writer(), _reviewer(person, exit)])
+    assert _read(files, "2-review/step.json") == {
+        "step": "review",
+        "seq": 2,
+        "visit": 1,
+        "kind": "person",
+        "performer": "editor",
+        **({"person": person} if person["by"] is not None else {}),
+        "inputs": {},
+        "outputs": {},
+        "status": {"outcome": "succeeded", "changes": "went-on"},
+        "exit": exit,
+    }
+    assert "person" not in _read(files, "1-writer/step.json")
+
+
+PERSON_STEP: dict[str, Any] = {
+    "step": "review",
+    "seq": 2,
+    "visit": 1,
+    "kind": "person",
+    "performer": "editor",
+    "person": {"by": "sam", "holder": True},
+    "inputs": {},
+    "outputs": {},
+    "status": {"outcome": "succeeded"},
+}
+
+
+@pytest.mark.parametrize(
+    ("label", "data"),
+    [
+        ("a person's step saying nobody did it", {**PERSON_STEP, "person": None}),
+        (
+            "a person's step saying who did it as nobody",
+            {**PERSON_STEP, "person": {"holder": True}},
+        ),
+        (
+            "a person's step without its role",
+            {k: v for k, v in PERSON_STEP.items() if k != "performer"},
+        ),
+        ("a person's step naming a tool", {**PERSON_STEP, "tool": "wait"}),
+        ("a person's step with inputs", {**PERSON_STEP, "inputs": PR}),
+        ("an actor's step saying who did it", {**PERSON_STEP, "kind": "actor"}),
+        (
+            "a tool's step saying who did it",
+            {
+                **{k: v for k, v in PERSON_STEP.items() if k != "performer"},
+                "kind": "tool",
+                "tool": "wait",
+            },
+        ),
+        ("a person with no holder", {**PERSON_STEP, "person": {"by": "sam"}}),
+        ("a person who is empty", {**PERSON_STEP, "person": {"by": "", "holder": True}}),
+        (
+            "a person with more",
+            {**PERSON_STEP, "person": {"by": "sam", "holder": True, "role": "x"}},
+        ),
+    ],
+)
+def test_a_persons_read_back_breaking_its_form_does_not_validate(
+    label: str, data: dict[str, Any]
+) -> None:
+    assert STEP.is_valid(PERSON_STEP)
+    assert STEP.is_valid({k: v for k, v in PERSON_STEP.items() if k != "person"})
+    assert not STEP.is_valid(data), label

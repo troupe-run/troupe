@@ -114,6 +114,7 @@ def test_the_core_offers_exactly_its_methods_with_their_request_types() -> None:
         "discard": m.DiscardRequest,
         "resume": m.ResumeRequest,
         "answer": m.AnswerRequest,
+        "done": m.DoneRequest,
         "question": m.QuestionRequest,
         "init": m.InitRequest,
     }

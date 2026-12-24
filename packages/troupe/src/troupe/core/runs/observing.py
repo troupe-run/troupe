@@ -30,6 +30,8 @@ def event_cue(view: RunView) -> EventCue | None:
     pause = view.pause
     if pause is None or "resumed" in pause or view.ended is not None:
         return None
+    if (pause.get("cue") or {}).get("kind") == "step":
+        return None  # a person's step: nothing outside troupe to ask (person-steps D4)
     cue = read_cue(pause.get("cue") or {})
     return cue if isinstance(cue, EventCue) else None
 

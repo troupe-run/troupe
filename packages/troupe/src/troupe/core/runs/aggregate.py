@@ -118,10 +118,17 @@ class Run(Aggregate):
         approvers: dict[str, Any] | None = None,  # an older troupe's start: replayed only (D10)
         tool: dict[str, Any] | None = None,
         came_from: dict[str, Any] | None = None,
+        person: dict[str, Any] | None = None,
     ) -> None:
         self.run_id = run_id
         self.tool = tool
         """A tool's run: ``{name, inputs}``; None for an actor's run (pause-and-resume D4)."""
+        self.person = person
+        """A person's step: ``{role}``; None for an actor's or a tool's run (person-steps design
+        D9)."""
+        self.base: str | None = None
+        """A person's step's branch's first commit, as its Run.WorktreeMade recorded it; None for
+        any other run, or before its worktree is made."""
         self.paused = False
         self.waiting_for: str | None = None
         """The kind of cue a pause waits for: ``time``, ``answer`` or ``event``; None before a
@@ -173,9 +180,10 @@ class Run(Aggregate):
         self.cue: str | None = None
         """An older troupe's open gate cue, replayed only (design D10)."""
 
-    def made_worktree(self, clones: list[str]) -> None:
-        """Record that the run's worktree is made, with the clone mechanisms it used. Refused for a
-        run in the theatre, a second time, and once the runner has reported or the run ended."""
+    def made_worktree(self, clones: list[str], base: str | None = None) -> None:
+        """Record that the run's worktree is made, with the clone mechanisms it used and, for a
+        person's step, its branch's first commit (``base``, person-steps design D9). Refused for
+        a run in the theatre, a second time, and once the runner has reported or the run ended."""
         if (self.workspace or {}).get("kind") != "worktree":
             raise _out_of_sequence(self.run_id, "a worktree was made for a run in the theatre.")
         if self.worktree_made:
@@ -184,11 +192,16 @@ class Run(Aggregate):
             raise _out_of_sequence(
                 self.run_id, "its worktree was made after its runner reported or it ended."
             )
-        self._worktree_made(clones=clones)
+        if (base is None) != (self.person is None):
+            raise _out_of_sequence(
+                self.run_id, "a worktree's base is recorded for a person's step, and only there."
+            )
+        self._worktree_made(clones=clones, **({"base": base} if base is not None else {}))
 
     @event("WorktreeMade")
-    def _worktree_made(self, clones: list[str]) -> None:
+    def _worktree_made(self, clones: list[str], base: str | None = None) -> None:
         self.worktree_made = True
+        self.base = base
 
     @property
     def carried_on(self) -> bool:
@@ -341,6 +354,54 @@ class Run(Aggregate):
             outcome, deadline_failed=timed_out, choosable=choosable, chosen=chosen, stop=stop
         )
 
+    def end_person(
+        self,
+        outcome: dict[str, Any],
+        changes: dict[str, Any] | None = None,
+        choosable: list[str] | None = None,
+        chosen: dict[str, Any] | None = None,
+        *,
+        holder: bool = True,
+        timed_out: bool = False,
+        commit: str | None = None,
+        stop: dict[str, Any] | None = None,
+    ) -> None:
+        """Record how a person's step ended, with its changes once done, and the exit it took:
+        ``chosen`` by the person, who held its role or not (``holder``), or troupe's failed exit,
+        or its timeout exit once its deadline has passed (``timed_out``), as its role's holder
+        (person-steps design D2, D4, D10), and the commit ``done`` took (D5); ``failed``, reason
+        ``visit-limit``, when that exit's route met the visit limit ``stop`` (D19). Refused for any
+        other run, a second time, and while it waits but for a cancelled end, when its performance
+        is discarded, or a could-not-start one before it waited."""
+        if self.person is None:
+            raise _out_of_sequence(self.run_id, "a run ended as a person's step does.")
+        if self.ended:
+            raise _out_of_sequence(self.run_id, "the run's end is already recorded.")
+        kind = outcome.get("outcome")
+        if kind == "succeeded" and (not self.paused or chosen is None):
+            raise _out_of_sequence(
+                self.run_id, "a person's step succeeds only once done, with the exit chosen."
+            )
+        if kind == "could-not-start" and self.paused:
+            raise _out_of_sequence(self.run_id, "a person's step that waited can't fail to start.")
+        if timed_out and (kind != "failed" or not self.paused):
+            raise _out_of_sequence(self.run_id, "a person's step times out only while it waits.")
+        if commit is not None and kind != "succeeded":
+            raise _out_of_sequence(self.run_id, "only a person's step done takes a commit.")
+        if commit is not None:
+            self._ended(outcome=outcome, changes=changes, commit=commit)
+        else:
+            self._ended(outcome=outcome, changes=changes)
+        self._exit(
+            outcome,
+            deadline_failed=timed_out,
+            choosable=choosable,
+            chosen=chosen,
+            role=str(self.person["role"]),
+            holder=holder,
+            stop=stop,
+        )
+
     def _exit(
         self,
         outcome: dict[str, Any],
@@ -350,6 +411,7 @@ class Run(Aggregate):
         chosen: dict[str, Any] | None,
         role: str | None = None,
         stop: dict[str, Any] | None = None,
+        holder: bool = True,
     ) -> None:
         # In the same batch as its end, so no run ends without its exit (flow-steps-map D4).
         if not self.ended:
@@ -370,7 +432,8 @@ class Run(Aggregate):
         if self.exited is not None:
             raise _out_of_sequence(self.run_id, "its exit is already recorded.")
         # Passed only when it has a role: the event would record a None field (agent-roles D2).
-        held: dict[str, Any] = {"role": role, "holder": True} if role is not None else {}
+        # A person's step records whether its doer holds the role (person-steps design D2).
+        held: dict[str, Any] = {"role": role, "holder": holder} if role is not None else {}
         if stop is not None:
             # Its route met a visit limit: troupe's failed, naming it (step-loops design D2).
             if stop.get("chose") != exited.exit:
@@ -399,6 +462,7 @@ class Run(Aggregate):
         recording: dict[str, Any] | None = None,
         changes: dict[str, Any] | None = None,
         output: dict[str, Any] | None = None,
+        commit: str | None = None,
     ) -> None:
         self.ended = True
 
@@ -413,7 +477,12 @@ class Run(Aggregate):
             raise _out_of_sequence(self.run_id, "a pause came while it was paused, or late.")
         if self.tool is not None and (self.paused or mid_step is not None):
             raise _out_of_sequence(self.run_id, "a tool's run paused twice, or mid-step.")
-        if self.tool is None and mid_step is None:
+        if self.person is not None:
+            if self.paused or mid_step is not None or not self.worktree_made:
+                raise _out_of_sequence(
+                    self.run_id, "a person's step paused twice, mid-step, or before its worktree."
+                )
+        elif self.tool is None and mid_step is None:
             raise _out_of_sequence(self.run_id, "an actor's run paused other than mid-step.")
         self._paused(cue=cue, **(mid_step or {}))
 

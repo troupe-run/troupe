@@ -33,7 +33,7 @@ from troupe.core.errors import TroupeError
 from troupe.core.events import EventStore, RecordedEvent
 from troupe.core.files import replace_file
 from troupe.core.notices import Notice
-from troupe.core.runs import exit_routes, old_records, visits
+from troupe.core.runs import exit_routes, old_records, person_views, visits
 from troupe.core.runs import performance as performance_events
 from troupe.core.runs.aggregate import OLD_TOPICS, TOPICS
 from troupe.core.runs.backends import (
@@ -519,6 +519,8 @@ def _open_state(
                 cue["last"] = {"status": seen["status"], "observedAt": seen["observedAt"]}
             if latest.tool is None:
                 cue |= {"actor": latest.name, "tool": latest.pause["call"]["tool"]}  # type: ignore[index]
+        elif recorded.get("kind") == "step":
+            cue = person_views.step_cue(at, recorded, latest)
         elif latest.tool is None:
             # An actor's run paused mid-step: the actor, and the tool it called (runner-resume
             # D12).
@@ -709,6 +711,7 @@ def _status(request: m.StatusRequest, session: Session, backends: Backends) -> m
     notices: list[Notice] = []
     cues: list[m.OpenCue] = []
     questions: list[m.OpenQuestion] = []
+    steps: list[m.OpenStep] = []
     from troupe.core.runs.holding import listed, reader
 
     who = reader(store)  # each waiting item says whether it's theirs (status-holders D2)
@@ -718,8 +721,11 @@ def _status(request: m.StatusRequest, session: Session, backends: Backends) -> m
         kind, named = resolve_ref(request.run, runs)
         ids = [named] if kind == "run" else list(reversed(performance_runs(named, runs)))
         chosen = [runs[run_id] for run_id in ids]
+        if kind == "performance":
+            # The person's step it waits at, with what it's told (person-steps design D7).
+            steps = person_views.told_steps(store, runs, session, backends, who, named)
     else:
-        from troupe.core.runs.questions import open_questions
+        from troupe.core.runs.questions import open_questions, open_steps
 
         limit = request.limit or defaults.STATUS_RUNS_LIMIT
         chosen = [] if request.mine else _newest_performances(runs, limit)
@@ -735,6 +741,9 @@ def _status(request: m.StatusRequest, session: Session, backends: Backends) -> m
         # Every open question, whatever the limit (spec: questions).
         asked = open_questions(store, runs, session.theatre, session.clock(), who)
         questions = listed(asked, request.mine)
+        # Every person's step waiting for someone who holds its role (person-steps D16).
+        waiting = open_steps(store, runs, session.theatre, session.clock(), who)
+        steps = listed(waiting, request.mine)
     names = _names(store)
     summaries = _routed(store, [_summary(view, session.theatre, notices, names) for view in chosen])
     performances = _performances_of(store, recorded, chosen, runs, session.theatre)
@@ -752,6 +761,7 @@ def _status(request: m.StatusRequest, session: Session, backends: Backends) -> m
         cues=cues,
         notices=[m.NoticeData.of(n) for n in [*store.notices(), *notices]],
         you=who.you,
+        steps=steps or None,
     )
 
 
@@ -1080,11 +1090,7 @@ async def _performance_logs(
                         seq=visits.seq_of(started),
                         visit=visits.visit_of(started, [view.started for view in views]),
                         steps=recorded_steps,
-                        **(
-                            {"tool": current.name}
-                            if current.tool is not None
-                            else {"actor": str(started.get("actor"))}
-                        ),
+                        **person_views.started_as(current),
                     )
                 )
                 done = await _follow_run(store, theatre, current.run_id, send, wake, cancel, 0)

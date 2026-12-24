@@ -184,6 +184,33 @@ def make_worktree(vcs: Vcs, planned: Planned, announce: Announce) -> Worktree:
     return Worktree(path, planned.base, planned.prefix, filled.mechanisms, filled.baseline)
 
 
+def make_branch_worktree(vcs: Vcs, planned: Planned, branch: str, announce: Announce) -> Worktree:
+    """Make the planned worktree on the new ``branch`` at its base, for a person's step, and fill
+    it (person-steps design D9). On any failure, whatever part of it was made is removed again
+    before the error is raised: the branch only once troupe has made it, so a branch that was
+    there already, which the port refuses changing nothing, is never deleted."""
+    path = planned.path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    made = False
+    try:
+        with announced(
+            "making the step's branch and worktree",
+            announce,
+            defaults.WORKSPACE_ANNOUNCE_AFTER_SECONDS,
+        ):
+            vcs.add_branch_worktree(path, branch, planned.base)
+            made = True
+            filled = vcs.fill_worktree(path, clone_file, planned.differing)
+    except BaseException:
+        with contextlib.suppress(Exception):
+            vcs.remove_worktree(path)
+        if made:
+            with contextlib.suppress(Exception):
+                vcs.delete_branch(branch, planned.base)
+        raise
+    return Worktree(path, planned.base, planned.prefix, filled.mechanisms, filled.baseline)
+
+
 def build_on(vcs: Vcs, worktree: Worktree, diff: Path, announce: Announce) -> Worktree:
     """``worktree`` with the performance's diff so far (the file ``diff``) applied inside it, all
     or nothing, so a flow's step starts from the work before it (actor-sequences design D3)."""
