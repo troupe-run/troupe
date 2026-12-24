@@ -1108,6 +1108,23 @@ REFUSED = [
         },
         "a rehearsal's reference to an input, which it shows resolved",
     ),
+    (
+        "perform-result.schema.json",
+        {
+            "rehearsal": {
+                "tool": {"name": "wait", "inputs": {}},
+                "step": "pause",
+                "exits": LANDS,
+                "role": "editor",
+            }
+        },
+        "a tool step's rehearsal naming a role",
+    ),
+    (
+        "perform-result.schema.json",
+        {"rehearsal": {**inner, "role": "editor"}},
+        "a rehearsal naming a role with no step",
+    ),
     ("perform-request.schema.json", changed(PERFORM, actor="Tester"), "an actor in capitals"),
     ("perform-request.schema.json", changed(PERFORM, actor="1tester"), "an actor from a digit"),
     ("perform-request.schema.json", changed(PERFORM, actor="t" * 65), "an actor too long"),
