@@ -7,8 +7,9 @@ performances, "A performance's start records a role's step's agent"; lineage, "A
 exit approval is in the role, by its holder"; agent-roles design D1, D2, D7, D8)."""
 
 import dataclasses
+import json
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -20,12 +21,14 @@ from flowtesting import ADA, FAIL, actor, direction_of, events, run_flow, runs_o
 from gitrepo import Repo
 from run_workspaces_shared import write
 from runtesting import INIT, OK, Harness, committed
+from sourcetesting import FakeSource
 from storetesting import git_service
 from troupe.core.client import messages as m
 from troupe.core.client.session import Session
 from troupe.core.config.projection import flush
 from troupe.core.config.stream import read as read_config
 from troupe.core.runs.answer import answer
+from troupe.core.runs.resume import resume
 
 EDITOR = {"editor": {"description": "Edits drafts"}}
 
@@ -195,3 +198,71 @@ class _Clocked(Harness):
 
     def _zone(self, env: Mapping[str, str]) -> ZoneInfo:
         return ZoneInfo("Australia/Sydney")
+
+
+def test_a_question_deadline_at_a_roles_step_records_the_role_with_holder_true(
+    repo: Repo,
+) -> None:
+    # The agent asks mid-step, and the hour runs out: troupe takes timeout, in the role (#910
+    # review; agent-roles design D8).
+    made = _Clocked(repo)
+    asks = {"tool": {"name": "ask", "input": json.dumps(QUESTION), "callId": "q1"}}
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
+    actor(
+        made,
+        "claude-editor",
+        INIT,
+        asks,
+        OK,
+        roles=EDITOR,
+        holds=["editor"],
+        tools=["ask"],
+        questions={"timeout": "1h"},
+    )
+    _publish(made)
+    paused = run_flow(made, "publish")
+    made.now = NOW + timedelta(hours=1)
+    settle(made, resume, m.ResumeRequest.from_data({"run": paused.performance_id}))
+    _, review = runs_of(made, paused.performance_id)
+    exited = _found(made, review, "Run.Exited")
+    assert (exited["exit"], exited["role"], exited["holder"]) == ("timeout", "editor", True)
+    assert exited["_lineage"]["actor"]["kind"] == "system"
+
+
+class _Sourced(_Clocked):
+    """A clocked harness whose sessions ask ``github``."""
+
+    github: FakeSource
+
+    def session(self) -> Session:
+        return dataclasses.replace(super().session(), sources=self.github.checkers)
+
+
+def test_a_wait_for_deadline_at_a_roles_step_records_the_role_with_holder_true(
+    repo: Repo,
+) -> None:
+    made = _Sourced(repo)
+    made.github = FakeSource(lambda: made.now)
+    made.github.open(12)
+    call = {"source": "github", "pr": 12, "transition": "merged"}
+    waits = {"tool": {"name": "wait-for", "input": call, "callId": "w1"}}
+    actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
+    actor(
+        made,
+        "claude-editor",
+        INIT,
+        waits,
+        OK,
+        roles=EDITOR,
+        holds=["editor"],
+        tools=["wait-for"],
+        waitFor={"timeout": "2h"},
+    )
+    _publish(made)
+    paused = run_flow(made, "publish")
+    made.now = NOW + timedelta(hours=2)
+    settle(made, resume, m.ResumeRequest.from_data({"run": paused.performance_id}))
+    _, review = runs_of(made, paused.performance_id)
+    exited = _found(made, review, "Run.Exited")
+    assert (exited["exit"], exited["role"], exited["holder"]) == ("timeout", "editor", True)
+    assert exited["_lineage"]["actor"]["kind"] == "system"

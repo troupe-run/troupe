@@ -457,3 +457,14 @@ none of its questions or landing conflicts. Outside its home, it SHALL say only 
 - **WHEN** a flow's first `ask` step is answered `throw-away` on one branch and `keep` on another, where its next step
   then waits on a question, and the branches are merged
 - **THEN** `troupe status` shows it split, `rejected; step approve waiting on one`, and lists no question for it
+
+### Requirement: A performance's start records a role's step's agent
+The performance's start SHALL record each step's `performer` as config gave it and, for a step whose performer is a
+role, `role` (the role) and `actor` (the agent that held it then). A step whose performer is an actor SHALL record
+neither. Carrying the performance on SHALL run the recorded agent, whatever config says later.
+
+#### Scenario: The start of a flow with a role's step
+- **WHEN** `claude-editor` holds `[editor]`, and a person performs `publish`, whose steps are `write`
+  (`performer: writer`) and `review` (`performer: editor`)
+- **THEN** the start records `write` with `performer: writer` alone, and `review` with `performer: editor`,
+  `role: editor` and `actor: claude-editor`

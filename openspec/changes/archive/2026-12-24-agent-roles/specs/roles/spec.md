@@ -18,7 +18,8 @@ A role that no step names MAY be held by any number of agents and people.
 ### Requirement: The one-agent rule refuses whichever change breaks it
 A change that breaks the one-agent rule SHALL be refused, whether it sets the step's `performer`, an actor's `roles`
 or a person's `roles`, naming the flow and the step, the role and every holder, with a fix: name an agent as the
-step's performer, or leave the role to one agent. A merge that leaves it broken SHALL be a conflict.
+step's performer, or take the role from the holder the refusal names, as a full command. A merge that leaves it
+broken SHALL be a conflict.
 
 #### Scenario: A second agent takes a role a step names
 - **WHEN** `claude-editor` holds `[editor]`, the step `review` of `publish` has `performer: editor`, and a person sets

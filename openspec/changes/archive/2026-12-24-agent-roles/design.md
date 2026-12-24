@@ -76,8 +76,9 @@ Rejected: `holder: false` for troupe (B); recording no role when troupe took the
 `agent_roles.actor_roles_problems` refuses a role in `troupe.core.roles.BUILT_IN`, not the name `director`:
 
 ```text
-actors.claude-editor.roles: director is a built-in role, which no agent holds
-  fix: declare a role of the theatre's own: troupe config set roles.<name>.description="…", and list it instead
+actors.claude-editor.roles: director is one of troupe's built-in roles, which only people hold, so an agent can't …
+  fix: Give the agent a role of your own instead. Declare it with troupe config set roles.<name>.description="…",
+  then list it with troupe config set --json actors.claude-editor.roles='["<name>"]'
 ```
 
 S6 (#900) empties `BUILT_IN`'s `director`, and the refusal lifts with no change here: a theatre's own `director` is an
@@ -93,9 +94,9 @@ whose `performer` is a declared role, it counts the agents (actors whose `roles`
 | Agents | People | Problem |
 |---|---|---|
 | 1 | 0 | none |
-| 2 or more | any | `editor is held by the agents claude-editor and gpt-editor: a step's role is held by one agent` |
+| 2 or more | any | `… held by the agents claude-editor and gpt-editor: a role a step names must be held by exactly one agent and no person, so troupe knows which agent does the step` |
 | 1 or more | 1 or more | `editor is held by the agent claude-editor and the person sam: …` |
-| 0 | any | `no agent holds editor: until people can take steps, a step's role is an agent's` |
+| 0 | any | `… no agent holds it: a step is done by an actor, or by the one agent that holds the role it names` |
 
 Each problem's path is where the message leads, and its `related` paths make a merge that leaves it a conflict
 (`merge._invalid`):
@@ -108,8 +109,10 @@ Each problem's path is where the message leads, and its `related` paths make a m
 - **The agent works in the theatre:** on the first step's `performer`, relating the agent's `workspace` and `roles`.
 
 A change is refused whichever path carries the problem: `config set` refuses any problem in the config it would make.
-Fixes: name an agent as the step's performer (`troupe config set flows.publish.steps.review.performer=<agent>`), or
-leave the role to one agent, moving it in one `troupe config set`.
+Each fix is a full command: for several holders, take the role from the holder the problem is on (`troupe config set
+--json actors.gpt-editor.roles='[]'`, its other roles kept); for no agent, give the role to one agent; or name an agent
+as the step's performer (`troupe config set flows.publish.steps.review.performer=<agent>`). The messages are written for
+someone who has just installed troupe (owner, 2026-12-24).
 
 `kind_checks._performer_problems` stops refusing a performer that is a declared role; `holder_problems` checks it. A
 performer that's neither reads `isn't an actor or a role config has`. The agent's workspace is checked by
