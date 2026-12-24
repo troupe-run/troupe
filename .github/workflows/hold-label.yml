@@ -1,0 +1,36 @@
+# Source: troupe-run/infrastructure. Change it there; copies in other repositories are delivered.
+name: hold label
+
+# Relays a pull request's `hold` label change to the workflows that listen for this run's
+# completion: dependabot-dispatch.yml, which starts infrastructure's auto-merge.yml from the
+# repositories that receive the guard, and auto-merge.yml itself in infrastructure (spec:
+# dependency-updates, "A hold label change reaches the dispatcher through an unprivileged run";
+# hold-label-relay design D1, D2).
+#
+#   hold   no environment, no secrets, no permissions   succeeds, and nothing else
+#
+# Its conclusion is the signal: `success` for `hold`, the one pull-request label auto-merge reads,
+# and `skipped` for any other, which takes no runner. The listeners read nothing else from it.
+#
+# Not pull_request_target: GitHub blocks that event on a public repository unless an Actions event
+# policy allows it, and the repositories this reaches hold none (#595). A pull_request run gets no
+# secrets and a read-only token, so this holds nothing to misuse. A pull request's own copy of this
+# file may make its run succeed, and the most that does is start one auto-merge run, which judges
+# every open pull request from main's code.
+#
+# Delivered with the guard's files to each repository in `guard_targets` (tofu/guard_delivery.tf).
+# scripts/tests/test_hold_label_workflow.py pins the rest.
+on:
+  pull_request:
+    types: [labeled, unlabeled]
+
+permissions: {}
+
+jobs:
+  hold:
+    name: a hold label changed
+    if: github.event.label.name == 'hold'
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: "true"
