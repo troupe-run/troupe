@@ -1,8 +1,8 @@
 """Tool steps in a loop, in process against a real git theatre through the scripted runner: a
 reference reads the latest visit of the step it names, performed and resumed, and a tool step that
 ends in the drive routes back past a step's limit as an actor step does (spec: step-references,
-"Published after two drafts"; flows, "The visit past the limit doesn't run"; step-loops design D2,
-D3, D5).
+"Published after two drafts"; step-visits, "The visit past the limit doesn't run"; step-loops
+design D2, D3, D5).
 
 No tool this troupe has takes a text, so the reference tests add ``publish``, a test-only tool that
 takes a text and is done at once, through the tools registry's own reader."""
@@ -150,7 +150,7 @@ def test_a_resumed_reference_reads_the_latest_visit_of_the_step_it_names(
 
 
 def test_a_tool_step_routed_back_past_the_limit_ends_the_flow_failed(repo: Repo) -> None:
-    # spec: flows, "The visit past the limit doesn't run", from a tool step done in the drive
+    # spec: step-visits, "The visit past the limit doesn't run", from a tool step done in the drive
     # (#931 review): write finishes done, on to tick, which is done at once, back to write.
     made = Harness(repo)
     done = {"tool": {"name": "Finish", "input": {"exit": "done", "reason": "written"}}}

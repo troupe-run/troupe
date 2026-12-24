@@ -1,8 +1,8 @@
 """A flow whose exits lead back to an earlier step, in process against a real git theatre through
 the scripted runner: each run of a step is a visit, and the visit past a step's limit doesn't run,
-its routing step exiting ``failed`` with reason ``visit-limit`` (spec: flows, "An exit may lead
-back to an earlier step", "Each run of a step is a visit, numbered from 1", "The visit past the
-limit doesn't run"; step-loops design D2, D3, D6)."""
+its routing step exiting ``failed`` with reason ``visit-limit`` (spec: step-visits, "An exit may
+lead back to an earlier step", "Each run of a step is a visit, numbered from 1", "The visit past
+the limit doesn't run"; step-loops design D2, D3, D6)."""
 
 import json
 from pathlib import Path
@@ -87,7 +87,7 @@ def _valid_exit(made: Harness, run: str) -> dict[str, Any]:
 
 
 def test_amends_past_the_limit_end_the_flow_failed(repo: Repo) -> None:
-    # spec: flows, "Ten amends", with a limit of 2
+    # spec: step-visits, "Ten amends", with a limit of 2
     made = Harness(repo)
     _actors(made)
     _post(made, {"approve": "land", "amend": "write"}, {"visits": 2})
@@ -103,7 +103,7 @@ def test_amends_past_the_limit_end_the_flow_failed(repo: Repo) -> None:
     assert (exited["exit"], exited["reason"]) == ("failed", "visit-limit")
     assert exited["visitLimit"] == {"step": "write", "visit": 3, "limit": 2, "chose": "amend"}
     assert exited["lineage"]["actor"]["kind"] == "system"
-    # spec: flows, "Said on standard error": perform's notice of it.
+    # spec: step-visits, "Said on standard error": perform's notice of it.
     [notice] = [
         u["notice"]
         for u in made.updates
@@ -139,7 +139,7 @@ def test_the_setting_sets_the_limit_and_the_start_records_it(repo: Repo) -> None
 
 
 def test_a_failed_exit_routed_on_takes_its_route(repo: Repo) -> None:
-    # spec: flows, "A failed exit routed on"
+    # spec: step-visits, "A failed exit routed on"
     made = Harness(repo)
     _actors(made)
     _post(made, {"approve": "land", "amend": "write", "failed": "escalate"}, {"visits": 1})
@@ -151,7 +151,7 @@ def test_a_failed_exit_routed_on_takes_its_route(repo: Repo) -> None:
 
 
 def test_a_failed_exit_routed_past_its_limit_too_ends_the_flow(repo: Repo) -> None:
-    # spec: flows, "A failed exit routed past its limit too"
+    # spec: step-visits, "A failed exit routed past its limit too"
     made = Harness(repo)
     _actors(made)
     _post(made, {"approve": "land", "amend": "write", "failed": "write"}, {"visits": 1})
@@ -343,7 +343,7 @@ def test_the_landing_numbers_each_steps_visits(repo: Repo) -> None:
 
 
 def test_status_names_each_visit_and_the_exit_the_limit_stopped(repo: Repo) -> None:
-    # spec: flows, "A step's read-back names its visit"; status shows the stop (D2, D6)
+    # spec: step-visits, "A step's read-back names its visit"; status shows the stop (D2, D6)
     made = Harness(repo)
     _actors(made)
     _post(made, {"approve": "land", "amend": "write"}, {"visits": 2})
@@ -377,7 +377,7 @@ def test_the_environment_lower_than_the_step_wins(repo: Repo) -> None:
 
 
 def test_carrying_on_keeps_the_limits_the_start_recorded(repo: Repo) -> None:
-    # spec: flows, "The limit stays the start's"
+    # spec: step-visits, "The limit stays the start's"
     made, performance = _asked(repo, 2)
     made.env["TROUPE_SETTING_STEP_VISITS"] = "1"
     _no(made, performance)
@@ -385,7 +385,7 @@ def test_carrying_on_keeps_the_limits_the_start_recorded(repo: Repo) -> None:
 
 
 def test_a_second_visit_reads_each_earlier_run_in_its_own_folder(repo: Repo) -> None:
-    # spec: flows, "A second visit's folder"
+    # spec: step-visits, "A second visit's folder"
     from troupe.core.workspaces import worktree_path
 
     made = Harness(repo)
@@ -466,7 +466,7 @@ def _approved_on_the_second_round(made: Harness, performance: str) -> None:
 
 
 def test_round_the_loop_and_out_lands_after_four_runs(repo: Repo) -> None:
-    # spec: flows, "Round the loop and out"
+    # spec: step-visits, "Round the loop and out"
     made, performance = _asked(repo, 2)
     _approved_on_the_second_round(made, performance)
     assert len(runs_of(made, performance)) == 4
@@ -475,7 +475,7 @@ def test_round_the_loop_and_out_lands_after_four_runs(repo: Repo) -> None:
 
 
 def test_round_a_loop_through_a_fixer_and_out_lands_both_changes(repo: Repo) -> None:
-    # spec: flows, "Round the loop and out", the step looped through changing files of its own
+    # spec: step-visits, "Round the loop and out", the step looped through changing files of its own
     made = Harness(repo)
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), OK)
     actor(made, "fixer", INIT, write("src/b.txt", "fixed\n"), OK)

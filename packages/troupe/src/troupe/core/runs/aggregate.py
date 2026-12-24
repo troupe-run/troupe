@@ -369,7 +369,8 @@ class Run(Aggregate):
             return
         if self.exited is not None:
             raise _out_of_sequence(self.run_id, "its exit is already recorded.")
-        held = {"role": role, "holder": True} if role is not None else {}
+        # Passed only when it has a role: the event would record a None field (agent-roles D2).
+        held: dict[str, Any] = {"role": role, "holder": True} if role is not None else {}
         if stop is not None:
             # Its route met a visit limit: troupe's failed, naming it (step-loops design D2).
             if stop.get("chose") != exited.exit:

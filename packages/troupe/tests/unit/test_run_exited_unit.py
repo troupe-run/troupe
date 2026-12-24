@@ -369,6 +369,23 @@ def test_an_exit_that_met_a_visit_limit_is_recorded_failed_naming_it() -> None:
     assert run.exited == "failed"
 
 
+def test_a_roles_step_that_met_a_visit_limit_records_its_role_with_holder_true() -> None:
+    # troupe takes failed at a role's step, which records the role (agent-roles design D2)
+    run = _actor_run()
+    ended = outcome("succeeded") | {"result": {"exit": {"exit": "reject", "reason": "it breaks"}}}
+    run.end(ended, None, choosable=THREE, role="editor", stop=STOP)
+    exited = [fields for name, fields in _batch(run) if name == "Run.Exited"]
+    assert exited == [
+        {
+            "exit": "failed",
+            "reason": "visit-limit",
+            "visitLimit": STOP,
+            "role": "editor",
+            "holder": True,
+        }
+    ]
+
+
 def test_a_visit_limit_naming_another_exit_is_refused() -> None:
     run = _actor_run()
     ended = outcome("succeeded") | {"result": {"exit": {"exit": "amend", "reason": "fine"}}}

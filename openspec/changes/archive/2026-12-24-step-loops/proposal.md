@@ -42,12 +42,13 @@ Out of scope (#894, 0.12.0): loops that end on a check troupe decides itself, an
 
 ### New Capabilities
 
-None.
+- `step-visits`: an exit leading back to an earlier step; each run a numbered visit, in its own folder and read back;
+  the visit limit, recorded and rehearsed, and what happens past it. Split from `flows`, which with agent-roles
+  outgrew the size gate (#931).
 
 ### Modified Capabilities
 
-- `flows`: cycles allowed; visits named and numbered; the visit limit and what happens past it; the limit recorded
-  and rehearsed.
+- `flows`: cycles allowed when a loop has a way out; perform's start line names a step's visit.
 - `settings`: the setting `step_visits`.
 - `lineage`: the landing's approvals number each step's visits.
 - `step-references`: a reference to a step visited more than once reads its latest visit.
