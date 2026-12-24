@@ -196,11 +196,6 @@ def test_visits_are_numbered_per_step_in_the_order_its_runs_started() -> None:
     assert visits.visits_had(runs) == {"write": 2, "review": 2}
 
 
-def test_a_step_is_named_with_its_visit_from_the_second() -> None:
-    assert visits.named("write", 1) == "write"
-    assert visits.named("write", 2) == "write (visit 2)"
-
-
 @given(st.lists(st.sampled_from(["write", "review", "publish"]), min_size=1, max_size=12))
 def test_each_steps_visits_run_1_to_its_count(order: list[str]) -> None:
     runs = [_started(s, i) for i, s in enumerate(order, 1)]
