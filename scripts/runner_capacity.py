@@ -1,6 +1,6 @@
 # Source: troupe-run/infrastructure. Change it there; copies in other repositories are delivered.
 """Tell a job that never got a runner from one that ran and failed, and act on it (spec:
-runner-capacity; rerun-never-started-jobs design D1-D6).
+runner-capacity; rerun-never-started-jobs design D1-D6, pace-capacity-retries design D4, D5).
 
 GitHub cancels a job it couldn't get a hosted runner for, after 15 minutes or more, and the job's
 check turns red as if its tests had failed. This holds the one definition of such a job, for every
@@ -10,9 +10,10 @@ workflow and OS, and what follows from it:
         --repository R --run-id N --attempt K
         From .github/workflows/rerun-capacity.yml, when any run completes. Re-runs the run's
         failed jobs when every failure in it never started (or is a check that said so), up to
-        attempt 3, while it's the newest run of its workflow on its branch. A merge-queue run
-        isn't re-run: its pull request gets a comment saying auto-merge re-queues it. Says what it
-        decided, and why, in the job's summary.
+        attempt 3, while it's the newest run of its workflow on its branch. After that, the hourly
+        sweep (runner_capacity_sweep.py) re-runs it until 24 hours after attempt 1. A merge-queue
+        run isn't re-run: its pull request gets a comment saying auto-merge re-queues it. Says
+        what it decided, and why, in the job's summary.
 
     uv run --no-config --no-project --python 3.15 scripts/runner_capacity.py legs \\
         --repository R --run-id N --attempt K --event E --head-branch B
@@ -35,6 +36,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
@@ -58,8 +60,15 @@ CAPACITY = f"{NO_RUNNER}, not a test failure"
 RESULTS = ("success", "failure", "cancelled", "skipped", "abandoned")
 ABANDONED = "GitHub's result when one of them never got a runner"
 
-# Attempts in all, so at most two automatic re-runs (owner, 2026-12-02).
-MAX_ATTEMPTS = 3
+# Attempts re-run at once when a run completes: at most two immediate re-runs (owner, 2026-12-02).
+IMMEDIATE_ATTEMPTS = 3
+# Then rerun-capacity's hourly sweep (runner_capacity_sweep.py) re-runs it, until this long after
+# attempt 1 was created, and after that it's re-run by hand (owner, 2026-12-24; #655;
+# pace-capacity-retries design D4). At most 3 + 24 attempts, under GitHub's limit of 50.
+HOURLY_FOR = timedelta(hours=24)
+# How long after an attempt finished the sweep leaves it: the completion judge's turn, or the last
+# hourly re-run's. A schedule starts late, so a full hour would often skip one.
+REST = timedelta(minutes=30)
 
 PASSED = frozenset({"success", "skipped", "neutral"})
 UNFINISHED = frozenset({"", "in_progress", "queued", "waiting", "pending", "requested"})
@@ -211,6 +220,10 @@ class Run:
     workflow_id: int
     head_branch: str
     html_url: str
+    # Attempt 1's creation, kept across re-runs, and the latest attempt's last update. None when
+    # GitHub gave none, which reads as past the hourly re-runs (the safe side).
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
     @classmethod
     def from_api(cls, raw: Any) -> Run:  # noqa: ANN401 (JSON)
@@ -226,7 +239,42 @@ class Run:
             workflow_id=int(raw.get("workflow_id") or 0),
             head_branch=str(raw.get("head_branch") or ""),
             html_url=str(raw.get("html_url") or ""),
+            created_at=timestamp(raw.get("created_at")),
+            updated_at=timestamp(raw.get("updated_at")),
         )
+
+    def hourly_until(self) -> datetime | None:
+        """When the hourly re-runs end, or None if GitHub gave no creation time."""
+        return self.created_at + HOURLY_FOR if self.created_at is not None else None
+
+
+def timestamp(raw: object) -> datetime | None:
+    """GitHub's UTC timestamp ("2026-12-23T12:15:46Z"), or None when it's missing or malformed."""
+    if not isinstance(raw, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else None
+
+
+def when(moment: datetime) -> str:
+    return moment.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def later(
+    repository: str, run_id: int, until: datetime | None, now: datetime, tick: str = "`"
+) -> str:
+    """What follows the immediate re-runs: the hourly ones and when they end, or the hand re-run.
+    `tick` quotes the command: a backtick for a summary, nothing for an annotation."""
+    command = f"{tick}{rerun_command(repository, run_id)}{tick}"
+    if until is not None and now < until:
+        return (
+            f"re-run hourly while it's the newest run, until {when(until)}, then by hand with "
+            f"{command}"
+        )
+    return f"the hourly re-runs have ended: re-run by hand with {command}"
 
 
 @dataclass(frozen=True)
@@ -247,7 +295,9 @@ def plural(count: int, word: str) -> str:
     return f"{count} {word}{'' if count == 1 else 's'}"
 
 
-def decide(run: Run, found: Classification, newest_number: int, repository: str) -> Decision:
+def decide(
+    run: Run, found: Classification, newest_number: int, repository: str, now: datetime
+) -> Decision:
     """Whether a completed run is re-run, its pull request told, or neither (design D4, D5)."""
     if not found.never_started:
         return Decision("none", "no job in this run lost its runner to GitHub's capacity")
@@ -259,19 +309,21 @@ def decide(run: Run, found: Classification, newest_number: int, repository: str)
     lost = plural(len(found.never_started), "job")
     if run.event == "merge_group":
         return queue_decision(run, lost, repository)
-    if run.attempt >= MAX_ATTEMPTS:
-        return Decision(
-            "none",
-            f"{lost} never got a runner, and attempt {run.attempt} was the last of "
-            f"{MAX_ATTEMPTS}: re-run it by hand with `{rerun_command(repository, run.id)}`",
-        )
+    # A superseded run is said so first: neither the judge nor the sweep re-runs it.
     if newest_number > run.number:
         return Decision(
             "none", f"{lost} never got a runner, but a newer run of `{run.name}` exists for it"
         )
+    if run.attempt >= IMMEDIATE_ATTEMPTS:
+        return Decision(
+            "none",
+            f"{lost} never got a runner on attempt {run.attempt}, and the immediate re-runs stop "
+            f"at attempt {IMMEDIATE_ATTEMPTS}: "
+            f"{later(repository, run.id, run.hourly_until(), now)}",
+        )
     return Decision(
         "rerun",
-        f"{NO_RUNNER}: re-ran {lost}, attempt {run.attempt + 1} of {MAX_ATTEMPTS} "
+        f"{NO_RUNNER}: re-ran {lost}, attempt {run.attempt + 1} of {IMMEDIATE_ATTEMPTS} "
         f"({names(found.never_started)})",
     )
 
@@ -338,7 +390,7 @@ def judge(gh_: Gh, repository: str, run_id: int, attempt: int) -> tuple[Run, Cla
     return run, found, newest
 
 
-def rerun(gh_: Gh, repository: str, run_id: int, attempt: int) -> int:
+def rerun(gh_: Gh, repository: str, run_id: int, attempt: int, now: datetime | None = None) -> int:
     """Judge a completed run and act (design D3-D5). Exits 0 unless the action it chose failed."""
     try:
         run, found, newest = judge(gh_, repository, run_id, attempt)
@@ -348,7 +400,7 @@ def rerun(gh_: Gh, repository: str, run_id: int, attempt: int) -> int:
     if run.status != "completed" or run.attempt != attempt:
         summarise(f"Run {run_id} has moved on from attempt {attempt}: someone re-ran it already.")
         return 0
-    decision = decide(run, found, newest, repository)
+    decision = decide(run, found, newest, repository, now or datetime.now(UTC))
     summarise(f"**{run.name}** run {run.id}, attempt {run.attempt} ({run.event}): {decision.why}.")
     try:
         if decision.action == "rerun":
@@ -368,19 +420,37 @@ def escape(text: str) -> str:
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
-def next_step(repository: str, run_id: int, attempt: int, event: str, head_branch: str) -> str:
-    """What happens to a never-started job, for an aggregate's message (design D6)."""
-    if event == "merge_group":
-        number = queued_pull_request(head_branch)
+@dataclass(frozen=True)
+class Leg:
+    """Where the calling check's run stands, for the next step it names (design D5)."""
+
+    repository: str
+    run_id: int
+    attempt: int
+    event: str
+    head_branch: str
+    until: datetime | None = None
+
+
+def next_step(leg: Leg, now: datetime) -> str:
+    """What happens to a never-started job, for an aggregate's message (rerun-never-started-jobs
+    design D6; pace-capacity-retries design D5)."""
+    if leg.event == "merge_group":
+        number = queued_pull_request(leg.head_branch)
         if number is None:
             return "the merge queue drops this entry, and auto-merge re-queues its pull request"
+        # Unchanged wording: troupe's tests pin it, and auto-merge's own comment gives the pace
+        # (pace-capacity-retries design D5).
         return (
             f"the merge queue drops this entry, and auto-merge re-queues #{number}; if it says it "
-            f"didn't, re-queue with {requeue_command(repository, number)}"
+            f"didn't, re-queue with {requeue_command(leg.repository, number)}"
         )
-    if attempt >= MAX_ATTEMPTS:
-        return f"attempts used up: re-run by hand with {rerun_command(repository, run_id)}"
-    return f"re-run automatically as attempt {attempt + 1} of {MAX_ATTEMPTS} if nothing else failed"
+    if leg.attempt >= IMMEDIATE_ATTEMPTS:
+        return later(leg.repository, leg.run_id, leg.until, now, tick="")
+    return (
+        f"re-run automatically as attempt {leg.attempt + 1} of {IMMEDIATE_ATTEMPTS} if nothing "
+        "else failed"
+    )
 
 
 def result_problem(whose: str, result: str) -> str:
@@ -403,7 +473,31 @@ def result_problem(whose: str, result: str) -> str:
     return f"{whose} result `{result}` isn't one GitHub is known to report ({', '.join(RESULTS)})"
 
 
-def legs(gh_: Gh, repository: str, run_id: int, attempt: int, event: str, head_branch: str) -> int:
+def created_until(gh_: Gh, repository: str, run_id: int) -> datetime | None:
+    """When the run's hourly re-runs end, read from the run, or None with a warning when it can't
+    be: the next step then names the hand re-run, never one that won't happen (design D5)."""
+    try:
+        until = Run.from_api(
+            gh_json(gh_, f"repos/{repository}/actions/runs/{run_id}")
+        ).hourly_until()
+    except ReadError as error:
+        until, why = None, str(error)
+    else:
+        why = "GitHub gave it no creation time"
+    if until is None:
+        print(f"::warning::runner capacity: couldn't read when run {run_id} began: {escape(why)}")
+    return until
+
+
+def legs(
+    gh_: Gh,
+    repository: str,
+    run_id: int,
+    attempt: int,
+    event: str,
+    head_branch: str,
+    now: datetime | None = None,
+) -> int:
     """Name each job in this run that never started, as an error annotation on the calling
     check (design D6). Always 0."""
     try:
@@ -412,7 +506,12 @@ def legs(gh_: Gh, repository: str, run_id: int, attempt: int, event: str, head_b
     except ReadError as error:
         print(f"::warning::runner capacity: couldn't read this run's jobs: {escape(str(error))}")
         return 0
-    then = next_step(repository, run_id, attempt, event, head_branch)
+    leg = Leg(repository, run_id, attempt, event, head_branch)
+    if found.never_started and event != "merge_group" and attempt >= IMMEDIATE_ATTEMPTS:
+        leg = Leg(
+            repository, run_id, attempt, event, head_branch, created_until(gh_, repository, run_id)
+        )
+    then = next_step(leg, now or datetime.now(UTC))
     for job in found.never_started:
         print(f"::error::{escape(f'{job.name}: {CAPACITY}; {then}')}")
     if found.unreadable:
