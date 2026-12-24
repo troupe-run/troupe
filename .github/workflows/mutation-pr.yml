@@ -193,21 +193,37 @@ jobs:
           # which a PID namespace alone doesn't. That bash stays pid 1, the namespace's init: it runs the command
           # in the foreground (keeping its stdin and signal dispositions), and reaps every orphan reparented
           # to it, which the command, as pid 1, wouldn't (#347).
+          # The verdict is this run's own (#659). Its scope is named for the run, the job and a UUID, and
+          # collected when it ends, failed or not, so no run takes another's name. The init marks that it began:
+          # without the mark, nothing ran, and what sudo, systemd-run or the wrappers printed is the reason. Out
+          # of memory is a kernel line about OOM one of whose fields is this scope's name, whole: never a
+          # prefix of another's.
+          scope_ran_out_of_memory() {
+            awk -v scope="$1" 'tolower($0) ~ /oom/ {
+                n = split($0, field, "[=/,: \t]+")
+                for (i = 1; i <= n; i++) if (field[i] == scope) found = 1
+              } END { exit !found }'
+          }
           run_contained() {
             local memory=${MUTATION_MEMORY_MAX:-12G} tasks=${MUTATION_TASKS_MAX:-8192}
-            local unit="mutation-${GITHUB_RUN_ID:-local}-${GITHUB_JOB:-job}-$RANDOM" since saved status=0
+            local unit since dir reason status=0
+            unit="mutation-${GITHUB_RUN_ID:-local}-${GITHUB_JOB:-job}-$(cat "${MUTATION_UUID_SOURCE:-/proc/sys/kernel/random/uuid}")"
             since=$(date '+%Y-%m-%d %H:%M:%S')
-            saved=$(mktemp)
-            export -p > "$saved"
-            sudo systemd-run --scope --quiet --expand-environment=no --unit="$unit" \
-                -p MemoryMax="$memory" -p MemorySwapMax=0 -p TasksMax="$tasks" \
+            dir=$(mktemp -d)
+            export -p > "$dir/environment"
+            # stderr goes on to the step's as before, and into the file too; stdout and stdin are untouched.
+            { sudo systemd-run --scope --quiet --expand-environment=no --unit="$unit" \
+                -p MemoryMax="$memory" -p MemorySwapMax=0 -p TasksMax="$tasks" -p CollectMode=inactive-or-failed \
               unshare --pid --fork --mount-proc --kill-child \
               setsid --wait \
               setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups -- \
-              bash -c 'source "$1"; shift; "$@"; exit $?' restore "$saved" "$@" || status=$?
-            rm -f "$saved"
+              bash -c 'source "$1"; : > "$2"; shift 2; "$@"; exit $?' restore "$dir/environment" "$dir/started" "$@" \
+              2>&1 >&3 3>&- | tee -a "$dir/stderr" >&2 || status=${PIPESTATUS[0]}; } 3>&1
             if (( status != 0 )); then
-              if sudo journalctl -k --since "$since" --no-pager 2>/dev/null | grep -F "$unit" | grep -qi "oom"; then
+              if [[ ! -e "$dir/started" ]]; then
+                reason=$(awk 'NF { gsub(/\r/, ""); gsub(/%/, "%25"); printf "%s%s", sep, $0; sep = "; " }' "$dir/stderr")
+                echo "::error::the mutation run never started: ${reason:-nothing was printed to say why}"
+              elif sudo journalctl -k --since "$since" --no-pager 2>/dev/null | scope_ran_out_of_memory "$unit.scope"; then
                 echo "::error::the mutation run ran out of memory (MemoryMax $memory)"
               elif (( status > 128 )); then
                 echo "::error::the mutation run was killed by signal $((status - 128))"
@@ -215,6 +231,7 @@ jobs:
                 echo "::error::the mutation run exited with status $status"
               fi
             fi
+            rm -rf "$dir"
             return "$status"
           }
           # containment: end
