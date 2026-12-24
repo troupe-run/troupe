@@ -21,7 +21,7 @@ from guard_facts import ALLOW, HOOKS_PATH, Decision
 
 # --- Claude Code rules -----------------------------------------------------------------------
 
-# Reading a shell command (spec: development-workflow, "The rules reach every command a shell line
+# Reading a shell command (spec: guard-commands, "The rules reach every command a shell line
 # runs"; read-nested-commands design D1-D4). The reader returns every simple command a Bash
 # command would run: each outer command, then the commands nested in it. An outer command keeps
 # each substitution's text in its word, so pr-closes-issue still sees a --body built by the shell.
@@ -889,19 +889,69 @@ def _program(words: Sequence[str]) -> tuple[str, list[str]]:
     return name, list(words[index + 1 :])
 
 
-def _git_subcommand(args: list[str]) -> tuple[list[str], str | None, list[str]]:
-    """Split git's arguments into its global options, the subcommand and the rest."""
+# git's global options (read-command-flag-values design D5; #601), from git 2.56.1's
+# handle_options in git.c: git reads them until the first word that doesn't start with `-`, and
+# exits on one it doesn't know. When git is updated, compare handle_options with these tables.
+GIT_VALUE_OPTIONS = frozenset(
+    {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--shallow-file",
+     "--attr-source"}
+)  # fmt: skip
+"""git's global options that take the next word as their value."""
+GIT_INLINE_VALUE_PREFIXES = (
+    "--git-dir=", "--work-tree=", "--namespace=", "--config-env=", "--attr-source=",
+    "--list-cmds=", "--exec-path",
+)  # fmt: skip
+"""Prefixes of git's global options that carry their value in the word. `--exec-path` alone
+prints git's exec path and exits; git.c matches any word starting with it."""
+GIT_FLAG_OPTIONS = frozenset(
+    {"-h", "--help", "-v", "--version", "--html-path", "--man-path", "--info-path", "-p",
+     "--paginate", "-P", "--no-pager", "--no-lazy-fetch", "--no-replace-objects", "--bare",
+     "--literal-pathspecs", "--no-literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs",
+     "--icase-pathspecs", "--no-optional-locks", "--no-advice"}
+)  # fmt: skip
+"""git's global options that take no value. git reads -h, --help, -v and --version as `git help`
+or `git version`; the guard reads on and judges the next word, which can only refuse a help."""
+
+
+def _read_git_globals(args: Sequence[str]) -> tuple[list[str], int, str | None]:
+    """git's global options with their values, the index of the subcommand, and the first option
+    that isn't in git's tables (None if every one is)."""
     globals_: list[str] = []
     index = 0
     while index < len(args) and args[index].startswith("-"):
-        globals_.append(args[index])
-        if args[index] in ("-c", "-C", "--git-dir", "--work-tree") and index + 1 < len(args):
-            globals_.append(args[index + 1])
-            index += 1
+        option = args[index]
+        globals_.append(option)
         index += 1
+        if option in GIT_VALUE_OPTIONS:
+            globals_.extend(args[index : index + 1])
+            index += 1
+        elif option not in GIT_FLAG_OPTIONS and not option.startswith(GIT_INLINE_VALUE_PREFIXES):
+            return globals_, index, option
+    return globals_, index, None
+
+
+def _git_subcommand(args: list[str]) -> tuple[list[str], str | None, list[str]]:
+    """Split git's arguments into its global options, the subcommand and the rest."""
+    globals_, index, _ = _read_git_globals(args)
     if index >= len(args):
         return globals_, None, []
     return globals_, args[index], args[index + 1 :]
+
+
+def git_unread_option(words: Sequence[str]) -> Decision:
+    """Refuse a git command with a global option git's tables don't list: git exits on it, and a
+    newer git's option may take a value the guard would read as the subcommand (design D5)."""
+    program, args = _program(words)
+    unread = _read_git_globals(args)[2] if program == "git" else None
+    if unread is None:
+        return ALLOW
+    return Decision(
+        "command-unparseable",
+        f"git's global option `{unread}` isn't one the guard knows, so it can't tell which git "
+        "command runs.",
+        "Run the git command without that option, or with it after the subcommand where it's the "
+        "subcommand's own.",
+    )
 
 
 def _sets_hooks_path_elsewhere(setting: str) -> bool:
@@ -924,6 +974,11 @@ def skip_hooks(words: Sequence[str]) -> Decision:
         setting = globals_[index + 1] if index + 1 < len(globals_) else ""
         if option == "-c" and _sets_hooks_path_elsewhere(setting):
             return refused
+        if option.startswith("--config-env=") or option == "--config-env":
+            # Its value comes from a variable the guard can't read (design D6).
+            named = option.partition("=")[2] if "=" in option else setting
+            if named.partition("=")[0].strip().lower() == "core.hookspath":
+                return refused
     if "--no-verify" in rest:
         return refused
     if sub == "commit" and _commit_short_no_verify(rest):
