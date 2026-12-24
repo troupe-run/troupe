@@ -352,14 +352,14 @@ wheels = [
 
 [[package]]
 name = "eventsourcing"
-version = "9.5.9"
+version = "9.5.10"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b4/be/d8bff38b7958cb0a830d81fac2f4c82623d7eb8874a5675000561b7c4760/eventsourcing-9.5.9.tar.gz", hash = "sha256:46f4b889f8010cf9e40327470c33d066a7e04a8ffbdef73001a60e10290b5f87", size = 109998, upload-time = "2026-12-06T15:23:14.242Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9d/c3/ce03d47e5cb4351325734561b465a0f7625d9bd5b5e16f59c068b2b9b2c9/eventsourcing-9.5.10.tar.gz", hash = "sha256:b4e5dad9fb91bb9435b1f6053ee342b2027770ac2bac945cce1082b618e83334", size = 110022, upload-time = "2026-12-11T01:05:36.878Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/66/db/a864e8536017e9a09fcc0d77488fd1820506afa8ccc00b6b928ca9e98d13/eventsourcing-9.5.9-py3-none-any.whl", hash = "sha256:d6dc3d201a53497e027dcc6c2b5a2efac75f30a029e4003fe62280ec9b95be98", size = 121556, upload-time = "2026-12-06T15:23:13.147Z" },
+    { url = "https://files.pythonhosted.org/packages/3e/39/0c46eb119611a9f5f0982de0fb42ef54044ed9c86b1a740ae53f7f79a67e/eventsourcing-9.5.10-py3-none-any.whl", hash = "sha256:91e853fd64624415c8b17fe033e2f9c529c9247130a01eb13aa5cec997f0b9c0", size = 121575, upload-time = "2026-12-11T01:05:35.618Z" },
 ]
 
 [[package]]
@@ -1354,7 +1354,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "eventsourcing", specifier = ">=9.5.9,<9.6" },
+    { name = "eventsourcing", specifier = ">=9.5.10,<9.6" },
     { name = "jsonschema", specifier = ">=4.26,<5" },
     { name = "pydantic", specifier = ">=2.14.4,<3" },
     { name = "ruamel-yaml", specifier = ">=0.19.1,<0.20" },
@@ -1569,7 +1569,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "eventsourcing", specifier = ">=9.5.9,<9.6" },
+    { name = "eventsourcing", specifier = ">=9.5.10,<9.6" },
     { name = "troupe", editable = "packages/troupe" },
 ]
 
