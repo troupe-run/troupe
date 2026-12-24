@@ -158,7 +158,12 @@ troupe: rehearsal: troupe done 01JD6 would record step review as done by sam, as
   exit: approve → land: the landing would apply cleanly to your files
 ```
 
-For a route to a step, the rest is perform's rehearsal of the steps after it, as an answer's is.
+The counts are the step's own changes, from its branch's start to the commit named; with no `--commit`,
+`changes: none: the step changed nothing`. Someone who doesn't hold the role reads `(doesn't hold it: an override)`.
+For `land`, the flow's whole work is checked against your files as the landing checks it, changing nothing: a file
+that wouldn't apply reads `the landing would conflict in post.md`. `discard` reads `the work would be thrown away`.
+The client result carries this as `doing` (D16). For a route to a step, the rest is perform's rehearsal of the steps
+after it, as an answer's is.
 
 ### D7. What the person is told (owner, Q7: A)
 
@@ -166,9 +171,14 @@ For a route to a step, the rest is perform's rehearsal of the steps after it, as
 
 ```text
 → 01JD6…  publish  step review waits for you to do it, as editor (held by you, ada)
-    work on the branch troupe/01JD6…/review-1, in .troupe/local/worktrees/<run id>, or in your checkout: git switch troupe/01JD6…/review-1
+    work in .troupe/local/worktrees/<run id>, on the branch troupe/01JD6…/review-1, or in your checkout on a branch of your own from it: git switch -c review troupe/01JD6…/review-1
     finish:  troupe done 01JD6 --exit approve|amend --message "what you did" [--commit <commit or branch>]
 ```
+
+git checks a branch out in only one place, and troupe's worktree has the step's branch, so `git switch` to it in
+the person's checkout fails ("already used by worktree"). The checkout gets a branch of its own from it, which D3
+already counts, and `--commit <that branch>` takes it (Q14, open: built as its recommendation, A). Clean-up deletes
+only troupe's branch.
 
 A step whose one exit is `done` shows no `--exit`. `troupe status <performance>` adds the step's direction and the
 earlier steps' briefs, and says they're in the worktree's `.troupe/performance/`. `troupe perform`, `troupe answer`,
@@ -208,7 +218,8 @@ The visit comes from `StepPosition.visit` (S4); until #931 merges, `person_steps
 
 ### D10. The cue and the decider
 
-`run-paused`'s `cue` gains `stepCue`: `{kind: "step", role, until?}`, and `hooksCue`: `{kind: "hooks", files}`
+`run-paused`'s `cue` gains `stepCue`: `{kind: "step", role, exits, until?}`, its exits the ones a person picks
+from (`["done"]` for a step with one), and `hooksCue`: `{kind: "hooks", files}`
 (D12). The fold's phase reads it as waiting for a
 person (`flow_paused`). The decider gains `flow.Done(ref, who, config, commit, exit, message, override)`:
 
@@ -332,13 +343,16 @@ troupe: Step review needs the branch troupe/3f2a9c1e-…/review-1 for the person
 
 ### D16. Status, logs and the client protocol
 
-- The status result's waiting items gain kind `step`: performance, flow, step, visit, role, holders, branch, worktree
-  path, exits, `until`, and whether it's overdue.
-- A run summary of a person step: kind `person`, role, branch, base, and once done the person, exit and commit.
-- Logs show the start (`step review (editor): waiting for a person who holds editor, on troupe/01JD6…/review-1`), the
-  `done` (`done by sam, as editor (holds it): exit approve ("Reads well"), commit 4e1f2a7`), and D15's line.
+- The status result gains `steps`, listed only when one waits: performance, flow, step, role, holders, whether it's
+  yours, branch, worktree path, exits, and `until`, its timeout route and whether it's overdue, which come together.
+  The waiting cue of a person's step carries its exits.
+- A run summary of a person step: `person` with its role and branch, and once done `doneBy` (the person's handle, or
+  the identity's id), `holder` and `commit`.
+- Logs show the start (`step review (editor): for a person who holds editor, on troupe/01JD6…/review-1`), the exit
+  (`exit: approve ("Reads well") to land`), the done (`done by sam, as editor (holds it): commit 4e1f2a7`, or `no
+  commit`), and D15's line.
 - The client protocol gains `done` (request: run, commit?, exit?, message, override, rehearse; result: run, rehearsed,
-  carried_on, as answer's).
+  carried_on, as answer's, and for a rehearsal `doing`, D6's lines as data).
 
 ### D17. Errors and notices
 
@@ -369,4 +383,12 @@ None: pre-1.0, and no old record holds a person step.
 
 ## Open Questions
 
-None: Q8a and Q8b were decided on 2026-12-24 (D12).
+Q8a and Q8b were decided on 2026-12-24 (D12). Waiting for the owner, each built as its recommendation and kept small
+to change:
+
+- **Q8c.** Whether the hook guard (D12) is enough, when hooks run code that tracked files name: the review pause
+  waits for the answer, and isn't built yet.
+- **Q11.** `troupe done` without `--commit` when the step's branch is gone: taken as "changed nothing" (A).
+- **Q12.** `troupe resume --now` at a person step before its deadline: refused, `performance.cannot-cut-short` (A).
+- **Q13.** What the timeout exit keeps: the work so far as the step started, not unfinished commits (A).
+- **Q14.** Working in your own checkout: a branch of your own from the step's (A, D7).

@@ -3,14 +3,15 @@
 ### Requirement: Status shows a waiting person step in three lines
 `troupe status` without a run SHALL list a performance waiting at a person step with the questions and cues, by the
 same rules for the reader's own first and marked: a line naming the performance, its flow, the step, its role and the
-role's holders; a line saying where to work, the worktree's path or `git switch <branch>`; and a line with the `troupe
+role's holders; a line saying where to work, the worktree's path and its branch, or a branch of the reader's own from it
+(`git switch -c <step> <branch>`); and a line with the `troupe
 done` command and the step's exits.
 
 #### Scenario: A step you hold
 - **WHEN** sam and ada hold `editor`, a performance waits at `review` with exits `approve` and `amend`, and sam runs
   `troupe status`
 - **THEN** it lists, first and marked `→ `, the performance's id, `publish`, `step review waits for you to do it, as
-  editor (held by you, ada)`, the worktree's path and `git switch troupe/<performance>/review-1`, and `troupe done
+  editor (held by you, ada)`, the worktree's path and `git switch -c review troupe/<performance>/review-1`, and `troupe done
   <performance> --exit approve|amend --message "…"` with `[--commit <commit or branch>]`
 
 ### Requirement: Status shows a person step's deadline

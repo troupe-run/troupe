@@ -27,7 +27,7 @@ prepares, and finishes it by picking one of the step's exits, as an agent does w
   role, the branch, the commit it starts from, and its deadline when the step has a `timeout`. The run then waits for
   the person, and `troupe perform` stops with exit 4.
 - **troupe tells the role's holders where to go.** `troupe status` shows three lines for the step: who it waits for,
-  where to work (the worktree's path, or `git switch` to the branch), and the `troupe done` command with the step's
+  where to work (the worktree's path, or a branch of your own from the step's), and the `troupe done` command with the step's
   exits. `troupe status <performance>` adds the step's direction and the earlier steps' briefs, which are also in the
   worktree's `.troupe/performance/` history. `troupe perform`, and a `troupe done` that leads to another person step,
   print the same lines.
