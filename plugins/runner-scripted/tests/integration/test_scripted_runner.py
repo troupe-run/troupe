@@ -260,6 +260,27 @@ def test_with_cancel_ignored_a_hanging_runner_acknowledges_cancel_and_keeps_runn
     session.validate_all()
 
 
+def test_a_cancelled_run_with_cancel_ignored_is_held_at_a_wait_for_a_file_until_it_exists(
+    session: Session, tmp_path: Path
+) -> None:
+    """Spec: scripted-runner, "A cancelled run is held until the test lets it go". The cancel is
+    answered at once, the runner stays at the step until the file is made, then plays on."""
+    go = tmp_path / "go"
+    script = {
+        "onCancel": "ignore",
+        "steps": [{"event": INIT}, {"waitForFile": str(go)}, {"stderr": "let go"}, {"exit": 0}],
+    }
+    session.play(script)
+    session.notifications(1)
+    assert session.request("run/cancel", {"runId": session.run_id})["result"] == {}
+    with pytest.raises(Exception, match=r"timed out"):  # still at the step: load only adds to it
+        session.wait(timeout=0.5)
+    go.touch()
+    assert session.wait() == 0
+    assert b"let go" in session.stderr()
+    session.validate_all()
+
+
 def test_with_cancel_honoured_the_runner_exits_without_a_result(session: Session) -> None:
     session.play({"steps": [{"event": INIT}, {"hang": True}]})
     session.notifications(1)
@@ -433,6 +454,31 @@ def test_write_file_refuses_every_path_that_could_leave_the_workspace(
     session: Session, path: str
 ) -> None:
     error = session.play({"steps": [{"writeFile": {"path": path, "content": "x"}}]})["error"]
+    assert error["data"]["code"] == "scripted.invalid-script"
+    assert "workspace" in error["data"]["problem"]
+    assert not (session.workspace.parent / "outside.txt").exists()
+
+
+# Requirement: A script can record when the runner did something, for a test
+
+
+def test_write_time_writes_the_runners_wall_clock_in_nanoseconds(session: Session) -> None:
+    """Spec: scripted-runner, "A script records the runner's own time". The time is the runner's,
+    between the test's readings before it started and after it ended."""
+    before = time.time_ns()
+    session.play({"steps": [{"writeTime": "at/first.ns"}, {"exit": 0}]})
+    assert session.wait() == 0
+    after = time.time_ns()
+    written = (session.workspace / "at" / "first.ns").read_text(encoding="utf-8")
+    assert written.isdigit()
+    assert before <= int(written) <= after
+
+
+@pytest.mark.parametrize("path", ["/etc/passwd", "../outside.txt", ""])
+def test_write_time_refuses_a_path_that_could_leave_the_workspace(
+    session: Session, path: str
+) -> None:
+    error = session.play({"steps": [{"writeTime": path}]})["error"]
     assert error["data"]["code"] == "scripted.invalid-script"
     assert "workspace" in error["data"]["problem"]
     assert not (session.workspace.parent / "outside.txt").exists()

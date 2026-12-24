@@ -223,6 +223,36 @@ def _check_tool_step(value: Any, here: str) -> None:  # noqa: ANN401
             )
 
 
+def _check_transcript_step(value: Any, here: str) -> None:  # noqa: ANN401
+    if isinstance(value, dict):
+        _require_keys(value, here, {"record"}, {"encoding", "kind"})
+        _str(value["record"], f"{here}.record")
+        if value.get("encoding", "utf-8") not in ("utf-8", "base64"):
+            raise _invalid("encoding must be 'utf-8' or 'base64'", f"{here}.encoding")
+        if "kind" in value and value["kind"] not in p.TRANSCRIPT_KINDS:
+            kinds = ", ".join(repr(kind) for kind in p.TRANSCRIPT_KINDS)
+            raise _invalid(f"kind must be one of {kinds}, not {value['kind']!r}", f"{here}.kind")
+    else:
+        _str(value, here)
+
+
+def _check_wait_for_file_step(value: Any, here: str) -> None:  # noqa: ANN401
+    path = _str(value, here)
+    if not Path(path).is_absolute():
+        raise _invalid(f"must be an absolute path, not {path!r}", here)
+
+
+def _check_character_step(value: Any, here: str) -> None:  # noqa: ANN401
+    if not isinstance(value, dict) or len(value) != 1:
+        raise _invalid('a checkCharacter step is {"hash": "sha256:..."} or {"absent": true}', here)
+    if "hash" in value:
+        hash_ = _str(value["hash"], f"{here}.hash")
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", hash_):
+            raise _invalid("must be sha256: and 64 lowercase hex digits", f"{here}.hash")
+    elif value.get("absent") is not True:
+        raise _invalid('a checkCharacter step is {"hash": "sha256:..."} or {"absent": true}', here)
+
+
 def _step(data: Any, where: str) -> Step:  # noqa: ANN401
     if not isinstance(data, dict) or len(data) != 1:
         raise _invalid("a step is an object with exactly one key, the step's kind", where)
@@ -233,23 +263,16 @@ def _step(data: Any, where: str) -> Step:  # noqa: ANN401
             raise _invalid("an event step is an object with a type", here)
         _event_shape(value, here)
     elif kind == "transcript":
-        if isinstance(value, dict):
-            _require_keys(value, here, {"record"}, {"encoding", "kind"})
-            _str(value["record"], f"{here}.record")
-            if value.get("encoding", "utf-8") not in ("utf-8", "base64"):
-                raise _invalid("encoding must be 'utf-8' or 'base64'", f"{here}.encoding")
-            if "kind" in value and value["kind"] not in p.TRANSCRIPT_KINDS:
-                kinds = ", ".join(repr(kind) for kind in p.TRANSCRIPT_KINDS)
-                raise _invalid(
-                    f"kind must be one of {kinds}, not {value['kind']!r}", f"{here}.kind"
-                )
-        else:
-            _str(value, here)
+        _check_transcript_step(value, here)
     elif kind in ("stderr", "rawStdout", "replay"):
         _str(value, here)
     elif kind == "wait":
         _require_keys(value, here, {"ms"}, set())
         _int(value["ms"], f"{here}.ms", minimum=0)
+    elif kind == "waitForFile":
+        _check_wait_for_file_step(value, here)
+    elif kind == "writeTime":
+        workspace_relative(_str(value, here), here)
     elif kind == "writeFile":
         _require_keys(value, here, {"path", "content"}, set())
         workspace_relative(_str(value["path"], f"{here}.path"), f"{here}.path")
@@ -260,18 +283,7 @@ def _step(data: Any, where: str) -> Step:  # noqa: ANN401
     elif kind == "exit":
         _int(value, here, minimum=0)
     elif kind == "checkCharacter":
-        if not isinstance(value, dict) or len(value) != 1:
-            raise _invalid(
-                'a checkCharacter step is {"hash": "sha256:..."} or {"absent": true}', here
-            )
-        if "hash" in value:
-            hash_ = _str(value["hash"], f"{here}.hash")
-            if not re.fullmatch(r"sha256:[0-9a-f]{64}", hash_):
-                raise _invalid("must be sha256: and 64 lowercase hex digits", f"{here}.hash")
-        elif value.get("absent") is not True:
-            raise _invalid(
-                'a checkCharacter step is {"hash": "sha256:..."} or {"absent": true}', here
-            )
+        _check_character_step(value, here)
     elif kind == "checkRuntime":
         _check_runtime_step(value, here)
     elif kind == "echoCredential":

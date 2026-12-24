@@ -12,6 +12,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 import uuid
 from functools import cache
 from pathlib import Path
@@ -32,7 +33,59 @@ RESULTS = {
     "run/cancel": "run-cancel.schema.json#/$defs/result",
     "shutdown": "shutdown.schema.json#/$defs/result",
 }
-TIMEOUT = 30.0
+
+
+def read_allowance() -> float:
+    """Seconds a test allows a step it doesn't control (a process starting, a thread being
+    scheduled, a fake answering), and waits for an event before failing: TROUPE_TEST_ALLOWANCE, a
+    positive, finite number, or 30 when it's unset. Any other value fails here, so at collection
+    (load-bound-flakes-sweep design D1). Every copy of this function is the same, which
+    scripts/tests/workspace/unit/test_test_allowance.py checks."""
+    import math
+    import os
+
+    raw = os.environ.get("TROUPE_TEST_ALLOWANCE")
+    if raw is None:
+        return 30.0
+    try:
+        value = float(raw)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(
+            f"TROUPE_TEST_ALLOWANCE is {raw!r}, but it must be a positive, finite number of "
+            "seconds: how long a test allows a step it doesn't control (30 when it's unset)."
+        )
+    return value
+
+
+TIMEOUT = read_allowance()
+"""Seconds a test waits for the runner's next line, or any other step it doesn't control, before
+failing: the shared allowance (load-bound-flakes-sweep design D1)."""
+
+
+class NoLineError(AssertionError, queue.Empty):
+    """The runner wrote no line within the wait: an assertion naming what the wait was for, and
+    still a queue.Empty to a test that catches one (load-bound-flakes-sweep design D11)."""
+
+
+def no_line(
+    timeout: float, last: bytes | None, since: float, exit_code: int | None, stderr: bytes | None
+) -> NoLineError:
+    """What a wait that ran out was waiting for: the runner's last line and how long ago it came,
+    whether the runner is still running, and its standard error (None: not read while it runs)."""
+    said = (
+        f"its last line, {since:.1f}s ago, was {last[:500]!r}"
+        if last is not None
+        else f"it has written nothing in the {since:.1f}s since it started"
+    )
+    state = "it is still running" if exit_code is None else f"it exited with {exit_code}"
+    err = (
+        "its standard error is read once it exits"
+        if stderr is None
+        else f"its standard error: {stderr[-2000:].decode(errors='replace')!r}"
+    )
+    return NoLineError(f"the runner wrote no line within {timeout:g}s: {said}; {state}; {err}")
 
 
 @cache
@@ -111,6 +164,8 @@ class Session:
         self.raw_lines: list[bytes] = []
         """Every line the runner wrote, as it wrote it, whether or not a test has read it yet."""
         self._lines: queue.Queue[bytes] = queue.Queue()
+        self._last_at = time.monotonic()
+        """When the runner started, then when it last wrote a line."""
         self._passed: list[dict[str, Any]] = []
         """Messages request() read past while waiting for its answer, which until_result() takes
         first (request-keeps-notifications design D1)."""
@@ -122,12 +177,19 @@ class Session:
         assert self.process.stdout is not None
         for line in iter(self.process.stdout.readline, b""):
             self.raw_lines.append(line)
+            self._last_at = time.monotonic()
             self._lines.put(line)
         self._lines.put(b"")
 
     def line(self, timeout: float = TIMEOUT) -> bytes:
-        """The next raw line from the runner, or b"" at end of output."""
-        return self._lines.get(timeout=timeout)
+        """The next raw line from the runner, or b"" at end of output. A wait that runs out fails
+        as NoLineError, naming what it was waiting for (load-bound-flakes-sweep design D11)."""
+        try:
+            return self._lines.get(timeout=timeout)
+        except queue.Empty:
+            last = self.raw_lines[-1] if self.raw_lines else None
+            since = time.monotonic() - self._last_at
+            raise no_line(timeout, last, since, self.process.poll(), None) from None
 
     def message(self, timeout: float = TIMEOUT) -> dict[str, Any]:
         line = self.line(timeout)

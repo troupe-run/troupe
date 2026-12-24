@@ -35,6 +35,8 @@ from troupe_runner_scripted.script import (
 )
 
 PROTOCOL_VERSIONS = p.PROTOCOL_VERSIONS
+WAIT_FOR_FILE_LOOK_SECONDS = 0.05
+"""How often a ``waitForFile`` step looks for its file. A test's own step, so not a setting."""
 INVALID_REQUEST = p.JSONRPC_INVALID_REQUEST
 METHOD_NOT_FOUND = p.JSONRPC_METHOD_NOT_FOUND
 INVALID_PARAMS = p.JSONRPC_INVALID_PARAMS
@@ -371,6 +373,24 @@ class Runner:
             if message is not None:
                 self._handle(message)
 
+    def _wait_for_file(self, path: Path) -> None:
+        """Wait until ``path`` exists, still answering troupe: a step for tests, which make the
+        file when the run may go on (load-bound-flakes-sweep design D6). Looks again every
+        ``WAIT_FOR_FILE_LOOK_SECONDS``, or at once when a message comes."""
+        while not path.exists():
+            message = self._next(WAIT_FOR_FILE_LOOK_SECONDS)
+            if message is not None:
+                self._handle(message)
+
+    def _write(self, path: str, kind: str, data: bytes) -> None:
+        """Write ``data`` raw to ``path`` under the workspace, refusing one that escapes it."""
+        workspace = self._started()[1]
+        target = workspace.joinpath(*workspace_relative(path, kind).parts)
+        if not target.resolve().is_relative_to(workspace.resolve()):
+            raise _Exit(self._refuse_escape(path))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+
     def _play(self, step: Step) -> None:
         kind, value = step.kind, step.value
         if kind == "event":
@@ -393,13 +413,12 @@ class Runner:
             self._raw(value.encode() + b"\n")
         elif kind == "wait":
             self._pause(value["ms"] / 1000)
+        elif kind == "waitForFile":
+            self._wait_for_file(Path(value))
+        elif kind == "writeTime":
+            self._write(value, "writeTime", str(time.time_ns()).encode())
         elif kind == "writeFile":
-            workspace = self._started()[1]
-            target = workspace.joinpath(*workspace_relative(value["path"], "writeFile").parts)
-            if not target.resolve().is_relative_to(workspace.resolve()):
-                raise _Exit(self._refuse_escape(value["path"]))
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(value["content"].encode())
+            self._write(value["path"], "writeFile", value["content"].encode())
         elif kind == "hang":
             while True:
                 self._handle(self._next(None))

@@ -181,6 +181,34 @@
           }
         },
         {
+          "description": "For tests: wait until a file exists at this absolute path, still answering troupe, then go on.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "waitForFile"
+          ],
+          "properties": {
+            "waitForFile": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "description": "For tests: write the runner's wall clock, as integer nanoseconds since the epoch, to a file in the workspace.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "writeTime"
+          ],
+          "properties": {
+            "writeTime": {
+              "description": "A relative path inside the workspace: no drive, no root, no '..'.",
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
           "description": "Write a file in the workspace.",
           "type": "object",
           "additionalProperties": false,

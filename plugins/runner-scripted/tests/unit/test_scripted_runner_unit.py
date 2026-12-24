@@ -287,3 +287,18 @@ def test_a_resumed_error_that_isn_t_text_alone_is_refused_naming_where(
     assert refused.value.code == "scripted.invalid-script"
     assert refused.value.where == where
     assert problem in refused.value.problem
+
+
+# Requirement: A script can wait for a file, for a test to say when it goes on
+
+
+def test_a_wait_for_a_relative_path_is_refused_naming_the_step() -> None:
+    with pytest.raises(ScriptError) as refused:
+        parse_options({"script": {"steps": [{"waitForFile": "go"}]}}, Path("."))
+    assert refused.value.code == "scripted.invalid-script"
+    assert refused.value.where == "script.steps[0].waitForFile"
+    assert "must be an absolute path" in refused.value.problem
+
+
+def test_a_wait_for_an_absolute_path_is_accepted(tmp_path: Path) -> None:
+    parse_options({"script": {"steps": [{"waitForFile": str(tmp_path / "go")}]}}, Path("."))
