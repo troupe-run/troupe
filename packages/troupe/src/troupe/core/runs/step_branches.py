@@ -76,7 +76,8 @@ def delete_step_branch(
         kept = vcs.delete_branch(branch, expected)
     except TroupeError as error:
         said = f"troupe couldn't delete it: {error.problem}"
-        announce(_kept(branch, said, "branch"))
+        fix = f"Delete it yourself once you've looked at it: git branch -D {branch}"
+        announce(_kept(branch, said, fix))
         return StepBranch(branch, deleted=False, reason=said)
     return _outcome(branch, expected, kept, announce)
 
@@ -113,8 +114,6 @@ def _outcome(
 
 
 def _kept(branch: str, said: str, fix: str) -> Notice:
-    if fix == "branch":
-        fix = f"Delete it yourself once you've looked at it: git branch -D {branch}"
     return Notice(
         BRANCH_KEPT,
         problem=f"troupe kept the branch {branch}, made for a person's step whose work has now "
