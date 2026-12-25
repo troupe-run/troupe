@@ -21,6 +21,7 @@ from eventsourcing.tests.persistence import (
 )
 from eventsourcing.utils import Environment
 
+from core_allowance import WITHIN
 from troupe.core.vcs import load_vcs
 from troupe_store_text import (
     TextAggregateRecorder,
@@ -32,8 +33,10 @@ from troupe_store_text import (
 )
 from troupe_store_text.store import TextStore
 
-THREADS_END_SECONDS = 10.0
-"""How long a case's own threads have, once it ends, to finish what they're doing."""
+THREADS_END_SECONDS = WITHIN
+"""How long a case's own threads have, once it ends, to finish what they're doing: the shared
+allowance, since a thread being scheduled is a step the case doesn't control
+(test-limits-allowance)."""
 
 
 class _Theatre:

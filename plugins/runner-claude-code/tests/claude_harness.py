@@ -93,9 +93,11 @@ def no_line(
     return NoLineError(f"the runner wrote no line within {timeout:g}s: {said}; {state}; {err}")
 
 
-STAND_IN_EXIT_SECONDS = 5.0
+STAND_IN_EXIT_SECONDS = TIMEOUT
 """How long a killed session's stand-in claude has to end before the test fails. A kill of the
-runner's group, or of the runner and so its job on Windows, ends it within milliseconds."""
+runner's group, or of the runner and so its job on Windows, ends it within milliseconds; its exit
+and reap are steps the test doesn't control, so it's the shared allowance
+(test-limits-allowance)."""
 EVENT_MAX_BYTES = 65536
 
 

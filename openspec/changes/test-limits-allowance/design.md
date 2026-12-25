@@ -71,7 +71,11 @@ suite's own reader of the allowance, so no new copy of `read_allowance` is neede
 - openai's fake endpoint: `CLOSE_SEEN_WITHIN` and `GATE_PASSED_WITHIN`.
 - scripts: stop_tree's `GONE_WITHIN`, quiet_servers' generated `READ_WITHIN` (set from the outer test, so the
   generated project needs no reader), flake_hunt's `gone_within` (the allowance by default, its five fixed calls
-  dropped), `LOAD_GONE_WITHIN`, `STOP_MARGIN` and the hung-rounds test's slack, and flake_campaign's `STOP_MARGIN`.
+  dropped), `LOAD_GONE_WITHIN`, `STOP_MARGIN`, the hung-rounds test's slack and `ROUND_START_ALLOWANCE`, and
+  flake_campaign's `STOP_MARGIN`.
+- store-text's library suite: `THREADS_END_SECONDS` (from `core_allowance`, which is standard library only).
+- claude_harness: `STAND_IN_EXIT_SECONDS`. `stand_in_left_running` returns as soon as the stand-in is gone, so a
+  passing run doesn't wait for it.
 
 Two need a choice first, and go to troupe#945 with the analysis. Ollama's `AFTER_DEADLINE` exists to tell one shared
 deadline from two, which the allowance can't. stop_tree's `EACH_WITHIN` is the subject of `run_with_progress`, and
