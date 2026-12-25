@@ -22,7 +22,7 @@ See proposal.md for why. After S3 (`step-exits`), S5 (`remove-gates`), and S8 (`
   step the performance's diff so far is applied uncommitted (`build_on`), giving the tree its diff is taken from. The
   work so far is never a commit. The worktree stays until its changes are settled (run-workspaces), and the settle
   paths remove it (`remove_worktree`). The git adapter's worktrees create no branch and move no ref (vcs spec).
-- **Visits.** S4 counts a step's visit (`visits.visit_of`, `StepPosition.visit`, from 1); nothing records it.
+- **Visits.** S4 counts a step's visit (`visits.visit_of`, `StepPosition.visit`, from 1), and `Run.Started` records it.
 - **The audit.** An actor's run records `effect_check` in `Run.Started`, and its end an audit that status and logs show
   (`render_audit`).
 
@@ -214,7 +214,7 @@ The rehearsal shows `performer: editor (done by a person who holds it: ada, sam)
 A failure before the pause ends the run `could-not-start`, removing what was made (worktree and branch) as a failed
 worktree run does. `perform` then stops with exit 4 and D7's lines.
 
-The visit comes from `StepPosition.visit` (S4); until #931 merges, `person_steps.visit_of(position)` gives 1.
+The visit comes from `StepPosition.visit` (S4), read through `person_steps.visit_of(position)`.
 
 ### D10. The cue and the decider
 
@@ -343,13 +343,42 @@ troupe: troupe makes the branch troupe/3f2a9c1e-…/review-1 for this step, and 
 
 New codes, each with a problem and a fix that names the full command: `step.not-waiting`, `step.already-done`,
 `step.not-held`, `step.not-a-person`, `step.exit-needed`, `step.no-such-exit`, `step.no-commit`, `step.not-descended`,
-`step.branch-moved`, `step.uncommitted`, `step.branch-exists` (D14); notices `step.uncommitted-left-out` and
+`step.branch-moved`, `step.uncommitted`, `step.branch-exists` (D14), `step.visit-limit` (D19); notices `step.uncommitted-left-out` and
 `step.branch-kept`. Exit codes follow answer's: a refusal 1, usage 2, waiting 4.
 
 ### D18. Old records
 
 No older troupe recorded a person step, a `stepCue` or a step's branch, so this change needs no test of "old". Old
 performances follow the existing 0.8.0 rule.
+
+### D19. A person's exit to a step at its visit limit (owner, Q15: C, 2026-12-25)
+
+S4 fails a step whose exit routes to a step that has had its visit limit's runs: the step exits `failed`, reason
+`visit-limit`, and its `failed` route goes on (step-loops design D2). An agent can't be asked again, but a person
+can, so `troupe done` asks first. Choosing such an exit is refused, before anything is recorded, with
+`step.visit-limit`: the message names the step past its limit, the limit and what set it, and the exits still open;
+the fix lists both ways on: choose one of those exits (when there is none, it says so), or take this one anyway with
+`--override`.
+
+```text
+$ troupe done 3f2a9c1e --exit amend --message "Still too long"
+troupe: Step review of performance 3f2a9c1e-… chose its exit amend, which goes to step write, but write has
+  already run 2 times in this performance, its visit limit (set by write's visits). The exit
+  still open is approve.
+  fix: Choose it: troupe done 3f2a9c1e --exit approve --message "Still too long"; or take amend anyway, which
+  ends review failed (reason visit-limit) and takes its failed exit: troupe done 3f2a9c1e --exit amend --message
+  "Still too long" --override
+```
+
+With `--override` it goes as S4's agent steps do: `done` is taken, and the run records `failed`, reason
+`visit-limit`, naming the stop, in the person's lineage with the role and `holder` (an override of the limit says
+nothing about the role: whoever holds it still does). The performance then takes the step's `failed` route, or
+fails. `--override` also stands for not holding the role (D2), so one flag covers both, each recorded where it
+applies. `--rehearse` shows the refusal, and with `--override` the failed exit and where it goes. troupe's own
+`timeout` exit, which no person chose, goes as S4's: `failed`, reason `visit-limit`, as troupe (D4).
+
+The owner chose this over failing as S4 does (A) and refusing with no override (B): a person can choose another exit,
+and taking this one should be on purpose.
 
 ## Risks / Trade-offs
 
