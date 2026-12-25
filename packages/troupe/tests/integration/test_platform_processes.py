@@ -127,8 +127,9 @@ ESCAPE_WINDOW = WITHIN
 waiting for the child to start a grandchild: the allowance, since the child's Python has to start
 first (#888's second sweep, N13). On Windows the child is suspended until it is in its job, so it
 can't start one in that moment, and the hook doesn't wait."""
-WAIT_LIMIT = 30.0
-"""How long waiting for a killed child may take before the test fails instead of hanging (#187)."""
+WAIT_LIMIT = WITHIN
+"""How long waiting for a killed child may take before the test fails instead of hanging (#187):
+the shared allowance (test-limits-allowance)."""
 
 
 def _early_grandparent(marker: Path) -> str:

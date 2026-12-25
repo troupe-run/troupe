@@ -13,13 +13,15 @@ from typing import Any
 
 import pytest
 
+from core_allowance import WITHIN
 from platform_locks_shared import held_by_another_process
 from troupe.core.errors import TroupeError
 from troupe.core.files import directory_lock
 from troupe.platform import locks, processes
 
-STALL_ALLOWANCE = 30.0
-"""How far past its timeout a lock wait may end on a loaded machine before it counts as a bug."""
+STALL_ALLOWANCE = WITHIN
+"""How far past its timeout a lock wait may end on a loaded machine before it counts as a bug:
+the shared allowance (test-limits-allowance)."""
 
 # Requirement: Lock waits are bounded and announced
 

@@ -16,8 +16,9 @@ from troupe.platform import processes
 WINDOWS = sys.platform == "win32"
 LIMIT = 8 * 1024 * 1024
 
-EXIT_BOUND_SECONDS = 30.0
-"""How long the race test waits for its child to exit at the OS level before it fails."""
+EXIT_BOUND_SECONDS = WITHIN
+"""How long the race test waits for its child to exit at the OS level before it fails: the shared
+allowance (test-limits-allowance)."""
 
 
 def _precondition(problem: str) -> typing.NoReturn:

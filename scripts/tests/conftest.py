@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import IO, Any
 
 import pytest
+from allowance_shared import ALLOWANCE
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 REPO = SCRIPTS.parent
@@ -111,8 +112,9 @@ def make_repo(tmp_path: Path, _repo_template: Path) -> Callable[[], Repo]:
     return make
 
 
-STOP_TREE_WITHIN = 30.0
-"""Seconds for a killed process to be reaped once stop_tree has killed its tree."""
+STOP_TREE_WITHIN = ALLOWANCE
+"""Seconds for a killed process to be reaped once stop_tree has killed its tree: the shared
+allowance (test-limits-allowance)."""
 
 
 def _descendants(root: int) -> tuple[list[int], dict[int, int]]:
