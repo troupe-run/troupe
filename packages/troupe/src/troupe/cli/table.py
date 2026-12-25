@@ -151,7 +151,11 @@ def _run_accept(arguments: argparse.Namespace, stdout: TextIO, stderr: TextIO) -
 
 
 def _configure_discard(parser: argparse.ArgumentParser) -> None:
-    _configure_settle(parser, "name the worktree that would be removed, removing nothing")
+    _configure_settle(
+        parser,
+        "name the worktree that would be removed, and whether a person's step's branch would be "
+        "deleted or kept, and why, removing nothing",
+    )
 
 
 DISCARD_HELP = (

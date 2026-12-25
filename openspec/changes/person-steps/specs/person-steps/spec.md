@@ -232,6 +232,27 @@ in the performance's home.
 - **WHEN** a performance waits at an ask step, and a person runs `troupe done <performance> --message "ok"`
 - **THEN** it is refused with `step.not-waiting`, saying it waits for an answer and naming `troupe answer`
 
+### Requirement: Other commands at a person step name troupe done
+At a performance waiting at a person step, `troupe accept`, `troupe answer`, `troupe diff` of the person's run and
+`troupe discard` of one of its runs SHALL be refused, saying it waits for a person who holds the role, with any
+deadline. Their fix SHALL name `troupe done` and `troupe discard <performance>`, and `troupe resume` only when the
+step has a deadline.
+
+#### Scenario: Accepting at a step with no deadline
+- **WHEN** `publish` waits at `review`, a person step for `editor` with no `timeout`, and a person runs
+  `troupe accept <performance>`
+- **THEN** it is refused with `performance.waiting`, saying the performance waits for a person who holds `editor` to
+  do step `review`, its fix naming `troupe done <performance> --exit approve|reject` and not `troupe resume`
+
+#### Scenario: Accepting at a step with a deadline
+- **WHEN** `review` has `timeout: 2h`, and a person runs `troupe accept <performance>` while it waits
+- **THEN** it is refused with `performance.waiting`, saying its deadline, with the deadline as `until`, its fix
+  naming `troupe resume <performance>` once the deadline has passed
+
+#### Scenario: Diffing the person's run
+- **WHEN** a person runs `troupe diff` of `review`'s run while it waits
+- **THEN** it is refused with `run.not-ended`, saying its changes are captured only when `troupe done` ends it
+
 ### Requirement: A person step's timeout is its deadline
 A person step's `timeout` SHALL set its deadline, from when it began waiting. `troupe resume` before it SHALL be
 refused, naming the role, the step and the deadline. After it, `resume` SHALL record the `timeout` exit as troupe's
@@ -280,6 +301,14 @@ deleted, and its note on git state SHALL name only what's still there.
 - **THEN** its worktree is removed and its branch deleted, and the performance ends `rejected`
 - **AND** it prints `deleted branch troupe/<performance>/review-1`, its JSON result lists the branch as deleted, and
   its note says no git state but that branch was removed
+
+#### Scenario: Rehearsing a discard
+- **WHEN** a person runs `troupe discard <performance> --rehearse` while `review` waits, then `troupe discard
+  <performance>`
+- **THEN** the rehearsal prints `would delete branch troupe/<performance>/review-1` and deletes nothing, and the
+  discard then deletes it
+- **AND** when the branch has moved on or is checked out elsewhere, the rehearsal prints `would keep branch
+  troupe/<performance>/review-1` with the reason the discard's `step.branch-kept` notice then gives
 
 #### Scenario: Discarded after a loop
 - **WHEN** `review` was done with `amend`, `write` ran again, and a person runs `troupe discard <performance>` while
