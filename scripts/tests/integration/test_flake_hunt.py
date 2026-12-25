@@ -448,11 +448,11 @@ def test_a_round_past_its_timeout_is_stopped_reported_hung_and_the_next_still_ru
 
 STALL = 2.0
 """The stall test's limit: its stuck test's stack is dumped this long after the test starts."""
-ROUND_START_ALLOWANCE = 20.0
+ROUND_START_ALLOWANCE = ALLOWANCE
 """Seconds, beyond STALL, for the stall test's round to start its pytest and reach the stuck test.
 The round has to time out to be reported hung, so its timeout is STALL plus this, and the test
 takes that long. With 8 s in all, a round slow to start on a loaded machine timed out before the
-stuck test ran, leaving no stack to find (#350)."""
+stuck test ran, leaving no stack to find (#350). The shared allowance (test-limits-allowance)."""
 
 
 @pytest.mark.timing_sensitive

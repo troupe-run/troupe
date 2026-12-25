@@ -62,6 +62,15 @@ committed. A site whose stall never fails is noted here, with why, and in the PR
   5 old tests; all 10 pass new
 - [x] 3.10 scripts: flake_campaign's `STOP_MARGIN` is `ALLOWANCE` (the same 30 s by default). Verify: with
   `TROUPE_TEST_ALLOWANCE=45` and the campaign sleeping 95 s after it starts stopping, old fails at 90 s; new passes
+- [x] 3.12 The review of #946, and a wider grep (constants named `*ALLOWANCE`, `*LIMIT`, `*BOUND`, `*WAIT`,
+  `*SECONDS`, `*DELAY`, `*STALL`), found three more: flake_hunt's `ROUND_START_ALLOWANCE` (20 s), store-text's
+  library suite `THREADS_END_SECONDS` (10 s) and claude_harness's `STAND_IN_EXIT_SECONDS` (5 s). Each is its suite's
+  allowance. The stall test's passing run grows from 22 s to 32 s, since its round has to time out to be reported
+  hung (coordinator decision, 2026-12-25, option A). Verify: the stuck test's module taking 25 s to import fails the
+  old stall test (no stack) and passes the new one; a case thread ending 11 s late fails the old library-suite case
+  and passes the new one; with `alive` true for 6 s, the claude-code runner tests error at teardown 34 times with 5 s
+  and none with the allowance (the 3 tests that assert `not alive` at once fail under that plant either way, because
+  of the plant itself)
 - [x] 3.11 A last grep of the test tree (`RunLimits(`, `cancel_grace`, `start_timeout`, and constants named `*WITHIN`,
   `*GRACE`, `*MARGIN`, `*TIMEOUT`) for any site not listed here or in #941's table. Verify: each is fixed above, or
   is troupe#945 (ollama `AFTER_DEADLINE`, stop_tree `EACH_WITHIN`), or stays: a subject (`STOP_GRACE`, `EXPIRING`,
