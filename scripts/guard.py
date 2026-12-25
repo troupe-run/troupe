@@ -18,7 +18,8 @@ split-guard-modules design D1): guard_facts (rule ids, Decision, git facts), gua
 (git-level rules), guard_shell (reading shell commands), guard_gh_words (reading gh commands),
 guard_pr (pr-closes-issue, review threads), guard_gh (the gh rules), guard_push (force-pushes),
 guard_claude (Bash rules together, grants, edits, overrides), guard_range (a range of commits,
-Dependabot) and guard_github (the checks run only on GitHub). This file holds the entry points,
+Dependabot), guard_github (the checks run only on GitHub) and guard_wording (the delivered-wording
+rule). This file holds the entry points,
 and re-exports the names other scripts and the tests read as guard.X.
 
 Standard library only, so it runs under `uv run --no-project` without installing anything.
@@ -111,6 +112,7 @@ from guard_facts import CAPABILITY_RULE as CAPABILITY_RULE
 from guard_facts import CLOSING as CLOSING
 from guard_facts import COMMIT_PATTERN as COMMIT_PATTERN
 from guard_facts import COMMIT_TYPES as COMMIT_TYPES
+from guard_facts import DELIVERED_WORDING_RULE as DELIVERED_WORDING_RULE
 from guard_facts import DEPENDABOT_BRANCH_PREFIX as DEPENDABOT_BRANCH_PREFIX
 from guard_facts import EDIT_TOOLS as EDIT_TOOLS
 from guard_facts import GUARD_DIR as GUARD_DIR
@@ -133,6 +135,7 @@ from guard_facts import _git_env as _git_env
 from guard_facts import committing_paths as committing_paths
 from guard_facts import current_branch as current_branch
 from guard_facts import git as git
+from guard_facts import hooks_activated as hooks_activated
 from guard_facts import matching_change as matching_change
 from guard_facts import repo_root as repo_root
 from guard_gh import GH_API_EQUIVALENTS as GH_API_EQUIVALENTS
@@ -347,6 +350,15 @@ from guard_shell import read_shell as read_shell
 from guard_shell import skip_hooks as skip_hooks
 from guard_shell import split_command as split_command
 from guard_shell import strip_heredocs as strip_heredocs
+from guard_wording import WORDING_MIN_WORDS as WORDING_MIN_WORDS
+from guard_wording import WORDING_REFUSES as WORDING_REFUSES
+from guard_wording import WordingCopy as WordingCopy
+from guard_wording import is_test_file as is_test_file
+from guard_wording import wording_copies as wording_copies
+from guard_wording import wording_decision as wording_decision
+from guard_wording import wording_in_commit as wording_in_commit
+from guard_wording import wording_in_range as wording_in_range
+from guard_wording import wording_warning as wording_warning
 
 
 def guard_is_reviewed(root: Path, running: Path = Path(__file__)) -> bool:
@@ -636,6 +648,7 @@ def run_pre_commit(root: Path) -> int:
             lambda path: _show(root, "HEAD", path)
         )
         yield delivered_file_staged(staged, delivered)
+        yield wording_in_commit(root, staged, ReadStaged(root), delivered_paths(ReadStaged(root)))
 
     refusal = first_refusal(root, checks(), f"commit on {branch}")
     if refusal is not None:
@@ -805,10 +818,7 @@ def activate_hooks(root: Path) -> str | None:
     configured = git(root, "config", "--get", "core.hooksPath", check=False)
     if configured != HOOKS_PATH:
         git(root, "config", "core.hooksPath", HOOKS_PATH)
-        notices.append(
-            f"Activated the repository's git hooks (core.hooksPath was "
-            f"{configured or 'unset'}; now {HOOKS_PATH})."
-        )
+        notices.append(hooks_activated(configured))
     notices += skipped_hook_notices(root)
     return " ".join(notices) or None
 
