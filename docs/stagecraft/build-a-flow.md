@@ -152,10 +152,11 @@ steps:
 ```
 
 The step runs the agent that holds the role, exactly as if it named it: its runner, effects and outputs, and the
-step's exits on its Finish tool. The role must be held by exactly one agent and no person, and the agent must work in a
-worktree ([Configure roles](configure-roles.md#give-a-role-to-an-agent)). A role only people hold makes the step a
-person's: troupe stops at it, and whoever holds the role does it ([Do a step yourself](do-a-step-yourself.md)). troupe settles which agent when the
-performance starts, so changing who holds the role later doesn't change a performance already going.
+step's exits on its Finish tool. To run an agent, the role must be held by exactly one agent and no person, and the
+agent must work in a worktree ([Configure roles](configure-roles.md#give-a-role-to-an-agent)). A role only people hold
+makes the step a person's instead: troupe stops at it, and whoever holds the role does it ([Do a step
+yourself](do-a-step-yourself.md)). A role nobody holds is refused while people are configured. troupe settles which
+agent when the performance starts, so changing who holds the role later doesn't change a performance already going.
 
 Rehearsing shows it, `performer: editor (held by agent claude-editor)`, and perform says
 `troupe: step review: run <id> starting (claude-editor, as editor)`. Its [lineage](../the-company/lineage.md) records
@@ -760,8 +761,10 @@ and what's wrong:
 - **No step has `approvers`**, and no actor has them either: an approval is a step of its own.
 - **No step has `runs.timeout`.** A step's run timeout is its `timeout`, and the refusal gives the command that sets
   it.
-- **Each step names an actor your config has, or a tool troupe has.** Removing an actor a flow uses is refused too,
-  naming the flow and the step.
+- **Each step names an actor your config has, a role, or a tool troupe has.** A role must be held by exactly one
+  agent and no person, or only by people, which makes the step a person's; a role nobody holds is refused while
+  people are configured. Removing an actor a flow uses is refused too, naming the flow and the step, and so is
+  taking a step's role from its last holder.
 - **A step's id is a name**, as an actor's is, and not one troupe reserves.
 - **A tool step's inputs are the ones it declares, each of its type.** A missing, unknown or malformed input is
   refused, naming the input and what it takes, never repeating the value. An ask's recommendation must be a valid
@@ -773,7 +776,8 @@ and what's wrong:
 - **A reference's type fits the input it fills.** A duration fills a duration, and a choice fills a choice whose
   labels include all of its own. Bounds are checked on the value, when the step runs.
 - **Each step's actor works in its own worktree.** A flow's steps build on each other away from your files, so an
-  actor that works in the theatre (`workspace: theatre`) can't be a step.
+  actor that works in the theatre (`workspace: theatre`) can't be a step. A person's step has a worktree of its own
+  too, on the step's branch.
 - **A flow's name isn't an actor's or a role's.** Actors, roles and flows share one set of names, the built-in
   `director` included, so `troupe perform <name>` knows which to run. `troupe`, `land`, `discard` and `stop` are
   reserved, so no flow, and no step, can take them either.
