@@ -191,6 +191,38 @@ doesn't have with `step.no-such-exit`, each naming the step's exits.
 - **WHEN** the step's `next` is a single step, and sam runs `troupe done <performance> --message "done"`
 - **THEN** the step exits `done`
 
+### Requirement: An exit to a step at its visit limit
+A person's `troupe done` whose exit routes to a step that has had its visit limit's runs SHALL be refused with
+`step.visit-limit`, recording nothing, naming the limit and the exits still open, its fix naming another exit and
+this one with `--override`. With `--override`, the run SHALL exit `failed`, reason `visit-limit`, as the person's, and
+the performance SHALL take the step's `failed` route, or fail.
+
+#### Scenario: Sending work back once too often
+- **WHEN** `write` has `visits: 1` and has run, and sam runs `troupe done <performance> --exit amend --message "Still
+  too long"` at `review`
+- **THEN** it is refused with `step.visit-limit`, saying `write` has already run 1 time, its visit limit, set by its
+  `visits`, and that the exit still open is `approve`; the fix names `troupe done <performance> --exit approve` and
+  the same command with `--override`; nothing is recorded
+
+#### Scenario: Taking it anyway
+- **WHEN** sam runs the same command with `--override`, and `review` routes no `failed`
+- **THEN** `review`'s run exits `failed`, reason `visit-limit`, chosen `amend`, as sam's, as `editor`, holding it; the
+  performance fails with its work held, and `write` doesn't run again
+
+#### Scenario: Rehearsing the override
+- **WHEN** sam adds `--rehearse` to it
+- **THEN** it says the exit chosen goes to `write`, past its visit limit, so `review` would exit `failed` and the
+  performance fail; nothing is recorded
+
+### Requirement: troupe's timeout exit to a step at its visit limit fails the step
+troupe's own `timeout` exit, which no person chose, to a step that has had its visit limit's runs SHALL exit
+`failed`, reason `visit-limit`, as troupe's, and the performance SHALL take the step's `failed` route, or fail.
+
+#### Scenario: troupe's timeout at the limit
+- **WHEN** `review`'s deadline has passed, its `timeout` exit routes to `write`, which has had its visit limit's runs,
+  and a person resumes
+- **THEN** `review`'s run exits `failed`, reason `visit-limit`, chosen `timeout`, by troupe
+
 ### Requirement: troupe done needs a performance waiting at a person step
 `troupe done` SHALL be refused with `step.not-waiting` when the performance it names doesn't wait at a person step,
 saying what it waits for or that it has ended, its fix naming `troupe status <performance>`. It SHALL be decided only

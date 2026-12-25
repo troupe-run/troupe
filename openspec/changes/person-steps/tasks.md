@@ -2,7 +2,7 @@
 
 Group 1 is built on main as it is. Groups 2 on need S8 (#910) on main: before starting them, rebase onto it (safety
 copy first) and re-run group 1's suites. Where a task reads a step's visit, it uses `person_steps.visit_of`, which
-gives 1 until S4 (#931) merges and `StepPosition.visit` after.
+gives S4's `StepPosition.visit` (#931).
 
 ## 1. The VCS port
 
@@ -83,6 +83,14 @@ gives 1 until S4 (#931) merges and `StepPosition.visit` after.
   person's entry; the run summary has no audit. Verify: the `flows` brief and "builds on the person's commit" scenarios,
   the `lineage` scenarios through the event store, and the `effects` scenario.
 
+- [x] 5.5 The visit limit (D19, owner Q15: C): `troupe done` whose exit routes to a step past its visit limit refused
+  with `step.visit-limit` (its code, schema branch and reference row), naming the limit and the exits still open;
+  with `--override`, `end_person` records `failed`, reason `visit-limit`, as the person's with role and holder, and the
+  `failed` route is taken; the rehearsal's `doing.visitLimit` and its line; troupe's `timeout` exit to a step past its
+  limit fails as troupe's. Verify: `test_person_step_loops_integration.py` (the refusal, done and rehearsed; the
+  override; its rehearsal against the schema; the timeout), the CLI's refusal, rehearsal, override and logs in
+  `test_cli_person_step_loop_integration.py`, `test_cli_done_lines_unit.py`, and `test_client_done_schemas.py`.
+
 ## 6. The deadline
 
 - [x] 6.1 Resume at a person step (D4): before the deadline refused, after it `Run.Exited timeout` by troupe with role
@@ -114,10 +122,11 @@ gives 1 until S4 (#931) merges and `StepPosition.visit` after.
 
 ## 10. Integration
 
-- [ ] 10.1 The whole flow: `write` (scripted agent) → `review` (person) amend → `write` → `review` approve → land,
-  through the CLI against git, with lineage, logs and the branch cleaned up. Verify: one end-to-end test, and `uv run
-  scripts/check.py` passes.
-  Open: the amend loop needs S4's visits (#931), which haven't merged.
+- [x] 10.1 The whole flow: `write` (scripted agent) → `review` (person) amend → `write` → `review` approve → land,
+  through the CLI against git, with lineage, logs and the branch cleaned up. Verify: one end-to-end test
+  (`test_cli_person_step_loop_integration.py`), the loop's core tests (`test_person_step_loops_integration.py`: the
+  amend brief, each visit's branch kept until the landing, and an overdue step's `timeout` exit looping back), and `uv
+  run scripts/check.py` passes.
 
 ## Workflow follow-up
 
