@@ -37,19 +37,26 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   standard output gets `performance <id>: run <id> succeeded`, and when a run fails, standard error gets why, with
   its id. Wherever a command takes a run, its performance's id works too. It exits by its performance's outcome: 0
   when the run succeeded and nothing waits, 4 when the flow paused at a tool step, an agent
-  paused its run mid-step with a pausing tool, or its landing conflicts with your files, 130
+  paused its run mid-step with a pausing tool, the flow reached a person's step, or its landing conflicts with your
+  files, 130
   cancelled with Ctrl-C, and 1
   otherwise, including a performance that failed though its last run succeeded, which standard output explains.
   Where it stops for a role, it names who holds it: `step confirm (ask): waiting for an answer from qa (held by
-  sam)`, or `(nobody holds qa)`; with no people configured, a stop for `director` reads as before. `answer` and
-  `resume` say the same where they stop, and the JSON
+  sam)`, or `(nobody holds qa)`; with no people configured, a stop for `director` reads as before. At a person's
+  step it says who does it, where to work and how to finish: `step review: waits for a person who holds editor (held
+  by sam) to do it`, then the worktree and branch, and the `troupe done` command ([Do a step
+  yourself](../stagecraft/do-a-step-yourself.md)). `answer`, `resume` and `done` say the same where they stop, and
+  the JSON
   result's `waits` gives the role, its `holders` and whether it's `yours`.
 - **`troupe status`** lists every open question first, as
   `01JD6…  review  step confirm asks qa (held by sam): "<headline>"`,
   whether a flow's ask step or an agent mid-step asked it (its JSON names the agent's actor), and every landing that conflicts,
-  as `01JD6…  review  waiting for director: the landing conflicts in NOTES.md`, each naming who holds its role, or `(nobody holds qa)`. The ones for roles you hold come first, marked `→`
+  as `01JD6…  review  waiting for director: the landing conflicts in NOTES.md`, and every person's step waiting to
+  be done, as `3f2a9c1e  publish  step review waits for a person who holds editor to do it (held by sam)`, each
+  naming who holds its role, or `(nobody holds qa)`. The ones for roles you hold come first, marked `→`
   ([Configure people and roles](../stagecraft/configure-roles.md#see-whats-yours)); `--mine` lists only those, and no
-  runs. Its JSON gives each question and landing `holders` and `yours`, and `you`, your person's handle. Then come the most
+  runs. With no people configured, a person's step is anyone's, so it's yours. Its JSON gives each question, step and
+  landing `holders` and `yours`, and `you`, your person's handle. Then come the most
   recent performances, newest first, each line starting with the performance's
   id and then its run's first 8 characters, with its cost when it has one; a flow's line says where it is
   by its step's id (`failed at step test`, or, paused at a tool step, `step morning (wait-until): waiting until
@@ -95,7 +102,8 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   refused with `performance.not-due`, naming when it's due; `--now --reason TEXT` cuts the wait short and records
   why. A `wait-for` isn't cut short: each resume asks its source once, and carries on only once troupe sees the pull
   request's transition, otherwise it's refused, saying what the source saw. A question isn't resumed but answered,
-  unless its time limit has passed.
+  unless its time limit has passed, and a person's step isn't resumed but done, unless its deadline has passed: then
+  `resume` takes the step's `timeout` exit.
 - **`troupe question`** shows the question a performance waits on, whole: what it's about, what an answer is, the
   recommendation, the role it's for and who holds it (`For: qa (the step's with.to); held by sam`), who asked (a
   flow's `ask` step, or an agent mid-step), and how to answer it.
@@ -107,6 +115,11 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   cue](../stagecraft/walk-through-every-cue.md) shows all three.
   Answering for a role you don't hold is refused with `question.not-held` unless you pass `--override` ([Answer for a
   role you don't hold](../stagecraft/configure-roles.md#answer-for-a-role-you-dont-hold)).
+- **`troupe done`** finishes a person's step a performance waits at, for a role you hold: `--commit` names the commit
+  holding your work, which builds on the step's branch, `--exit` the exit it takes (needed when it has more than one)
+  and `--message` what you did. It carries the performance on as `resume` does. Doing a step for a role you don't
+  hold is refused with `step.not-held` unless you pass `--override`, and `--rehearse` shows the steps that would run,
+  recording nothing ([Do a step yourself](../stagecraft/do-a-step-yourself.md)).
 - **A flow that stopped is settled whole.** When a flow's step fails or is cancelled, `troupe accept <performance>`
   keeps the flow's work so far, and `troupe discard <performance>` removes it. Naming one of its runs is refused with
   `performance.settled-whole`, since each step builds on the ones before.
@@ -538,6 +551,6 @@ went wrong and how to fix it.
 | 1 | `FAILURE` | The command could not complete, or the performance it ran or carried on ended without landing its work: `failed`, `timed-out`, `stopped`, or `rejected` at an exit that goes to `discard`. The error, or the performance's last line, says why and what to do. |
 | 2 | `USAGE` | The command line was not understood: an unknown command or flag, or a malformed value. |
 | 3 | `WOULD_CHANGE` | A rehearsal (`--rehearse`) found that the command would succeed and change something: record a change, write a file, or start a run. A rehearsal with nothing to do exits 0, and one that would be refused exits with the refusal's own code, so CI can tell the three apart. |
-| 4 | `WAITING` | The performance waits: its landing conflicts with your files, so its work waits for director (see it with `troupe diff`, then `troupe accept` it once it applies, or `troupe discard` it), or a flow paused at a tool step: a `wait` (carry it on with `troupe resume`) or an `ask` (answer it with `troupe answer`), or an agent paused its run mid-step with a pausing tool (carry it on with `troupe resume`). Its changes aren't in your files yet, so a script that goes on only once the work is kept can tell. |
+| 4 | `WAITING` | The performance waits: its landing conflicts with your files, so its work waits for director (see it with `troupe diff`, then `troupe accept` it once it applies, or `troupe discard` it), or a flow paused at a tool step: a `wait` (carry it on with `troupe resume`) or an `ask` (answer it with `troupe answer`), or an agent paused its run mid-step with a pausing tool (carry it on with `troupe resume`), or a flow reached a person's step (whoever holds its role finishes it with `troupe done`). Its changes aren't in your files yet, so a script that goes on only once the work is kept can tell. |
 | 130 | `CANCELLED` | You cancelled the command with Ctrl-C, and it stopped cleanly: `troupe perform` records the run as `cancelled`. 130 is the shell's code for an interrupt (128 + SIGINT), and troupe uses it on every platform. |
 <!-- end generated: exit-codes -->

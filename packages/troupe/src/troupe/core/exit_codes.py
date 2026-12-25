@@ -26,7 +26,8 @@ class ExitCode(IntEnum):
     director (see it with `troupe diff`, then `troupe accept` it once it applies, or `troupe
     discard` it), or a flow paused at a tool step: a `wait` (carry it on with `troupe resume`) or
     an `ask` (answer it with `troupe answer`), or an agent paused its run mid-step with a pausing
-    tool (carry it on with `troupe resume`). Its changes aren't in your files yet, so a script
+    tool (carry it on with `troupe resume`), or a flow reached a person's step (whoever holds its
+    role finishes it with `troupe done`). Its changes aren't in your files yet, so a script
     that goes on only once the work is kept can tell."""
     CANCELLED = 130
     """You cancelled the command with Ctrl-C, and it stopped cleanly: `troupe perform` records the

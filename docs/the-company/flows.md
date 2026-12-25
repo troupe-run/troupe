@@ -93,11 +93,11 @@ flows:
 
 ## When a flow waits
 
-A flow waits only where a step waits: a [tool step](#tool-steps) that pauses or asks, an agent waiting mid-step, or a
-landing that conflicts. `troupe perform` stops there with exit 4, and says what it waits for. `troupe diff
-<performance>` shows the flow's work so far. Whatever carries it on (`troupe resume`, `troupe answer`) runs the rest
-of the flow in your terminal, with config as it was when the flow started: an edit made while it waited doesn't
-change what it runs.
+A flow waits only where a step waits: a [tool step](#tool-steps) that pauses or asks, an agent waiting mid-step, a
+[person's step](../stagecraft/do-a-step-yourself.md), or a landing that conflicts. `troupe perform` stops there with
+exit 4, and says what it waits for. `troupe diff <performance>` shows the flow's work so far. Whatever carries it on
+(`troupe resume`, `troupe answer`, `troupe done`) runs the rest of the flow in your terminal, with config as it was
+when the flow started: an edit made while it waited doesn't change what it runs.
 
 ## Tool steps
 
