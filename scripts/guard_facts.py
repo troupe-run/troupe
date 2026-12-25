@@ -36,7 +36,8 @@ OVERRIDABLE_RULES = (
 )
 DELIVERED_WORDING_RULE = "delivered-wording"
 """Flags a test, in a repository that receives the guard, that copies a delivered script's wording
-(delivered-wording design D3). It warns until scripts/guard_wording.py's WORDING_REFUSES is set."""
+(delivered-wording design D3). It refuses while scripts/guard_wording.py's WORDING_REFUSES is
+True."""
 TAMPER_RULE = "guard-tamper"
 """Refuses an agent's attempt to grant itself an override. Never overridable."""
 OPENSPEC_RULE = "openspec-strict"
