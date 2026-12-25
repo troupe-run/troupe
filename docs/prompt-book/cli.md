@@ -324,7 +324,7 @@ troupe discard <run> [--reason <reason>] [--rehearse]
 
 ### `troupe resume`
 
-Carry on a performance paused at a tool step, or by its agent mid-step, once its cue is due, or now with a reason, running the rest of its run and its remaining steps. A question is carried on once its time limit has passed, taking its recommendation or failing the step, as the limit says. A wait-for asks its source once, and carries on only if troupe sees the pull request's transition; otherwise resume is refused, saying what it saw.
+Carry on a performance paused at a tool step, or by its agent mid-step, once its cue is due, or now with a reason, running the rest of its run and its remaining steps. A question is carried on once its time limit has passed, taking its recommendation or failing the step, as the limit says. A wait-for asks its source once, and carries on only if troupe sees the pull request's transition; otherwise resume is refused, saying what it saw. A person's step is carried on once its deadline has passed, taking its timeout exit; until then only troupe done ends it.
 
 ```text
 troupe resume <run> [--reason <reason>] [--rehearse] [--now]
