@@ -9,6 +9,8 @@ import sys
 import pytest
 from conftest import REPO
 
+import runner_capacity
+
 
 def run(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
@@ -37,5 +39,6 @@ def test_a_wrong_number_of_arguments_fails_naming_what_to_pass(args: tuple[str, 
 def test_the_script_finds_the_delivered_runner_capacity_beside_it() -> None:
     result = run("abandoned", "success", "full")
     assert result.returncode == 1
-    assert result.stdout.startswith("check: failed, the legs' result is abandoned, ")
-    assert "no runner (GitHub capacity)" in result.stdout
+    expected = runner_capacity.result_problem("the legs'", "abandoned")
+    assert result.stdout.startswith(f"check: failed, {expected}")
+    assert runner_capacity.NO_RUNNER in result.stdout

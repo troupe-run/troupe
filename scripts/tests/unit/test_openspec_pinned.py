@@ -94,6 +94,21 @@ def gate(root: Path, stand: Stand, env: dict[str, str] | None = None) -> tuple[i
     return code, out.getvalue()
 
 
+def guards(root: Path, stand: Stand) -> tuple[guard.Decision, list[str]]:
+    """What the delivered guard decides and notes for the same inputs, run with a twin of the
+    test's stand-ins, so the expected output is built by the guard rather than copied from it
+    (delivered-wording design D2)."""
+    twin = Stand(stand.on_path, stand.answers)
+    notes: list[str] = []
+    decision = guard.openspec_strict(
+        root,
+        guard.OpenSpecScope(everything=True),
+        run=openspec_pinned.pinned_runner(PIN, twin.which, twin.run),
+        notes=notes,
+    )
+    return decision, notes
+
+
 # --- reading the pin (design D3) ---------------------------------------------------------------
 
 
@@ -183,7 +198,11 @@ def test_an_openspec_on_path_at_the_pin_runs_the_validation(root: Path) -> None:
     )
     code, out = gate(root, stand)
     assert code == 0
-    assert "OpenSpec 2.0.0 validated 2 of 2 item(s), every spec and active change" in out
+    decision, notes = guards(root, stand)
+    assert not decision.refused
+    assert notes
+    assert all(note in out for note in notes)
+    assert PIN in out
     assert all(key[0] == LOCAL for key, _ in stand.calls)
     assert {limit for _, limit in stand.calls} == {guard.OPENSPEC_TIMEOUT_SECONDS}
 
@@ -218,10 +237,14 @@ def test_the_pin_too_long_for_a_later_version_fails_the_gate_naming_the_requirem
     )
     code, out = gate(root, stand)
     assert code == 1
-    assert "guard: openspec-strict: 1 item(s) fail OpenSpec's strict validation" in out
-    assert "change a-change: openspec/changes/a-change/specs/runs/spec.md: [error]" in out
-    assert "too long (max 500 characters)" in out
-    assert "with OpenSpec 2.0.0" in out
+    decision, notes = guards(root, stand)
+    assert decision.rule == guard.OPENSPEC_RULE
+    assert decision.refused
+    assert all(note in out for note in notes)
+    assert decision.text() in out
+    assert "a-change" in out
+    assert "too long (max 500 characters)" in out  # OpenSpec's own message, passed through
+    assert PIN in out
 
 
 def test_no_npx_and_no_openspec_at_the_pin_is_refused_naming_both_fixes(root: Path) -> None:
@@ -301,7 +324,11 @@ def test_an_unreadable_report_fails_rather_than_passes(root: Path) -> None:
     )
     code, out = gate(root, stand)
     assert code == 1
-    assert "couldn't read OpenSpec 2.0.0's result" in out
+    decision, _ = guards(root, stand)
+    assert decision.rule == guard.OPENSPEC_RULE
+    assert decision.refused
+    assert decision.text() in out
+    assert PIN in out
 
 
 def test_openspec_runs_with_telemetry_off_and_no_token() -> None:

@@ -10,6 +10,7 @@ rerun-capacity.yml does."""
 import json
 import re
 import shlex
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,7 @@ RUN_ID = 46865431013  # troupe#608's queue run
 QUEUE_BRANCH = "gh-readonly-queue/main/pr-608-5182972f32d87b777b76e53887aec0163c790bab"
 LOST_LEG = 143405431483  # check (macos-latest, Python 3.14): not acquired by a runner
 CHECK = 143426897481  # check: "Process completed with exit code 1."
-CAPACITY = "check (macos-latest, Python 3.14): no runner (GitHub capacity), not a test failure; "
+LOST_NAME = "check (macos-latest, Python 3.14)"
 
 
 def load(name: str) -> Any:  # noqa: ANN401 (JSON)
@@ -90,6 +91,13 @@ def legs_line(fake: FakeGh, github: dict[str, str], capsys: pytest.CaptureFixtur
     return capsys.readouterr().out
 
 
+def expected_line(event: str, head_branch: str) -> str:
+    """The line `legs` prints for the lost leg, built by the delivered script from troupe's values,
+    so a rewording there needs no change here (delivered-wording design D2)."""
+    leg = runner_capacity.Leg(REPOSITORY, RUN_ID, 1, event, head_branch)
+    return runner_capacity.leg_line(LOST_NAME, runner_capacity.next_step(leg, datetime.now(UTC)))
+
+
 def annotate_check(fake: FakeGh, printed: str) -> None:
     """GitHub turns each `::error::` line into an annotation on the job that printed it."""
     for line in printed.splitlines():
@@ -118,9 +126,10 @@ def test_a_pull_requests_lost_leg_is_named_and_its_run_re_run(
 ) -> None:
     fake = FakeGh("pull_request", "capacity-legs")
     printed = legs_line(fake, PULL_REQUEST, capsys)
-    assert printed == (
-        f"::error::{CAPACITY}re-run automatically as attempt 2 of 3 if nothing else failed\n"
-    )
+    assert printed == expected_line("pull_request", "capacity-legs") + "\n"
+    assert LOST_NAME in printed
+    assert runner_capacity.CAPACITY in printed
+    assert "gh pr merge" not in printed  # a pull request's run is re-run, not re-queued
     annotate_check(fake, printed)
     assert runner_capacity.rerun(fake, REPOSITORY, RUN_ID, 1) == 0
     assert fake.writes == [
@@ -133,11 +142,10 @@ def test_a_merge_groups_lost_leg_gives_the_re_queue_command_and_its_pr_is_told(
 ) -> None:
     fake = FakeGh("merge_group", QUEUE_BRANCH)
     printed = legs_line(fake, MERGE_GROUP, capsys)
-    command = f"gh pr merge 608 -R {REPOSITORY} --auto --rebase"
-    assert printed == (
-        f"::error::{CAPACITY}the merge queue drops this entry, and auto-merge re-queues #608; "
-        f"if it says it didn't, re-queue with {command}\n"
-    )
+    assert printed == expected_line("merge_group", QUEUE_BRANCH) + "\n"
+    assert LOST_NAME in printed
+    assert "#608" in printed
+    assert f"gh pr merge 608 -R {REPOSITORY} --auto --rebase" in printed  # a command: as written
     annotate_check(fake, printed)
     assert runner_capacity.rerun(fake, REPOSITORY, RUN_ID, 1) == 0
     [comment] = fake.writes

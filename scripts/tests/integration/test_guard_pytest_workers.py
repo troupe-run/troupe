@@ -7,12 +7,25 @@ from pathlib import Path
 
 import pytest
 
+import guard
+import guard_pytest
+
 TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "tests")
 """This suite's tests directory, found by name so the file can sit at any depth under it."""
 
 pytest_plugins = ["pytester"]
 
 SCRIPTS = TESTS_ROOT.parent
+
+DECLARATION = """version = 1
+
+[skip]
+paths = ["openspec/**"]
+
+[scopes.docs]
+paths = ["docs/**"]
+"""
+"""A docs scope and a skipped openspec/, as troupe's declaration has."""
 
 TESTS = """
 from pathlib import Path
@@ -46,9 +59,7 @@ def repository(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> py
     )
     pytester.makeini("[pytest]\ntestpaths = tests\n")
     for relative, text in {
-        "scripts/check-paths.toml": (
-            'version = 1\n\n[skip]\npaths = ["openspec/**"]\n\n[scopes.docs]\npaths = ["docs/**"]\n'
-        ),
+        "scripts/check-paths.toml": DECLARATION,
         "docs/x.md": "# x\n",
         "openspec/changes/x.md": "# x\n",
         "tests/test_reads.py": TESTS,
@@ -76,14 +87,13 @@ def test_an_untagged_docs_read_and_an_openspec_read_fail_at_teardown_however_the
         "test_reads_openspec",
         "test_reads_the_docs_untagged",
     ]
-    result.stdout.fnmatch_lines_random(
-        [
-            "guard: tests/test_reads.py::test_reads_the_docs_untagged reads docs/x.md, *"
-            "Tag the test `docs`*",
-            "guard: tests/test_reads.py::test_reads_openspec reads openspec/changes/x.md, *"
-            "skips `openspec/**`*",
-        ]
-    )
+    docs = "tests/test_reads.py::test_reads_the_docs_untagged"
+    openspec = "tests/test_reads.py::test_reads_openspec"
+    expected = [
+        *reported(DECLARATION, docs, "docs/x.md"),
+        *reported(DECLARATION, openspec, "openspec/changes/x.md"),
+    ]
+    assert sorted(line for line in result.outlines if line.startswith("guard:")) == sorted(expected)
 
 
 # A selection by node id across scopes (troupe-run/troupe#365; theatre-template-and-guard-xdist
@@ -160,6 +170,16 @@ def packages(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> pyte
     return pytester
 
 
+def reported(declaration: str, test: str, *reads: str) -> list[str]:
+    """The `guard:` lines the delivered plugin reports for an untagged test that read `reads`,
+    built by the delivered guard from this test's values (delivered-wording design D2)."""
+    found = guard.tag_violations(
+        guard.TestReads(test, frozenset(), frozenset(reads)), guard.check_paths(declaration)
+    )
+    assert found, "these reads should break the tag rule"
+    return guard_pytest.report_text(found).splitlines()
+
+
 def run_selection(packages: pytest.Pytester, workers: list[str], *tests: str) -> pytest.RunResult:
     return packages.runpytest_subprocess(
         "-p", "guard_pytest", "--strict-markers", "-p", "no:cacheprovider", "-rE", *workers, *tests
@@ -188,7 +208,6 @@ def test_an_untagged_docs_read_in_a_selection_by_node_id_fails_only_that_test(
     result.assert_outcomes(passed=3, errors=1)
     errored = [line for line in result.outlines if line.startswith("ERROR")]
     assert [line.split()[1] for line in errored] == [DOCS_TEST]
-    assert [line for line in result.outlines if line.startswith("guard:")] == [
-        line for line in result.outlines if line.startswith(f"guard: {DOCS_TEST} reads docs/x.md")
-    ]
-    result.stdout.fnmatch_lines([f"guard: {DOCS_TEST} reads docs/x.md, *Tag the test `docs`*"])
+    assert [line for line in result.outlines if line.startswith("guard:")] == reported(
+        SELECTION_DECLARATION, DOCS_TEST, "docs/x.md"
+    )
