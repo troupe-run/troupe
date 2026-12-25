@@ -439,8 +439,7 @@ def next_step(leg: Leg, now: datetime) -> str:
         number = queued_pull_request(leg.head_branch)
         if number is None:
             return "the merge queue drops this entry, and auto-merge re-queues its pull request"
-        # Unchanged wording: troupe's tests pin it, and auto-merge's own comment gives the pace
-        # (pace-capacity-retries design D5).
+        # No pace here: auto-merge's own comment gives it (pace-capacity-retries design D5).
         return (
             f"the merge queue drops this entry, and auto-merge re-queues #{number}; if it says it "
             f"didn't, re-queue with {requeue_command(leg.repository, number)}"
