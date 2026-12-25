@@ -453,6 +453,13 @@ def next_step(leg: Leg, now: datetime) -> str:
     )
 
 
+def leg_line(name: str, then: str) -> str:
+    """The error annotation `legs` prints for a job that never started: its name, the capacity
+    marker the re-run looks for, and `then`, the next step. A target's test builds its expected
+    line with this, so a rewording here needs no change there (delivered-wording design D2)."""
+    return f"::error::{escape(f'{name}: {CAPACITY}; {then}')}"
+
+
 def result_problem(whose: str, result: str) -> str:
     """Why a result that isn't a pass fails the check judging it, as a clause starting with `whose`,
     the jobs' possessive ("the legs'"). A check decides `success` and `skipped` itself, so either
@@ -513,7 +520,7 @@ def legs(
         )
     then = next_step(leg, now or datetime.now(UTC))
     for job in found.never_started:
-        print(f"::error::{escape(f'{job.name}: {CAPACITY}; {then}')}")
+        print(leg_line(job.name, then))
     if found.unreadable:
         unread = escape(names(found.unreadable))
         print(f"::warning::runner capacity: couldn't read the annotations of {unread}")
