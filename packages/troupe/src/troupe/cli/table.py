@@ -199,7 +199,9 @@ RESUME_HELP = (
     "or now with a reason, running the rest of its run and its remaining steps. A question is "
     "carried on once its time limit has passed, taking its recommendation or failing the step, as "
     "the limit says. A wait-for asks its source once, and carries on only if troupe sees the pull "
-    "request's transition; otherwise resume is refused, saying what it saw."
+    "request's transition; otherwise resume is refused, saying what it saw. A person's step is "
+    "carried on once its deadline has passed, taking its timeout exit; until then only troupe "
+    "done ends it."
 )
 
 
