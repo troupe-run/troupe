@@ -66,7 +66,7 @@ def test_the_compaction_stand_in_answers_read_then_summary_then_done(tmp_path: P
 
     def post(text: str) -> bytes:
         body = {"model": "m", "messages": [{"role": "user", "content": text}]}
-        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=TIMEOUT)
         try:
             connection.request("POST", "/v1/messages", json.dumps(body).encode())
             return connection.getresponse().read()
@@ -102,7 +102,7 @@ def test_the_reactive_stand_in_refuses_the_second_ordinary_request_and_counts_it
     statuses = []
     try:
         for text in ("Read notes.txt", "Continue."):
-            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=TIMEOUT)
             body = {"model": "m", "messages": [{"role": "user", "content": text}]}
             connection.request("POST", "/v1/messages", json.dumps(body).encode())
             answer = connection.getresponse()
@@ -142,7 +142,7 @@ def test_the_wait_stand_in_searches_then_calls_wait_then_answers_once_wait_has_a
                 *({"role": "user", "content": [result]} for result in results),
             ],
         }
-        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=TIMEOUT)
         try:
             connection.request("POST", "/v1/messages", json.dumps(body).encode())
             return connection.getresponse().read()

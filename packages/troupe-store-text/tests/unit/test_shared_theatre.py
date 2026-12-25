@@ -293,7 +293,7 @@ def test_a_listener_is_woken_by_a_rebuild_that_keeps_the_orders_length(tmp_path:
         # the same three events, three ids, under a new epoch. Only the epoch tells it changed.
         damaged = [*_conflicts(ids)["one id for two events"], {"n": 3, "event": ids[2]}]
         write_order(tmp_path, epoch, damaged)
-        assert listener.wait(timeout=10), "the listener wasn't told the order was rebuilt"
+        assert listener.wait(timeout=WITHIN), "the listener wasn't told the order was rebuilt"
         rebuilt = OrderLog.load(order_file(tmp_path))
         assert (len(rebuilt.ids), rebuilt.epoch != epoch) == (3, True)
     finally:

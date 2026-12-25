@@ -59,7 +59,7 @@ def descriptors_past_fd_setsize() -> Iterator[None]:
 
 def _post(url: str, path: str, body: object) -> http.client.HTTPResponse:
     host, port = url.removeprefix("http://").split(":")
-    connection = http.client.HTTPConnection(host, int(port), timeout=10)
+    connection = http.client.HTTPConnection(host, int(port), timeout=TIMEOUT)
     connection.request("POST", path, body=json.dumps(body).encode())
     return connection.getresponse()
 
@@ -67,7 +67,7 @@ def _post(url: str, path: str, body: object) -> http.client.HTTPResponse:
 def test_it_answers_version_and_show_from_its_settings() -> None:
     with serving() as fake:
         host, port = fake.url.removeprefix("http://").split(":")
-        connection = http.client.HTTPConnection(host, int(port), timeout=10)
+        connection = http.client.HTTPConnection(host, int(port), timeout=TIMEOUT)
         connection.request("GET", "/api/version")
         assert json.loads(connection.getresponse().read()) == {"version": "0.12.6"}
         assert _post(fake.url, "/api/show", {"model": "fake"}).status == 200
@@ -150,7 +150,7 @@ def test_a_held_answer_sees_the_client_close_on_a_descriptor_past_fd_setsize() -
         serving([Answer([message("a"), Line(b"{}", delay=math.inf)])]) as fake,
     ):
         host, port = fake.url.removeprefix("http://").split(":")
-        client = socket.create_connection((host, int(port)), timeout=10)
+        client = socket.create_connection((host, int(port)), timeout=TIMEOUT)
         assert client.fileno() >= FD_SETSIZE
         client.sendall(b"POST /api/chat HTTP/1.1\r\nHost: fake\r\nContent-Length: 2\r\n\r\n{}")
         received = b""
@@ -189,7 +189,7 @@ def test_a_client_resetting_its_connection_leaves_the_fakes_stop_quiet() -> None
     fake._server.handle_error = noting  # type: ignore[method-assign]
     try:
         host, port = fake.url.removeprefix("http://").split(":")
-        client = socket.create_connection((host, int(port)), timeout=10)
+        client = socket.create_connection((host, int(port)), timeout=TIMEOUT)
         client.sendall(b"POST /api/chat HTTP/1.1\r\nHost: fake\r\nContent-Length: 100\r\n\r\n{")
         # Closing with a zero linger resets the connection while the fake reads the body.
         client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))

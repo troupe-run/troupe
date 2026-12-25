@@ -97,7 +97,7 @@ def child(
     stream: str,
     *,
     version: int = 1,
-    timeout: float = 30.0,
+    timeout: float = WITHIN,
     who: str = "child",
 ) -> subprocess.Popen[str]:
     code = CHILD.format(
@@ -301,7 +301,7 @@ class Writer:
     def close(self) -> None:
         assert self.process.stdin is not None
         self.process.stdin.close()
-        assert self.process.wait(timeout=30) == 0, self.stderr()
+        assert self.process.wait(timeout=WITHIN) == 0, self.stderr()
 
 
 @pytest.fixture

@@ -34,7 +34,7 @@ def test_a_subscription_stopped_before_its_first_delivery_has_ended_and_wrote_no
 
     def late(self: _Subscription) -> None:
         threads.append(threading.current_thread())
-        self._stopped.wait(timeout=10)  # its first delivery comes after the stop, as in #97
+        self._stopped.wait(timeout=WITHIN)  # its first delivery comes after the stop, as in #97
         run(self)
 
     monkeypatch.setattr(_Subscription, "_run", late)
@@ -52,7 +52,7 @@ def test_a_subscription_stopped_before_its_first_delivery_has_ended_and_wrote_no
         assert not listener.is_set()
     finally:
         for thread in threads:
-            thread.join(timeout=5)
+            thread.join(timeout=WITHIN)
 
 
 class _LockSpy:
@@ -131,7 +131,7 @@ def test_a_thread_that_does_not_end_is_announced_once_then_fails_the_stop_at_the
     release = threading.Event()
 
     def stuck(self: _Subscription) -> None:
-        release.wait(timeout=30)
+        release.wait(timeout=WITHIN)
 
     monkeypatch.setattr(_Subscription, "_run", stuck)
     waits: list[tuple[Path, float]] = []

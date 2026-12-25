@@ -11,6 +11,7 @@ from typing import Any
 
 import httpcore2
 
+from ollama_harness import TIMEOUT
 from troupe_runner_ollama.client import (
     _RecordedStream,
     _Sockets,
@@ -53,5 +54,5 @@ def test_close_shuts_down_the_socket_tls_wraps_a_connection_in() -> None:
         stream = _RecordedStream(_Upgrading(plain, upgraded), sockets)
         stream.start_tls(ssl.create_default_context(), "ollama.example")
         sockets.close()
-        upgraded_peer.settimeout(5)
+        upgraded_peer.settimeout(TIMEOUT)
         assert upgraded_peer.recv(1) == b""  # the peer sees the upgraded socket shut down

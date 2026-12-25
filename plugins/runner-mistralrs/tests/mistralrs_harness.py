@@ -88,7 +88,7 @@ class Session:
         assert self.process.stderr is not None
         self._stderr.append(self.process.stderr.read())
 
-    def stderr(self, timeout: float = 10.0) -> bytes:
+    def stderr(self, timeout: float = TIMEOUT) -> bytes:
         """Everything the runner wrote to standard error, once it has exited."""
         self.process.wait(timeout)
         deadline = time.monotonic() + timeout
@@ -140,14 +140,14 @@ class Session:
             if message.get("method") == "run/event" and params.get("type") == "result":
                 return seen
 
-    def shutdown(self, timeout: float = 30.0) -> int:
+    def shutdown(self, timeout: float = TIMEOUT) -> int:
         self.send({"jsonrpc": "2.0", "id": 3, "method": "shutdown", "params": {}})
         return self.process.wait(timeout)
 
     def kill(self) -> None:
         if self.process.poll() is None:
             self.process.kill()
-            self.process.wait(10)
+            self.process.wait(TIMEOUT)
 
 
 def run_start(

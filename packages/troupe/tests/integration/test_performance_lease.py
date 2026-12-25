@@ -58,20 +58,20 @@ def test_a_claim_after_an_ended_claimer_meets_a_live_holder_and_is_refused(theat
     release = threading.Event()
 
     def hold() -> None:
-        with directory_lock(lease, timeout=5):
+        with directory_lock(lease, timeout=WITHIN):
             ready.set()
-            release.wait(10)
+            release.wait(WITHIN)
 
     holder = threading.Thread(target=hold)
     holder.start()
     try:
-        assert ready.wait(10)
+        assert ready.wait(WITHIN)
         with pytest.raises(TroupeError) as refused, claim_performance(theatre, PERFORMANCE):
             pass
         assert refused.value.code == "performance.running"
     finally:
         release.set()
-        holder.join(10)
+        holder.join(WITHIN)
 
 
 def test_a_claim_waits_out_a_readers_probe(theatre: Path) -> None:
@@ -80,16 +80,16 @@ def test_a_claim_waits_out_a_readers_probe(theatre: Path) -> None:
     ready = threading.Event()
 
     def probe() -> None:
-        with directory_lock(lease, timeout=5):
+        with directory_lock(lease, timeout=WITHIN):
             ready.set()
             time.sleep(0.3)
 
     prober = threading.Thread(target=probe)
     prober.start()
-    assert ready.wait(10)
+    assert ready.wait(WITHIN)
     with claim_performance(theatre, PERFORMANCE):
         entered = True
-    prober.join(10)
+    prober.join(WITHIN)
     assert entered
 
 

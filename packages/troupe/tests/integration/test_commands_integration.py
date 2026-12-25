@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from commands_shared import PARENT, POLICY, run, source
+from core_allowance import WITHIN
 from troupe.core.commands import run_command
 from troupe.core.errors import TroupeError
 
@@ -21,9 +22,9 @@ def test_the_command_sees_only_what_the_policy_selects(tmp_path: Path) -> None:
         [PYTHON, "-c", code],
         cwd=tmp_path,
         policy=POLICY,
-        timeout=10.0,
+        timeout=WITHIN,
         max_output_bytes=1_000_000,
-        announce_after=5.0,
+        announce_after=WITHIN,
         source=source(**PARENT),
     )
     seen = set(json.loads(completed.stdout))

@@ -768,7 +768,7 @@ def test_following_a_quiet_run_reads_a_segment_only_when_the_watch_reports_a_cha
         time.sleep(2.0)
         assert unprompted(looks, reports, quiet) == [], (looks, reports)
         harness.cancel.request()
-        thread.join(timeout=10)
+        thread.join(timeout=WITHIN)
     finally:
         child.kill()
 

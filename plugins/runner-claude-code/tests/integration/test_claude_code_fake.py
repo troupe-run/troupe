@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from claude_harness import FIXTURES, recording, wait_for_record
+from claude_harness import FIXTURES, TIMEOUT, recording, wait_for_record
 from fake_claude import install
 
 NAMES = sorted(path.name for path in FIXTURES.iterdir() if path.is_dir())
@@ -54,4 +54,4 @@ def test_the_stand_in_exits_143_on_sigterm_as_claude_code_does(tmp_path: Path) -
     process.stdin.close()
     assert wait_for_record(record, "argv")["pid"] == process.pid
     process.send_signal(signal.SIGTERM)
-    assert process.wait(timeout=30) == 143
+    assert process.wait(timeout=TIMEOUT) == 143

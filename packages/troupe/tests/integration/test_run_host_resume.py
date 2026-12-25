@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from core_allowance import WITHIN
 from run_host_shared import Ran, _code, _run
 from troupe.core.artifacts import MemoryArtifactStore
 from troupe.core.runners import host as host_module
@@ -230,7 +231,7 @@ def test_a_resumed_part_has_the_time_its_caller_gives_it(tmp_path: Path) -> None
         scratch=Path(ran.outcome.scratch),
         scratch_root=root,
         run_id=ran.outcome.run_id,
-        limits=RunLimits(run_timeout=0.5, cancel_grace=30.0, start_timeout=30.0),
+        limits=RunLimits(run_timeout=0.5, cancel_grace=WITHIN, start_timeout=WITHIN),
     )
     assert (resumed.outcome.outcome, _code(resumed)) == (Outcome.TIMED_OUT, "run.timeout")
     assert resumed.types == ["init", "tool_result"]

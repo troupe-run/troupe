@@ -14,6 +14,7 @@ from pathlib import Path
 
 import local_index
 import pytest
+from allowance_shared import ALLOWANCE
 from conftest import REPO
 
 import install_check
@@ -36,7 +37,7 @@ def test_a_failing_step_names_the_step_the_command_and_its_output(tmp_path: Path
     script = "import sys; print('out'); print('err', file=sys.stderr); sys.exit(3)"
     argv = [sys.executable, "-c", script]
     with pytest.raises(InstallCheckError) as caught:
-        install_check.run("perform", argv, tmp_path, os.environ, 30)
+        install_check.run("perform", argv, tmp_path, os.environ, ALLOWANCE)
     message = str(caught.value)
     assert message.startswith(f"perform: `{' '.join(argv)}` exited 3.")
     assert "standard output:\nout\n" in message

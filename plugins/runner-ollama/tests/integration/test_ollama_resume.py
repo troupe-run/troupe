@@ -13,7 +13,7 @@ import pytest
 
 from fake_ollama import Answer, FakeOllama, Settings, calls, final, serving, tool_call
 from ollama_conversation_shared import WINDOW
-from ollama_harness import Recorder, Session, runtime
+from ollama_harness import TIMEOUT, Recorder, Session, runtime
 from troupe_plugin_sdk import conversation as saved
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.tools import ONE_PAUSE_PER_TURN
@@ -81,7 +81,7 @@ def _run(
             model="fake",
             window=WINDOW,
             engine_version="0.40.14",
-            client=Client(fake.url, idle_timeout=30.0),
+            client=Client(fake.url, idle_timeout=TIMEOUT),
             sink=sink,
         ).run()
     return sink, fake

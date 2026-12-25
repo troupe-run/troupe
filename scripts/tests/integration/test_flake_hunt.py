@@ -56,7 +56,7 @@ def start_grandchild(pid_file: Path) -> None:
         "grandchild = subprocess.Popen([sys.executable, '-c', "
         "'import os, sys, time; from pathlib import Path; "
         "Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(120)', str(target)])\\n"
-        "deadline = time.monotonic() + 30\\n"
+        "deadline = time.monotonic() + ALLOWANCE_SECONDS\\n"
         "while not (target.exists() and target.read_text()):\\n"
         "    assert time.monotonic() < deadline, 'the grandchild never recorded its pid'\\n"
         "    time.sleep(0.05)\\n"
@@ -69,7 +69,9 @@ def make_root(tmp_path: Path, files: dict[str, str]) -> Path:
     root = tmp_path / "root"
     root.mkdir()
     (root / "pytest.ini").write_text("[pytest]\n")  # the root is pytest's rootdir, not the repo
-    (root / "helpers.py").write_text(textwrap.dedent(GRANDCHILD))
+    # The grandchild waits the outer test's allowance: the generated project has no reader.
+    helpers = textwrap.dedent(GRANDCHILD).replace("ALLOWANCE_SECONDS", repr(ALLOWANCE))
+    (root / "helpers.py").write_text(helpers)
     for name, text in files.items():
         (root / name).write_text(textwrap.dedent(text), encoding="utf-8")
     return root
@@ -182,7 +184,7 @@ def test_the_workers_rounds_overlap(tmp_path: Path) -> None:
             def test_waits_for_the_other_worker():
                 here = Path({str(started)!r})
                 (here / str(os.getpid())).write_text("")
-                deadline = time.monotonic() + 30
+                deadline = time.monotonic() + {ALLOWANCE!r}
                 while len(list(here.iterdir())) < 2:
                     assert time.monotonic() < deadline, "the other worker's round never started"
                     time.sleep(0.05)
@@ -584,13 +586,13 @@ def test_a_round_killed_by_a_stop_is_not_recorded_as_a_crash(tmp_path: Path) -> 
         target=lambda: outcome.append(flake_hunt.run_round(options, tmp_path, 0, 0, stop, running))
     )
     worker.start()
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + ALLOWANCE
     while not running._trees:
         assert time.monotonic() < deadline, "the round never started"
         time.sleep(0.05)
     stop.set()  # as the hunt's main thread does: the flag first, then the kill
     running.stop_all()
-    worker.join(30)
+    worker.join(ALLOWANCE)
     assert outcome == [None]
 
 

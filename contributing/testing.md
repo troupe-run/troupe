@@ -62,6 +62,11 @@ slack in its deadlines test (design D12).
 
 - **Wait on the event, not on time.** Use the allowance only for what can't become an event the test waits for. Don't
   copy 30 into a new constant: take it from the reader your suite has.
+- **A hang guard is never a literal.** A timeout, deadline or join on a step the test doesn't control takes the
+  suite's reader, whatever its size: `holder.wait(timeout=WITHIN)`, not `holder.wait(timeout=10)`, and the same for a
+  lock taken uncontested, a client's timeout against a fake, or a default argument. Code a test hands to a child gets
+  the value interpolated, `f"deadline = time.monotonic() + {WITHIN!r}"`. A literal is only for the value under test,
+  such as the `timeout=0.5` a test expects to see expire (test-limits-allowance).
 - **Raise it on a loaded machine, by hand.** `TROUPE_TEST_ALLOWANCE=120 uv run scripts/check.py` gives every wait
   120 s, and a hung test still fails, just later. The check never raises it by itself, so its result doesn't depend
   on how loaded the machine was when it started. The machine-load rules (the 1-minute load, the full-check slot) are

@@ -5,6 +5,7 @@ import sys
 
 import pytest
 
+from core_allowance import WITHIN
 from held_processes import HeldProcess, ended_process
 from troupe.platform import processes
 
@@ -53,7 +54,7 @@ def test_a_held_process_reads_as_running_until_it_ends_then_as_ended() -> None:
     with HeldProcess(pid) as held:
         assert not held.ended()
         child.stdin.close()
-        child.wait(30)  # reaped, so a POSIX child isn't a zombie, which reads as running
+        child.wait(WITHIN)  # reaped, so a POSIX child isn't a zombie, which reads as running
         assert held.wait_ended()
         assert held.ended()
     child.stdout.close()

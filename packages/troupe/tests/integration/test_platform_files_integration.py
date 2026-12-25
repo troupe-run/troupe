@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from core_allowance import WITHIN
 from platform_files_shared import WINDOWS, _only_the_target_is_left
 from troupe.core import files as core_files
 from troupe.core.errors import TroupeError
@@ -17,13 +18,13 @@ from troupe.platform import files
 # Requirement: Atomic file replacement - "Reader never sees a partial write"
 
 WRITER = textwrap.dedent(
-    """
+    f"""
     import sys
     from troupe.platform.files import replace_bytes
     target, rounds = sys.argv[1], int(sys.argv[2])
     versions = [b"a" * 2_000_000, b"b" * 1_000_000]
     for round in range(rounds):
-        replace_bytes(target, versions[round % 2], timeout=10.0, announce_after=10.0)
+        replace_bytes(target, versions[round % 2], timeout={WITHIN!r}, announce_after={WITHIN!r})
     """
 )
 
@@ -36,7 +37,7 @@ def test_a_reader_never_sees_a_partial_write(tmp_path: Path) -> None:
     reads = 0
     try:
         while writer.poll() is None:
-            content = files.read_bytes(target, timeout=5.0, announce_after=5.0)
+            content = files.read_bytes(target, timeout=WITHIN, announce_after=WITHIN)
             assert content in versions, f"read {len(content)} bytes, not a complete version"
             reads += 1
     finally:
@@ -100,4 +101,4 @@ def test_replacing_a_file_another_process_holds_open(tmp_path: Path) -> None:
             assert target.read_bytes() == b"new\n"
     finally:
         holder.stdin.close()
-        holder.wait(timeout=10)
+        holder.wait(timeout=WITHIN)

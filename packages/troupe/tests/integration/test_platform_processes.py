@@ -109,10 +109,10 @@ def test_killing_a_child_also_kills_the_grandchild_it_started() -> None:
         child = await processes.start(
             _python(GRANDPARENT), cwd=Path.cwd(), env={}, line_limit=LIMIT
         )
-        grandchild = int(await asyncio.wait_for(child.stdout.readline(), timeout=30))
+        grandchild = int(await asyncio.wait_for(child.stdout.readline(), timeout=WITHIN))
         assert processes.is_running(grandchild)
         child.kill_tree()
-        await asyncio.wait_for(child.wait(), timeout=30)
+        await asyncio.wait_for(child.wait(), timeout=WITHIN)
         child.kill_tree()  # a second kill is harmless
         child.release()
         return child.pid, grandchild
@@ -215,7 +215,7 @@ def test_closing_stdin_lets_a_child_read_end_of_file() -> None:
         child.stdin.write(b"abc")
         await child.stdin.drain()
         child.close_stdin()
-        return await asyncio.wait_for(_output(child), timeout=30)
+        return await asyncio.wait_for(_output(child), timeout=WITHIN)
 
     assert asyncio.run(main()).strip() == b"3"
 
@@ -239,10 +239,10 @@ def _ended(code: str, *, kill: bool) -> tuple[int, bool]:
     async def main() -> tuple[int, bool]:
         child = await processes.start(_python(code), cwd=Path.cwd(), env={}, line_limit=LIMIT)
         try:
-            await asyncio.wait_for(child.stdout.readline(), timeout=30)
+            await asyncio.wait_for(child.stdout.readline(), timeout=WITHIN)
             if kill:
                 child.kill_tree()
-            exit_code = await asyncio.wait_for(child.wait(), timeout=30)
+            exit_code = await asyncio.wait_for(child.wait(), timeout=WITHIN)
             return exit_code, child.ended_by_kill(exit_code)
         finally:
             child.kill_tree()
@@ -257,18 +257,19 @@ def test_a_running_child_troupe_killed_was_ended_by_the_kill() -> None:
     assert (exit_code, by_kill) == (KILL_STATUS, True)
 
 
-EXITS_WHEN_TOLD = """
+EXITS_WHEN_TOLD = f"""
 import os, sys, time
 print("up", flush=True)
-deadline = time.monotonic() + 10
+deadline = time.monotonic() + {WITHIN / 2!r}
 while not os.path.exists(sys.argv[1]):
     if time.monotonic() > deadline:
         sys.exit(3)
     time.sleep(0.01)
 """
 """A child that says it's running, then exits 0 once the file named by its argument exists, or 3
-if it hasn't appeared within 10 s. It exits when the test says, not after a sleep. Its 10 s sits
-well inside EXIT_BOUND_SECONDS, so a child that's never told ends with its own code first."""
+if it hasn't appeared within half the allowance. It exits when the test says, not after a sleep.
+Half the allowance sits inside EXIT_BOUND_SECONDS (the allowance), so a child that's never told
+ends with its own code first."""
 
 
 @pytest.mark.timing_sensitive
@@ -282,7 +283,7 @@ def test_a_kill_sent_after_the_child_exited_but_before_asyncio_saw_it_did_not_en
             [*_python(EXITS_WHEN_TOLD), str(told)], cwd=Path.cwd(), env={}, line_limit=LIMIT
         )
         try:
-            await asyncio.wait_for(child.stdout.readline(), timeout=30)
+            await asyncio.wait_for(child.stdout.readline(), timeout=WITHIN)
             if child.returncode is not None:
                 _precondition(f"the child ended ({child.returncode}) before it was told to")
             with _exit_of(child.pid) as wait_for_exit:
@@ -293,13 +294,13 @@ def test_a_kill_sent_after_the_child_exited_but_before_asyncio_saw_it_did_not_en
             if child.returncode is not None:
                 _precondition("asyncio saw the exit before the kill, so the race was not set up")
             child.kill_tree()
-            exit_code = await asyncio.wait_for(child.wait(), timeout=30)
+            exit_code = await asyncio.wait_for(child.wait(), timeout=WITHIN)
             if own_status != 0:
                 _precondition(f"the child exited with {own_status} before the kill, not 0")
             return exit_code, child.ended_by_kill(exit_code)
         finally:
             child.kill_tree()
-            await asyncio.wait_for(child.wait(), timeout=30)
+            await asyncio.wait_for(child.wait(), timeout=WITHIN)
             child.release()
 
     assert asyncio.run(main()) == (0, False)
@@ -450,9 +451,9 @@ def _run(code: str, **overrides: object) -> processes.Completed:
     options: dict[str, object] = {
         "cwd": Path.cwd(),
         "env": {},
-        "timeout": 30.0,
+        "timeout": WITHIN,
         "max_output_bytes": LIMIT,
-        "announce_after": 30.0,
+        "announce_after": WITHIN,
     }
     options.update(overrides)
     return processes.run_to_completion(_python(code), **options)  # type: ignore[arg-type]
@@ -635,7 +636,7 @@ _RUNS_ON = "import time; time.sleep(60)"
 _OVERFLOWS = """
 import os, sys, time
 gate = {gate!r}
-given_up = time.monotonic() + 20
+given_up = time.monotonic() + {given_up!r}
 while not os.path.exists(gate):
     if time.monotonic() > given_up:
         sys.exit(0)
@@ -646,17 +647,18 @@ time.sleep(60)
 """
 """Writes past the limit only once the gate file exists, which the test makes when run_to_completion
 makes its first wait: written at once, the output could pass the limit before the loop's first
-check, and the case would end without a wait to check (troupe-run/troupe#395). Without the gate in
-20 s it ends without writing, so a loop that never waits fails the case rather than hanging it."""
+check, and the case would end without a wait to check (troupe-run/troupe#395). Without the gate
+within the allowance it ends without writing, so a loop that never waits fails the case rather
+than hanging it."""
 
 
 @pytest.mark.parametrize(
     ("code", "timeout", "announce_after", "raises"),
     [
-        pytest.param(_ENDS_AT_ONCE, 30.0, 30.0, None, id="ends at once"),
-        pytest.param("import time; time.sleep(0.6)", 30.0, 0.3, None, id="announced then ends"),
+        pytest.param(_ENDS_AT_ONCE, WITHIN, WITHIN, None, id="ends at once"),
+        pytest.param("import time; time.sleep(0.6)", WITHIN, 0.3, None, id="announced then ends"),
         pytest.param(_RUNS_ON, 0.8, 0.3, ProcessTimeoutError, id="passes its timeout"),
-        pytest.param(_OVERFLOWS, 30.0, 30.0, OutputTooLargeError, id="passes its output limit"),
+        pytest.param(_OVERFLOWS, WITHIN, WITHIN, OutputTooLargeError, id="passes its output limit"),
     ],
 )
 def test_every_wait_runs_to_the_next_deadline_and_none_is_a_fixed_tick(
@@ -674,7 +676,7 @@ def test_every_wait_runs_to_the_next_deadline_and_none_is_a_fixed_tick(
     waits.started = time.monotonic()
     with pytest.raises(raises) if raises is not None else contextlib.nullcontext():
         _run(
-            code.format(gate=str(gate)) if code == _OVERFLOWS else code,
+            code.format(gate=str(gate), given_up=WITHIN) if code == _OVERFLOWS else code,
             timeout=timeout,
             announce_after=announce_after,
             max_output_bytes=100_000,
@@ -799,9 +801,9 @@ def _time_after_the_end() -> _AfterTheEnd:
             argv,
             cwd=Path.cwd(),
             env=env,
-            timeout=30.0,
+            timeout=WITHIN,
             max_output_bytes=LIMIT,
-            announce_after=30.0,
+            announce_after=WITHIN,
         )
         timed.bounded.append(time.perf_counter() - float(completed.stdout))
     assert min(timed.direct) >= 0, (
@@ -872,7 +874,7 @@ SLEEP_A_MINUTE = "import time; time.sleep(60)"
 
 def _ended_by_kill(child: subprocess.Popen[bytes]) -> None:
     child.kill()
-    child.wait(timeout=30)
+    child.wait(timeout=WITHIN)
 
 
 def test_a_live_child_reads_as_running() -> None:
@@ -885,7 +887,7 @@ def test_a_live_child_reads_as_running() -> None:
 
 def test_a_child_that_has_exited_and_been_waited_for_reads_as_ended() -> None:
     child = subprocess.Popen(_python("pass"))
-    child.wait(timeout=30)
+    child.wait(timeout=WITHIN)
     assert not processes.is_running(child.pid)
 
 
@@ -1002,9 +1004,9 @@ def test_a_child_that_exited_with_the_still_active_code_reads_as_ended() -> None
     if WINDOWS:
         _wait_until_exited_while_held(child)
         assert not processes.is_running(child.pid)
-        assert child.wait(timeout=30) == STILL_ACTIVE
+        assert child.wait(timeout=WITHIN) == STILL_ACTIVE
     else:
-        child.wait(timeout=30)
+        child.wait(timeout=WITHIN)
         assert not processes.is_running(child.pid)
 
 
@@ -1029,14 +1031,14 @@ def test_an_unreaped_child_still_reads_as_running_on_posix_the_documented_limit(
         _wait_until_zombie(child.pid)
         assert processes.is_running(child.pid)
     finally:
-        child.wait(timeout=30)
+        child.wait(timeout=WITHIN)
 
 
 def _wait_until_zombie(pid: int) -> None:
     """Wait, without reaping, until ``ps`` shows the child as a zombie (state ``Z``)."""
     ps = shutil.which("ps")
     assert ps is not None
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + WITHIN
     while time.monotonic() < deadline:
         state = subprocess.run(
             [ps, "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, check=False

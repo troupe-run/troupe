@@ -37,7 +37,7 @@ def _post(endpoint: str, body: bytes = b"{}", headers: dict[str, str] | None = N
     request = urllib.request.Request(  # noqa: S310 - the fake's own http URL
         endpoint + "/responses", data=body, headers=headers or {}, method="POST"
     )
-    with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310
+    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310
         data: bytes = response.read()
         return data
 
@@ -56,8 +56,8 @@ def test_waiting_for_requests_ends_when_the_nth_arrives_and_is_false_when_none_d
         assert not fake.wait_for_requests(1, 0.1), "no request was made"
         poster = threading.Thread(target=lambda: [_post(fake.endpoint) for _ in range(2)])
         poster.start()
-        assert fake.wait_for_requests(2, 30)
-        poster.join(30)
+        assert fake.wait_for_requests(2, TIMEOUT)
+        poster.join(TIMEOUT)
         assert len(fake.requests) == 2
         assert not fake.wait_for_requests(3, 0.1)
 
@@ -143,7 +143,7 @@ def test_a_pause_in_a_stream_is_the_pause_timed_on_its_own(monkeypatch: pytest.M
 def test_a_cut_ends_the_stream_without_done() -> None:
     with FakeEndpoint([Reply(lines=["data: {}", "", Cut(), "data: [DONE]"])]) as fake:
         request = urllib.request.Request(fake.endpoint + "/responses", data=b"{}")  # noqa: S310
-        with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310
             received = b""
             try:
                 while chunk := response.read1(65536):
@@ -167,7 +167,7 @@ def test_a_held_reply_sees_the_client_close_on_a_descriptor_past_fd_setsize() ->
 def _a_held_reply_sees_the_client_close() -> None:
     with FakeEndpoint([Reply(lines=["data: {}", "", Hold()])]) as fake:
         request = urllib.request.Request(fake.endpoint + "/responses", data=b"{}")  # noqa: S310
-        response = urllib.request.urlopen(request, timeout=10)  # noqa: S310
+        response = urllib.request.urlopen(request, timeout=TIMEOUT)  # noqa: S310
         response.readline()
 
         def close() -> None:
@@ -193,7 +193,7 @@ allowance, since the server's write and the reader thread are steps the test doe
 def _gated_stream(fake: FakeEndpoint) -> tuple[threading.Thread, list[bytes]]:
     """Post to ``fake``, read the first line, then read the rest in a thread; what it read."""
     request = urllib.request.Request(fake.endpoint + "/responses", data=b"{}")  # noqa: S310
-    response = urllib.request.urlopen(request, timeout=30)  # noqa: S310
+    response = urllib.request.urlopen(request, timeout=TIMEOUT)  # noqa: S310
     assert response.readline() == b"data: before\n"
     rest: list[bytes] = []
     reader = threading.Thread(target=lambda: rest.append(response.read()), daemon=True)

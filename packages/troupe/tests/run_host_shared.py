@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from core_allowance import WITHIN
 from protocol_schemas import check_error, check_notice
 from runner_schemas import is_valid, validate
 from troupe.core.artifacts import ArtifactStore, MemoryArtifactStore
@@ -28,7 +29,7 @@ from troupe.core.runners.pausing import Resumption
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.effects import Effects
 
-FAST = RunLimits(cancel_grace=30.0, start_timeout=30.0)
+FAST = RunLimits(cancel_grace=WITHIN, start_timeout=WITHIN)
 """The limits a test's run gets unless it says otherwise. The scripted runner plays the steps
 that don't wait back to back, and reads troupe's messages only where a step waits, so it reads
 run/cancel or shutdown after the steps before its hang. It honours them at once, so the grace

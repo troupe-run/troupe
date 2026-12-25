@@ -7,11 +7,13 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from core_allowance import WITHIN
+
 HOLDER = textwrap.dedent(
-    """
+    f"""
     import sys
     from troupe.platform.locks import hold
-    with hold(sys.argv[1], timeout=10.0, announce_after=10.0):
+    with hold(sys.argv[1], timeout={WITHIN!r}, announce_after={WITHIN!r}):
         print("locked", flush=True)
         sys.stdin.read()
     """
@@ -34,4 +36,4 @@ def held_by_another_process(directory: Path) -> Iterator[subprocess.Popen[str]]:
     finally:
         if holder.poll() is None:
             holder.stdin.close()
-        holder.wait(timeout=10)
+        holder.wait(timeout=WITHIN)
