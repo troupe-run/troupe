@@ -191,12 +191,14 @@ def test_a_first_person_step_is_at_head(repo: Repo) -> None:
 
 
 def test_a_step_timeout_is_its_cues_deadline(repo: Repo) -> None:
-    made = Harness(repo)
+    made = _Clocked(repo)
     _cast(made, timeout="2h")
     last = run_flow(made, "publish")
     _, review = runs_of(made, last.performance_id)
     cue = _found(made, review, "Run.Paused")["cue"]
     assert set(cue) == {"kind", "role", "exits", "until"}
+    # Two hours from when the step began waiting, on the session's clock.
+    assert datetime.fromisoformat(cue["until"]) == NOW + timedelta(hours=2)
 
 
 def test_preparing_that_fails_leaves_no_branch_or_worktree(repo: Repo) -> None:
@@ -212,15 +214,12 @@ def test_preparing_that_fails_leaves_no_branch_or_worktree(repo: Repo) -> None:
     assert "gpg-agent or ssh-agent" in failed.value.fix
     branches = repo.git("for-each-ref", "--format=%(refname)", "refs/heads/troupe/").strip()
     assert branches == ""
-    [(performance, review)] = [
-        (u["performanceId"], u["runId"])
-        for u in made.updates
-        if u.get("kind") == "started" and u.get("role") == "editor"
+    [review] = [
+        u["runId"] for u in made.updates if u.get("kind") == "started" and u.get("role") == "editor"
     ]
     ended = _found(made, review, "Run.Ended")
     assert ended["outcome"]["outcome"] == "could-not-start"
     assert not (repo.path / _found(made, review, "Run.Started")["workspace"]["path"]).exists()
-    del performance
 
 
 SAM_ENV = {"TROUPE_ACTOR": "human:sam@example.com"}
