@@ -204,6 +204,17 @@ saying who did it and when. Someone who doesn't hold the role is refused, naming
 `--override`: then it's recorded as done by them, not holding the role. An agent can't do a person's step, even with
 `--override`. With no people configured, anyone may do it.
 
+### An exit back to a step that has run its limit
+
+Every step has a visit limit, the most times it may run in one performance
+([Loop until approved](loop-until-approved.md) explains it). When the exit you choose goes back to a step that has
+already run that many times, `troupe done` is refused (`step.visit-limit`), recording nothing. It names the limit,
+what set it, and the exits still open, and its fix gives both ways on: choose one of those exits, or take this one
+anyway with `--override`. Then your step exits `failed`, reason `visit-limit`, recorded as yours, and the
+performance takes the step's `failed` route, or fails with its work held. `--rehearse` shows either before you
+choose. When troupe takes a step's `timeout` exit back to a step at its limit, the step exits `failed` the same way,
+as troupe's.
+
 ## Reject it
 
 Commit the landed draft, and perform the flow again:
