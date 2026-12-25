@@ -39,6 +39,7 @@ from guard_facts import (
     _git_env,
     git,
 )
+from guard_wording import wording_in_range
 
 DELIVERY_AUTHOR_EMAIL = "340938853+troupe-run-infrastructure[bot]@users.noreply.github.com"
 """The infrastructure App's bot account, which makes every delivery commit."""
@@ -699,6 +700,7 @@ def run_ci(
     delivered = delivered_paths(read_at_head) | delivered_paths(read_at_base)
     if delivered:
         decisions.append(delivered_changes_by_others(root, commits, delivered))
+        decisions.append(wording_in_range(root, head, changed, read_at_head, delivered))
     return [decision for decision in decisions if decision.refused]
 
 
