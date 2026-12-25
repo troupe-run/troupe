@@ -324,7 +324,7 @@ troupe discard <run> [--reason <reason>] [--rehearse]
 |---|---|---|
 | `<run>` | Yes | A run's id, or its performance's, or at least the first 8 characters of either |
 | `--reason <reason>` | No | Why, recorded in the lineage |
-| `--rehearse` | No | Name the worktree that would be removed, removing nothing |
+| `--rehearse` | No | Name the worktree that would be removed, and whether a person's step's branch would be deleted or kept, and why, removing nothing |
 
 ### `troupe resume`
 

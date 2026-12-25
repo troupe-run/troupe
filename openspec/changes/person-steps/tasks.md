@@ -26,13 +26,12 @@ gives S4's `StepPosition.visit` (#931).
 
 - [x] 2.1 Schemas (D9, D10, D16, D17): `events/run-started` gains the third shape "A person's step" (`person: {role}`,
   `direction`, `workspace` with `branch`, no `actor`, `runner_requested`, `stage`, `effect_check`, `limits` or `tool`);
-  `run-paused`'s `stepCue` (`kind: step`, `role`, `until?`);
-  `run-worktree-made`'s `base`; `performance-started`'s step: `actor` requires `role`, `role` alone means people (D8);
-  `client/` the done request and result, status's waiting item kind `step`, the run summary's person fields; the new
-  error and notice codes in `docs/prompt-book/error-codes.md` and `notice-codes.md`; packaged copies and generated
-  models regenerated; protocol CHANGELOG minor bump. Verify: the strict protocol tests and the packaged-copy and model
-  drift checks pass, and schema tests refuse a person step's start with an `actor` or `effect_check`, and a `stepCue`
-  with no role.
+  `run-paused`'s `stepCue` (`kind: step`, `role`, `until?`); `run-worktree-made`'s `base`; `performance-started`'s step:
+  `actor` requires `role`, `role` alone means people (D8); `client/` the done request and result, status's waiting item
+  kind `step`, the run summary's person fields; the new error and notice codes in `docs/prompt-book/error-codes.md` and
+  `notice-codes.md`; packaged copies and generated models regenerated; the protocol CHANGELOG's minor bump is
+  release-please's, at the release. Verify: the strict protocol tests and the packaged-copy and model drift checks pass,
+  and schema tests refuse a person step's start with an `actor` or `effect_check`, and a `stepCue` with no role.
 
 ## 3. Config
 
@@ -96,6 +95,10 @@ gives S4's `StepPosition.visit` (#931).
 - [x] 6.1 Resume at a person step (D4): before the deadline refused, after it `Run.Exited timeout` by troupe with role
   and `holder: true` and the route; no `timeout` refused; a late done recorded; perform's `--timeout` ignored. Verify:
   integration tests with a fixed clock for every scenario under "A person step's timeout is its deadline".
+- [x] 6.2 Other commands at a person step (review of bc8b6adf): accept, answer, diff of the person's run and discard
+  of one of its runs say it waits for a person who holds the role, name `troupe done`, and name `troupe resume` only
+  with a deadline; `performance.waiting`'s `until` is the deadline. Verify: integration tests for every scenario under
+  "Other commands at a person step name troupe done".
 
 ## 7. Clean-up
 
@@ -105,6 +108,11 @@ gives S4's `StepPosition.visit` (#931).
   scenarios, checking `git branch --list` afterwards; `troupe discard` reports each branch it deleted or kept
   (`branches`, `deleted branch …`) and names only what's still there (D5), checked by the CLI and unit tests of its
   lines and the result's schema.
+- [x] 7.2 Rehearsing a discard (D5, coordinator decision 2026-12-26: A): `--rehearse` says `would delete branch …` or
+  `would keep branch …: <reason>`, decided by the discard's own selection and the port's `branch_kept`, deleting
+  nothing. Verify: integration tests that rehearse and then discard the same state, for a branch deleted, moved on,
+  checked out elsewhere and reached by the sweep, asserting the two results' branches match; the git backend's
+  `branch_kept` test; unit tests of the prediction and the CLI's lines.
 
 ## 8. Status and logs
 

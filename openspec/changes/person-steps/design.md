@@ -147,11 +147,11 @@ person step's worktree, then deletes its branch through the port's safe delete (
 
 A branch already gone is nothing to do.
 
-`troupe discard` says what it did with them (coordinator decision, 2026-12-26, after the review of 372d5cda found
-its old line "any branches … the run made are still there" false for a person's step). Its result gains `branches`,
-every person step's branch it reached, by the `remove` effect or the sweep after it, each `deleted` or kept, and the
-CLI prints `deleted branch <branch>` for each it deleted. Its note on git state names only what's still there, so it's
-true for every run:
+`troupe discard` says what it did with them (coordinator decision, 2026-12-26: B, after the review of 372d5cda found its
+old line "any branches … the run made are still there" false for a person's step). Its result gains `branches`, every
+person step's branch it reached, by the `remove` effect or the sweep after it, each `deleted` or kept, and the CLI
+prints `deleted branch <branch>` for each it deleted. Its note on git state names only what's still there, so it's true
+for every run:
 
 ```text
 run 4ed34f3f-… discarded: removed .troupe/local/worktrees/4ed34f3f-…
@@ -161,7 +161,22 @@ troupe: discarding removes files, and the person's step branch above, which trou
 ```
 
 A kept branch prints no line of its own: its `step.branch-kept` notice says why, and it's still there, as the note
-says. A run with no person's step reads as before. A rehearsal doesn't touch branches, so it reports none.
+says. A run with no person's step reads as before.
+
+A rehearsal (`troupe discard --rehearse`) says what the discard would do with each branch, deleting nothing
+(coordinator decision, 2026-12-26: A, after the review of bc8b6adf). It decides each by the discard's own code, so the
+two can't drift: the runs its effects reach, the sweep's by the sweep's own selection, with the runs the discard
+settles read as settled, since only the record changes what a sweep reaches, and only for those; then the port's
+`branch_kept`, the check `delete_branch` makes, not counting the step's own worktree, which the discard removes
+first; and the same reason text the notice gives:
+
+```text
+discarding run 4ed34f3f-… would remove .troupe/local/worktrees/4ed34f3f-…
+would delete branch troupe/6c4bd4f8-…/review-1
+```
+
+or `would keep branch troupe/6c4bd4f8-…/review-1: it's checked out in /home/sam/blog`. Its JSON result lists each as
+the discard's does, with `reason` for a kept one. Only a delete that fails can't be foreseen.
 
 ### D6. Rehearsing `done` (owner, Q6: A)
 
