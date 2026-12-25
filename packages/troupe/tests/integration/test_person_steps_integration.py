@@ -751,6 +751,23 @@ def test_the_landings_approvals_name_the_person_their_role_and_holder(repo: Repo
     assert [a["landing"] for a in approvals if "landing" in a] == [{"outcome": "clean"}]
 
 
+def test_the_landings_approval_of_an_override_says_its_doer_doesnt_hold_the_role(
+    repo: Repo,
+) -> None:
+    made, performance, _, _ = _waiting(repo)
+    made.env = {**made.env, **ADA}
+    _done(made, performance, exit="approve", override=True)
+    approvals = [
+        approval
+        for stream in (performance, *runs_of(made, performance))
+        for _, data in events(made, stream)
+        for approval in data["_lineage"].get("approvals") or []
+    ]
+    [review] = [approval for approval in approvals if approval.get("step") == "review"]
+    assert (review["role"], review["holder"]) == ("editor", False)
+    assert review["actor"]["id"] == "ada@example.com"
+
+
 # Requirement: An agent step after a person step builds on the person's commit; a person step's
 # message is the next step's brief
 
