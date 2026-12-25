@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from cli_runs_shared import TROUPE
+from core_allowance import WITHIN
 from flowstates import Built, F, S, T, built
 from flowtesting import actor, events, flow, run_flow, runs_of
 from gitrepo import Repo
@@ -139,7 +140,7 @@ def test_logs_follow_a_flow_through_a_slow_gap_between_steps(
 
     worker = threading.Thread(target=perform_it)
     worker.start()
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + 2 * WITHIN
     while time.monotonic() < deadline and not any(u.get("kind") == "started" for u in made.updates):
         time.sleep(0.05)
     performance = _performance(made)
@@ -149,10 +150,10 @@ def test_logs_follow_a_flow_through_a_slow_gap_between_steps(
         env=dict(os.environ),
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=4 * WITHIN,
         check=False,
     )
-    worker.join(timeout=60)
+    worker.join(timeout=2 * WITHIN)
     assert not errors
     assert follow.returncode == 0, follow.stderr
     starts = [line.split(":")[0] for line in follow.stdout.splitlines() if line.startswith("step ")]

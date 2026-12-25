@@ -974,7 +974,7 @@ def test_a_windows_process_that_refuses_to_be_opened_reads_as_running() -> None:
             [*_python(ASK_WITHOUT_DEBUG_PRIVILEGE), pid.decode()],
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=2 * WITHIN,
             check=False,
         )
         assert asked.returncode == 0, asked.stderr
@@ -1021,7 +1021,7 @@ def _wait_until_exited_while_held(child: subprocess.Popen[bytes]) -> None:
     import _winapi
 
     handle = child._handle  # type: ignore[attr-defined,unused-ignore]  # Popen's own
-    assert _winapi.WaitForSingleObject(handle, 30_000) == _winapi.WAIT_OBJECT_0
+    assert _winapi.WaitForSingleObject(handle, int(WITHIN * 1000)) == _winapi.WAIT_OBJECT_0
 
 
 @pytest.mark.skipif(WINDOWS, reason="a zombie is a Linux and macOS state")
@@ -1046,7 +1046,7 @@ def _wait_until_zombie(pid: int) -> None:
         if state.startswith("Z"):
             return
         time.sleep(0.05)
-    raise AssertionError(f"process {pid} didn't become a zombie within 10s")
+    raise AssertionError(f"process {pid} didn't become a zombie within {WITHIN:g}s")
 
 
 # Requirement: A process id's namespace can be named
@@ -1056,5 +1056,7 @@ def test_a_child_gets_the_same_namespace_token_as_its_parent() -> None:
     token = processes.namespace_token()
     assert token is not None, "the OS couldn't say: every supported CI platform can"
     code = "from troupe.platform.processes import namespace_token; print(namespace_token())"
-    done = subprocess.run(_python(code), capture_output=True, text=True, timeout=60, check=True)
+    done = subprocess.run(
+        _python(code), capture_output=True, text=True, timeout=2 * WITHIN, check=True
+    )
     assert done.stdout.rstrip("\n") == token

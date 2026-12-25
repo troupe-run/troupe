@@ -7,6 +7,8 @@ Its tests that stay in their own process are in unit/test_schemas.py."""
 import subprocess
 import sys
 
+from core_allowance import WITHIN
+
 # Requirement: A plugin's published schemas are installed with it
 
 
@@ -19,6 +21,10 @@ def test_a_runners_options_schema_is_read_from_the_installed_runner_without_impo
         "assert 'troupe_runner_scripted' not in sys.modules\n"
     )
     result = subprocess.run(
-        [sys.executable, "-c", probe], capture_output=True, text=True, check=False, timeout=60
+        [sys.executable, "-c", probe],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=2 * WITHIN,
     )
     assert result.returncode == 0, result.stderr

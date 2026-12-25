@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from core_allowance import WITHIN
 from git_worktrees_shared import (
     adapter,
     git_in,
@@ -549,7 +550,9 @@ def test_a_worktree_command_past_its_timeout_fails_naming_the_command_and_the_ti
     repo: Repo, tmp_path: Path
 ) -> None:
     path = _sleeping_git(tmp_path / "bin", 60)
-    git = GitAdapter(repo.path, source={**repo.env, **path}, worktree_timeout=1.0, timeout=60.0)
+    git = GitAdapter(
+        repo.path, source={**repo.env, **path}, worktree_timeout=1.0, timeout=2 * WITHIN
+    )
     with pytest.raises(TroupeError) as caught:
         git.add_worktree(tmp_path / "wt", "HEAD")
     assert caught.value.code == "command.timeout"

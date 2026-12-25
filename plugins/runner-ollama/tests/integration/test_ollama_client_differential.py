@@ -346,7 +346,7 @@ def test_a_refused_chat_connection_is_a_network_retry_naming_the_failure(
 
 def test_a_refused_preflight_connection_is_unreachable(free_port: Callable[[], int]) -> None:
     with pytest.raises(UnreachableError):
-        Client(f"http://127.0.0.1:{free_port()}").version(5)
+        Client(f"http://127.0.0.1:{free_port()}").version(TIMEOUT)
 
 
 # The guarantees a client library could otherwise break (spec: ollama-runner, "The runner's HTTP
@@ -383,7 +383,7 @@ def test_a_redirected_chat_never_reaches_the_other_address(elsewhere: FakeOllama
 def test_a_redirected_preflight_never_reaches_the_other_address(elsewhere: FakeOllama) -> None:
     settings = Settings(version_redirect=f"{elsewhere.url}/api/version")
     with serving(settings=settings) as fake, pytest.raises(UnreachableError):
-        Client(fake.url).version(5)
+        Client(fake.url).version(TIMEOUT)
     assert elsewhere.requests == []
 
 
@@ -404,8 +404,8 @@ def test_proxy_and_netrc_settings_change_nothing_the_client_sends(
     monkeypatch.setenv("NETRC", str(netrc))
     with serving([final("hi")]) as fake:
         client = Client(fake.url)
-        assert client.version(5) == "0.12.6"
-        assert client.show("fake", 5) is not None
+        assert client.version(TIMEOUT) == "0.12.6"
+        assert client.show("fake", TIMEOUT) is not None
         assert len(list(client.chat(BODY))) == 2
         assert [r.path for r in fake.requests] == ["/api/version", "/api/show", "/api/chat"]
         for request in fake.requests:
@@ -499,7 +499,7 @@ def test_an_https_endpoint_goes_through_the_runners_own_tls_context(
     with serving() as fake:
         endpoint = fake.url.replace("http://", "https://")
         with pytest.raises(UnreachableError, match="refused by the test's context"):
-            Client(endpoint).version(5)
+            Client(endpoint).version(TIMEOUT)
     assert _RefusingContext.wrapped == ["127.0.0.1"]
 
 
@@ -509,8 +509,8 @@ def test_an_https_endpoint_goes_through_the_runners_own_tls_context(
 def test_every_request_asks_for_its_answer_unencoded() -> None:
     with serving([final("hi")]) as fake:
         client = Client(fake.url)
-        client.version(5)
-        client.show("fake", 5)
+        client.version(TIMEOUT)
+        client.show("fake", TIMEOUT)
         list(client.chat(BODY))
     assert [(r.path, r.headers.get("accept-encoding")) for r in fake.requests] == [
         ("/api/version", "identity"),

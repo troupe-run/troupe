@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from core_allowance import WITHIN
 from runtesting import ADA, theatre
 from troupe.cli import main
 
@@ -68,7 +69,7 @@ def _drive(runner: str, workspace: Path) -> tuple[list[dict[str, Any]], bytes]:
         input=b"".join(json.dumps(m).encode() + b"\n" for m in messages),
         capture_output=True,
         cwd=workspace,
-        timeout=60,
+        timeout=2 * WITHIN,
         check=False,
     )
     return [json.loads(line) for line in done.stdout.splitlines() if line.strip()], done.stderr

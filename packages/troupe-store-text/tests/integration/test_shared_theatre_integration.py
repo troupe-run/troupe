@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
+from core_allowance import WITHIN
 from shared_theatre_shared import ordered
 from storetesting import event, fresh_store
 
@@ -38,7 +39,7 @@ def test_a_store_records_after_another_processes_events_without_reusing_their_id
         child = CHILD.format(
             tests=TESTS, theatre=str(tmp_path), stream=str(stream), version=version
         )
-        subprocess.run([sys.executable, "-c", child], check=True, timeout=60)
+        subprocess.run([sys.executable, "-c", child], check=True, timeout=2 * WITHIN)
         store.insert([event(stream, version + 1)])
     later = fresh_store(tmp_path)
     assert later.max_notification_id() == 5

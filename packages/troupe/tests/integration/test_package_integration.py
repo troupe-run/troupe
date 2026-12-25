@@ -4,6 +4,7 @@ import subprocess
 import zipfile
 from pathlib import Path
 
+from core_allowance import WITHIN
 from package_shared import REPO
 
 
@@ -17,7 +18,7 @@ def test_the_built_wheel_carries_the_recorded_protocol_version_and_every_schema(
         [uv, "build", "--package", "troupe", "--wheel", "--out-dir", str(tmp_path), "--quiet"],
         cwd=REPO,
         check=True,
-        timeout=120,
+        timeout=4 * WITHIN,
     )
     [wheel] = tmp_path.glob("troupe-*.whl")
     copy = REPO / "packages" / "troupe" / "src" / "troupe" / "protocol"

@@ -18,6 +18,11 @@ from troupe_runner_claude_code.command import ENGINE_ENVIRONMENT
 from troupe_runner_claude_code.defaults import CLAUDE_STOP_GRACE_SECONDS, MIN_PAUSING_VERSION
 from troupe_runner_claude_code.processes import claude_version
 
+NEVER_ANSWERS_MS = str(int(2 * TIMEOUT * 1000))
+"""How long the stand-in takes to answer ``--version`` when a test means it never does: twice the
+allowance, so a bound of ``TIMEOUT`` still tells answering at once from waiting at any
+TROUPE_TEST_ALLOWANCE."""
+
 MINIMUM = ".".join(str(part) for part in MIN_PAUSING_VERSION)
 
 WAIT = {
@@ -110,13 +115,19 @@ def test_a_run_without_pausing_starts_with_an_old_claude_code_and_never_asks_its
     lines = FIXTURES / "success-with-tools" / "recording.jsonl"
     session = Session(
         workspace,
-        _env(tmp_path, record, version="garbage", fixture=str(lines), version_wait_ms="60000"),
+        _env(
+            tmp_path,
+            record,
+            version="garbage",
+            fixture=str(lines),
+            version_wait_ms=NEVER_ANSWERS_MS,
+        ),
     )
     sessions.append(session)
     started = time.monotonic()
     answer = session.start(capabilities=["step-tools", "resume"])
     assert "result" in answer, answer
-    assert time.monotonic() - started < 30  # it didn't wait on --version
+    assert time.monotonic() - started < TIMEOUT  # it didn't wait on --version
     session.until_result()
     assert json.loads(record.read_text(encoding="utf-8"))["argv"][0] != "--version"
 
@@ -130,10 +141,10 @@ def test_claude_version_reads_the_stand_ins_answer(tmp_path: Path) -> None:
 
 
 def test_claude_version_that_doesnt_answer_in_time_is_none_and_stopped(tmp_path: Path) -> None:
-    claude = install(tmp_path / "bin", {"FAKE_CLAUDE_VERSION_WAIT_MS": "60000"})
+    claude = install(tmp_path / "bin", {"FAKE_CLAUDE_VERSION_WAIT_MS": NEVER_ANSWERS_MS})
     started = time.monotonic()
     assert claude_version(claude, tmp_path, dict(os.environ), 1.0, 1.0) is None
-    assert time.monotonic() - started < 20
+    assert time.monotonic() - started < TIMEOUT
 
 
 def test_claude_version_that_exits_non_zero_is_none(tmp_path: Path) -> None:
@@ -146,8 +157,8 @@ def test_claude_version_that_exits_non_zero_is_none(tmp_path: Path) -> None:
         claude = bin_dir / "claude"
         claude.write_text("#!/bin/sh\necho '2.1.336 (Claude Code)'\nexit 3\n", encoding="utf-8")
         claude.chmod(0o755)
-    assert claude_version(claude, tmp_path, dict(os.environ), 30.0, 1.0) is None
+    assert claude_version(claude, tmp_path, dict(os.environ), TIMEOUT, 1.0) is None
 
 
 def test_claude_version_that_cant_start_is_none(tmp_path: Path) -> None:
-    assert claude_version(tmp_path / "missing", tmp_path, dict(os.environ), 30.0, 1.0) is None
+    assert claude_version(tmp_path / "missing", tmp_path, dict(os.environ), TIMEOUT, 1.0) is None

@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 
 from cli_runs_shared import TROUPE, Process
+from core_allowance import WITHIN
 from flowtesting import FAIL, actor, flow, run_flow, runs_of
 from gitrepo import Repo
 from run_workspaces_shared import write
@@ -106,7 +107,7 @@ def test_logs_follow_a_flow_from_another_process_step_by_step_to_its_end(
         env=dict(os.environ),
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=4 * WITHIN,
         check=False,
     )
     assert troupe.finish()[0] == 0
@@ -142,7 +143,7 @@ def test_logs_follow_a_flow_on_past_a_tool_step_to_its_end(
         env=dict(os.environ),
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=4 * WITHIN,
         check=False,
     )
     assert troupe.finish()[0] == 0

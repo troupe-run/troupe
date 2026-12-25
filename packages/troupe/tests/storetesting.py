@@ -101,7 +101,7 @@ WITHIN = core_allowance.WITHIN
 bounded, since nothing else stops a test that waits (quiet-run-under-load design D3). The shared
 allowance, 30 unless TROUPE_TEST_ALLOWANCE says otherwise (load-bound-flakes-sweep design D1)."""
 
-OS_REPORT_WITHIN = 120.0
+OS_REPORT_WITHIN = 4 * WITHIN
 """How long a test waits for the OS's own report of a change on a watch (#775, owner decision
 2026-12-13; #783, coordinator decision 2026-12-14; fix-queue-flakes design D5, D8, D9). The OS
 promises no bound: FSEvents has gone more than 120 s without reporting to a loaded process. So this
@@ -140,7 +140,7 @@ CI (#81) and 3.40 s locally; #91's slow stretch had a median of 0.52 s, and #100
 gave watched medians of 0.40 s and 0.52 s. Well inside each test's wait for a delivery, which is
 what fails a store that never delivers."""
 
-SLOW_STRETCH_SECONDS = 60.0
+SLOW_STRETCH_SECONDS = 2 * WITHIN
 """How long a slow stretch the watched-delivery tests ride out before the fastest delivery must be
 under BOUND (listener-bound-on-windows design D1). A slow stretch can cover every one of five
 deliveries: on Windows CI all five took 0.78 s to 2.17 s once, and 0.38 s to 0.82 s another time

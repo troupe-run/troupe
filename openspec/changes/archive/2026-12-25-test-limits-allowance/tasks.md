@@ -62,6 +62,12 @@ committed. A site whose stall never fails is noted here, with why, and in the PR
   5 old tests; all 10 pass new
 - [x] 3.10 scripts: flake_campaign's `STOP_MARGIN` is `ALLOWANCE` (the same 30 s by default). Verify: with
   `TROUPE_TEST_ALLOWANCE=45` and the campaign sleeping 95 s after it starts stopping, old fails at 90 s; new passes
+- [x] 3.11 A last grep of the test tree (`RunLimits(`, `cancel_grace`, `start_timeout`, and constants named `*WITHIN`,
+  `*GRACE`, `*MARGIN`, `*TIMEOUT`) for any site not listed here or in #941's table. Verify: each is fixed above, or
+  is troupe#945 (ollama `AFTER_DEADLINE`, stop_tree `EACH_WITHIN`), or stays: a subject (`STOP_GRACE`, `EXPIRING`,
+  test_run_host's own short graces, which #941 planted), or diagnostic only (`STACKS_WITHIN`). The ones
+  this grep first kept as already past the allowance (`STARTED_WITHIN`, `HUNT_START_WITHIN`, `OS_REPORT_WITHIN`,
+  `OVERDUE_WITHIN` and the like) are multiples of it now (3.15)
 - [x] 3.12 The review of #946, and a wider grep (constants named `*ALLOWANCE`, `*LIMIT`, `*BOUND`, `*WAIT`,
   `*SECONDS`, `*DELAY`, `*STALL`), found three more: flake_hunt's `ROUND_START_ALLOWANCE` (20 s), store-text's
   library suite `THREADS_END_SECONDS` (10 s) and claude_harness's `STAND_IN_EXIT_SECONDS` (5 s). Each is its suite's
@@ -82,15 +88,25 @@ committed. A site whose stall never fails is noted here, with why, and in the PR
   and the new one passes; every module that uses them passes at 45 and at the default
 - [x] 3.14 The follow-up review's nit on literal hang guards, and the grep it led to (design D4, last item): every
   literal timeout, deadline or join of 3–30 s on a step the test doesn't control takes its suite's reader, and
-  `contributing/testing.md` states the rule with an example. Verify: lint passes; with the first lock the test
+  `contributing/testing.md` states the rule with an example. The next review found the same in positional and
+  millisecond form (`claude_version`'s, ollama's `version`/`show`, Windows' `WaitForSingleObject`), so a script
+  parsed every test file for literal timeouts in every form (keyword, positional, milliseconds, default argument,
+  `monotonic() + N`, child code) down to 0.05 s, which found uncontested locks of 0.5–2 s and a 20 s run timeout on
+  a passing run; each is fixed or listed as kept in the PR. Verify: lint passes; with the first lock the test
   process takes reading busy for 12 s, both old `test_performance_lease` tests fail (`LockTimeoutError` after 5.0 s)
-  and both new ones pass; the 47 modules changed or using a changed helper pass at the default and at
-  `TROUPE_TEST_ALLOWANCE=45`
-- [x] 3.11 A last grep of the test tree (`RunLimits(`, `cancel_grace`, `start_timeout`, and constants named `*WITHIN`,
-  `*GRACE`, `*MARGIN`, `*TIMEOUT`) for any site not listed here or in #941's table. Verify: each is fixed above, or
-  is troupe#945 (ollama `AFTER_DEADLINE`, stop_tree `EACH_WITHIN`), or stays: a subject (`STOP_GRACE`, `EXPIRING`,
-  test_run_host's own short graces, which #941 planted), already past the allowance (`STARTED_WITHIN`,
-  `HUNT_START_WITHIN`, `OS_REPORT_WITHIN`, `OVERDUE_WITHIN` and the like), or diagnostic only (`STACKS_WITHIN`)
+  and both new ones pass; the 47 modules changed or using a changed helper, and the nine the final sweep changed,
+  pass at the default and at `TROUPE_TEST_ALLOWANCE=45`
+- [x] 3.15 The review of the archive push found the generated grandchild's outer 60 s timeout. Every bound of 60 s
+  and more on a step the test doesn't control is a multiple of its suite's reader, the same at the default (design
+  D4, last item); `test_allowance_bounds_integration.py` covers the named ones by their multiple. The review of that
+  push found literal upper bounds on elapsed time beside the sweep, `test_claude_code_version_check`'s 30 s and
+  20 s, and a search for that form found `test_stop_tree`'s 30 s and 45 s and `test_run_host`'s 15 s: each takes
+  its reader, and a stand-in's 60 s sleep it tells apart is twice the reader. Verify: it passes, and fails for a
+  named one put back to its number; the changed modules pass at the default and at
+  `TROUPE_TEST_ALLOWANCE=45`. Ran: the bounds test passes (20), and fails for `storetesting.OS_REPORT_WITHIN` put
+  back to 120.0 ("is 120.0 with TROUPE_TEST_ALLOWANCE=45, not 4 times it"); the changed modules and the users of
+  the changed names (73 files, 914 tests, 6 skipped) pass at the default and at 45; and the three modules
+  of the elapsed bounds pass at both (16, 117 and 4)
 
 ## 4. Finish
 

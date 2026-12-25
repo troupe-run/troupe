@@ -18,7 +18,7 @@ pytestmark = pytest.mark.timing_sensitive
 GONE_WITHIN = ALLOWANCE
 """Seconds for a killed process to be gone: the shared allowance, since reaping it is a step the
 test doesn't control (test-limits-allowance). A descendant stop_tree missed stays running."""
-STARTED_WITHIN = 60.0
+STARTED_WITHIN = 2 * ALLOWANCE
 """Seconds for the child to start its two descendants on a slow machine."""
 
 CHILD = """
@@ -67,7 +67,7 @@ for i in range(12):
 """
 """Prints a line every 0.5 s for about 6 s: always making progress, never within 5 s overall."""
 
-STALLING = "import time\nprint('started', flush=True)\ntime.sleep(60)\n"
+STALLING = f"import time\nprint('started', flush=True)\ntime.sleep({2 * ALLOWANCE!r})\n"
 """Prints one line, then makes no progress."""
 
 EACH_WITHIN = 5.0
@@ -97,14 +97,16 @@ def test_a_command_that_stops_making_progress_fails_naming_its_last_line() -> No
         message = str(error)
     else:
         raise AssertionError("a stalled command should fail")
-    assert time.monotonic() - started < 30  # stopped at the bound, not at the sleep's end
+    assert time.monotonic() - started < EACH_WITHIN + ALLOWANCE  # the bound, not the sleep's end
     assert f"wrote no line within {EACH_WITHIN:g}s" in message
     assert "the next line" in message
     assert "'started'" in message
 
 
-CLOSES_STDOUT = "import os, time\nprint('started', flush=True)\nos.close(1)\ntime.sleep(60)\n"
-"""Ends its standard output but doesn't exit."""
+CLOSES_STDOUT = (
+    f"import os, time\nprint('started', flush=True)\nos.close(1)\ntime.sleep({2 * ALLOWANCE!r})\n"
+)
+"""Ends its standard output but doesn't exit, for twice the allowance."""
 
 
 def test_a_command_that_ends_its_output_but_not_itself_fails_within_a_bound() -> None:
@@ -118,5 +120,5 @@ def test_a_command_that_ends_its_output_but_not_itself_fails_within_a_bound() ->
         message = str(error)
     else:
         raise AssertionError("a command still running after its output ended should fail")
-    assert time.monotonic() - started < 45  # not the 60 s it sleeps
+    assert time.monotonic() - started < EACH_WITHIN + ALLOWANCE  # not the sleep's end
     assert "didn't end" in message

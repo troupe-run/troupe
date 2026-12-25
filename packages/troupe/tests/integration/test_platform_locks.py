@@ -118,7 +118,7 @@ def test_a_locks_handle_is_never_inherited(tmp_path: Path, monkeypatch: pytest.M
         return fd
 
     monkeypatch.setattr(os, "open", recording_open)
-    with locks.hold(tmp_path, timeout=1, announce_after=1):
+    with locks.hold(tmp_path, timeout=WITHIN, announce_after=WITHIN):
         monkeypatch.undo()
         [fd] = opened
         assert os.get_inheritable(fd) is False
@@ -155,7 +155,7 @@ def test_on_posix_a_child_started_while_a_lock_is_held_doesnt_keep_it(tmp_path: 
         [sys.executable, "-c", holder, str(tmp_path)],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=2 * WITHIN,
         check=True,
     )
     child = int(done.stdout.strip())

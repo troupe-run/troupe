@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from core_allowance import WITHIN
 from gitrepo import Repo
 from runtesting import ADA, ALLOW, theatre
 from troupe.cli import commands, main
@@ -121,7 +122,7 @@ class Process:
         for line in stream:
             self.lines.put(line)
 
-    def wait_for(self, text: str, timeout: float = 60) -> str:
+    def wait_for(self, text: str, timeout: float = 2 * WITHIN) -> str:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             try:
@@ -139,7 +140,7 @@ class Process:
         else:
             self.process.send_signal(signal.SIGINT)
 
-    def finish(self, timeout: float = 60) -> tuple[int, str]:
+    def finish(self, timeout: float = 2 * WITHIN) -> tuple[int, str]:
         assert self.process.stdout is not None
         out = self.process.stdout.read()
         code = self.process.wait(timeout=timeout)

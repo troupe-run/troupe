@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from cli_runs_shared import TROUPE
+from core_allowance import WITHIN
 from flowtesting import actor, direction_of, events, flow, run_flow, runs_of, settle
 from gitrepo import Repo
 from graphql_stand_in import StandIn, data, event, pull_request, serving
@@ -141,7 +142,7 @@ def _troupe(repo: Repo, stand_in: StandIn, *argv: str) -> subprocess.CompletedPr
         env=env,
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=6 * WITHIN,
         check=False,
     )
 

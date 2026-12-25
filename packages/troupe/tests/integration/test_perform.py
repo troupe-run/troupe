@@ -29,7 +29,7 @@ from runtesting import (
     theatre,
     turn,
 )
-from storetesting import git_service, snapshot
+from storetesting import WITHIN, git_service, snapshot
 from troupe.core import defaults, interim
 from troupe.core.artifacts import ArtifactStore, MemoryArtifactStore
 from troupe.core.client import messages as m
@@ -298,7 +298,7 @@ def test_the_lease_is_released_when_perform_returns(tmp_path: Path) -> None:
     result = harness.perform(request(script(INIT, OK)))
     lease = lease_dir(harness.repo.path, result.run.run_id)
     assert lease.is_dir()
-    with directory_lock(lease, timeout=0.5):
+    with directory_lock(lease, timeout=WITHIN):
         pass
 
 

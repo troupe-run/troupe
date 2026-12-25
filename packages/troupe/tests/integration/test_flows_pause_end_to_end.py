@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from cli_runs_shared import TROUPE
+from core_allowance import WITHIN
 from flowtesting import actor, flow
 from gitrepo import Repo
 from run_workspaces_shared import write
@@ -30,7 +31,7 @@ def _troupe(repo: Repo, *argv: str) -> subprocess.CompletedProcess[str]:
         env={**os.environ, **ADA, **ALLOW},
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=6 * WITHIN,
         check=False,
     )
 
@@ -156,7 +157,7 @@ def test_perform_pauses_at_a_wait_until_in_the_zone_tz_names(repo: Repo) -> None
         env={**os.environ, **ADA, **ALLOW, "TZ": "Europe/London"},
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=6 * WITHIN,
         check=False,
     )
     assert performed.returncode == 4, performed.stderr
@@ -178,7 +179,7 @@ def _perform_with_tz(
         env={**os.environ, **ADA, **ALLOW, "TZ": tz},
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=6 * WITHIN,
         check=False,
     )
 

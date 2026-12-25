@@ -126,7 +126,7 @@ def test_two_processes_racing_for_one_version_give_exactly_one_integrity_error(
         "both racers waiting for go",
     )
     go.touch()
-    outcomes = sorted(outcome(racer.communicate(timeout=60)[0]) for racer in racers)
+    outcomes = sorted(outcome(racer.communicate(timeout=2 * WITHIN)[0]) for racer in racers)
     assert outcomes == ["integrity-error", "recorded"]
     store = open_store(tmp_path, load_vcs("files", tmp_path))
     assert len(store.history(UUID(stream))) == 1
@@ -141,7 +141,7 @@ def test_a_writer_waiting_for_another_process_announces_it_and_times_out(
     go.touch()
     with directory_lock(local):
         waiting = child(tmp_path, go, str(uuid4()), timeout=1.0)
-        out, err = waiting.communicate(timeout=60)
+        out, err = waiting.communicate(timeout=2 * WITHIN)
     assert "waiting" in out, err
     assert out.strip().endswith("lock.timeout"), err
 

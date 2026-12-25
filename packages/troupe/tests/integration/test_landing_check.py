@@ -18,6 +18,7 @@ from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
 from configrecording import record_change
+from core_allowance import WITHIN
 from flowtesting import actor, flow, run_flow, runs_of
 from gitrepo import Repo
 from run_workspaces_shared import Recording, configured, write
@@ -372,7 +373,9 @@ def test_two_accepts_at_once_land_the_work_once_and_refuse_the_other(repo: Repo)
         )
         for _ in range(2)
     ]
-    outputs = sorted(child.communicate(timeout=120)[0].decode().strip() for child in children)
+    outputs = sorted(
+        child.communicate(timeout=4 * WITHIN)[0].decode().strip() for child in children
+    )
     assert outputs[0] == "OK"
     # The other finds it settled, or still being settled under its claim.
     assert outputs[1] in ("run.changes-settled", "performance.running")

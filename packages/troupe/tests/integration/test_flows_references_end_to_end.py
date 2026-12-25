@@ -12,6 +12,7 @@ import pytest
 
 from cli_runs_shared import TROUPE
 from configrecording import record_change
+from core_allowance import WITHIN
 from flowtesting import actor, events
 from gitrepo import Repo
 from runtesting import ADA, ALLOW, INIT, OK, Harness, committed
@@ -65,7 +66,7 @@ def test_a_flow_performed_with_its_input_resolves_references_and_reads_back(repo
         env={**os.environ, **ADA, **ALLOW, "TZ": "Australia/Sydney"},
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=6 * WITHIN,
         check=False,
     )
     assert performed.returncode == 0, performed.stderr

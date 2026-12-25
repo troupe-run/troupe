@@ -19,6 +19,7 @@ import pytest
 
 from cli_runs_shared import TROUPE
 from client_schemas import check
+from core_allowance import WITHIN
 from flowtesting import actor, flow
 from gitrepo import Repo
 from run_workspaces_shared import write
@@ -45,7 +46,7 @@ def _troupe(repo: Repo, *argv: str) -> subprocess.CompletedProcess[str]:
         env={**os.environ, **ADA, **ALLOW, "TZ": "Australia/Sydney"},
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=6 * WITHIN,
         check=False,
     )
 

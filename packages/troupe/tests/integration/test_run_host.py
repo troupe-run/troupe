@@ -682,7 +682,7 @@ def test_a_shorter_run_timeout_from_the_caller_is_the_one_used(tmp_path: Path) -
     )
     assert ran.outcome.outcome is Outcome.TIMED_OUT
     assert ran.outcome.limits.limits.run_timeout == 0.3
-    assert time.monotonic() - started < 15
+    assert time.monotonic() - started < 0.3 + 2.0 + WITHIN  # not the default run timeout
 
 
 # Requirement: The transcript is stored and referenced by hash
@@ -1393,8 +1393,9 @@ def test_framing_that_passes_the_transcript_limit_stops_the_run(tmp_path: Path) 
     # 700 framed: the framing alone passes the limit.
     record = {"record": "x" * 40, "kind": "received"}
     steps = [{"event": INIT}] + [{"transcript": record}] * 10 + [{"hang": True}]
-    # A short run timeout, so counting the wrong bytes fails quickly rather than at the default.
-    limits = dataclasses.replace(FAST, transcript_max_bytes=500, run_timeout=20.0)
+    # A run timeout of twice the allowance, so counting the wrong bytes fails well before the
+    # default's, while a loaded machine's passing run still fits inside it.
+    limits = dataclasses.replace(FAST, transcript_max_bytes=500, run_timeout=2 * WITHIN)
     native_steps = [{"event": INIT}] + [{"transcript": "x" * 40}] * 10 + [{"event": OK}]
     native = _run(tmp_path, {"steps": native_steps}, limits=limits)
     assert native.outcome.outcome is Outcome.SUCCEEDED

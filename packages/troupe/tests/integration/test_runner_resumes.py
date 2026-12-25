@@ -7,6 +7,7 @@ import subprocess
 
 import pytest
 
+from core_allowance import WITHIN
 from troupe.core import interim
 from troupe.core.runners.host import OFFERED_CAPABILITIES
 from troupe_plugin_sdk import runner as p
@@ -23,7 +24,7 @@ def _accepted(name: str) -> list[str]:
         list(interim.runner_command(name)),
         input=line.encode(),
         capture_output=True,
-        timeout=60,
+        timeout=2 * WITHIN,
         check=False,
     )
     answer = p.parse_line(ran.stdout.splitlines()[0])
