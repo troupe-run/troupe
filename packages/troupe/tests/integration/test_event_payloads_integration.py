@@ -5,6 +5,7 @@ Its tests that stay in their own process are in unit/test_event_payloads.py."""
 import importlib
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ from protocol_schemas import PROTOCOL_BASE, SCHEMAS, SCRIPTED, load, validator_f
 from recorded_limits import DEFAULT_LIMITS
 from runtesting import (
     INIT,
+    LIMITS,
     OK,
     PERFORMANCE,
     STAGE,
@@ -30,7 +32,6 @@ from runtesting import (
 from storetesting import git_service, segments
 from troupe.core import defaults
 from troupe.core.errors import TroupeError
-from troupe.core.runners.limits import RunLimits
 from troupe.core.runs.aggregate import (
     ENDED,
     EXITED,
@@ -135,7 +136,7 @@ def test_every_line_a_worktree_run_records_validates_by_topic_with_its_worktree_
 
 
 def test_every_line_a_run_that_raised_notices_records_validates_by_topic(tmp_path: Path) -> None:
-    quick = RunLimits(start_timeout=10.0, cancel_grace=2.0, run_timeout=20.0, silence_announce=0.3)
+    quick = replace(LIMITS, silence_announce=0.3)
     harness = Harness(theatre(tmp_path), limits=quick)
     retry = {"type": "retry", "attempt": 1, "delayMs": 10, "reason": "network"}
     harness.perform(request(script(INIT, {"wait": {"ms": 800}}, {"event": retry}, OK)))

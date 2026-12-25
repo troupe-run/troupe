@@ -1,42 +1,76 @@
 # Tasks
 
 Each task's verify: the module passes; the stall the task names fails the old test and passes the new one (design D3).
-A site whose stall never fails is noted here, with why, and in the PR body.
+The old test is run as a copy of `main`'s module beside the new one, under the same scratch plant, which is never
+committed. A site whose stall never fails is noted here, with why, and in the PR body.
 
 ## 1. Before
 
-- [ ] 1.1 Record the slowest-20 durations of every module this change touches, on main, under the slot (design D4).
-  Verify: the list is saved for the PR body
+- [x] 1.1 Record the slowest-20 durations of every module this change touches, on main, under the slot (design D5).
+  Verify: the list is saved for the PR body (133 modules, 1901 passed in 6:17)
 
 ## 2. `LIMITS` (design D1, D2)
 
-- [ ] 2.1 `LIMITS` takes start, grace, run and silence from `WITHIN`, and `REAL_RUNNER_LIMITS`' grace is `WITHIN`;
-  their docstrings say why. Verify: with the scripted runner exiting 3 s after `shutdown`, the tests #941 found
-  failing on `LIMITS` (test_run_notices, test_perform_failed_audit) and a sample of plain `Harness` tests fail old and
-  pass new
-- [ ] 2.2 `test_flows_exits_integration.py`'s `SHORT` goes (its test takes `LIMITS`). Verify: the 3 s exit stall
-  fails the old step-timeout test and passes the new one
-- [ ] 2.3 `test_perform.py`'s outcome table's `base` is `LIMITS`. Verify: under the 3 s exit stall
-- [ ] 2.4 `test_perform_failed_audit.py` is `replace(LIMITS, run_timeout=1.0)`. Verify: under the 3 s exit stall
-- [ ] 2.5 `test_event_payloads_integration.py`'s `quick` is `replace(LIMITS, silence_announce=0.3)`. Verify: under the
-  3 s exit stall
-- [ ] 2.6 The coordinator's condition: list every test asserting on `run.silent` or counting events on a `Harness`
-  without its own silence, and give any that needs a notice within 10 s its own (design D4). Verify: the list is here
-  and in the PR body; those tests pass
+- [x] 2.1 `LIMITS` takes start, grace, run and silence from `WITHIN`, and `REAL_RUNNER_LIMITS`' grace (and silence)
+  is `WITHIN`; their docstrings say why. Verify: with the scripted runner sleeping 3 s after answering `shutdown`,
+  11 old tests fail (`test_run_notices` 3, `test_perform_failed_audit` 1, `test_perform` 7), and all 114 tests of
+  those modules and 2.2–2.5's pass new. `perform_child.py` inherits `LIMITS`
+- [x] 2.2 `test_flows_exits_integration.py`'s `SHORT` goes (its test takes `LIMITS`). Verify: the runner exit 3 s late
+  fails 2 old tests (`..._valid_against_its_schema`, `..._second_run_names_its_step_...`); an 11 s start fails the
+  step-timeout test; all pass new
+- [x] 2.3 `test_perform.py`'s outcome table is `replace(LIMITS, ...)`. Verify: an 11 s start fails all 9 rows that
+  don't set their own start; all 10 pass new
+- [x] 2.4 `test_perform_failed_audit.py` is `replace(LIMITS, run_timeout=1.0)`. Verify: an 11 s start fails the
+  timed-out test old (the runner is killed before it writes `notes.md`); new passes
+- [x] 2.5 `test_event_payloads_integration.py`'s `quick` is `replace(LIMITS, silence_announce=0.3)`. Verify: an 11 s
+  start fails it old (could-not-start, no retry notice); new passes
+- [x] 2.6 The coordinator's condition (design D5): every test that asserts on `run.silent` sets its own silence:
+  `QUICK_SILENCE` (test_run_notices, test_cli_runs), an actor's `silenceAnnounce` (test_perform_run_limits),
+  `TROUPE_TEST_SILENCE_SECONDS` (perform_child), `quick` (2.5), or a hand-written record
+  (`interrupted_with_a_notice`). None relied on the 10 s default. Event counts on a default `Harness` can only lose a
+  `run.silent` a stall added. Verify: the list is here and in the PR body
 
-## 3. The sweep's other sites (design D3)
+- [x] 2.7 `test_resume_mid_step_fixture.py`: the fixture holds the limits the run recorded, which now follow the
+  allowance. The test checks the recorded limits (in `started` and `paused.part`) against the limits the run was
+  given, and compares the rest with the fixture, whose limits are what the default allowance records. Verify: it and
+  `test_resume_mid_step_unit.py` pass at the default allowance and at `TROUPE_TEST_ALLOWANCE=45`; all 133 modules pass
+  at 45 (1901 passed)
 
-- [ ] 3.1 `test_interim_integration.py` (start 10, grace 3, run 10)
-- [ ] 3.2 `test_runner_conformance_integration.py`: `EXPIRING`'s 1 s grace, and the `10/10/30` limits of the real
-  runner checks
-- [ ] 3.3 The host tests' 10 s graces: `test_anthropic_host`, `test_openai_host`, `test_ollama_host`,
-  `test_claude_code_host` (and its `took < grace`)
-- [ ] 3.4 `test_claude_fixtures.py`'s 3 s grace
-- [ ] 3.5 A last grep of the test tree (`RunLimits(`, `cancel_grace`, `start_timeout`, `GRACE`) for any site not listed
-  here or in #941's table. Verify: each is fixed or listed with why
+## 3. The sweep's other sites (design D3, D4)
+
+- [x] 3.1 `test_interim_integration.py`: start, grace, run from `WITHIN`. Verify: the 3 s exit stall fails it old
+  (grace 3 s); new passes, also under the 11 s start stall
+- [x] 3.2 `test_runner_conformance_integration.py`: the six `10/10/30` limits of the real-runner checks are the
+  module's `LIMITS`. Verify: with `exit_now` sleeping 11 s, all 6 fail old and pass new. `EXPIRING` stays: its fakes'
+  checks fail by waiting its 1 s limits out, which load only lengthens, and they passed under the stall
+- [x] 3.3 The host tests' 10 s graces (`test_anthropic_host`, `test_openai_host`, `test_ollama_host`,
+  `test_claude_code_host`) are `WITHIN`; `test_claude_code_host`'s cancel test drops its `took < grace` clock (the
+  ending, exited or killed, tells them apart, as #941's N16). Verify: with `exit_now` sleeping 11 s, 47 old tests
+  across 3.2–3.4 fail; all 119 pass new
+- [x] 3.4 `test_claude_fixtures.py`'s 3 s grace is `WITHIN`. Verify: in 3.3's run
+- [x] 3.5 claude-code `test_claude_code_processes_integration.py`: `MARGIN` is `TIMEOUT`, and the children sleep
+  `HELD = 3 × TIMEOUT`. Verify: the stop's reap 13 s (or 11 s after the kill) late fails both POSIX tests old; new
+  passes
+- [x] 3.6 openai `test_openai_fake_endpoint.py`: `CLOSE_SEEN_WITHIN` and `GATE_PASSED_WITHIN` are `TIMEOUT`. Verify:
+  the fake noticing a close 6 s late and a gate 11 s late fail 4 old tests; new pass
+- [x] 3.7 scripts: stop_tree's `GONE_WITHIN`, and flake_hunt's `gone_within` default and `LOAD_GONE_WITHIN`, are
+  `ALLOWANCE`. Verify: `is_running` reading every pid as running for 13 s fails the stop_tree test and 3 flake_hunt
+  tests old; new pass
+- [x] 3.8 scripts: flake_hunt's `STOP_MARGIN` and hung-rounds slack are `ALLOWANCE`. Verify: the hunt sleeping 47 s
+  after "stopping", and 21 s before a `--round-timeout` hunt starts, fail both old tests; new pass
+- [x] 3.9 scripts: quiet_servers' generated `READ_WITHIN` is `ALLOWANCE`. Verify: the raising handler 11 s late fails
+  5 old tests; all 10 pass new
+- [x] 3.10 scripts: flake_campaign's `STOP_MARGIN` is `ALLOWANCE` (the same 30 s by default). Verify: with
+  `TROUPE_TEST_ALLOWANCE=45` and the campaign sleeping 95 s after it starts stopping, old fails at 90 s; new passes
+- [x] 3.11 A last grep of the test tree (`RunLimits(`, `cancel_grace`, `start_timeout`, and constants named `*WITHIN`,
+  `*GRACE`, `*MARGIN`, `*TIMEOUT`) for any site not listed here or in #941's table. Verify: each is fixed above, or
+  is troupe#945 (ollama `AFTER_DEADLINE`, stop_tree `EACH_WITHIN`), or stays: a subject (`STOP_GRACE`, `EXPIRING`,
+  test_run_host's own short graces, which #941 planted), already past the allowance (`STARTED_WITHIN`,
+  `HUNT_START_WITHIN`, `OS_REPORT_WITHIN`, `OVERDUE_WITHIN` and the like), or diagnostic only (`STACKS_WITHIN`)
 
 ## 4. Finish
 
-- [ ] 4.1 The slowest-20 durations after, compared with 1.1 in the PR body. Verify: no passing test grew
-- [ ] 4.2 A flake hunt over the changed modules at `--load 2`, under the slot. Verify: no failure, reported in the PR
-  body
+- [x] 4.1 The slowest-20 durations after, compared with 1.1 in the PR body. Verify: no passing test grew (the same 20
+  within a second each; 6:11 overall against 6:17)
+- [x] 4.2 A flake hunt over the changed modules at `--load 2`, under the slot. Verify: no failure, reported in the PR
+  body (the 13 changed troupe modules, 218 tests: 2 workers × 3 rounds, 6 rounds ran, 0 failed)

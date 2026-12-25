@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 import anthropic_stand_in
+from core_allowance import WITHIN
 from runner_schemas import validate
 from troupe.core.artifacts import MemoryArtifactStore
 from troupe.core.interim import runner_command
@@ -63,7 +64,7 @@ def _run(
                 store=store,
                 effect=NoEffectExpected(),
                 audit=NoAudit(),
-                limits=RunLimits(cancel_grace=10.0),
+                limits=RunLimits(cancel_grace=WITHIN),
                 on_message=lambda direction, message: messages.append((direction, dict(message))),
             )
         )

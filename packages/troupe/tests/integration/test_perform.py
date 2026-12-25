@@ -19,6 +19,7 @@ from runtesting import (
     ADA,
     ALLOW,
     INIT,
+    LIMITS,
     OK,
     STAGE,
     Harness,
@@ -351,8 +352,7 @@ def test_the_runs_end_records_the_outcome_and_error_the_host_derived(
     limits: dict[str, float],
     effect: dict[str, Any] | None,
 ) -> None:
-    base = {"start_timeout": 10.0, "cancel_grace": 2.0, "run_timeout": 20.0}
-    harness = Harness(theatre(tmp_path), limits=RunLimits(**{**base, **limits}))  # type: ignore[arg-type]
+    harness = Harness(theatre(tmp_path), limits=dataclasses.replace(LIMITS, **limits))  # type: ignore[arg-type]
     result = harness.perform(request(options, effect=effect))
     *_, end, exited = states(history(harness, result.run.run_id))
     ended = end["outcome"]

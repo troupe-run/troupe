@@ -16,9 +16,7 @@ from gitrepo import Repo
 from protocol_schemas import PROTOCOL_BASE, SCRIPTED, validator_for
 from run_workspaces_shared import write
 from runtesting import INIT, OK, Harness, committed
-from troupe.core.runners.limits import RunLimits
 
-SHORT = RunLimits(start_timeout=10.0, cancel_grace=2.0, run_timeout=20.0)
 EXITED = validator_for(PROTOCOL_BASE + "events/run-exited.schema.json", SCRIPTED)
 FAILS = {"ends": "failed"}
 TIMES_OUT = {"ends": "timed-out"}
@@ -67,7 +65,7 @@ def _two_steps(made: Harness, first: dict[str, Any] | None = None) -> None:
 
 def test_a_step_that_times_out_exits_timeout_and_the_next_step_doesnt_start(repo: Repo) -> None:
     # spec: flows, "A step that times out"
-    made = Harness(repo, limits=SHORT)
+    made = Harness(repo)  # the step's own 1s timeout is the subject
     actor(made, "writer", INIT, write("src/a.txt", "written\n"), {"hang": True})
     actor(made, "reviewer", INIT, OK)
     _two_steps(made, {"timeout": "1s"})

@@ -3,7 +3,6 @@ claude-code-runner, actor-runners; claude-code-runner design D12)."""
 
 import asyncio
 import os
-import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -11,6 +10,7 @@ from typing import Any
 import pytest
 
 import claude_stand_in
+from core_allowance import WITHIN
 from runner_schemas import validate
 from troupe.core.artifacts import MemoryArtifactStore
 from troupe.core.interim import runner_command
@@ -69,7 +69,9 @@ def test_each_fixture_through_the_claude_code_runner_ends_with_its_stated_outcom
     )
     messages: list[tuple[str, dict[str, Any]]] = []
     outcome, store = _run(
-        command, RunLimits(fail_fast_on_auth_retry=fail_fast, cancel_grace=10.0), messages=messages
+        command,
+        RunLimits(fail_fast_on_auth_retry=fail_fast, cancel_grace=WITHIN),
+        messages=messages,
     )
     assert outcome.outcome == want["outcome"]
     assert (None if outcome.error is None else outcome.error.code) == want["errorCode"]
@@ -88,7 +90,7 @@ def test_each_fixture_through_the_claude_code_runner_ends_with_its_stated_outcom
 def test_the_stored_transcript_is_the_native_lines_byte_for_byte(tmp_path: Path) -> None:
     name = "success-with-tools"
     command = _command(tmp_path, fixture=claude_stand_in.fixture(name))
-    outcome, store = _run(command, RunLimits(cancel_grace=10.0))
+    outcome, store = _run(command, RunLimits(cancel_grace=WITHIN))
     assert outcome.outcome == "succeeded"
     assert outcome.transcript is not None
     native = claude_stand_in.native_lines(name)
@@ -106,9 +108,12 @@ def test_cancelling_a_claude_code_run_ends_it_cancelled_within_the_grace(tmp_pat
     )
     record = tmp_path / "record.json"
     command = _command(tmp_path, fixture=str(lines), hang="1", record=str(record))
-    grace = 10.0
+    # The grace is the allowance: a runner that exits on the cancel ends "exited", and one that
+    # doesn't is killed at the grace and ends "killed", which no clock is needed to tell
+    # (test-limits-allowance, as load-bound-flakes-sweep N16).
+    grace = WITHIN
 
-    async def scenario() -> tuple[RunOutcome, float]:
+    async def scenario() -> RunOutcome:
         loop = asyncio.get_running_loop()
         cancel = asyncio.Event()
         task = asyncio.ensure_future(
@@ -123,20 +128,17 @@ def test_cancelling_a_claude_code_run_ends_it_cancelled_within_the_grace(tmp_pat
             )
         )
         await loop.run_in_executor(None, claude_stand_in.wait_for_record, record, "argv")
-        started = time.monotonic()
         cancel.set()
-        outcome = await task
-        return outcome, time.monotonic() - started
+        return await task
 
-    outcome, took = asyncio.run(scenario())
+    outcome = asyncio.run(scenario())
     assert outcome.outcome == "cancelled"
     assert outcome.ending.value == "exited"
-    assert took < grace
 
 
 def test_an_ok_result_then_exit_1_fails_as_an_unclean_exit(tmp_path: Path) -> None:
     command = _command(tmp_path, fixture=claude_stand_in.fixture("success-with-tools"), exit="1")
-    outcome, _ = _run(command, RunLimits(cancel_grace=10.0))
+    outcome, _ = _run(command, RunLimits(cancel_grace=WITHIN))
     assert outcome.outcome == "failed"
     assert outcome.error is not None
     assert outcome.error.code == "run.unclean-exit"

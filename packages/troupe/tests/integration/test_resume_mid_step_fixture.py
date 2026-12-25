@@ -64,6 +64,13 @@ def test_a_real_mid_step_pause_records_what_the_unit_tests_fixture_holds(
     )
     recorded = normalised(events(made, paused.run_id))
     held = json.loads(MID_STEP_FIXTURE.read_text(encoding="utf-8"))
+    # The limits are the ones this run was given, which follow the shared allowance (and so does
+    # whether each reads "caller" or "default"): checked against what it was given, and the rest
+    # against the fixture, which holds what the default allowance records (test-limits-allowance).
+    for held_in in (recorded["started"], recorded["paused"]["part"]):
+        limits = held_in["limits"]
+        assert {name: limit["value"] for name, limit in limits.items()} == made.limits.to_data()
+        held_in["limits"] = held["started"]["limits"]
     if recorded != held:
         now = tmp_path / MID_STEP_FIXTURE.name
         text = json.dumps(recorded, sort_keys=True, indent=2) + "\n"
