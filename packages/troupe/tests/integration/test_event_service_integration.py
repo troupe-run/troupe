@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from core_allowance import WITHIN
 from event_service_shared import lineage_of
 from gitrepo import make_repo, past_the_racy_window
 from storetesting import ADA, Counter, git_service
@@ -106,9 +107,9 @@ def test_lineage_names_the_branch_and_head_after_a_git_operation_within_one_sess
 
 RECORD_CHILD = TESTS_ROOT / "record_child.py"
 
-CHILD_LINE_SECONDS = 30.0
+CHILD_LINE_SECONDS = WITHIN
 """How long the test waits for each line from record_child.py before failing, so a stuck child
-fails the test instead of hanging it."""
+fails the test instead of hanging it: the shared allowance (test-limits-allowance)."""
 
 
 def test_lineage_names_the_branch_and_head_when_another_process_moves_git_between_events(

@@ -71,6 +71,15 @@ committed. A site whose stall never fails is noted here, with why, and in the PR
   and passes the new one; with `alive` true for 6 s, the claude-code runner tests error at teardown 34 times with 5 s
   and none with the allowance (the 3 tests that assert `not alive` at once fail under that plant either way, because
   of the plant itself)
+- [x] 3.13 The follow-up review of #946 found flake_campaign's `STOP_SEEN_WITHIN` (30 s, the allowance's default),
+  which fires before a raised allowance. It and seven more hang guards fixed at 30 s take their suite's allowance:
+  `EXIT_BOUND_SECONDS` (platform_processes_shared), `claude_stand_in.TIMEOUT`, `CHILD_LINE_SECONDS`
+  (event_service), `STALL_ALLOWANCE` (platform_locks), `WAIT_LIMIT` (platform_processes), `INPUT_OPEN_LIMIT`
+  (scripted runner unit) and `STOP_TREE_WITHIN` (scripts conftest). Proved by value (coordinator decision,
+  2026-12-25, option A): `test_allowance_bounds_integration.py` imports each module in a child process at
+  `TROUPE_TEST_ALLOWANCE=45` and asserts each reads 45. Verify: it passes, and fails for each bound put back to
+  `30.0`; with the allowance at 45 and the campaign's wait 35 s late, the old `STOP_SEEN_WITHIN` test fails at 30 s
+  and the new one passes; every module that uses them passes at 45 and at the default
 - [x] 3.11 A last grep of the test tree (`RunLimits(`, `cancel_grace`, `start_timeout`, and constants named `*WITHIN`,
   `*GRACE`, `*MARGIN`, `*TIMEOUT`) for any site not listed here or in #941's table. Verify: each is fixed above, or
   is troupe#945 (ollama `AFTER_DEADLINE`, stop_tree `EACH_WITHIN`), or stays: a subject (`STOP_GRACE`, `EXPIRING`,

@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from scripted_harness import TIMEOUT
 from scripted_runner_shared import INIT, OK, _events
 from troupe_plugin_sdk import runner as p
 from troupe_runner_scripted.runner import Runner
@@ -22,9 +23,10 @@ from troupe_runner_scripted.script import ScriptError, parse_options
 
 # Requirement: A script is a list of steps played in order
 
-INPUT_OPEN_LIMIT = 30.0
+INPUT_OPEN_LIMIT = TIMEOUT
 """How long a run with its input held open may take before the helper closes the input, so a
-script that never reaches its exit step fails the test rather than hanging it."""
+script that never reaches its exit step fails the test rather than hanging it: the shared
+allowance (test-limits-allowance)."""
 
 
 def _played_with_everything_queued(

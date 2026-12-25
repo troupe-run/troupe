@@ -117,9 +117,11 @@ def test_the_report_names_each_hunt_its_failing_tests_and_the_commit(tmp_path: P
 # Requirement: The campaign reports every hunt together, scenario: The interrupt lands at any moment
 
 
-STOP_SEEN_WITHIN = 30.0
+STOP_SEEN_WITHIN = ALLOWANCE
 """Seconds for the campaign's wait to see that a hunt has exited after a stop (#358). The hunt here
-exits at once, so a campaign that still waits at this limit is stuck, and a watchdog unsticks it."""
+exits at once, so a campaign that still waits at this limit is stuck, and a watchdog unsticks it.
+The shared allowance, since the wait being scheduled is a step the test doesn't control
+(test-limits-allowance)."""
 
 
 class _InterruptedOnce:

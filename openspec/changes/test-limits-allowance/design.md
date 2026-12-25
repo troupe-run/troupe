@@ -74,6 +74,10 @@ suite's own reader of the allowance, so no new copy of `read_allowance` is neede
   dropped), `LOAD_GONE_WITHIN`, `STOP_MARGIN`, the hung-rounds test's slack and `ROUND_START_ALLOWANCE`, and
   flake_campaign's `STOP_MARGIN`.
 - store-text's library suite: `THREADS_END_SECONDS` (from `core_allowance`, which is standard library only).
+- Hang guards fixed at the allowance's default of 30 s, which fire first when it's raised: flake_campaign's
+  `STOP_SEEN_WITHIN`, `EXIT_BOUND_SECONDS`, `claude_stand_in.TIMEOUT`, `CHILD_LINE_SECONDS`, `STALL_ALLOWANCE`,
+  `WAIT_LIMIT`, `INPUT_OPEN_LIMIT` and `STOP_TREE_WITHIN`. Each is checked by value: a workspace test imports its
+  module at a raised allowance and asserts it reads it, so a hand-written 30 can't come back.
 - claude_harness: `STAND_IN_EXIT_SECONDS`. `stand_in_left_running` returns as soon as the stand-in is gone, so a
   passing run doesn't wait for it.
 

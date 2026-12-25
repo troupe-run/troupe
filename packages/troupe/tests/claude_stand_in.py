@@ -12,10 +12,14 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from core_allowance import WITHIN
+
 PLUGIN = Path(__file__).resolve().parents[3] / "plugins" / "runner-claude-code"
 FIXTURES = PLUGIN / "fixtures" / "claude-code"
 NAMES = sorted(path.name for path in FIXTURES.iterdir() if path.is_dir())
-TIMEOUT = 30.0
+TIMEOUT = WITHIN
+"""How long a test waits for the stand-in claude to write its record: the shared allowance
+(test-limits-allowance)."""
 
 
 def _fake() -> ModuleType:
