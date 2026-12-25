@@ -32,7 +32,11 @@ OVERRIDABLE_RULES = (
     "owner-only",
     "gh-allow-list",
     "force-push",
+    "delivered-wording",
 )
+DELIVERED_WORDING_RULE = "delivered-wording"
+"""Flags a test, in a repository that receives the guard, that copies a delivered script's wording
+(delivered-wording design D3). It warns until scripts/guard_wording.py's WORDING_REFUSES is set."""
 TAMPER_RULE = "guard-tamper"
 """Refuses an agent's attempt to grant itself an override. Never overridable."""
 OPENSPEC_RULE = "openspec-strict"
@@ -81,6 +85,7 @@ GUARD_MODULES = tuple(
         "guard_claude",
         "guard_range",
         "guard_github",
+        "guard_wording",
     )
 )
 """The modules scripts/guard.py imports, beside it (split-guard-modules design D4). Each is
@@ -107,6 +112,16 @@ SHELL_EXPANSION = re.compile(r"\$[A-Za-z_{(]|`")
 """A $NAME, ${...}, $(...) or backtick: text the shell replaces before gh sees it."""
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 SHELL_TOOLS = ("Bash", "PowerShell")
+
+
+def hooks_activated(configured: str | None) -> str:
+    """The notice `activate_hooks` gives when it turns the hooks on, `configured` being
+    core.hooksPath before (None or empty when unset). A target's test builds its expected notice
+    with this (delivered-wording design D2)."""
+    return (
+        f"Activated the repository's git hooks (core.hooksPath was {configured or 'unset'}; "
+        f"now {HOOKS_PATH})."
+    )
 
 
 @dataclass(frozen=True)
