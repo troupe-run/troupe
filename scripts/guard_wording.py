@@ -1,13 +1,14 @@
 # Source: troupe-run/infrastructure. Change it there; copies in other repositories are delivered.
-"""The delivered-wording rule (spec: development-workflow): a test in a repository that receives
+"""The delivered-wording rule (spec: guard-delivery): a test in a repository that receives
 the guard copies no delivered script's sentence, so a rewording at the source doesn't fail that
 repository's delivery preview (#658; delivered-wording design D3-D6).
 
 A copy is a run of at least WORDING_MIN_WORDS consecutive whitespace-separated words in one of a
 test file's strings that is also in one string of a delivered .py file, and whose 4-word runs are
 in none of the repository's own .py files. Strings are the module's string constants, f-strings'
-fixed parts included; a string standing alone as a statement (a docstring) doesn't count. While
-WORDING_REFUSES is False, the rule warns.
+fixed parts included; a string standing alone as a statement (a docstring) doesn't count. The rule
+refuses; WORDING_REFUSES set False would turn it back to warning (delivered-wording-refuses
+design D1).
 
 Part of the guard, split from scripts/guard.py to keep each file short enough to review in one read
 (split-guard-modules design D1). Standard library only, like the rest of the guard."""
@@ -22,8 +23,10 @@ from pathlib import Path, PurePosixPath
 
 from guard_facts import ALLOW, DELIVERED_WORDING_RULE, SOURCE_REPOSITORY, Decision, git
 
-WORDING_REFUSES = False
-"""Warn, don't refuse, until every receiving repository's tests are clean (design D6)."""
+WORDING_REFUSES = True
+"""Refuse, now every receiving repository's tests are clean (#672). False turns the rule back to
+warning, the one place to do so if a false positive turns up in a target (delivered-wording-refuses
+design D1)."""
 WORDING_MIN_WORDS = 5
 """The fewest words a shared run flags. Runs are found _GRAM words at a time, and each 4-word part
 the repository's own code also holds is excused, so a copy is 5 or more words made of parts it
@@ -258,7 +261,8 @@ def wording_warning(found: Decision) -> str:
 
 
 def _judged(found: Decision, warn: Callable[[str], None]) -> Decision:
-    """The decision itself once the rule refuses; until then, ALLOW, with the warning given."""
+    """The decision itself while the rule refuses; with WORDING_REFUSES False, ALLOW, with the
+    warning given."""
     if WORDING_REFUSES:
         return found
     if found.refused:
@@ -270,8 +274,8 @@ def wording_in_commit(
     root: Path, staged: Iterable[str], read: _Read, delivered: frozenset[str]
 ) -> Decision:
     """The rule for the commit hook: the staged test files, read from the index, judged against
-    the delivered files and the repository's own files there (design D5). A warning goes to
-    stderr."""
+    the delivered files and the repository's own files there (design D5). While it warns, the
+    warning goes to stderr."""
     notes: list[str] = []
     found = wording_copies(
         staged, read, delivered, lambda: git(root, "ls-files").splitlines(), notes
@@ -285,7 +289,7 @@ def wording_in_range(
     root: Path, head: str, changed: Iterable[str], read: _Read, delivered: frozenset[str]
 ) -> Decision:
     """The rule for the guard's GitHub check: the range's changed test files at its head. A
-    warning is a `::warning::` line, so the pull request shows it (design D5)."""
+    warning, while it warns, is a `::warning::` line, so the pull request shows it (design D5)."""
     notes: list[str] = []
     found = wording_copies(
         changed,
