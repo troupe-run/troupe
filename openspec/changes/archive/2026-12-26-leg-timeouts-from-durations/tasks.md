@@ -6,7 +6,7 @@
   macOS 45 and Windows 45. Set the legs' `timeout-minutes` to `${{ fromJSON(matrix.limits)[matrix.os] }}`. Replace
   the timeout comment with the rule, each OS's measured range and the date (2026-12-25) (design D1). Verify: the
   workflow tests pass. The repository has no workflow linter, so GitHub accepting the expression is checked on the
-  PR's ready run (4.2).
+  PR's ready run (the note after 4.1).
 - [x] 1.2 Add tests to `scripts/tests/unit/test_ci_workflow.py` that pin the single source, with a broken copy for
   each (design D5): every leg's timeout comes from the expression, every OS has a limit that's a whole multiple of 5,
   the report step has the same object, and it runs before the decision, unless the legs were skipped, with
@@ -35,6 +35,7 @@
 
 ## 4. Verify
 
-- [ ] 4.1 Run the full `uv run scripts/check.py` (with the troupe slot). Verify: it passes.
-- [ ] 4.2 On the PR's ready run, confirm that `check`'s summary lists every leg with its time and limit. Verify: the
-  run's summary page, linked in the PR.
+- [x] 4.1 Run the full `uv run scripts/check.py` (with the troupe slot). Verify: it passes.
+
+The PR's ready run, which comes after the archive, shows `check`'s summary listing every leg with its time and limit.
+That's checked before the PR is queued, and the PR body records it.

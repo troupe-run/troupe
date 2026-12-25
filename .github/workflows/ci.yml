@@ -138,12 +138,8 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.scope != 'none' }}
     runs-on: ${{ matrix.os }}
-    # 30 minutes for every leg. Windows had 45 (#684) while it ran the whole suite in one job: its
-    # 4 workers are saturated, so its time followed the runner's speed, 19-32 minutes. Split into
-    # two shards per Python (#683), its jobs took 11.5-16.6 minutes on #691's ready run, about 19
-    # on the slowest runner seen, which leaves about 40% headroom. Linux and macOS took 8-21. A leg
-    # that passes but is cancelled here is re-run, not raised.
-    timeout-minutes: 30
+    # Each OS's limit, from `limits` below (spec: ci-legs; leg-timeouts-from-durations design D1).
+    timeout-minutes: ${{ fromJSON(matrix.limits)[matrix.os] }}
     strategy:
       fail-fast: false
       matrix:
@@ -157,6 +153,17 @@ jobs:
         # of each test's node id; Linux and macOS run unsharded (""). scripts/tests/unit/test_ci_workflow.py
         # fails if an OS and Python's shards don't run 1/N to N/N, which would drop tests silently.
         shard: ["", "1/2", "2/2"]
+        # Each OS's leg limit in minutes, written once: the legs' timeout-minutes above reads it, and
+        # so does `check`'s report of each leg's time (leg-timeouts-from-durations design D1, D4).
+        # One value, so it adds no jobs. The rule: at least 1.5 times the slowest passing leg of the
+        # last two weeks, rounded up to 5 minutes, so a slow runner still passes. `check` warns
+        # when a leg passes 2/3 of its limit, which is where the rule says to raise it or shard the
+        # leg. Measured 2026-12-25 (#951), passing full-check legs over the two weeks before:
+        # Linux 8.5-17.3 minutes (30), macOS 20-29.6 (45; it grew about 3 minutes a week, nearly all
+        # tests, on 3 workers), and Windows shards 13-26.9 (45). macOS isn't sharded because its
+        # runners are scarce: 23% of its legs never got one, against none on Linux and Windows.
+        limits:
+          - &leg-limits '{"ubuntu-latest": 30, "macos-latest": 45, "windows-latest": 45}'
         exclude:
           - { os: windows-latest, shard: "" }
           - { os: ubuntu-latest, shard: "1/2" }
@@ -268,6 +275,18 @@ jobs:
           uv run --no-config --no-project --python 3.15 scripts/runner_capacity.py legs
           --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID"
           --attempt "$GITHUB_RUN_ATTEMPT" --event "$EVENT" --head-branch "$HEAD_BRANCH"
+      # Each leg's time against its limit, in the summary, and a warning for a leg over 2/3 of it
+      # (leg-timeouts-from-durations design D2-D4). A report only: it always exits 0, and can't
+      # change what the step after it decides.
+      - name: How long each leg took
+        if: ${{ !cancelled() && needs.check-legs.result != 'skipped' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEG_LIMITS: *leg-limits
+        run: >-
+          uv run --no-config --no-project --python 3.15 scripts/leg_times.py
+          --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
       - name: The legs' result
         env:
           LEGS: ${{ needs.check-legs.result }}

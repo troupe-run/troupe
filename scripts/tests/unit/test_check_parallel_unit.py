@@ -22,7 +22,8 @@ SLOWEST_TEST_MARGIN = 120
 """The stall limit must be above this many seconds: the slowest test takes up to 110 s on Windows
 CI (#683)."""
 STALL_LIMIT_CEILING = 600
-"""...and at most this many: the CI job's 30 minutes, less a Windows shard of up to 20 minutes."""
+"""...and at most this many: the least room a CI leg leaves after its tests, Linux's 30 minutes
+less legs of up to 17.3 (ci.yml's `limits`, measured 2026-12-25 for #951)."""
 
 
 def test_the_repositorys_stall_limit_is_set_above_the_slowest_test_and_below_the_jobs_room() -> (
