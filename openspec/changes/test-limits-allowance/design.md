@@ -81,6 +81,18 @@ suite's own reader of the allowance, so no new copy of `read_allowance` is neede
 - claude_harness: `STAND_IN_EXIT_SECONDS`. `stand_in_left_running` returns as soon as the stand-in is gone, so a
   passing run doesn't wait for it.
 
+- Literal hang guards (the follow-up review's nit, then a grep for `timeout=<n>`, `+ <n>`, `join(<n>)`,
+  `wait(<n>)` and default arguments over every suite; coordinator decision, 2026-12-25, option A). About 100
+  timeouts, deadlines and joins of 3–30 s written as numbers, on a step the test doesn't control: a child starting
+  or exiting, an uncontested lock, a thread or fake answering, a client's timeout against a fake. Each takes its
+  suite's reader (`mistralrs_harness.TIMEOUT` and `ollama_harness.TIMEOUT` as well). Code handed to a child gets the
+  value interpolated, as `READ_WITHIN` does. `EXITS_WHEN_TOLD`'s own deadline becomes half the allowance, so it stays
+  inside `EXIT_BOUND_SECONDS`, and `_OVERFLOWS` gives up after the allowance, inside its case's timeout. What stays
+  a number is the value under test: `_early_grandparent`'s 3 s (its clock is gated), the 0.3–1 s timeouts tests
+  expect to expire, the lock-wait units' values (a stand-in clock), the conformance unit's `LIMITS` (an in-memory
+  stage), dates, and the live mistral.rs test's grace. `contributing/testing.md` now says it as a rule with an
+  example, so review can hold new code to it. It isn't a lint: the subject values would need an allow-list.
+
 Two need a choice first, and go to troupe#945 with the analysis. Ollama's `AFTER_DEADLINE` exists to tell one shared
 deadline from two, which the allowance can't. stop_tree's `EACH_WITHIN` is the subject of `run_with_progress`, and
 also bounds the first line's start. flake_campaign's `STACKS_WITHIN` only bounds collecting diagnostics on a path that

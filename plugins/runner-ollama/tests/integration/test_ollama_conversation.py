@@ -104,7 +104,7 @@ def _run(
     options: Options | None = None,
     model: str = "fake",
     window: int = WINDOW,
-    idle_timeout: float = 30.0,
+    idle_timeout: float = TIMEOUT,
     first_idle_timeout: float | None = None,
     step_tools: bool = False,
     **start: Any,  # noqa: ANN401 - _start's keywords

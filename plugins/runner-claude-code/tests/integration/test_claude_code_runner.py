@@ -267,7 +267,7 @@ def test_killing_a_session_mid_run_ends_the_runner_and_its_hanging_stand_in(
     stand_in = wait_for_record(record, "pid")["pid"]
     session.kill()
     assert not alive(session.process.pid)
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + TIMEOUT
     while alive(stand_in) and time.monotonic() < deadline:
         time.sleep(0.02)
     assert not alive(stand_in)
@@ -695,12 +695,12 @@ def test_the_check_names_a_stand_in_still_running(tmp_path: Path) -> None:
         assert stand_in_left_running(record, seconds=0.2) == running.pid
     finally:
         running.kill()
-        running.wait(timeout=30)
+        running.wait(timeout=TIMEOUT)
 
 
 def test_the_check_passes_a_stand_in_that_has_ended(tmp_path: Path) -> None:
     finished = subprocess.Popen([sys.executable, "-c", "pass"])
-    finished.wait(timeout=30)
+    finished.wait(timeout=TIMEOUT)
     assert stand_in_left_running(_record_of(tmp_path / "record.json", finished.pid)) is None
 
 

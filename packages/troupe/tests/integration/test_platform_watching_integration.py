@@ -58,7 +58,7 @@ class Changer:
     def close(self) -> None:
         assert self.process.stdin is not None
         self.process.stdin.close()
-        assert self.process.wait(timeout=30) == 0
+        assert self.process.wait(timeout=WITHIN) == 0
 
 
 @pytest.fixture

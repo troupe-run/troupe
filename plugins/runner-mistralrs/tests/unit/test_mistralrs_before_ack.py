@@ -22,6 +22,7 @@ from mistralrs_harness import (
     CHECK_MODEL,
     OWN,
     RUNNER_SCHEMAS,
+    TIMEOUT,
     drive,
     initialize,
     own_validator,
@@ -275,7 +276,7 @@ def test_an_acknowledged_run_is_answered_before_its_model_loads(dirs: tuple[Path
         def readline(self, size: int | None = -1) -> bytes:
             line = super().readline(size)
             if not line:
-                looked.wait(10)
+                looked.wait(TIMEOUT)
             return line
 
     lines = [initialize(), start_message(run_start(*dirs, str(CHECK_MODEL)))]

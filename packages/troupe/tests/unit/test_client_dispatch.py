@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from core_allowance import WITHIN
 from troupe.core.client import messages as m
 from troupe.core.client.dispatch import Method, Send, call, handlers
 from troupe.core.client.session import CancelSignal, Session
@@ -135,7 +136,7 @@ def test_a_cancel_requested_from_another_thread_reaches_the_loop() -> None:
     async def wait() -> bool:
         event = signal.bind()
         threading.Thread(target=signal.request).start()
-        await asyncio.wait_for(event.wait(), 5)
+        await asyncio.wait_for(event.wait(), WITHIN)
         return signal.requested
 
     assert asyncio.run(wait())

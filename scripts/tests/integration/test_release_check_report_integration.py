@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from allowance_shared import ALLOWANCE
 from conftest import SCRIPTS
 from release_check_report_shared import JOBS, RELEASE, RUN, TAG, failing
 
@@ -24,7 +25,7 @@ def run_script(tmp_path: Path, jobs: dict[str, Any]) -> subprocess.CompletedProc
         capture_output=True,
         text=True,
         encoding="utf-8",
-        timeout=30,
+        timeout=ALLOWANCE,
         check=False,
     )
 

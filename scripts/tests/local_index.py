@@ -18,6 +18,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from allowance_shared import ALLOWANCE
+
 PROJECT = "troupe-index-probe"
 """The project the index serves. Its console script has the same name."""
 VERSION = "1.0"
@@ -139,4 +141,4 @@ def serving(failures: Sequence[int] = (), always: int | None = None) -> Iterator
     finally:
         server.shutdown()
         server.server_close()
-        thread.join(timeout=10)
+        thread.join(timeout=ALLOWANCE)

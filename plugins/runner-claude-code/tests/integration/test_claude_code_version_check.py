@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from claude_code_runner_shared import end_sessions, record_fixture  # noqa: F401
-from claude_harness import FIXTURES, Session
+from claude_harness import FIXTURES, TIMEOUT, Session
 from fake_claude import install
 from troupe_runner_claude_code.command import ENGINE_ENVIRONMENT
 from troupe_runner_claude_code.defaults import CLAUDE_STOP_GRACE_SECONDS, MIN_PAUSING_VERSION
@@ -124,7 +124,7 @@ def test_a_run_without_pausing_starts_with_an_old_claude_code_and_never_asks_its
 def test_claude_version_reads_the_stand_ins_answer(tmp_path: Path) -> None:
     claude = install(tmp_path / "bin", {"FAKE_CLAUDE_VERSION": "2.1.336 (Claude Code)"})
     env = {**os.environ, **ENGINE_ENVIRONMENT}
-    assert claude_version(claude, tmp_path, env, 30.0, CLAUDE_STOP_GRACE_SECONDS) == (
+    assert claude_version(claude, tmp_path, env, TIMEOUT, CLAUDE_STOP_GRACE_SECONDS) == (
         "2.1.336 (Claude Code)"
     )
 

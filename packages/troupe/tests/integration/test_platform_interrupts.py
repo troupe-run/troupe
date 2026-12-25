@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from core_allowance import WITHIN
 from interrupt_child import BUSY_INTERRUPTS, PADDING
 
 TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "tests")
@@ -44,7 +45,7 @@ def test_each_interrupt_calls_back_instead_of_stopping_and_the_old_handler_retur
     _interrupt(process)
     assert process.stdout.readline().strip() == "INTERRUPTED 2"
     assert process.stdout.readline().strip() == "RESTORED True"
-    assert process.wait(timeout=30) == 0
+    assert process.wait(timeout=WITHIN) == 0
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Ctrl-C as a console event is Windows' own")
@@ -66,7 +67,7 @@ def test_a_real_ctrl_c_on_windows_calls_back_too() -> None:
     assert process.stdout.readline().strip() == "INTERRUPTED 1"
     assert process.stdout.readline().strip() == "INTERRUPTED 2"
     assert process.stdout.readline().strip() == "RESTORED True"
-    assert process.wait(timeout=30) == 0
+    assert process.wait(timeout=WITHIN) == 0
 
 
 def test_interrupts_arriving_while_the_child_is_writing_do_not_kill_it() -> None:
@@ -97,7 +98,7 @@ def test_interrupts_arriving_while_the_child_is_writing_do_not_kill_it() -> None
 
     # Read on a thread, so the child's padding never fills the pipe and every read has a deadline.
     threading.Thread(target=read, daemon=True).start()
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + WITHIN
     seen: list[str] = []
 
     def expect(wanted: str) -> None:
@@ -106,11 +107,13 @@ def test_interrupts_arriving_while_the_child_is_writing_do_not_kill_it() -> None
                 line = lines.get(timeout=max(deadline - time.monotonic(), 0))
             except queue.Empty:
                 process.kill()
-                pytest.fail(f"no {wanted!r} within 30 s; read {seen}, stderr: {stderr.read()}")
+                pytest.fail(
+                    f"no {wanted!r} within {WITHIN:g} s; read {seen}, stderr: {stderr.read()}"
+                )
             if line == PADDING:
                 continue
             if line is None:
-                process.wait(timeout=30)
+                process.wait(timeout=WITHIN)
                 pytest.fail(
                     f"the child exited before {wanted!r}; read {seen}, stderr: {stderr.read()}"
                 )
@@ -124,5 +127,5 @@ def test_interrupts_arriving_while_the_child_is_writing_do_not_kill_it() -> None
         _interrupt(process)
         expect(f"INTERRUPTED {n}")
     expect("RESTORED True")
-    assert process.wait(timeout=30) == 0
+    assert process.wait(timeout=WITHIN) == 0
     assert stderr.read() == ""

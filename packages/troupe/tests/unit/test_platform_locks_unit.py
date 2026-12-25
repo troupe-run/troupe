@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from core_allowance import WITHIN
 from troupe.core import defaults
 from troupe.core.errors import TroupeError
 from troupe.core.files import directory_lock
@@ -37,7 +38,7 @@ def test_taking_a_lock_this_process_already_holds_fails_immediately(tmp_path: Pa
         with (
             pytest.raises(TroupeError) as caught,
             directory_lock(
-                tmp_path, timeout=5.0, announce_after=0, on_wait=lambda *w: waits.append(w)
+                tmp_path, timeout=WITHIN, announce_after=0, on_wait=lambda *w: waits.append(w)
             ),
         ):
             pytest.fail("the lock was taken twice")

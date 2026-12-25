@@ -363,7 +363,7 @@ def test_a_wait_ends_early_when_input_closes(session: Session) -> None:
     session.play({"steps": [{"event": INIT}, {"wait": {"ms": 60_000}}]})
     session.notifications(1)
     session.close_stdin()
-    assert session.wait(timeout=10) == 0
+    assert session.wait(timeout=TIMEOUT) == 0
 
 
 # Requirement: The scripted runner exits on end of input
@@ -375,7 +375,7 @@ def test_a_hanging_runner_exits_when_its_input_closes_even_with_cancel_ignored(
     session.play({"onCancel": "ignore", "steps": [{"event": INIT}, {"hang": True}]})
     session.notifications(1)
     session.close_stdin()
-    assert session.wait(timeout=10) == 0
+    assert session.wait(timeout=TIMEOUT) == 0
 
 
 # Requirement: Recorded streams replay verbatim

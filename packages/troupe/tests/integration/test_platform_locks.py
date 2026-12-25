@@ -55,7 +55,7 @@ def test_the_lock_can_be_taken_once_the_other_process_releases_it(tmp_path: Path
     with held_by_another_process(tmp_path) as holder:
         assert holder.stdin is not None
         holder.stdin.close()
-        with directory_lock(tmp_path, timeout=5.0, announce_after=5.0) as lock_path:
+        with directory_lock(tmp_path, timeout=WITHIN, announce_after=WITHIN) as lock_path:
             assert lock_path == tmp_path / ".lock"
 
 
@@ -63,8 +63,8 @@ def test_the_lock_can_be_taken_once_the_other_process_releases_it(tmp_path: Path
 def test_a_lock_held_by_a_process_that_dies_is_released_by_the_os(tmp_path: Path) -> None:
     with held_by_another_process(tmp_path) as holder:
         holder.kill()
-        holder.wait(timeout=10)
-        with directory_lock(tmp_path, timeout=5.0, announce_after=5.0):
+        holder.wait(timeout=WITHIN)
+        with directory_lock(tmp_path, timeout=WITHIN, announce_after=WITHIN):
             pass
 
 
@@ -133,15 +133,15 @@ def test_on_posix_a_child_started_while_a_lock_is_held_doesnt_keep_it(tmp_path: 
     # The holder starts a long-lived child through troupe's own spawning, then exits: the lock
     # is free at once, as the child holds no copy of its handle.
     holder = textwrap.dedent(
-        """
+        f"""
         import asyncio, os, sys
         from troupe.platform import locks, processes
 
         async def main() -> None:
-            with locks.hold(sys.argv[1], timeout=5, announce_after=5):
+            with locks.hold(sys.argv[1], timeout={WITHIN!r}, announce_after={WITHIN!r}):
                 child = await processes.start(
                     [sys.executable, "-c", "import time; time.sleep(30)"],
-                    cwd=sys.argv[1], env={}, line_limit=1024,
+                    cwd=sys.argv[1], env={{}}, line_limit=1024,
                 )
                 print(child.pid, flush=True)
                 # Exit at once, holding the lock, as a holder that dies does: no teardown (which
@@ -161,7 +161,7 @@ def test_on_posix_a_child_started_while_a_lock_is_held_doesnt_keep_it(tmp_path: 
     child = int(done.stdout.strip())
     try:
         assert processes.is_running(child)  # the child outlives its parent
-        with directory_lock(tmp_path, timeout=2, announce_after=2):
+        with directory_lock(tmp_path, timeout=WITHIN, announce_after=WITHIN):
             pass  # and the lock is free
     finally:
         if sys.platform != "win32" and processes.is_running(child):

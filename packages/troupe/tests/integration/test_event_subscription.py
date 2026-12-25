@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from storetesting import BOUND, STALL_SECONDS, OsReports, from_report, watched_delays
+from storetesting import BOUND, STALL_SECONDS, WITHIN, OsReports, from_report, watched_delays
 from troupe.core import defaults
 from troupe.core.events import EventRecorder, load_store
 from troupe.core.vcs import load_vcs
@@ -90,7 +90,7 @@ def writer(tmp_path: Path) -> Iterator[subprocess.Popen[str]]:
     yield process
     assert process.stdin is not None
     process.stdin.close()
-    assert process.wait(timeout=30) == 0
+    assert process.wait(timeout=WITHIN) == 0
 
 
 def record(writer: subprocess.Popen[str]) -> float:

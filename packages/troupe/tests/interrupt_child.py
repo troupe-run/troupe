@@ -16,6 +16,7 @@ import signal
 import sys
 import time
 
+from core_allowance import WITHIN
 from troupe.platform.interrupts import INTERRUPTS, on_interrupt
 
 BUSY_INTERRUPTS = 10
@@ -45,7 +46,7 @@ def main() -> None:
     target = BUSY_INTERRUPTS if busy else 2
     with on_interrupt(caught):
         print("READY", flush=True)
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + WITHIN
         while count < target and time.monotonic() < deadline:
             if sends_itself and sys.platform == "win32":
                 expected = count + 1

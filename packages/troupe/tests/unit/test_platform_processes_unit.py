@@ -16,6 +16,7 @@ import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
+from core_allowance import WITHIN
 from platform_processes_shared import LIMIT, WINDOWS
 from troupe.platform import processes
 from troupe.platform.errors import (
@@ -46,9 +47,9 @@ def test_running_a_missing_command_names_it() -> None:
             ["troupe-no-such-command"],
             cwd=Path.cwd(),
             env={},
-            timeout=5,
+            timeout=WITHIN,
             max_output_bytes=1024,
-            announce_after=5,
+            announce_after=WITHIN,
         )
 
 

@@ -11,6 +11,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from mistralrs_conversation_shared import Sink
+from mistralrs_harness import TIMEOUT
 from stand_in import StandIn, response
 from troupe_plugin_sdk import runner as p
 from troupe_plugin_sdk.compaction import stub
@@ -63,7 +64,7 @@ def converse(
     script: dict[str, Any],
     *,
     options: dict[str, Any] | None = None,
-    load_timeout: float = 30.0,
+    load_timeout: float = TIMEOUT,
     step_tools: bool = False,
     **start: Any,  # noqa: ANN401
 ) -> tuple[Sink, StandIn]:

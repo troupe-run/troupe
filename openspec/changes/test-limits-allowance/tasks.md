@@ -80,6 +80,12 @@ committed. A site whose stall never fails is noted here, with why, and in the PR
   `TROUPE_TEST_ALLOWANCE=45` and asserts each reads 45. Verify: it passes, and fails for each bound put back to
   `30.0`; with the allowance at 45 and the campaign's wait 35 s late, the old `STOP_SEEN_WITHIN` test fails at 30 s
   and the new one passes; every module that uses them passes at 45 and at the default
+- [x] 3.14 The follow-up review's nit on literal hang guards, and the grep it led to (design D4, last item): every
+  literal timeout, deadline or join of 3–30 s on a step the test doesn't control takes its suite's reader, and
+  `contributing/testing.md` states the rule with an example. Verify: lint passes; with the first lock the test
+  process takes reading busy for 12 s, both old `test_performance_lease` tests fail (`LockTimeoutError` after 5.0 s)
+  and both new ones pass; the 47 modules changed or using a changed helper pass at the default and at
+  `TROUPE_TEST_ALLOWANCE=45`
 - [x] 3.11 A last grep of the test tree (`RunLimits(`, `cancel_grace`, `start_timeout`, and constants named `*WITHIN`,
   `*GRACE`, `*MARGIN`, `*TIMEOUT`) for any site not listed here or in #941's table. Verify: each is fixed above, or
   is troupe#945 (ollama `AFTER_DEADLINE`, stop_tree `EACH_WITHIN`), or stays: a subject (`STOP_GRACE`, `EXPIRING`,

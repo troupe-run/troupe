@@ -99,13 +99,13 @@ class Child:
         except queue.Empty:
             # Its own dump didn't end it: stop it here, so nothing is left running.
             self.process.kill()
-            self.process.wait(timeout=30)
+            self.process.wait(timeout=WITHIN)
             raise AssertionError(
                 f"perform's child was still running {start_within + WITHIN:g} s after it started, "
                 "before it printed STARTED, and was killed; its stderr is in the captured output"
             ) from None
         if not line:
-            status = self.process.wait(timeout=30)
+            status = self.process.wait(timeout=WITHIN)
             raise AssertionError(
                 f"perform's child ended with exit status {status} before it printed STARTED (one "
                 f"not started after {start_within:g} s dumps its stack and exits): its stderr, in "
@@ -119,7 +119,7 @@ class Child:
         launcher's job a moment later, still holds its run's lease until it has (#405)."""
         started = time.monotonic()
         self.process.kill()
-        self.process.wait(timeout=30)
+        self.process.wait(timeout=WITHIN)
         if not self.perform.ended():
             # The launcher's job normally ends it. If not, end it here: nothing should depend on
             # how the launcher is built. Held, the id is still perform's. OSError: perform ended
