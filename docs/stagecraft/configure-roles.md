@@ -107,9 +107,10 @@ roles:
 - **`roles` names declared roles:** `director`, or a role config declares. Any other name, `troupe` among them, is
   refused, naming the roles there are. A role can't be unset while someone holds it; take it out of their `roles`
   first.
-- **Roles are advisory.** A role says whom to ask, not who may answer. Nothing is refused because a role has no
-  holder, because you remove a role's last holder, or because nobody holds `director`. Answering for a role you
-  don't hold takes `--override` ([below](#answer-for-a-role-you-dont-hold)).
+- **Roles are advisory.** A role says whom to ask, not who may answer. A role no step names may have no holder:
+  nothing is refused because you remove its last holder, or because nobody holds `director`. A role a step names
+  must keep a holder ([below](#give-a-role-to-an-agent)). Answering for a role you don't hold takes `--override`
+  ([below](#answer-for-a-role-you-dont-hold)).
 - **Roles are claims for routing and attribution, not access control.** Anyone can set their git `user.email` or
   `TROUPE_ACTOR`, and anyone who can edit the repository can edit `.troupe/people/`. troupe uses people and roles to
   route work and to record who acted, not to keep anyone out. Enforcing who may answer comes later, with policies,
@@ -139,10 +140,12 @@ your own and list that.
 
 A flow's step can then name the role rather than the agent, `performer: editor`, and the step runs the agent that
 holds it ([Build a flow](build-a-flow.md#name-a-role-not-an-agent)). Swapping your editor agent is then one change to
-the actors, and every flow follows. For that, a role a step names is held by **exactly one agent and no person**:
+the actors, and every flow follows. A role a step names is held by **exactly one agent and no person**, or **only by
+people**: then the step is a person's to do ([Do a step yourself](do-a-step-yourself.md)).
 
-- **A second agent, or a person, taking it is refused,** naming the step, the role and every holder. Its fix is the
-  full command that takes the role back from the second holder; or name one agent as the step's performer instead.
+- **A second agent, or a person, taking a role an agent performs is refused,** naming the step, the role and every
+  holder. Its fix is the full command that takes the role back from the second holder; or name one agent as the
+  step's performer instead.
 - **Taking it from its only agent is refused** while a step names it. To move it from one agent to another (here to
   `gpt-editor`, an actor you've already added), set both in one change:
 
@@ -150,10 +153,13 @@ the actors, and every flow follows. For that, a role a step names is held by **e
   $ troupe config set --json actors.claude-editor.roles='[]' actors.gpt-editor.roles='["editor"]'
   ```
 
-- **A role only people hold, or nobody holds,** can't be a step's performer yet. Name an actor as the step's
-  performer, or give the role to one agent.
-- **A merge that leaves a role a step names with two holders,** say one branch names it while another gives it to a
-  second agent, is a conflict.
+- **A role nobody holds** can't be a step's performer while people are configured: it's refused, naming the step,
+  with the fixes of giving the role to a person (`troupe config set --json people.<handle>.roles='["editor"]'`) or
+  naming an actor. With no people configured, it's a person step anyone does.
+- **Taking a step's role from its last holder is refused,** person or agent, naming the role and every step that
+  names it. Give the role to someone else in the same change, as above, or change the steps.
+- **A merge that leaves a role a step names with two holders, or with none,** say one branch names it while another
+  gives it to a second agent or takes it from its last holder, is a conflict.
 
 A role no step names can be held by any number of agents and people. Agents answering a role's questions is still to
 come: questions and cues for a role go to the people who hold it, and `troupe status` lists only them.
@@ -174,7 +180,8 @@ $ troupe status
   `troupe status --mine` lists only yours, or says `Nothing waits for you.`
 - **A role nobody holds** says so: `asks qa (nobody holds qa)`.
 - **With no people configured,** whoever runs troupe holds `director` and no other role, so questions and landing conflicts
-  for `director` are yours, and read as they did before people existed.
+  for `director` are yours, and read as they did before people existed. A person's step is anyone's to do, so it's
+  yours too, and `--mine` lists it.
 - **`troupe question`** names the holders beside the role it's for, and **`troupe perform`**, `answer` and `resume`
   name them where they stop: `waiting for an answer from qa (held by sam)`.
 - **`--json`** gives each question and cue `holders` (handles, in order) and `yours`, and the result `you`, the handle
