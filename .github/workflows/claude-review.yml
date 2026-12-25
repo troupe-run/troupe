@@ -284,6 +284,14 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as file:
               file.write(f"model={model}\n")
           print(f"The review runs on {model}.")
+      # On a re-run, the newest entry this run's gathering jobs saved, in the pull request's own cache
+      # scope; the plan step accepts it only for this merge commit and list (review-keeps-reading D4).
+      - if: github.run_attempt != '1'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/carry
+          key: claude-review-read-${{ github.run_id }}-${{ github.run_attempt }}-plan
+          restore-keys: claude-review-read-${{ github.run_id }}-
       # What each changed file needs read, of what kind it is, and which part reads it: each
       # changed file's diff, written into the workspace where Read reaches it, and the list, made
       # with git from the checkout so a large pull request's diff isn't cut short. Each session
@@ -490,6 +498,41 @@ jobs:
                   bound += 1
 
 
+          def accepted(listed):
+              """What earlier attempts of this run read, if the restored entry names this merge commit and
+              list, and only lines this list holds; else nothing (D4)."""
+              # Never the workspace's: a pull request could plant one there.
+              temp = os.environ.get("RUNNER_TEMP", "")
+              path = os.path.join(temp, "carry", "read.json")
+              if not temp or not os.path.isfile(path):
+                  return {}
+              lines = {t["path"]: t["lines"] for e in files for t in e["targets"]}
+              try:
+                  with open(path, encoding="utf-8") as file:
+                      saved = json.load(file)
+              except (OSError, ValueError):
+                  saved = None
+              found, why = {}, None
+              if not isinstance(saved, dict) or not isinstance(saved.get("covered"), dict):
+                  why = "isn't a record of what was read"
+              elif not os.environ.get("GITHUB_SHA") or saved.get("sha") != os.environ["GITHUB_SHA"]:
+                  why = "names another merge commit"
+              elif saved.get("listed") != listed:
+                  why = "was made for another list of changed files"
+              for name, spans in (saved["covered"].items() if why is None else []):
+                  if name not in lines or not isinstance(spans, list) or not all(
+                          isinstance(sp, list) and len(sp) == 2 and all(type(n) is int for n in sp)
+                          and 1 <= sp[0] <= sp[1] <= lines[name] for sp in spans):
+                      why = "names a path or line this list doesn't hold"
+                      break
+                  found[name] = {n for low, high in spans for n in range(low, high + 1)}
+              if why is None:
+                  return found
+              print(f"::notice title=Earlier reads ignored::What an earlier attempt read {why}, so every file "
+                    "is read again.")
+              return {}
+
+
           if os.path.lexists(OUT):
               if git("ls-files", "--", OUT).strip():
                   fail(f"The pull request has files under {OUT}/, which is the review's own")
@@ -553,9 +596,21 @@ jobs:
                       entry["kind"] = "source and test"
                       entry["why"] = "nothing names it"
               files.append(entry)
-          code = [e for e in files if e.get("kind") == "source and test"]
-          prose = [e for e in files if e.get("kind") == "prose"]
+          # The list's digest before parts are assigned, which earlier reads must name (review-keeps-reading
+          # D4). A file they read in full is on no list; the lead runs all the same.
+          listed = hashlib.sha256(json.dumps({"files": files}, indent=1).encode("utf-8")).hexdigest()
+          carried = accepted(listed)
+          finished = {e["path"] for e in files if e["targets"] and all(
+              carried.get(t["path"], set()) >= set(range(1, t["lines"] + 1)) for t in e["targets"])}
+          code = [e for e in files if e.get("kind") == "source and test" and e["path"] not in finished]
+          prose = [e for e in files if e.get("kind") == "prose" and e["path"] not in finished]
+          if carried:
+              print(f"An earlier attempt of this run read {len(finished)} file(s) in full; they're on no list.")
           parts = pack(code)
+          if len(parts) > 1:
+              # A split review's lead reads the prose and does the checks; the parts hold the code
+              # (review-keeps-reading design D1).
+              parts = [[]] + parts
           assign = {e["path"]: number for number, part in enumerate(parts, 1) for e in part}
           assign |= {e["path"]: 1 for e in prose}
           for entry in files:
@@ -567,7 +622,17 @@ jobs:
               plan["parts"].append({"part": number, "of": len(parts), "reads": reads,
                                     "max_turns": min(BASE_TURNS + TURNS_PER_READ * reads, MAX_TURNS)})
           os.makedirs(OUT, exist_ok=True)
-          listing = json.dumps({"files": files}, indent=1).encode("utf-8")
+          listing = json.dumps({"listed": listed, "files": files}, indent=1).encode("utf-8")
+          if carried:
+              spans = {}
+              for path, seen in sorted(carried.items()):
+                  for n in sorted(seen):
+                      if spans.get(path) and spans[path][-1][1] == n - 1:
+                          spans[path][-1][1] = n
+                      else:
+                          spans.setdefault(path, []).append([n, n])
+              with open(os.path.join(OUT, "carried.json"), "w", encoding="utf-8") as file:
+                  json.dump({"covered": spans}, file)
           rounds = json.dumps(plan, indent=1).encode("utf-8")
           with open(os.path.join(OUT, "files.json"), "wb") as file:
               file.write(listing)
@@ -622,7 +687,7 @@ jobs:
       cancel-in-progress: true
     runs-on: ubuntu-latest
     # Long enough for the turn cap: a large part is read whole (review-covers-the-diff design D5).
-    timeout-minutes: 90
+    timeout-minutes: 100
     # The run's own token only checks out the code. No id-token: without it the action can't
     # exchange OIDC for a Claude App token (design D1).
     permissions:
@@ -734,7 +799,7 @@ jobs:
       # The App itself has nothing more, so no token minted for it can push (oob/README.md).
       - id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
+        with: &mint
           # Not a secret: it names the App, and minting a token also needs the key (design D3). The
           # App ID is 5476894, recorded on #154.
           client-id: Iv23liIWLSHXQlYupT89
@@ -747,13 +812,13 @@ jobs:
       # workspace, so it doesn't post a finding twice and can say what became of each (review-
       # findings-by-severity design D3). Read with the review App's token; a read that fails stops
       # the run, since without it the review would repeat every open finding.
-      - name: Read the pull request's review conversations
+      - name: &threads-name Read the pull request's review conversations
         shell: uv run --no-config --no-project --python 3.15 python {0}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
-        run: |
+        run: &threads |
           import json
           import os
           import shutil
@@ -819,12 +884,15 @@ jobs:
                   file.write(text)
           print(f"{len(threads)} review conversation(s) read.")
       # A session that runs out of turns or fails doesn't fail its job: what it read is measured
-      # all the same, and a follow-up round reads what it left (review-splits-large-prs D10).
+      # all the same, and a later pass or round reads what it left (review-splits-large-prs D10). A
+      # pass that hangs fails only its own step (review-keeps-reading D2).
       - id: review
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         continue-on-error: true
-        with:
-          github_token: ${{ steps.app-token.outputs.token }}
+        timeout-minutes: 45
+        with: &claude-with
+          # A later pass's own token, since one lasts an hour (review-keeps-reading D2).
+          github_token: ${{ steps.app-token-3.outputs.token || steps.app-token-2.outputs.token || steps.app-token.outputs.token }}
           # An org secret visible to the repositories the review runs in, set by hand (oob/README.md).
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Read the pull request and the checkout, and comment inline; nothing else (design D4).
@@ -878,7 +946,9 @@ jobs:
             the files you must read, each with its targets. `.review-diff/files.json` lists every
             changed file, with its `kind`: source and test, prose, or data.
             - If your role is `lead`, you also do checks 2 to 5 below, for the whole pull request,
-              and your list holds its prose.
+              and your list holds its prose, and its source and test files when no part does. If
+              session.json has a `pass`, an earlier pass of yours stopped early: your list is what it
+              left, and you do checks 2 to 5 again.
             - If your role is `part`, other sessions read the rest of the pull request and do checks
               2 to 5: do check 1 for the files on your list, and the uses of names they change.
             - If your role is `follow-up`, an earlier session didn't read the files on your list:
@@ -995,7 +1065,7 @@ jobs:
         shell: uv run --no-config --no-project --python 3.15 python {0}
         env:
           EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
-        run: |
+        run: &denials |
           import json
           import os
           import sys
@@ -1061,7 +1131,7 @@ jobs:
           OUTCOME: ${{ steps.review.outcome }}
           ROUND: ${{ matrix.round }}
           PART: ${{ matrix.part }}
-        run: |
+        run: &measure |
           import json
           import os
           import re
@@ -1161,8 +1231,24 @@ jobs:
                  "covered": {path: sorted(seen) for path, seen in covered.items() if seen},
                  "searches": searches, "others": sorted(others)}
           os.makedirs(os.path.join(kept, "records"), exist_ok=True)
-          with open(os.path.join(kept, "records", f"coverage-{round_}-{part}.json"), "w",
-                    encoding="utf-8") as file:
+          name = os.path.join(kept, "records", f"coverage-{round_}-{part}.json")
+          try:
+              # An earlier pass's reads count too, and its measure and outcome (review-keeps-reading D2).
+              with open(name, encoding="utf-8") as file:
+                  before = json.load(file)
+          except (OSError, ValueError):
+              before = None
+          if isinstance(before, dict) and before.get("status") == "measured":
+              for path, seen in (before.get("covered") or {}).items():
+                  if path in covered:
+                      covered[path].update(n for n in seen if isinstance(n, int))
+              out["covered"] = {path: sorted(seen) for path, seen in covered.items() if seen}
+              out["searches"] = (before.get("searches") or []) + searches
+              out["others"] = sorted(others | set(before.get("others") or []))
+              out["status"] = "measured"
+              if before.get("outcome") == "success":
+                  out["outcome"] = "success"
+          with open(name, "w", encoding="utf-8") as file:
               json.dump(out, file)
           full = sum(1 for entry in files or [] if entry["targets"] and all(
               covered[t["path"]] >= set(range(1, t["lines"] + 1)) for t in entry["targets"]))
@@ -1177,7 +1263,8 @@ jobs:
           STRUCTURED_OUTPUT: ${{ steps.review.outputs.structured_output }}
           ROUND: ${{ matrix.round }}
           PART: ${{ matrix.part }}
-        run: |
+          PASS: "1"
+        run: &keep |
           import json
           import os
           import sys
@@ -1200,9 +1287,225 @@ jobs:
               answer = None
           folder = os.path.join(os.environ["RUNNER_TEMP"], KEPT, "records")
           os.makedirs(folder, exist_ok=True)
-          with open(os.path.join(folder, f"answer-{round_}-{part}.json"), "w", encoding="utf-8") as file:
+          name = os.path.join(folder, f"answer-{round_}-{part}.json")
+          try:
+              # One summary, each later pass's under its heading (review-keeps-reading D2).
+              with open(name, encoding="utf-8") as file:
+                  before = json.load(file).get("answer")
+          except (OSError, ValueError, AttributeError):
+              before = None
+          if isinstance(before, dict) and answer is not None:
+              def items(key):
+                  return [x for a in (before, answer) for x in (a.get(key) if isinstance(a.get(key), list) else [])]
+              heading = f"**Pass {os.environ.get('PASS', '')[:2]}**"
+              answer = {"summary": f"{before.get('summary', '')}\n\n{heading}\n\n{answer.get('summary', '')}",
+                        "resolve": items("resolve"), "retier": items("retier")}
+          elif isinstance(before, dict):
+              answer = before
+          with open(name, "w", encoding="utf-8") as file:
               json.dump({"round": int(round_), "part": int(part), "answer": answer}, file)
           print(f"Round {round_}, part {part}: {'an answer' if answer else 'no answer'} kept.")
+      # Whether this session reads again (review-keeps-reading design D2, D3).
+      - id: rest-1
+        name: &rest-name Choose what's left to read
+        if: ${{ !cancelled() }}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
+        env:
+          ROUND: ${{ matrix.round }}
+          PART: ${{ matrix.part }}
+          OF: ${{ matrix.of }}
+          PASS: "1"
+        run: &rest |
+          import json
+          import os
+          import shutil
+          import subprocess
+          import sys
+
+          # The source and test files on this session's list that its passes haven't read in full, from its
+          # record, never from what Claude says; prose never starts a pass. After the second pass, another
+          # starts only if it read something new (review-keeps-reading design D2).
+          OUT = ".review-diff"
+          KEPT = "review"
+          # The pinned action's SENSITIVE_PATHS, AGENTS.md included, which RESTORED lacks (#666), put back as the
+          # merge commit has them, so the action keeps the pull request's copies again (D3).
+          RESTORED_BY_ACTION = (".claude", ".mcp.json", ".claude.json", ".gitmodules", ".ripgreprc", "CLAUDE.md",
+                                "CLAUDE.local.md", "AGENTS.md", ".husky")
+
+
+          def finish(more, said):
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as file:
+                  file.write(f"more={'true' if more else 'false'}\n")
+              print(said)
+              sys.exit(0)
+
+
+          round_, part, pass_ = (os.environ.get(n, "") for n in ("ROUND", "PART", "PASS"))
+          if not (round_.isdigit() and part.isdigit() and pass_.isdigit()):
+              finish(False, "::warning title=Session unnamed::ROUND, PART or PASS isn't a number, so no "
+                     "further pass starts.")
+          kept = os.path.join(os.environ["RUNNER_TEMP"], KEPT)
+          try:
+              with open(os.path.join(kept, "files.json"), encoding="utf-8") as file:
+                  files = json.load(file)["files"]
+              with open(os.path.join(kept, f"round-{round_}.json"), encoding="utf-8") as file:
+                  assign = json.load(file)["assign"]
+          except (OSError, ValueError, KeyError, TypeError):
+              finish(False, "::warning title=Plan not read::The kept plan can't be read, so no further pass "
+                     "starts; the follow-up rounds read what's left.")
+          try:
+              with open(os.path.join(kept, "records", f"coverage-{round_}-{part}.json"), encoding="utf-8") as file:
+                  got = json.load(file)
+          except (OSError, ValueError):
+              got = None
+          covered = got.get("covered") or {} if isinstance(got, dict) and got.get("status") == "measured" else {}
+          ours = [e for e in files if assign.get(e["path"]) == int(part)]
+          lines = {t["path"]: set(range(1, t["lines"] + 1)) for e in ours for t in e["targets"]}
+          seen = {path: set(covered.get(path) or []) & want for path, want in lines.items()}
+          unread = [e for e in ours if not all(seen[t["path"]] >= lines[t["path"]] for t in e["targets"])]
+          left = [e for e in unread if e.get("kind") == "source and test"]
+          now = sum(len(seen[t["path"]]) for e in ours if e.get("kind") == "source and test" for t in e["targets"])
+          mark = os.path.join(kept, "passes.json")
+          try:
+              with open(mark, encoding="utf-8") as file:
+                  before = json.load(file)["read"]
+          except (OSError, ValueError, KeyError, TypeError):
+              before = None
+          with open(mark, "w", encoding="utf-8") as file:
+              json.dump({"read": now}, file)
+          if not left:
+              finish(False, f"Pass {pass_}: every source and test file on this session's list is read in full.")
+          if int(pass_) > 1 and isinstance(before, int) and now <= before:
+              finish(False, f"Pass {pass_} read nothing new of this session's list, so no further pass starts; "
+                     f"the follow-up rounds read its {len(left)} file(s) left.")
+          data = [e["path"] for e in files if e.get("kind") == "data"]
+          of = os.environ.get("OF", "")
+          # An unsplit review's lead stays the lead, with its unread prose, and does checks 2 to 5 again (D2).
+          lead = (round_, part) == ("1", "1")
+          session = {"role": "lead" if lead else "follow-up", "round": int(round_), "part": int(part),
+                     "of": int(of) if of.isdigit() else None, "pass": int(pass_) + 1,
+                     "read": [{"path": e["path"], "kind": e["kind"], "targets": e["targets"]}
+                              for e in (unread if lead else left) if e.get("kind") != "data"],
+                     "data": data}
+          with open(os.path.join(OUT, "session.json"), "w", encoding="utf-8") as file:
+              json.dump(session, file, indent=1)
+          # git writes only the commit checked out; nothing of the pull request's runs.
+          for path in RESTORED_BY_ACTION:
+              if os.path.isdir(path) and not os.path.islink(path):
+                  shutil.rmtree(path)
+              elif os.path.lexists(path):
+                  os.remove(path)
+              tracked = subprocess.run(["git", "ls-tree", "--name-only", "HEAD", "--", path],
+                                       capture_output=True, text=True, check=False)
+              if tracked.returncode != 0:
+                  finish(False, f"::warning title=Restored path unknown::git ls-tree exited with "
+                         f"{tracked.returncode}, so no further pass starts.")
+              if tracked.stdout.strip():
+                  done = subprocess.run(["git", "checkout", "HEAD", "--", path], capture_output=True, check=False)
+                  if done.returncode != 0:
+                      finish(False, f"::warning title=Restored path unknown::git checkout exited with "
+                             f"{done.returncode}, so no further pass starts.")
+          finish(True, f"Pass {pass_}: {len(left)} source and test file(s) on this session's list aren't read in "
+                 f"full; pass {int(pass_) + 1} reads them.")
+      # A fresh token, and the conversations again, so a pass doesn't repost what an earlier pass found (D2).
+      - id: app-token-2
+        if: ${{ !cancelled() && steps.rest-1.outputs.more == 'true' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with: *mint
+      - name: *threads-name
+        if: ${{ !cancelled() && steps.rest-1.outputs.more == 'true' }}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
+        env:
+          GH_TOKEN: ${{ steps.app-token-2.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: *threads
+      - id: review-2
+        if: ${{ !cancelled() && steps.rest-1.outputs.more == 'true' }}
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        continue-on-error: true
+        timeout-minutes: 20
+        with: *claude-with
+      - name: Name the tool calls Claude was refused
+        if: ${{ !cancelled() && steps.rest-1.outputs.more == 'true' }}
+        continue-on-error: true
+        shell: uv run --no-config --no-project --python 3.15 python {0}
+        env:
+          EXECUTION_FILE: ${{ steps.review-2.outputs.execution_file }}
+        run: *denials
+      - name: Measure what the session read
+        if: ${{ !cancelled() && steps.rest-1.outputs.more == 'true' }}
+        continue-on-error: true
+        shell: uv run --no-config --no-project --python 3.15 python {0}
+        env:
+          EXECUTION_FILE: ${{ steps.review-2.outputs.execution_file }}
+          OUTCOME: ${{ steps.review-2.outcome }}
+          ROUND: ${{ matrix.round }}
+          PART: ${{ matrix.part }}
+        run: *measure
+      - name: Keep what Claude named
+        if: ${{ !cancelled() && steps.rest-1.outputs.more == 'true' }}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
+        env:
+          STRUCTURED_OUTPUT: ${{ steps.review-2.outputs.structured_output }}
+          ROUND: ${{ matrix.round }}
+          PART: ${{ matrix.part }}
+          PASS: "2"
+        run: *keep
+      - id: rest-2
+        name: *rest-name
+        if: ${{ !cancelled() && steps.rest-1.outputs.more == 'true' }}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
+        env:
+          ROUND: ${{ matrix.round }}
+          PART: ${{ matrix.part }}
+          OF: ${{ matrix.of }}
+          PASS: "2"
+        run: *rest
+      - id: app-token-3
+        if: ${{ !cancelled() && steps.rest-2.outputs.more == 'true' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with: *mint
+      - name: *threads-name
+        if: ${{ !cancelled() && steps.rest-2.outputs.more == 'true' }}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
+        env:
+          GH_TOKEN: ${{ steps.app-token-3.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: *threads
+      - id: review-3
+        if: ${{ !cancelled() && steps.rest-2.outputs.more == 'true' }}
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        continue-on-error: true
+        timeout-minutes: 20
+        with: *claude-with
+      - name: Name the tool calls Claude was refused
+        if: ${{ !cancelled() && steps.rest-2.outputs.more == 'true' }}
+        continue-on-error: true
+        shell: uv run --no-config --no-project --python 3.15 python {0}
+        env:
+          EXECUTION_FILE: ${{ steps.review-3.outputs.execution_file }}
+        run: *denials
+      - name: Measure what the session read
+        if: ${{ !cancelled() && steps.rest-2.outputs.more == 'true' }}
+        continue-on-error: true
+        shell: uv run --no-config --no-project --python 3.15 python {0}
+        env:
+          EXECUTION_FILE: ${{ steps.review-3.outputs.execution_file }}
+          OUTCOME: ${{ steps.review-3.outcome }}
+          ROUND: ${{ matrix.round }}
+          PART: ${{ matrix.part }}
+        run: *measure
+      - name: Keep what Claude named
+        if: ${{ !cancelled() && steps.rest-2.outputs.more == 'true' }}
+        shell: uv run --no-config --no-project --python 3.15 python {0}
+        env:
+          STRUCTURED_OUTPUT: ${{ steps.review-3.outputs.structured_output }}
+          ROUND: ${{ matrix.round }}
+          PART: ${{ matrix.part }}
+          PASS: "3"
+        run: *keep
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1250,7 +1553,7 @@ jobs:
       - id: gather
         name: Gather what the sessions read
         shell: uv run --no-config --no-project --python 3.15 python {0}
-        run: |
+        run: &gather |
           import hashlib
           import json
           import os
@@ -1357,6 +1660,25 @@ jobs:
                       covered.setdefault(path, set()).update(n for n in seen if isinstance(n, int))
                   searches += [s for s in got.get("searches") or [] if isinstance(s, list) and len(s) == 2]
                   others |= {p for p in got.get("others") or [] if isinstance(p, str)}
+          # What earlier attempts read, as the plan job accepted it, counts; what's read so far is kept for a
+          # re-run (review-keeps-reading design D4).
+          _, carried = load(os.path.join(folder, "carried.json"))
+          earlier = isinstance(carried, dict) and isinstance(carried.get("covered"), dict)
+          for path, spans in (carried["covered"] if earlier else {}).items():
+              for span in spans if isinstance(spans, list) else []:
+                  if isinstance(span, list) and len(span) == 2 and all(isinstance(n, int) for n in span):
+                      covered.setdefault(path, set()).update(range(span[0], span[1] + 1))
+          if isinstance(loaded, dict) and isinstance(loaded.get("listed"), str):
+              spans = {}
+              for path, seen in sorted(covered.items()):
+                  for n in sorted(seen):
+                      if spans.get(path) and spans[path][-1][1] == n - 1:
+                          spans[path][-1][1] = n
+                      else:
+                          spans.setdefault(path, []).append([n, n])
+              os.makedirs(os.path.join(os.environ["RUNNER_TEMP"], "carry"), exist_ok=True)
+              with open(os.path.join(os.environ["RUNNER_TEMP"], "carry", "read.json"), "w", encoding="utf-8") as file:
+                  json.dump({"sha": os.environ.get("GITHUB_SHA", ""), "listed": loaded["listed"], "covered": spans}, file)
           rows, unread, data = [], [], []
           for entry in files or []:
               states = [covered.get(t["path"], set()) >= set(range(1, t["lines"] + 1))
@@ -1430,7 +1752,8 @@ jobs:
               lines += ["Coverage isn't known: " + (f"no completed record of what {named} read, and " if named else "")
                         + "the files they were to read aren't all read in full, so they count as unread.",
                         ""]
-          lines += [f"Sessions: {', '.join(f'round {r} part {p}' for r, p in sessions) or 'none'}.", ""]
+          lines += [f"Sessions: {', '.join(f'round {r} part {p}' for r, p in sessions) or 'none'}"
+                    + (", and what an earlier attempt of this run read" if earlier else "") + ".", ""]
           lines += ["| File | Change | Kind | Read |", "| --- | --- | --- | --- |"]
           for entry, kind, state in rows:
               said = (kind or "-") + (f" ({entry['why']})" if entry.get("why") else "")
@@ -1459,6 +1782,12 @@ jobs:
               print(f"  {item['read']} ({item['kind']}): {escape(item['path'])}")
           if len(unread) > SHOWN:
               print(f"  and {len(unread) - SHOWN} more")
+      # What this attempt has read so far, for a re-run (review-keeps-reading design D4).
+      - &save-reads
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/carry
+          key: claude-review-read-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
       - if: steps.gather.outputs.parts != '[]'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1477,7 +1806,7 @@ jobs:
         include: ${{ fromJSON(needs.follow-1.outputs.parts) }}
     concurrency: *session-group
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 100
     permissions:
       contents: read
     steps: *session-steps
@@ -1509,7 +1838,7 @@ jobs:
         include: ${{ fromJSON(needs.follow-2.outputs.parts) }}
     concurrency: *session-group
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 100
     permissions:
       contents: read
     steps: *session-steps
@@ -1559,77 +1888,13 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
           permission-pull-requests: write
-      - name: Read the pull request's review conversations
+      - name: *threads-name
         shell: uv run --no-config --no-project --python 3.15 python {0}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          import json
-          import os
-          import shutil
-          import subprocess
-          import sys
-
-          QUERY = """
-          query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
-            repository(owner: $owner, name: $name) {
-              pullRequest(number: $number) {
-                reviewThreads(first: 50, after: $cursor) {
-                  pageInfo { hasNextPage endCursor }
-                  nodes {
-                    id isResolved isOutdated path line
-                    opened: comments(first: 1) {
-                      nodes { databaseId author { __typename login } }
-                    }
-                    comments(last: 100) {
-                      nodes { databaseId author { __typename login } body }
-                    }
-                  }
-                }
-              }
-            }
-          }
-          """
-
-
-          def fail(reason):
-              print(f"::error title=Review conversations unread::{reason}, so this run can't "
-                    "see the conversations already on the pull request.")
-              sys.exit(1)
-
-
-          gh = shutil.which("gh")
-          if gh is None:
-              fail("gh wasn't found")
-          owner, _, name = os.environ["REPOSITORY"].partition("/")
-          threads = []
-          cursor = None
-          while True:
-              args = [gh, "api", "graphql", "-f", f"query={QUERY}", "-f", f"owner={owner}",
-                      "-f", f"name={name}", "-F", f"number={os.environ['NUMBER']}"]
-              if cursor:
-                  args += ["-f", f"cursor={cursor}"]
-              done = subprocess.run(args, capture_output=True, text=True, check=False)
-              if done.returncode != 0:
-                  fail(f"gh exited with {done.returncode}")
-              try:
-                  page = json.loads(done.stdout)["data"]["repository"]["pullRequest"]
-                  page = page["reviewThreads"]
-                  threads += page["nodes"]
-                  more = page["pageInfo"]["hasNextPage"]
-                  cursor = page["pageInfo"]["endCursor"]
-              except (ValueError, KeyError, TypeError):
-                  fail("GitHub's answer isn't a page of review conversations")
-              if not more:
-                  break
-          text = json.dumps(threads, indent=1)
-          for path in (".review-threads.json",
-                       os.path.join(os.environ["RUNNER_TEMP"], "review-threads.json")):
-              with open(path, "w", encoding="utf-8") as file:
-                  file.write(text)
-          print(f"{len(threads)} review conversation(s) read.")
+        run: *threads
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: review-plan
@@ -1650,215 +1915,8 @@ jobs:
       - id: gather
         name: Gather what the sessions read
         shell: uv run --no-config --no-project --python 3.15 python {0}
-        run: |
-          import hashlib
-          import json
-          import os
-          import re
-          import sys
-
-          # What the review's sessions read together: the union of every session's measured Reads, from the
-          # records their own steps kept, never from what Claude said (review-splits-large-prs design D4).
-          # With NEXT_ROUND set, it plans that follow-up round over the source and test files still not read
-          # in full, split as the plan job splits them (D1, D10). Without it, it's the final count the check
-          # judges, and it writes the run's summary table and what the report comment shows.
-          KEPT = "review"
-          SHOWN = 50
-          # As the plan job's: one list of limits (design D1, D11).
-          BASE_TURNS = 40
-          TURNS_PER_READ = 2
-          MAX_TURNS = 400
-          PART_READS = 100
-          MAX_PARTS = 3
-
-
-          def escape(text):
-              # As the runner's toolkit escapes a command's message, so no input can start a line.
-              return str(text).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-
-
-          def cell(text, limit=200):
-              # A path or a search in a Markdown table: no line breaks, nothing that starts markup.
-              text = " ".join(str(text).split())[:limit]
-              return re.sub(r"([\\`*_{}\[\]()<>#+!|~])", r"\\\1", text)
-
-
-          def size(entry):
-              return sum(len(t["reads"]) for t in entry["targets"])
-
-
-          def pack(entries):
-              """Entries in path order, into at most MAX_PARTS parts of at most PART_READS Reads, each
-              entry whole; past that, the smallest bound that keeps MAX_PARTS (design D1)."""
-              bound = PART_READS
-              while True:
-                  parts, reads = [], 0
-                  for entry in entries:
-                      if parts and parts[-1] and reads + size(entry) > bound:
-                          parts.append([])
-                          reads = 0
-                      if not parts:
-                          parts.append([])
-                      parts[-1].append(entry)
-                      reads += size(entry)
-                  if len(parts) <= MAX_PARTS:
-                      return parts or [[]]
-                  bound += 1
-
-
-          def load(path):
-              try:
-                  with open(path, "rb") as file:
-                      data = file.read()
-                  return data, json.loads(data)
-              except (OSError, ValueError):
-                  return None, None
-
-
-          def output(**values):
-              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as file:
-                  for key, value in values.items():
-                      file.write(f"{key}={value}\n")
-
-
-          folder = os.path.join(os.environ["RUNNER_TEMP"], KEPT)
-          following = os.environ.get("NEXT_ROUND", "")
-          if following and following not in ("2", "3"):
-              print(f"::error title=Round unknown::NEXT_ROUND is {following[:20]!r}, not 2 or 3.")
-              sys.exit(1)
-          last = int(following) - 1 if following else 3
-          listing, loaded = load(os.path.join(folder, "files.json"))
-          files = loaded.get("files") if isinstance(loaded, dict) else None
-          rounds = {}
-          for number in range(1, last + 1):
-              _, plan = load(os.path.join(folder, f"round-{number}.json"))
-              if isinstance(plan, dict):
-                  rounds[number] = plan
-          covered, sessions, unmeasured, searches, others = {}, [], [], [], set()
-          # The lead session, round 1's part 1, does the checks of the whole pull request: if it
-          # left no record, or failed having read none of the changed files and diffs listed (an
-          # unchanged file such as CLAUDE.md doesn't count), it died (an expired token, a crash), and
-          # there was no review, whatever else was read. A lead that ran out of turns having read
-          # leaves what it didn't read to the follow-ups (owner, 2026-11-12, on #299's review).
-          lead = "measured"
-          for number, plan in sorted(rounds.items()):
-              for item in plan.get("parts", []):
-                  part = item["part"]
-                  sessions.append((number, part))
-                  _, got = load(os.path.join(folder, "records", f"coverage-{number}-{part}.json"))
-                  died = not isinstance(got, dict) or got.get("status") != "measured" or (
-                      got.get("outcome") != "success" and not got.get("covered"))
-                  if (number, part) == (1, 1) and died:
-                      lead = "failed"
-                  if not isinstance(got, dict) or got.get("status") != "measured":
-                      unmeasured.append((number, part))
-                      continue
-                  for path, seen in (got.get("covered") or {}).items():
-                      covered.setdefault(path, set()).update(n for n in seen if isinstance(n, int))
-                  searches += [s for s in got.get("searches") or [] if isinstance(s, list) and len(s) == 2]
-                  others |= {p for p in got.get("others") or [] if isinstance(p, str)}
-          rows, unread, data = [], [], []
-          for entry in files or []:
-              states = [covered.get(t["path"], set()) >= set(range(1, t["lines"] + 1))
-                        for t in entry["targets"]]
-              some = any(covered.get(t["path"]) for t in entry["targets"])
-              kind = entry.get("kind")
-              if not entry["targets"]:
-                  state = "nothing to read"
-              elif all(states):
-                  state = "in full"
-              else:
-                  state = "in part" if some else "not read"
-              if kind == "data":
-                  data.append(entry["path"])
-              elif kind and state != "in full":
-                  unread.append({"path": entry["path"], "read": state, "kind": kind})
-              rows.append((entry, kind, state))
-          code = [e for e, kind, _ in rows if kind == "source and test"]
-          code_unread = [u for u in unread if u["kind"] == "source and test"]
-          if following:
-              if files is None or last not in rounds:
-                  print("::error title=Follow-up not planned::The plan or the last round's list couldn't be "
-                        "read, so what's left to read isn't known. Re-run this run.")
-                  sys.exit(1)
-              left = {u["path"] for u in code_unread}
-              parts = pack([e for e in code if e["path"] in left]) if left else []
-              plan = {"round": int(following), "assign": {e["path"]: n for n, part in enumerate(parts, 1)
-                                                          for e in part}, "parts": []}
-              for number, part in enumerate(parts, 1):
-                  reads = sum(size(e) for e in part)
-                  plan["parts"].append({"part": number, "of": len(parts), "reads": reads,
-                                        "max_turns": min(BASE_TURNS + TURNS_PER_READ * reads, MAX_TURNS)})
-              matrix = []
-              if parts:
-                  text = json.dumps(plan, indent=1).encode("utf-8")
-                  os.makedirs(os.path.join(os.environ["RUNNER_TEMP"], "next"), exist_ok=True)
-                  with open(os.path.join(os.environ["RUNNER_TEMP"], "next", f"round-{following}.json"),
-                            "wb") as file:
-                      file.write(text)
-                  digests = {"files_sha256": hashlib.sha256(listing).hexdigest(),
-                             "round_sha256": hashlib.sha256(text).hexdigest()}
-                  matrix = [{"round": int(following), **{k: p[k] for k in ("part", "of", "max_turns")},
-                             **digests} for p in plan["parts"]]
-              output(parts=json.dumps(matrix, separators=(",", ":")))
-              print(f"{len(code_unread)} of {len(code)} source and test file(s) not read in full after "
-                    f"round {last}" + (f", by session(s) whose record is missing: "
-                                       f"{', '.join(f'round {r} part {p}' for r, p in unmeasured)}"
-                                       if unmeasured else "")
-                    + f": {len(parts)} follow-up session(s) in round {following}.")
-              for item in code_unread[:SHOWN]:
-                  print(f"  {item['read']}: {escape(item['path'])}")
-              sys.exit(0)
-          # The final count (design D9). A dead lead session makes coverage unknown. Another session
-          # whose record is missing or unmeasured makes it unknown, unless every source and test file
-          # was read in full anyway, which no missing record can undo.
-          if files is None or not rounds or lead != "measured":
-              coverage, floor = "unknown", "unknown"
-              unmeasured = sorted(set(unmeasured) | ({(1, 1)} if lead != "measured" else set()))
-          elif unmeasured and code_unread:
-              coverage, floor = "unknown", "unknown"
-          else:
-              coverage = "incomplete" if unread else "complete"
-              floor = "none" if not code else "unread" if code_unread else "all"
-          named = ", ".join(f"round {r} part {p}" for r, p in unmeasured)
-          output(coverage=coverage, code=floor,
-                 unread=json.dumps(unread, separators=(",", ":")),
-                 unmeasured=json.dumps(named))
-          read_code = len(code) - len(code_unread)
-          lines = ["## What the review read", ""]
-          if coverage == "unknown":
-              lines += ["Coverage isn't known: " + (f"no completed record of what {named} read, and " if named else "")
-                        + "the files they were to read aren't all read in full, so they count as unread.",
-                        ""]
-          lines += [f"Sessions: {', '.join(f'round {r} part {p}' for r, p in sessions) or 'none'}.", ""]
-          lines += ["| File | Change | Kind | Read |", "| --- | --- | --- | --- |"]
-          for entry, kind, state in rows:
-              said = (kind or "-") + (f" ({entry['why']})" if entry.get("why") else "")
-              shown = "left to its tests" if kind == "data" else state
-              lines.append(f"| {cell(entry['path'])} | {cell(entry.get('skipped') or entry['status'])} | "
-                           f"{cell(said)} | {shown} |")
-          lines += ["", f"Source and test files read in full: {read_code} of {len(code)}."]
-          lines += ["", "### Uses of what changed (reported, not required)", ""]
-          lines += ([f"- Searched for {cell(p, 100)}{' (failed)' if failed else ''}" for p, failed in searches]
-                    or ["- No search."])
-          lines += ([f"- Read {cell(p)}, which the pull request didn't change" for p in sorted(others)]
-                    or ["- Read no file the pull request didn't change."])
-          summary = os.environ.get("GITHUB_STEP_SUMMARY")
-          if summary:
-              with open(summary, "a", encoding="utf-8") as file:
-                  file.write("\n".join(lines) + "\n")
-          with open(os.path.join(folder, "gathered.json"), "w", encoding="utf-8") as file:
-              json.dump({"coverage": coverage, "code": len(code), "read_code": read_code,
-                         "unread": unread, "data": data, "unmeasured": named,
-                         "sessions": [list(s) for s in sessions]}, file)
-          print(f"Coverage {coverage}: {read_code} of {len(code)} source and test file(s) read in full "
-                f"across {len(sessions)} session(s); {len(unread)} file(s) not read in full; {len(data)} "
-                f"data file(s) left to their tests; {len(searches)} search(es); {len(others)} other "
-                "file(s).")
-          for item in unread[:SHOWN]:
-              print(f"  {item['read']} ({item['kind']}): {escape(item['path'])}")
-          if len(unread) > SHOWN:
-              print(f"  and {len(unread) - SHOWN} more")
+        run: *gather
+      - *save-reads
       # Each session names what it found addressed, and what to re-tier, as structured output;
       # this step does only that, checked against the conversations just read, never against
       # anything Claude says about them (review-findings-by-severity design D4), and only for a
@@ -2332,7 +2390,7 @@ jobs:
           def unreviewed(what):
               reason = (f"The review completed, but {what}. A passing review means its sessions together "
                         "read every changed source and test file in full, measured from their tool calls. "
-                        f"Re-run it with `{rerun}` (its sessions may read more on another try), or have "
+                        f"Re-run it with `{rerun}`, which reads only the source and test files still unread, or have "
                         f"the owner review it by hand and merge it past this check with `{bypass}`, which "
                         "only the owner may run: auto-merge stays blocked on this check until then.")
               print(f"::error title=Review didn't read the code::{escape(reason)}")
