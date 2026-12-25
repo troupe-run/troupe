@@ -25,7 +25,7 @@
       "limits": {
         "cancel_grace": {
           "source": "caller",
-          "value": 2.0
+          "value": 30.0
         },
         "event_max_bytes": {
           "source": "default",
@@ -41,15 +41,15 @@
         },
         "run_timeout": {
           "source": "caller",
-          "value": 20.0
+          "value": 60.0
         },
         "silence_announce": {
-          "source": "caller",
-          "value": 10.0
+          "source": "default",
+          "value": 30.0
         },
         "start_timeout": {
-          "source": "caller",
-          "value": 10.0
+          "source": "default",
+          "value": 30.0
         },
         "stderr_max_bytes": {
           "source": "default",
@@ -143,7 +143,7 @@
     "limits": {
       "cancel_grace": {
         "source": "caller",
-        "value": 2.0
+        "value": 30.0
       },
       "event_max_bytes": {
         "source": "default",
@@ -159,15 +159,15 @@
       },
       "run_timeout": {
         "source": "caller",
-        "value": 20.0
+        "value": 60.0
       },
       "silence_announce": {
-        "source": "caller",
-        "value": 10.0
+        "source": "default",
+        "value": 30.0
       },
       "start_timeout": {
-        "source": "caller",
-        "value": 10.0
+        "source": "default",
+        "value": 30.0
       },
       "stderr_max_bytes": {
         "source": "default",

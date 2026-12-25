@@ -10,11 +10,16 @@ from pathlib import Path
 
 import pytest
 
+from claude_harness import TIMEOUT
 from troupe_runner_claude_code import processes
 
 STOP_GRACE = 2.0
-MARGIN = 10.0
-"""Room for a loaded CI worker on top of the grace: a stop must end well inside it."""
+MARGIN = TIMEOUT
+"""Room for a loaded machine for the steps a test doesn't control (a child starting, its exit and
+reap after the signal), on top of the grace: the shared allowance (test-limits-allowance). A stop
+that waits for the child's own sleep, HELD, still fails it."""
+HELD = 3 * TIMEOUT
+"""Seconds a child sleeps unless stopped: past the grace and its margin, whatever the allowance."""
 
 
 def _alive(pid: int) -> bool:
@@ -45,7 +50,7 @@ def _python(code: str, tmp_path: Path) -> processes.Claude:
 
 
 def test_stop_ends_a_child_that_honours_the_polite_stop(tmp_path: Path) -> None:
-    child = _python("import time; time.sleep(60)", tmp_path)
+    child = _python(f"import time; time.sleep({HELD})", tmp_path)
     started = time.monotonic()
     status = child.stop(STOP_GRACE)
     child.release()
@@ -62,7 +67,7 @@ def test_stop_kills_a_posix_child_that_ignores_sigterm_after_the_grace(tmp_path:
         "import signal, sys, time, pathlib\n"
         "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
         f"pathlib.Path({str(ready)!r}).write_text('ok')\n"
-        "time.sleep(60)\n",
+        f"time.sleep({HELD})\n",
         tmp_path,
     )
     deadline = time.monotonic() + MARGIN
@@ -86,7 +91,7 @@ def test_stop_on_windows_ends_the_grandchild_a_cmd_shim_starts(tmp_path: Path) -
     script.write_text(
         "import os, pathlib, time\n"
         f"pathlib.Path({str(pid_file)!r}).write_text(str(os.getpid()))\n"
-        "time.sleep(60)\n",
+        f"time.sleep({HELD})\n",
         encoding="utf-8",
     )
     shim = tmp_path / "claude.cmd"

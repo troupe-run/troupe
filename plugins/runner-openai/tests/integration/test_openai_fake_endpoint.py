@@ -30,6 +30,7 @@ from fake_endpoint import (
     text_reply,
     tool_reply,
 )
+from openai_harness import TIMEOUT
 
 
 def _post(endpoint: str, body: bytes = b"{}", headers: dict[str, str] | None = None) -> bytes:
@@ -99,8 +100,10 @@ def test_a_pause_delays_the_rest_of_the_stream() -> None:
     assert time.monotonic() - started >= 0.3
 
 
-CLOSE_SEEN_WITHIN = 5.0
-"""Seconds for the fake to see a client close a held reply: room for a loaded machine."""
+CLOSE_SEEN_WITHIN = TIMEOUT
+"""Seconds for the fake to see a client close a held reply: the shared allowance, since the close
+thread being scheduled and the handler noticing are steps the test doesn't control
+(test-limits-allowance)."""
 FD_SETSIZE = 1024
 """select.select refuses a descriptor numbered this or higher on Linux and macOS."""
 
@@ -181,8 +184,10 @@ GATE_HELD_FOR = 0.3
 """How long the gate test checks that nothing passes a closed gate. Load can only make the stream
 slower, so a short check can't fail a working gate."""
 
-GATE_PASSED_WITHIN = 10.0
-"""Seconds from opening a gate, or stopping the fake, to the client seeing what follows."""
+GATE_PASSED_WITHIN = TIMEOUT
+"""Seconds from opening a gate, or stopping the fake, to the client seeing what follows: the shared
+allowance, since the server's write and the reader thread are steps the test doesn't control
+(test-limits-allowance)."""
 
 
 def _gated_stream(fake: FakeEndpoint) -> tuple[threading.Thread, list[bytes]]:

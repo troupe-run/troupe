@@ -288,7 +288,7 @@ def test_the_claude_code_runner_passes_every_check_with_a_stand_in_claude(tmp_pa
         [sys.executable, "-m", "troupe_runner_claude_code"],
         {},
         workspace,
-        RunLimits(start_timeout=10.0, cancel_grace=10.0, run_timeout=30.0),
+        LIMITS,
         env,
     )
     assert {name: r.problem for name, r in results.items() if not r.passed} == {}
@@ -308,7 +308,7 @@ def test_the_ollama_runner_passes_every_check_given_a_runtime_naming_a_stand_in(
             [sys.executable, "-m", "troupe_runner_ollama"],
             {},
             workspace,
-            RunLimits(start_timeout=10.0, cancel_grace=10.0, run_timeout=30.0),
+            LIMITS,
             {},
             RunStartRuntime(name="test", endpoint=fake.url, model="fake", credential=False),
         )
@@ -336,7 +336,7 @@ def test_the_openai_style_runner_passes_every_check_given_a_runtime_naming_a_sta
                 ),
                 openai_stand_in.TEST_LIMITS,
                 workspace=workspace,
-                limits=RunLimits(start_timeout=10.0, cancel_grace=10.0, run_timeout=30.0),
+                limits=LIMITS,
                 runtime=runtime,
                 credential=key,
             )
@@ -369,7 +369,7 @@ def test_the_anthropic_runner_passes_every_check_given_a_runtime_naming_a_stand_
                 ),
                 anthropic_stand_in.TEST_LIMITS,
                 workspace=workspace,
-                limits=RunLimits(start_timeout=10.0, cancel_grace=10.0, run_timeout=30.0),
+                limits=LIMITS,
                 runtime=runtime,
                 credential=key,
             )
@@ -421,7 +421,7 @@ def test_the_mistralrs_runner_passes_every_check_with_the_engine_stand_in(tmp_pa
         [sys.executable, str(plugin / "tests" / "stand_in_runner.py")],
         {},
         workspace,
-        RunLimits(start_timeout=10.0, cancel_grace=10.0, run_timeout=30.0),
+        LIMITS,
         {"TROUPE_MISTRALRS_STAND_IN": str(script)},
         RunStartRuntime(
             name="mistralrs",
@@ -466,9 +466,7 @@ def test_the_env_driven_check_passes_the_openai_runner_given_a_runtime_and_a_cre
             "TROUPE_RUNTIME_OPENAI_ENDPOINT": fake.endpoint,
             "MY_OPENAI_KEY": KEY,
         }
-        results = _check_environment(
-            env, workspace, RunLimits(start_timeout=10.0, cancel_grace=10.0, run_timeout=30.0)
-        )
+        results = _check_environment(env, workspace, LIMITS)
         assert fake.requests
         assert {r.headers["authorization"] for r in fake.requests} == {f"Bearer {KEY}"}
     assert {name: r.problem for name, r in results.items() if not r.passed} == {}

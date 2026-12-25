@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from allowance_shared import ALLOWANCE
 from conftest import STOP_TREE_WITHIN, run_with_progress, stop_tree
 
 import flake_hunt
@@ -33,9 +34,10 @@ of 67 (#397). The bound is on each round, not the whole hunt, so a test may ask 
 as it needs. Past it, the hunt's whole tree is stopped and the test fails naming the last line it
 saw and its output so far."""
 
-STOP_MARGIN = 15.0
+STOP_MARGIN = ALLOWANCE
 """Seconds past the hunt's own stop limit (flake_hunt.STOP_TIMEOUT_SECONDS) for an interrupted hunt
-to write its summary and exit on a slow machine (#364)."""
+to write its summary and exit on a slow machine (#364): the shared allowance
+(test-limits-allowance)."""
 
 HUNT_START_WITHIN = 60.0
 """Seconds for a hunt to start and get as far as a test waits for (its first line, a round's
@@ -103,8 +105,10 @@ def text(completed: subprocess.CompletedProcess[bytes]) -> str:
     return completed.stdout.decode("utf-8", errors="backslashreplace")
 
 
-def gone_within(pids: list[int], seconds: float) -> list[int]:
-    """The pids still running after ``seconds`` (an orphan can take a moment to be reaped)."""
+def gone_within(pids: list[int], seconds: float = ALLOWANCE) -> list[int]:
+    """The pids still running after ``seconds`` (an orphan can take a moment to be reaped): the
+    shared allowance unless a test says otherwise, since reaping is a step no test controls
+    (test-limits-allowance)."""
     deadline = time.monotonic() + seconds
     while True:
         alive = [pid for pid in pids if is_running(pid)]
@@ -405,7 +409,7 @@ def test_a_grandchild_left_by_a_passing_round_is_stopped_when_the_round_ends(
     assert completed.returncode == 0, text(completed)
     left = pids_in(pids)
     assert len(left) == 2
-    assert gone_within(left, 5) == []
+    assert gone_within(left) == []
 
 
 @pytest.mark.timing_sensitive
@@ -437,9 +441,9 @@ def test_a_round_past_its_timeout_is_stopped_reported_hung_and_the_next_still_ru
         ("w0r0", "hung"),
         ("w0r1", "hung"),
     ]
-    assert elapsed < 2 * 4 + 20, f"two 4 s rounds took {elapsed:.1f}s"
+    assert elapsed < 2 * 4 + ALLOWANCE, f"two 4 s rounds took {elapsed:.1f}s"
     assert "Round w0r1 hung" in text(completed)
-    assert gone_within(pids_in(pids), 5) == []
+    assert gone_within(pids_in(pids)) == []
 
 
 STALL = 2.0
@@ -498,12 +502,13 @@ def test_the_load_runs_during_the_rounds_and_is_gone_when_the_hunt_returns(
     assert completed.returncode == 0, text(completed)
     load = summary(out)["loadPids"]
     assert len(load) == 2
-    assert gone_within(load, 5) == []
+    assert gone_within(load) == []
 
 
-LOAD_GONE_WITHIN = 10.0
+LOAD_GONE_WITHIN = ALLOWANCE
 """Seconds for a killed hunt's load to notice and exit: each load process checks for its parent
-every flake_hunt.LOAD_CHECK_SECONDS, with room for a loaded machine to schedule it."""
+every flake_hunt.LOAD_CHECK_SECONDS, with room for a loaded machine to schedule it: the shared
+allowance (test-limits-allowance)."""
 
 STUCK_REPORTING_ITS_PID = """
 import os, time
@@ -717,7 +722,7 @@ def test_an_interrupt_stops_the_rounds_and_the_load_and_summarises_what_finished
     assert "1 round ran (stopped part-way), 0 failed." in output
     assert [each["round"] for each in results(out)] == ["w0r0"]
     assert summary(out)["stopped"] is True
-    assert gone_within(grandchildren + summary(out)["loadPids"], 5) == []
+    assert gone_within(grandchildren + summary(out)["loadPids"]) == []
 
 
 @pytest.mark.skipif(not WINDOWS, reason="Ctrl-C as a console event is Windows' own")
@@ -753,4 +758,4 @@ def test_on_windows_killing_the_hunt_itself_ends_its_rounds_trees(tmp_path: Path
         hunt.wait(STOP_TREE_WITHIN)
     finally:
         stop_tree(hunt)
-    assert gone_within(grandchildren, 10) == []
+    assert gone_within(grandchildren) == []

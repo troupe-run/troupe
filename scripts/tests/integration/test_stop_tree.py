@@ -8,14 +8,16 @@ import time
 from pathlib import Path
 
 import pytest
+from allowance_shared import ALLOWANCE
 from conftest import run_with_progress, run_within, stop_tree
 
 from troupe.platform.processes import is_running
 
 pytestmark = pytest.mark.timing_sensitive
 
-GONE_WITHIN = 10.0
-"""Seconds for a killed process to be gone, with room for a loaded machine to reap it."""
+GONE_WITHIN = ALLOWANCE
+"""Seconds for a killed process to be gone: the shared allowance, since reaping it is a step the
+test doesn't control (test-limits-allowance). A descendant stop_tree missed stays running."""
 STARTED_WITHIN = 60.0
 """Seconds for the child to start its two descendants on a slow machine."""
 

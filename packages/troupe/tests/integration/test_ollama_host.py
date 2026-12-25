@@ -93,7 +93,7 @@ def _run(
             store=store,
             effect=NoEffectExpected(),
             audit=NoAudit(),
-            limits=RunLimits(cancel_grace=10.0),
+            limits=RunLimits(cancel_grace=WITHIN),
             on_message=lambda direction, message: messages.append((direction, dict(message))),
         )
     )

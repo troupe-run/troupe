@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 import pytest
+from allowance_shared import ALLOWANCE
 from conftest import git, run_with_progress, run_within, stop_tree
 from flake_campaign_shared import ROOT, WINDOWS, options
 
@@ -33,11 +34,11 @@ CAMPAIGN_START_WITHIN = 300.0
 """Seconds for a campaign to sync its environment and get its first hunt's test running."""
 STACKS_WITHIN = 5.0
 """Seconds for an overrunning campaign and its hunt to write their stacks after SIGABRT."""
-STOP_MARGIN = 30.0
+STOP_MARGIN = ALLOWANCE
 """Seconds past the campaign's own stop limit (flake_campaign.STOP_WAIT_SECONDS) for it to report
-and exit. The test waits for the campaign's limit, not a shorter one of its own: a hunt that never
-stops is killed by the campaign at that limit and leaves no summary, which still fails the test
-(#358)."""
+and exit: the shared allowance (test-limits-allowance). The test waits for the campaign's limit,
+not a shorter one of its own: a hunt that never stops is killed by the campaign at that limit and
+leaves no summary, which still fails the test (#358)."""
 
 
 def test_uncommitted_changes_are_listed_and_refuse_a_docker_campaign(tmp_path: Path) -> None:

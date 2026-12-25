@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from core_allowance import WITHIN
 from runner_schemas import validate
 from troupe.core.artifacts import MemoryArtifactStore
 from troupe.core.runners.effects import NoAudit, NoEffectExpected
@@ -57,7 +58,7 @@ def test_each_fixture_replays_through_the_contract_to_its_stated_outcome(
     )
     want = expected if fail_fast else expected["withoutFailFast"]
     outcome, messages, transcript = _replay(
-        name, RunLimits(fail_fast_on_auth_retry=fail_fast, cancel_grace=3.0), tmp_path
+        name, RunLimits(fail_fast_on_auth_retry=fail_fast, cancel_grace=WITHIN), tmp_path
     )
     assert outcome.outcome == want["outcome"]
     assert (None if outcome.error is None else outcome.error.code) == want["errorCode"]

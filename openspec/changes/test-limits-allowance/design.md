@@ -59,7 +59,26 @@ apart from silence, so it goes and its one test takes the default. `test_perform
 A plant is a scratch patch, never committed, and reverted before the next. A site whose plant never fails is listed
 with why (tasks.md and the PR body).
 
-### D4. The coordinator's two conditions
+### D4. Bounds of the same kind outside run limits (coordinator decision, 2026-12-25, scope option A)
+
+The sweep found fixed bounds on steps a test doesn't control in suites that don't use run limits. Each takes its
+suite's own reader of the allowance, so no new copy of `read_allowance` is needed: `claude_harness.TIMEOUT`,
+`openai_harness.TIMEOUT`, `allowance_shared.ALLOWANCE`.
+
+- claude-code's process-stop tests: `MARGIN` (a child starting; its exit and reap after the signal). The children
+  sleep `3 × TIMEOUT` (`HELD`), not 60 s, so a stop that waits for the child still fails whatever the allowance.
+  `STOP_GRACE` is the subject and stays.
+- openai's fake endpoint: `CLOSE_SEEN_WITHIN` and `GATE_PASSED_WITHIN`.
+- scripts: stop_tree's `GONE_WITHIN`, quiet_servers' generated `READ_WITHIN` (set from the outer test, so the
+  generated project needs no reader), flake_hunt's `gone_within` (the allowance by default, its five fixed calls
+  dropped), `LOAD_GONE_WITHIN`, `STOP_MARGIN` and the hung-rounds test's slack, and flake_campaign's `STOP_MARGIN`.
+
+Two need a choice first, and go to troupe#945 with the analysis. Ollama's `AFTER_DEADLINE` exists to tell one shared
+deadline from two, which the allowance can't. stop_tree's `EACH_WITHIN` is the subject of `run_with_progress`, and
+also bounds the first line's start. flake_campaign's `STACKS_WITHIN` only bounds collecting diagnostics on a path that
+has already failed, so it stays.
+
+### D5. The coordinator's two conditions
 
 - Every test that asserts on `run.silent`, or counts events, on a `Harness` that doesn't set `silence_announce` is
   listed in tasks.md and the PR. Raising silence can only remove a `run.silent` a stall caused, so such a test passes
@@ -71,4 +90,4 @@ with why (tasks.md and the PR body).
 ## Risks / Trade-offs
 
 - [A real hang takes up to the allowance to report, not 2 s] → only on failure, as for every allowance bound.
-- [A test that waited for the kill at 2 s now waits 30 s] → D4's durations comparison finds it; it sets its own grace.
+- [A test that waited for the kill at 2 s now waits 30 s] → D5's durations comparison finds it; it sets its own grace.

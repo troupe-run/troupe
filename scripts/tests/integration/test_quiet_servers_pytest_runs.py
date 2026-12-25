@@ -9,6 +9,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+from allowance_shared import ALLOWANCE
 
 import quiet_servers_pytest
 
@@ -65,6 +66,14 @@ class Raising(BaseHTTPRequestHandler):
 """
 
 
+def _serving() -> str:
+    """serving.py, with its servers' read bound set to the shared allowance: the server thread
+    answering is a step the test doesn't control (test-limits-allowance)."""
+    source = textwrap.dedent(SERVING)
+    assert source.count("READ_WITHIN = 10.0\n") == 1, "serving.py no longer sets READ_WITHIN"
+    return source.replace("READ_WITHIN = 10.0\n", f"READ_WITHIN = {ALLOWANCE!r}\n")
+
+
 @pytest.fixture(name="project")
 def project_fixture(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> pytest.Pytester:
     """A project loading the quiet-servers plugin and nothing else of troupe's."""
@@ -73,7 +82,7 @@ def project_fixture(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) 
     pytester.makeini(
         "[pytest]\npythonpath = .\naddopts = -p quiet_servers_pytest -p no:cacheprovider\n"
     )
-    (pytester.path / "serving.py").write_text(textwrap.dedent(SERVING), encoding="utf-8")
+    (pytester.path / "serving.py").write_text(_serving(), encoding="utf-8")
     return pytester
 
 

@@ -7,15 +7,15 @@ the workspace says so"; spec: runs, "A run's end records its audit"; failed-run-
 import importlib
 import time
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from perform_failed_audit_shared import RemovesThenCancels
-from runtesting import INIT, OK, Harness, request, script, theatre
+from runtesting import INIT, LIMITS, OK, Harness, request, script, theatre
 from troupe.core.errors import TroupeError
-from troupe.core.runners.limits import RunLimits
 from troupe.core.vcs import FileStates
 from troupe_vcs_git import GitAdapter
 
@@ -86,9 +86,7 @@ class _HeldUntil:
 def test_a_timed_out_run_keeps_its_error_and_records_the_change_outside(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    harness = Harness(
-        theatre(tmp_path), limits=RunLimits(start_timeout=10.0, cancel_grace=2.0, run_timeout=1.0)
-    )
+    harness = Harness(theatre(tmp_path), limits=replace(LIMITS, run_timeout=1.0))
     clock = _HeldUntil(lambda: any(tmp_path.rglob("notes.md")))
     monkeypatch.setattr(host_module, "time", clock)
     run = _run(harness, request(script(INIT, _write("notes.md"), {"hang": True})))
