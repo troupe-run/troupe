@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from cli_startup_shared import FAMILIES
+from core_allowance import WITHIN
 from gitrepo import Repo
 from runtesting import ADA, ALLOW, theatre
 from troupe.cli import main
@@ -92,7 +93,7 @@ def probe(
         text=True,
         encoding="utf-8",
         check=False,
-        timeout=120,
+        timeout=4 * WITHIN,
     )
     assert out.exists(), f"the probe wrote no module list:\n{result.stderr}"
     modules = frozenset(json.loads(out.read_text(encoding="utf-8")))

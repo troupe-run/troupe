@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from claude_harness import TIMEOUT
 from troupe_plugin_sdk.declaration import Declaration
 from troupe_plugin_sdk.effects import Effects
 from troupe_runner_claude_code.effects_server import write_config
@@ -37,7 +38,7 @@ def _serve(
         input=lines,
         capture_output=True,
         check=True,
-        timeout=60,
+        timeout=2 * TIMEOUT,
     )
     return [json.loads(line) for line in completed.stdout.splitlines()]
 
@@ -152,7 +153,7 @@ def test_a_lone_surrogate_in_a_calls_arguments_is_answered_and_noted_on_standard
         [sys.executable, "-m", "troupe_runner_claude_code.effects_server", str(config)],
         input="".join(json.dumps(m) + "\n" for m in messages).encode(),
         capture_output=True,
-        timeout=60,
+        timeout=2 * TIMEOUT,
         check=False,
     )
     assert completed.returncode == 0, completed.stderr

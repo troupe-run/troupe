@@ -32,7 +32,7 @@ def test_the_stand_in_writes_a_fixtures_native_lines_byte_for_byte(
         env=env,
         cwd=tmp_path,
         check=False,
-        timeout=60,
+        timeout=2 * TIMEOUT,
     )
     native = [line["transcript"] for line in recording(name) if "transcript" in line]
     assert done.stdout == b"".join(line.encode("utf-8") + b"\n" for line in native)

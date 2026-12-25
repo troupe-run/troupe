@@ -16,6 +16,7 @@ from uuid import UUID
 
 import pytest
 
+from core_allowance import WITHIN
 from gitrepo import Repo
 from run_changes_shared import call_discard
 from run_workspaces_shared import configured, write
@@ -155,7 +156,9 @@ def test_two_accepts_at_once_apply_the_diff_once_and_refuse_the_other(repo: Repo
         )
         for _ in range(2)
     ]
-    outputs = sorted(child.communicate(timeout=120)[0].decode().strip() for child in children)
+    outputs = sorted(
+        child.communicate(timeout=4 * WITHIN)[0].decode().strip() for child in children
+    )
     assert outputs == ["OK", "run.changes-settled"]
     assert (repo.path / "src" / "a.txt").read_text(encoding="utf-8") == "two\n"
     topics = [

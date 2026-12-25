@@ -140,7 +140,7 @@ class Child:
         failure is raised, so nothing outlives the test (fix-queue-flakes D3, D10)."""
         assert self.process.stdout is not None
         try:
-            out, _ = self.process.communicate(timeout=60)
+            out, _ = self.process.communicate(timeout=2 * WITHIN)
         except subprocess.TimeoutExpired:
             self.kill()
             raise

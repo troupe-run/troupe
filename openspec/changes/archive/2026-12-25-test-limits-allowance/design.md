@@ -34,9 +34,10 @@ grace or start timeout costs a passing run nothing: the host waits for the runne
 `LIMITS = RunLimits(start_timeout=WITHIN, cancel_grace=WITHIN, run_timeout=2 * WITHIN, silence_announce=WITHIN)`.
 The run timeout is twice the allowance so a run that's merely slow ends by its own steps, not the timeout, as #941's
 `SHORT` does. Silence goes to the allowance too: a runner quiet for longer than `WITHIN` on a scripted run is either
-waiting on purpose (a test that sets its own silence) or hung. `REAL_RUNNER_LIMITS` keeps its 60 s start and 120 s
-run (already above the allowance), and its grace becomes `WITHIN`. Its silence follows `LIMITS`' to `WITHIN`:
-its one test reads no notice, so this only keeps the two from differing for no reason.
+waiting on purpose (a test that sets its own silence) or hung. `REAL_RUNNER_LIMITS`' 60 s start and 120 s run
+become `2 × WITHIN` and `4 × WITHIN` (D4's last item), the same at the default, and its grace becomes `WITHIN`. Its
+silence follows `LIMITS`' to `WITHIN`: its one test reads no notice, so this only keeps the two from differing for no
+reason.
 
 Alternatives: the grace alone (option B) leaves #355's start-timeout kind open on the same default; keeping the 10 s
 silence (option C) keeps a bound load can exceed for no claim any test makes on it.
@@ -92,6 +93,20 @@ suite's own reader of the allowance, so no new copy of `read_allowance` is neede
   expect to expire, the lock-wait units' values (a stand-in clock), the conformance unit's `LIMITS` (an in-memory
   stage), dates, and the live mistral.rs test's grace. `contributing/testing.md` now says it as a rule with an
   example, so review can hold new code to it. It isn't a lint: the subject values would need an allow-list.
+- Bounds of 60 s and more (the review of the archive push; coordinator decision, 2026-12-25, option B). They were
+  kept as already past the allowance, but a raised allowance passed them, so `TROUPE_TEST_ALLOWANCE=120` didn't give
+  every wait 120 s as `contributing/testing.md` says. Each is now a multiple of its suite's reader, the same value at
+  the default: 60 s is `2 × WITHIN`, 120 s `4 ×`, 180 s `6 ×`, 300 s `10 ×`, 600 s `20 ×`. That covers about 50
+  literals (end-to-end runs, CLI runs, child processes, joins) and the named constants `OS_REPORT_WITHIN`,
+  `SLOW_STRETCH_SECONDS`, `OVERDUE_WITHIN`, `REAL_RUNNER_LIMITS`' start and run, mistral.rs' `READ_TIMEOUT_SECONDS`,
+  `STARTED_WITHIN`, both `HUNT_ROUND_WITHIN`s, `HUNT_START_WITHIN`, `CAMPAIGN_START_WITHIN` and
+  `CAMPAIGN_RUN_WITHIN`, each checked by value. What stays a number: the opt-in live tests' run timeouts (a real
+  model's pace, not load), unit values asserted as data, store-text's 60 s poll and check intervals (set long so
+  they never fire, not a wait), `perform_child`'s `BLOCK_SECONDS` (a sleep the test kills) and check_parallel's
+  unit constants (its subject). An upper bound on elapsed time is a hang guard too: `test_claude_code_version_check`'s
+  30 s and 20 s, `test_stop_tree`'s 30 s and 45 s and `test_run_host`'s 15 s each take their reader, and where the
+  bound tells a stand-in's 60 s sleep from the step stopping on time, the sleep is twice the reader, so the two stay
+  apart at any allowance.
 
 Two need a choice first, and go to troupe#945 with the analysis. Ollama's `AFTER_DEADLINE` exists to tell one shared
 deadline from two, which the allowance can't. stop_tree's `EACH_WITHIN` is the subject of `run_with_progress`, and

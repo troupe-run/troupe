@@ -27,7 +27,7 @@ from troupe.platform.processes import is_running
 SCRIPT = Path(flake_hunt.__file__)
 WINDOWS = sys.platform == "win32"
 
-HUNT_ROUND_WITHIN = 120.0
+HUNT_ROUND_WITHIN = 4 * ALLOWANCE
 """Seconds between a small hunt's lines (its start, each round's result, its summary) on a slow
 machine: about one round, a fresh pytest on a few trivial tests, which took 69.9 s under a load
 of 67 (#397). The bound is on each round, not the whole hunt, so a test may ask for as many rounds
@@ -39,7 +39,7 @@ STOP_MARGIN = ALLOWANCE
 to write its summary and exit on a slow machine (#364): the shared allowance
 (test-limits-allowance)."""
 
-HUNT_START_WITHIN = 60.0
+HUNT_START_WITHIN = 2 * ALLOWANCE
 """Seconds for a hunt to start and get as far as a test waits for (its first line, a round's
 test, a round's result). A slow machine takes longer, and nothing a test checks is timed by it."""
 
@@ -61,7 +61,9 @@ def start_grandchild(pid_file: Path) -> None:
         "    assert time.monotonic() < deadline, 'the grandchild never recorded its pid'\\n"
         "    time.sleep(0.05)\\n"
     )
-    subprocess.run([sys.executable, "-c", code, str(pid_file)], check=True, timeout=60)
+    subprocess.run(
+        [sys.executable, "-c", code, str(pid_file)], check=True, timeout=2 * ALLOWANCE_SECONDS
+    )
 """
 
 

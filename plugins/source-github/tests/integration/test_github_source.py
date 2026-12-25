@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from core_allowance import WITHIN
 from graphql_stand_in import (
     StandIn,
     check_run,
@@ -62,7 +63,7 @@ def _converse(
         input="".join(json.dumps(r) + "\n" for r in requests).encode(),
         capture_output=True,
         env=env,
-        timeout=60,
+        timeout=2 * WITHIN,
         check=False,
     )
     assert done.returncode == 0, done.stderr.decode(errors="replace")

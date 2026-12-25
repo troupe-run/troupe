@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from mistralrs_check_model_shared import PLUGIN
+from mistralrs_harness import TIMEOUT
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="building the wheel needs uv")
@@ -23,7 +24,7 @@ def test_the_built_wheel_carries_the_check_model_its_provenance_and_licence(
     subprocess.run(
         [uv, "build", "--wheel", "--quiet", "--out-dir", str(tmp_path), str(PLUGIN)],
         check=True,
-        timeout=120,
+        timeout=4 * TIMEOUT,
     )
     (wheel,) = tmp_path.glob("troupe_runner_mistralrs-*.whl")
     names = zipfile.ZipFile(wheel).namelist()

@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from core_allowance import WITHIN
+
 TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "tests")
 """This suite's tests directory, found by name so the file can sit at any depth under it."""
 
@@ -60,7 +62,7 @@ def run_slow(
         ],
         capture_output=True,
         text=True,
-        timeout=300,
+        timeout=10 * WITHIN,
         check=False,
         cwd=ROOT,
         env={**os.environ, "HYPOTHESIS_STORAGE_DIRECTORY": str(tmp_path / "db"), **(env or {})},
@@ -158,7 +160,7 @@ def run_found(
         ],
         capture_output=True,
         text=True,
-        timeout=300,
+        timeout=10 * WITHIN,
         check=False,
         cwd=cwd,
         env=env,
@@ -282,7 +284,7 @@ def test_the_database_and_its_test_agree_in_a_checkout_under_another_directory(
         ],
         capture_output=True,
         text=True,
-        timeout=300,
+        timeout=10 * WITHIN,
         check=False,
         cwd=cwd,
         env={k: v for k, v in os.environ.items() if k != "HYPOTHESIS_STORAGE_DIRECTORY"},

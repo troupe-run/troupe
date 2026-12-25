@@ -13,7 +13,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from anthropic_harness import CANARY, FIXTURES, TEST_LIMITS, Session
+from anthropic_harness import CANARY, FIXTURES, TEST_LIMITS, TIMEOUT, Session
 from fake_messages import Cut, FakeEndpoint, Reply
 
 NAMES = sorted(path.name for path in FIXTURES.iterdir() if path.is_dir())
@@ -94,7 +94,7 @@ def replay(name: str, tmp_path: Path) -> Replayed:
                 on_context_full=provenance.get("onContextFull", "fail"),
                 engine=provenance.get("engine"),
             )
-            messages = session.until_result(timeout=120)
+            messages = session.until_result(timeout=4 * TIMEOUT)
             session.shutdown()
         finally:
             session.kill()

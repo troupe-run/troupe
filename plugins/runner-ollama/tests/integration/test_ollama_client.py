@@ -36,18 +36,18 @@ def _free_port() -> int:
 
 def test_version_is_ollamas_version() -> None:
     with serving() as fake:
-        assert Client(fake.url).version(5) == "0.12.6"
+        assert Client(fake.url).version(TIMEOUT) == "0.12.6"
 
 
 def test_nothing_listening_is_unreachable() -> None:
     with pytest.raises(UnreachableError):
-        Client(f"http://127.0.0.1:{_free_port()}").version(5)
+        Client(f"http://127.0.0.1:{_free_port()}").version(TIMEOUT)
 
 
 def test_a_version_answer_that_isnt_ollamas_is_unreachable() -> None:
     settings = Settings(version_body=b"<html>hello</html>")
     with serving(settings=settings) as fake, pytest.raises(UnreachableError, match="Ollama's"):
-        Client(fake.url).version(5)
+        Client(fake.url).version(TIMEOUT)
 
 
 def test_a_silent_server_is_unreachable_after_the_timeout() -> None:
@@ -73,10 +73,10 @@ def test_a_silent_server_is_unreachable_after_the_timeout() -> None:
 def test_show_is_the_models_details_or_none_when_ollama_has_none() -> None:
     with serving() as fake:
         client = Client(fake.url)
-        shown = client.show("fake", 5)
+        shown = client.show("fake", TIMEOUT)
         assert shown is not None
         assert "tools" in shown["capabilities"]
-        assert client.show("missing", 5) is None
+        assert client.show("missing", TIMEOUT) is None
 
 
 # A streamed answer

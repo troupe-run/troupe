@@ -41,7 +41,7 @@ def test_a_reader_never_sees_a_partial_write(tmp_path: Path) -> None:
             assert content in versions, f"read {len(content)} bytes, not a complete version"
             reads += 1
     finally:
-        writer.wait(timeout=60)
+        writer.wait(timeout=2 * WITHIN)
     assert writer.returncode == 0
     assert reads > 0
 

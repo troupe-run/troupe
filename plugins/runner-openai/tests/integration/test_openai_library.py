@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from fake_endpoint import FakeEndpoint, Reply, final, function_call, sse, text_reply, usage
-from openai_harness import CANARY, Session
+from openai_harness import CANARY, TIMEOUT, Session
 from openai_library_shared import LIBRARY_VARIABLES
 
 TESTS_ROOT = next(p for p in Path(__file__).resolve().parents if p.name == "tests")
@@ -174,6 +174,10 @@ def test_loading_the_runner_leaves_the_library_unloaded() -> None:
         "print(sorted(m for m in sys.modules if m.split('.')[0] in ('openai', 'httpx2')))"
     )
     done = subprocess.run(
-        [sys.executable, "-c", probe], capture_output=True, text=True, check=True, timeout=60
+        [sys.executable, "-c", probe],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=2 * TIMEOUT,
     )
     assert done.stdout.strip() == "[]"

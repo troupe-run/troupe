@@ -15,6 +15,7 @@ import pytest
 
 from cli_runs_shared import TROUPE
 from configrecording import record_change
+from core_allowance import WITHIN
 from flowmaps import as_map
 from flowtesting import actor
 from gitrepo import Repo
@@ -95,7 +96,7 @@ def test_rehearsing_every_cue_prints_each_step_and_changes_and_asks_nothing(
         env=env,
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=6 * WITHIN,
         check=False,
     )
     assert rehearsed.returncode == 3, rehearsed.stdout + rehearsed.stderr

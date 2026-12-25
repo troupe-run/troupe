@@ -196,7 +196,7 @@ def test_perform_as_a_real_process_records_the_run_in_the_theatre(repo: Repo) ->
         env=dict(os.environ),
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=4 * WITHIN,
         check=False,
     )
     assert done.returncode == 0, done.stderr
@@ -379,7 +379,7 @@ def test_ctrl_c_twice_shows_the_notice_twice_and_still_records_the_end(
     troupe.interrupt()
     troupe.wait_for("already cancelling")
     go.touch()
-    code, _ = troupe.finish(timeout=120)
+    code, _ = troupe.finish(timeout=4 * WITHIN)
     assert code == 130
     [run] = json.loads(cli("status", run_id, "--json")[1])["runs"]
     assert (run["state"], run["outcome"]) == ("ended", "cancelled")
@@ -403,7 +403,7 @@ def test_logs_follow_in_another_process_shows_a_running_runs_events_and_exits_0_
         env=dict(os.environ),
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=4 * WITHIN,
         check=False,
     )
     assert troupe.finish()[0] == 0

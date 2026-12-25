@@ -55,7 +55,7 @@ TIMEOUT = read_allowance()
 """Seconds a test allows a step it doesn't control, such as the runner's process exiting: the
 shared allowance (load-bound-flakes-sweep design D1)."""
 
-READ_TIMEOUT_SECONDS = 120.0
+READ_TIMEOUT_SECONDS = 4 * TIMEOUT
 """The longest a test waits for one line: generous, for a Mac's first Metal warm-up."""
 
 

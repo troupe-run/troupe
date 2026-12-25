@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from cli_runs_shared import TROUPE
+from core_allowance import WITHIN
 from flowtesting import actor, direction_of, flow
 from gitrepo import Repo
 from run_workspaces_shared import write
@@ -42,7 +43,7 @@ def _troupe(
         env={**os.environ, **ADA, **ALLOW, "TZ": tz},
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=6 * WITHIN,
         check=False,
     )
 

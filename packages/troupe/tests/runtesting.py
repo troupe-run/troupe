@@ -38,7 +38,7 @@ scripted runner slow to exit after shutdown, and the run ended failed (test-limi
 The scripted runner honours shutdown and cancel at once, so a passing run waits for none of them. A
 test of a limit sets it on top: ``replace(LIMITS, run_timeout=1.0)``."""
 REAL_RUNNER_LIMITS = RunLimits(
-    start_timeout=60.0, cancel_grace=WITHIN, run_timeout=120.0, silence_announce=WITHIN
+    start_timeout=2 * WITHIN, cancel_grace=WITHIN, run_timeout=4 * WITHIN, silence_announce=WITHIN
 )
 """For a test that starts a real runner process (an interpreter, the runner, its stand-in engine)
 and checks what's recorded, not how fast: limits that catch a hang without asking for speed. On a

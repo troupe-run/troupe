@@ -24,13 +24,13 @@ from flake_campaign import CampaignError, Hunt
 SCRIPT = Path(flake_campaign.__file__)
 RUNNING = f"{sys.version_info.major}.{sys.version_info.minor}"
 
-HUNT_ROUND_WITHIN = 120.0
+HUNT_ROUND_WITHIN = 4 * ALLOWANCE
 """Seconds between a small hunt's lines (its start, each round's result, its summary) on a slow
 machine: about one round. The bound is on each round, not the whole hunt (#397). Past it, the
 hunt's whole tree is stopped and the test fails naming the last line it saw."""
-CAMPAIGN_RUN_WITHIN = 600.0
+CAMPAIGN_RUN_WITHIN = 20 * ALLOWANCE
 """Seconds for a one-hunt direct campaign to run to its end, syncing its environment included."""
-CAMPAIGN_START_WITHIN = 300.0
+CAMPAIGN_START_WITHIN = 10 * ALLOWANCE
 """Seconds for a campaign to sync its environment and get its first hunt's test running."""
 STACKS_WITHIN = 5.0
 """Seconds for an overrunning campaign and its hunt to write their stacks after SIGABRT."""

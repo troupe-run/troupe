@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from client_schemas import check
+from core_allowance import WITHIN
 from flowtesting import actor, direction_of, events, flow, run_flow, runs_of, settle
 from gitrepo import Repo
 from run_workspaces_shared import write
@@ -296,7 +297,7 @@ def test_two_answers_at_once_record_one_and_refuse_the_other_not_asking(
     for thread in threads:
         thread.start()
     for thread in threads:
-        thread.join(timeout=120)
+        thread.join(timeout=4 * WITHIN)
     [refused] = [o for o in outcomes if isinstance(o, TroupeError)]
     assert [type(o) for o in outcomes if not isinstance(o, TroupeError)] == [m.AnswerResult]
     assert refused.code == "performance.not-asking", takes.explain(refused)

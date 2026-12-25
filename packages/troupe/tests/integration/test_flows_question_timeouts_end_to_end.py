@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 
 from cli_runs_shared import TROUPE
+from core_allowance import WITHIN
 from flowtesting import actor, flow
 from gitrepo import Repo
 from run_workspaces_shared import write
@@ -33,7 +34,7 @@ SHIP: dict[str, Any] = {
     "answer": {"type": "yes-no"},
     "recommendation": {"answer": "yes", "rationale": "the tests pass"},
 }
-OVERDUE_WITHIN = 60.0
+OVERDUE_WITHIN = 2 * WITHIN
 """How long to wait for a one-second limit to pass, on a slow CI machine."""
 
 
@@ -49,7 +50,7 @@ def _troupe(repo: Repo, *argv: str) -> subprocess.CompletedProcess[str]:
         env={**os.environ, **ADA, **ALLOW, "TZ": "Australia/Sydney"},
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=6 * WITHIN,
         check=False,
     )
 

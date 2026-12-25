@@ -12,6 +12,7 @@ import pytest
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
+from core_allowance import WITHIN
 from platform_files_shared import WINDOWS, _only_the_target_is_left
 from troupe.core import files as core_files
 from troupe.core.errors import TroupeError
@@ -33,14 +34,14 @@ def test_replacement_writes_exactly_the_given_bytes(
     directory = tmp_path_factory.mktemp("replace")
     target = directory / "troupe.yml"
     target.write_bytes(b"old contents\n")
-    files.replace_bytes(target, data, timeout=2.0, announce_after=1.0)
+    files.replace_bytes(target, data, timeout=WITHIN, announce_after=WITHIN)
     assert target.read_bytes() == data
     _only_the_target_is_left(directory, target)
 
 
 def test_replacing_a_missing_file_creates_it(tmp_path: Path) -> None:
     target = tmp_path / "new.yml"
-    files.replace_bytes(target, b"created\n", timeout=2.0, announce_after=1.0)
+    files.replace_bytes(target, b"created\n", timeout=WITHIN, announce_after=WITHIN)
     assert target.read_bytes() == b"created\n"
     _only_the_target_is_left(tmp_path, target)
 
@@ -55,7 +56,7 @@ def test_replacement_keeps_the_original_permission_bits(tmp_path: Path, mode: in
     target.write_bytes(b"before\n")
     os.chmod(target, mode)
     try:
-        files.replace_bytes(target, b"after\n", timeout=2.0, announce_after=1.0)
+        files.replace_bytes(target, b"after\n", timeout=WITHIN, announce_after=WITHIN)
         assert stat.S_IMODE(target.stat().st_mode) == mode
         assert target.read_bytes() == b"after\n"
     finally:
@@ -77,7 +78,7 @@ def test_a_replacement_that_fails_part_way_leaves_the_original_and_no_temporary_
 
     monkeypatch.setattr(os, failing, fail)
     with pytest.raises(TroupeError) as caught:
-        core_files.replace_file(target, b"new contents\n", timeout=1.0, announce_after=0.5)
+        core_files.replace_file(target, b"new contents\n", timeout=WITHIN, announce_after=WITHIN)
     monkeypatch.undo()
     assert caught.value.code == "replace.failed"
     assert target.read_bytes() == b"original\n"
@@ -92,7 +93,7 @@ def test_commit_file_moves_the_temporary_file_to_a_new_target(tmp_path: Path) ->
     temp.write_bytes(b"artifact")
     target = tmp_path / "ab" / "abcdef"
     target.parent.mkdir()
-    assert files.commit_file(temp, target, timeout=2.0, announce_after=1.0) is True
+    assert files.commit_file(temp, target, timeout=WITHIN, announce_after=WITHIN) is True
     assert target.read_bytes() == b"artifact"
     assert not temp.exists()
 
@@ -104,7 +105,7 @@ def test_commit_file_keeps_an_existing_target_and_removes_the_temporary_file(
     temp.write_bytes(b"artifact")
     target = tmp_path / "abcdef"
     target.write_bytes(b"artifact")
-    assert files.commit_file(temp, target, timeout=2.0, announce_after=1.0) is False
+    assert files.commit_file(temp, target, timeout=WITHIN, announce_after=WITHIN) is False
     assert target.read_bytes() == b"artifact"
     assert not temp.exists()
 
@@ -122,7 +123,7 @@ def test_commit_file_does_not_wait_for_an_existing_target_held_open_by_a_reader(
             files.commit_file(
                 temp,
                 target,
-                timeout=0.5,
+                timeout=WITHIN,
                 announce_after=0.0,
                 on_wait=lambda _path, waited: waits.append(waited),
             )

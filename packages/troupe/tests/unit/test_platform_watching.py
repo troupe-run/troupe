@@ -161,7 +161,7 @@ def test_on_windows_a_watched_directory_pending_deletion_is_named_missing_not_un
 
         def wait_past_the_removal() -> None:
             for _ in range(3):  # the removal's own change, then the refused re-issue
-                backend.wait(2.0)
+                backend.wait(WITHIN)
 
         with pytest.raises(WatchDirectoryMissingError) as raised:
             wait_past_the_removal()
