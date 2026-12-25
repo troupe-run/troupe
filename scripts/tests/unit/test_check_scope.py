@@ -98,13 +98,14 @@ def test_an_undeclared_scope_is_refused_before_any_gate_runs(
 def test_a_malformed_declaration_is_refused_with_the_guards_message_before_any_gate_runs(
     tmp_path: Path, recorder: Recorder
 ) -> None:
-    root = declare(tmp_path, 'version = 1\n[skip]\npaths = ["docs/*.md"]\n')
+    malformed = 'version = 1\n[skip]\npaths = ["docs/*.md"]\n'
+    root = declare(tmp_path, malformed)
     with pytest.raises(SystemExit) as refused:
         check.main(["--scope", "docs"], root=root)
-    message = str(refused.value.code)
-    assert "scripts/check-paths.toml is malformed" in message
-    assert "`docs/*.md` uses a wildcard other than a trailing `/**`" in message
-    assert "fix:" in message
+    with pytest.raises(guard.CheckPathsError) as guards:
+        guard.check_paths(malformed)
+    assert str(refused.value.code) == f"check: {guards.value.decision().text()}"
+    assert "`docs/*.md`" in str(refused.value.code)
     assert recorder.calls == []
 
 

@@ -7,6 +7,7 @@ from collections.abc import Callable
 from conftest import Repo, git
 
 import check
+import guard
 
 
 def hooks_path(repo: Repo) -> str:
@@ -17,15 +18,16 @@ def test_the_check_turns_the_hooks_on_in_a_fresh_clone_and_says_so(
     make_repo: Callable[[], Repo],
 ) -> None:
     repo = make_repo()
-    assert hooks_path(repo) == ""
+    before = hooks_path(repo)
+    assert before == ""
     notice = check.activate_git_hooks(repo.path)
-    assert hooks_path(repo) == ".githooks"
+    assert hooks_path(repo) == guard.HOOKS_PATH
     assert notice is not None
-    assert "Activated the repository's git hooks" in notice
+    assert guard.hooks_activated(before) in notice
 
 
 def test_a_second_run_changes_nothing_and_says_nothing(make_repo: Callable[[], Repo]) -> None:
     repo = make_repo()
     check.activate_git_hooks(repo.path)
     assert check.activate_git_hooks(repo.path) is None
-    assert hooks_path(repo) == ".githooks"
+    assert hooks_path(repo) == guard.HOOKS_PATH

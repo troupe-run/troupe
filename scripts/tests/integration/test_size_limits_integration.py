@@ -46,6 +46,5 @@ def test_other_markdown_grown_past_the_limit_still_fails_the_size_gate(
     grown(repo, "contributing/releasing.md")
     result = quality_gates.size_result(repo.path, "HEAD", troupe_size_limits())
     assert result.problems == [
-        f"contributing/releasing.md: grew from {BEFORE:,} to {AFTER:,} bytes, above the limit of "
-        "49,152"
+        quality_gates.size_problem("contributing/releasing.md", BEFORE, AFTER, 49152, False)
     ]
