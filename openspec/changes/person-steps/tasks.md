@@ -102,7 +102,9 @@ gives S4's `StepPosition.visit` (#931).
 - [x] 7.1 With the settle paths (D5): the landing, a `discard` end, `troupe discard` and later work settling remove a
   person step's worktree and delete its branch, or keep it with `step.branch-kept`. Verify: integration tests for every
   scenario under "A person step's branch is cleaned up when its changes settle" and the `run-workspaces` deletion
-  scenarios, checking `git branch --list` afterwards.
+  scenarios, checking `git branch --list` afterwards; `troupe discard` reports each branch it deleted or kept
+  (`branches`, `deleted branch …`) and names only what's still there (D5), checked by the CLI and unit tests of its
+  lines and the result's schema.
 
 ## 8. Status and logs
 
