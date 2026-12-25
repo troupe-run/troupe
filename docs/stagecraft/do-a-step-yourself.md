@@ -276,6 +276,7 @@ performance 3f2a9c1e…, before step review (visit 1)`.
 
 The step's branch and worktree stay while the performance carries on, so a later step can build on the work. troupe
 removes them when the work settles: when it lands, when `discard` or `troupe discard` throws it away, or when work
-built on it settles. It keeps the branch, and says so (`step.branch-kept`), when it's checked out somewhere else, or
-when its tip isn't the commit `troupe done` took, so nothing you added after finishing is lost. Switch away from it
-there, look at what's on it, then delete it with `git branch -D`.
+built on it settles. `troupe discard` says which it deleted: `deleted branch troupe/<performance>/review-1`. It
+keeps the branch, and says so (`step.branch-kept`), when it's checked out somewhere else, or when its tip isn't the
+commit `troupe done` took, so nothing you added after finishing is lost. Switch away from it there, look at what's on
+it, then delete it with `git branch -D`.

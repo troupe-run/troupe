@@ -147,6 +147,22 @@ person step's worktree, then deletes its branch through the port's safe delete (
 
 A branch already gone is nothing to do.
 
+`troupe discard` says what it did with them (coordinator decision, 2026-12-26, after the review of 372d5cda found
+its old line "any branches … the run made are still there" false for a person's step). Its result gains `branches`,
+every person step's branch it reached, by the `remove` effect or the sweep after it, each `deleted` or kept, and the
+CLI prints `deleted branch <branch>` for each it deleted. Its note on git state names only what's still there, so it's
+true for every run:
+
+```text
+run 4ed34f3f-… discarded: removed .troupe/local/worktrees/4ed34f3f-…
+deleted branch troupe/6c4bd4f8-…/review-1
+troupe: discarding removes files, and the person's step branch above, which troupe made, but no other git state: any
+  other branches, tags, stashes, config or hooks the run made are still there (troupe status shows what it saw change).
+```
+
+A kept branch prints no line of its own: its `step.branch-kept` notice says why, and it's still there, as the note
+says. A run with no person's step reads as before. A rehearsal doesn't touch branches, so it reports none.
+
 ### D6. Rehearsing `done` (owner, Q6: A)
 
 `troupe done … --rehearse` goes through `carry_on_paused`'s rehearsal: every check (D1 to D3), nothing recorded, no

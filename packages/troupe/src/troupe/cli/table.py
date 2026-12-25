@@ -156,7 +156,9 @@ def _configure_discard(parser: argparse.ArgumentParser) -> None:
 
 DISCARD_HELP = (
     "Remove a worktree run's worktree, keeping nothing it wrote. It removes files, not git state: "
-    "branches, tags, stashes, config, hooks or pushes the run made in git stay."
+    "branches, tags, stashes, config, hooks or pushes the run made in git stay. A person's step's "
+    "own branch, troupe/<performance>/<step>-<visit>, is troupe's: it's deleted with the worktree "
+    "when that's safe."
 )
 
 
