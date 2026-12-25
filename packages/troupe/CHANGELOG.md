@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.8.0](https://github.com/troupe-run/troupe/compare/troupe-v0.7.0...troupe-v0.8.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **runs:** a flow's steps may form cycles; Performance.Started records each step's visits, step.json and perform's started update carry visit, and Run.Exited may carry visitLimit. An open performance whose start records no visit limits is refused with performance.recorded-before; troupe discard settles it.
+* **runs:** an actor's `approvers` are refused. Run.GatePassed, Run.CueRaised, Run.ChangesApproved and Run.ChangesRejected are gone, and Run.LandingConflicted is new; Run.ChangesAccepted and Run.ChangesDiscarded carry `role` and `holder` when they settle a landing conflict; Run.Started and Performance.Started record no approvers. An approval is an exit's or troupe's landing entry, with `landing` and no `holder`. The client protocol's approve and reject requests go; a run's changes states are pending, went-on, conflicted, accepted, discarded, none, uncaptured and forked, with a run's `landing` in place of its gate and approvers; status's `cues` are landing conflicts. An init result's flow steps carry their `exits`, and a tool step its `tool`. The gate.* error codes and run.waiting-at-gate go, and cli.removed is new.
+* **flows:** an ask or wait-for step's onTimeout is refused: its deadline takes the step's timeout exit, routed with `troupe config set flows.FLOW.steps.STEP.next.timeout TO`, where TO is a step or an end. An unrouted timeout ends the performance timed-out rather than failed. land is a reserved name, so no actor, role, flow or step can take it.
+* **flows:** a flow's `steps` is a map by id with `start`, and a step names its actor as `performer`; the list form, and a step's `id`, `actor` and `approvers`, are refused. Run.Started records `step` as an id with `seq` and `came_from`; Run.Exited is new; Performance.Started records `start` and `steps` as a map with `next` and `exits`. The client messages name steps by id (perform-update, perform-result's rehearsal `start`, `exits` and each step's `next`, run, status, question and init results); errors' `details.step` is an id; step.json holds `step`, `seq`, `performer` or `tool`, and `exit`.
+* **config:** config holding an actor and a role with one name, or an actor or flow named troupe, discard, stop or director, refuses every config change and perform of that name until one is renamed with troupe config mv, as the error says.
+* **protocol:** troupe config set's path=value with no = is usage.invalid-value, exit 2 (was config.invalid, exit 1). perform's --input with no = is usage.invalid-value (was performance.input-refused). config.path-malformed exits 2 (was 1). usage.invalid-value's details.value is optional, absent when the value may hold a secret. A run's worktree directory that can't be deleted is the new error workspace.not-removed, details worktree and reason (was vcs.failed).
+
+### Features
+
+* **config:** actors, roles and flows share one set of names ([c9b9b8e](https://github.com/troupe-run/troupe/commit/c9b9b8e74b7172281efe408f3b91a2b49e7ef232))
+* **flows:** a flow is a map of steps, each with a performer and next ([ee73f99](https://github.com/troupe-run/troupe/commit/ee73f99fa2160b24e9b3ad11624e21ca5c16e25a)), refs [#896](https://github.com/troupe-run/troupe/issues/896) [#591](https://github.com/troupe-run/troupe/issues/591)
+* **flows:** agents hold roles and do the steps that name them ([9a63aa5](https://github.com/troupe-run/troupe/commit/9a63aa5a93d9750b82d6248aeea1eff33a101404))
+* **flows:** route a step's named exits to steps and built-in ends ([67325c4](https://github.com/troupe-run/troupe/commit/67325c4c418a9d5d80169e8cba20fd12c2a414ce)), refs [#897](https://github.com/troupe-run/troupe/issues/897)
+* **runs:** loop through a step's exits, with a visit limit ([53eddd4](https://github.com/troupe-run/troupe/commit/53eddd46a7b30dd53c7cd52d3c1e3fefb15da123)), refs [#899](https://github.com/troupe-run/troupe/issues/899)
+* **runs:** remove gates; troupe's keep is the landing check ([70c7483](https://github.com/troupe-run/troupe/commit/70c7483c45c534dffdfb6ce4a8a57a0c2d865c51))
+
+
+### Bug Fixes
+
+* **protocol:** name a usage error or a failed delete by its own code ([9d7a394](https://github.com/troupe-run/troupe/commit/9d7a39474fc55441174f5fab31dedf907b92dba1)), refs [#815](https://github.com/troupe-run/troupe/issues/815) [#817](https://github.com/troupe-run/troupe/issues/817) [#890](https://github.com/troupe-run/troupe/issues/890)
+* **runners:** count only the runner's wait as its silence ([edeb3f4](https://github.com/troupe-run/troupe/commit/edeb3f4ef1d5f6332fb30c494fe6e32906626d53))
+
 ## [0.7.0](https://github.com/troupe-run/troupe/compare/troupe-v0.6.0...troupe-v0.7.0) (2026-12-21)
 
 

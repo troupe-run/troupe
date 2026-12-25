@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.5.0](https://github.com/troupe-run/troupe/compare/troupe-store-text-v0.4.1...troupe-store-text-v0.5.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **runs:** a flow's steps may form cycles; Performance.Started records each step's visits, step.json and perform's started update carry visit, and Run.Exited may carry visitLimit. An open performance whose start records no visit limits is refused with performance.recorded-before; troupe discard settles it.
+* **flows:** a flow's `steps` is a map by id with `start`, and a step names its actor as `performer`; the list form, and a step's `id`, `actor` and `approvers`, are refused. Run.Started records `step` as an id with `seq` and `came_from`; Run.Exited is new; Performance.Started records `start` and `steps` as a map with `next` and `exits`. The client messages name steps by id (perform-update, perform-result's rehearsal `start`, `exits` and each step's `next`, run, status, question and init results); errors' `details.step` is an id; step.json holds `step`, `seq`, `performer` or `tool`, and `exit`.
+
+### Features
+
+* **flows:** a flow is a map of steps, each with a performer and next ([ee73f99](https://github.com/troupe-run/troupe/commit/ee73f99fa2160b24e9b3ad11624e21ca5c16e25a)), refs [#896](https://github.com/troupe-run/troupe/issues/896) [#591](https://github.com/troupe-run/troupe/issues/591)
+* **runs:** loop through a step's exits, with a visit limit ([53eddd4](https://github.com/troupe-run/troupe/commit/53eddd46a7b30dd53c7cd52d3c1e3fefb15da123)), refs [#899](https://github.com/troupe-run/troupe/issues/899)
+
+
+### Bug Fixes
+
+* **store:** announce a subscription's stop before it fails ([66d5dde](https://github.com/troupe-run/troupe/commit/66d5dde5215d956a159af696a2759f5ff978583a)), refs [#888](https://github.com/troupe-run/troupe/issues/888)
+
 ## [0.4.1](https://github.com/troupe-run/troupe/compare/troupe-store-text-v0.4.0...troupe-store-text-v0.4.1) (2026-12-21)
 
 

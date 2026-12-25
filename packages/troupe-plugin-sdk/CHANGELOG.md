@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.6.0](https://github.com/troupe-run/troupe/compare/troupe-plugin-sdk-v0.5.0...troupe-plugin-sdk-v0.6.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **runs:** an actor's `approvers` are refused. Run.GatePassed, Run.CueRaised, Run.ChangesApproved and Run.ChangesRejected are gone, and Run.LandingConflicted is new; Run.ChangesAccepted and Run.ChangesDiscarded carry `role` and `holder` when they settle a landing conflict; Run.Started and Performance.Started record no approvers. An approval is an exit's or troupe's landing entry, with `landing` and no `holder`. The client protocol's approve and reject requests go; a run's changes states are pending, went-on, conflicted, accepted, discarded, none, uncaptured and forked, with a run's `landing` in place of its gate and approvers; status's `cues` are landing conflicts. An init result's flow steps carry their `exits`, and a tool step its `tool`. The gate.* error codes and run.waiting-at-gate go, and cli.removed is new.
+* **flows:** an ask or wait-for step's onTimeout is refused: its deadline takes the step's timeout exit, routed with `troupe config set flows.FLOW.steps.STEP.next.timeout TO`, where TO is a step or an end. An unrouted timeout ends the performance timed-out rather than failed. land is a reserved name, so no actor, role, flow or step can take it.
+* **flows:** a flow's `steps` is a map by id with `start`, and a step names its actor as `performer`; the list form, and a step's `id`, `actor` and `approvers`, are refused. Run.Started records `step` as an id with `seq` and `came_from`; Run.Exited is new; Performance.Started records `start` and `steps` as a map with `next` and `exits`. The client messages name steps by id (perform-update, perform-result's rehearsal `start`, `exits` and each step's `next`, run, status, question and init results); errors' `details.step` is an id; step.json holds `step`, `seq`, `performer` or `tool`, and `exit`.
+
+### Features
+
+* **flows:** a flow is a map of steps, each with a performer and next ([ee73f99](https://github.com/troupe-run/troupe/commit/ee73f99fa2160b24e9b3ad11624e21ca5c16e25a)), refs [#896](https://github.com/troupe-run/troupe/issues/896) [#591](https://github.com/troupe-run/troupe/issues/591)
+* **flows:** route a step's named exits to steps and built-in ends ([67325c4](https://github.com/troupe-run/troupe/commit/67325c4c418a9d5d80169e8cba20fd12c2a414ce)), refs [#897](https://github.com/troupe-run/troupe/issues/897)
+* **runs:** remove gates; troupe's keep is the landing check ([70c7483](https://github.com/troupe-run/troupe/commit/70c7483c45c534dffdfb6ce4a8a57a0c2d865c51))
+
 ## [0.5.0](https://github.com/troupe-run/troupe/compare/troupe-plugin-sdk-v0.4.0...troupe-plugin-sdk-v0.5.0) (2026-12-21)
 
 

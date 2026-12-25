@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/troupe-run/troupe/compare/troupe-runner-openai-v0.3.0...troupe-runner-openai-v0.4.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **flows:** an ask or wait-for step's onTimeout is refused: its deadline takes the step's timeout exit, routed with `troupe config set flows.FLOW.steps.STEP.next.timeout TO`, where TO is a step or an end. An unrouted timeout ends the performance timed-out rather than failed. land is a reserved name, so no actor, role, flow or step can take it.
+
+### Features
+
+* **flows:** route a step's named exits to steps and built-in ends ([67325c4](https://github.com/troupe-run/troupe/commit/67325c4c418a9d5d80169e8cba20fd12c2a414ce)), refs [#897](https://github.com/troupe-run/troupe/issues/897)
+
 ## [0.3.0](https://github.com/troupe-run/troupe/compare/troupe-runner-openai-v0.2.0...troupe-runner-openai-v0.3.0) (2026-12-17)
 
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0](https://github.com/troupe-run/troupe/compare/troupe-runner-scripted-v0.4.0...troupe-runner-scripted-v0.5.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **flows:** an ask or wait-for step's onTimeout is refused: its deadline takes the step's timeout exit, routed with `troupe config set flows.FLOW.steps.STEP.next.timeout TO`, where TO is a step or an end. An unrouted timeout ends the performance timed-out rather than failed. land is a reserved name, so no actor, role, flow or step can take it.
+* **flows:** a flow's `steps` is a map by id with `start`, and a step names its actor as `performer`; the list form, and a step's `id`, `actor` and `approvers`, are refused. Run.Started records `step` as an id with `seq` and `came_from`; Run.Exited is new; Performance.Started records `start` and `steps` as a map with `next` and `exits`. The client messages name steps by id (perform-update, perform-result's rehearsal `start`, `exits` and each step's `next`, run, status, question and init results); errors' `details.step` is an id; step.json holds `step`, `seq`, `performer` or `tool`, and `exit`.
+
+### Features
+
+* **flows:** a flow is a map of steps, each with a performer and next ([ee73f99](https://github.com/troupe-run/troupe/commit/ee73f99fa2160b24e9b3ad11624e21ca5c16e25a)), refs [#896](https://github.com/troupe-run/troupe/issues/896) [#591](https://github.com/troupe-run/troupe/issues/591)
+* **flows:** route a step's named exits to steps and built-in ends ([67325c4](https://github.com/troupe-run/troupe/commit/67325c4c418a9d5d80169e8cba20fd12c2a414ce)), refs [#897](https://github.com/troupe-run/troupe/issues/897)
+* **runner-scripted:** add waitForFile and writeTime steps for tests ([61c9146](https://github.com/troupe-run/troupe/commit/61c91464865f095bbbea219c6a1cc56166901e24)), refs [#888](https://github.com/troupe-run/troupe/issues/888)
+
 ## [0.4.0](https://github.com/troupe-run/troupe/compare/troupe-runner-scripted-v0.3.0...troupe-runner-scripted-v0.4.0) (2026-12-17)
 
 
