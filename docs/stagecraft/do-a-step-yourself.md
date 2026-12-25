@@ -279,4 +279,5 @@ removes them when the work settles: when it lands, when `discard` or `troupe dis
 built on it settles. `troupe discard` says which it deleted: `deleted branch troupe/<performance>/review-1`. It
 keeps the branch, and says so (`step.branch-kept`), when it's checked out somewhere else, or when its tip isn't the
 commit `troupe done` took, so nothing you added after finishing is lost. Switch away from it there, look at what's on
-it, then delete it with `git branch -D`.
+it, then delete it with `git branch -D`. `troupe discard --rehearse` says which it would do, by the same check, and
+deletes nothing: `would delete branch troupe/<performance>/review-1`, or `would keep branch …` and why.
