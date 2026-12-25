@@ -45,10 +45,10 @@ Each actor's step has:
 
 | Field | Required | What it is |
 |---|---|---|
-| `performer` | Yes | Who does the step: an actor, by its name in your config, or a role one agent holds ([below](#name-a-role-not-an-agent)) |
+| `performer` | Yes | Who does the step: an actor, by its name in your config, or a role one agent holds ([below](#name-a-role-not-an-agent)). A role only people hold makes it a person's step, which whoever holds the role does ([Do a step yourself](do-a-step-yourself.md)) |
 | `next` | No | Where the step goes when it's done: a step's id, or `land`, `discard` or `stop`. Or a map of its [exits](#how-a-step-ends-its-exit), each to a step or an end. Without it, this step ends the flow, and the work lands through troupe's [landing check](../the-company/approvals-and-decisions.md#the-landing-check) |
 | `direction` | No | What this step is asked to do, on top of the direction you give the whole flow |
-| `timeout` | No | How long the step's run may go on, such as `30m`. It wins over its actor's and the theatre's `runs.timeout`, and `troupe perform --timeout` wins over it. See [A run's limits](../the-company/performances-and-runs.md#a-runs-limits) |
+| `timeout` | No | How long the step's run may go on, such as `30m`. It wins over its actor's and the theatre's `runs.timeout`, and `troupe perform --timeout` wins over it. See [A run's limits](../the-company/performances-and-runs.md#a-runs-limits). A person's step has until its `timeout` from when it starts waiting, its deadline; it has no deadline without one ([Do a step yourself](do-a-step-yourself.md)) |
 | `runs` | No | The step's other [run limits](../the-company/performances-and-runs.md#a-runs-limits), which win over its actor's. Its run timeout is its `timeout`, so a step's `runs.timeout` is refused |
 | `tools` | No | The tools this step's agent may call mid-step to pause its run, such as `[wait]`. Without it, the step uses its actor's `tools`; `[]` offers none. See [Let an actor wait mid-step](#let-an-actor-wait-mid-step) |
 
