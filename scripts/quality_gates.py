@@ -562,7 +562,10 @@ def _stale_allowances(root: Path, config: SizeConfig) -> list[str]:
     return problems
 
 
-def _size_problem(path: str, before: int | None, size: int, limit: int, declared: bool) -> str:
+def size_problem(path: str, before: int | None, size: int, limit: int, declared: bool) -> str:
+    """A file above its size limit: `before` None for a new file, `declared` when the limit is its
+    own `size.allow` ceiling. A target's test builds its expected problem with this
+    (delivered-wording design D2)."""
     what = f"its ceiling of {limit:,} in `size.allow`" if declared else f"the limit of {limit:,}"
     if before is None:
         return f"{path}: a new file of {size:,} bytes, above {what}"
@@ -585,7 +588,7 @@ def size_result(root: Path, base: str, config: SizeConfig) -> SizeResult:
         limit = config.allow.get(path, config.block_above)
         before = _size_at(root, base, path)
         if size > limit and (before is None or size > before):
-            problems.append(_size_problem(path, before, size, limit, path in config.allow))
+            problems.append(size_problem(path, before, size, limit, path in config.allow))
         elif size > config.warn_above:
             notes.append(
                 f"{path} is {size:,} bytes, above the warning at {config.warn_above:,} "
