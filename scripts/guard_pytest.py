@@ -34,7 +34,7 @@ from __future__ import annotations
 import contextlib
 import os
 import sys
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from pathlib import Path
 from types import FrameType
 
@@ -242,6 +242,13 @@ def _reads(item: pytest.Item) -> frozenset[str]:
     return frozenset(reads)
 
 
+def report_text(found: Sequence[str]) -> str:
+    """The teardown report of a test whose tags don't cover its reads: one `guard:` line for each
+    of guard.tag_violations' sentences. A target's test builds its expected report with this
+    (delivered-wording design D2)."""
+    return "\n".join(f"guard: {violation}" for violation in found)
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(
     item: pytest.Item, call: pytest.CallInfo[None]
@@ -257,5 +264,5 @@ def pytest_runtest_makereport(
     found = guard.tag_violations(test, _DECLARATION)
     if found and report.outcome != "failed":
         report.outcome = "failed"
-        report.longrepr = "\n".join(f"guard: {violation}" for violation in found)
+        report.longrepr = report_text(found)
     return report
