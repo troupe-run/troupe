@@ -7,6 +7,7 @@ let a draft's `check` narrow a later push. Every leg also runs the documented in
 check (spec: installation; install-with-uv design D5). The broken copies at the end show each one
 can fail."""
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -247,6 +248,105 @@ def capacity_problems(workflow: dict[Any, Any]) -> list[str]:
 )
 def test_drafts_wait_for_ready_and_main_asks_the_merge_queue(check: Check) -> None:
     assert check(load(REPO / CI)) == []
+
+
+# The legs' limits (spec: ci-legs, "Each OS's legs have a limit with stated headroom" and
+# "`check` reports each leg's time against its limit"; leg-timeouts-from-durations design D1-D5)
+
+LIMIT_EXPRESSION = "${{ fromJSON(matrix.limits)[matrix.os] }}"
+REPORT = "How long each leg took"
+REPORT_CONDITION = "${{ !cancelled() && needs.check-legs.result != 'skipped' }}"
+REPORT_COMMAND = (
+    f"uv run --no-config --no-project --python {LOWEST} scripts/leg_times.py "
+    '--repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"'
+)
+
+
+def limits_problems(workflow: dict[Any, Any]) -> list[str]:
+    """Every leg's timeout comes from the one `limits` value, which gives every OS the legs run on
+    a whole number of minutes, a multiple of 5 (design D1, D5)."""
+    job = workflow["jobs"]["check-legs"]
+    problems: list[str] = []
+    if job.get("timeout-minutes") != LIMIT_EXPRESSION:
+        problems.append(
+            f"{CI}'s legs have `timeout-minutes: {job.get('timeout-minutes')}`: keep "
+            f"`{LIMIT_EXPRESSION}`, so each OS's limit is the one `limits` gives it, the same one "
+            "`check` reports against."
+        )
+    matrix = job["strategy"]["matrix"]
+    values = matrix.get("limits")
+    if not (isinstance(values, list) and len(values) == 1 and isinstance(values[0], str)):
+        return [
+            *problems,
+            f"{CI}'s legs' matrix has `limits: {values!r}`: keep one value, a JSON object of OS "
+            "to minutes, anchored as `&leg-limits`.",
+        ]
+    limits = json.loads(values[0])
+    for os_ in matrix["os"]:
+        minutes = limits.get(os_)
+        if minutes is None:
+            problems.append(
+                f"{CI}'s legs run on {os_}, which `limits` gives no limit: give it one by the rule "
+                "beside it (at least 1.5 times its slowest passing leg, rounded up to 5 minutes)."
+            )
+        elif isinstance(minutes, bool) or not isinstance(minutes, int) or minutes <= 0:
+            problems.append(f"{CI}'s `limits` gives {os_} {minutes!r}, not whole minutes.")
+        elif minutes % 5:
+            problems.append(
+                f"{CI}'s `limits` gives {os_} {minutes} minutes: the rule rounds up to a multiple "
+                "of 5."
+            )
+    return problems
+
+
+def report_problems(workflow: dict[Any, Any]) -> list[str]:
+    """`check` reports the legs' times, against the same limits, before it decides, and the
+    report can't change what it decides (design D2, D3)."""
+    steps = workflow["jobs"]["check"]["steps"]
+    names = [str(step.get("name", "")) for step in steps]
+    if REPORT not in names or names.index(REPORT) >= names.index(DECIDES):
+        return [
+            f"{CI}'s `check` doesn't run {REPORT!r} before {DECIDES!r}: a leg near its limit "
+            "would go unreported until it's cancelled."
+        ]
+    step = steps[names.index(REPORT)]
+    limits = workflow["jobs"]["check-legs"]["strategy"]["matrix"].get("limits") or [None]
+    wanted = {
+        "if": REPORT_CONDITION,
+        "continue-on-error": True,
+        "env": {"GH_TOKEN": "${{ github.token }}", "LEG_LIMITS": limits[0]},
+        "run": REPORT_COMMAND,
+    }
+    found = {**step, "run": " ".join(str(step.get("run", "")).split())}
+    return [
+        f"{CI}'s {REPORT!r} step has `{key}: {found.get(key)!r}`: keep {value!r}"
+        + (", so the report can't fail `check`." if key == "continue-on-error" else ".")
+        for key, value in wanted.items()
+        if found.get(key) != value
+    ]
+
+
+def test_every_legs_limit_comes_from_one_value_that_covers_every_os() -> None:
+    assert limits_problems(load(REPO / CI)) == []
+
+
+def test_check_reports_the_legs_times_against_the_same_limits_before_it_decides() -> None:
+    assert report_problems(load(REPO / CI)) == []
+
+
+def test_the_limits_are_the_ones_the_rule_gave_on_2026_12_25() -> None:
+    # spec: ci-legs, "The limits set on 2026-12-25". Change them only by the rule, with the
+    # measured range and date in the comment beside them.
+    [limits] = load(REPO / CI)["jobs"]["check-legs"]["strategy"]["matrix"]["limits"]
+    assert json.loads(limits) == {"ubuntu-latest": 30, "macos-latest": 45, "windows-latest": 45}
+
+
+def test_a_report_step_after_the_decision_is_named() -> None:
+    workflow = load(REPO / CI)
+    steps = workflow["jobs"]["check"]["steps"]
+    steps.append(steps.pop(next(i for i, s in enumerate(steps) if s.get("name") == REPORT)))
+    [problem] = report_problems(workflow)
+    assert f"before {DECIDES!r}" in problem
 
 
 INSTALL_CHECK = "scripts/install_check.py"
@@ -534,6 +634,55 @@ def test_the_windows_check_passes_the_legs_shard_and_the_name_shows_it() -> None
             capacity_problems,
             "`check` has permissions",
             id="check can't read annotations",
+        ),
+        pytest.param(
+            "    timeout-minutes: ${{ fromJSON(matrix.limits)[matrix.os] }}\n",
+            "    timeout-minutes: 30\n",
+            limits_problems,
+            "legs have `timeout-minutes: 30`",
+            id="a fixed leg timeout",
+        ),
+        pytest.param(
+            ', "macos-latest": 45,',
+            ",",
+            limits_problems,
+            "run on macos-latest, which `limits` gives no limit",
+            id="an OS with no limit",
+        ),
+        pytest.param(
+            '"windows-latest": 45}',
+            '"windows-latest": 42}',
+            limits_problems,
+            "gives windows-latest 42 minutes",
+            id="a limit not rounded to 5",
+        ),
+        pytest.param(
+            '"ubuntu-latest": 30,',
+            '"ubuntu-latest": "30",',
+            limits_problems,
+            "gives ubuntu-latest '30', not whole minutes",
+            id="a limit that isn't a number",
+        ),
+        pytest.param(
+            "        continue-on-error: true\n",
+            "",
+            report_problems,
+            "`continue-on-error: None`",
+            id="a report that could fail check",
+        ),
+        pytest.param(
+            "          LEG_LIMITS: *leg-limits\n",
+            "          LEG_LIMITS: '{\"ubuntu-latest\": 30}'\n",
+            report_problems,
+            "`env:",
+            id="a report against other limits",
+        ),
+        pytest.param(
+            f"        if: {REPORT_CONDITION}\n",
+            "        if: needs.check-legs.result == 'success'\n",
+            report_problems,
+            "`if: \"needs.check-legs.result == 'success'\"`",
+            id="a report only when every leg passed",
         ),
     ],
 )
