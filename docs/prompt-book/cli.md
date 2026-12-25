@@ -96,7 +96,11 @@ Every command but `init` runs in a **theatre**: the nearest directory, from wher
   If they don't apply cleanly it changes nothing and names the files. Anyone may settle a landing conflict, with no
   `--override`, recorded in the role `director` with whether they hold it.
 - **`troupe discard`** removes a worktree run's worktree. It removes files, not git state: branches, tags, stashes,
-  config, hooks or pushes the run made stay.
+  config, hooks or pushes the run made stay. A person's step's own branch, `troupe/<performance>/<step>-<visit>`, is
+  troupe's, and discarding or landing deletes it with the worktree when that's safe ([What happens to the
+  branch](../stagecraft/do-a-step-yourself.md#what-happens-to-the-branch)): `troupe discard` then prints `deleted
+  branch troupe/<performance>/<step>-<visit>`, and its JSON result lists each such branch in `branches`, deleted or
+  kept.
 - **`troupe resume`** carries on a performance that waits on a tool step's cue, or on its agent's mid-step pause,
   and runs the rest of it in the foreground, printing and exiting as `perform` does. Before a wait is due it's
   refused with `performance.not-due`, naming when it's due; `--now --reason TEXT` cuts the wait short and records
@@ -310,7 +314,7 @@ troupe accept <run> [--reason <reason>] [--rehearse]
 
 ### `troupe discard`
 
-Remove a worktree run's worktree, keeping nothing it wrote. It removes files, not git state: branches, tags, stashes, config, hooks or pushes the run made in git stay.
+Remove a worktree run's worktree, keeping nothing it wrote. It removes files, not git state: branches, tags, stashes, config, hooks or pushes the run made in git stay. A person's step's own branch, troupe/<performance>/<step>-<visit>, is troupe's: it's deleted with the worktree when that's safe.
 
 ```text
 troupe discard <run> [--reason <reason>] [--rehearse]

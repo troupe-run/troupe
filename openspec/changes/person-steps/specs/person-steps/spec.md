@@ -268,7 +268,8 @@ step with no `timeout` SHALL have no deadline.
 ### Requirement: A person step's branch is cleaned up when its changes settle
 A person step's worktree and branch SHALL stay while the performance carries on, and SHALL be removed when its changes
 are settled. troupe SHALL keep a branch checked out elsewhere, or whose tip isn't the commit `done` took, sending the
-notice `step.branch-kept` with the commands to delete it.
+notice `step.branch-kept` with the commands to delete it. `troupe discard` SHALL say which of these branches it
+deleted, and its note on git state SHALL name only what's still there.
 
 #### Scenario: The work lands
 - **WHEN** `review` is done with `--commit`, exits `approve` to `land`, and the landing is clean
@@ -277,6 +278,17 @@ notice `step.branch-kept` with the commands to delete it.
 #### Scenario: Discarded
 - **WHEN** a person runs `troupe discard <performance>` while `review` waits
 - **THEN** its worktree is removed and its branch deleted, and the performance ends `rejected`
+- **AND** it prints `deleted branch troupe/<performance>/review-1`, its JSON result lists the branch as deleted, and
+  its note says no git state but that branch was removed
+
+#### Scenario: Discarded after a loop
+- **WHEN** `review` was done with `amend`, `write` ran again, and a person runs `troupe discard <performance>` while
+  `review`'s second visit waits
+- **THEN** both `review-1` and `review-2` are deleted, and the result lists both
+
+#### Scenario: Discarding an agent's run
+- **WHEN** a person discards a run of an agent's step, with no person's step in its performance
+- **THEN** it prints no `deleted branch` line, and its note says branches the run made are still there
 
 #### Scenario: The branch is checked out
 - **WHEN** sam has `troupe/<performance>/review-1` checked out in their own checkout when the work lands

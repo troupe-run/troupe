@@ -694,7 +694,9 @@ What an agent gives it when it calls it mid-step:
 no question and asks no source. It shows the step the flow starts at, then every step an exit reaches, as it would
 start, with each of its exits and where it goes: the next step, `land`, `discard` or `stop`, or the performance's
 end, such as `failed → ends failed` and `timeout → ends timed-out` when they're unrouted. An actor's step shows its
-runner, stage, effects and workspace. A tool's step shows its inputs, and what it would work out as it starts:
+runner, stage, effects and workspace. A person's step shows the role and who holds it, `performer: editor (done by
+a person who holds it: ada, sam)`, with what it's told and its timeout, and no runner or workspace ([Do a step
+yourself](do-a-step-yourself.md)). A tool's step shows its inputs, and what it would work out as it starts:
 
 - an `ask`: who it would go to (`to`), and its time limit, each with where it came from;
 - a `wait-for`: its time limit, the source and the endpoint troupe would ask, the repository (the step's `repo`, or
