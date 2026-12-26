@@ -2,8 +2,10 @@
 recorded, then its branch and worktree made, the work so far committed on the branch as the
 person running troupe would commit it (D12), the earlier steps' history written beside it, and a
 pause on its step cue until a person who holds its role runs ``troupe done`` (D10). A failure
-before the pause ends the run could-not-start, removing whatever part of the branch and worktree
-was made. Split from perform, which drives every step."""
+before the pause ends the run could-not-start: one while the branch and worktree are made, or the
+work committed, removes whatever part of them was made; one writing the history beside them
+leaves them for troupe discard, as an actor's run that couldn't start leaves its worktree. Split
+from perform, which drives every step."""
 
 import asyncio
 import contextlib
